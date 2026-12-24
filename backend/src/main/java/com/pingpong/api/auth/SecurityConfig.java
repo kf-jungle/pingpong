@@ -4,6 +4,8 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
 import static org.springframework.security.web.util.matcher.RequestMatchers.allOf;
 import static org.springframework.security.web.util.matcher.RequestMatchers.not;
 
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.DispatcherType;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -59,6 +61,14 @@ class SecurityConfig {
                                 .permitAll()
                                 .requestMatchers(ROOM)
                                 .access(SecurityConfig::inRequestedRoom))
+                // 로그인이 풀린 것과 구분해야 화면이 로그인 대신 방 재입장으로 보낸다.
+                .exceptionHandling(handling ->
+                        handling.authenticationEntryPoint((request, response, ex) ->
+                                exceptionResolver.resolveException(
+                                        request,
+                                        response,
+                                        null,
+                                        new ApiException(ErrorCode.ROOM_TOKEN_INVALID))))
                 .build();
     }
 

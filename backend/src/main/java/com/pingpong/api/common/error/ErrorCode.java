@@ -18,6 +18,7 @@ public enum ErrorCode {
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
 
     // 방, 통화
+    ROOM_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "방 입장 정보가 유효하지 않습니다. 다시 입장해 주세요."),
     INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "초대 코드를 찾을 수 없습니다."),
     INVITE_EXPIRED(HttpStatus.GONE, "만료된 초대입니다."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),

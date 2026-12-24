@@ -56,6 +56,7 @@ Run and check commands are in `README.md`.
 ### Auth and errors
 
 - `/api/v1/rooms/{room_id}/**` needs a `room_token`, except `/rooms/draft`. Everything else needs a login session unless `auth/SecurityConfig` lists it as public. Add new public paths there.
+- A missing or invalid `room_token` returns 401 `ROOM_TOKEN_INVALID`, and a missing login session returns 401 `LOGIN_REQUIRED`. The screen sends the first to re-entry by invite code and the second to login.
 - In room controllers take `@AuthenticationPrincipal RoomParticipant`. The token is already checked against the path's room. Check host or member permissions in the feature.
 - Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the Notion API spec together.
 - Before entry (creating a room, joining by invite, voice samples) take `CurrentUser.of(request)`. It creates the guest session on first use, so call it after validating the input.
