@@ -1,0 +1,35 @@
+services:
+  backend:
+    ports: !reset []
+    restart: "no"
+    # Redis가 내려갔을 때 HTTP 검사 시간 제한보다 먼저 실패를 감지한다.
+    environment:
+      SPRING_DATA_REDIS_TIMEOUT: 2s
+      SPRING_DATA_REDIS_CONNECT_TIMEOUT: 2s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pingpong
+      POSTGRES_USER: ${DB_USERNAME:?}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${DB_USERNAME:?}", "-d", "pingpong"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:8.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+networks:
+  default:
+    internal: true
