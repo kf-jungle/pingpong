@@ -1,0 +1,42 @@
+name: PingPong issue sync
+on:
+  issues:
+    types: [opened, labeled, reopened]
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/issue-sync.yml'
+      - '.github/scripts/issue-sync*.mjs'
+
+permissions:
+  contents: read
+  issues: write
+
+# 실행마다 양쪽 전체 목록을 대조하므로 대기 중인 이벤트가 합쳐져도 누락되지 않는다.
+concurrency:
+  group: pingpong-issue-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'kf-jungle/pingpong' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: jira-sync
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: 동기화 규칙 검사
+        run: node --test .github/scripts/issue-sync.test.mjs
+      - name: 새 이슈 연결
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_CLOUD_ID: ${{ secrets.JIRA_CLOUD_ID }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node --input-type=module -e "import { run } from './.github/scripts/issue-sync-api.mjs'; await run()"
