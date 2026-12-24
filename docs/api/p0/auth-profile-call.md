@@ -1,0 +1,665 @@
+# P0 요청·응답: 로그인·내 정보·통화 (지호, 17개)
+
+> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 16:53. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+
+P0 API 17개다.
+
+| 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
+|---|---|---|---|---|
+| GET | `/auth/google` | Google 로그인 시작 | 302 | 없음 |
+| GET | `/auth/google/callback` | Google 로그인 결과 처리. 신규 사용자는 가입 처리 | 302 | 없음 |
+| POST | `/auth/email/code` | 인증번호 이메일 발송 | 202 | 있음 |
+| POST | `/auth/signup` | 이메일 가입 | 201 | 있음 |
+| POST | `/auth/password/login` | 이메일·비밀번호 로그인 | 200 | 있음 |
+| POST | `/auth/password/reset` | 인증번호로 비밀번호 재설정 | 204 | 없음 |
+| POST | `/auth/logout` | 로그아웃 | 204 | 없음 |
+| GET | `/me` | 내 정보 조회 | 200 | 있음 |
+| PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정 | 200 | 있음 |
+| PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
+| POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
+| PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역, 목소리 복제 설정 변경 | 200 | 있음 |
+| GET | `/rooms/{room_id}/metrics` | 이번 판의 통역 지연 조회 | 200 | 있음 |
+| POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | 204 | 없음 |
+| POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | 201 | 있음 |
+| POST | `/calls/{room_id}/accept` | 1:1 통화 수락 | 201 | 있음 |
+| POST | `/calls/{room_id}/decline` | 1:1 통화 거절 | 204 | 없음 |
+
+## 로그인
+
+### GET /auth/google
+
+Google 로그인 시작. 인증: Public
+
+**성공**
+
+- `302` Google 로그인 화면으로 이동. 응답 본문 없음
+
+**참고**
+
+- `Location` 헤더에 Google 인증 주소를 담는다. 요청 위조를 막기 위해 `state` 값을 만들어 함께 보낸다.
+- 브라우저 주소 이동으로 호출한다. `fetch`로 호출하지 않는다.
+
+### GET /auth/google/callback
+
+Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Public
+
+**성공**
+
+- `302` 웹 앱으로 이동. `Set-Cookie`로 로그인 세션 발급. 응답 본문 없음
+
+## 쿼리 파라미터
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `code` | string | X | Google이 보내는 인증 코드. 성공할 때만 있음 | 제안 |
+| `state` | string | O | 로그인 시작 때 만든 값. 일치하지 않으면 거부 | 제안 |
+| `error` | string | X | Google이 보내는 실패 사유. 예: `access_denied` | 제안 |
+
+**참고**
+
+- 사용자가 취소했거나 `state`가 일치하지 않으면 로그인에 실패한 것이다. 화면 이동 중이라 JSON 오류를 보여 줄 수 없으므로, 이때도 302로 로그인 화면에 보내고 주소에 `error=LOGIN_FAILED`를 붙이는 방식을 제안한다.
+- `code`, `state`, `error`는 Google이 정한 이름이다. [Google OAuth 2.0 문서](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+### POST /auth/email/code
+
+인증번호 이메일 발송. 인증: Public
+
+**성공**
+
+- `202` 발송 요청 접수
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `email` | string | O | 인증번호를 받을 이메일 | 제안 |
+| `purpose` | string | O | `signup`(가입), `password_reset`(비밀번호 재설정) | 제안 |
+
+```json
+{
+  "email": "user@example.com",
+  "purpose": "signup"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `expires_at` | string(UTC 시각) | O | 인증번호 만료 시각 | 제안 |
+
+```json
+{
+  "expires_at": "2026-12-30T12:05:00Z"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | 이메일 형식이 잘못됨 |
+| 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 여러 번 요청함 |
+
+**참고**
+
+- 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다.
+
+### POST /auth/signup
+
+이메일 가입. 인증: Public
+
+**성공**
+
+- `201` 계정 생성. `Set-Cookie`로 로그인 세션 발급
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `email` | string | O | 인증번호를 받은 이메일 | 제안 |
+| `code` | string | O | 이메일로 받은 인증번호. 앞자리 0을 유지하는 문자열 | 제안 |
+| `password` | string | O | 비밀번호. 길이와 문자 규칙은 미정 | 제안 |
+| `nickname` | string | O | 닉네임. 식별번호는 서버가 정함 | 제안 |
+
+```json
+{
+  "email": "user@example.com",
+  "code": "<인증번호>",
+  "password": "<비밀번호>",
+  "nickname": "민수"
+}
+```
+
+**응답**
+
+`User` 객체를 반환한다.
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "status": "online",
+  "has_password": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됨 |
+| 409 | `EMAIL_TAKEN` | 이미 가입한 이메일. Google 가입자는 Google 로그인으로 안내 |
+| 422 | `INVALID_REQUEST` | 비밀번호 또는 닉네임 규칙 위반 |
+
+### POST /auth/password/login
+
+이메일·비밀번호 로그인. 인증: Public
+
+**성공**
+
+- `200` 로그인 성공. `Set-Cookie`로 로그인 세션 발급
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `email` | string | O | 가입한 이메일 | 제안 |
+| `password` | string | O | 비밀번호 | 제안 |
+
+```json
+{
+  "email": "user@example.com",
+  "password": "<비밀번호>"
+}
+```
+
+**응답**
+
+`User` 객체를 반환한다.
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "status": "online",
+  "has_password": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지는 알리지 않음 |
+| 429 | `TOO_MANY_REQUESTS` | 로그인 시도가 너무 많음 |
+
+### POST /auth/password/reset
+
+인증번호로 비밀번호 재설정. 인증: Public
+
+**성공**
+
+- `204` 재설정 완료. 응답 본문 없음
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `email` | string | O | 가입한 이메일 | 제안 |
+| `code` | string | O | 이메일로 받은 인증번호 | 제안 |
+| `new_password` | string | O | 새 비밀번호 | 제안 |
+
+```json
+{
+  "email": "user@example.com",
+  "code": "<인증번호>",
+  "new_password": "<새 비밀번호>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됨 |
+| 422 | `INVALID_REQUEST` | 비밀번호 규칙 위반 |
+
+**참고**
+
+- 재설정하면 기존 로그인 세션을 모두 종료하는 방식을 제안한다.
+
+### POST /auth/logout
+
+로그아웃. 인증: User
+
+**성공**
+
+- `204` 세션 삭제. 응답 본문 없음
+
+**참고**
+
+- 요청 본문은 없다. 서버는 세션을 지우고 쿠키를 만료시킨다.
+
+## 내 정보
+
+### GET /me
+
+내 정보 조회. 인증: User
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+`User` 객체를 반환한다.
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "status": "online",
+  "has_password": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+
+**참고**
+
+- 앱을 열 때 로그인 여부를 확인하는 용도로도 쓴다.
+
+### PATCH /me
+
+닉네임, 프로필 사진, 활동 상태 수정. 인증: User
+
+**성공**
+
+- `200` 수정한 내 정보 반환
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `nickname` | string | X | 새 닉네임 | 명세 |
+| `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제 | 제안 |
+| `status` | string | X | 활동 상태. 값 목록은 미정 | 명세 |
+
+```json
+{
+  "nickname": "민수"
+}
+```
+
+**응답**
+
+`User` 객체를 반환한다.
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "status": "online",
+  "has_password": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 알 수 없는 활동 상태 |
+
+**참고**
+
+- 바꿀 필드만 보낸다.
+- 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
+
+### PUT /me/password
+
+비밀번호 변경. 인증: User
+
+**성공**
+
+- `204` 변경 완료. 응답 본문 없음
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `current_password` | string | X | 현재 비밀번호. `has_password`가 `true`면 필수 | 제안 |
+| `new_password` | string | O | 새 비밀번호 | 제안 |
+
+```json
+{
+  "current_password": "<현재 비밀번호>",
+  "new_password": "<새 비밀번호>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_FAILED` | 현재 비밀번호가 다름 |
+| 422 | `INVALID_REQUEST` | 비밀번호 규칙 위반 |
+
+**참고**
+
+- Google로만 가입한 사용자는 `has_password`가 `false`이므로 현재 비밀번호 없이 처음 설정한다.
+
+## 통화와 통역 설정
+
+### POST /rooms/{room_id}/livekit-token
+
+LiveKit 토큰 재발급. 인증: Participant
+
+**성공**
+
+- `200` 새 토큰 발급
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `livekit_token` | string | O | 새 LiveKit 연결 토큰 | 명세 |
+
+```json
+{
+  "livekit_token": "<livekit_token>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 퇴장했거나 내보내진 참여자 |
+| 404 | `NOT_FOUND` | 방이 없음 |
+
+**참고**
+
+- 요청 본문은 없다.
+
+### PATCH /rooms/{room_id}/participants/me/settings
+
+발화·수신 언어, 통역, 목소리 복제 설정 변경. 인증: Participant
+
+**성공**
+
+- `200` 변경한 전체 설정 반환
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `speak_lang` | string | X | 발화 언어 | 명세 |
+| `listen_lang` | string | X | 수신 언어 | 명세 |
+| `interpretation_on` | boolean | X | 통역 사용 여부 | 명세 |
+| `voice_clone_on` | boolean | X | 목소리 복제 사용 여부 | 명세 |
+
+```json
+{
+  "listen_lang": "en"
+}
+```
+
+**응답**
+
+`Settings` 객체를 반환한다.
+
+```json
+{
+  "speak_lang": "ko",
+  "listen_lang": "en",
+  "interpretation_on": true,
+  "voice_clone_on": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | 지원하지 않는 언어 |
+| 409 | `VOICE_CLONE_UNAVAILABLE` | 목소리 복제를 준비 중이거나 5회 모두 실패함 |
+
+**참고**
+
+- 바꿀 필드만 보낸다. 변경한 설정은 다음 발화부터 적용한다.
+- 발화 언어가 바뀌면 방 전체에 WebSocket `participant.updated`를 보낸다.
+
+### GET /rooms/{room_id}/metrics
+
+이번 판의 통역 지연 조회. 인증: Participant
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `utterance_count` | integer | O | 지연 계산에 사용한 발화 수 | 제안 |
+| `latency_p50_ms` | integer 또는 null | O | 통역 지연의 중앙값(P50, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+| `latency_p95_ms` | integer 또는 null | O | 통역 지연의 95번째 백분위수(P95, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+
+```json
+{
+  "utterance_count": 42,
+  "latency_p50_ms": 680,
+  "latency_p95_ms": 970
+}
+```
+
+**참고**
+
+- 예시 숫자는 형식 설명용이며 측정 결과가 아니다.
+
+### POST /webhooks/livekit
+
+LiveKit 입장·퇴장 이벤트 수신. 인증: Service
+
+**성공**
+
+- `204` 이벤트 처리 완료. 응답 본문 없음
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `id` | string | O | 이벤트 ID. 중복 처리 방지에 사용 | 제안 |
+| `event` | string | O | 이벤트 이름. `participant_joined`, `participant_left`를 처리 | 제안 |
+| `createdAt` | integer | O | 이벤트 발생 시각. UNIX 시각(초) | 제안 |
+| `room` | object | X | LiveKit 방 정보. 방과 관련된 이벤트에만 포함 | 제안 |
+| `room.name` | string | O | LiveKit 방 이름. PingPong의 `room_id`와 연결 | 제안 |
+| `participant` | object | X | LiveKit 참여자 정보. 참여자 이벤트에만 포함 | 제안 |
+| `participant.identity` | string | O | LiveKit 참여자 식별자. PingPong의 `participant_id`와 연결 | 제안 |
+
+```json
+{
+  "id": "<이벤트 UUID>",
+  "event": "participant_joined",
+  "createdAt": 1798632000,
+  "room": {
+    "name": "r_7"
+  },
+  "participant": {
+    "identity": "p_1"
+  }
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | `Authorization` 헤더의 서명 또는 본문 해시가 일치하지 않음 |
+
+**참고**
+
+- 요청 형식은 LiveKit이 정하므로 `snake_case`를 쓰지 않는다. 표에는 사용할 필드만 적었다.
+- `Content-Type`은 `application/webhook+json`이다. `Authorization` 헤더의 JWT에 본문의 SHA-256 해시가 들어 있으므로, 본문을 변환하기 전의 원문으로 검증한다.
+- LiveKit은 전송에 실패하면 여러 번 재시도하지만 도착을 보장하지 않는다. 같은 `id`는 한 번만 처리하고, 처리하지 않는 이벤트에도 204를 반환한다. 오류를 반환하면 재시도가 끝날 때까지 다음 이벤트가 늦어진다. [LiveKit 웹훅 문서](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
+
+## 1:1 통화
+
+### POST /dms/{channel_id}/call
+
+1:1 음성 통화 발신. 인증: DM 참여자
+
+**성공**
+
+- `201` 통화방 생성, 발신자 입장
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `consents` | `Consents` | O | 동의 항목 | 명세 |
+| `consents.ai_processing` | boolean | O | 음성 AI 처리 동의. `false`면 입장 불가 | 명세 |
+| `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. `false`면 입장 불가 | 명세 |
+| `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하면 기본 음성을 사용 | 명세 |
+
+```json
+{
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "consents": {
+    "ai_processing": true,
+    "voice_sample": true,
+    "transcript": true
+  },
+  "voice_sample_id": "vs_123"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `room_id` | string | O | 방 ID. 이후 `/rooms/{room_id}` API에 사용 | 명세 |
+| `participant_id` | string | O | 이 방에서 쓰는 내 참여자 ID | 명세 |
+| `room_token` | string | O | 방 안 API 인증 토큰. `Authorization: Bearer`로 전송 | 명세 |
+| `livekit_token` | string | O | LiveKit 연결 토큰 | 명세 |
+
+```json
+{
+  "room_id": "r_7",
+  "participant_id": "p_1",
+  "room_token": "<room_token>",
+  "livekit_token": "<livekit_token>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 또는 `voice_sample` 동의가 없음 |
+| 422 | `VOICE_SAMPLE_INVALID` | `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 403 | `CANNOT_MESSAGE` | 상대에게 연락할 수 없음. 차단 여부는 알리지 않음 |
+| 422 | `INVALID_REQUEST` | 그룹 DM에서 발신함 |
+
+**참고**
+
+- 상대에게 WebSocket `call.incoming`을 보낸다.
+- 발신을 취소하거나 통화를 끝낼 때는 `DELETE /rooms/{room_id}/participants/me`를 쓴다.
+
+### POST /calls/{room_id}/accept
+
+1:1 통화 수락. 인증: 수신자
+
+**성공**
+
+- `201` 수신자 입장
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `consents` | `Consents` | O | 동의 항목 | 명세 |
+| `consents.ai_processing` | boolean | O | 음성 AI 처리 동의. `false`면 입장 불가 | 명세 |
+| `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. `false`면 입장 불가 | 명세 |
+| `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하면 기본 음성을 사용 | 명세 |
+
+```json
+{
+  "speak_lang": "en",
+  "listen_lang": "en",
+  "consents": {
+    "ai_processing": true,
+    "voice_sample": true,
+    "transcript": true
+  },
+  "voice_sample_id": "vs_456"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `room_id` | string | O | 방 ID. 이후 `/rooms/{room_id}` API에 사용 | 명세 |
+| `participant_id` | string | O | 이 방에서 쓰는 내 참여자 ID | 명세 |
+| `room_token` | string | O | 방 안 API 인증 토큰. `Authorization: Bearer`로 전송 | 명세 |
+| `livekit_token` | string | O | LiveKit 연결 토큰 | 명세 |
+
+```json
+{
+  "room_id": "r_7",
+  "participant_id": "p_2",
+  "room_token": "<room_token>",
+  "livekit_token": "<livekit_token>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 410 | `CALL_ENDED` | 발신자가 끊었거나 응답 시간이 지남 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 또는 `voice_sample` 동의가 없음 |
+| 422 | `VOICE_SAMPLE_INVALID` | `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+
+**참고**
+
+- 발신자에게 WebSocket `call.accepted`를 보낸다.
+
+### POST /calls/{room_id}/decline
+
+1:1 통화 거절. 인증: 수신자
+
+**성공**
+
+- `204` 거절 완료. 응답 본문 없음
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 410 | `CALL_ENDED` | 이미 끝난 통화 |
+
+**참고**
+
+- 요청 본문은 없다. 발신자에게 WebSocket `call.ended`(`reason: declined`)를 보낸다.

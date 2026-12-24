@@ -1,0 +1,657 @@
+# AI 인터페이스 명세서
+
+> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 17:55. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+
+| 항목 | 내용 |
+|---|---|
+| 버전 | v0.10 (Draft) |
+| 최종 수정 | 2026-12-24 |
+| 구간 | Spring Boot ↔ Python 워커 ↔ LiveKit, Spring Boot ↔ Amazon Bedrock |
+| 상태 | 팀 검토 전. 구현과 실행 시험 전 |
+| 기준 | 노션 `기술 설계 및 ADR` (2026-12-23 확인) |
+
+**2026.12.24 개정** · 변경 이력(팀 노션)
+
+공통 규칙과 에러 코드는 **메인 API 명세서** 참고. 두 서버의 언어가 다르므로 이 문서는 필드까지 합의 필요.
+
+**필드 표 읽는 법**　타입, 필수 여부, 설명은 2026-12-24에 추가한 제안이며 팀 검토 전이다.
+
+- 필수: O는 항상 보내는 필드다. 값이 없으면 `null`을 보낸다. X는 생략할 수 있다.
+- 구분: "명세"는 이 문서에 이름이 있던 필드, "명세(검토 중)"는 본문에 "제안"이나 "검토 중"으로 적혀 있던 필드, "제안"은 이번에 이름을 붙인 필드다.
+- P1·P2 이벤트와 기능의 표는 구현할 때 추가한다.
+
+**v0.8에서 바뀐 것**
+
+| 항목 | v0.7 | v0.8 |
+|---|---|---|
+| 통역 시작·종료 | Spring Boot가 워커에 HTTP 요청 | 워커가 LiveKit 방에 들어가고, 설정은 Redis에서 읽음 |
+| 워커의 웹 서버 | 내부 API 11개 | 없음. 워커는 요청을 보내기만 함 |
+| 워커 → Spring Boot | Redis Stream, HTTP | HTTP만 사용. Redis는 Spring Boot만 씀 |
+| 채팅 번역, 초대 문구, 방 초안, 용어 변환 | 워커 | Spring Boot가 Bedrock 호출 |
+| 에이전트 명령 해석 | 워커 | Spring Boot 내부 모듈 |
+
+## 1. 구조
+
+|  | Spring Boot (서버 A) | Python 워커 (서버 C) |
+|---|---|---|
+| 하는 일 | 로그인, 권한, 방, 채팅, 용어집, 텍스트 AI, 에이전트 | 발화 종료 판단, 음성 인식, 번역, 음성 합성, 재생 순서 |
+| DB | 단독으로 읽고 씀 | 접근하지 않음 |
+| Redis | 쓰고 읽음 | 읽기만 함 |
+| 음성·자막 | 거치지 않음 | LiveKit에 직접 연결 |
+| 받는 HTTP 요청 | 브라우저, 워커, LiveKit webhook | 없음 |
+
+```mermaid
+flowchart LR
+    S["Spring Boot"] -->|"방 설정 · 용어집"| R[("Redis")]
+    R -->|"읽기 · 변경 알림"| W["Python 워커"]
+    W -->|"상태 · 품질 · 음성 명령<br/>HTTP"| S
+    W <-->|"음성 · 자막"| L["LiveKit"]
+    L -->|"입장 · 퇴장<br/>webhook"| S
+    W <-->|"추론 요청"| G["GPU 또는 상용 음성 API"]
+    S <-->|"텍스트 AI"| B["Amazon Bedrock"]
+```
+
+**통신 방식**
+
+| 방식 | 방향 | 용도 | 전달 실패 시 |
+|---|---|---|---|
+| Redis 스냅샷 | Spring Boot → 워커 | 방 상태, 합친 용어집 | 다시 읽기 |
+| Redis Pub/Sub `room:{room_id}` | Spring Boot → 워커 | 통화 중 바뀐 설정 | `version`이 건너뛰면 스냅샷을 다시 읽음 |
+| 내부 HTTP | 워커 → Spring Boot | 통역·복제 상태와 품질 기록 | 같은 `event_id`로 재전송 |
+| 내부 HTTP | 워커 → Spring Boot | 음성 명령과 확인 응답 | 요청은 `event_id`로 중복 제거. 실행은 `command_id`당 한 번 |
+| LiveKit | 브라우저 ↔ 워커 | 음성, 자막 | LiveKit 재연결 |
+| HTTPS | Spring Boot → Bedrock | 텍스트 AI | `AI_FAILED` |
+
+**공통 약속**
+
+- 내부 API는 외부에 공개하지 않고, 서버 간 토큰을 `Authorization` 헤더로 전송
+- 모든 요청에 대기 시간 한도를 둠
+- 워커의 HTTP 전송은 통역과 따로 처리. 전송이 늦거나 실패해도 통역은 계속
+- 예시 JSON을 파일로 관리해 양쪽 테스트가 같은 파일을 사용
+
+## 2. 통역 단계별 입출력
+
+```mermaid
+flowchart LR
+    A["화자 음성"] --> V["VAD · 무음 시간"]
+    A --> I["중간 STT 가능 시"]
+    V --> B["발화 종료 판단"]
+    I --> B
+    B --> C["STT 확정"] --> D["번역"] --> E["음성 합성"] --> F["청자에게 재생"]
+    G["합친 용어집"] --> C
+    G --> D
+    H["목소리 녹음"] --> E
+```
+
+| 단계 | 입력 | 출력 | 모델 상태 |
+|---|---|---|---|
+| 발화 종료 판단 | 화자별 음성·무음 길이·중간 텍스트(가능 시) | 발화 ID와 경계 | Silero VAD와 한국어 Kiwi 조합 제안 |
+| 음성 인식 | 발화 음성, `speak_lang`, 용어 힌트 | 중간 텍스트와 확정 원문 구분 | 재현 후보 Qwen3-ASR 0.6B. 중간 결과 지원 확인 필요 |
+| 번역 | 원문, 청자의 `listen_lang`, 게임, 용어, 문체 규칙 | 번역문 | 기존 데모 Qwen3-4B. Gemma 4 E4B와 Qwen 비교 예정 |
+| 음성 합성 | 번역문, 목소리 녹음 또는 기본 음성 | 번역 음성 | 기존 데모 Qwen3-TTS 0.6B. Qwen3-TTS 1.7B와 KittenTTS 2 비교 예정 |
+
+**발화 종료 설계 제안**　워커가 화자별 음성에 `utterance_id`를 부여한다. Silero VAD가 감지한 무음 길이와 같은 발화의 중간 STT 결과를 함께 본다. 한국어는 Kiwi로 종결 어미를 확인한다. 중간 텍스트가 늦거나 지원되지 않으면 무음 기준으로 종료하고, 확정 원문만 한 번 번역한다. 무음 임계값과 중간 결과 대기 시간은 측정 후 정한다.
+
+**재현 기준 제안**　12/23 벤치마크 상세(팀 노션)에 기록된 Qwen3-ASR 0.6B와 vLLM 0.36.0rc1 개발판을 같은 L4 환경에서 우선 재현한다. 당시 담당자의 선택이며 팀 채택은 미확인이다. 모델 리비전과 실행 이미지 식별자를 기록하고 중간 인식 지원, 금지 표현 정확도와 지연을 확인한다. 기존 데모는 faster-whisper large-v3-turbo를 사용했다. 벤치마크의 STT 시간만으로 첫 통역음 목표 달성을 판단할 수 없다.
+
+- GPU 할당량이 승인되기 전에는 상용 API(Deepgram, DeepL, ElevenLabs)로 개발하고, 워커의 환경 변수에서 주소만 교체
+- LiveKit의 방 이름은 `room_id`, 참여자 `identity`는 `participant_id`와 같은 값 사용
+- 어느 마이크의 소리인지로 화자를 구분하므로 동시에 말해도 따로 처리
+- 언어가 다르면 원음은 기본으로 끈다 (PRD 3-3). 통역이 꺼져 있으면 원음을 듣는다. `failed`이면 청자 앱이 원음으로 자동 전환하고 알린다. `recovered`이면 장애 전 청취 설정과 음량으로 복원한다. 비공개 명령 차단은 계속 유지한다.
+- 교전 중 발화는 짧은 브리핑으로, 일상 대화는 회화체로 번역. 위치·방향·인원·행동 주체·순서·시점·금지 지시는 줄이지 않음 (PRD 1-5, 3-3)
+- 긴급한 지시는 일반 발화보다 먼저 번역하고 먼저 재생 (PRD 3-1)
+- 목표 지연은 발화 종료부터 첫 번역음 재생까지 중앙값 0.7초, p95 1초 이내 (PRD 3-7)
+- 화자와 청자의 언어가 같으면 번역과 합성을 건너뜀. 청자는 원음을 들음 (비공개 명령 제외)
+- 자막(P1)은 LiveKit DataChannel로 전송. '통역 확인 요청'과 역번역에 필요하므로 `utterance_id` 포함. 나머지 필드는 구현 시 확정
+
+## 3. 통역 시작과 종료
+
+```mermaid
+sequenceDiagram
+    participant B as 참가자 앱
+    participant S as Spring Boot
+    participant R as Redis
+    participant L as LiveKit
+    participant W as Python 워커
+    B->>S: 입장 요청
+    S->>R: 방 상태, 합친 용어집 저장
+    S-->>B: room_token, livekit_token 발급
+    B->>L: livekit_token으로 연결
+    opt 첫 입장으로 방이 활성화된 경우
+        L->>W: 방당 작업 하나 배정
+    W->>R: 변경 알림 구독 후 스냅샷 읽기
+    W->>L: 방에 연결
+    L->>S: 워커 입장 알림 (webhook)
+    end
+    Note over W: 통역
+    L->>W: 방 종료
+    Note over W: 방의 임시 기록 삭제
+```
+
+- 워커 배정은 LiveKit Agents의 기능 사용. LiveKit이 방마다 자동으로 배정
+- 알림을 먼저 구독하고 스냅샷을 읽어야 그사이 바뀐 설정을 놓치지 않음
+- 워커가 제때 들어오지 않거나 통화 중 이탈하면 Spring Boot가 입장 제한 시간과 LiveKit webhook으로 감지한다. `interpretation.status`의 `state=failed`를 전달한다. 워커 전체 장애는 `stage=worker`로 구분하는 안을 검토한다. 재배정 후 준비를 확인해야 `recovered`를 알린다.
+- 워커가 메모리에서 재생 순서와 취소를 관리한다. 청자 앱은 취소·재접속 시 이전 버퍼를 비우고 지난 지시를 재생하지 않는다. 취소 신호 전달 방식은 통합 시험 전에 정한다.
+
+## 4. Redis (Spring Boot가 쓰고 워커가 읽음)
+
+### 방 상태 `room:{room_id}:state`
+
+첫 참여자의 입장 처리 때 저장하고, 바뀔 때마다 전체를 다시 저장.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `room_id` | string | O | 방 ID | 명세 |
+| `version` | integer | O | 변경 번호. 방마다 1씩 증가 | 명세 |
+| `game` | string | O | 게임 키 | 명세 |
+| `map` | string 또는 null | O | 맵 키. 선택하지 않으면 `null` | 명세 |
+| `glossary_version` | integer | O | 지금 사용할 용어집 번호 | 명세 |
+| `participants` | object 배열 | O | 참여자 목록 | 명세 |
+| `participants[].participant_id` | string | O | 참여자 ID | 명세 |
+| `participants[].number` | integer | O | 방 안에서 쓰는 참여자 번호 | 명세 |
+| `participants[].nickname` | string | O | 닉네임 | 명세 |
+| `participants[].speak_lang` | string | O | 발화 언어 | 명세 |
+| `participants[].listen_lang` | string | O | 수신 언어 | 명세 |
+| `participants[].interpretation_on` | boolean | O | 통역 사용 여부 | 명세 |
+| `participants[].voice_clone_on` | boolean | O | 목소리 복제 사용 여부 | 명세 |
+| `participants[].voice_sample_id` | string 또는 null | O | 목소리 샘플 ID. 없으면 `null`이며 기본 음성 사용 | 명세 |
+| `participants[].transcript_consent` | boolean | O | 대화 기록 저장 동의 여부 | 명세 |
+
+```json
+{
+  "room_id": "r_1",
+  "version": 1,
+  "game": "pubg",
+  "map": null,
+  "glossary_version": 1,
+  "participants": [
+    {
+      "participant_id": "p_1",
+      "number": 1,
+      "nickname": "민수",
+      "speak_lang": "ko",
+      "listen_lang": "ko",
+      "interpretation_on": true,
+      "voice_clone_on": true,
+      "voice_sample_id": "vs_123",
+      "transcript_consent": false
+    }
+  ]
+}
+```
+
+### 합친 용어집 `room:{room_id}:glossary:v{N}`
+
+공통, 장르, 게임, 방 용어를 Spring Boot가 합친 결과. 용어가 바뀌면 번호를 올려 새로 저장.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `glossary_version` | integer | O | 용어집 번호. 키의 `N`과 같은 값 | 명세 |
+| `terms` | object 배열 | O | 합친 용어 목록 | 명세 |
+| `terms[].term_id` | string | O | 용어 ID | 명세 |
+| `terms[].layer` | string | O | 용어의 출처. `ROOM`(방 용어). 공통·장르·게임 용어의 값은 미정 | 명세 |
+| `terms[].source_text` | string | O | 원래 표현 | 명세 |
+| `terms[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `terms[].translations` | object(언어 코드별 string) | O | 언어별 번역 표현 | 명세 |
+
+```json
+{
+  "glossary_version": 1,
+  "terms": [
+    {
+      "term_id": "t_1",
+      "layer": "ROOM",
+      "source_text": "개피",
+      "source_lang": "ko",
+      "translations": {
+        "en": "one shot",
+        "zh": "残血"
+      }
+    }
+  ]
+}
+```
+
+워커는 메모리에 올려 두고, 발화에 나온 용어와 방 용어 10~25개만 골라 번역에 사용 (PRD 5-2).
+
+### Pub/Sub `room:{room_id}`
+
+스냅샷을 저장한 다음에 알림을 보냄.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `type` | string | O | 알림 종류. 아래 표 참고 | 명세 |
+| `version` | integer | O | 스냅샷의 `version`과 같은 변경 번호 | 명세 |
+| `data` | object | O | `type`별 필드 | 명세 |
+
+```json
+{
+  "type": "settings.updated",
+  "version": 7,
+  "data": {
+    "participant_id": "p_1",
+    "listen_lang": "ja"
+  }
+}
+```
+
+| 우선순위 | `type` | `data` | 적용 시점 |
+|---|---|---|---|
+| P0 | `participant.joined`, `participant.left` | 참여자 한 명의 상태 | 즉시 |
+| P0 | `settings.updated` | 바뀐 언어, 통역 on/off, 목소리 복제 on/off | 다음 발화 |
+| P0 | `glossary.updated` | 새 `glossary_version` | 다음 발화 |
+| P0 | `voice_sample.deleted` | 지울 `voice_sample_id` | 즉시. 메모리의 특징값도 삭제 |
+| P0 | `agent.pending_ended` | 끝난 `command_id`, 요청한 참여자, `reply` | 즉시 |
+
+`version`은 방마다 1씩 증가. 워커가 다시 켜졌거나 `version`이 건너뛰면 스냅샷을 다시 읽음. 방이 끝나면 Spring Boot가 두 스냅샷을 삭제.
+
+**`type`별 `data` 필드**
+
+| type | 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|---|
+| `settings.updated` | `participant_id` | string | O | 설정을 바꾼 참여자 ID | 명세 |
+| `settings.updated` | `speak_lang` | string | X | 바뀐 발화 언어 | 명세 |
+| `settings.updated` | `listen_lang` | string | X | 바뀐 수신 언어 | 명세 |
+| `settings.updated` | `interpretation_on` | boolean | X | 바뀐 통역 사용 여부 | 명세 |
+| `settings.updated` | `voice_clone_on` | boolean | X | 바뀐 목소리 복제 사용 여부 | 명세 |
+| `glossary.updated` | `glossary_version` | integer | O | 새 용어집 번호 | 명세 |
+| `voice_sample.deleted` | `voice_sample_id` | string | O | 삭제할 목소리 샘플 ID | 명세 |
+| `agent.pending_ended` | `command_id` | string | O | 끝난 명령 ID | 명세 |
+| `agent.pending_ended` | `participant_id` | string | O | 명령을 요청한 참여자 ID | 제안 |
+| `agent.pending_ended` | `reply` | object 또는 null | O | 읽어 줄 문장. `POST /internal/voice-commands` 응답의 `reply`와 같은 형식 | 명세 |
+
+`participant.joined`와 `participant.left`의 `data`는 방 상태의 `participants[]` 항목 하나와 같은 형식이다. `settings.updated`는 바뀐 필드만 보낸다.
+
+## 5. Python 워커 → Spring Boot (HTTP)
+
+| 우선순위 | Method | Path | 설명 | 성공 | 실패 |
+|---|---|---|---|---|---|
+| P0 | POST | `/internal/ai-events` | 통역 상태, 목소리 복제 상태, 품질 기록 전달 (여러 건) | 204 | 같은 `event_id`로 재전송 |
+| P0 | POST | `/internal/voice-commands` | 음성 명령과 확인 응답 전달 | 200 | 응답의 `state`, `code` |
+
+### `POST /internal/ai-events`
+
+요청. 성공하면 본문 없이 204를 반환한다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `events` | object 배열 | O | 보낼 이벤트 목록 | 명세 |
+| `events[].event_id` | string | O | 이벤트 ID. 재전송할 때도 같은 값 사용 | 명세 |
+| `events[].type` | string | O | 이벤트 종류. 아래 표 참고 | 명세 |
+| `events[].room_id` | string | O | 방 ID | 명세 |
+| `events[].at` | string(UTC 시각) | O | 이벤트가 발생한 시각 | 명세 |
+| `events[].data` | object | O | `type`별 필드 | 명세 |
+
+```json
+{
+  "events": [
+    {
+      "event_id": "e_1",
+      "type": "voice_clone.status",
+      "room_id": "r_1",
+      "at": "2026-12-22T12:00:00.000Z",
+      "data": {
+        "participant_id": "p_1",
+        "voice_sample_id": "vs_123",
+        "state": "collecting",
+        "attempt": 2,
+        "reason": "TOO_NOISY"
+      }
+    }
+  ]
+}
+```
+
+| 우선순위 | `type` | `data` | Spring Boot의 처리 |
+|---|---|---|---|
+| P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
+| P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
+| P0 | `quality.recorded` | 발화 ID, 단계별 처리 시간, 실패한 단계 | 같은 `event_id`는 한 번만 PostgreSQL에 저장 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 역번역용으로 Redis에 잠시 보관 |
+| P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
+
+**`type`별 `data` 필드**
+
+| type | 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|---|
+| `interpretation.status` | `participant_ids` | string 배열 | O | 영향받는 참여자 ID 목록. Spring Boot가 전달할 대상 | 제안 |
+| `interpretation.status` | `state` | string | O | `ok`, `failed`, `recovered` | 명세 |
+| `interpretation.status` | `stage` | string 또는 null | O | 문제가 생긴 단계. `stt`, `translation`, `tts`. 정상이면 `null`. 워커 미입장·이탈은 Spring Boot가 감지하므로 보내지 않음 | 명세 |
+| `voice_clone.status` | `participant_id` | string | O | 목소리 샘플을 등록한 참여자 ID | 명세 |
+| `voice_clone.status` | `voice_sample_id` | string | O | 목소리 샘플 ID | 명세 |
+| `voice_clone.status` | `state` | string | O | `collecting`, `ready`, `failed` | 명세 |
+| `voice_clone.status` | `attempt` | integer | O | 시도 횟수. 1~5 | 명세 |
+| `voice_clone.status` | `reason` | string 또는 null | O | 마지막 시도의 실패 사유. 없으면 `null`. `TOO_NOISY` 외의 값은 미정 | 명세 |
+| `quality.recorded` | `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
+| `quality.recorded` | `speech_ended_at` | string(UTC 시각) | O | 실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각 | 명세(검토 중) |
+| `quality.recorded` | `endpoint_detected_at` | string(UTC 시각) | O | 발화 종료를 판정한 시각 | 명세(검토 중) |
+| `quality.recorded` | `stage_ms` | object | O | 단계별 처리 시간(밀리초). 수신 언어가 여러 개일 때의 기록 단위는 미정 | 제안 |
+| `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 음성 인식 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 번역 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 음성 합성 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
+
+**재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
+| `track_sid` | string | O | 통역음을 보내는 LiveKit 트랙 ID | 명세(검토 중) |
+| `segment_seq` | integer | O | 트랙 안의 발화 구간 순번 | 명세(검토 중) |
+| `state` | string | O | `started`(시작), `cancelled`(취소) | 제안 |
+
+- 상태는 바로 보내고 품질 기록은 `POST /internal/ai-events`의 `events`에 모아 비동기로 전송한다. 응답 유실 시 같은 `event_id`로 재시도한다.
+- **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 보정이 안 된 표본은 집계에서 분리하고 공통 시계로 기록한 시험 음성과 대조한다. 청자별 실제 재생은 WebSocket §5, 목표와 집계는 ADR §05를 따른다.
+- **자막 없는 재생 연결 제안**　워커가 자막 표시 여부와 무관하게 LiveKit DataChannel로 `utterance_id`, `track_sid`, `segment_seq`와 시작·취소 구분을 해당 청자에게 보낸다. 앱은 트랙의 발화 구간에 ID를 연결하고 실제 오디오 재생이 시작될 때만 보고한다. 제어 메시지 수신 시각은 재생 시각으로 쓰지 않는다. 음성과 제어 정보의 순서가 엇갈리면 임의로 매칭하지 않고 미확인으로 분리한다. 구간 경계 식별과 취소 신호의 도착 순서는 통합 시험에서 확인한다.
+- 이미 처리한 `event_id`는 건너뜀
+- Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
+- `quality.recorded`에 음성과 대화 내용은 넣지 않음
+- `utterance.finalized`는 대화 기록에 동의한 참여자의 발화만 전송
+
+### `POST /internal/voice-commands` (P0)
+
+워커는 호출한 뒤의 말을 글자로 바꿔 전달하고, 해석과 실행은 Spring Boot가 담당.
+
+요청. 되묻기에 대한 답이면 앞에서 받은 `command_id`를 함께 전송하고, 새 명령이면 `null`.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `event_id` | string | O | 요청 ID. 같은 발화를 재전송할 때는 같은 값 사용 | 명세 |
+| `command_id` | string 또는 null | O | 되묻기에 대한 답이면 앞에서 받은 명령 ID. 새 명령이면 `null` | 명세 |
+| `room_id` | string | O | 방 ID | 명세 |
+| `participant_id` | string | O | 명령을 요청한 참여자 ID | 명세 |
+| `lang` | string | O | 발화 언어 | 명세 |
+| `text` | string | O | 글자로 바꾼 발화 | 명세 |
+
+```json
+{
+  "event_id": "e_7",
+  "command_id": null,
+  "room_id": "r_1",
+  "participant_id": "p_1",
+  "lang": "ko",
+  "text": "소리 반으로 줄여 줘"
+}
+```
+
+응답
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `command_id` | string | O | 명령 ID | 명세 |
+| `state` | string | O | 처리 상태. 7장의 "처리 상태" 참고 | 명세 |
+| `code` | string 또는 null | O | 실패했을 때의 에러 코드 | 명세 |
+| `reply` | object 또는 null | O | 요청자에게 읽어 줄 말. 없으면 `null` | 명세 |
+| `reply.text` | string | O | 읽어 줄 문장 | 명세 |
+| `reply.lang` | string | O | 문장의 언어 | 명세 |
+
+```json
+{
+  "command_id": "cmd_1",
+  "state": "clarifying",
+  "code": null,
+  "reply": {
+    "text": "누구 소리를 줄일까요?",
+    "lang": "ko"
+  }
+}
+```
+
+- `reply`는 요청자에게 읽어 줄 문장. 워커가 음성으로 합성해 요청자에게만 재생. 읽을 말이 없으면 `null`
+- 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 정해진 시간 안에 오지 않으면 `RESULT_UNKNOWN`
+- `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 사람의 다음 발화를 통역하지 않고 답으로 전송
+- 화면에서 먼저 답했거나 시간이 지나면 `agent.pending_ended`를 받아 다시 통역
+- 같은 `event_id`는 한 번만 처리한다. 다시 받으면 앞의 응답을 돌려준다. 같은 발화를 재시도할 때는 같은 `event_id`를 사용하고, 새 명령과 확인 발화에는 새 `event_id`를 부여한다.
+
+## 6. 텍스트 AI (Spring Boot → Bedrock)
+
+Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰는 API는 **REST API 명세서** 참고.
+
+| 우선순위 | 기능 | 호출 경로 | AI에 보내는 것 | AI에서 받는 것 | 실패 시 |
+|---|---|---|---|---|---|
+| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장, 언어 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED` |
+| P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어 | 문구 | `AI_FAILED` |
+| P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
+| P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`. 직접 입력으로 등록 |
+| P1 | 역번역 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | 보관 중인 원문과 번역문 | 역번역, 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED` |
+| P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
+| P0 | 비공개 음성 명령 해석 | `POST /internal/voice-commands` | 발화와 권한 범위 | 명령, 인자, 확인 요청 | `AI_FAILED` |
+| P1 | 입력창·슬래시 명령 해석 | `POST /agent/messages` | 문장, 방 상태, 쓸 수 있는 명령 | 명령과 인자, 되묻기 | `AI_FAILED` |
+| P2 | 기록 기반 질의응답 | 음성 명령, `POST /agent/messages` | 질문, 동의한 대화 기록 | 답, 근거가 된 발화 | 확인되지 않는다고 안내 |
+
+**P0 기능의 입출력 필드**　이 문서에는 필드 이름이 없어 모두 제안이며, REST 요청·응답 초안과 이름을 맞췄다.
+
+방 설정 초안
+
+| 방향 | 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|---|
+| 입력 | `text` | string | O | 원하는 방을 설명한 문장 |
+| 입력 | `lang` | string | O | 문장의 언어 |
+| 출력 | `name` | string | O | 방 이름 |
+| 출력 | `game` | string 또는 null | O | 게임 키. 문장에서 찾지 못하면 `null` |
+| 출력 | `map` | string 또는 null | O | 맵 키. 문장에서 찾지 못하면 `null` |
+| 출력 | `capacity` | integer 또는 null | O | 정원. 문장에서 찾지 못하면 `null` |
+| 출력 | `visibility` | string | O | `public`, `private`. 문장에 없으면 `private` |
+
+초대 문구
+
+| 방향 | 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|---|
+| 입력 | `room_name` | string | O | 방 이름 |
+| 입력 | `game` | string | O | 게임 키 |
+| 입력 | `lang` | string | O | 문구를 만들 언어 |
+| 출력 | `text` | string | O | 초대 문구 |
+
+채팅 번역
+
+| 방향 | 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|---|
+| 입력 | `messages` | object 배열 | O | 번역할 메시지 목록 |
+| 입력 | `messages[].message_id` | string | O | 메시지 ID |
+| 입력 | `messages[].text` | string | O | 원문 |
+| 입력 | `messages[].lang` | string | O | 원문의 언어 |
+| 입력 | `lang` | string | O | 번역할 언어 |
+| 입력 | `game` | string 또는 null | O | 게임 키. DM처럼 게임이 없으면 `null` |
+| 출력 | `items` | object 배열 | O | 요청한 순서대로 정렬한 결과 |
+| 출력 | `items[].message_id` | string | O | 메시지 ID |
+| 출력 | `items[].status` | string | O | `ok`, `failed` |
+| 출력 | `items[].text` | string 또는 null | O | 번역문. 실패하면 `null` |
+
+용어 뜻 변환
+
+| 방향 | 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|---|
+| 입력 | `source_text` | string | O | 원래 표현 |
+| 입력 | `source_lang` | string | O | 원래 표현의 언어 |
+| 입력 | `meaning` | string | O | 모국어로 쓴 뜻 |
+| 입력 | `game` | string | O | 게임 키 |
+| 입력 | `target_langs` | string 배열 | O | 변환할 언어 목록 |
+| 출력 | `translations` | object(언어 코드별 string) | O | 언어별 번역 표현 |
+
+비공개 음성 명령 해석의 필드는 7장의 "해석 입력 예시"와 "해석 결과 예시"에 있다.
+
+- AI가 만든 값은 Spring Boot가 형식과 범위를 다시 검사한 뒤 사용. 게임과 정원도 여기서 확인
+- 채팅의 멘션(`<@u_2>`)은 번역하지 않고 유지
+- 채팅 번역 결과는 Spring Boot가 저장해 재사용
+- 용어 팩은 점수가 기준값(PRD 예시 0.70) 이상일 때만 연결
+
+## 7. 에이전트
+
+**1/6 필수(P0)**　팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정 네 가지다. 워커가 명령을 인식해 내부 HTTP로 전달한다. Spring Boot가 해석과 권한을 확인하고 실행을 조정한다. 개인 청취 설정은 요청자 앱에서만 적용하고 방 코드는 조회 권한을 확인하고 현재 유효한 6자리를 요청자에게만 알려 준다. 미발급 시 자동 발급 없이 본인에게 안내하는 안을 제안한다. 조회 권한의 기본값은 방장이다. 용어 교정은 권한과 명시적인 승인을 확인한 뒤 이 방의 다음 발화부터 반영한다.
+
+| 명령 | 예시 발화 | 인자 | 실행 위치 | 권한 | 확인 |
+|---|---|---|---|---|---|
+| `set_volume` | "Alex 목소리 절반으로 줄여 줘" | `target_participant_id`, `mode`, `value` | 브라우저 | Participant | - |
+| `set_original_audio` | "일본어 원음도 같이 들려줘" | `lang`, `on` | 브라우저 | Participant | - |
+| `get_invite_code` | "우리 방 코드 알려줘" | 없음 | Spring Boot | `room_code_view` (기본 방장) | - |
+| `upsert_room_glossary` | "눕혔다는 처치가 아니라 기절이야" | `source_text`, `source_lang`, `meaning` | Spring Boot | 등록은 Participant, 수정은 `glossary_edit` (기본 참여자 모두) | O |
+
+**명령별 인자**
+
+| 명령 | 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|---|
+| `set_volume` | `target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
+| `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
+| `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+| `set_original_audio` | `lang` | string | O | 원음을 들을 언어 | 명세 |
+| `set_original_audio` | `on` | boolean | O | 원음 청취 여부 | 명세 |
+| `upsert_room_glossary` | `source_text` | string | O | 원래 표현 | 명세 |
+| `upsert_room_glossary` | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `upsert_room_glossary` | `meaning` | string | O | 모국어로 말한 새 뜻 | 명세 |
+
+`get_invite_code`는 인자가 없다.
+
+- `set_volume`, `set_original_audio`는 말이 끝난 뒤 설정 반영까지 1초 이내가 목표 (PRD 3-7)
+- `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
+- 권한 범위는 `GET /rooms/{room_id}`의 `permissions`와 같은 값을 쓰고 Spring Boot가 확인. 방장이 바꾸는 기능은 P1
+- `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다.
+
+**명령을 듣고 답하는 순서**
+
+1. 사용자가 단축키나 호출어로 호출
+2. 호출이 끝날 때까지 그 사람의 목소리를 팀원에게 보내지 않고, 워커는 통역하지 않음
+3. 워커가 명령을 글자로 바꿔 `POST /internal/voice-commands`로 전달
+4. Spring Boot가 해석, 권한 확인, 실행 후 `reply`를 응답
+5. 워커가 `reply`를 음성으로 합성해 요청자에게만 재생
+6. 완료, 취소, 실패, 시간 초과 모두 마이크를 대화 상태로 되돌림. 실패하면 기존 설정 유지
+
+데스크톱 앱은 단축키, 웹은 호출어를 제안한다. 웹은 게임 화면이 앞에 있으면 키 입력을 받지 못한다.
+
+**비공개 명령 처리 제안**　호출 시점부터 확인·취소·시간 초과까지 요청자 앱에서 팀에 보내는 마이크 트랙을 차단하고 명령 전용 입력만 워커로 전달한다. 워커는 이 구간을 팀 통역과 자막에서 제외한다. 응답은 요청자에게만 전달한다. 동일 언어 직통과 장애 시 원음 전환에도 이 규칙을 적용한다. 호출어 앞부분의 노출 방지와 전용 입력 경로는 구현 전 검증한다.
+
+입력창·슬래시 명령과 방 생성은 P1이다. 전체 명령 35개와 상세 확인 절차는 **AI 에이전트 상세 명세**를 참고한다.
+
+**해석 입력 예시**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `command_id` | string | O | 명령 ID | 명세 |
+| `lang` | string | O | 발화 언어 | 명세 |
+| `text` | string | O | 글자로 바꾼 발화 | 명세 |
+| `context` | object | O | 명령을 해석할 때 참고하는 정보 | 명세 |
+| `context.room_id` | string | O | 방 ID | 명세 |
+| `context.server_id` | string 또는 null | O | 서버 ID. 서버 밖이면 `null` | 명세 |
+| `context.channel_id` | string 또는 null | O | 채널 ID. 채널 밖이면 `null` | 명세 |
+| `context.participants` | object 배열 | O | 방 참여자 목록 | 명세 |
+| `context.participants[].participant_id` | string | O | 참여자 ID | 명세 |
+| `context.participants[].number` | integer | O | 참여자 번호 | 명세 |
+| `context.participants[].nickname` | string | O | 닉네임 | 명세 |
+| `commands` | object 배열 | O | 사용할 수 있는 명령 목록 | 명세 |
+| `commands[].name` | string | O | 명령 이름 | 명세 |
+| `commands[].description` | string | O | 명령 설명 | 명세 |
+| `commands[].input_schema` | object | O | 인자의 JSON Schema | 명세 |
+| `pending` | object 또는 null | O | 되묻는 중인 명령. 첫 요청이면 `null` | 명세 |
+| `pending.name` | string | O | 명령 이름 | 명세 |
+| `pending.args` | object | O | 지금까지 파악한 인자 | 명세 |
+| `pending.question` | string | O | 사용자에게 한 질문 | 명세 |
+
+```json
+{
+  "command_id": "cmd_3",
+  "lang": "ko",
+  "text": "2번",
+  "context": {
+    "room_id": "r_1",
+    "server_id": null,
+    "channel_id": null,
+    "participants": [
+      {
+        "participant_id": "p_2",
+        "number": 2,
+        "nickname": "Jake"
+      }
+    ]
+  },
+  "commands": [
+    {
+      "name": "set_volume",
+      "description": "내 기기에서 팀원 한 명의 소리 크기를 바꾼다",
+      "input_schema": {
+        "type": "object"
+      }
+    }
+  ],
+  "pending": {
+    "name": "set_volume",
+    "args": {},
+    "question": "누구 소리를 줄일까요?"
+  }
+}
+```
+
+**해석 결과 예시**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `result` | string | O | `command`, `clarify`, `cancel`, `none` | 명세 |
+| `name` | string 또는 null | O | 명령 이름. 파악하지 못했으면 `null` | 명세 |
+| `args` | object 또는 null | O | 명령별 인자. 파악하지 못했으면 `null` | 명세 |
+| `question` | string 또는 null | O | 되물을 질문. `clarify`가 아니면 `null` | 명세 |
+
+```json
+{
+  "result": "command",
+  "name": "set_volume",
+  "args": {
+    "target_participant_id": "p_2",
+    "mode": "scale",
+    "value": 70
+  },
+  "question": null
+}
+```
+
+| `result` | 의미 |
+|---|---|
+| `command` | 명령과 인자를 모두 파악 |
+| `clarify` | 추가 질문 필요 |
+| `cancel` | 사용자가 취소 |
+| `none` | 맞는 명령 없음 |
+
+`pending`은 되묻는 중일 때만 있고, 첫 요청이면 `null`. `input_schema`는 줄여 쓴 예시.
+
+**처리 상태**
+
+| `state` | 의미 |
+|---|---|
+| `done` | 실행 완료 |
+| `clarifying` | 되묻고 답을 기다림 |
+| `needs_confirm` | 요청한 사람의 확인을 기다림 |
+| `rejected` | 권한 없음, 값 오류 |
+| `cancelled` | 거절, 새 명령, 시간 초과 |
+| `failed` | 실행 실패 또는 결과 확인 불가 |
+
+### 안전 규칙
+
+- 요청한 사람은 LLM이 정하지 않음. 음성은 마이크 트랙, 입력창은 로그인 정보로 서버가 확인
+- LLM이 만든 인자는 Spring Boot가 형식과 권한을 다시 검사
+- 같은 `command_id`는 한 번만 실행
+- 다른 사람에게 영향을 주는 명령은 확인 후 실행
+- 명령과 답은 요청자 외의 참여자에게 전달하지 않음
+- 에이전트가 느리거나 실패해도 통역은 계속
+
+## 8. 장애 시 동작 (목표)
+
+| 멈춘 곳 | 유지되는 것 | 멈추는 것 | 복구 |
+|---|---|---|---|
+| Python 워커 | 원음 통화, 채팅 | 통역 | 방에 다시 들어가 스냅샷을 읽고 재개. 밀린 음성은 버림 |
+| GPU | 원음 통화, 채팅 | 통역 | 상용 음성 API로 주소 교체 |
+| Spring Boot | 진행 중인 통화와 통역 (마지막 설정) | 입장, 채팅, 명령 | 워커가 최근 이벤트를 재전송 |
+| Redis | 통화, 통역 (마지막 설정) | 바뀐 설정 반영 | 스냅샷 다시 읽기 |
+| Bedrock | 통화, 통역 | 채팅 번역, 방 초안, 에이전트 | 다시 시도, 직접 입력 |
+
+## 9. 미정
+
+- 음성 인식 재현 결과 및 팀 채택 여부, 번역·음성 합성 비교 결과 (§2)
+- 요청별 대기 시간 한도 (측정 후 결정)
+- 교전 중 발화와 일상 대화를 구분하는 방법
+- 워커가 들어오기를 기다리는 시간
+- 외부 HTTPS와 내부 Redis·LiveKit·Spring Boot·GPU 경로별 실제 포트 및 연결 확인. 인프라 문서의 통신 표를 따른다.
+- 워커 상태 확인(heartbeat) 방법. Redis는 Spring Boot만 쓰므로 워커가 HTTP로 알려야 함
+- 명령 호출을 감지하는 위치, 첫 음절부터 팀 송출을 차단하는 방법과 전용 입력 경로 (§7)
+- 호출어의 이름, 브라우저가 호출 시작과 끝을 워커에 알리는 방법 (LiveKit DataChannel 제안)
+- 되묻기와 확인을 기다리는 시간
+- 번역음 트랙을 청자별로 만들지, 언어별로 만들지
+- 역번역에 쓸 최근 발화의 보관 시간, 대화 기록에 동의하지 않은 사람의 발화를 써도 되는지 (PRD 5-3은 동의한 경우에만 임시 보관)
+- 상용 API로 보내는 데이터의 범위 (음성, 발화, 명령, 참여자 닉네임)와 약관 표시
+- 목소리 특징값의 저장 위치와 보관 기간, 업로드한 녹음의 길이·소음을 검사하는 위치

@@ -1,0 +1,505 @@
+# WebSocket 이벤트 명세서
+
+> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 17:27. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+
+| 항목 | 내용 |
+|---|---|
+| 버전 | v0.10 (Draft) |
+| 최종 수정 | 2026-12-24 |
+| 구간 | 브라우저 ↔ Spring Boot |
+| 상태 | 팀 검토 전. `data` 필드는 모두 제안 |
+
+공통 규칙과 에러 코드는 **메인 API 명세서** 참고.
+
+**필드 표 읽는 법**　타입, 필수 여부, 설명은 2026-12-24에 추가한 제안이며 팀 검토 전이다.
+
+- 필수: O는 항상 보내는 필드다. 값이 없으면 `null`을 보낸다. X는 생략할 수 있다.
+- 구분: "명세"는 이 문서에 이름이 있던 필드, "명세(검토 중)"는 본문에 "제안"이나 "검토 중"으로 적혀 있던 필드, "제안"은 이번에 이름을 붙인 필드다. 첫 표에 적힌 대로 `data` 필드는 "명세"로 표시한 것도 확정 전이다.
+- 타입에 적힌 `Room`, `Term`, `Message`는 [P0 요청·응답 초안](p0/README.md)의 "3. 공통 객체"에 있다.
+- P1·P2 이벤트의 표는 구현할 때 추가한다.
+
+## 1. 연결
+
+| 연결 | 대상 | 연결 시점 | 용도 |
+|---|---|---|---|
+| `/ws/me` | 로그인 사용자 | 로그인한 동안 | 채팅, 친구, 통화 수신, 서버 상태 |
+| `/ws/rooms/{room_id}` | 방 참여자 (게스트 포함) | 방에 있는 동안 | 참여자, 통역 상태, 용어, 에이전트 |
+
+**메시지 형식**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `type` | string | O | 이벤트 이름 | 명세 |
+| `data` | object | O | 이벤트별 필드. 2~5장의 표 참고 | 명세 |
+
+```json
+{
+  "type": "participant.left",
+  "data": {
+    "participant_id": "p_2",
+    "count": 1,
+    "reason": "left"
+  }
+}
+```
+
+- 변경 요청은 REST로 보낸다. 브라우저 발신 이벤트는 `client.command_result`와 `agent.confirm`이다. §5의 재생 보고는 검토 중인 추가 제안이다.
+- 연결이 끊긴 동안 이벤트를 재전송하지 않는다. 재연결 후 `GET /rooms/{room_id}`로 상태를 복원한다. REST §13의 `interpretation_status`와 `voice_clone_status`는 사용자 설정과 분리한 응답 제안이다.
+- 음성과 자막은 WebSocket이 아니라 LiveKit으로 전송 (**AI 인터페이스 명세서** 참고)
+- 방향 표기: S→C는 서버에서 브라우저로, C→S는 브라우저에서 서버로
+
+## 2. 방 이벤트 `/ws/rooms/{room_id}`
+
+| 우선순위 | 방향 | 이벤트 | 언제 | `data` | 받는 사람 |
+|---|---|---|---|---|---|
+| P0 | S→C | `participant.joined` | 참여자 입장 | `participant`, `count` | 방 전체 |
+| P0 | S→C | `participant.left` | 참여자 퇴장, 내보내기 | `participant_id`, `count`, `reason` | 방 전체 (내보낸 사람 포함) |
+| P0 | S→C | `participant.updated` | 참여자 정보 변경 | `participant`, `count` | 방 전체 |
+| P0 | S→C | `room.updated` | 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
+| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
+| P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
+| P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
+| P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_text`, `back_translation`, `terms` | 화자 |
+| P2 | S→C | `moderation.warned` | 발언 경고 | 구현 시 확정 | 구현 시 확정 |
+| P2 | S→C | `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | 구현 시 확정 | 구현 시 확정 |
+| P2 | S→C | `transcript.updated` | 대화 기록 시작·중지 | 구현 시 확정 | 방 전체 |
+
+**참여자 입장**. 참여자 정보 변경(`participant.updated`)도 같은 형식.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `participant` | object | O | 참여자 | 명세 |
+| `participant.participant_id` | string | O | 참여자 ID | 명세 |
+| `participant.number` | integer | O | 방 안에서 쓰는 참여자 번호 | 명세 |
+| `participant.nickname` | string | O | 닉네임 | 명세 |
+| `participant.speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `count` | integer | O | 현재 인원수 | 명세 |
+
+```json
+{
+  "type": "participant.joined",
+  "data": {
+    "participant": {
+      "participant_id": "p_2",
+      "number": 2,
+      "nickname": "Alex",
+      "speak_lang": "en"
+    },
+    "count": 2
+  }
+}
+```
+
+**참여자 퇴장**. `reason`은 `left`(스스로 나감, 연결 끊김) 또는 `removed`(방장이 내보냄). 내보낸 사람에게는 이 이벤트를 보낸 뒤 연결을 끊음.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `participant_id` | string | O | 나간 참여자 ID | 명세 |
+| `count` | integer | O | 퇴장 후 인원수 | 명세 |
+| `reason` | string | O | `left`(스스로 나감, 연결 끊김), `removed`(방장이 내보냄) | 명세 |
+
+**방 정보 변경**. `room`은 `GET /rooms/{room_id}` 응답의 `room`과 같은 형식. 초대 코드는 넣지 않음.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `room` | `Room` | O | 변경 후의 방 정보 | 명세 |
+
+**용어 변경**. `action`은 `upsert`(등록·교정) 또는 `delete`(기본 용어로 복귀). 다음 발화부터 적용.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀) | 명세 |
+| `term` | `Term` | O | 대상 용어. 필드는 아래 예시와 같음 | 명세 |
+
+```json
+{
+  "type": "glossary.updated",
+  "data": {
+    "action": "upsert",
+    "term": {
+      "term_id": "t_1",
+      "source_text": "개피",
+      "source_lang": "ko",
+      "meaning": "체력이 거의 없음",
+      "translations": {
+        "en": "one shot",
+        "zh": "残血"
+      },
+      "created_by": "p_1"
+    }
+  }
+}
+```
+
+**통역 상태**　`state`는 ok / failed / recovered, `stage`는 stt / translation / tts다. failed이면 해당 청자에게 원음을 자동으로 들려주고 상태를 알린다. recovered이면 사용자의 기존 청취 설정을 복원한다. 개인 명령 송출 차단은 장애 중에도 유지한다.
+
+**설계 제안**　워커 미입장·이탈은 `stage=worker`로 구분한다. 서버 A가 최초 입장 제한 시간 초과 또는 이탈을 감지해 통지한다. 재배정 후 통역 준비를 확인하고 복구를 알린다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `state` | string | O | `ok`, `failed`, `recovered` | 명세 |
+| `stage` | string 또는 null | O | 문제가 생긴 단계. `stt`, `translation`, `tts`. `worker`(워커 미입장·이탈)는 검토 중. 정상이면 `null` | 명세 |
+
+```json
+{
+  "type": "interpretation.status",
+  "data": {
+    "state": "failed",
+    "stage": "tts"
+  }
+}
+```
+
+**목소리 복제 상태**. `state`는 `collecting`, `ready`, `failed`. `attempt`는 1~5.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `voice_sample_id` | string | O | 목소리 샘플 ID | 명세 |
+| `state` | string | O | `collecting`, `ready`, `failed` | 명세 |
+| `attempt` | integer | O | 시도 횟수. 1~5 | 명세 |
+| `reason` | string 또는 null | O | 마지막 시도의 실패 사유. 없으면 `null`. `TOO_NOISY` 외의 값은 미정 | 명세 |
+
+```json
+{
+  "type": "voice_clone.status",
+  "data": {
+    "voice_sample_id": "vs_123",
+    "state": "collecting",
+    "attempt": 2,
+    "reason": "TOO_NOISY"
+  }
+}
+```
+
+**'통역 확인 요청' 신고 (P1)**. `lang`은 신고한 사람이 들은 언어. 화자에게는 모국어만 보여 주고, `terms`의 뜻 후보에서 고르거나 직접 입력하게 함.
+
+```
+{
+  "type": "utterance.reported",
+  "data": {
+    "utterance_id": "u_9", "lang": "zh", "source_text": "쟤 개피야", "back_translation": "쟤는 개의 피야",
+    "terms": [ { "source_text": "개피", "meanings": ["체력이 거의 없음", "개의 피"] } ]
+  }
+}
+```
+
+## 3. 개인 이벤트 `/ws/me`
+
+모두 P0, S→C.
+
+| 분류 | 이벤트 | 언제 | `data` | 받는 사람 |
+|---|---|---|---|---|
+| 채팅 | `message.created` | 새 메시지 | `message` | 채널을 볼 수 있는 사람 |
+| 채팅 | `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | `message` | 채널을 볼 수 있는 사람 |
+| 채팅 | `message.deleted` | 메시지 삭제 | `channel_id`, `message_id` | 채널을 볼 수 있는 사람 |
+| 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
+| 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
+| 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user` | 멘션된 사람 |
+| 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
+| 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
+| 친구 | `room.invited` | 친구가 방으로 초대 | `from_user`, `room_name`, `invite_url` | 초대받은 사람 |
+| 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
+| 통화 | `call.accepted` | 상대가 수락 | `room_id` | 거는 사람 |
+| 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
+| 서버 | `server.updated` | 채널·카테고리·멤버 변경 | `server_id` | 서버 멤버 |
+| 서버 | `voice.updated` | 음성 채널 인원·언어 변경 | `channel_id`, `participants`, `langs` | 서버 멤버 |
+| 상태 | `presence.updated` | 활동 상태 변경 | `user_id`, `status` | 친구, 같은 서버 멤버 |
+
+- `message`는 REST의 메시지 응답과 같은 형식
+- `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
+- `friend.updated`의 `state`는 `added`, `removed`
+- `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
+
+**이벤트별 `data` 필드**
+
+| 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|---|
+| `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
+| `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
+| `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
+| `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |
+| `reaction.updated` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
+| `reaction.updated` | `message_id` | string | O | 메시지 ID | 명세 |
+| `reaction.updated` | `emoji` | string | O | 추가하거나 취소한 이모지 | 명세 |
+| `reaction.updated` | `count` | integer | O | 이 이모지로 반응한 사람 수. 모두 취소하면 0 | 명세 |
+| `pin.updated` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
+| `pin.updated` | `message_id` | string | O | 메시지 ID | 명세 |
+| `pin.updated` | `pinned` | boolean | O | 고정 여부 | 명세 |
+| `mention.created` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
+| `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
+| `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
+| `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
+| `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
+| `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
+| `friend.updated` | `state` | string | O | `added`, `removed` | 명세 |
+| `room.invited` | `from_user` | object | O | 초대한 사용자 | 명세 |
+| `room.invited` | `room_name` | string | O | 방 이름 | 명세 |
+| `room.invited` | `invite_url` | string | O | 초대 링크 | 명세 |
+| `call.incoming` | `room_id` | string | O | 통화방 ID | 명세 |
+| `call.incoming` | `from_user` | object | O | 전화를 건 사용자 | 명세 |
+| `call.accepted` | `room_id` | string | O | 통화방 ID | 명세 |
+| `call.ended` | `room_id` | string | O | 통화방 ID | 명세 |
+| `call.ended` | `reason` | string | O | `declined`(거절), `no_answer`(무응답), `hung_up`(끊음) | 명세 |
+| `server.updated` | `server_id` | string | O | 서버 ID | 명세 |
+| `voice.updated` | `channel_id` | string | O | 음성 채널 ID | 명세 |
+| `voice.updated` | `participants` | integer | O | 현재 인원수 | 명세 |
+| `voice.updated` | `langs` | string 배열 | O | 참여자들의 언어 | 명세 |
+| `presence.updated` | `user_id` | string | O | 사용자 ID | 명세 |
+| `presence.updated` | `status` | string | O | 활동 상태. `online` 외의 값은 미정 | 명세 |
+
+`from_user`와 `user`의 필드
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `user_id` | string | O | 사용자 ID | 명세 |
+| `nickname` | string | O | 닉네임 | 명세 |
+| `tag` | string | O | 식별번호 4자리. 앞자리 0을 유지하는 문자열 | 명세 |
+
+**전화 수신**
+
+```json
+{
+  "type": "call.incoming",
+  "data": {
+    "room_id": "r_7",
+    "from_user": {
+      "user_id": "u_1",
+      "nickname": "민수",
+      "tag": "0427"
+    }
+  }
+}
+```
+
+**음성 채널 인원 변경**
+
+```json
+{
+  "type": "voice.updated",
+  "data": {
+    "channel_id": "c_2",
+    "participants": 2,
+    "langs": ["ko", "en"]
+  }
+}
+```
+
+## 4. 에이전트 이벤트
+
+**P0 · 1/6**　팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정에 필요한 확인·응답·제어 이벤트만 우선 적용한다. 명령과 응답은 요청자에게만 전달한다. 호출부터 확인·종료까지 팀에 공유하는 원음과 통역 경로를 차단한다. 명령 전용 음성 인식은 유지한다. 다른 명령의 구현 시기는 별도로 관리한다.
+
+방 안에서 요청하면 `/ws/rooms/{room_id}`, 그 밖에서는 `/ws/me` 사용. 요청한 사람에게만 전송.
+
+| 방향 | 이벤트 | 용도 | `data` |
+|---|---|---|---|
+| S→C | `agent.confirm_request` | 실행해도 되는지 확인 요청 | `command_id`, `name`, `values` |
+| C→S | `agent.confirm` | 확인 응답 (`yes` / `no`) | `command_id`, `answer` |
+| S→C | `agent.reply` | 처리 결과, 되묻기 | `command_id`, `state`, `name`, `values`, `code`, `text` |
+| S→C | `client.command` | 브라우저가 실행할 명령 | `command_id`, `name`, `args` |
+| C→S | `client.command_result` | 실행 결과 | `command_id`, `ok`, `values`, `code` |
+
+**이벤트별 `data` 필드**
+
+| 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|---|
+| `agent.confirm_request` | `command_id` | string | O | 명령 ID | 명세 |
+| `agent.confirm_request` | `name` | string | O | 명령 이름 | 명세 |
+| `agent.confirm_request` | `values` | object | O | 확인 화면에 표시할 값. 명령마다 다름 | 명세 |
+| `agent.confirm` | `command_id` | string | O | 명령 ID | 명세 |
+| `agent.confirm` | `answer` | string | O | `yes`, `no` | 명세 |
+| `agent.reply` | `command_id` | string | O | 명령 ID | 명세 |
+| `agent.reply` | `state` | string | O | 처리 상태. `done`, `clarifying`, `needs_confirm`, `rejected`, `cancelled`, `failed` | 명세 |
+| `agent.reply` | `name` | string 또는 null | O | 명령 이름. 명령을 파악하지 못했으면 `null` | 명세 |
+| `agent.reply` | `values` | object 또는 null | O | 결과 값. 명령마다 다름 | 명세 |
+| `agent.reply` | `code` | string 또는 null | O | 실패했을 때의 에러 코드 | 명세 |
+| `agent.reply` | `text` | string 또는 null | O | 되묻는 질문 등 화면에 표시할 문장 | 명세 |
+| `client.command` | `command_id` | string | O | 명령 ID | 명세 |
+| `client.command` | `name` | string | O | 명령 이름 | 명세 |
+| `client.command` | `args` | object | O | 실행에 필요한 인자. 명령마다 다름 | 명세 |
+| `client.command_result` | `command_id` | string | O | 명령 ID | 명세 |
+| `client.command_result` | `ok` | boolean | O | 실행 성공 여부 | 명세 |
+| `client.command_result` | `values` | object 또는 null | O | 실행 결과 값. 명령마다 다름 | 명세 |
+| `client.command_result` | `code` | string 또는 null | O | 실패했을 때의 에러 코드 | 명세 |
+
+명령마다 다른 `values`와 `args`의 필드는 아래 명령별 표에 있다.
+
+**확인이 필요한 명령**: "이 방에서 눕혔다는 기절로 번역해 줘"
+
+`agent.confirm_request`의 `values`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `values.source_text` | string | O | 원래 표현 | 명세 |
+| `values.old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 명세 |
+| `values.new_meaning` | string | O | 새 뜻 | 명세 |
+| `values.translations` | object(언어 코드별 string) | O | 언어별 번역 표현 | 명세 |
+
+`agent.reply`의 `values`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `values.source_text` | string | O | 원래 표현 | 명세 |
+| `values.new_meaning` | string | O | 저장된 뜻 | 명세 |
+
+```json
+[
+  {
+    "type": "agent.confirm_request",
+    "data": {
+      "command_id": "cmd_1",
+      "name": "upsert_room_glossary",
+      "values": {
+        "source_text": "눕혔다",
+        "old_meaning": "처치했다",
+        "new_meaning": "기절시켰다",
+        "translations": {
+          "en": "knocked"
+        }
+      }
+    }
+  },
+  {
+    "type": "agent.confirm",
+    "data": {
+      "command_id": "cmd_1",
+      "answer": "yes"
+    }
+  },
+  {
+    "type": "agent.reply",
+    "data": {
+      "command_id": "cmd_1",
+      "state": "done",
+      "name": "upsert_room_glossary",
+      "values": {
+        "source_text": "눕혔다",
+        "new_meaning": "기절시켰다"
+      },
+      "code": null,
+      "text": null
+    }
+  }
+]
+```
+
+**브라우저가 실행하는 명령**: "2번 소리 반으로 줄여 줘"
+
+`client.command`의 `args`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `args.target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
+| `args.mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
+| `args.value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+
+`client.command_result`의 `values`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `values.before` | integer | O | 변경 전 음량 | 명세 |
+| `values.after` | integer | O | 변경 후 음량 | 명세 |
+
+```json
+[
+  {
+    "type": "client.command",
+    "data": {
+      "command_id": "cmd_2",
+      "name": "set_volume",
+      "args": {
+        "target_participant_id": "p_2",
+        "mode": "scale",
+        "value": 50
+      }
+    }
+  },
+  {
+    "type": "client.command_result",
+    "data": {
+      "command_id": "cmd_2",
+      "ok": true,
+      "values": {
+        "before": 80,
+        "after": 40
+      },
+      "code": null
+    }
+  }
+]
+```
+
+**원음 청취 전환**: "일본어 원음도 같이 들려줘"
+
+`client.command`의 `args`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `args.lang` | string | O | 원음을 들을 언어 | 명세 |
+| `args.on` | boolean | O | 원음 청취 여부 | 명세 |
+
+```json
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_4",
+    "name": "set_original_audio",
+    "args": {
+      "lang": "ja",
+      "on": true
+    }
+  }
+}
+```
+
+**방 코드 조회**: "우리 방 코드 알려줘"
+
+`agent.reply`의 `values`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `values.room_code` | string 또는 null | O | 6자리 코드. 앞자리 0을 유지하는 문자열. 발급 전이면 `null` | 명세 |
+
+- 확인 요청은 화면과 음성 두 가지로 전달. 음성으로 읽어 주는 답은 워커가 요청자에게만 재생 (**AI 인터페이스 명세서** 5·7장)
+- 방 코드 조회의 답은 `agent.reply`의 `values.room_code`로 요청자에게만 전송
+- 브라우저는 같은 `command_id`를 한 번만 실행. 다시 받으면 앞의 결과를 재전송
+- 여러 탭에서 확인 요청이 보이면 먼저 도착한 응답만 처리
+- `client.command_result`가 오지 않으면 완료로 표시하지 않음 (`RESULT_UNKNOWN`)
+- `state`는 `done`, `clarifying`, `needs_confirm`, `rejected`, `cancelled`, `failed`. 의미는 **AI 인터페이스 명세서** 참고
+
+## 5. 재생 시각 보고 및 미결정 사항
+
+**설계 제안 · 음성 지연 측정**　청자 앱이 방 연결에서 `playback.started`를 C→S로 보낸다. 서버는 연결에서 청자를 식별하고 방·발화·청자별 첫 유효 보고만 집계한다. 예시는 협의용이다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
+| `played_at` | string(UTC 시각) | O | 첫 통역음 재생을 시작한 시각(기기 시각) | 명세(검토 중) |
+| `clock_offset_ms` | integer | O | 보정량(밀리초). 서버 기준 시각에서 기기 시각을 뺀 값 | 명세(검토 중) |
+
+```json
+{
+  "type": "playback.started",
+  "data": {
+    "utterance_id": "u_1",
+    "played_at": "2026-12-24T03:00:00.750Z",
+    "clock_offset_ms": 10
+  }
+}
+```
+
+`played_at`은 첫 통역음 재생 시작 시각이다. 보정량은 서버 기준 시각에서 기기 시각을 뺀 값이다. 시간 보정이 검증되지 않은 표본은 지연 통계에서 분리한다. 재생 보고가 없으면 누락 후보로 기록하고 전송 실패와 구분한다.
+
+**자막 없는 재생 연결 제안**　워커가 자막 표시 여부와 무관하게 LiveKit DataChannel로 `utterance_id`, `track_sid`, `segment_seq`와 시작·취소 구분을 해당 청자에게 보낸다. 앱은 트랙의 발화 구간에 ID를 연결하고 실제 오디오 재생이 시작될 때만 보고한다. 제어 메시지 수신 시각은 재생 시각으로 쓰지 않는다. 음성과 제어 정보의 순서가 엇갈리면 임의로 매칭하지 않고 미확인으로 분리한다. 구간 경계 식별과 취소 신호의 도착 순서는 통합 시험에서 확인한다.
+
+이 제어 메시지의 필드 표는 **AI 인터페이스 명세서** 5장에 있다.
+
+**미결정 사항**
+
+- **WebSocket 인증 방법**: 브라우저의 WebSocket은 `Authorization` 헤더를 붙일 수 없어 `room_token`을 다른 방법으로 전달해야 함 (예: 연결 직후 첫 메시지, 짧게 쓰는 일회용 티켓)
+- 연결 확인(ping) 주기와 재연결 간격
+- 일시적 끊김을 퇴장으로 보기까지의 시간
+- 같은 사용자가 여러 탭을 열었을 때의 처리
+- 입장 전 완료된 복제 상태는 첫 방 조회로 동기화하는 방안을 검증한다. 늦은 이벤트와 조회 결과의 순서 처리 기준은 협의한다.
+- 재생 시각의 기기별 측정 지점, 시계 보정 검증 방식, 누락 판정 시간은 통합 시험에서 정한다.
+
+**2026.12.24 개정** · 변경 이력(팀 노션)
