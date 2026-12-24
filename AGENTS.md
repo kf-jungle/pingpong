@@ -78,8 +78,8 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 ## Git
 
-- Do not push directly to `main`. Name branches with the Jira key, like `feat/PING-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
-- End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PING-12)`.
+- Do not push directly to `main`. Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
+- End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Follow `CONTRIBUTING.md` for pull requests, reviews and merge criteria.

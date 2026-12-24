@@ -5,7 +5,7 @@ GitHub Flow를 따른다. `main`은 항상 실행 가능한 상태로 유지하�
 ## 1. 작업 순서
 
 1. GitHub에서 이슈를 만든다. Jira 작업은 자동으로 생긴다.
-2. Jira에서 담당자, 우선순위, 마감을 정하고 작업 키(예: `PING-12`)를 확인한다.
+2. Jira에서 담당자, 우선순위, 마감을 정하고 작업 키(예: `PP-12`)를 확인한다.
 3. 최신 `main`에서 Jira 키를 넣은 브랜치를 만든다.
 4. 작업한 뒤 [통과 기준](#5-통과-기준)을 확인한다.
 5. PR을 열고 리뷰를 요청한다. AI 리뷰를 받았으면 지적을 먼저 처리한 뒤 사람에게 요청한다.
@@ -15,13 +15,13 @@ GitHub Flow를 따른다. `main`은 항상 실행 가능한 상태로 유지하�
 ```bash
 git switch main
 git pull
-git switch -c feat/PING-12-room-join
+git switch -c feat/PP-12-room-join
 ```
 
 ## 2. 브랜치
 
-- 형식: `타입/Jira키-영문-설명` (예: `feat/PING-12-room-join`)
-- Jira 키는 대문자로 쓴다. 이 문서의 `PING`은 예시이며, 실제 작업에 표시된 키를 쓴다.
+- 형식: `타입/Jira키-영문-설명` (예: `feat/PP-12-room-join`)
+- Jira 키는 대문자로 쓴다.
 - `docs`와 `chore`는 이슈 없이 작업할 수 있으며, 이때 Jira 키를 생략한다. (예: `docs/contributing-guide`)
 - 수명은 하루, 길어도 이틀로 한다. 더 걸리는 작업은 이슈를 나눈다.
 - `develop` 브랜치는 두지 않는다.
@@ -30,7 +30,7 @@ git switch -c feat/PING-12-room-join
 
 - PR 제목과 모든 커밋 메시지는 `타입(영역): 한국어 설명` 형식을 지킨다. (예: `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`)
 - 영역은 생략할 수 있다.
-- PR 제목 끝에는 Jira 키를 붙인다. (예: `feat(room): 방 입장 화면 추가 (PING-12)`)
+- PR 제목 끝에는 Jira 키를 붙인다. (예: `feat(room): 방 입장 화면 추가 (PP-12)`)
 - Squash merge할 때 커밋 제목을 PR 제목과 같게 맞춘다. 이 제목이 `main`의 기록으로 남고, Jira 키로 Jira 작업과 연결된다.
 
 | 타입 | 용도 |
@@ -83,8 +83,8 @@ GitHub 이슈 번호와 Jira 키의 숫자는 서로 다를 수 있으므로 아
 
 | 위치 | 적는 값 | 예시 |
 | --- | --- | --- |
-| 브랜치 이름 | Jira 키 | `feat/PING-12-room-join` |
-| PR 제목 | Jira 키 | `feat(room): 방 입장 화면 추가 (PING-12)` |
+| 브랜치 이름 | Jira 키 | `feat/PP-12-room-join` |
+| PR 제목 | Jira 키 | `feat(room): 방 입장 화면 추가 (PP-12)` |
 | PR 본문 | GitHub 이슈 번호 | `Closes #7` |
 
 ## 7. 기능 동결과 긴급 수정
