@@ -58,7 +58,10 @@ Run and check commands are in `README.md`.
 - `/api/v1/rooms/{room_id}/**` needs a `room_token`, except `/rooms/draft`. Everything else needs a login session unless `auth/SecurityConfig` lists it as public. Add new public paths there.
 - In room controllers take `@AuthenticationPrincipal RoomParticipant`. The token is already checked against the path's room. Check host or member permissions in the feature.
 - Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the Notion API spec together.
-- Not included yet: login, guest sessions, issuing `room_token`, `/ws` authentication and worker authentication for `/internal/**`. These paths stay closed until then.
+- Before entry (creating a room, joining by invite, voice samples) take `CurrentUser.of(request)`. It creates the guest session on first use, so call it after validating the input.
+- After saving a participant call `RoomTokenService.issueTokens`. On leave or kick call `revoke`. Do not revoke on a dropped connection, or the participant cannot reconnect.
+- `/ws/rooms/{room_id}` accepts any handshake. The handler must check `RoomTokenService.find(token)` and compare its `roomId` with the path before sending anything.
+- Not included yet: login and worker authentication for `/internal/**`. Login must save `Authentication` with `ROLE_USER` and the user ID as its name, and change the session ID.
 
 ## AI worker (`ai-worker/`)
 

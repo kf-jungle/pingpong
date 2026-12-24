@@ -7,6 +7,7 @@ export BACKEND_IMAGE="${1:?검사할 로컬 이미지 이름을 지정하세요}
 export DB_URL=jdbc:postgresql://postgres:5432/pingpong DB_USERNAME=pingpong
 DB_PASSWORD=$(openssl rand -hex 24)
 export DB_PASSWORD REDIS_URL=redis://redis:6379
+export LIVEKIT_API_KEY=smoke LIVEKIT_API_SECRET=smoke
 project="pingpong-smoke-$(openssl rand -hex 6)"
 
 smoke_compose() {

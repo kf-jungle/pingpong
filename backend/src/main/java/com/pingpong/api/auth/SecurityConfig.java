@@ -95,7 +95,18 @@ class SecurityConfig {
                                         "/api/v1/auth/password/reset",
                                         "/api/v1/invites/{code}/join",
                                         // 로그인 대신 컨트롤러가 LiveKit 서명을 확인한다.
-                                        "/api/v1/webhooks/livekit")
+                                        "/api/v1/webhooks/livekit",
+                                        // 게스트도 쓴다. 컨트롤러가 CurrentUser 로 누구인지 확인한다.
+                                        "/api/v1/voice-samples",
+                                        // 12/30 발표까지만 게스트에게 연다. 1/6 부터 회원만 만든다(PP-48).
+                                        "/api/v1/rooms")
+                                .permitAll()
+                                .requestMatchers(
+                                        HttpMethod.DELETE,
+                                        "/api/v1/voice-samples/{voice_sample_id}")
+                                .permitAll()
+                                // 브라우저의 WebSocket 은 헤더로 room_token 을 보낼 수 없다. 연결을 받는 쪽이 확인한다.
+                                .requestMatchers(HttpMethod.GET, "/ws/rooms/{room_id}")
                                 .permitAll()
                                 // 통역 워커용 인증을 만들기 전까지 막아 둔다.
                                 .requestMatchers("/internal/**")

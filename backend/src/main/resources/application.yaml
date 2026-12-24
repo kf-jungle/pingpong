@@ -40,6 +40,10 @@ server:
         # 다른 사이트에서 보낸 쓰기 요청에는 쿠키가 실리지 않는다. CrossSiteWriteFilter 와 함께 CSRF 를 막는다.
         same-site: lax
 
+livekit:
+  api-key: ${LIVEKIT_API_KEY}
+  api-secret: ${LIVEKIT_API_SECRET}
+
 management:
   endpoints:
     web:
