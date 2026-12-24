@@ -11,16 +11,24 @@
     "build": "tsc -b && vite build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",
+    "@tanstack/react-query": "^5.108.9",
     "livekit-client": "^2.26.3",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "wanted-sans": "^1.0.3",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.5",
@@ -32,6 +40,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
     "jsdom": "^31.3.0",
+    "msw": "^3.0.13",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",

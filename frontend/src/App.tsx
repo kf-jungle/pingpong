@@ -1,7 +1,221 @@
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { BrowserRouter, useLocation, useNavigate } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { action, control, dismiss } from "./app/actions";
+import { ChatOverlay, type ChatTool } from "./features/chat/ChatOverlay";
+import { PostEditor } from "./features/chat/Post";
+import { ContextMenu, menuTarget, type Menu } from "./app/ContextMenu";
+import { useGo, useScreen } from "./app/navigation";
+import { byId } from "./app/screens";
+import { views } from "./app/views";
+import { createParty, notify, read, update, useDemo } from "./app/store";
+import { SpeechDemo } from "./features/call/SpeechDemo";
+import { DevPages } from "./app/DevPages";
+import "./shared/styles/theme.css";
+import "./shared/styles/design.css";
+import "./shared/styles/app.css";
+
+function Screen() {
+  const id = useScreen(),
+    go = useGo(),
+    navigate = useNavigate();
+  const screen = byId.get(id)!,
+    View = views[id];
+  const [tool, setTool] = useState<ChatTool | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const folded = useDemo((s) => s.folded),
+    notice = useDemo((s) => s.notice);
+  useEffect(() => {
+    document.title = screen.title + " · PingPong";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (tool) setTool(null);
+        else if (read().editPost) update({ editPost: null });
+        else if (menu) setMenu(null);
+        else dismiss(id, go);
+        return;
+      }
+      if (
+        e.target instanceof Element &&
+        e.target.closest("input,textarea,select,[contenteditable=true]")
+      )
+        return;
+      const keys: Record<string, string> = {
+        F7: "agent",
+        F8: "mic",
+        F9: "translate",
+        F10: "listen",
+        F11: "share",
+      };
+      if (keys[e.key]) {
+        e.preventDefault();
+        control(keys[e.key], go);
+      }
+      if (
+        import.meta.env.DEV &&
+        e.key.toLowerCase() === "m" &&
+        !e.metaKey &&
+        !e.ctrlKey
+      )
+        void navigate("/dev/screens");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [id, menu, screen, go, navigate, tool]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notify(""), 2400);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  function submit(e: FormEvent<HTMLDivElement>) {
+    e.preventDefault();
+    if (!(e.target instanceof HTMLFormElement)) return;
+    const form = new FormData(e.target);
+    if (e.target.id === "party-form") {
+      const dest = createParty(form);
+      if (dest) go(dest);
+      return;
+    }
+    if (e.target.dataset.form === "create-chat") {
+      const channel = String(form.get("channel") ?? "").trim();
+      if (!channel || read().channels.includes(channel)) {
+        notify("새 채팅방 이름을 입력해 주세요.");
+        return;
+      }
+      update((s) => ({ channels: [...s.channels, channel], channel }));
+      go("channel-text");
+    }
+  }
+  return (
+    <div id="big">
+      <h1 className="sr-only">PingPong</h1>
+      <div
+        key={id}
+        className={screen.classes + (folded ? " sy-fold" : "")}
+        data-screen={screen.base}
+        data-edge="none"
+        data-bt="fill"
+        data-tex="-"
+        data-ls="card"
+        data-fd="fill"
+        data-fl="top"
+        data-ph="left"
+        onClick={(e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          const button = target.closest<HTMLElement>("button, [data-go]");
+          if (!button) {
+            if (target.matches(".sy-layer,.scrim")) dismiss(id, go);
+            if (read().menu) update({ menu: false });
+            return;
+          }
+          if (button.closest(".context-menu,.assistant-panel")) {
+            if (button.dataset.go) {
+              update({ agent: false, commandQuery: null });
+              if (button.dataset.go === "set-agent") go("set-agent", true);
+              else action(button, id, go);
+            }
+            return;
+          }
+          const dest = button.dataset.go;
+          const composer = button.closest(".wr");
+          if (composer && (dest === "upload" || dest === "schedule")) {
+            setTool({
+              kind: dest,
+              draft: composer.querySelector("input")?.value ?? "",
+            });
+            return;
+          }
+          if (
+            dest === "search" &&
+            [
+              "dm",
+              "dm-group",
+              "channel-text",
+              "chat-casual",
+              "thread",
+            ].includes(id)
+          ) {
+            const messages = Array.from(
+              e.currentTarget.querySelectorAll(
+                ".tx .mb > p, .tx .my-message p",
+              ),
+            )
+              .map((el) => el.textContent.trim())
+              .filter(Boolean);
+            setTool({ kind: "search", messages });
+            return;
+          }
+          if ("quick" in button.dataset) {
+            const el = button.closest<HTMLElement>(menuTarget);
+            if (el) setMenu({ x: e.clientX, y: e.clientY, el });
+            return;
+          }
+          action(button, id, go);
+        }}
+        onContextMenu={(e) => {
+          if (!(e.target instanceof Element)) return;
+          const el = e.target.closest<HTMLElement>(menuTarget);
+          if (el) {
+            e.preventDefault();
+            setMenu({ x: e.clientX, y: e.clientY, el });
+          }
+        }}
+        onChange={(e) => {
+          const target = e.target;
+          if (target instanceof HTMLInputElement) {
+            if (target.name === "room-type" || target.name === "intent") {
+              const field = e.currentTarget.querySelector<
+                HTMLInputElement | HTMLSelectElement
+              >(
+                target.name === "intent"
+                  ? '[name="custom"]'
+                  : '[name="existing"]',
+              );
+              if (field)
+                field.disabled = !["2", "existing"].includes(target.value);
+            }
+          }
+          if (target instanceof HTMLSelectElement && target.name === "hear")
+            update({ language: target.selectedOptions[0].text });
+        }}
+        onSubmit={submit}
+      >
+        <View />
+        <PostEditor />
+        {tool && <ChatOverlay tool={tool} close={() => setTool(null)} />}
+        {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
+        {notice && (
+          <div role="status" className="app-notice">
+            {notice}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function Routes() {
+  const { pathname } = useLocation();
+  if (import.meta.env.DEV && pathname === "/dev/speech") return <SpeechDemo />;
+  if (import.meta.env.DEV && pathname.startsWith("/dev/"))
+    return <DevPages api={pathname === "/dev/api"} />;
+  return <Screen key={pathname} />;
+}
+const client = new QueryClient();
 export function App() {
   return (
-    <main>
-      <h1>PingPong</h1>
-    </main>
+    <QueryClientProvider client={client}>
+      <BrowserRouter>
+        <Suspense
+          fallback={
+            <span className="sr-only" role="status">
+              화면을 여는 중
+            </span>
+          }
+        >
+          <Routes />
+        </Suspense>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }
