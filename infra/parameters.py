@@ -1,0 +1,89 @@
+"""개발 서버가 시작할 때 필요한 Parameter Store 값만 자식 프로세스에 전달한다."""
+
+import argparse
+import json
+import os
+import subprocess
+from collections.abc import Sequence
+
+# True인 값은 URL 안에 인증 정보가 포함될 수도 있어 SecureString을 강제한다.
+PARAMETERS = {
+    "backend": {
+        "DB_URL": True,
+        "DB_USERNAME": True,
+        "DB_PASSWORD": True,
+        "REDIS_URL": True,
+    },
+    "worker": {
+        "LIVEKIT_URL": False,
+        "LIVEKIT_API_KEY": True,
+        "LIVEKIT_API_SECRET": True,
+        "REDIS_URL": True,
+        "API_BASE_URL": False,
+    },
+}
+
+
+def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
+    prefix = f"/pingpong/dev/{service}/"
+    schema = PARAMETERS[service]
+    # 상위 경로를 재귀 조회하면 다른 서비스의 비밀값까지 가져올 수 있다.
+    result = subprocess.run(
+        [
+            "aws",
+            "--region",
+            "ap-northeast-2",
+            "ssm",
+            "get-parameters",
+            "--names",
+            *(prefix + key for key in schema),
+            "--with-decryption" if decrypt else "--no-with-decryption",
+            "--no-cli-pager",
+            "--output",
+            "json",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    rows = {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
+    values = {}
+    invalid = []
+    for key, secret in schema.items():
+        entry = rows.get(prefix + key)
+        if not entry or not entry.get("Value"):
+            invalid.append(f"{key} 누락")
+        elif entry["Type"] not in (
+            {"SecureString"} if secret else {"String", "SecureString"}
+        ):
+            invalid.append(f"{key} 유형 오류")
+        else:
+            values[key] = entry["Value"]
+    if invalid:
+        raise ValueError(", ".join(invalid))
+    return values
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("service", choices=PARAMETERS)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    try:
+        values = load_parameters(args.service, decrypt=bool(args.command))
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError):
+        parser.error(
+            "AWS 조회 실패. CLI 설치, 로그인과 서버 역할의 파라미터 읽기 권한을 확인하세요."
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if not args.command:
+        print(
+            f"{args.service} 설정 {len(values)}개 확인. 복호화와 실행은 생략했습니다."
+        )
+        return
+    os.execvpe(args.command[0], args.command, {**os.environ, **values})
+
+
+if __name__ == "__main__":
+    main()
