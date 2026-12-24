@@ -1,50 +1,50 @@
-# PingPong 에이전트 지침
+# PingPong agent instructions
 
-AI 코딩 도구와 사람이 함께 지키는 공통 규칙이다. 폴더별 규칙은 각 폴더의 `AGENTS.md`에 있다.
-실행과 검사 명령은 `README.md`에 있다.
+Shared rules for AI coding tools and people. Folder-specific rules are in each folder's `AGENTS.md`.
+Run and check commands are in `README.md`.
 
-## 확정된 것과 목업
+## Settled vs. mockup
 
-- 폴더 구분과 이 파일을 뺀 나머지 코드, 설정, 라이브러리 선택은 **목업**이다. 목록은 `README.md`의 "지금 상태"에 있다.
-- 목업을 팀의 결정으로 여기지 않는다. 담당자의 결정이나 노션 문서와 다르면 목업을 고친다.
-- 목업에 맞추려고 담당자의 설계를 바꾸지 않는다.
+- Everything except the folder layout and this file (code, configuration, library choices) is a **mockup**. The list is in `README.md` under "지금 상태".
+- Do not treat a mockup as a team decision. If it conflicts with the owner's decision or the Notion docs, fix the mockup.
+- Do not change an owner's design to fit a mockup.
 
-## 원본 문서
+## Source documents
 
-기획서, API 명세서, ADR, 코드 컨벤션의 원본은 팀 노션이다. 여기에 복사하지 않는다.
-명세와 코드가 다르면 임의로 고르지 말고 담당자에게 묻는다.
+The team Notion is the source of truth for the PRD, API spec, ADR and code convention. Do not copy them here.
+If the spec and the code disagree, do not pick one yourself. Ask the owner.
 
-## 꼭 지킬 구조
+## Architecture rules
 
-- PostgreSQL과 Redis에는 **API 서버만 쓴다.** 워커는 Redis를 읽기만 한다.
-- 워커가 API 서버에 알릴 것은 내부 HTTP로 보낸다.
-- 통역이 멈춰도 원음 통화는 유지한다.
-- 파일은 S3에 바로 올린다. API 서버를 거치지 않는다.
+- **Only the API server writes** to PostgreSQL and Redis. The worker only reads Redis.
+- The worker reports to the API server over internal HTTP.
+- The original-voice call must keep working when interpretation stops.
+- Files are uploaded directly to S3, not through the API server.
 
-## 코드
+## Code
 
-- 식별자와 파일명은 영어, 주석과 테스트 이름은 한국어로 쓴다. 주석에는 이유를 적는다.
-- 코드는 `room`, `chat`, `glossary`처럼 기능별로 묶는다.
-- JSON 필드와 DB 컬럼은 `snake_case`, TypeScript와 Java 안에서는 `camelCase`를 쓴다.
-- 시각은 UTC ISO 8601, 경과 시간은 `duration_ms`처럼 단위를 붙인다.
-- 참여자는 닉네임이 아니라 `participantId`로 구분한다.
-- 오류는 문장이 아니라 `ROOM_FULL` 같은 코드로 분기한다. 예외를 빈 `catch`로 삼키지 않는다.
-- 요청받은 범위만 고친다. 전체 포맷 변경은 기능 수정과 나눈다.
+- Write identifiers and file names in English. Write comments and test names in Korean. Comments explain why.
+- Group code by feature, such as `room`, `chat`, `glossary`.
+- Use `snake_case` for JSON fields and DB columns, and `camelCase` inside TypeScript and Java.
+- Use UTC ISO 8601 for timestamps. Put the unit in durations, such as `duration_ms`.
+- Identify participants by `participantId`, never by nickname.
+- Branch on error codes such as `ROOM_FULL`, not on message text. Never swallow exceptions in an empty `catch`.
+- Change only what was asked. Keep whole-file reformatting separate from feature changes.
 
-## 비밀값과 개인정보
+## Secrets and personal data
 
-- 이 저장소는 공개다. 키, 토큰, `.env`, 목소리 녹음을 커밋하지 않는다.
-- 새 환경 변수는 `.env.example`에 가짜 값으로 추가한다.
-- 로그에 원본 음성, 대화 원문과 번역문, 인증 토큰, 초대 코드를 남기지 않는다.
+- This repository is public. Never commit keys, tokens, `.env` or voice recordings.
+- Add new environment variables to `.env.example` with fake values.
+- Never log raw audio, conversation text, translations, auth tokens or invite codes.
 
 ## Git
 
-- `main`에 직접 올리지 않는다. 브랜치는 `feat/room-join`, `fix/room-reconnect`처럼 짓는다.
-- 커밋은 `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`처럼 쓴다.
-- 종류는 `feat`, `fix`, `refactor`, `test`, `docs`를 쓴다.
-- API나 이벤트의 형식을 바꾸면 `contracts/`의 예시와 양쪽 테스트를 같은 PR에서 고친다.
+- Do not push directly to `main`. Name branches like `feat/room-join` or `fix/room-reconnect`.
+- Write commit messages in Korean, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`.
+- Commit types are `feat`, `fix`, `refactor`, `test`, `docs`.
+- When an API or event format changes, update the example in `contracts/` and the tests on both sides in the same PR.
 
-## 끝났다고 말하기 전에
+## Before saying it is done
 
-- 바꾼 폴더의 검사 명령을 실제로 실행하고 결과를 PR에 적는다. 실행하지 않은 것은 실행하지 않았다고 적는다.
-- 끝나지 않은 작업을 다른 사람이 이어받을 때만 `docs/handoff/`에 인계 문서를 쓴다.
+- Actually run the checks for the folders you changed and put the results in the PR. State what you did not run.
+- Write a handoff document in `docs/handoff/` only when someone else takes over unfinished work.

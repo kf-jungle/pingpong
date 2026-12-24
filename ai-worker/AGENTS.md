@@ -1,15 +1,15 @@
-# AI: 통역 워커
+# AI worker: interpretation
 
-> **목업:** 이 폴더의 코드와 설정, 아래의 도구별 규칙은 확정이 아니다. 담당자가 정하면 이 파일도 함께 고친다.
+> **Mockup:** the code and configuration in this folder and the tool-specific rules below are not final. When the owner decides, update this file too.
 
-여기는 통화 중 음성 통역만 맡는다. AI 에이전트와 채팅 번역은 `backend`에 만든다.
+This folder only handles live voice interpretation during calls. The AI agent and chat translation belong in `backend`.
 
-- 단계마다 파일을 나눈다: `interpretation/worker.py`(전체 흐름), `stt.py`, `translation.py`, `tts.py`
-- (제안) `worker.py`는 흐름 담당만 고친다. 나머지는 자기 단계 파일만 고친다.
-- 각 단계는 외부 모델의 응답과 오류를 내부 타입으로 바꾼다. 모델이나 API를 바꿔도 다른 단계는 고치지 않아야 한다.
-- 단계는 실패와 시간 초과를 알리기만 한다. 원음으로 바꿀지는 `worker.py`가 정한다.
-- Redis는 읽기만 한다. 상태와 품질 기록은 API 서버의 내부 API로 보낸다.
-- 원본 마이크 트랙만 음성 인식에 넘긴다. 통역음이 다시 들어가면 끝없이 반복된다.
-- 발화가 시작되면 언어와 용어집 버전을 고정한다. 바뀐 설정은 다음 발화부터 쓴다.
-- 비동기 함수에는 인자와 반환 타입을 적는다. 모델 호출에는 시간 제한을 두고, 방이 끝나면 대기 작업을 취소한다.
-- 환경 변수는 `interpretation/config.py`에서만 읽는다.
+- Keep one file per stage: `interpretation/worker.py` (overall flow), `stt.py`, `translation.py`, `tts.py`.
+- (Proposal) Only the flow owner edits `worker.py`. Everyone else edits only their own stage file.
+- Each stage converts external model responses and errors into internal types. Swapping a model or API must not require changes in other stages.
+- Stages only report failures and timeouts. `worker.py` decides whether to fall back to the original voice.
+- Only read Redis. Send status and quality records to the API server's internal API.
+- Feed only original microphone tracks to STT. Feeding interpreted audio back in creates an endless loop.
+- Fix the language and glossary version when an utterance starts. Changed settings apply from the next utterance.
+- Annotate argument and return types on async functions. Set timeouts on model calls and cancel pending work when the room ends.
+- Read environment variables only in `interpretation/config.py`.
