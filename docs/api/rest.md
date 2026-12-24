@@ -1,0 +1,684 @@
+# REST API 명세서
+
+> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 17:01. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+
+| 항목 | 내용 |
+|---|---|
+| 버전 | v0.10 (Draft) |
+| 최종 수정 | 2026-12-24 |
+| 구간 | 브라우저 → Spring Boot |
+| Base URL | `/api/v1` (표에서는 생략) |
+| 상태 | 팀 검토 전. P1~P3 경로는 설계 후보 |
+
+**2026.12.24 개정** · 변경 이력(팀 노션)
+
+공통 규칙과 에러 코드는 **메인 API 명세서** 참고. 요청·응답 필드는 담당자가 구현하면서 확정하고, 함께 쓰는 형식만 13장에 정리.
+
+P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6에는 공개 파티와 비공개 음성 명령 4종까지 검증한다. §1은 HTTP 메서드와 경로 조합을 한 번씩 센다. 내부 HTTP와 실시간 이벤트는 제외한다.
+
+## 1. 한눈에 보기
+
+| 장 | 분류 | P0 | P1 | P2 | P3 | 합계 | 담당 |
+|---|---|---|---|---|---|---|---|
+| 2 | 인증 · 계정 | 10 | 10 | - | - | 20 |  |
+| 3 | 파티방 · 초대 | 13 | - | - | - | 13 |  |
+| 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
+| 5 | 용어집 | 5 | 7 | - | - | 12 |  |
+| 6 | 서버 · 채널 | 11 | 9 | - | - | 20 |  |
+| 7 | 멤버 · 역할 | - | 7 | - | - | 7 |  |
+| 8 | 채팅 · 파일 | 12 | 6 | 1 | - | 19 |  |
+| 9 | 친구 · DM | 13 | - | - | - | 13 |  |
+| 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
+| 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
+| 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
+|  | **합계** | 72 | 41 | 22 | - | 135 |  |
+
+**인증 표기**
+
+| 표기 | 대상 |
+|---|---|
+| Public | 인증 불필요 |
+| User / Guest | 로그인 사용자 / 초대받은 비로그인 사용자 |
+| Participant / Host | 방 참여자 (게스트 포함) / 방장 |
+| Member / Owner | 서버 멤버 / 서버 소유자 |
+| Channel | 해당 채널이나 DM에 접근할 수 있는 사용자 |
+| 권한 | 해당 역할 권한이 있는 사용자 (P1 이전에는 Owner) |
+| Service / Admin | 서버 간 호출 / 서비스 운영자 |
+
+## 2. 인증 · 계정
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | GET | `/auth/google` | Google OAuth 시작 (302) | Public |
+| P0 | GET | `/auth/google/callback` | Google OAuth 콜백, 신규면 가입 처리 | Public |
+| P0 | POST | `/auth/email/code` | 인증번호 발송 (가입, 비밀번호 재설정) | Public |
+| P0 | POST | `/auth/signup` | 이메일 가입 | Public |
+| P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
+| P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
+| P0 | POST | `/auth/logout` | 로그아웃 | User |
+| P0 | GET | `/me` | 내 정보 조회 | User |
+| P0 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PUT | `/me/password` | 비밀번호 변경 | User |
+| P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
+| P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
+| P1 | GET | `/me/privacy` | 개인정보·수신 범위 조회 | User |
+| P1 | PATCH | `/me/privacy` | DM·친구 요청 수신 범위 수정 | User |
+| P1 | GET | `/me/sessions` | 로그인 기기·세션 목록 | User |
+| P1 | DELETE | `/me/sessions/{session_id}` | 세션 종료 | User |
+| P1 | GET | `/me/settings` | 개인 설정 조회 (기기 간 동기화) | User |
+| P1 | PATCH | `/me/settings` | 테마, 글자 크기, 단축키, 화면 공유 기본값 저장 | User |
+| P1 | GET | `/me/notification-settings` | 알림 설정 조회 | User |
+| P1 | PATCH | `/me/notification-settings` | 전체·서버·채널별 알림 수정 | User |
+
+## 3. 파티방 · 초대
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | POST | `/rooms/draft` | 자연어로 방 설정 초안 생성 | User |
+| P0 | POST | `/rooms` | 파티방 생성, 초대 링크 발급 | User |
+| P0 | GET | `/rooms` | 공개 파티 목록. 게임과 언어로 필터링하고 빈자리와 링크 코드를 반환 | User |
+| P0 | GET | `/rooms/{room_id}` | 방 상태·참여자·내 설정 조회 (재접속 시 복구용) | Participant |
+| P0 | GET | `/invites/{code}` | 초대 정보 조회. 링크 코드와 6자리 코드 공용 | Public |
+| P0 | POST | `/invites/{code}/join` | 입장, `room_token`·`livekit_token` 발급 | Public |
+| P0 | POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | Participant |
+| P0 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장 | Participant |
+| P0 | PUT | `/rooms/{room_id}/participants/me/consents` | 동의 항목 변경 | Participant |
+| P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
+| P0 | PATCH | `/rooms/{room_id}` | 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1 | Host |
+| P0 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급. 이전 6자리 코드만 만료 | Host |
+| P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 재입장 제한, 게스트는 초대 교체 | Host |
+
+## 4. 통화 · 통역 설정
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역 on/off, 목소리 복제 on/off. P2에서 `filter_mode` 추가 | Participant |
+| P0 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | Participant |
+| P0 | POST | `/voice-samples` | 녹음 메타데이터 등록, S3 업로드 URL 발급 | User / Guest |
+| P0 | DELETE | `/voice-samples/{voice_sample_id}` | 녹음·특징값 삭제 | 본인 |
+| P0 | GET | `/rooms/{room_id}/metrics` | 이번 판의 통역 지연 조회 | Participant |
+| P1 | GET | `/admin/usage` | 통역 처리량·AI 비용 조회 | Admin |
+
+## 5. 용어집
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | GET | `/games` | 지원 게임·맵 목록 | Public |
+| P0 | GET | `/glossary` | 기본 용어 검색 (`q`, `game`, `map`, `lang`) | Public |
+| P0 | GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | Participant |
+| P0 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정. 방에 이미 등록된 용어를 고칠 때는`glossary_edit` 권한 확인 | Participant |
+| P0 | POST | `/rooms/{room_id}/glossary/preview` | 모국어로 쓴 뜻을 참여자 언어별 표현으로 변환. 저장하지 않음 | Participant |
+| P1 | GET | `/rooms/{room_id}/utterances/{utterance_id}/back-translation` | 내 발화가 전달된 뜻을 모국어 역번역으로 확인 (`lang`) | 화자 |
+| P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청' 신고. 화자에게 `utterance.reported` 전송 | Participant |
+| P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
+| P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀 | 등록자 / Host |
+| P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
+| P1 | POST | `/glossary-sets` | 방 용어를 용어집으로 저장 | User |
+| P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 적용 | Host |
+
+**등록과 교정 (P0)**
+
+1. 사용자가 단어와 뜻을 모국어로 입력
+2. `POST /rooms/{room_id}/glossary/preview`로 언어별 표현을 받아, 기존 뜻과 새 뜻을 함께 표시
+3. 사용자가 확인하면 `POST /rooms/{room_id}/glossary`로 저장. 다음 발화부터 적용
+
+언어별 표현을 이미 알면 2번 없이 바로 저장 가능.
+
+**'통역 확인 요청' 보정 (P1, 1/6 체험 필수)**
+
+1. 청자가 자막에서 '통역 확인 요청' 선택 → `POST .../reports`
+2. 화자가 `utterance.reported`로 모국어 역번역과 뜻 후보를 받음
+3. 화자가 뜻을 고르거나 입력 → 이후는 위의 등록과 같음
+
+## 6. 서버 · 채널
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | POST | `/servers` | 서버 생성. P1에서 `visibility` 추가 (생략하면 private) | User |
+| P0 | GET | `/servers` | 내 서버 목록 | User |
+| P0 | GET | `/servers/{server_id}` | 서버·카테고리·채널·멤버 조회 | Member |
+| P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |
+| P0 | POST | `/servers/{server_id}/channels` | 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가 | Owner |
+| P0 | POST | `/channels/{channel_id}/join` | 음성 채널 입장 (응답은 파티방 입장과 동일) | Member |
+| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | Member |
+| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | Member |
+| P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
+| P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
+| P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
+| P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
+| P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
+| P1 | GET | `/channels/{channel_id}/permissions` | 채널 접근 권한 조회 | 권한 |
+| P1 | PUT | `/channels/{channel_id}/permissions` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | 권한 |
+| P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
+| P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
+| P1 | PATCH | `/servers/{server_id}` | 이름·대표 게임·공개 범위 수정 | Owner |
+| P1 | POST | `/servers/{server_id}/join` | 공개 서버 가입. 비공개이면 `NOT_FOUND` | User |
+| P1 | GET | `/discover/servers` | 공개 서버 검색. `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
+
+**공개·공식 서버 (P1)**
+
+- 공식 표시(`official`)는 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙음. 요청으로 바꿀 수 없음
+- `account_type`은 서비스 운영자만 변경
+- 파티의 `server_id`는 모집하는 장소를 뜻함. 파티는 서버에 속하지 않음
+
+## 7. 멤버 · 역할
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P1 | GET | `/servers/{server_id}/members` | 멤버 목록 (역할 포함) | Member |
+| P1 | GET | `/servers/{server_id}/roles` | 역할 목록 | Member |
+| P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | 권한 |
+| P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | 권한 |
+| P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | 권한 |
+| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | 권한 |
+| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | 권한 |
+
+## 8. 채팅 · 파일
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | GET | `/channels/{channel_id}/messages` | 메시지 목록 (`before`, `limit`, `thread_root_id`) | Channel |
+| P0 | POST | `/channels/{channel_id}/messages` | 메시지 전송 (답장, 스레드, 멘션, 첨부 포함) | Channel |
+| P0 | PATCH | `/channels/{channel_id}/messages/{message_id}` | 메시지 수정 | 작성자 |
+| P0 | DELETE | `/channels/{channel_id}/messages/{message_id}` | 메시지 삭제 | 작성자 / Owner |
+| P0 | POST | `/channels/{channel_id}/translations` | 메시지 번역 (여러 건) | Channel |
+| P0 | PUT | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 추가 | Channel |
+| P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 취소 | 본인 |
+| P0 | GET | `/channels/{channel_id}/pins` | 고정 메시지 목록 | Channel |
+| P0 | PUT | `/channels/{channel_id}/messages/{message_id}/pin` | 메시지 고정 | Owner / DM 참여자 |
+| P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/pin` | 고정 해제 | Owner / DM 참여자 |
+| P0 | POST | `/files` | 파일 메타데이터 등록, S3 업로드 URL 발급 | User |
+| P0 | GET | `/files/{file_id}` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | Channel |
+| P1 | GET | `/messages/search` | 메시지 검색 (`q`, `author`, `channel`, 기간) | User |
+| P1 | POST | `/channels/{channel_id}/scheduled-messages` | 예약 전송 등록 | Channel |
+| P1 | GET | `/me/scheduled-messages` | 내 예약 목록 | User |
+| P1 | DELETE | `/me/scheduled-messages/{scheduled_id}` | 예약 취소 | 본인 |
+| P1 | GET | `/gifs/search` | GIF 검색 (외부 서비스 중계) | User |
+| P1 | GET | `/stickers` | 스티커 목록 | User |
+| P2 | GET | `/me/limits` | 업로드 한도 조회 | User |
+
+## 9. 친구 · DM
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | POST | `/friend-requests` | 친구 요청 (닉네임 + 식별번호) | User |
+| P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
+| P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
+| P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
+| P0 | GET | `/friends` | 친구 목록 (활동 상태 포함) | User |
+| P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
+| P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
+| P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
+| P0 | GET | `/dms` | 최근 DM 목록 | User |
+| P0 | POST | `/dms/{channel_id}/hide` | DM 목록에서 숨기기 | DM 참여자 |
+| P0 | GET | `/blocks` | 차단 목록 | User |
+| P0 | PUT | `/blocks/{user_id}` | 차단 | User |
+| P0 | DELETE | `/blocks/{user_id}` | 차단 해제 | User |
+
+## 10. 개인 통화 · 화면 공유
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P0 | POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | DM 참여자 |
+| P0 | POST | `/calls/{room_id}/accept` | 통화 수락 | 수신자 |
+| P0 | POST | `/calls/{room_id}/decline` | 통화 거절 | 수신자 |
+| P2 | GET | `/rooms/{room_id}/streams/{participant_id}/viewers` | 내 방송 시청자 목록 | 공유자 |
+| P2 | DELETE | `/rooms/{room_id}/streams/{participant_id}/viewers/{viewer_id}` | 시청 권한 회수 | 공유자 |
+
+## 11. 신고 · 제재
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P2 | POST | `/reports` | 신고 (계정, 발언, 메시지, 서버) | User |
+| P2 | GET | `/servers/{server_id}/reports` | 신고 목록 조회 | 권한 |
+| P2 | PATCH | `/reports/{report_id}` | 신고 처리 상태 변경 | 권한 |
+| P2 | GET | `/servers/{server_id}/automod` | 자동 관리 규칙 조회 | 권한 |
+| P2 | PUT | `/servers/{server_id}/automod` | 금지어, 도배, 스팸, 경고 규칙 설정 | 권한 |
+| P2 | POST | `/channels/{channel_id}/messages/bulk-delete` | 메시지 일괄 삭제 | 권한 |
+| P2 | PUT | `/servers/{server_id}/members/{user_id}/timeout` | 타임아웃 적용 | 권한 |
+| P2 | DELETE | `/servers/{server_id}/members/{user_id}/timeout` | 타임아웃 해제 | 권한 |
+| P2 | DELETE | `/servers/{server_id}/members/{user_id}` | 서버에서 강제 퇴장 | 권한 |
+| P2 | GET | `/servers/{server_id}/bans` | 차단 목록 | 권한 |
+| P2 | PUT | `/servers/{server_id}/bans/{user_id}` | 서버 차단 | 권한 |
+| P2 | DELETE | `/servers/{server_id}/bans/{user_id}` | 서버 차단 해제 | 권한 |
+| P2 | GET | `/servers/{server_id}/audit-logs` | 감사 로그 조회 | 권한 |
+
+## 12. AI 에이전트
+
+1/6 필수 음성 명령은 팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정이다. 호출과 확인은 내부 HTTP 및 WebSocket을 사용한다. 아래 표는 브라우저 REST 경로만 센다. 음성 명령의 처리는 §14와 AI 인터페이스 §5·7을 따른다.
+
+| 우선순위 | Method | Path | 설명 | 인증 |
+|---|---|---|---|---|
+| P1 | POST | `/agent/messages` | 입력창·슬래시 명령 요청. 방 밖에서도 가능. 결과는 `agent.reply` | User / Participant |
+| P2 | POST | `/rooms/{room_id}/transcripts` | 대화 기록 시작 (전원 동의 필요) | Host |
+| P2 | DELETE | `/rooms/{room_id}/transcripts/current` | 기록 중지·삭제 | Participant |
+| P2 | POST | `/bots` | 봇 등록, 토큰 발급 | User |
+| P2 | POST | `/bots/{bot_id}/token` | 봇 토큰 재발급 | 봇 소유자 |
+| P2 | PUT | `/servers/{server_id}/bots/{bot_id}` | 서버에 봇 추가, 권한 범위 지정 | 권한 |
+| P2 | DELETE | `/servers/{server_id}/bots/{bot_id}` | 서버에서 봇 제거 | 권한 |
+
+## 13. 함께 쓰는 형식
+
+여러 API와 화면이 함께 쓰는 값. 바꾸려면 담당자끼리 합의 필요.
+
+필드별 타입, 필수 여부, 설명은 [P0 요청·응답 초안](p0/README.md)의 "3. 공통 객체"에 정리했다(팀 검토 전).
+
+### 입장
+
+`POST /rooms`, `POST /invites/{code}/join`, `POST /channels/{channel_id}/join`, `POST /dms/{channel_id}/call`, `POST /calls/{room_id}/accept` 공용.
+
+요청
+
+```json
+{
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "consents": {
+    "ai_processing": true,
+    "voice_sample": true,
+    "transcript": false
+  },
+  "voice_sample_id": "vs_123"
+}
+```
+
+응답
+
+```json
+{
+  "room_id": "r_7",
+  "participant_id": "p_1",
+  "room_token": "...",
+  "livekit_token": "..."
+}
+```
+
+- `ai_processing`과 `voice_sample` 동의는 필수. 없으면 `CONSENT_REQUIRED`
+- `voice_sample_id`는 생략 가능. 없으면 기본 음성 사용
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`도 전송
+- `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
+
+### 초대 코드와 공개 파티
+
+- **12/30 필수**　방 생성 후 방장이 `POST /rooms/r_7/invite-code`를 빈 본문으로 요청한다. 응답 예시는 `{"room_code":"042731"}`이다. 앞자리 0을 보존하는 문자열을 쓴다. 재발급 시 기존 6자리 코드는 만료되며 링크 코드는 유지한다.
+- **1/6 필수**　로그인한 사용자가 `GET /rooms?game=pubg&lang=ko`로 빈자리가 있는 공개 파티를 조회한다. 목록에는 링크 코드를 넣는다.
+- 두 코드 모두 `POST /invites/{code}/join`으로 입장한다. 입장 시 권한과 정원을 다시 검사한다. 만석은 `409 ROOM_FULL`, 만료된 초대는 `410 INVITE_EXPIRED`다. `visibility`를 public에서 private으로 바꾸면 목록에서만 숨기고 기존 초대는 유지한다.
+- 내보낸 회원은 방이 끝날 때까지 계정 기준으로 `403 FORBIDDEN`을 반환한다. 게스트를 내보내면 링크 코드와 발급된 6자리 코드를 모두 교체한다. 다른 초대자도 새 코드가 필요하며 새 초대를 얻은 게스트의 신원까지 판별할 수는 없다.
+- 내보낸 사람의 `room_token`을 무효로 하고 LiveKit 연결도 끊는다. 방에는 `participant.left`(`reason: removed`)로 알린다.
+- 정원 확인과 입장은 한 번에 처리해, 동시에 들어와도 정원을 넘지 않게 한다.
+- 공개 서버 검색과 가입은 P1이다. 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다.
+- P1에서 `POST /rooms`에 `server_id`(생략 가능)를, 목록 항목에 `server`(`server_id`, `name`, `official`)를 추가한다. 그 서버의 멤버만 지정할 수 있고 비공개 서버는 지정할 수 없다.
+- 이름 구분: `invite_code`는 방을 만들 때 발급하는 링크 코드, `room_code`는 6자리 코드다.
+
+`GET /rooms` 응답의 항목
+
+```json
+{
+  "name": "에란겔 스쿼드",
+  "game": "pubg",
+  "map": "erangel",
+  "participants": 3,
+  "capacity": 4,
+  "langs": ["ko", "en"],
+  "invite_code": "k7Qx2m"
+}
+```
+
+`GET /discover/servers` 응답의 항목 (P1)
+
+```json
+{
+  "server_id": "s_2",
+  "name": "배틀그라운드 공식",
+  "game": "pubg",
+  "visibility": "public",
+  "official": true,
+  "member_count": 312,
+  "langs": ["ko", "en", "ja"]
+}
+```
+
+### 파일과 목소리 등록
+
+브라우저는 Spring Boot에 JSON으로 메타데이터를 보내고, 받은 서명 URL로 파일 본문을 S3에 직접 전송한다.
+
+**필드와 완료 확인 절차 제안**
+
+`POST /voice-samples` 요청
+
+```json
+{
+  "file_name": "voice.webm",
+  "content_type": "audio/webm",
+  "size_bytes": 48000
+}
+```
+
+응답
+
+```json
+{
+  "voice_sample_id": "vs_123",
+  "upload_url": "…",
+  "expires_at": "2026-12-24T12:05:00Z"
+}
+```
+
+- `POST /files`도 같은 형식이며 `voice_sample_id` 대신 `file_id`를 반환한다.
+- `expires_at`은 업로드 주소가 만료되는 시각이다.
+- ID 발급만으로 업로드가 완료되지는 않는다. 서명된 방식으로 업로드 후 입장·메시지 첨부 시 서버가 소유자와 객체 존재 여부 및 크기를 확인한다. 미완료 파일은 사용하지 않는다.
+- 만료 시간, 게스트 식별과 검증 실패 응답은 통합 전에 정한다.
+- 첨부 파일은 검사를 통과한 뒤에만 내려받을 수 있음
+- 용량이 한도를 넘으면 주소를 발급하지 않고 `FILE_TOO_LARGE`
+
+### 방 상태
+
+`GET /rooms/{room_id}` 응답. 재접속했을 때 화면을 다시 맞추는 기준. `my_settings`는 사용자 선택이다. 아래 `interpretation_status`와 본인 전용 `voice_clone_status`는 실행 상태를 복원하기 위한 **응답 제안**이다. 입장 직후와 재연결 시 조회한다. 장애 중에는 원음 자동 전환을 유지하고 복구 후 이전 청취 설정으로 돌아간다. 등록한 샘플이 없으면 복제 상태는 null로 둔다. 필드 값은 WebSocket §2와 맞춘다.
+
+```json
+{
+  "room": {
+    "name": "배그 듀오",
+    "game": "pubg",
+    "map": null,
+    "capacity": 2,
+    "visibility": "private",
+    "permissions": {
+      "room_code_view": "host",
+      "glossary_edit": "all"
+    }
+  },
+  "invite": {
+    "invite_url": "https://.../i/k7Qx2m",
+    "room_code": "482913"
+  },
+  "participants": [
+    {
+      "participant_id": "p_1",
+      "number": 1,
+      "nickname": "민수",
+      "speak_lang": "ko"
+    }
+  ],
+  "my_settings": {
+    "speak_lang": "ko",
+    "listen_lang": "ko",
+    "interpretation_on": true,
+    "voice_clone_on": true
+  },
+  "interpretation_status": {
+    "state": "failed",
+    "stage": "worker"
+  },
+  "voice_clone_status": {
+    "voice_sample_id": "vs_123",
+    "state": "ready",
+    "attempt": 1,
+    "reason": null
+  }
+}
+```
+
+- `number`는 "2번 소리 줄여 줘"처럼 말로 부를 때 쓰는 번호
+- `permissions`는 방의 권한 범위. 값은 `host`(방장만) 또는 `all`(참여자 모두). 기본값은 예시와 같고, 방장이 바꾸는 기능은 P1. 권한이 없으면 `FORBIDDEN`
+- `invite`는 `room_code_view` 권한이 있는 사람에게만 포함. 기본은 방장. `room_code`는 지금 쓸 수 있는 6자리 코드이며, 발급 전이면 `null`. 음성 명령의 방 코드 조회도 같은 값을 사용
+
+### 용어
+
+```json
+{
+  "term_id": "t_1",
+  "source_text": "개피",
+  "source_lang": "ko",
+  "meaning": "체력이 거의 없음",
+  "translations": {
+    "en": "one shot",
+    "zh": "残血"
+  },
+  "created_by": "p_1"
+}
+```
+
+- `source_text`와 `source_lang`이 같으면 같은 용어. 다시 등록하면 보낸 언어의 표현만 덮어씀
+- `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우
+- 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
+- '통역 확인 요청'으로 시작한 교정이면 `utterance_id`도 전송 (P1)
+
+`POST /rooms/{room_id}/glossary/preview` 요청
+
+```json
+{
+  "source_text": "개피",
+  "source_lang": "ko",
+  "meaning": "체력이 거의 없음"
+}
+```
+
+응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능.
+
+```json
+{
+  "translations": {
+    "en": "one shot",
+    "zh": "残血"
+  },
+  "old_translations": {
+    "en": "dog blood"
+  }
+}
+```
+
+### 미등록 게임 초안 (P1)
+
+`POST /games/drafts` 요청
+
+```json
+{
+  "name": "새 게임 이름",
+  "lang": "ko"
+}
+```
+
+응답. 방장이 확인하고 고친 뒤 `POST /rooms`에 `game_draft`로 전송.
+
+```json
+{
+  "draft_id": "gd_1",
+  "packs": ["COMMON", "FPS_CORE"],
+  "terms": [
+    {
+      "source_text": "궁",
+      "source_lang": "ko",
+      "meaning": "가장 강한 기술",
+      "translations": {
+        "en": "ult"
+      }
+    }
+  ]
+}
+```
+
+- AI가 실패하거나 늦으면 `packs`는 `["COMMON"]`, `terms`는 빈 배열. 방은 그대로 열 수 있음
+- 이미 등록된 게임의 다른 이름이면 새로 만들지 않고 `game` 값을 돌려줌
+- 확정한 초안은 이 방에만 적용. 공용 용어집에는 자동으로 넣지 않음
+
+### 메시지
+
+```json
+{
+  "message_id": "m_1",
+  "channel_id": "c_1",
+  "author": {
+    "user_id": "u_1",
+    "nickname": "민수"
+  },
+  "text": "9시에 모여요 <@u_2>",
+  "lang": "ko",
+  "reply_to_id": null,
+  "thread_root_id": null,
+  "files": [],
+  "reactions": [
+    {
+      "emoji": "👍",
+      "count": 2,
+      "mine": true
+    }
+  ],
+  "pinned": false,
+  "edited_at": null,
+  "created_at": "2026-12-22T12:00:00Z"
+}
+```
+
+### 사용자
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "status": "online",
+  "has_password": true
+}
+```
+
+`has_password`는 내 정보에만 포함. P1에서 `account_type`(`personal`, `business`) 추가.
+
+## 14. REST API가 없는 기능
+
+클라이언트, LiveKit, Python 워커가 처리하는 기능.
+
+| 우선순위 | 분류 | 기능 | 처리 위치 |
+|---|---|---|---|
+| P0 | 인증 · 계정 | 화면 언어 | 클라이언트 |
+| P0 | 파티방 · 초대 | 마이크 권한 | 클라이언트 |
+| P0 | 파티방 · 초대 | 마이크 테스트 | 클라이언트, `/voice-samples`로 URL 발급 후 S3 직송 |
+| P0 | 파티방 · 초대 | 출력 테스트 | 클라이언트 |
+| P0 | 통화 · 통역 설정 | 현재 화자 표시 | LiveKit SDK |
+| P0 | 통화 · 통역 설정 | 내 마이크 음소거 | LiveKit SDK |
+| P0 | 통화 · 통역 설정 | 듣기 끄기·켜기 | 클라이언트 |
+| P0 | 통화 · 통역 설정 | 팀원별 음량·음소거 | 클라이언트, 음성 명령은 `client.command` |
+| P0 | 통화 · 통역 설정 | 통역 장애 알림, 원음 자동 전환 | WebSocket `interpretation.status`, 원음 재생은 클라이언트 |
+| P0 | 통화 · 통역 설정 | 동일 언어 원음 직통 | Python 워커는 번역 생략, 클라이언트는 원음 재생. 언어가 다르면 원음은 기본으로 끔 |
+| P0 | 통화 · 통역 설정 | 화자별 음성 인식 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 발화 종료 판단 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 청자별 번역 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 번역 음성 합성 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 동시 발화 분리 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 재생 순서 관리 | Python 워커가 순서·취소 결정. 클라이언트는 취소·재접속 시 이전 재생 버퍼 정리 |
+| P0 | 통화 · 통역 설정 | 긴급 지시 우선 재생 | Python 워커 |
+| P0 | 통화 · 통역 설정 | 실패 원인 기록 | 워커가 `quality.recorded`를 `POST /internal/ai-events`로 전달. Spring Boot가 `event_id`로 중복을 제거해 PostgreSQL에 저장 |
+| P0 | 용어집 | 문맥에 맞춘 번역 | Python 워커 |
+| P0 | 채팅 · 파일 | 텍스트·코드 서식 | 클라이언트 |
+| P1 | 파티방 · 초대 | 입출력 장치 선택 | 클라이언트 |
+| P1 | 파티방 · 초대 | 입출력 음량 | 클라이언트 |
+| P1 | 파티방 · 초대 | 입력 감도 조절 | 클라이언트 |
+| P1 | 파티방 · 초대 | 장치 설정 저장 | 클라이언트 (기기마다 다른 값) |
+| P1 | 통화 · 통역 설정 | 화자별 자막 | LiveKit DataChannel |
+| P1 | 채팅 · 파일 | 링크 미리보기 | Spring Boot가 생성해 `message.updated`로 전달 |
+| P1 | 개인 통화 · 화면 공유 | 화면·앱 공유 | LiveKit SDK |
+| P1 | 개인 통화 · 화면 공유 | 방송 시청 | LiveKit SDK |
+| P1 | 파티방 · 초대 | 잡음 제거 | 클라이언트 |
+| P1 | 파티방 · 초대 | 입장 오류 안내 | 공통 에러 코드 |
+| P1 | 통화 · 통역 설정 | 원음·번역음 비율 조절 | 클라이언트 |
+| P1 | 통화 · 통역 설정 | 마이크 전송 방식 | 클라이언트 |
+| P2 | 인증 · 계정 | 데스크톱 앱 | 클라이언트 |
+| P2 | 인증 · 계정 | 게임 오버레이 | 클라이언트 |
+| P2 | 통화 · 통역 설정 | 지연된 음성 생략 | Python 워커 |
+| P2 | 용어집 | 반복 은어 후보 카드 | WebSocket `glossary.candidate`, 등록은 용어 등록 API |
+| P2 | 개인 통화 · 화면 공유 | 게임 스트리밍 | LiveKit SDK |
+| P2 | 신고 · 제재 | 음성 유해 표현 탐지 | Python 워커 |
+| P2 | 신고 · 제재 | 전술 정보 보존 | Python 워커 |
+| P2 | 신고 · 제재 | 민감한 미디어 필터 | Spring Boot 비동기 작업, 표시 여부는 `/me/settings` |
+| P2 | 신고 · 제재 | 의심스러운 DM 경고 | 메시지 응답의 경고 표시 값 |
+| P2 | 개인 통화 · 화면 공유 | 영상 통화 | LiveKit SDK (통화 API 공용) |
+| P2 | 개인 통화 · 화면 공유 | 카메라 설정 | 클라이언트 |
+| P0 | AI 에이전트 | 비공개 음성 호출과 확인 | Python 워커 → Spring Boot `POST /internal/voice-commands`. 명령 원음·번역음은 팀에 송출하지 않음 |
+| P0 | AI 에이전트 | 팀원별 음량·원음 청취 | 요청자에게만 `client.command` 전달. 해당 기기가 실행 후 결과 회신 |
+| P0 | AI 에이전트 | 방 코드 조회·방 용어 교정 | 코드 조회는 재발급 없이 본인에게만 응답. 용어 교정은 권한 검사와 승인 후 이 방에만 반영 |
+| P1 | AI 에이전트 | 방 생성 명령 | 확인 후 기존 방 생성 로직 실행 |
+| P1 | AI 에이전트 | 팀원 음소거 명령 | 클라이언트, WebSocket `client.command` |
+| P2 | AI 에이전트 | 관리자 명령 | 기존 API와 같은 서비스 로직 |
+| P2 | AI 에이전트 | 기록 기반 질의응답 | Spring Boot의 에이전트 모듈 |
+| P3 | AI 에이전트 | 플러그인·스킬 | Spring Boot의 명령 등록 구조. 관리 API는 범위에 없음 |
+
+## 15. 미정 및 검토 사항
+
+**인증 · 계정**
+
+- 로그인 유지 방식: 쿠키 세션 / 토큰
+- 로그인·인증번호 시도 횟수 제한 기준
+- 인증 메일 발송 서비스 선정
+- 동일 이메일의 Google 계정과 이메일 계정 연결 여부
+
+**파티방 · 초대**
+
+- 일시적 연결 끊김과 퇴장의 구분, 재접속 유예 시간
+- 입장 전 게스트 식별 방법과 녹음 소유자 확인
+- 초대 링크 만료 기준
+- LiveKit 이벤트 유실 시 빈 방 정리 방법
+- 공개 파티 목록 갱신 시점: 화면을 열 때 다시 조회 / 실시간 갱신
+- 방장이 먼저 나갔을 때 방장 권한을 넘기는 방법
+- 반복 입장·도배와 6자리 코드 대입 시도를 막는 기준
+- 게스트를 내보낸 방장에게 새 코드를 알리는 방법. `GET /rooms/{room_id}`를 다시 조회하는 방식 제안
+
+**통화 · 통역 설정**
+
+- 입장하지 않은 사용자의 녹음 보관 기간, 목소리 특징값 저장 위치
+- 목소리 복제 재시도 5회 정책의 팀 확정
+- 실제 재생 시각은 WebSocket §5의 `playback.started` 보고안을 검토한다. 시계 보정과 누락 처리 기준을 합의한다.
+
+**용어집**
+
+- 동시 수정 충돌 처리 (`TERM_CONFLICT`)
+- 용어 삭제가 P1임. 참여자 누구나 등록할 수 있어 P0로 앞당길지 검토
+- 12/30 MVP에서 모국어 뜻 변환(`preview`)까지 넣을지, 언어별 표현을 직접 입력하는 방식으로 시작할지
+- 용어를 등록한 뒤 새 언어를 쓰는 사람이 들어왔을 때 그 언어의 표현을 채우는 시점
+
+**서버 · 채널**
+
+- 서버 나가기·삭제가 기능 목록에 없음
+- P0 권한은 Owner와 Member 2단계로 시작 (역할은 P1)
+- 기업 회원 확인 절차. 처음에는 운영자가 DB에서 직접 변경 (제안)
+
+**멤버 · 역할**
+
+- 자기보다 높은 역할은 수정·부여 불가
+- 서버 권한과 채널 권한이 다를 때의 우선순위
+
+**채팅 · 파일**
+
+- DM과 서버 채널의 메시지 API 공용 사용
+- 재전송 시 중복 저장 방지 (`client_message_id`)
+- 번역 결과 저장 위치와 메시지 수정 시 무효화
+- S3 서명 URL의 유효 시간, 허용 파일 형식과 용량 한도
+- 업로드만 하고 쓰지 않은 파일의 정리 시점
+- 첨부 파일 검사 도구와 검사 중 화면 표시
+- Markdown 렌더링 시 HTML 실행 차단 (XSS)
+- 링크 미리보기 요청이 내부망에 접근하지 못하게 차단 (SSRF)
+- 안 읽은 메시지 표시가 기능 목록에 없음
+
+**친구 · DM**
+
+- 차단 사실을 상대에게 노출하지 않는 응답 설계
+- 친구가 아닌 사용자의 DM 허용 범위
+- 그룹 DM 나가기가 기능 목록에 없음
+
+**개인 통화 · 화면 공유**
+
+- 통화 종료는 방 퇴장 API와 공용
+- 무응답 종료 시간, 통화 중 수신 처리
+
+**신고 · 제재**
+
+- 음성 발언 신고 시 근거 보관 범위 (원음·전문 미저장 원칙과 충돌)
+- 모든 제재는 감사 로그에 기록
+
+**AI 에이전트**
+
+- 에이전트 명령은 기존 API와 같은 서비스 로직·권한 검사를 사용
+- 허용 목록에 등록한 기능만 호출 가능 (인증, 비밀번호, 토큰, 파일 업로드 제외)
+- 방 전체에 영향을 주는 명령은 실행 전 사용자 확인
+
+- [P0 요청·응답 초안 (팀 검토 전)](p0/README.md)

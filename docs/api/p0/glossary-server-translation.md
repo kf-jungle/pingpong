@@ -1,0 +1,871 @@
+# P0 요청·응답: 용어집·서버·채널·번역 (상철, 19개)
+
+> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 16:56. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+
+P0 API 19개다.
+
+| 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
+|---|---|---|---|---|
+| POST | `/rooms/draft` | 자연어로 방 설정 초안 생성 | 200 | 있음 |
+| POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | 200 | 있음 |
+| GET | `/games` | 지원 게임·맵 목록 | 200 | 있음 |
+| GET | `/glossary` | 기본 용어 검색 | 200 | 있음 |
+| GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | 200 | 있음 |
+| POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정 | 201, 200 | 있음 |
+| POST | `/rooms/{room_id}/glossary/preview` | 용어 번역 미리 보기. 저장하지 않음 | 200 | 있음 |
+| POST | `/servers` | 서버 생성 | 201 | 있음 |
+| GET | `/servers` | 내 서버 목록 | 200 | 있음 |
+| GET | `/servers/{server_id}` | 서버, 카테고리, 채널, 멤버 조회 | 200 | 있음 |
+| POST | `/servers/{server_id}/categories` | 카테고리 생성 | 201 | 있음 |
+| POST | `/servers/{server_id}/channels` | 채널 생성 | 201 | 있음 |
+| POST | `/channels/{channel_id}/join` | 음성 채널 입장 | 201 | 있음 |
+| POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | 201 | 있음 |
+| GET | `/servers/{server_id}/invites` | 유효한 초대 링크 목록 | 200 | 있음 |
+| DELETE | `/servers/{server_id}/invites/{code}` | 서버 초대 링크 만료 | 204 | 없음 |
+| GET | `/server-invites/{code}` | 서버 초대 정보 조회 | 200 | 있음 |
+| POST | `/server-invites/{code}/join` | 초대로 서버 가입 | 201, 200 | 있음 |
+| POST | `/channels/{channel_id}/translations` | 메시지 여러 건 번역 | 200 | 있음 |
+
+## 방 초안과 초대 문구
+
+### POST /rooms/draft
+
+자연어로 방 설정 초안 생성. 인증: User
+
+**성공**
+
+- `200` 초안 생성. 방은 아직 만들지 않음
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `text` | string | O | 원하는 방을 설명한 문장 | 제안 |
+| `lang` | string | O | 문장의 언어 | 제안 |
+
+```json
+{
+  "text": "에란겔 갈 사람 4명 모아줘",
+  "lang": "ko"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 방 이름 | 명세 |
+| `game` | string 또는 null | O | 게임 키. 문장에서 찾지 못하면 `null` | 명세 |
+| `map` | string 또는 null | O | 맵 키. 문장에서 찾지 못하면 `null` | 명세 |
+| `capacity` | integer 또는 null | O | 정원. 문장에서 찾지 못하면 `null` | 명세 |
+| `visibility` | string | O | 공개 범위. 문장에 없으면 `private` | 명세 |
+
+```json
+{
+  "name": "에란겔 스쿼드",
+  "game": "pubg",
+  "map": "erangel",
+  "capacity": 4,
+  "visibility": "private"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 502 | `AI_FAILED` | 초안 생성 실패 |
+
+**참고**
+
+- 사용자가 초안을 확인하고 `POST /rooms`를 호출해야 방이 만들어진다.
+- 문장에 공개 여부가 없을 때 `private`로 두는 것은 의도하지 않은 공개를 막기 위한 제안이다.
+
+### POST /rooms/{room_id}/invite-message
+
+초대 문구 번역 생성. 인증: Participant
+
+**성공**
+
+- `200` 문구 생성
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `lang` | string | O | 문구를 만들 언어 | 제안 |
+
+```json
+{
+  "lang": "en"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `lang` | string | O | 문구의 언어 | 제안 |
+| `text` | string | O | 초대 문구 | 제안 |
+
+```json
+{
+  "lang": "en",
+  "text": "Join our Erangel squad!"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 502 | `AI_FAILED` | 문구 생성 실패 |
+
+**참고**
+
+- 방 이름과 게임은 서버가 `room_id`로 조회한다. 초대 링크는 화면에서 문구 뒤에 붙인다.
+
+## 게임과 용어집
+
+### GET /games
+
+지원 게임·맵 목록. 인증: Public
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 지원 게임 | 제안 |
+| `items[].game` | string | O | 게임 키 | 명세 |
+| `items[].name` | string | O | 게임 표시 이름 | 제안 |
+| `items[].maps` | object 배열 | O | 맵 목록. 없으면 빈 배열 | 제안 |
+| `items[].maps[].map` | string | O | 맵 키 | 명세 |
+| `items[].maps[].name` | string | O | 맵 표시 이름 | 제안 |
+
+```json
+{
+  "items": [
+    {
+      "game": "pubg",
+      "name": "배틀그라운드",
+      "maps": [
+        {
+          "map": "erangel",
+          "name": "에란겔"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### GET /glossary
+
+기본 용어 검색. 인증: Public
+
+**성공**
+
+- `200` 조회 성공. 결과가 없으면 `items`는 빈 배열
+
+## 쿼리 파라미터
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `q` | string | X | 검색어 | 명세 |
+| `game` | string | X | 게임 키 | 명세 |
+| `map` | string | X | 맵 키 | 명세 |
+| `lang` | string | X | 검색할 언어 | 명세 |
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 기본 용어 | 제안 |
+| `items[].source_text` | string | O | 원래 표현 | 명세 |
+| `items[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `items[].meaning` | string 또는 null | O | 뜻 | 명세 |
+| `items[].translations` | object(언어 코드별 string) | O | 언어 코드별 번역 표현 | 명세 |
+
+```json
+{
+  "items": [
+    {
+      "source_text": "개피",
+      "source_lang": "ko",
+      "meaning": "체력이 거의 없음",
+      "translations": {
+        "en": "one shot",
+        "zh": "残血"
+      }
+    }
+  ]
+}
+```
+
+**참고**
+
+- 기본 용어는 참여자가 등록한 것이 아니므로 `term_id`와 `created_by`를 넣지 않는다.
+
+### GET /rooms/{room_id}/glossary
+
+방 용어 목록. 인증: Participant
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | `Term` 배열 | O | 이 방에서 등록·교정한 용어 | 제안 |
+
+```json
+{
+  "items": [
+    {
+      "term_id": "t_1",
+      "source_text": "개피",
+      "source_lang": "ko",
+      "meaning": "체력이 거의 없음",
+      "translations": {
+        "en": "one shot",
+        "zh": "残血"
+      },
+      "created_by": "p_1"
+    }
+  ]
+}
+```
+
+### POST /rooms/{room_id}/glossary
+
+용어 등록, 오역 교정. 인증: Participant
+
+**성공**
+
+- `201` 새 용어 등록
+- `200` 기존 용어 수정
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `source_text` | string | O | 원래 표현 | 명세 |
+| `source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `meaning` | string | X | 모국어로 쓴 뜻 | 명세 |
+| `translations` | object(언어 코드별 string) | O | 언어 코드별 번역 표현 | 명세 |
+| `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
+
+```json
+{
+  "source_text": "개피",
+  "source_lang": "ko",
+  "meaning": "체력이 거의 없음",
+  "translations": {
+    "en": "one shot",
+    "zh": "残血"
+  },
+  "old_translations": {
+    "en": "dog blood"
+  }
+}
+```
+
+**응답**
+
+`Term` 객체를 반환한다.
+
+```json
+{
+  "term_id": "t_1",
+  "source_text": "개피",
+  "source_lang": "ko",
+  "meaning": "체력이 거의 없음",
+  "translations": {
+    "en": "one shot",
+    "zh": "残血"
+  },
+  "created_by": "p_1"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 409 | `TERM_CONFLICT` | `old_translations`가 현재 값과 다름 |
+| 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
+
+**참고**
+
+- 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다.
+- 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
+
+### POST /rooms/{room_id}/glossary/preview
+
+용어 번역 미리 보기. 저장하지 않음. 인증: Participant
+
+**성공**
+
+- `200` 미리 보기 생성
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `source_text` | string | O | 원래 표현 | 명세 |
+| `source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `meaning` | string | O | 모국어로 쓴 뜻 | 명세 |
+
+```json
+{
+  "source_text": "개피",
+  "source_lang": "ko",
+  "meaning": "체력이 거의 없음"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `translations` | object(언어 코드별 string) | O | 새로 만든 언어별 번역 표현 | 명세 |
+| `old_translations` | object(언어 코드별 string) | O | 지금 적용 중인 번역 표현. 없으면 빈 객체 | 명세 |
+| `old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 제안 |
+
+```json
+{
+  "translations": {
+    "en": "one shot",
+    "zh": "残血"
+  },
+  "old_translations": {
+    "en": "dog blood"
+  },
+  "old_meaning": null
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 502 | `AI_FAILED` | 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음 |
+
+**참고**
+
+- 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
+
+## 서버와 채널
+
+### POST /servers
+
+서버 생성. 인증: User
+
+**성공**
+
+- `201` 서버 생성
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 서버 이름 | 제안 |
+
+```json
+{
+  "name": "새벽 스쿼드"
+}
+```
+
+**응답**
+
+`Server` 객체를 반환한다.
+
+```json
+{
+  "server_id": "s_1",
+  "name": "새벽 스쿼드",
+  "owner_user_id": "u_1"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | 서버 이름 규칙 위반 |
+
+### GET /servers
+
+내 서버 목록. 인증: User
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | `Server` 배열 | O | 가입한 서버 | 제안 |
+
+```json
+{
+  "items": [
+    {
+      "server_id": "s_1",
+      "name": "새벽 스쿼드",
+      "owner_user_id": "u_1"
+    }
+  ]
+}
+```
+
+### GET /servers/{server_id}
+
+서버, 카테고리, 채널, 멤버 조회. 인증: Member
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `server` | `Server` | O | 서버 정보 | 제안 |
+| `categories` | `Category` 배열 | O | 카테고리. 없으면 빈 배열 | 제안 |
+| `channels` | `Channel` 배열 | O | 채널. 없으면 빈 배열 | 제안 |
+| `members` | `User` 배열 | O | 멤버. `status`를 포함 | 제안 |
+
+```json
+{
+  "server": {
+    "server_id": "s_1",
+    "name": "새벽 스쿼드",
+    "owner_user_id": "u_1"
+  },
+  "categories": [
+    {
+      "category_id": "cat_1",
+      "name": "배틀그라운드"
+    }
+  ],
+  "channels": [
+    {
+      "channel_id": "c_1",
+      "category_id": "cat_1",
+      "name": "모집",
+      "type": "text",
+      "participants": null,
+      "langs": null
+    },
+    {
+      "channel_id": "c_2",
+      "category_id": "cat_1",
+      "name": "음성 1",
+      "type": "voice",
+      "participants": 2,
+      "langs": ["ko", "en"]
+    }
+  ],
+  "members": [
+    {
+      "user_id": "u_1",
+      "nickname": "민수",
+      "tag": "0427",
+      "avatar_url": null,
+      "status": "online"
+    },
+    {
+      "user_id": "u_2",
+      "nickname": "Emma",
+      "tag": "1183",
+      "avatar_url": null,
+      "status": "online"
+    }
+  ]
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+| 404 | `NOT_FOUND` | 없는 서버 |
+
+**참고**
+
+- WebSocket `server.updated`를 받으면 이 API를 다시 호출한다.
+
+### POST /servers/{server_id}/categories
+
+카테고리 생성. 인증: Owner
+
+**성공**
+
+- `201` 카테고리 생성
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 카테고리 이름 | 제안 |
+
+```json
+{
+  "name": "배틀그라운드"
+}
+```
+
+**응답**
+
+`Category` 객체를 반환한다.
+
+```json
+{
+  "category_id": "cat_1",
+  "name": "배틀그라운드"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 서버 소유자가 아님 |
+
+**참고**
+
+- 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+
+### POST /servers/{server_id}/channels
+
+채널 생성. 인증: Owner
+
+**성공**
+
+- `201` 채널 생성
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 채널 이름 | 제안 |
+| `type` | string | O | `text`, `voice`, `announcement` | 제안 |
+| `category_id` | string | X | 넣을 카테고리 ID | 제안 |
+
+```json
+{
+  "name": "모집",
+  "type": "text",
+  "category_id": "cat_1"
+}
+```
+
+**응답**
+
+`Channel` 객체를 반환한다.
+
+```json
+{
+  "channel_id": "c_1",
+  "category_id": "cat_1",
+  "name": "모집",
+  "type": "text",
+  "participants": null,
+  "langs": null
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 서버 소유자가 아님 |
+| 404 | `NOT_FOUND` | 없는 카테고리 |
+
+**참고**
+
+- 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+
+### POST /channels/{channel_id}/join
+
+음성 채널 입장. 인증: Member
+
+**성공**
+
+- `201` 참여자 생성, 토큰 발급
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `consents` | `Consents` | O | 동의 항목 | 명세 |
+| `consents.ai_processing` | boolean | O | 음성 AI 처리 동의. `false`면 입장 불가 | 명세 |
+| `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. `false`면 입장 불가 | 명세 |
+| `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하면 기본 음성을 사용 | 명세 |
+
+```json
+{
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "consents": {
+    "ai_processing": true,
+    "voice_sample": true,
+    "transcript": true
+  },
+  "voice_sample_id": "vs_123"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `room_id` | string | O | 방 ID. 이후 `/rooms/{room_id}` API에 사용 | 명세 |
+| `participant_id` | string | O | 이 방에서 쓰는 내 참여자 ID | 명세 |
+| `room_token` | string | O | 방 안 API 인증 토큰. `Authorization: Bearer`로 전송 | 명세 |
+| `livekit_token` | string | O | LiveKit 연결 토큰 | 명세 |
+
+```json
+{
+  "room_id": "r_9",
+  "participant_id": "p_1",
+  "room_token": "<room_token>",
+  "livekit_token": "<livekit_token>"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 또는 `voice_sample` 동의가 없음 |
+| 422 | `VOICE_SAMPLE_INVALID` | `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 422 | `INVALID_REQUEST` | 음성 채널이 아님 |
+| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+
+**참고**
+
+- 입장한 뒤에는 파티방과 같은 `/rooms/{room_id}` API를 쓴다.
+- 서버 멤버에게 WebSocket `voice.updated`를 보낸다.
+
+## 서버 초대
+
+### POST /servers/{server_id}/invites
+
+서버 초대 링크 생성. 인증: Member
+
+**성공**
+
+- `201` 초대 링크 생성
+
+**응답**
+
+`ServerInvite` 객체를 반환한다.
+
+```json
+{
+  "code": "Qm4Zt8",
+  "invite_url": "https://<서비스 주소>/s/Qm4Zt8",
+  "created_by": "u_1",
+  "expires_at": null
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+
+**참고**
+
+- 요청 본문은 없다. 만료 기한을 고르는 기능은 명세서에 없어 넣지 않았다.
+
+### GET /servers/{server_id}/invites
+
+유효한 초대 링크 목록. 인증: Member
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | `ServerInvite` 배열 | O | 만료되지 않은 초대 링크 | 제안 |
+
+```json
+{
+  "items": [
+    {
+      "code": "Qm4Zt8",
+      "invite_url": "https://<서비스 주소>/s/Qm4Zt8",
+      "created_by": "u_1",
+      "expires_at": null
+    }
+  ]
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+
+### DELETE /servers/{server_id}/invites/{code}
+
+서버 초대 링크 만료. 인증: 생성자/Owner
+
+**성공**
+
+- `204` 만료 완료. 응답 본문 없음
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 만든 사람도 서버 소유자도 아님 |
+| 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+
+### GET /server-invites/{code}
+
+서버 초대 정보 조회. 인증: Public
+
+**성공**
+
+- `200` 유효한 초대
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `server_id` | string | O | 서버 ID | 제안 |
+| `name` | string | O | 서버 이름 | 제안 |
+| `member_count` | integer | O | 멤버 수 | 제안 |
+
+```json
+{
+  "server_id": "s_1",
+  "name": "새벽 스쿼드",
+  "member_count": 12
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+| 410 | `INVITE_EXPIRED` | 만료된 코드 |
+
+**참고**
+
+- 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 P1 공개 서버 목록과 맞췄다.
+
+### POST /server-invites/{code}/join
+
+초대로 서버 가입. 인증: User
+
+**성공**
+
+- `201` 서버 가입
+- `200` 이미 가입한 서버 반환
+
+**응답**
+
+`Server` 객체를 반환한다.
+
+```json
+{
+  "server_id": "s_1",
+  "name": "새벽 스쿼드",
+  "owner_user_id": "u_1"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+| 410 | `INVITE_EXPIRED` | 만료된 코드 |
+
+**참고**
+
+- 요청 본문은 없다. 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+
+## 메시지 번역
+
+### POST /channels/{channel_id}/translations
+
+메시지 여러 건 번역. 인증: Channel
+
+**성공**
+
+- `200` 번역 처리 완료. 일부 메시지가 실패해도 200
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `message_ids` | string 배열 | O | 번역할 메시지 ID. 최대 개수는 미정 | 제안 |
+| `lang` | string | O | 번역할 언어 | 제안 |
+
+```json
+{
+  "message_ids": ["m_1", "m_2"],
+  "lang": "en"
+}
+```
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 요청한 순서대로 정렬한 번역 결과 | 제안 |
+| `items[].message_id` | string | O | 메시지 ID | 제안 |
+| `items[].status` | string | O | `ok`, `failed` | 제안 |
+| `items[].text` | string 또는 null | O | 번역문. 실패하면 `null` | 제안 |
+
+```json
+{
+  "items": [
+    {
+      "message_id": "m_1",
+      "status": "ok",
+      "text": "Let's meet at 9 <@u_2>"
+    },
+    {
+      "message_id": "m_2",
+      "status": "failed",
+      "text": null
+    }
+  ]
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 채널에 접근할 수 없음 |
+
+**참고**
+
+- 성공 여부는 HTTP 상태 코드와 메시지별 `status`를 함께 확인한다. 모든 메시지가 실패해도 200이고, 메시지마다 `failed`로 표시한다. 이 API만 부분 실패가 있다.
+- 멘션(`<@user_id>`)은 번역하지 않고 유지한다. 번역 결과는 서버가 저장해 재사용한다.

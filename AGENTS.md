@@ -6,7 +6,7 @@ Run and check commands are in `README.md`.
 ## Decisions and mockups
 
 - Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
-- Team Notion is the source of truth for product requirements, APIs, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
+- Team Notion is the source of truth for product requirements, APIs, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs. `docs/api/` is a dated copy of the API specs for reading; if it disagrees with Notion, Notion wins.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
 ## Architecture rules
