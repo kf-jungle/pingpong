@@ -69,7 +69,7 @@ git switch -c feat/PP-12-room-join
 - 통과시키려고 기존 테스트를 삭제하거나 건너뛰지 않았다.
 - API 키, 토큰, 개인정보, 음성 녹음 파일이 포함되지 않았다.
 
-CI(Continuous Integration)를 도입하기 전까지는 PR 작성자가 직접 확인하고, 실행한 명령과 결과를 PR 본문에 적는다. CI를 도입하면 명령 실행을 자동 검사로 옮기고 이 문서를 함께 갱신한다.
+[PingPong CI](.github/workflows/ci.yml)는 PR과 `main` 변경 시 웹, 백엔드, AI 워커, 인프라를 검사한다. 백엔드 검사에는 Docker 이미지와 임시 PostgreSQL·Redis를 이용한 기동 테스트가 포함된다. PR 작성자는 자동 검사 결과와 직접 확인한 동작을 본문에 적는다.
 
 ## 6. 이슈와 Jira
 
