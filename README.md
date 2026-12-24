@@ -6,10 +6,10 @@
 
 이번에 만든 것은 **모노레포 폴더 구조와 `AGENTS.md`** 다. 나머지는 폴더가 함께 켜지는지 보려고 채운 **목업이며 확정이 아니다.** 각 담당자가 자유롭게 바꾸거나 지우고 새로 만들어도 된다.
 
-| 구분 | 대상 |
-|---|---|
-| 이번 작업 범위 | `frontend`, `backend`, `ai` 폴더 구분, `AGENTS.md`와 `CLAUDE.md` |
-| 목업 | 세 폴더 안의 코드와 설정, 라이브러리와 버전, `compose.yaml`, `.env.example`, DB 변경 방식, 테스트 구성, PR 템플릿, `contracts/`, `docs/` |
+| 구분       | 대상                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------- |
+| 이번 작업 범위 | `frontend`, `backend`, `ai-worker` 폴더 구분, `AGENTS.md`와 `CLAUDE.md`                                                |
+| 목업       | 세 폴더 안의 코드와 설정, 라이브러리와 버전, `compose.yaml`, `.env.example`, DB 변경 방식, 테스트 구성, PR 템플릿, `contracts/`, `docs/` |
 
 담당자가 정한 뒤에는 이 표에서 해당 항목을 지운다.
 
@@ -19,11 +19,11 @@
 |---|---|---|
 | `frontend` | 브라우저 화면 | React, Vite, TypeScript |
 | `backend` | 회원, 방, 채팅, 용어집 등 서비스 서버 (서버 A) | Spring Boot 4.2, Java 21 |
-| `ai` | 통화방에 들어가 통역하는 음성 AI 워커 (서버 C) | Python 3.12, LiveKit Agents |
+| `ai-worker` | 통화방에 들어가 통역하는 음성 AI 워커 (서버 C) | Python 3.12, LiveKit Agents |
 | `contracts` | 서버끼리 주고받는 JSON 예시 | |
 | `docs` | 작업 인계 문서 | |
 
-AI 에이전트와 채팅 번역은 `ai`가 아니라 `backend`에 있다. 권한 확인과 실행을 API 서버가 하기 때문이다.
+AI 에이전트와 채팅 번역은 `ai-worker`가 아니라 `backend`에 있다. 권한 확인과 실행을 API 서버가 하기 때문이다.
 
 데스크톱 앱은 만들 때 `desktop`에 둔다.
 
@@ -63,7 +63,7 @@ npm run dev
 **4. 워커** (아직 설정 읽기만 있다)
 
 ```
-cd ai
+cd ai-worker
 uv sync
 uv run pytest
 ```
@@ -76,7 +76,7 @@ uv run pytest
 |---|---|
 | `frontend` | `npm run lint`, `npm test`, `npm run build` |
 | `backend` | `.\gradlew.bat spotlessCheck test` (Docker가 켜져 있어야 한다) |
-| `ai` | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
+| `ai-worker` | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
 
 포맷은 `npm run format`, `.\gradlew.bat spotlessApply`, `uv run ruff format .`으로 고친다.
 
