@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: api
+  config:
+    # 로컬에서는 저장소 루트의 .env 를 읽는다. 배포 환경에는 이 파일이 없고 환경 변수를 쓴다.
+    import: optional:file:../../.env[.properties]
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      url: ${REDIS_URL}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 테이블은 Flyway 로만 바꾼다. 엔티티와 테이블이 다르면 서버가 뜨지 않는다.
+      ddl-auto: validate
+  flyway:
+    # 네 명이 따로 만든 파일이 늦게 합쳐져도 빠짐없이 적용한다.
+    out-of-order: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

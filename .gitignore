@@ -1,0 +1,38 @@
+# 비밀값: 예시(.env.example)만 올린다
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+
+# 목소리 녹음은 개인정보라 올리지 않는다
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.webm
+
+# 빌드 결과와 설치 파일
+node_modules/
+dist/
+build/
+.gradle/
+bin/
+out/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+coverage/
+*.log
+
+# 개인 설정
+CLAUDE.local.md
+.claude/settings.local.json
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

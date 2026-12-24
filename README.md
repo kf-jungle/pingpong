@@ -1,1 +1,70 @@
-# pingpong
+# PingPong
+
+서로 다른 언어를 쓰는 게이머가 각자의 모국어로 작전을 주고받는 실시간 음성 통역 서비스다.
+
+## 폴더
+
+| 폴더 | 내용 | 기술 |
+|---|---|---|
+| `apps/web` | 브라우저 화면 | React, Vite, TypeScript |
+| `apps/api` | 회원, 방, 채팅, 용어집 등 서비스 서버 (서버 A) | Spring Boot 4.2, Java 21 |
+| `apps/worker` | 통화방에 들어가 통역하는 워커 (서버 C) | Python 3.12, LiveKit Agents |
+| `contracts` | 서버끼리 주고받는 JSON 예시 | |
+| `docs` | 작업 인계 문서 | |
+
+데스크톱 앱은 만들 때 `apps/desktop`에 둔다.
+
+## 준비물
+
+- Docker Desktop
+- Node.js 24
+- Java 21 (JDK)
+- [uv](https://docs.astral.sh/uv/). Python 3.12는 uv가 받는다.
+
+## 로컬에서 실행
+
+아래 명령은 모두 저장소 루트에서 시작한다. macOS에서는 `copy` 대신 `cp`, `.\gradlew.bat` 대신 `./gradlew`를 쓴다.
+
+**1. 환경 변수와 DB, Redis, LiveKit**
+
+```
+copy .env.example .env
+docker compose up -d --wait
+```
+
+**2. API 서버** (http://localhost:8080/actuator/health 가 `UP`이면 정상)
+
+```
+cd apps/api
+.\gradlew.bat bootRun
+```
+
+**3. 웹** (http://localhost:5173)
+
+```
+cd apps/web
+npm ci
+npm run dev
+```
+
+**4. 워커** (아직 설정 읽기만 있다)
+
+```
+cd apps/worker
+uv sync
+uv run pytest
+```
+
+끄려면 `docker compose down`, DB까지 비우려면 `docker compose down -v`를 쓴다.
+
+## PR 전에 확인
+
+| 폴더 | 명령 |
+|---|---|
+| `apps/web` | `npm run lint`, `npm test`, `npm run build` |
+| `apps/api` | `.\gradlew.bat spotlessCheck test` (Docker가 켜져 있어야 한다) |
+| `apps/worker` | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
+
+포맷은 `npm run format`, `.\gradlew.bat spotlessApply`, `uv run ruff format .`으로 고친다.
+
+이 저장소는 **공개**다. `.env`, API 키, 팀원 목소리 녹음을 올리지 않는다.
