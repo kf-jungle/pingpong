@@ -6,13 +6,15 @@
 
 | 폴더 | 내용 | 기술 |
 |---|---|---|
-| `apps/web` | 브라우저 화면 | React, Vite, TypeScript |
-| `apps/api` | 회원, 방, 채팅, 용어집 등 서비스 서버 (서버 A) | Spring Boot 4.2, Java 21 |
-| `apps/worker` | 통화방에 들어가 통역하는 워커 (서버 C) | Python 3.12, LiveKit Agents |
+| `frontend` | 브라우저 화면 | React, Vite, TypeScript |
+| `backend` | 회원, 방, 채팅, 용어집 등 서비스 서버 (서버 A) | Spring Boot 4.2, Java 21 |
+| `ai` | 통화방에 들어가 통역하는 음성 AI 워커 (서버 C) | Python 3.12, LiveKit Agents |
 | `contracts` | 서버끼리 주고받는 JSON 예시 | |
 | `docs` | 작업 인계 문서 | |
 
-데스크톱 앱은 만들 때 `apps/desktop`에 둔다.
+AI 에이전트와 채팅 번역은 `ai`가 아니라 `backend`에 있다. 권한 확인과 실행을 API 서버가 하기 때문이다.
+
+데스크톱 앱은 만들 때 `desktop`에 둔다.
 
 ## 준비물
 
@@ -35,14 +37,14 @@ docker compose up -d --wait
 **2. API 서버** (http://localhost:8080/actuator/health 가 `UP`이면 정상)
 
 ```
-cd apps/api
+cd backend
 .\gradlew.bat bootRun
 ```
 
 **3. 웹** (http://localhost:5173)
 
 ```
-cd apps/web
+cd frontend
 npm ci
 npm run dev
 ```
@@ -50,7 +52,7 @@ npm run dev
 **4. 워커** (아직 설정 읽기만 있다)
 
 ```
-cd apps/worker
+cd ai
 uv sync
 uv run pytest
 ```
@@ -61,9 +63,9 @@ uv run pytest
 
 | 폴더 | 명령 |
 |---|---|
-| `apps/web` | `npm run lint`, `npm test`, `npm run build` |
-| `apps/api` | `.\gradlew.bat spotlessCheck test` (Docker가 켜져 있어야 한다) |
-| `apps/worker` | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
+| `frontend` | `npm run lint`, `npm test`, `npm run build` |
+| `backend` | `.\gradlew.bat spotlessCheck test` (Docker가 켜져 있어야 한다) |
+| `ai` | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` |
 
 포맷은 `npm run format`, `.\gradlew.bat spotlessApply`, `uv run ruff format .`으로 고친다.
 

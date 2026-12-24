@@ -1,4 +1,4 @@
-# 웹
+# 프론트엔드: 웹
 
 - 파일은 `src/features/<기능>/` 아래에 둔다. 예: `features/room/ParticipantList.tsx`, `useRoomEvents.ts`, `roomApi.ts`
 - 컴포넌트는 표시와 입력, 훅은 구독과 해제, API 모듈은 요청과 응답 변환을 맡는다. `snake_case` 변환은 API·이벤트 모듈에서만 한다.

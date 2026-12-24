@@ -1,5 +1,5 @@
 [project]
-name = "pingpong-worker"
+name = "pingpong-ai"
 version = "0.1.0"
 description = "LiveKit 방에 들어가 통역하는 워커"
 requires-python = ">=3.12,<3.13"

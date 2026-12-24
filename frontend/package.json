@@ -1,5 +1,5 @@
 {
-  "name": "@pingpong/web",
+  "name": "@pingpong/frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",

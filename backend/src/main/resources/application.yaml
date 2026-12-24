@@ -1,9 +1,9 @@
 spring:
   application:
-    name: api
+    name: backend
   config:
     # 로컬에서는 저장소 루트의 .env 를 읽는다. 배포 환경에는 이 파일이 없고 환경 변수를 쓴다.
-    import: optional:file:../../.env[.properties]
+    import: optional:file:../.env[.properties]
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}

@@ -1,4 +1,4 @@
-# API 서버
+# 백엔드: API 서버
 
 - 패키지는 `com.pingpong.api.<기능>`이다. 예: `room/RoomController.java`, `RoomService.java`, `RoomRepository.java`
 - 컨트롤러는 요청 형식, 서비스는 권한·정원·동의와 트랜잭션, 저장소는 데이터 접근을 맡는다.

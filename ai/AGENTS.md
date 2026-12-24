@@ -1,4 +1,6 @@
-# 통역 워커
+# AI: 통역 워커
+
+여기는 통화 중 음성 통역만 맡는다. AI 에이전트와 채팅 번역은 `backend`에 만든다.
 
 - 단계마다 파일을 나눈다: `interpretation/worker.py`(전체 흐름), `stt.py`, `translation.py`, `tts.py`
 - (제안) `worker.py`는 흐름 담당만 고친다. 나머지는 자기 단계 파일만 고친다.
