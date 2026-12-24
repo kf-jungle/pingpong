@@ -1,7 +1,8 @@
 name: Discord PR notification
 
 on:
-  pull_request_target:
+  # 공개 저장소의 pull_request_target은 GitHub 기본 정책으로 막혀 실행되지 않는다.
+  pull_request:
     types: [opened]
 
 permissions: {}
