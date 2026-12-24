@@ -74,18 +74,21 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 - This repository is public. Never commit keys, tokens, `.env` or voice recordings.
 - Add new environment variables to `.env.example` with fake values.
-- Never log raw audio, conversation text, translations, auth tokens or invite codes.
+- Never log raw audio, conversation text, translations, auth tokens, or invite and room codes.
 
 ## Git
 
-- Do not push directly to `main`. Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
+- `main` is protected. Changes land only through a pull request with one human approval, all review threads resolved, and a squash merge. A new push clears earlier approvals.
+- Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
 - End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
+- Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them in the PR.
 - When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done
 
-- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response or PR.
+- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response, and in the PR body when there is one.
+- Do not delete or skip existing tests to make checks pass.
 - Write a handoff document in `docs/handoff/` only when someone else takes over unfinished work.
