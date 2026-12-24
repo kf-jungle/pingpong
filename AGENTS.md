@@ -47,7 +47,7 @@ Run and check commands are in `README.md`.
 
 - With the current Flyway setup, put schema changes in `src/main/resources/db/migration/`. Choose a unique version, e.g. `V20261224_1330__create_room.sql`.
 - Leave merged migrations and those applied in shared environments intact. Add a new migration instead.
-- Flag changes to any DB table for affected reviewers. They need two approvals. Coordinate breaking changes before rollout.
+- Flag changes to any DB table for affected reviewers. Coordinate breaking changes before rollout.
 
 ### Tests
 
