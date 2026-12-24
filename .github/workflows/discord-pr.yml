@@ -1,0 +1,36 @@
+name: Discord PR notification
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.repository == 'kf-jungle/pingpong' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      # Use only event metadata. Never check out or run code from the PR.
+      - name: Notify the PR team
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_PR_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          : "${WEBHOOK:?Missing DISCORD_PR_WEBHOOK}"
+          jq -c --arg role '1585599586683195402' '
+            .pull_request as $pr |
+            {
+              username: "PingPong PR",
+              content: ("<@&" + $role + "> 새 PR이 올라왔어요."),
+              allowed_mentions: {parse: [], roles: [$role]},
+              embeds: [{
+                title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
+                url: $pr.html_url,
+                description: ($pr.user.login + " → " + $pr.base.ref)
+              }]
+            }
+          ' "$GITHUB_EVENT_PATH" |
+            curl --silent --show-error --fail --max-time 20 --output /dev/null \
+              -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK?wait=true"
