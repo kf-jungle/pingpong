@@ -53,9 +53,12 @@ Run and check commands are in `README.md`.
 
 - Use focused unit tests for isolated logic. Test database and Redis behavior against the relevant real service. The current integration tests use `TestcontainersConfiguration`.
 
-### Not included yet
+### Auth and errors
 
-- Spring Security is not installed. Add it with authentication. Until then every path is open, so do not deploy this publicly.
+- `/api/v1/rooms/{room_id}/**` needs a `room_token`, except `/rooms/draft`. Everything else needs a login session unless `auth/SecurityConfig` lists it as public. Add new public paths there.
+- In room controllers take `@AuthenticationPrincipal RoomParticipant`. The token is already checked against the path's room. Check host or member permissions in the feature.
+- Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the Notion API spec together.
+- Not included yet: login, guest sessions, issuing `room_token`, `/ws` authentication and worker authentication for `/internal/**`. These paths stay closed until then.
 
 ## AI worker (`ai-worker/`)
 
