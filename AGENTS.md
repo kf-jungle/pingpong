@@ -82,7 +82,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
-- Follow `CONTRIBUTING.md` for pull requests, reviews and merge criteria.
+- Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
 - When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done
