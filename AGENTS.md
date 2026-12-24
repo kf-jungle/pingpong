@@ -3,16 +3,11 @@
 Shared rules for AI coding tools and people. Folder-specific rules are in each folder's `AGENTS.md`.
 Run and check commands are in `README.md`.
 
-## Settled vs. mockup
+## Decisions and mockups
 
-- Everything except the folder layout and this file (code, configuration, library choices) is a **mockup**. The list is in `README.md` under "지금 상태".
-- Do not treat a mockup as a team decision. If it conflicts with the owner's decision or the Notion docs, fix the mockup.
-- Do not change an owner's design to fit a mockup.
-
-## Source documents
-
-The team Notion is the source of truth for the PRD, API spec, ADR and code convention. Do not copy them here.
-If the spec and the code disagree, do not pick one yourself. Ask the owner.
+- Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder guides are examples.
+- Team Notion is the source of truth for product requirements, APIs, architecture decisions and conventions. Link to relevant decisions instead of maintaining duplicate specs.
+- Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
 ## Architecture rules
 
@@ -23,13 +18,13 @@ If the spec and the code disagree, do not pick one yourself. Ask the owner.
 
 ## Code
 
-- Write identifiers and file names in English. Write comments and test names in Korean. Comments explain why.
+- Use English for production identifiers and file names. Write comments and test descriptions in Korean. Follow the local test naming style. Comments explain why.
 - Group code by feature, such as `room`, `chat`, `glossary`.
 - Use `snake_case` for JSON fields and DB columns, and `camelCase` inside TypeScript and Java.
 - Use UTC ISO 8601 for timestamps. Put the unit in durations, such as `duration_ms`.
 - Identify participants by `participantId`, never by nickname.
 - Branch on error codes such as `ROOM_FULL`, not on message text. Never swallow exceptions in an empty `catch`.
-- Change only what was asked. Keep whole-file reformatting separate from feature changes.
+- Include related callers, tests and docs needed for the change. Keep unrelated refactors and reformatting separate.
 
 ## Secrets and personal data
 
@@ -42,9 +37,9 @@ If the spec and the code disagree, do not pick one yourself. Ask the owner.
 - Do not push directly to `main`. Name branches like `feat/room-join` or `fix/room-reconnect`.
 - Write commit messages in Korean, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`.
-- When an API or event format changes, update the example in `contracts/` and the tests on both sides in the same PR.
+- When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done
 
-- Actually run the checks for the folders you changed and put the results in the PR. State what you did not run.
+- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response or PR.
 - Write a handoff document in `docs/handoff/` only when someone else takes over unfinished work.

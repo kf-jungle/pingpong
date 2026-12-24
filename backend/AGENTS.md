@@ -1,24 +1,20 @@
 # Backend: API server
 
-> **Mockup:** the code and configuration in this folder and the tool-specific rules below are not final. When the owner decides, update this file too.
-
-- Packages are `com.pingpong.api.<feature>`, such as `room/RoomController.java`, `RoomService.java`, `RoomRepository.java`.
-- Controllers handle request format; services handle permissions, capacity, consent and transactions; repositories handle data access.
+- Group features under `com.pingpong.api.<feature>`. Keep request handling, business rules (permissions, capacity, consent) and persistence distinct. Introduce controllers, services and repositories as needed.
 - Public REST paths start with `/api/v1`.
 - Name DTOs like `JoinRoomRequest` and `JoinRoomResponse`. Never return entities directly.
-- `application.yaml` converts JSON to `snake_case` globally. Do not add `@JsonProperty` to each field.
+- Rely on the global `snake_case` setting in `application.yaml`. Use field annotations for exceptions required by a contract.
 - Call external models outside transactions and set a timeout.
 
 ## Database changes
 
-- Change tables only through SQL files in `src/main/resources/db/migration/`.
-- Name each file by its creation time, such as `V20261224_1330__create_room.sql`, so versions do not collide.
-- Never edit a file already merged into `main`. Add a new file instead.
-- (Proposal) Tables shared by several features, such as users, rooms and participants, need a review from the DB owner.
+- With the current Flyway setup, put schema changes in `src/main/resources/db/migration/`. Choose a unique version, e.g. `V20261224_1330__create_room.sql`.
+- Leave merged migrations and those applied in shared environments intact. Add a new migration instead.
+- Flag changes to shared tables (users, rooms, participants) for affected reviewers. Coordinate breaking changes before rollout.
 
 ## Tests
 
-- Tests that need the database or Redis import `TestcontainersConfiguration` and run against real PostgreSQL and Redis.
+- Use focused unit tests for isolated logic. Test database and Redis behavior against the relevant real service. The current integration tests use `TestcontainersConfiguration`.
 
 ## Not included yet
 
