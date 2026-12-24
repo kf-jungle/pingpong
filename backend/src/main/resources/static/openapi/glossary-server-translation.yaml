@@ -1,0 +1,1764 @@
+# 상철 담당 API. 함께 쓰는 형식은 common.yaml 에 있다. 고치는 순서는 docs/api/README.md 를 따른다.
+openapi: 3.1.0
+info:
+  title: 'PingPong API · 상철: 용어집·서버·채널·번역'
+  version: '0.10'
+  description: |-
+    - **상태:** 팀 검토 전 초안. 기준은 팀 노션이고, 이 파일은 `docs/api`의 사본을 옮긴 것이다.
+    - **우선순위:** P0는 요청·응답 필드까지 적었다. P1과 P2는 설계 후보라 대부분 경로만 있고 필드는 미정이다.
+    - **필드 설명 끝의 표시:** `(제안)`은 명세서에 없어 초안에서 추가한 필드, `(검토 중)`은 명세서에 제안으로 적힌 필드다. 필드 타입, 필수 여부, API별 상태 코드도 모두 제안이다.
+    - **실패 응답:** 모두 `code`와 `message`를 담는다. 화면은 `code`로 분기한다. API마다 특별히 처리할 오류만 적었고, 나머지는 `default`의 공통 오류를 따른다.
+    - **실행(Try it out):** 아직 구현하지 않은 API는 404가 나온다.
+servers:
+  - url: /api/v1
+tags:
+  - name: 방 초안과 초대 문구
+  - name: 게임과 용어집
+  - name: 서버와 채널
+  - name: 서버 초대
+  - name: 메시지 번역
+  - name: 내부 API (통역 워커 → Spring Boot)
+  - name: P1 용어집
+  - name: P1 서버·채널
+  - name: P1 AI 에이전트
+  - name: P2 AI 에이전트
+paths:
+  /rooms/draft:
+    post:
+      tags:
+        - 방 초안과 초대 문구
+      summary: 자연어로 방 설정 초안 생성
+      description: |-
+        **우선순위:** P0 · **인증:** User
+
+        - 사용자가 초안을 확인하고 `POST /rooms`를 호출해야 방이 만들어진다.
+        - 문장에 공개 여부가 없을 때 `private`로 두는 것은 의도하지 않은 공개를 막기 위한 제안이다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, lang]
+              properties:
+                text:
+                  type: string
+                  description: 원하는 방을 설명한 문장 (제안)
+                lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 문장의 언어 (제안)
+            example:
+              text: 에란겔 갈 사람 4명 모아줘
+              lang: ko
+      responses:
+        '200':
+          description: 초안 생성. 방은 아직 만들지 않음
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, game, map, capacity, visibility]
+                properties:
+                  name:
+                    type: string
+                    description: 방 이름
+                  game:
+                    type: [string, 'null']
+                    description: 게임 키. 문장에서 찾지 못하면 `null`
+                  map:
+                    type: [string, 'null']
+                    description: 맵 키. 문장에서 찾지 못하면 `null`
+                  capacity:
+                    type: [integer, 'null']
+                    description: 정원. 문장에서 찾지 못하면 `null`
+                  visibility:
+                    type: string
+                    description: 공개 범위. 문장에 없으면 `private`
+                    enum: [public, private]
+              example:
+                name: 에란겔 스쿼드
+                game: pubg
+                map: erangel
+                capacity: 4
+                visibility: private
+        '502':
+          description: '`AI_FAILED`: 초안 생성 실패'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                AI_FAILED:
+                  $ref: ./common.yaml#/components/examples/AI_FAILED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/invite-message:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    post:
+      tags:
+        - 방 초안과 초대 문구
+      summary: 초대 문구 번역 생성
+      description: |-
+        **우선순위:** P0 · **인증:** Participant
+
+        - 방 이름과 게임은 서버가 `room_id`로 조회한다. 초대 링크는 화면에서 문구 뒤에 붙인다.
+      security:
+        - roomToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lang]
+              properties:
+                lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 문구를 만들 언어 (제안)
+            example:
+              lang: en
+      responses:
+        '200':
+          description: 문구 생성
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lang, text]
+                properties:
+                  lang:
+                    $ref: ./common.yaml#/components/schemas/Lang
+                    description: 문구의 언어 (제안)
+                  text:
+                    type: string
+                    description: 초대 문구 (제안)
+              example:
+                lang: en
+                text: Join our Erangel squad!
+        '502':
+          description: '`AI_FAILED`: 문구 생성 실패'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                AI_FAILED:
+                  $ref: ./common.yaml#/components/examples/AI_FAILED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /games:
+    get:
+      tags:
+        - 게임과 용어집
+      summary: 지원 게임·맵 목록
+      description: '**우선순위:** P0 · **인증:** Public'
+      security: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 지원 게임 (제안)
+                    items:
+                      type: object
+                      required: [game, name, maps]
+                      properties:
+                        game:
+                          type: string
+                          description: 게임 키
+                        name:
+                          type: string
+                          description: 게임 표시 이름 (제안)
+                        maps:
+                          type: array
+                          description: 맵 목록. 없으면 빈 배열 (제안)
+                          items:
+                            type: object
+                            required: [map, name]
+                            properties:
+                              map:
+                                type: string
+                                description: 맵 키
+                              name:
+                                type: string
+                                description: 맵 표시 이름 (제안)
+              example:
+                items:
+                  - game: pubg
+                    name: 배틀그라운드
+                    maps:
+                      - map: erangel
+                        name: 에란겔
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /glossary:
+    get:
+      tags:
+        - 게임과 용어집
+      summary: 기본 용어 검색
+      description: |-
+        **우선순위:** P0 · **인증:** Public
+
+        - 기본 용어는 참여자가 등록한 것이 아니므로 `term_id`와 `created_by`를 넣지 않는다.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: 검색어
+          schema:
+            type: string
+        - name: game
+          in: query
+          required: false
+          description: 게임 키
+          schema:
+            type: string
+        - name: map
+          in: query
+          required: false
+          description: 맵 키
+          schema:
+            type: string
+        - name: lang
+          in: query
+          required: false
+          description: 검색할 언어
+          schema:
+            $ref: ./common.yaml#/components/schemas/Lang
+      responses:
+        '200':
+          description: 조회 성공. 결과가 없으면 `items`는 빈 배열
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 기본 용어 (제안)
+                    items:
+                      type: object
+                      required: [source_text, source_lang, meaning, translations]
+                      properties:
+                        source_text:
+                          type: string
+                          description: 원래 표현
+                        source_lang:
+                          $ref: ./common.yaml#/components/schemas/Lang
+                          description: 원래 표현의 언어
+                        meaning:
+                          type: [string, 'null']
+                          description: 뜻
+                        translations:
+                          $ref: ./common.yaml#/components/schemas/Translations
+                          description: 언어 코드별 번역 표현
+              example:
+                items:
+                  - source_text: 개피
+                    source_lang: ko
+                    meaning: 체력이 거의 없음
+                    translations:
+                      en: one shot
+                      zh: 残血
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/glossary:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    get:
+      tags:
+        - 게임과 용어집
+      summary: 방 용어 목록
+      description: '**우선순위:** P0 · **인증:** Participant'
+      security:
+        - roomToken: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 이 방에서 등록·교정한 용어 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Term
+              example:
+                items:
+                  - term_id: t_1
+                    source_text: 개피
+                    source_lang: ko
+                    meaning: 체력이 거의 없음
+                    translations:
+                      en: one shot
+                      zh: 残血
+                    created_by: p_1
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    post:
+      tags:
+        - 게임과 용어집
+      summary: 용어 등록, 오역 교정
+      description: |-
+        **우선순위:** P0 · **인증:** Participant
+
+        - 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다.
+        - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
+      security:
+        - roomToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_text, source_lang, translations]
+              properties:
+                source_text:
+                  type: string
+                  description: 원래 표현
+                source_lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 원래 표현의 언어
+                meaning:
+                  type: string
+                  description: 모국어로 쓴 뜻
+                translations:
+                  $ref: ./common.yaml#/components/schemas/Translations
+                  description: 언어 코드별 번역 표현
+                old_translations:
+                  $ref: ./common.yaml#/components/schemas/Translations
+                  description: 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용
+            example:
+              source_text: 개피
+              source_lang: ko
+              meaning: 체력이 거의 없음
+              translations:
+                en: one shot
+                zh: 残血
+              old_translations:
+                en: dog blood
+      responses:
+        '201':
+          description: 새 용어 등록
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Term
+              example:
+                term_id: t_1
+                source_text: 개피
+                source_lang: ko
+                meaning: 체력이 거의 없음
+                translations:
+                  en: one shot
+                  zh: 残血
+                created_by: p_1
+        '200':
+          description: 기존 용어 수정
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Term
+              example:
+                term_id: t_1
+                source_text: 개피
+                source_lang: ko
+                meaning: 체력이 거의 없음
+                translations:
+                  en: one shot
+                  zh: 残血
+                created_by: p_1
+        '403':
+          description: '`FORBIDDEN`: 기존 용어를 수정할 `glossary_edit` 권한이 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '409':
+          description: '`TERM_CONFLICT`: `old_translations`가 현재 값과 다름'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                TERM_CONFLICT:
+                  $ref: ./common.yaml#/components/examples/TERM_CONFLICT
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/glossary/preview:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    post:
+      tags:
+        - 게임과 용어집
+      summary: 용어 번역 미리 보기. 저장하지 않음
+      description: |-
+        **우선순위:** P0 · **인증:** Participant
+
+        - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
+      security:
+        - roomToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_text, source_lang, meaning]
+              properties:
+                source_text:
+                  type: string
+                  description: 원래 표현
+                source_lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 원래 표현의 언어
+                meaning:
+                  type: string
+                  description: 모국어로 쓴 뜻
+            example:
+              source_text: 개피
+              source_lang: ko
+              meaning: 체력이 거의 없음
+      responses:
+        '200':
+          description: 미리 보기 생성
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [translations, old_translations, old_meaning]
+                properties:
+                  translations:
+                    $ref: ./common.yaml#/components/schemas/Translations
+                    description: 새로 만든 언어별 번역 표현
+                  old_translations:
+                    $ref: ./common.yaml#/components/schemas/Translations
+                    description: 지금 적용 중인 번역 표현. 없으면 빈 객체
+                  old_meaning:
+                    type: [string, 'null']
+                    description: 지금 적용 중인 뜻. 없으면 `null` (제안)
+              example:
+                translations:
+                  en: one shot
+                  zh: 残血
+                old_translations:
+                  en: dog blood
+                old_meaning: null
+        '502':
+          description: '`AI_FAILED`: 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                AI_FAILED:
+                  $ref: ./common.yaml#/components/examples/AI_FAILED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers:
+    get:
+      tags:
+        - 서버와 채널
+      summary: 내 서버 목록
+      description: '**우선순위:** P0 · **인증:** User'
+      security:
+        - session: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 가입한 서버 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Server
+              example:
+                items:
+                  - server_id: s_1
+                    name: 새벽 스쿼드
+                    owner_user_id: u_1
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    post:
+      tags:
+        - 서버와 채널
+      summary: 서버 생성
+      description: |-
+        **우선순위:** P0 · **인증:** User
+
+        - 이후 확장(REST 명세서): 서버 생성. P1에서 `visibility` 추가 (생략하면 private)
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 서버 이름 (제안)
+            example:
+              name: 새벽 스쿼드
+      responses:
+        '201':
+          description: 서버 생성
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Server
+              example:
+                server_id: s_1
+                name: 새벽 스쿼드
+                owner_user_id: u_1
+        '422':
+          description: '`INVALID_REQUEST`: 서버 이름 규칙 위반'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVALID_REQUEST:
+                  $ref: ./common.yaml#/components/examples/INVALID_REQUEST
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    get:
+      tags:
+        - 서버와 채널
+      summary: 서버, 카테고리, 채널, 멤버 조회
+      description: |-
+        **우선순위:** P0 · **인증:** Member
+
+        - WebSocket `server.updated`를 받으면 이 API를 다시 호출한다.
+      security:
+        - session: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server, categories, channels, members]
+                properties:
+                  server:
+                    $ref: ./common.yaml#/components/schemas/Server
+                    description: 서버 정보 (제안)
+                  categories:
+                    type: array
+                    description: 카테고리. 없으면 빈 배열 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Category
+                  channels:
+                    type: array
+                    description: 채널. 없으면 빈 배열 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Channel
+                  members:
+                    type: array
+                    description: 멤버. `status`를 포함 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/User
+              example:
+                server:
+                  server_id: s_1
+                  name: 새벽 스쿼드
+                  owner_user_id: u_1
+                categories:
+                  - category_id: cat_1
+                    name: 배틀그라운드
+                channels:
+                  - channel_id: c_1
+                    category_id: cat_1
+                    name: 모집
+                    type: text
+                    participants: null
+                    langs: null
+                  - channel_id: c_2
+                    category_id: cat_1
+                    name: 음성 1
+                    type: voice
+                    participants: 2
+                    langs:
+                      - ko
+                      - en
+                members:
+                  - user_id: u_1
+                    nickname: 민수
+                    tag: '0427'
+                    avatar_url: null
+                    status: online
+                  - user_id: u_2
+                    nickname: Emma
+                    tag: '1183'
+                    avatar_url: null
+                    status: online
+        '403':
+          description: '`FORBIDDEN`: 서버 멤버가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없는 서버'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    patch:
+      tags:
+        - P1 서버·채널
+      summary: 이름·대표 게임·공개 범위 수정
+      description: |-
+        **우선순위:** P1 · **인증:** Owner
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/categories:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    post:
+      tags:
+        - 서버와 채널
+      summary: 카테고리 생성
+      description: |-
+        **우선순위:** P0 · **인증:** Owner
+
+        - 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 카테고리 이름 (제안)
+            example:
+              name: 배틀그라운드
+      responses:
+        '201':
+          description: 카테고리 생성
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Category
+              example:
+                category_id: cat_1
+                name: 배틀그라운드
+        '403':
+          description: '`FORBIDDEN`: 서버 소유자가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/channels:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    post:
+      tags:
+        - 서버와 채널
+      summary: 채널 생성
+      description: |-
+        **우선순위:** P0 · **인증:** Owner
+
+        - 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+        - 이후 확장(REST 명세서): 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name:
+                  type: string
+                  description: 채널 이름 (제안)
+                type:
+                  type: string
+                  description: '`text`, `voice`, `announcement` (제안)'
+                  enum: [text, voice, announcement]
+                category_id:
+                  type: string
+                  description: 넣을 카테고리 ID (제안)
+            example:
+              name: 모집
+              type: text
+              category_id: cat_1
+      responses:
+        '201':
+          description: 채널 생성
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Channel
+              example:
+                channel_id: c_1
+                category_id: cat_1
+                name: 모집
+                type: text
+                participants: null
+                langs: null
+        '403':
+          description: '`FORBIDDEN`: 서버 소유자가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없는 카테고리'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/join:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    post:
+      tags:
+        - 서버와 채널
+      summary: 음성 채널 입장
+      description: |-
+        **우선순위:** P0 · **인증:** Member
+
+        - 입장한 뒤에는 파티방과 같은 `/rooms/{room_id}` API를 쓴다.
+        - 서버 멤버에게 WebSocket `voice.updated`를 보낸다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./common.yaml#/components/schemas/EntryRequest
+            example:
+              speak_lang: ko
+              listen_lang: ko
+              consents:
+                ai_processing: true
+                voice_sample: true
+                transcript: true
+              voice_sample_id: vs_123
+      responses:
+        '201':
+          description: 참여자 생성, 토큰 발급
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/EntryResponse
+              example:
+                room_id: r_9
+                participant_id: p_1
+                room_token: <room_token>
+                livekit_token: <livekit_token>
+        '403':
+          description: '`FORBIDDEN`: 서버 멤버가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '422':
+          description: |-
+            - `CONSENT_REQUIRED`: `ai_processing` 또는 `voice_sample` 동의가 없음
+            - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
+            - `INVALID_REQUEST`: 음성 채널이 아님
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                CONSENT_REQUIRED:
+                  $ref: ./common.yaml#/components/examples/CONSENT_REQUIRED
+                VOICE_SAMPLE_INVALID:
+                  $ref: ./common.yaml#/components/examples/VOICE_SAMPLE_INVALID
+                INVALID_REQUEST:
+                  $ref: ./common.yaml#/components/examples/INVALID_REQUEST
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/invites:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    get:
+      tags:
+        - 서버 초대
+      summary: 유효한 초대 링크 목록
+      description: '**우선순위:** P0 · **인증:** Member'
+      security:
+        - session: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 만료되지 않은 초대 링크 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/ServerInvite
+              example:
+                items:
+                  - code: Qm4Zt8
+                    invite_url: https://<서비스 주소>/s/Qm4Zt8
+                    created_by: u_1
+                    expires_at: null
+        '403':
+          description: '`FORBIDDEN`: 서버 멤버가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    post:
+      tags:
+        - 서버 초대
+      summary: 서버 초대 링크 생성
+      description: |-
+        **우선순위:** P0 · **인증:** Member
+
+        - 요청 본문은 없다. 만료 기한을 고르는 기능은 명세서에 없어 넣지 않았다.
+      security:
+        - session: []
+      responses:
+        '201':
+          description: 초대 링크 생성
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/ServerInvite
+              example:
+                code: Qm4Zt8
+                invite_url: https://<서비스 주소>/s/Qm4Zt8
+                created_by: u_1
+                expires_at: null
+        '403':
+          description: '`FORBIDDEN`: 서버 멤버가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/invites/{code}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+      - $ref: ./common.yaml#/components/parameters/server_invite_code
+    delete:
+      tags:
+        - 서버 초대
+      summary: 서버 초대 링크 만료
+      description: '**우선순위:** P0 · **인증:** 생성자/Owner'
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 만료 완료. 응답 본문 없음
+        '403':
+          description: '`FORBIDDEN`: 만든 사람도 서버 소유자도 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`INVITE_NOT_FOUND`: 없는 코드'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVITE_NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/INVITE_NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /server-invites/{code}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_invite_code
+    get:
+      tags:
+        - 서버 초대
+      summary: 서버 초대 정보 조회
+      description: |-
+        **우선순위:** P0 · **인증:** Public
+
+        - 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 P1 공개 서버 목록과 맞췄다.
+      security: []
+      responses:
+        '200':
+          description: 유효한 초대
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server_id, name, member_count]
+                properties:
+                  server_id:
+                    type: string
+                    description: 서버 ID (제안)
+                  name:
+                    type: string
+                    description: 서버 이름 (제안)
+                  member_count:
+                    type: integer
+                    description: 멤버 수 (제안)
+              example:
+                server_id: s_1
+                name: 새벽 스쿼드
+                member_count: 12
+        '404':
+          description: '`INVITE_NOT_FOUND`: 없는 코드'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVITE_NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/INVITE_NOT_FOUND
+        '410':
+          description: '`INVITE_EXPIRED`: 만료된 코드'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVITE_EXPIRED:
+                  $ref: ./common.yaml#/components/examples/INVITE_EXPIRED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /server-invites/{code}/join:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_invite_code
+    post:
+      tags:
+        - 서버 초대
+      summary: 초대로 서버 가입
+      description: |-
+        **우선순위:** P0 · **인증:** User
+
+        - 요청 본문은 없다. 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+      security:
+        - session: []
+      responses:
+        '201':
+          description: 서버 가입
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Server
+              example:
+                server_id: s_1
+                name: 새벽 스쿼드
+                owner_user_id: u_1
+        '200':
+          description: 이미 가입한 서버 반환
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Server
+              example:
+                server_id: s_1
+                name: 새벽 스쿼드
+                owner_user_id: u_1
+        '404':
+          description: '`INVITE_NOT_FOUND`: 없는 코드'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVITE_NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/INVITE_NOT_FOUND
+        '410':
+          description: '`INVITE_EXPIRED`: 만료된 코드'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVITE_EXPIRED:
+                  $ref: ./common.yaml#/components/examples/INVITE_EXPIRED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/translations:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    post:
+      tags:
+        - 메시지 번역
+      summary: 메시지 여러 건 번역
+      description: |-
+        **우선순위:** P0 · **인증:** Channel
+
+        - 성공 여부는 HTTP 상태 코드와 메시지별 `status`를 함께 확인한다. 모든 메시지가 실패해도 200이고, 메시지마다 `failed`로 표시한다. 이 API만 부분 실패가 있다.
+        - 멘션(`<@user_id>`)은 번역하지 않고 유지한다. 번역 결과는 서버가 저장해 재사용한다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_ids, lang]
+              properties:
+                message_ids:
+                  type: array
+                  description: 번역할 메시지 ID. 최대 개수는 미정 (제안)
+                  items:
+                    type: string
+                lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 번역할 언어 (제안)
+            example:
+              message_ids:
+                - m_1
+                - m_2
+              lang: en
+      responses:
+        '200':
+          description: 번역 처리 완료. 일부 메시지가 실패해도 200
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 요청한 순서대로 정렬한 번역 결과 (제안)
+                    items:
+                      type: object
+                      required: [message_id, status, text]
+                      properties:
+                        message_id:
+                          type: string
+                          description: 메시지 ID (제안)
+                        status:
+                          type: string
+                          description: '`ok`, `failed` (제안)'
+                          enum: [ok, failed]
+                        text:
+                          type: [string, 'null']
+                          description: 번역문. 실패하면 `null` (제안)
+              example:
+                items:
+                  - message_id: m_1
+                    status: ok
+                    text: Let's meet at 9 <@u_2>
+                  - message_id: m_2
+                    status: failed
+                    text: null
+        '403':
+          description: '`FORBIDDEN`: 채널에 접근할 수 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /internal/voice-commands:
+    servers:
+      - url: /
+        description: 내부 API는 /api/v1 아래에 있지 않다
+    post:
+      tags:
+        - 내부 API (통역 워커 → Spring Boot)
+      summary: 음성 명령과 확인 응답 전달
+      description: |-
+        **우선순위:** P0 · **인증:** Service(서버 간 토큰)
+
+        - 브라우저가 부르지 않는다. 경로에 `/api/v1`이 붙지 않는다.
+        - 워커는 호출한 뒤의 말을 글자로 바꿔 보내고, 해석과 실행은 Spring Boot가 맡는다.
+        - 같은 `event_id`는 한 번만 처리하고, 다시 받으면 앞의 응답을 돌려준다. 새 명령과 확인 발화에는 새 `event_id`를 쓴다.
+        - `reply`는 워커가 음성으로 합성해 요청자에게만 재생한다.
+        - `state`가 `clarifying`이나 `needs_confirm`이면 워커는 그 사람의 다음 발화를 통역하지 않고 답으로 보낸다.
+        - 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답한다. 정해진 시간 안에 오지 않으면 `code`는 `RESULT_UNKNOWN`이다.
+      security:
+        - workerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, command_id, room_id, participant_id, lang, text]
+              properties:
+                event_id:
+                  type: string
+                  description: 요청 ID. 같은 발화를 재전송할 때는 같은 값 사용
+                command_id:
+                  type: [string, 'null']
+                  description: 되묻기에 대한 답이면 앞에서 받은 명령 ID. 새 명령이면 `null`
+                room_id:
+                  type: string
+                  description: 방 ID
+                participant_id:
+                  type: string
+                  description: 명령을 요청한 참여자 ID
+                lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+                  description: 발화 언어
+                text:
+                  type: string
+                  description: 글자로 바꾼 발화
+            example:
+              event_id: e_7
+              command_id: null
+              room_id: r_1
+              participant_id: p_1
+              lang: ko
+              text: 소리 반으로 줄여 줘
+      responses:
+        '200':
+          description: 처리 결과. 명령이 실패해도 200이고 `state`와 `code`로 구분한다
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [command_id, state, code, reply]
+                properties:
+                  command_id:
+                    type: string
+                    description: 명령 ID
+                  state:
+                    type: string
+                    description: 처리 상태. `done`(실행 완료), `clarifying`(되묻고 답을 기다림), `needs_confirm`(요청한 사람의 확인을 기다림), `rejected`(권한 없음, 값 오류), `cancelled`(거절, 새 명령, 시간 초과), `failed`(실행 실패 또는 결과 확인 불가)
+                    enum: [done, clarifying, needs_confirm, rejected, cancelled, failed]
+                  code:
+                    oneOf:
+                      - $ref: ./common.yaml#/components/schemas/ErrorCode
+                      - type: 'null'
+                    description: 실패했을 때의 에러 코드
+                  reply:
+                    type: [object, 'null']
+                    description: 요청자에게 읽어 줄 말. 없으면 `null`
+                    required: [text, lang]
+                    properties:
+                      text:
+                        type: string
+                        description: 읽어 줄 문장
+                      lang:
+                        $ref: ./common.yaml#/components/schemas/Lang
+                        description: 문장의 언어
+              example:
+                command_id: cmd_1
+                state: clarifying
+                code: null
+                reply:
+                  text: 누구 소리를 줄일까요?
+                  lang: ko
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/utterances/{utterance_id}/back-translation:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+      - $ref: ./common.yaml#/components/parameters/utterance_id
+    get:
+      tags:
+        - P1 용어집
+      summary: 내 발화가 전달된 뜻을 모국어 역번역으로 확인 (lang)
+      description: |-
+        **우선순위:** P1 · **인증:** 화자
+
+        - 응답에는 역번역과 뜻 후보를 담는다(AI 인터페이스 명세서 6장).
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            $ref: ./common.yaml#/components/schemas/Lang
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        '410':
+          description: '`UTTERANCE_EXPIRED`: 역번역할 발화가 이미 지워짐'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                UTTERANCE_EXPIRED:
+                  $ref: ./common.yaml#/components/examples/UTTERANCE_EXPIRED
+        '502':
+          description: '`AI_FAILED`: 역번역 실패'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                AI_FAILED:
+                  $ref: ./common.yaml#/components/examples/AI_FAILED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/utterances/{utterance_id}/reports:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+      - $ref: ./common.yaml#/components/parameters/utterance_id
+    post:
+      tags:
+        - P1 용어집
+      summary: '''통역 확인 요청'' 신고'
+      description: |-
+        **우선순위:** P1 · **인증:** Participant
+
+        - 화자에게 `utterance.reported` 전송
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /games/drafts:
+    post:
+      tags:
+        - P1 용어집
+      summary: 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 방장이 확인하고 고친 뒤 `POST /rooms`에 `game_draft`로 보낸다. 확정한 초안은 그 방에만 적용한다.
+        - AI가 실패하거나 늦으면 `packs`는 `["COMMON"]`, `terms`는 빈 배열이다. 방은 그대로 열 수 있다.
+        - 이미 등록된 게임의 다른 이름이면 새로 만들지 않고 `game` 값을 돌려준다.
+        - 설계 후보다. 필수 여부와 상태 코드는 구현할 때 정한다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, lang]
+              properties:
+                name:
+                  type: string
+                  description: 게임 이름
+                lang:
+                  $ref: ./common.yaml#/components/schemas/Lang
+            example:
+              name: 새 게임 이름
+              lang: ko
+      responses:
+        2XX:
+          description: 성공. 상태 코드 미정
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draft_id:
+                    type: string
+                    description: 초안 ID
+                  packs:
+                    type: array
+                    description: 연결한 용어 팩
+                    items:
+                      type: string
+                  terms:
+                    type: array
+                    description: 부족한 용어 초안
+                    items:
+                      type: object
+                      properties:
+                        source_text:
+                          type: string
+                        source_lang:
+                          $ref: ./common.yaml#/components/schemas/Lang
+                        meaning:
+                          type: string
+                        translations:
+                          $ref: ./common.yaml#/components/schemas/Translations
+                  game:
+                    type: string
+                    description: 이미 등록된 게임일 때의 게임 키
+              example:
+                draft_id: gd_1
+                packs:
+                  - COMMON
+                  - FPS_CORE
+                terms:
+                  - source_text: 궁
+                    source_lang: ko
+                    meaning: 가장 강한 기술
+                    translations:
+                      en: ult
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/glossary/{term_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+      - $ref: ./common.yaml#/components/parameters/term_id
+    delete:
+      tags:
+        - P1 용어집
+      summary: 등록 용어 삭제, 기본 용어로 복귀
+      description: |-
+        **우선순위:** P1 · **인증:** 등록자 / Host
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /glossary-sets:
+    get:
+      tags:
+        - P1 용어집
+      summary: 내 용어집·공유받은 용어집 목록
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    post:
+      tags:
+        - P1 용어집
+      summary: 방 용어를 용어집으로 저장
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/glossary-sets:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    post:
+      tags:
+        - P1 용어집
+      summary: 저장한 용어집을 방에 적용
+      description: |-
+        **우선순위:** P1 · **인증:** Host
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    patch:
+      tags:
+        - P1 서버·채널
+      summary: 채널 이름·설정 수정
+      description: |-
+        **우선순위:** P1 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    delete:
+      tags:
+        - P1 서버·채널
+      summary: 채널 삭제, 채널 초대 만료
+      description: |-
+        **우선순위:** P1 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/clone:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    post:
+      tags:
+        - P1 서버·채널
+      summary: 카테고리·채널 구성을 복사해 새 서버 생성
+      description: |-
+        **우선순위:** P1 · **인증:** Owner
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/onboarding:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    put:
+      tags:
+        - P1 서버·채널
+      summary: 이용 규칙·환영 문구 설정
+      description: |-
+        **우선순위:** P1 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/join:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    post:
+      tags:
+        - P1 서버·채널
+      summary: 공개 서버 가입
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 비공개이면 `NOT_FOUND`
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        '404':
+          description: '`NOT_FOUND`: 비공개 서버'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /discover/servers:
+    get:
+      tags:
+        - P1 서버·채널
+      summary: 공개 서버 검색
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - `q`, `game`, `official`로 필터링, 공식 서버 우선
+        - 항목의 형식은 REST 명세서 13장에 있다. 목록을 `items`로 감싸는 것은 P0 초안의 규칙을 따른 제안이다.
+        - `official`은 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙는다.
+        - 설계 후보다. 필수 여부와 상태 코드는 구현할 때 정한다.
+      security:
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: string
+        - name: game
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: string
+        - name: official
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: boolean
+      responses:
+        2XX:
+          description: 성공. 상태 코드 미정
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        server_id:
+                          type: string
+                        name:
+                          type: string
+                        game:
+                          type: string
+                          description: 게임 키
+                        visibility:
+                          type: string
+                          enum: [public, private]
+                        official:
+                          type: boolean
+                          description: 공식 서버 여부
+                        member_count:
+                          type: integer
+                        langs:
+                          type: array
+                          items:
+                            $ref: ./common.yaml#/components/schemas/Lang
+              example:
+                items:
+                  - server_id: s_2
+                    name: 배틀그라운드 공식
+                    game: pubg
+                    visibility: public
+                    official: true
+                    member_count: 312
+                    langs:
+                      - ko
+                      - en
+                      - ja
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /agent/messages:
+    post:
+      tags:
+        - P1 AI 에이전트
+      summary: 입력창·슬래시 명령 요청
+      description: |-
+        **우선순위:** P1 · **인증:** User / Participant
+
+        - 방 밖에서도 쓸 수 있다. 결과는 WebSocket `agent.reply`로 받는다.
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        '502':
+          description: '`AI_FAILED`: 명령 해석 실패'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                AI_FAILED:
+                  $ref: ./common.yaml#/components/examples/AI_FAILED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/transcripts:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    post:
+      tags:
+        - P2 AI 에이전트
+      summary: 대화 기록 시작 (전원 동의 필요)
+      description: |-
+        **우선순위:** P2 · **인증:** Host
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /rooms/{room_id}/transcripts/current:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    delete:
+      tags:
+        - P2 AI 에이전트
+      summary: 기록 중지·삭제
+      description: |-
+        **우선순위:** P2 · **인증:** Participant
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - roomToken: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /bots:
+    post:
+      tags:
+        - P2 AI 에이전트
+      summary: 봇 등록, 토큰 발급
+      description: |-
+        **우선순위:** P2 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /bots/{bot_id}/token:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/bot_id
+    post:
+      tags:
+        - P2 AI 에이전트
+      summary: 봇 토큰 재발급
+      description: |-
+        **우선순위:** P2 · **인증:** 봇 소유자
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/bots/{bot_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+      - $ref: ./common.yaml#/components/parameters/bot_id
+    put:
+      tags:
+        - P2 AI 에이전트
+      summary: 서버에 봇 추가, 권한 범위 지정
+      description: |-
+        **우선순위:** P2 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    delete:
+      tags:
+        - P2 AI 에이전트
+      summary: 서버에서 봇 제거
+      description: |-
+        **우선순위:** P2 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: 로그인 세션 쿠키(HttpOnly). 입장 전 게스트도 이 세션으로 구분한다. 인증 방식은 팀 확인 전이고, 이름은 Spring Session의 기본값이다.
+    roomToken:
+      type: http
+      scheme: bearer
+      description: 입장 응답의 `room_token`. 방 안 API는 회원과 게스트 모두 이 토큰을 쓴다.
+    workerToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 통역 워커가 보내는 서버 간 토큰. 값의 형식은 미정이다.

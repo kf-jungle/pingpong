@@ -1,0 +1,859 @@
+# 소희 담당 API. 함께 쓰는 형식은 common.yaml 에 있다. 고치는 순서는 docs/api/README.md 를 따른다.
+openapi: 3.1.0
+info:
+  title: 'PingPong API · 소희: 동의·목소리 샘플·메시지'
+  version: '0.10'
+  description: |-
+    - **상태:** 팀 검토 전 초안. 기준은 팀 노션이고, 이 파일은 `docs/api`의 사본을 옮긴 것이다.
+    - **우선순위:** P0는 요청·응답 필드까지 적었다. P1과 P2는 설계 후보라 대부분 경로만 있고 필드는 미정이다.
+    - **필드 설명 끝의 표시:** `(제안)`은 명세서에 없어 초안에서 추가한 필드, `(검토 중)`은 명세서에 제안으로 적힌 필드다. 필드 타입, 필수 여부, API별 상태 코드도 모두 제안이다.
+    - **실패 응답:** 모두 `code`와 `message`를 담는다. 화면은 `code`로 분기한다. API마다 특별히 처리할 오류만 적었고, 나머지는 `default`의 공통 오류를 따른다.
+    - **실행(Try it out):** 아직 구현하지 않은 API는 404가 나온다.
+servers:
+  - url: /api/v1
+tags:
+  - name: 동의와 목소리 샘플
+  - name: 메시지
+  - name: 반응과 고정
+  - name: P1 인증·계정
+  - name: P1 채팅·파일
+  - name: P2 신고·제재
+paths:
+  /rooms/{room_id}/participants/me/consents:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/room_id
+    put:
+      tags:
+        - 동의와 목소리 샘플
+      summary: 동의 항목 변경
+      description: |-
+        **우선순위:** P0 · **인증:** Participant
+
+        - PUT이므로 세 항목을 모두 보낸다.
+        - 통화 중 필수 동의를 철회할 때의 처리는 미정이다. `docs/api/p0/README.md` "팀 확인이 필요한 항목" 10번 참고.
+      security:
+        - roomToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./common.yaml#/components/schemas/Consents
+            example:
+              ai_processing: true
+              voice_sample: true
+              transcript: false
+      responses:
+        '200':
+          description: 변경한 전체 동의 상태 반환
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Consents
+              example:
+                ai_processing: true
+                voice_sample: true
+                transcript: false
+        '422':
+          description: '`CONSENT_REQUIRED`: 필수 동의 항목을 `false`로 보냄'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                CONSENT_REQUIRED:
+                  $ref: ./common.yaml#/components/examples/CONSENT_REQUIRED
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /voice-samples:
+    post:
+      tags:
+        - 동의와 목소리 샘플
+      summary: 목소리 녹음 등록, S3 업로드 주소 발급
+      description: |-
+        **우선순위:** P0 · **인증:** User/Guest
+
+        - 브라우저가 `upload_url`에 `PUT`으로 파일을 직접 올린다. `Content-Type`은 요청에 적은 `content_type`과 같아야 한다. [Amazon S3 문서](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
+        - 서버는 입장할 때 소유자, 업로드 여부, 실제 크기를 확인한다. 확인에 실패했을 때의 응답은 `docs/api/p0/README.md` "팀 확인이 필요한 항목" 8번 참고.
+        - 게스트의 녹음은 방이 끝나면 삭제한다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [file_name, content_type, size_bytes]
+              properties:
+                file_name:
+                  type: string
+                  description: 파일 이름 (검토 중)
+                content_type:
+                  type: string
+                  description: MIME 형식 (검토 중)
+                size_bytes:
+                  type: integer
+                  description: 파일 크기(바이트) (검토 중)
+            example:
+              file_name: voice.webm
+              content_type: audio/webm
+              size_bytes: 48000
+      responses:
+        '201':
+          description: 녹음 정보 등록. 아직 업로드된 상태는 아님
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [voice_sample_id, upload_url, expires_at]
+                properties:
+                  voice_sample_id:
+                    type: string
+                    description: 목소리 샘플 ID. 입장 요청의 `voice_sample_id`에 사용 (검토 중)
+                  upload_url:
+                    type: string
+                    description: S3 업로드용 서명 URL(Presigned URL) (검토 중)
+                  expires_at:
+                    type: string
+                    description: 업로드 주소 만료 시각 (검토 중)
+                    format: date-time
+              example:
+                voice_sample_id: vs_123
+                upload_url: <S3 업로드 주소>
+                expires_at: '2026-12-30T12:10:00Z'
+        '413':
+          description: '`FILE_TOO_LARGE`: 녹음 크기 한도 초과'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FILE_TOO_LARGE:
+                  $ref: ./common.yaml#/components/examples/FILE_TOO_LARGE
+        '422':
+          description: '`INVALID_REQUEST`: 허용하지 않는 녹음 형식'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVALID_REQUEST:
+                  $ref: ./common.yaml#/components/examples/INVALID_REQUEST
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /voice-samples/{voice_sample_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/voice_sample_id
+    delete:
+      tags:
+        - 동의와 목소리 샘플
+      summary: 목소리 녹음과 특징값 삭제
+      description: '**우선순위:** P0 · **인증:** 본인'
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 삭제 완료. 응답 본문 없음
+        '404':
+          description: '`NOT_FOUND`: 없거나 내 것이 아닌 샘플'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/messages:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    get:
+      tags:
+        - 메시지
+      summary: 메시지 목록
+      description: |-
+        **우선순위:** P0 · **인증:** Channel
+
+        - WebSocket이 끊긴 동안 놓친 메시지를 채울 때도 이 API를 쓴다.
+      security:
+        - session: []
+      parameters:
+        - name: before
+          in: query
+          required: false
+          description: 이전 응답의 `next_before` 값. 첫 조회에서는 생략
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: 한 번에 받을 개수. 기본값과 최댓값은 미정
+          schema:
+            type: integer
+        - name: thread_root_id
+          in: query
+          required: false
+          description: 지정하면 해당 스레드의 메시지만 조회
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 조회 성공. 메시지가 없으면 `items`는 빈 배열
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_before]
+                properties:
+                  items:
+                    type: array
+                    description: 최신 메시지부터 정렬 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Message
+                  next_before:
+                    type: [string, 'null']
+                    description: 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` (제안)
+              example:
+                items:
+                  - message_id: m_1
+                    channel_id: c_1
+                    author:
+                      user_id: u_1
+                      nickname: 민수
+                    text: 9시에 모여요 <@u_2>
+                    lang: ko
+                    reply_to_id: null
+                    thread_root_id: null
+                    files: []
+                    reactions:
+                      - emoji: 👍
+                        count: 2
+                        mine: true
+                    pinned: false
+                    edited_at: null
+                    created_at: '2026-12-30T12:00:00Z'
+                next_before: m_1
+        '403':
+          description: '`FORBIDDEN`: 채널에 접근할 수 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    post:
+      tags:
+        - 메시지
+      summary: 메시지 전송
+      description: |-
+        **우선순위:** P0 · **인증:** Channel
+
+        - 채널 전체에 WebSocket `message.created`를 보내고, 멘션한 사용자에게 `mention.created`를 보낸다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_message_id]
+              properties:
+                client_message_id:
+                  type: string
+                  description: 브라우저가 만든 고유 ID. 재전송할 때 같은 값을 보내면 중복 저장하지 않음
+                text:
+                  type: string
+                  description: 본문. 첨부 파일이 없으면 필수
+                reply_to_id:
+                  type: string
+                  description: 답장할 메시지 ID
+                thread_root_id:
+                  type: string
+                  description: 스레드 첫 메시지 ID
+                file_ids:
+                  type: array
+                  description: 첨부할 파일 ID. `POST /files`로 등록한 값 (제안)
+                  items:
+                    type: string
+            example:
+              client_message_id: <UUID>
+              text: 9시에 모여요 <@u_2>
+              file_ids: []
+      responses:
+        '201':
+          description: 메시지 생성
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Message
+              example:
+                message_id: m_1
+                channel_id: c_1
+                author:
+                  user_id: u_1
+                  nickname: 민수
+                text: 9시에 모여요 <@u_2>
+                lang: ko
+                reply_to_id: null
+                thread_root_id: null
+                files: []
+                reactions: []
+                pinned: false
+                edited_at: null
+                created_at: '2026-12-30T12:00:00Z'
+        '200':
+          description: 같은 `client_message_id`로 이미 만든 메시지 반환
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Message
+              example:
+                message_id: m_1
+                channel_id: c_1
+                author:
+                  user_id: u_1
+                  nickname: 민수
+                text: 9시에 모여요 <@u_2>
+                lang: ko
+                reply_to_id: null
+                thread_root_id: null
+                files: []
+                reactions: []
+                pinned: false
+                edited_at: null
+                created_at: '2026-12-30T12:00:00Z'
+        '403':
+          description: |-
+            - `FORBIDDEN`: 공지 채널 등 쓰기 권한이 없음
+            - `CANNOT_MESSAGE`: DM 상대에게 보낼 수 없음. 차단 여부는 알리지 않음
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+                CANNOT_MESSAGE:
+                  $ref: ./common.yaml#/components/examples/CANNOT_MESSAGE
+        '413':
+          description: '`FILE_TOO_LARGE`: 실제 업로드된 파일이 크기 한도 초과'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FILE_TOO_LARGE:
+                  $ref: ./common.yaml#/components/examples/FILE_TOO_LARGE
+        '422':
+          description: '`INVALID_REQUEST`: 본문과 첨부가 모두 없음, 업로드되지 않은 파일'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                INVALID_REQUEST:
+                  $ref: ./common.yaml#/components/examples/INVALID_REQUEST
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/messages/{message_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+      - $ref: ./common.yaml#/components/parameters/message_id
+    patch:
+      tags:
+        - 메시지
+      summary: 메시지 수정
+      description: |-
+        **우선순위:** P0 · **인증:** 작성자
+
+        - 채널 전체에 WebSocket `message.updated`를 보낸다.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: 새 본문
+            example:
+              text: 10시에 모여요 <@u_2>
+      responses:
+        '200':
+          description: 수정한 메시지 반환
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Message
+              example:
+                message_id: m_1
+                channel_id: c_1
+                author:
+                  user_id: u_1
+                  nickname: 민수
+                text: 10시에 모여요 <@u_2>
+                lang: ko
+                reply_to_id: null
+                thread_root_id: null
+                files: []
+                reactions:
+                  - emoji: 👍
+                    count: 2
+                    mine: true
+                pinned: false
+                edited_at: '2026-12-30T12:03:00Z'
+                created_at: '2026-12-30T12:00:00Z'
+        '403':
+          description: '`FORBIDDEN`: 작성자가 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없거나 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    delete:
+      tags:
+        - 메시지
+      summary: 메시지 삭제
+      description: |-
+        **우선순위:** P0 · **인증:** 작성자/Owner
+
+        - 채널 전체에 WebSocket `message.deleted`를 보낸다.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 삭제 완료. 응답 본문 없음
+        '403':
+          description: '`FORBIDDEN`: 작성자도 서버 소유자도 아님'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없거나 이미 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/messages/{message_id}/reactions/{emoji}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+      - $ref: ./common.yaml#/components/parameters/message_id
+      - $ref: ./common.yaml#/components/parameters/emoji
+    put:
+      tags:
+        - 반응과 고정
+      summary: 이모지 반응 추가
+      description: |-
+        **우선순위:** P0 · **인증:** Channel
+
+        - 요청 본문은 없다. `{emoji}`는 URL 인코딩한다. 이미 반응했어도 204를 반환한다.
+        - 바뀐 개수는 WebSocket `reaction.updated`로 채널 전체에 보낸다.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 추가 완료. 응답 본문 없음
+        '404':
+          description: '`NOT_FOUND`: 없거나 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    delete:
+      tags:
+        - 반응과 고정
+      summary: 내 이모지 반응 취소
+      description: |-
+        **우선순위:** P0 · **인증:** 본인
+
+        - 반응하지 않은 상태여도 204를 반환한다. 바뀐 개수는 WebSocket `reaction.updated`로 보낸다.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 취소 완료. 응답 본문 없음
+        '404':
+          description: '`NOT_FOUND`: 없거나 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/pins:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    get:
+      tags:
+        - 반응과 고정
+      summary: 고정 메시지 목록
+      description: '**우선순위:** P0 · **인증:** Channel'
+      security:
+        - session: []
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    description: 고정한 메시지. 없으면 빈 배열 (제안)
+                    items:
+                      $ref: ./common.yaml#/components/schemas/Message
+              example:
+                items:
+                  - message_id: m_1
+                    channel_id: c_1
+                    author:
+                      user_id: u_1
+                      nickname: 민수
+                    text: 9시에 모여요 <@u_2>
+                    lang: ko
+                    reply_to_id: null
+                    thread_root_id: null
+                    files: []
+                    reactions:
+                      - emoji: 👍
+                        count: 2
+                        mine: true
+                    pinned: true
+                    edited_at: null
+                    created_at: '2026-12-30T12:00:00Z'
+        '403':
+          description: '`FORBIDDEN`: 채널에 접근할 수 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/messages/{message_id}/pin:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+      - $ref: ./common.yaml#/components/parameters/message_id
+    put:
+      tags:
+        - 반응과 고정
+      summary: 메시지 고정
+      description: |-
+        **우선순위:** P0 · **인증:** Owner/DM 참여자
+
+        - 요청 본문은 없다. 채널 전체에 WebSocket `pin.updated`를 보낸다.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 고정 완료. 응답 본문 없음
+        '403':
+          description: '`FORBIDDEN`: 고정 권한이 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없거나 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    delete:
+      tags:
+        - 반응과 고정
+      summary: 메시지 고정 해제
+      description: |-
+        **우선순위:** P0 · **인증:** Owner/DM 참여자
+
+        - 채널 전체에 WebSocket `pin.updated`를 보낸다.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: 해제 완료. 응답 본문 없음
+        '403':
+          description: '`FORBIDDEN`: 고정 권한이 없음'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                FORBIDDEN:
+                  $ref: ./common.yaml#/components/examples/FORBIDDEN
+        '404':
+          description: '`NOT_FOUND`: 없거나 삭제된 메시지'
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Error
+              examples:
+                NOT_FOUND:
+                  $ref: ./common.yaml#/components/examples/NOT_FOUND
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /me/notification-settings:
+    get:
+      tags:
+        - P1 인증·계정
+      summary: 알림 설정 조회
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    patch:
+      tags:
+        - P1 인증·계정
+      summary: 전체·서버·채널별 알림 수정
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /messages/search:
+    get:
+      tags:
+        - P1 채팅·파일
+      summary: 메시지 검색 (q, author, channel, 기간)
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 기간으로도 거른다. 기간 파라미터의 이름은 미정이다.
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: string
+        - name: author
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: string
+        - name: channel
+          in: query
+          required: false
+          description: 이름만 정해졌고 필수 여부는 미정
+          schema:
+            type: string
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/scheduled-messages:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    post:
+      tags:
+        - P1 채팅·파일
+      summary: 예약 전송 등록
+      description: |-
+        **우선순위:** P1 · **인증:** Channel
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /me/scheduled-messages:
+    get:
+      tags:
+        - P1 채팅·파일
+      summary: 내 예약 목록
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /me/scheduled-messages/{scheduled_id}:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/scheduled_id
+    delete:
+      tags:
+        - P1 채팅·파일
+      summary: 예약 취소
+      description: |-
+        **우선순위:** P1 · **인증:** 본인
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /gifs/search:
+    get:
+      tags:
+        - P1 채팅·파일
+      summary: GIF 검색 (외부 서비스 중계)
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /stickers:
+    get:
+      tags:
+        - P1 채팅·파일
+      summary: 스티커 목록
+      description: |-
+        **우선순위:** P1 · **인증:** User
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /servers/{server_id}/automod:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/server_id
+    get:
+      tags:
+        - P2 신고·제재
+      summary: 자동 관리 규칙 조회
+      description: |-
+        **우선순위:** P2 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+    put:
+      tags:
+        - P2 신고·제재
+      summary: 금지어, 도배, 스팸, 경고 규칙 설정
+      description: |-
+        **우선순위:** P2 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+  /channels/{channel_id}/messages/bulk-delete:
+    parameters:
+      - $ref: ./common.yaml#/components/parameters/channel_id
+    post:
+      tags:
+        - P2 신고·제재
+      summary: 메시지 일괄 삭제
+      description: |-
+        **우선순위:** P2 · **인증:** 권한
+
+        - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.
+      security:
+        - session: []
+      responses:
+        2XX:
+          description: 성공. 응답 형식 미정
+        default:
+          $ref: ./common.yaml#/components/responses/CommonError
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: 로그인 세션 쿠키(HttpOnly). 입장 전 게스트도 이 세션으로 구분한다. 인증 방식은 팀 확인 전이고, 이름은 Spring Session의 기본값이다.
+    roomToken:
+      type: http
+      scheme: bearer
+      description: 입장 응답의 `room_token`. 방 안 API는 회원과 게스트 모두 이 토큰을 쓴다.
