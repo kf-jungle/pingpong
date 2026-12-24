@@ -40,7 +40,7 @@ jobs:
                 title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
                 url: $pr.html_url,
                 author: {name: $pr.user.login},
-                description: ([section("무엇을, 왜"; 1200), section("팀원에게 알릴 것"; 2000)] | join("\n\n"))
+                description: ([section("무엇을, 왜"; 300), section("팀원에게 알릴 것"; 600)] | join("\n\n"))
               }]
             }
           ' "$GITHUB_EVENT_PATH" |
