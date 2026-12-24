@@ -1,11 +1,11 @@
 # PingPong agent instructions
 
-Shared rules for AI coding tools and people. Folder-specific rules are in each folder's `AGENTS.md`.
+Shared rules for AI coding tools and people. Folder-specific rules are in the sections below.
 Run and check commands are in `README.md`.
 
 ## Decisions and mockups
 
-- Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder guides are examples.
+- Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
 - Team Notion is the source of truth for product requirements, APIs, architecture decisions and conventions. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
@@ -25,6 +25,50 @@ Run and check commands are in `README.md`.
 - Identify participants by `participantId`, never by nickname.
 - Branch on error codes such as `ROOM_FULL`, not on message text. Never swallow exceptions in an empty `catch`.
 - Include related callers, tests and docs needed for the change. Keep unrelated refactors and reformatting separate.
+
+## Frontend (`frontend/`)
+
+- Group feature code together, for example in `src/features/room/`. Extract shared components and hooks where useful.
+- Validate untrusted responses and convert `snake_case` at the API or event boundary. Type assertions alone do not validate data.
+- Keep the call connection alive across screen changes. Clean up view subscriptions on unmount. Release session tracks and subscriptions when the call ends or the session is replaced.
+- Use configured endpoints. The current dev server proxies `/api` and `/ws` to the API server.
+- Environment variables starting with `VITE_` are visible in the browser. Never put secrets in them.
+- Give icon-only buttons an accessible name and expose toggle state (e.g. `aria-pressed` for toggle buttons).
+
+## Backend (`backend/`)
+
+- Group features under `com.pingpong.api.<feature>`. Keep request handling, business rules (permissions, capacity, consent) and persistence distinct. Introduce controllers, services and repositories as needed.
+- Public REST paths start with `/api/v1`.
+- Name DTOs like `JoinRoomRequest` and `JoinRoomResponse`. Never return entities directly.
+- Rely on the global `snake_case` setting in `application.yaml`. Use field annotations for exceptions required by a contract.
+- Call external models outside transactions and set a timeout.
+
+### Database changes
+
+- With the current Flyway setup, put schema changes in `src/main/resources/db/migration/`. Choose a unique version, e.g. `V20261224_1330__create_room.sql`.
+- Leave merged migrations and those applied in shared environments intact. Add a new migration instead.
+- Flag changes to shared tables (users, rooms, participants) for affected reviewers. Coordinate breaking changes before rollout.
+
+### Tests
+
+- Use focused unit tests for isolated logic. Test database and Redis behavior against the relevant real service. The current integration tests use `TestcontainersConfiguration`.
+
+### Not included yet
+
+- Spring Security is not installed. Add it with authentication. Until then every path is open, so do not deploy this publicly.
+
+## AI worker (`ai-worker/`)
+
+This folder only handles live voice interpretation during calls. The AI agent and chat translation belong in `backend`.
+
+- Separate orchestration, STT, translation and TTS by responsibility. Split modules as needed. Coordinate changes to shared stage interfaces with affected contributors.
+- Normalize model responses and errors within each stage so provider changes stay local where possible.
+- Stages report failures and timeouts. Orchestration decides whether to fall back to the original voice.
+- Only read Redis. Send status and quality records to the API server's internal API.
+- Feed only original microphone tracks to STT. Feeding interpreted audio back in creates an endless loop.
+- Fix the language and glossary version when an utterance starts. Changed settings apply from the next utterance.
+- Annotate argument and return types on async functions. Set timeouts on model calls and cancel pending work when the room ends.
+- Centralize environment settings (currently `interpretation/config.py`) and pass them to stages.
 
 ## Secrets and personal data
 
