@@ -1,0 +1,25 @@
+name: 기능
+description: 새 기능이나 개선 작업
+title: "[기능] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 내용과 이유
+      description: 무엇을 왜 만드는지 적습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 기준
+      description: 다른 사람이 보고 충족 여부를 판단할 수 있게 적습니다.
+      placeholder: "- [ ] 배포 주소에서 2인이 10분 동안 끊기지 않고 통화한다"
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 다른 담당과 맞출 내용
+      description: 입출력 형식, DB 테이블, Redis 키, 인증·시크릿, 배포 설정, 공용 컴포넌트 등 미리 합의할 내용이 있으면 적습니다.

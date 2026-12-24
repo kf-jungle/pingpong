@@ -6,7 +6,7 @@ Run and check commands are in `README.md`.
 ## Decisions and mockups
 
 - Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
-- Team Notion is the source of truth for product requirements, APIs, architecture decisions and conventions. Link to relevant decisions instead of maintaining duplicate specs.
+- Team Notion is the source of truth for product requirements, APIs, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
 ## Architecture rules
@@ -47,7 +47,7 @@ Run and check commands are in `README.md`.
 
 - With the current Flyway setup, put schema changes in `src/main/resources/db/migration/`. Choose a unique version, e.g. `V20261224_1330__create_room.sql`.
 - Leave merged migrations and those applied in shared environments intact. Add a new migration instead.
-- Flag changes to shared tables (users, rooms, participants) for affected reviewers. Coordinate breaking changes before rollout.
+- Flag changes to any DB table for affected reviewers. They need two approvals. Coordinate breaking changes before rollout.
 
 ### Tests
 
@@ -78,9 +78,11 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 ## Git
 
-- Do not push directly to `main`. Name branches like `feat/room-join` or `fix/room-reconnect`.
-- Write commit messages in Korean, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`.
-- Commit types are `feat`, `fix`, `refactor`, `test`, `docs`.
+- Do not push directly to `main`. Name branches with the Jira key, like `feat/PING-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
+- End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PING-12)`.
+- Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
+- Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
+- Follow `CONTRIBUTING.md` for pull requests, reviews and merge criteria.
 - When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done

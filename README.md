@@ -4,12 +4,12 @@
 
 ## 지금 상태: 대부분 목업
 
-이번에 만든 것은 **모노레포 폴더 구조와 `AGENTS.md`** 다. 나머지는 폴더가 함께 켜지는지 보려고 채운 **목업이며 확정이 아니다.** 각 담당자가 자유롭게 바꾸거나 지우고 새로 만들어도 된다.
+이번에 만든 것은 **모노레포 폴더 구조와 `AGENTS.md`** 다. 나머지는 폴더가 함께 켜지는지 보려고 채운 **목업이며 확정이 아니다.** 각 담당자가 자유롭게 바꾸거나 지우고 새로 만들어도 된다. 단, 목업을 바꿀 때도 [협업 규칙](CONTRIBUTING.md)의 PR과 승인 기준을 따른다.
 
 | 구분       | 대상                                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------------------- |
-| 이번 작업 범위 | `frontend`, `backend`, `ai-worker` 폴더 구분, `AGENTS.md`와 `CLAUDE.md`                                                |
-| 목업       | 세 폴더 안의 코드와 설정, 라이브러리와 버전, `compose.yaml`, `.env.example`, DB 변경 방식, 테스트 구성, PR 템플릿, `contracts/`, `docs/` |
+| 이번 작업 범위 | `frontend`, `backend`, `ai-worker` 폴더 구분, `AGENTS.md`와 `CLAUDE.md`, 협업 규칙(`CONTRIBUTING.md`, PR·이슈 양식)                                                |
+| 목업       | 세 폴더 안의 코드와 설정, 라이브러리와 버전, `compose.yaml`, `.env.example`, DB 변경 방식, 테스트 구성, `contracts/`, `docs/` |
 
 담당자가 정한 뒤에는 이 표에서 해당 항목을 지운다.
 
@@ -71,6 +71,8 @@ uv run pytest
 끄려면 `docker compose down`, DB까지 비우려면 `docker compose down -v`를 쓴다.
 
 ## PR 전에 확인
+
+이슈, 브랜치, 커밋, PR, 리뷰 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다.
 
 | 폴더 | 명령 |
 |---|---|

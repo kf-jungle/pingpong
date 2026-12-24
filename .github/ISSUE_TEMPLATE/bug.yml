@@ -1,0 +1,26 @@
+name: 버그
+description: 의도와 다르게 동작하는 문제
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 증상
+      description: 실제로 일어난 일과 기대한 동작을 함께 적습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 순서
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 환경과 로그
+      description: 브라우저, 접속 주소, 오류 메시지를 적습니다. 공개 저장소이므로 토큰과 개인정보는 지우고 올립니다.
