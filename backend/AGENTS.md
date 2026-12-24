@@ -1,5 +1,7 @@
 # 백엔드: API 서버
 
+> **목업:** 이 폴더의 코드와 설정, 아래의 도구별 규칙은 확정이 아니다. 담당자가 정하면 이 파일도 함께 고친다.
+
 - 패키지는 `com.pingpong.api.<기능>`이다. 예: `room/RoomController.java`, `RoomService.java`, `RoomRepository.java`
 - 컨트롤러는 요청 형식, 서비스는 권한·정원·동의와 트랜잭션, 저장소는 데이터 접근을 맡는다.
 - 공개 REST 경로는 `/api/v1`로 시작한다.

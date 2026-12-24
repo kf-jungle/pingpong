@@ -1,5 +1,7 @@
 # 프론트엔드: 웹
 
+> **목업:** 이 폴더의 코드와 설정, 아래의 도구별 규칙은 확정이 아니다. 담당자가 정하면 이 파일도 함께 고친다.
+
 - 파일은 `src/features/<기능>/` 아래에 둔다. 예: `features/room/ParticipantList.tsx`, `useRoomEvents.ts`, `roomApi.ts`
 - 컴포넌트는 표시와 입력, 훅은 구독과 해제, API 모듈은 요청과 응답 변환을 맡는다. `snake_case` 변환은 API·이벤트 모듈에서만 한다.
 - 외부 응답은 `unknown`으로 받아 검증한다. `any`나 `as Room`으로 건너뛰지 않는다.
