@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-robot" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M14 4v3.75"/>
+  <circle cx="14" cy="3.75" r="1.7" fill="currentColor" stroke="none"/>
+  <rect x="4.4" y="7.85" width="19.2" height="15.7" rx="5.3"/>
+  <path d="M1.8 13.9v3.6m24.4-3.6v3.6" stroke-width="2.1"/>
+  <path d="M10.55 14.35v2.8m6.9-2.8v2.8" stroke-width="2.65"/>
+</svg>

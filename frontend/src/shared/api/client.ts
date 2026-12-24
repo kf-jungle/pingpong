@@ -1,0 +1,69 @@
+import { z } from "zod";
+import { endpoints, type EndpointId } from "./catalog";
+
+type Options = {
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+  body?: unknown;
+  signal?: AbortSignal;
+};
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  constructor(code: string, status: number) {
+    super(code);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+export type Transport = (path: string, init: RequestInit) => Promise<Response>;
+export function apiPath(id: EndpointId, { params = {}, query }: Options = {}) {
+  const path = endpoints[id].path.replace(/\{([^}]+)\}/g, (_, key: string) => {
+    const value = params[key];
+    if (!value) throw new ApiError("MISSING_PARAMETER", 0);
+    return encodeURIComponent(value);
+  });
+  const search = new URLSearchParams(query).toString();
+  return "/api/v1" + path + (search ? "?" + search : "");
+}
+// 응답 스키마에서 필드 검증과 camelCase 변환을 함께 수행한다.
+export function createApi(transport: Transport) {
+  return async function request<T>(
+    id: EndpointId,
+    schema: z.ZodType<T>,
+    options: Options = {},
+  ): Promise<T> {
+    const path = apiPath(id, options);
+    const { body, signal } = options;
+    const response = await transport(path, {
+      method: endpoints[id].method,
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+        : AbortSignal.timeout(10000),
+      ...(body !== undefined
+        ? {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    });
+    const data: unknown =
+      response.status === 204
+        ? undefined
+        : await response.json().catch(() => {
+            throw new ApiError("INVALID_RESPONSE", response.status);
+          });
+    if (!response.ok) {
+      const parsed = z.object({ code: z.string() }).safeParse(data);
+      throw new ApiError(
+        parsed.success ? parsed.data.code : "REQUEST_FAILED",
+        response.status,
+      );
+    }
+    const parsed = schema.safeParse(data);
+    if (!parsed.success)
+      throw new ApiError("INVALID_RESPONSE", response.status);
+    return parsed.data;
+  };
+}

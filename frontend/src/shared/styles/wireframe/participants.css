@@ -1,0 +1,922 @@
+.sc .pp-slots {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+.sc .pp-slots li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .pp-slots .em1 {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--l2);
+}
+.sc .pp-slots .av {
+  width: min(26cqh, 9cqw);
+  height: auto;
+  aspect-ratio: 1;
+}
+.sc .pp-slots :is(.play, .say):not(.now) {
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.sc .pp-corner {
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1fr;
+}
+.sc .pp-corner > li {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 32px 40px;
+  border: 0 solid var(--l2);
+}
+.sc .pp-corner > li:nth-child(odd) {
+  border-right-width: 1px;
+}
+.sc .pp-corner > li:nth-child(-n + 2) {
+  border-bottom-width: 1px;
+}
+.sc .pp-corner .rw .av {
+  width: 88px;
+  height: 88px;
+}
+.sc .pp-corner .rw > div {
+  display: grid;
+}
+.sc .pp-corner li ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sc .pp-gauge {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+}
+.sc .pp-gauge li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.sc .gg {
+  position: relative;
+  width: min(20cqw, 90cqh);
+  display: grid;
+  justify-items: center;
+}
+.sc .gg svg:not(.av svg) {
+  width: 100%;
+}
+.sc .gg > svg path {
+  fill: none;
+  stroke: var(--l2);
+  stroke-width: 8;
+}
+.sc .gg > svg .v {
+  writing-mode: initial;
+  stroke: var(--c, var(--mu));
+}
+.sc .gg .av {
+  position: absolute;
+  bottom: 4%;
+  width: 38%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.sc .pp-tick {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 8px;
+}
+.sc .pp-tick li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 88px 12px 16px;
+  background: var(--hv);
+  border-radius: var(--br2);
+}
+.sc .pp-tick .av {
+  width: 48px;
+  height: 48px;
+}
+.sc .pp-tick li > div {
+  display: grid;
+  flex: 1;
+}
+.sc .pp-tick .no {
+  font: var(--hw) 24px/1 var(--fd);
+  color: var(--st);
+  width: 24px;
+}
+.sc .pp-tick .ed {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 72px;
+  display: grid;
+  place-items: center;
+  border-left: 2px dashed var(--bg);
+  font-size: 13px;
+}
+
+.sc
+  :is(
+    .cp-list,
+    .cp-bub,
+    .cp-script,
+    .cp-time,
+    .cp-para,
+    .cp-log,
+    .cp-axis,
+    .cp-note,
+    .cp-only,
+    .cp-two ul,
+    .cp-four ul,
+    .cp-flow ul
+  ) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+.sc .cp-list li {
+  display: flex;
+  gap: 12px;
+}
+.sc .cp-list li > div {
+  min-width: 0;
+}
+.sc .cp-bub li {
+  display: flex;
+  gap: 8px;
+}
+.sc .cp-bub li > div {
+  max-width: 78%;
+}
+.sc .cp-bub p {
+  padding: 8px 12px;
+  border-radius: 4px var(--r) var(--r) var(--r);
+  background: var(--hv);
+}
+.sc .cp-bub .mine {
+  justify-content: flex-end;
+}
+.sc .cp-bub .mine p {
+  background: var(--ab);
+  border-radius: var(--r) 4px var(--r) var(--r);
+}
+.sc .cp-bub .now-c p {
+  box-shadow: inset 0 0 0 2px var(--at);
+}
+.sc .cp-script {
+  gap: 20px;
+}
+.sc .cp-script li {
+  display: grid;
+  grid-template-columns: minmax(64px, 140px) minmax(0, 1fr);
+  gap: 24px;
+}
+.sc .cp-script li > b {
+  text-align: right;
+  line-height: 24px;
+}
+.sc .cp-two,
+.sc .cp-four,
+.sc .cp-flow {
+  display: flex;
+  flex-direction: column;
+}
+.sc :is(.cp-two, .cp-four, .cp-flow) > ul {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+.sc :is(.cp-two, .cp-four, .cp-flow, .hm-sched) > header,
+.sc .th2 {
+  display: grid;
+  padding-bottom: 8px;
+  font-size: 13px;
+  color: var(--mu);
+}
+.sc :is(.cp-two, .cp-flow) > header,
+.sc .cp-two li {
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+}
+.sc .cp-two li {
+  display: grid;
+  align-items: end;
+  padding: 10px 0;
+  border-top: 1px solid var(--ln);
+}
+.sc .cp-four > header,
+.sc .cp-four li {
+  grid-template-columns: 32px repeat(4, 1fr);
+  gap: 24px;
+}
+.sc .cp-four li {
+  display: grid;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ln);
+}
+.sc .cp-four .own {
+  padding: 4px 12px;
+  margin: 0 -12px;
+  border-radius: var(--br2);
+  background: var(--ab);
+}
+.sc .cp-one {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(16px, 5cqh, 32px);
+  text-align: center;
+}
+.sc .cp-one > div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.sc .cp-one .now-c {
+  padding: 20px 40px;
+  border-block: 1px solid var(--l2);
+}
+.sc .cp-last {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.sc .cp-last > div {
+  min-width: 0;
+}
+.sc .cp-last .wv {
+  height: 24px;
+  margin-left: auto;
+}
+.sc .cp-tick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 32px;
+  overflow: hidden;
+}
+.sc .cp-tick li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  white-space: nowrap;
+}
+.sc .cp-tick li + li::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  background: var(--mu);
+  align-self: center;
+  margin-right: 24px;
+}
+.sc .cp-time {
+  gap: 0;
+}
+.sc .cp-time li {
+  display: grid;
+  grid-template-columns: 64px 9px minmax(0, 1fr);
+  gap: 16px;
+}
+.sc :is(.cp-time i, .tx-time li > i) {
+  position: relative;
+  background: linear-gradient(var(--l2), var(--l2)) 4px 0 / 1px 100% no-repeat;
+}
+.sc :is(.cp-time i, .tx-time li > i)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mu);
+}
+.sc .cp-time .now-c i::before {
+  background: var(--at);
+}
+.sc .cp-time li > div {
+  padding-bottom: 16px;
+}
+.sc .cp-time time {
+  line-height: 20px;
+  text-align: right;
+}
+.sc .cp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  align-content: start;
+}
+.sc .cp-cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 150px;
+  padding: 16px;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .cp-cards time {
+  margin-left: auto;
+}
+.sc .cp-cards .now-c {
+  background: var(--ac);
+  --tx: var(--oa);
+  --st: var(--oa);
+  --mu: var(--oa);
+  color: var(--oa);
+}
+.sc .cp-para {
+  gap: 8px;
+}
+.sc .cp-para li {
+  padding-left: 24px;
+  text-indent: -24px;
+}
+.sc .cp-para .cx {
+  display: inline;
+}
+.sc .cp-sub {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+.sc .cp-sub p:first-child {
+  opacity: 1;
+}
+.sc .cp-sub p:first-child .cx {
+  color: var(--mu);
+}
+.sc .cp-log {
+  gap: 0;
+}
+.sc .cp-log li {
+  display: grid;
+  grid-template-columns: 32px 68px 72px 60px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.sc .cp-log .now-c {
+  background: var(--ab);
+}
+.sc .ln1 {
+  color: var(--mu);
+  font-size: 13px;
+  text-align: right;
+}
+@container (max-width: 560px) {
+  .sc .cp-log li {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .sc .cp-log :is(.ln1, .mut, time) {
+    display: none;
+  }
+}
+.sc .cp-axis {
+  gap: 0;
+}
+.sc .cp-axis li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+}
+.sc .cp-axis li > div {
+  grid-column: 1;
+  grid-row: 1;
+  text-align: right;
+  padding-bottom: 16px;
+}
+.sc .cp-axis time {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 8px;
+  background: var(--bg);
+  z-index: 1;
+}
+.sc .cp-axis li::before {
+  content: "";
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  width: 1px;
+  height: 100%;
+  background: var(--l2);
+}
+.sc .cp-axis .mine > div {
+  grid-column: 3;
+  text-align: left;
+}
+.sc .cp-note {
+  gap: 16px;
+}
+.sc .cp-note li {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 520px);
+  gap: 40px;
+  justify-content: center;
+}
+.sc .cp-note .ox {
+  text-align: right;
+  line-height: 24px;
+}
+.sc .cp-note div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+}
+.sc .cp-note div b {
+  line-height: 24px;
+}
+.sc .cp-film {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: 12px;
+  overflow: hidden;
+}
+.sc .cp-film li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .cp-film .pt {
+  position: relative;
+  flex: 1;
+  min-height: 48px;
+  margin-bottom: 8px;
+  border-radius: max(0px, var(--r) - 8px);
+}
+.sc .cp-film .fc {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+}
+.sc .cp-film .cx {
+  min-height: 48px;
+}
+.sc .cp-film .now-c {
+  box-shadow: inset 0 0 0 2px var(--at);
+}
+.sc .cp-queue {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 24px;
+}
+.sc .cp-queue section {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sc .cp-queue section > div {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .cp-queue .a > div {
+  flex: 1;
+  box-shadow: inset 0 0 0 2px var(--at);
+}
+.sc .cp-queue .a .av {
+  width: 96px;
+  height: 96px;
+}
+.sc .cp-queue ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sc .cp-queue .wv {
+  height: 24px;
+}
+.sc .cp-flow > header,
+.sc .cp-flow li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) 18px minmax(0, 1.1fr) 18px 160px;
+  gap: 20px;
+}
+.sc .cp-flow > header span:nth-child(2) {
+  grid-column: 3;
+}
+.sc .cp-flow > header span:nth-child(3) {
+  grid-column: 5;
+}
+.sc .cp-flow li {
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--ln);
+}
+.sc .cp-flow .ic {
+  color: var(--mu);
+}
+.sc .cp-flip {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 16px;
+}
+.sc .cp-flip section {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .cp-flip .now-c {
+  background: var(--ab);
+}
+.sc .cp-flip .av {
+  width: 72px;
+  height: 72px;
+}
+.sc .cp-board td {
+  height: 48px;
+  white-space: nowrap;
+}
+.sc .cp-board .now-c td {
+  background: var(--ab);
+}
+.sc .cp-only {
+  gap: 14px;
+}
+.sc .cp-cell {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.sc .cp-cell :is(th, td) {
+  height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--l2);
+  text-align: left;
+  font-weight: 400;
+}
+.sc .cp-cell th {
+  background: var(--hv);
+  color: var(--mu);
+}
+.sc .cp-cell tbody th {
+  width: 36px;
+  text-align: center;
+}
+.sc .cp-cell .now-c td {
+  box-shadow: inset 0 0 0 1px var(--at);
+}
+
+.sc .ct-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc .ct-bar .rw:first-child > span {
+  display: grid;
+  line-height: 1.35;
+}
+.sc .sp1 {
+  flex: 1;
+}
+.sc .ct-bar > span.rw {
+  margin-right: 8px;
+  white-space: nowrap;
+}
+@container (max-width: 520px) {
+  .sc .ct-bar .mut,
+  .sc .ct-bar > .rw:first-child .ic {
+    display: none;
+  }
+}
+.sc .ct-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.sc .ct-dock .ib {
+  width: 44px;
+  height: 44px;
+}
+.sc .ct-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.sc .ct-col .ib {
+  width: 48px;
+  height: 48px;
+}
+.sc .ct-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.sc .ct-label button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--br);
+  white-space: nowrap;
+}
+.sc .ct-label .on {
+  background: var(--ab);
+  color: var(--st);
+}
+.sc .ct-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+}
+.sc .ct-text button {
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-color: var(--l2);
+  white-space: nowrap;
+}
+.rg.vt .ct-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  justify-content: flex-start;
+}
+.sc .ct-keys {
+  display: grid;
+  grid-template: 1fr 0.7fr / repeat(5, 1fr);
+  gap: 10px;
+}
+.sc .ct-keys button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: min(var(--br2), 12px);
+  background: var(--hv);
+  box-shadow:
+    inset 0 0 0 1px var(--l2),
+    inset 0 -5px 0 var(--l2);
+}
+.sc .ct-keys .num {
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  font-size: 13px;
+  color: var(--mu);
+}
+.sc .ct-keys .on {
+  background: var(--ab);
+}
+.sc .ct-keys .sp2 {
+  grid-column: 1 / -1;
+}
+.sc .ct-keys .hang b {
+  color: inherit;
+}
+.sc .ct-keys .ic {
+  width: 22px;
+  height: 22px;
+}
+.sc .ct-big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.sc .mk {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  width: min(88cqh, 220px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ac);
+  color: var(--oa);
+}
+.sc .mk b {
+  color: inherit;
+}
+.sc .mk .ic {
+  width: 32px;
+  height: 32px;
+}
+.sc .ct-big .ib {
+  width: 52px;
+  height: 52px;
+}
+.sc .ct-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+  grid-auto-rows: 1fr;
+}
+.sc :is(.ct-grid, .ct-deck) button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  border-radius: var(--br2);
+  background: var(--hv);
+  font-size: 13px;
+}
+.sc :is(.ct-grid, .ct-deck) .on {
+  background: var(--ab);
+  color: var(--st);
+  box-shadow: inset 0 0 0 1px var(--l2);
+}
+.sc .ct-ring {
+  display: grid;
+  place-items: center;
+}
+.sc .ct-ring > div {
+  position: relative;
+  width: 220px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--hv);
+  box-shadow: inset 0 0 0 1px var(--l2);
+}
+.sc .ct-ring span {
+  position: absolute;
+  left: calc(50% + 36% * cos(var(--a)));
+  top: calc(50% + 36% * sin(var(--a)));
+  transform: translate(-50%, -50%);
+}
+.sc .ct-ring .mk {
+  position: absolute;
+  inset: 32%;
+  width: auto;
+}
+.sc .ct-foot {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sc .ct-foot :is(button, .play) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.sc .ct-foot .ic {
+  width: 14px;
+  height: 14px;
+}
+.sc .ct-foot .play {
+  color: var(--at);
+  font-weight: 500;
+}
+.sc .ct-sw td {
+  height: 64px;
+}
+.sc .ct-mode {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.sc .ct-mode button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  border-radius: var(--br2);
+}
+.sc .ct-mode button > span {
+  display: grid;
+}
+.sc .ct-mode .on {
+  background: var(--ac);
+  color: var(--oa);
+}
+.sc .ct-mode .on :is(b, .mut) {
+  color: inherit;
+}
+.sc .ct-mode .ic {
+  width: 24px;
+  height: 24px;
+}
+.sc .ct-deck {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(5, 1fr);
+  gap: 12px;
+}
+.sc .ct-deck button {
+  position: relative;
+}
+.sc .ct-deck .av {
+  width: 48px;
+  height: 48px;
+}
+.sc .ct-deck .ic {
+  width: 26px;
+  height: 26px;
+}
+.sc .ct-deck :is(.play, .say):not(.now) {
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.sc .ct-deck .wv {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+.rg.vt .ct-deck {
+  grid-template: repeat(5, 1fr) / repeat(3, 1fr);
+}
+
+.sc .hd-room {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-content: center;
+}
+.sc .hd-room.big {
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.sc .hd-room.big h1 {
+  font-size: 40px;
+}
+.sc .me-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sc .me-chip {
+  gap: 8px;
+}
+.sc .me-chip > div {
+  flex: 1;
+  display: grid;
+  line-height: 1.35;
+  min-width: 0;
+  white-space: nowrap;
+}
+.sc .me-chip .mut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc .me-chip .ib {
+  width: 32px;
+}
+.sc .in-game {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
