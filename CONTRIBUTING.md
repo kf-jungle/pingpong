@@ -21,6 +21,7 @@ git switch -c feat/PP-12-room-join
 ## 2. 브랜치
 
 - 형식: `타입/Jira키-영문-설명` (예: `feat/PP-12-room-join`)
+- 타입은 `feat`, `fix`, `docs`, `refactor`, `test`, `chore` 중 하나를 쓴다. 용도는 [3장의 표](#3-pr-제목과-커밋)를 따른다.
 - Jira 키는 대문자로 쓴다.
 - `docs`와 `chore`는 이슈 없이 작업할 수 있으며, 이때 Jira 키를 생략한다. (예: `docs/contributing-guide`)
 - 수명은 하루, 길어도 이틀로 한다. 더 걸리는 작업은 이슈를 나눈다.
