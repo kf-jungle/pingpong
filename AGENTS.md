@@ -88,7 +88,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
 - Before opening a PR, review the whole diff against `main` and resolve every finding: fix it, or give a one-line reason for leaving it. `CONTRIBUTING.md` section 4 says what must be fixed and when to stop.
-- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. A teammate should understand the change from the body alone. Tag affected owners with the GitHub IDs listed there.
+- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. Tag affected owners with the GitHub IDs listed there.
 - Leave the author checklist unticked until the author confirms each item.
 - Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them under "위험 변경" in the PR. Changes to auth, the DB or API and event formats also need the affected owners' approval.
 - When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.

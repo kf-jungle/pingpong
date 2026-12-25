@@ -3,10 +3,11 @@
 <!--
 AI agents: follow these instructions. People can ignore this block.
 
-- Write the body in plain Korean for a teammate who has not seen the code, the issue, or the chat. The body alone must be enough to understand the change.
-- The first two sections are the one-minute summary. "자세한 설명" is the full explanation. Do not repeat the summary there.
+- Write the body in plain Korean for a teammate who has not seen the code, the issue, or the chat. The body alone must be enough to understand what changed and what to do.
+- Keep the body short by default: aim for under 1,000 characters outside "자세한 설명".
+- State each fact once. Include only what helps the reviewer decide.
 - Lead with behavior, not file or class names. Explain a technical term the first time you use it.
-- Keep the headings and their order so tools can find a section by name. Keep "무엇을, 왜" within 300 characters and "팀원에게 알릴 것" within 600, without tables.
+- Keep the headings and their order so tools can find a section by name; only "자세한 설명" may be removed. Keep "무엇을, 왜" within 300 characters and "팀원에게 알릴 것" within 600, without tables.
 - Before opening the PR, finish the AI review steps in CONTRIBUTING.md section 4.
 - State only what you ran or read. Never tick a box on the author's behalf. Ask the author to confirm it.
 - Remove instruction comments from the final body.
@@ -31,31 +32,12 @@ GitHub IDs. Tag only people who have something to do. For who owns what, see "�
 
 ## 자세한 설명
 
-<!-- AI: Use full sentences. Every claim must match the code in this PR. For a small PR, keep only the subsections that help and delete the rest. -->
+<!-- AI: Optional. Delete this whole section, heading included, unless the summary and the diff are not enough, such as a flow across several parts, a format change, or a choice reviewers would question. Pick only what helps: background, before and after, one real case step by step, an example, why this approach, or which files to read first. Never use real conversations or secrets. -->
 
-### 배경
+<details>
+<summary>펼치기</summary>
 
-<!-- AI: Where this part sits in the whole service, what was missing or broken, and a one-line definition of each term the reader needs. -->
-
-### 전과 후
-
-<!-- AI: A table of the behavior before and after this PR. Include what still does not work. -->
-
-### 동작 순서
-
-<!-- AI: Follow one real case from start to finish, including what happens on failure. Use numbered steps, or a small mermaid diagram if there are branches. -->
-
-### 예시
-
-<!-- AI: One concrete input and its actual output, or before and after screenshots. Never use real conversations or secrets. -->
-
-### 이렇게 만든 이유
-
-<!-- AI: The main choices, the alternative that was rejected, and why. Link the decision document if there is one. -->
-
-### 코드 읽는 순서
-
-<!-- AI: At most 5 files, in reading order, with the question each one answers. Name generated or bulk files that can be skipped. -->
+</details>
 
 ## 위험 변경
 
