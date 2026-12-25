@@ -1,0 +1,12 @@
+{
+  "type": "participant.updated",
+  "data": {
+    "participant": {
+      "participant_id": "p_2",
+      "number": 2,
+      "nickname": "Player2",
+      "speak_lang": "ko"
+    },
+    "count": 2
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "type": "auth.error",
+  "data": {
+    "code": "FORBIDDEN",
+    "message": "권한이 없습니다."
+  }
+}

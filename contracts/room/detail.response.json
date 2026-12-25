@@ -1,0 +1,44 @@
+{
+  "room": {
+    "name": "에란겔 스쿼드",
+    "game": "pubg",
+    "map": "erangel",
+    "capacity": 4,
+    "visibility": "private",
+    "permissions": {
+      "room_code_view": "host",
+      "glossary_edit": "all"
+    },
+    "host_participant_id": "p_1"
+  },
+  "my_participant_id": "p_1",
+  "invite": {
+    "invite_url": "https://pingpong.example/i/k7Qx2m",
+    "room_code": "482913"
+  },
+  "participants": [
+    {
+      "participant_id": "p_1",
+      "number": 1,
+      "nickname": "민수",
+      "speak_lang": "ko"
+    },
+    {
+      "participant_id": "p_2",
+      "number": 2,
+      "nickname": "Emma",
+      "speak_lang": "en"
+    }
+  ],
+  "my_settings": {
+    "speak_lang": "ko",
+    "listen_lang": "ko",
+    "interpretation_on": true,
+    "voice_clone_on": false
+  },
+  "interpretation_status": {
+    "state": "ok",
+    "stage": null
+  },
+  "voice_clone_status": null
+}

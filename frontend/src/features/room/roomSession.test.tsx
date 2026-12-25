@@ -1,0 +1,377 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApiError } from "../../shared/api/client";
+import { RoomStatusBanner } from "../call/RoomStatusBanner";
+import { createRoomApi } from "./roomApi";
+import {
+  parseRoomWsEvent,
+  roomDetailSchema,
+  type RoomDetail,
+} from "./roomSchemas";
+import {
+  connectRoomSession,
+  disconnectRoomSession,
+  setRoomListeningMode,
+  setRoomParticipantVolume,
+  useRoomSession,
+} from "./roomSession";
+import type { WebSocketLike } from "./roomSocket";
+
+function loadContract(relativePath: string): string {
+  return readFileSync(
+    resolve(process.cwd(), "..", "contracts", relativePath),
+    "utf8",
+  );
+}
+
+function loadRoomDetail(): RoomDetail {
+  return roomDetailSchema.parse(
+    JSON.parse(loadContract("room/detail.response.json")),
+  );
+}
+
+class FakeWebSocket implements WebSocketLike {
+  readyState = 0;
+  url: string;
+  sent: string[] = [];
+  closedWith: { code?: number; reason?: string } | null = null;
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+  }
+
+  close(code?: number, reason?: string) {
+    this.readyState = 3;
+    this.closedWith = { code, reason };
+  }
+
+  emitOpen() {
+    this.readyState = 1;
+    this.onopen?.(new Event("open"));
+  }
+
+  emitMessage(payload: string) {
+    this.onmessage?.(new MessageEvent("message", { data: payload }));
+  }
+
+  emitClose(code: number, reason = "") {
+    this.readyState = 3;
+    this.onclose?.({ code, reason } as CloseEvent);
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  disconnectRoomSession();
+});
+
+afterEach(() => {
+  cleanup();
+  disconnectRoomSession();
+  vi.useRealTimers();
+});
+
+test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모두 검증한다", () => {
+  for (const name of [
+    "auth.ok.json",
+    "auth.error.invalid.json",
+    "auth.error.forbidden.json",
+    "participant.joined.json",
+    "participant.left.json",
+    "participant.updated.json",
+    "interpretation.status.json",
+    "voice_clone.status.json",
+  ]) {
+    expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
+  }
+  const detail = loadRoomDetail();
+  expect(detail.myParticipantId).toBe("p_1");
+  expect(detail.participants).toHaveLength(2);
+  expect(
+    roomDetailSchema.parse({
+      ...JSON.parse(loadContract("room/detail.response.json")),
+      invite: null,
+    }).invite,
+  ).toBeNull();
+  expect(parseRoomWsEvent("not-json")).toBeNull();
+});
+
+test("방 조회 API는 Authorization Bearer 헤더로 room_token을 전달한다", async () => {
+  let receivedAuth = "";
+  let receivedPath = "";
+  const api = createRoomApi(async (path, init) => {
+    receivedPath = path;
+    receivedAuth = new Headers(init.headers).get("Authorization") ?? "";
+    return new Response(loadContract("room/detail.response.json"), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  const detail = await api.fetchRoomDetail("r_7", "secret-room-token");
+  expect(receivedPath).toBe("/api/v1/rooms/r_7");
+  expect(receivedAuth).toBe("Bearer secret-room-token");
+  expect(detail.room.name).toBe("에란겔 스쿼드");
+});
+
+test("첫 메시지 인증 후 참여자·통역 장애·복구·목소리 복제 상태가 새로고침 없이 반영된다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  const fetchRoomDetail = vi.fn(async () => loadRoomDetail());
+
+  render(<RoomStatusBanner />);
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  connectRoomSession({
+    roomId: "r_7",
+    roomToken: "r_7.p_1.token",
+    wsBaseUrl: "ws://localhost:8080",
+    fetchRoomDetail,
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+
+  expect(sockets[0].url).toBe("ws://localhost:8080/ws/rooms/r_7");
+  await act(async () => {
+    sockets[0].emitOpen();
+  });
+  expect(JSON.parse(sockets[0].sent[0])).toEqual({
+    type: "auth",
+    data: { room_token: "r_7.p_1.token" },
+  });
+
+  await act(async () => {
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await Promise.resolve();
+  });
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
+  expect(useRoomSession.getState().connectionState).toBe("connected");
+
+  // 사용자 청취 설정(번역음, p_2 음량 20%)을 지정한 뒤 통역 장애를 일으킨다.
+  act(() => {
+    setRoomListeningMode("translated");
+    setRoomParticipantVolume("p_2", 20);
+  });
+
+  act(() => {
+    sockets[0].emitMessage(
+      loadContract("websocket/interpretation.status.json"),
+    );
+  });
+  expect(useRoomSession.getState().listeningMode).toBe("original");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "통역이 멈춰 원음을 들려주고 있습니다",
+  );
+
+  // 복구되면 장애 전에 저장한 청취 방식과 음량(20%)으로 돌아온다.
+  act(() => {
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: "interpretation.status",
+        data: { state: "recovered", stage: null },
+      }),
+    );
+  });
+  expect(useRoomSession.getState().listeningMode).toBe("translated");
+  expect(useRoomSession.getState().participantVolumes["p_2"]).toBe(20);
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // 본인에게 전달된 목소리 복제 상태가 반영된다.
+  act(() => {
+    sockets[0].emitMessage(loadContract("websocket/voice_clone.status.json"));
+  });
+  expect(useRoomSession.getState().voiceCloneStatus).toEqual({
+    voiceSampleId: "vs_123",
+    state: "collecting",
+    attempt: 2,
+    reason: "TOO_NOISY",
+  });
+  expect(screen.getByRole("status").textContent).toContain(
+    "목소리 복제를 준비 중",
+  );
+});
+
+test("연결이 끊기면 재연결 후 재전송 없이 GET /rooms/{room_id}로 방 상태를 복원한다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  const firstDetail = loadRoomDetail();
+  const secondDetail: RoomDetail = {
+    ...firstDetail,
+    participants: [
+      firstDetail.participants[0],
+      {
+        participantId: "p_3",
+        number: 3,
+        nickname: "민수",
+        speakLang: "ja",
+      },
+    ],
+  };
+  const fetchRoomDetail = vi
+    .fn<() => Promise<RoomDetail>>()
+    .mockResolvedValueOnce(firstDetail)
+    .mockResolvedValueOnce(secondDetail);
+
+  render(<RoomStatusBanner />);
+
+  connectRoomSession({
+    roomId: "r_7",
+    roomToken: "r_7.p_1.token",
+    wsBaseUrl: "ws://localhost:8080",
+    reconnectDelaysMs: [1000],
+    fetchRoomDetail,
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await Promise.resolve();
+  });
+  act(() => {
+    setRoomParticipantVolume("p_1", 80);
+    setRoomParticipantVolume("p_2", 50);
+  });
+
+  // 비정상 끊김 → 재연결 배너 표시 → 수동 재연결 클릭
+  act(() => {
+    sockets[0].emitClose(1006, "network_drop");
+  });
+  expect(useRoomSession.getState().connectionState).toBe("reconnecting");
+  fireEvent.click(screen.getByRole("button", { name: "직접 다시 연결" }));
+  expect(sockets).toHaveLength(2);
+
+  await act(async () => {
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(loadContract("websocket/auth.ok.json"));
+    await Promise.resolve();
+  });
+
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+  const state = useRoomSession.getState();
+  expect(Object.keys(state.participants)).toEqual(["p_1", "p_3"]);
+  // 끊긴 사이 퇴장한 p_2의 음량은 제거되고 남은 p_1의 음량은 유지된다.
+  expect(state.participantVolumes).toEqual({ p_1: 80 });
+});
+
+test("만료·퇴장·권한 거부 토큰은 자동 재연결을 중단하고 안내를 표시한다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  render(<RoomStatusBanner />);
+
+  connectRoomSession({
+    roomId: "r_7",
+    roomToken: "expired-token",
+    wsBaseUrl: "ws://localhost:8080",
+    reconnectDelaysMs: [500],
+    fetchRoomDetail: vi.fn(),
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+
+  act(() => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.error.invalid.json"));
+    sockets[0].emitClose(4401, "ROOM_TOKEN_INVALID");
+  });
+
+  await act(async () => {
+    vi.advanceTimersByTime(5000);
+  });
+
+  expect(sockets).toHaveLength(1);
+  expect(useRoomSession.getState().connectionState).toBe("disconnected");
+  expect(useRoomSession.getState().authErrorCode).toBe("ROOM_TOKEN_INVALID");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "초대 코드로 다시 입장",
+  );
+});
+
+test("이전 방의 늦은 조회 응답은 새 방 상태를 덮어쓰지 않고, 재조회 401은 연결을 중단한다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  let resolveOldRoom: ((detail: RoomDetail) => void) | null = null;
+
+  connectRoomSession({
+    roomId: "r_old",
+    roomToken: "old-token",
+    wsBaseUrl: "ws://localhost:8080",
+    fetchRoomDetail: () =>
+      new Promise<RoomDetail>((resolve) => {
+        resolveOldRoom = resolve;
+      }),
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+
+  act(() => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: "auth.ok",
+        data: { room_id: "r_old", participant_id: "p_1" },
+      }),
+    );
+  });
+
+  connectRoomSession({
+    roomId: "r_new",
+    roomToken: "new-token",
+    wsBaseUrl: "ws://localhost:8080",
+    fetchRoomDetail: async () => {
+      throw new ApiError("ROOM_TOKEN_INVALID", 401);
+    },
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+
+  await act(async () => {
+    resolveOldRoom?.(loadRoomDetail());
+    await Promise.resolve();
+  });
+  expect(useRoomSession.getState().roomId).toBe("r_new");
+  expect(useRoomSession.getState().room).toBeNull();
+
+  await act(async () => {
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(
+      JSON.stringify({
+        type: "auth.ok",
+        data: { room_id: "r_new", participant_id: "p_1" },
+      }),
+    );
+    await Promise.resolve();
+  });
+
+  expect(useRoomSession.getState().authErrorCode).toBe("ROOM_TOKEN_INVALID");
+  expect(sockets[1].closedWith?.code).toBe(1000);
+});

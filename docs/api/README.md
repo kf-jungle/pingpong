@@ -22,10 +22,12 @@
 | [P0 요청·응답: 동의·목소리 샘플·메시지 (소희, 12개)](p0/consent-voice-message.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:55 |
 | [P0 요청·응답: 용어집·서버·채널·번역 (상철, 19개)](p0/glossary-server-translation.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:56 |
 
-노션 사본이 아닌 문서도 두 개 있다.
+노션 사본이 아닌 문서도 있다.
 
 - [STT·번역 입출력 형식](stt-translation.md): 워커 안의 STT·번역 함수가 주고받는 형식 (팀 확인 중)
 - [TTS·입장 함수 입출력 형식](tts-room-functions.md): 워커가 부르는 TTS 함수와 Spring Boot 안의 입장 함수가 주고받는 형식 (제안)
+- [TTS 기본 목소리 ID와 배정 규칙](tts-voice.md): 화자별 기본 목소리 ID(`default_01`~`default_04`) 배정과 합성 입력 규칙 (제안)
+- [WebSocket 인증 전달 방식과 거부 응답](websocket-auth.md): `/ws/rooms/{room_id}` 첫 메시지 인증, 거부 코드, 회원 세션과의 구분 (제안)
 
 API를 구현할 때는 `p0/`에서 해당 경로의 요청·응답 필드를 보고, 공통 규칙은 메인 API 명세서를 따른다.
 

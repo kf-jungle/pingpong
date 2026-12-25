@@ -1,0 +1,217 @@
+import { z } from "zod";
+
+export const langSchema = z.enum(["ko", "en", "ja", "zh"]);
+export type Lang = z.infer<typeof langSchema>;
+
+export const roomParticipantSchema = z
+  .object({
+    participant_id: z.string().min(1),
+    number: z.number().int().positive(),
+    nickname: z.string().min(1),
+    speak_lang: langSchema,
+  })
+  .transform((v) => ({
+    participantId: v.participant_id,
+    number: v.number,
+    nickname: v.nickname,
+    speakLang: v.speak_lang,
+  }));
+export type RoomParticipant = z.infer<typeof roomParticipantSchema>;
+
+export const roomInfoSchema = z
+  .object({
+    name: z.string().min(1),
+    game: z.string().min(1),
+    map: z.string().nullable(),
+    capacity: z.number().int().positive(),
+    visibility: z.enum(["public", "private"]),
+    permissions: z.object({
+      room_code_view: z.enum(["host", "all"]),
+      glossary_edit: z.enum(["host", "all"]),
+    }),
+    host_participant_id: z.string().min(1),
+  })
+  .transform((v) => ({
+    name: v.name,
+    game: v.game,
+    map: v.map,
+    capacity: v.capacity,
+    visibility: v.visibility,
+    permissions: {
+      roomCodeView: v.permissions.room_code_view,
+      glossaryEdit: v.permissions.glossary_edit,
+    },
+    hostParticipantId: v.host_participant_id,
+  }));
+export type RoomInfo = z.infer<typeof roomInfoSchema>;
+
+export const roomInviteSchema = z
+  .object({
+    invite_url: z.string().min(1),
+    room_code: z.string().nullable(),
+  })
+  .transform((v) => ({
+    inviteUrl: v.invite_url,
+    roomCode: v.room_code,
+  }));
+export type RoomInvite = z.infer<typeof roomInviteSchema>;
+
+export const roomSettingsSchema = z
+  .object({
+    speak_lang: langSchema,
+    listen_lang: langSchema,
+    interpretation_on: z.boolean(),
+    voice_clone_on: z.boolean(),
+  })
+  .transform((v) => ({
+    speakLang: v.speak_lang,
+    listenLang: v.listen_lang,
+    interpretationOn: v.interpretation_on,
+    voiceCloneOn: v.voice_clone_on,
+  }));
+export type RoomSettings = z.infer<typeof roomSettingsSchema>;
+
+export const interpretationStatusSchema = z.object({
+  state: z.enum(["ok", "failed", "recovered"]),
+  stage: z.enum(["stt", "translation", "tts", "worker"]).nullable(),
+});
+export type InterpretationStatus = z.infer<typeof interpretationStatusSchema>;
+
+export const voiceCloneStatusSchema = z
+  .object({
+    voice_sample_id: z.string().min(1),
+    state: z.enum(["collecting", "ready", "failed"]),
+    attempt: z.number().int().min(1).max(5),
+    reason: z.string().nullable(),
+  })
+  .transform((v) => ({
+    voiceSampleId: v.voice_sample_id,
+    state: v.state,
+    attempt: v.attempt,
+    reason: v.reason,
+  }));
+export type VoiceCloneStatus = z.infer<typeof voiceCloneStatusSchema>;
+
+export const roomDetailSchema = z
+  .object({
+    room: roomInfoSchema,
+    my_participant_id: z.string().min(1),
+    invite: roomInviteSchema.nullish(),
+    participants: z.array(roomParticipantSchema),
+    my_settings: roomSettingsSchema,
+    interpretation_status: interpretationStatusSchema,
+    voice_clone_status: voiceCloneStatusSchema.nullable(),
+  })
+  .transform((v) => ({
+    room: v.room,
+    myParticipantId: v.my_participant_id,
+    invite: v.invite ?? null,
+    participants: v.participants,
+    mySettings: v.my_settings,
+    interpretationStatus: v.interpretation_status,
+    voiceCloneStatus: v.voice_clone_status,
+  }));
+export type RoomDetail = z.infer<typeof roomDetailSchema>;
+
+const termSchema = z
+  .object({
+    term_id: z.string().min(1),
+    source_text: z.string().min(1),
+    source_lang: langSchema,
+    meaning: z.string().nullable(),
+    translations: z.record(z.string(), z.string()),
+    created_by: z.string().min(1),
+  })
+  .transform((v) => ({
+    termId: v.term_id,
+    sourceText: v.source_text,
+    sourceLang: v.source_lang,
+    meaning: v.meaning,
+    translations: v.translations,
+    createdBy: v.created_by,
+  }));
+
+export const roomWsEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("auth.ok"),
+    data: z
+      .object({
+        room_id: z.string().min(1),
+        participant_id: z.string().min(1),
+      })
+      .transform((v) => ({
+        roomId: v.room_id,
+        participantId: v.participant_id,
+      })),
+  }),
+  z.object({
+    type: z.literal("auth.error"),
+    data: z.object({
+      code: z.string().min(1),
+      message: z.string(),
+    }),
+  }),
+  z.object({
+    type: z.literal("participant.joined"),
+    data: z.object({
+      participant: roomParticipantSchema,
+      count: z.number().int().nonnegative(),
+    }),
+  }),
+  z.object({
+    type: z.literal("participant.updated"),
+    data: z.object({
+      participant: roomParticipantSchema,
+      count: z.number().int().nonnegative(),
+    }),
+  }),
+  z.object({
+    type: z.literal("participant.left"),
+    data: z
+      .object({
+        participant_id: z.string().min(1),
+        count: z.number().int().nonnegative(),
+        reason: z.enum(["left", "removed"]),
+      })
+      .transform((v) => ({
+        participantId: v.participant_id,
+        count: v.count,
+        reason: v.reason,
+      })),
+  }),
+  z.object({
+    type: z.literal("room.updated"),
+    data: z.object({
+      room: roomInfoSchema,
+    }),
+  }),
+  z.object({
+    type: z.literal("glossary.updated"),
+    data: z.object({
+      action: z.enum(["upsert", "delete"]),
+      term: termSchema,
+    }),
+  }),
+  z.object({
+    type: z.literal("interpretation.status"),
+    data: interpretationStatusSchema,
+  }),
+  z.object({
+    type: z.literal("voice_clone.status"),
+    data: voiceCloneStatusSchema,
+  }),
+]);
+export type RoomWsEvent = z.infer<typeof roomWsEventSchema>;
+
+/** 서버에서 받은 원시 JSON 문자열을 검증하고 내부 camelCase 타입으로 바꾼다. */
+export function parseRoomWsEvent(raw: unknown): RoomWsEvent | null {
+  if (typeof raw !== "string") return null;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const parsed = roomWsEventSchema.safeParse(decoded);
+  return parsed.success ? parsed.data : null;
+}
