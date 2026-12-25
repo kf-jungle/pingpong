@@ -68,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (STT·번역·TTS는 가짜 응답이다. 통역음 대신 언어마다 높이가 다른 신호음이 난다)
+**4. 워커** ([STT·번역·합성은 가짜 응답](docs/room-contracts.md)이다. 통역음 대신 언어마다 높이가 다른 신호음이 난다)
 
 ```
 cd ai-worker
