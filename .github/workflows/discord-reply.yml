@@ -1,0 +1,60 @@
+name: Discord review reply notification
+
+on:
+  # 리뷰 댓글(diff 줄 댓글)의 답글만 알린다. 새 댓글까지 받으면 리뷰 한 번에 댓글 수만큼 알림이 간다.
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  notify:
+    # 포크 PR에는 시크릿이 없어 건너뛴다. 팀원의 답글만 팀 채널에 올린다. 팀원이 바뀌면 목록도 고친다.
+    # 조직 멤버십이 비공개라 author_association 으로는 팀원을 가릴 수 없어 로그인으로 확인한다.
+    if: >-
+      github.repository == 'kf-jungle/pingpong' && github.run_attempt == 1 &&
+      github.event.comment.in_reply_to_id &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(fromJSON('["picky232","soheesgit","Shirokuma0704","kylekim0868-cpu"]'), github.event.comment.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      # Use only event metadata. Never check out or run code from the PR.
+      - name: Tag the thread participants
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_PR_WEBHOOK }}
+          # {"GitHub 로그인":"디스코드 사용자 ID"} 한 줄 JSON. ID는 따옴표로 감싼 문자열이어야 한다.
+          # 공개 저장소의 코드와 로그에 ID가 남지 않도록 시크릿으로 둔다.
+          USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${WEBHOOK:?Missing DISCORD_PR_WEBHOOK}"
+          map="${USER_MAP:-}"
+          [ -n "$map" ] || map='{}'
+          root=$(jq '.comment.in_reply_to_id' "$GITHUB_EVENT_PATH")
+          pr=$(jq '.pull_request.number' "$GITHUB_EVENT_PATH")
+          thread=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr/comments?per_page=100" \
+            --jq ".[] | select(.id == $root or .in_reply_to_id == $root) | select(.user.type != \"Bot\") | .user.login")
+          # 태그 대상은 스레드에 글을 쓴 사람과 PR 작성자이고, 답글을 쓴 본인은 뺀다.
+          payload=$(jq -c --argjson map "$map" --arg thread "$thread" '
+            .comment as $c | .pull_request as $pr |
+            ($map | with_entries(select(.value != ""))) as $map |
+            (($thread | split("\n")) + [$pr.user.login] | map(select(. != "" and . != $c.user.login)) | unique) as $to |
+            if $to == [] then empty else {
+              username: "PingPong PR",
+              content: (($to | map(if $map[.] then "<@" + $map[.] + ">" else . end) | join(" ")) + " 리뷰 댓글에 답글이 달렸어요."),
+              allowed_mentions: {parse: [], users: ([$to[] | $map[.] // empty] | unique)},
+              embeds: [{
+                title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
+                url: $c.html_url,
+                author: {name: $c.user.login},
+                description: (($c.body // "") | if length > 600 then .[0:600] + "… (이어서 PR에서)" else . end)
+              }]
+            } end
+          ' "$GITHUB_EVENT_PATH")
+          [ -n "$payload" ] || exit 0
+          printf '%s' "$payload" |
+            curl --silent --show-error --fail --max-time 20 --output /dev/null \
+              -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK?wait=true"

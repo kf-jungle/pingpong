@@ -25,6 +25,9 @@ Run and check commands are in `README.md`.
 - Identify participants by `participantId`, never by nickname.
 - Branch on error codes such as `ROOM_FULL`, not on message text. Never swallow exceptions in an empty `catch`.
 - Include related callers, tests and docs needed for the change. Keep unrelated refactors and reformatting separate.
+- Solve the problem with the existing structure first. Before adding a dependency, auth method, abstraction or new layer, check why the current one is not enough and whether the benefit is worth the added complexity (KISS). If you add one, give the reason in the PR.
+- Build only what the current task needs, not what might be needed later (YAGNI).
+- Keep each rule, format and setting in one place and refer to it (DRY, SSOT). Do not merge code that only looks similar.
 
 ## Frontend (`frontend/`)
 
@@ -84,11 +87,14 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
-- Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them in the PR.
+- Before opening a PR, review the whole diff against `main` and resolve every finding: fix it, or give a one-line reason for leaving it. `CONTRIBUTING.md` section 4 says what must be fixed and when to stop.
+- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. Tag affected owners with the GitHub IDs listed there.
+- Leave the author checklist unticked until the author confirms each item.
+- Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them under "위험 변경" in the PR. Changes to auth, the DB or API and event formats also need the affected owners' approval.
 - When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done
 
-- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response, and in the PR body when there is one.
+- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response, and in the PR body under "확인한 방법" and "확인하지 않은 것" when there is one.
 - Do not delete or skip existing tests to make checks pass.
 - Write a handoff document in `docs/handoff/` only when someone else takes over unfinished work.
