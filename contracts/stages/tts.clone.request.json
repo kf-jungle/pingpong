@@ -1,6 +1,7 @@
 {
   "utterance_id": "u_1",
   "participant_id": "p_1",
+  "sequence": 1,
   "target_lang": "en",
   "text": "Don't confirm the kill, let's move.",
   "is_urgent": false,

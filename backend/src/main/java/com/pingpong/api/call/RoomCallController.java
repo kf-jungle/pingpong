@@ -1,11 +1,14 @@
 package com.pingpong.api.call;
 
+import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -21,6 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class RoomCallController {
 
+    private final RoomTokenService roomTokens;
+
+    RoomCallController(RoomTokenService roomTokens) {
+        this.roomTokens = roomTokens;
+    }
+
     @Operation(
             summary = "LiveKit 토큰 재발급",
             description =
@@ -31,11 +40,14 @@ class RoomCallController {
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "새 토큰 발급", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 퇴장했거나 내보내진 참여자")
+    @ApiResponse(
+            responseCode = "401",
+            description = "`ROOM_TOKEN_INVALID`: `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐)")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방이 없음")
     @PostMapping("/rooms/{room_id}/livekit-token")
-    IssueLiveKitTokenResponse issueLiveKitToken(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    IssueLiveKitTokenResponse issueLiveKitToken(
+            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
+        return new IssueLiveKitTokenResponse(roomTokens.issueLiveKitToken(me));
     }
 
     @Operation(
