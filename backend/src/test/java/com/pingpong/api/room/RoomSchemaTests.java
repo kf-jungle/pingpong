@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
         statements = {
             "DELETE FROM participants WHERE room_id = 'r_7'",
             "DELETE FROM rooms WHERE room_id = 'r_7'",
-            "DELETE FROM users WHERE user_id = 'u_2'"
+            "DELETE FROM users WHERE user_id IN ('u_2', 'u_3', 'u_4', 'u_5')"
         })
 class RoomSchemaTests {
     @Autowired JdbcTemplate db;
@@ -59,6 +59,19 @@ class RoomSchemaTests {
                 number,
                 "참여자" + number,
                 host);
+    }
+
+    @Test
+    @DisplayName("회원 닉네임과 태그가 모두 같을 때만 중복으로 거절한다")
+    void enforcesUniqueNicknameAndTagPair() {
+        var insert = "INSERT INTO users (user_id, nickname, tag) VALUES (?, ?, ?)";
+        assertThat(db.update(insert, "u_3", "Player2", "0428")).isOne();
+        assertThat(db.update(insert, "u_4", "Player3", "0427")).isOne();
+        assertThatThrownBy(() -> db.update(insert, "u_5", "Player2", "0427"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo("23505"));
     }
 
     @Test

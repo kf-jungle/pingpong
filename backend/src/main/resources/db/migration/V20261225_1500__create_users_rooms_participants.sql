@@ -1,7 +1,8 @@
 CREATE TABLE users (
     user_id text PRIMARY KEY CHECK (user_id ~ '[^[:space:]]'),
     nickname text NOT NULL,
-    tag text NOT NULL CHECK (tag ~ '^[0-9]{4}$')
+    tag text NOT NULL CHECK (tag ~ '^[0-9]{4}$'),
+    UNIQUE (nickname, tag)
 );
 
 -- 방 토큰의 구분자(.)와 Redis 키의 구분자(:)를 ID에 허용하지 않는다.

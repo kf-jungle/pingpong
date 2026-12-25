@@ -5,7 +5,7 @@
   "request": {
     "speak_lang": "ko",
     "listen_lang": "ko",
-    "consents": { "ai_processing": true, "voice_sample": true, "transcript": false },
+    "consents": { "ai_processing": true, "voice_sample": false, "transcript": false },
     "voice_sample_id": null
   }
 }

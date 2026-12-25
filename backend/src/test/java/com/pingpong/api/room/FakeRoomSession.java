@@ -33,9 +33,11 @@ class FakeRoomSession {
             throw new IllegalStateException("참여자가 이미 등록된 세션입니다.");
         }
         var consents = input.request().consents();
-        if (!Boolean.TRUE.equals(consents.aiProcessing())
-                || !Boolean.TRUE.equals(consents.voiceSample())) {
+        if (consents == null || !Boolean.TRUE.equals(consents.aiProcessing())) {
             throw new IllegalArgumentException("입장 필수 동의가 없습니다.");
+        }
+        if (consents.voiceSample() == null || consents.transcript() == null) {
+            throw new IllegalArgumentException("선택 동의 여부가 누락되었습니다.");
         }
         var saved = new RoomParticipant(input.roomId(), "p_1");
         participant = saved;

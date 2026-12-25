@@ -54,21 +54,61 @@ class RoomSessionContractTests {
     }
 
     @Test
-    @DisplayName("필수 동의를 거부하면 참여자가 저장되지 않고 동의 후 다시 입장할 수 있다")
+    @DisplayName("목소리 샘플과 대화 기록을 거절해도 기본 음성으로 입장한다")
+    void joinsWithDefaultVoiceWithoutOptionalConsents() {
+        assertThat(input.request().consents()).isEqualTo(new Consents(true, false, false));
+        assertThat(input.request().voiceSampleId()).isNull();
+        var response = session.joinRoom(input);
+        assertThat(session.find(response.roomToken())).contains(participant);
+
+        var state = JSON.readTree(Path.of("../contracts/redis/state.json").toFile());
+        assertThat(state.required("room_id").asString()).isEqualTo(response.roomId());
+        var speaker =
+                state.required("participants").values().stream()
+                        .filter(person ->
+                                person.required("participant_id")
+                                        .asString()
+                                        .equals(response.participantId()))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(speaker.required("voice_clone_on").asBoolean()).isFalse();
+        assertThat(speaker.required("voice_sample_id").isNull()).isTrue();
+        assertThat(speaker.required("default_voice_id").asString()).isEqualTo("default_01");
+        assertThat(speaker.required("transcript_consent").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("AI 처리 동의가 없으면 참여자 저장과 토큰 발급을 막고 동의 후 입장을 허용한다")
     void rejectsMissingConsentBeforeSaving() {
-        var request = input.request();
         for (var refused :
                 new Consents[] {
-                    new Consents(false, true, false), new Consents(true, false, false)
+                    new Consents(false, true, false), new Consents(null, true, false), null
                 }) {
-            var denied =
-                    new JoinRoomRequest(request.speakLang(), request.listenLang(), refused, null);
-            var attempt = new JoinInput(input.roomId(), input.user(), input.nickname(), denied);
-            assertThatIllegalArgumentException().isThrownBy(() -> session.joinRoom(attempt));
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> session.joinRoom(withConsents(refused)));
             assertThat(session.isActive("r_7", "p_1")).isFalse();
+            assertThat(session.find(fixture("tokens", RoomTokens.class).roomToken())).isEmpty();
         }
-        session.joinRoom(input);
+        var response = session.joinRoom(withConsents(new Consents(true, true, false)));
+        assertThat(session.find(response.roomToken())).contains(participant);
         assertThat(session.isActive("r_7", "p_1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("선택 동의도 거절 여부를 전송해야 한다")
+    void requiresExplicitConsentChoices() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> session.joinRoom(withConsents(new Consents(true, null, false))));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> session.joinRoom(withConsents(new Consents(true, false, null))));
+        assertThat(session.isActive("r_7", "p_1")).isFalse();
+    }
+
+    private JoinInput withConsents(Consents consents) {
+        var request = input.request();
+        var changed =
+                new JoinRoomRequest(request.speakLang(), request.listenLang(), consents, null);
+        return new JoinInput(input.roomId(), input.user(), input.nickname(), changed);
     }
 
     @Test
