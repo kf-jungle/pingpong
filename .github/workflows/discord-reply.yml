@@ -1,9 +1,11 @@
-name: Discord review reply notification
+name: Discord review notification
 
 on:
-  # 리뷰 댓글(diff 줄 댓글)의 답글만 알린다. 새 댓글까지 받으면 리뷰 한 번에 댓글 수만큼 알림이 간다.
+  # 리뷰 댓글(diff 줄 댓글)은 답글만 알린다. 새 줄 댓글은 리뷰 제출 알림으로 알린다(묶어 제출하면 한 번).
   pull_request_review_comment:
     types: [created]
+  pull_request_review:
+    types: [submitted]
 
 permissions:
   pull-requests: read
@@ -55,6 +57,60 @@ jobs:
             } end
           ' "$GITHUB_EVENT_PATH")
           [ -n "$payload" ] || exit 0
+          printf '%s' "$payload" |
+            curl --silent --show-error --fail --max-time 20 --output /dev/null \
+              -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK?wait=true"
+
+  review:
+    # 팀원이 남의 PR에 리뷰를 제출하면 PR 작성자를 태그한다.
+    if: >-
+      github.event_name == 'pull_request_review' &&
+      github.repository == 'kf-jungle/pingpong' && github.run_attempt == 1 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.review.user.login != github.event.pull_request.user.login &&
+      contains(fromJSON('["picky232","soheesgit","Shirokuma0704","kylekim0868-cpu"]'), github.event.review.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      # Use only event metadata. Never check out or run code from the PR.
+      - name: Tag the PR author
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_PR_WEBHOOK }}
+          USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${WEBHOOK:?Missing DISCORD_PR_WEBHOOK}"
+          map="${USER_MAP:-}"
+          [ -n "$map" ] || map='{}'
+          lines=0
+          # 답글만 달아도 GitHub는 본문 없는 의견 리뷰를 함께 만든다. 그 리뷰는 답글 알림이 이미 다루므로 건너뛴다.
+          if jq -e '(.review.state | ascii_downcase) == "commented" and (.review.body // "") == ""' "$GITHUB_EVENT_PATH" >/dev/null; then
+            id=$(jq '.review.id' "$GITHUB_EVENT_PATH")
+            pr=$(jq '.pull_request.number' "$GITHUB_EVENT_PATH")
+            kinds=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$pr/comments?per_page=100" \
+              --jq ".[] | select(.pull_request_review_id == $id) | if .in_reply_to_id then \"reply\" else \"new\" end")
+            lines=$(grep -c '^new$' <<<"$kinds" || true)
+            # 댓글 목록이 아직 비어 있으면 놓치지 않도록 보낸다.
+            if [ -n "$kinds" ] && [ "$lines" = 0 ]; then exit 0; fi
+          fi
+          payload=$(jq -c --argjson map "$map" --argjson lines "$lines" '
+            .review as $r | .pull_request as $pr | $pr.user.login as $to |
+            ($map | with_entries(select(.value != ""))) as $map |
+            (($r.body // "") | if length > 600 then .[0:600] + "… (이어서 PR에서)" else . end) as $body |
+            (if $body == "" and $lines > 0 then "줄 댓글 \($lines)개" else $body end) as $text |
+            {
+              username: "PingPong PR",
+              content: ((if $map[$to] then "<@" + $map[$to] + ">" else $to end) + " PR에 리뷰가 올라왔어요: "
+                + ({approved: "승인", changes_requested: "수정 요청"}[$r.state | ascii_downcase] // "의견")),
+              allowed_mentions: {parse: [], users: [$map[$to] // empty]},
+              embeds: [({
+                title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
+                url: $r.html_url,
+                author: {name: $r.user.login}
+              } + (if $text == "" then {} else {description: $text} end))]
+            }
+          ' "$GITHUB_EVENT_PATH")
           printf '%s' "$payload" |
             curl --silent --show-error --fail --max-time 20 --output /dev/null \
               -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK?wait=true"
