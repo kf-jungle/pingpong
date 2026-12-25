@@ -1,0 +1,171 @@
+import {
+  ConnectionState,
+  Room,
+  RoomEvent,
+  type RemoteParticipant,
+  type RemoteTrack,
+} from "livekit-client";
+
+export type CallParticipant = {
+  participantId: string;
+  nickname: string;
+  speakLang: string;
+  listenLang: string;
+  interpretationOn: boolean;
+};
+export type CallState = {
+  connection: `${ConnectionState}`;
+  micOn: boolean;
+  /** 언어가 다른 상대의 말을 통역음으로 듣는지. 통역할 상대가 없거나 내가 통역을 끄면 off다. */
+  interpretation: "ok" | "failed" | "off";
+  /** 브라우저가 자동 재생을 막아 소리가 안 나는지 */
+  soundBlocked: boolean;
+  speaking: string[];
+  /** 방에 있는 상대의 원음 음량. 통역음으로 대신 듣는 동안에는 0이다. */
+  volumes: Record<string, number>;
+};
+type Reception = {
+  worker: RemoteParticipant;
+  packets: number;
+  grewAt: number;
+  live: boolean;
+};
+
+const CHECK_MS = 1000;
+// 워커가 살아 있으면 무음이어도 최대 0.5초 간격으로 패킷이 왔다(실측). 점검 시각이 조금 밀려도 세 번째에 걸리도록 3초보다 짧게 둔다.
+const STALL_MS = 2500;
+
+export function createLiveCall(
+  me: CallParticipant,
+  participants: CallParticipant[],
+  onChange: (state: CallState) => void,
+) {
+  const room = new Room();
+  const speakLangs = new Map(
+    participants.map((p) => [p.participantId, p.speakLang]),
+  );
+  // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
+  const receptions = new Map<RemoteTrack, Reception>();
+  let volumes: CallState["volumes"] = {};
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
+  function isInterpreted(speakerId: string) {
+    return [...receptions.values()].some(
+      ({ live, worker }) =>
+        live &&
+        !worker.attributes[`interpretation_failed:${speakerId}`]
+          ?.split(",")
+          .includes(me.listenLang),
+    );
+  }
+
+  function update() {
+    let interpretation: CallState["interpretation"] = "off";
+    const previous = volumes;
+    volumes = {};
+    for (const participant of room.remoteParticipants.values()) {
+      if (participant.isAgent) continue;
+      const speakLang = speakLangs.get(participant.identity);
+      // 언어를 모르는 사람은 통역되는지 알 수 없으므로 원음을 들려준다.
+      const foreign = speakLang !== undefined && speakLang !== me.listenLang;
+      const interpreted = foreign && isInterpreted(participant.identity);
+      if (foreign && me.interpretationOn && interpretation !== "failed")
+        interpretation = interpreted ? "ok" : "failed";
+      // 말하는 도중에 들어온 통역은 다음 말부터 적용되므로, 하던 말은 끝까지 원음으로 들려준다.
+      const replaced =
+        interpreted &&
+        (previous[participant.identity] === 0 || !participant.isSpeaking);
+      volumes[participant.identity] = replaced ? 0 : 1;
+      participant.setVolume(volumes[participant.identity]);
+    }
+    onChange({
+      connection: room.state,
+      micOn: room.localParticipant.isMicrophoneEnabled,
+      interpretation,
+      soundBlocked: !room.canPlaybackAudio,
+      speaking: room.activeSpeakers
+        .filter((p) => !p.isAgent)
+        .map((p) => p.identity),
+      volumes,
+    });
+  }
+
+  // 워커가 강제 종료되면 서버가 이탈을 알리기까지 20초쯤 걸려, 패킷이 끊긴 것을 직접 확인한다.
+  async function checkReception() {
+    for (const [track, reception] of receptions) {
+      const packets = await receivedPackets(track);
+      const sinceGrowth = performance.now() - reception.grewAt;
+      if (packets !== reception.packets) {
+        // 서버가 끊긴 트랙을 거두기 직전에 무음 패킷을 잠깐 보내므로, 두 번 잇달아 늘어야 받는 중으로 본다.
+        reception.live ||= sinceGrowth < STALL_MS;
+        reception.packets = packets;
+        reception.grewAt = performance.now();
+      } else if (sinceGrowth > STALL_MS) {
+        reception.live = false;
+      }
+    }
+    update();
+  }
+
+  room
+    .on(RoomEvent.Connected, () => {
+      timer = setInterval(() => void checkReception(), CHECK_MS);
+    })
+    .on(RoomEvent.Disconnected, () => clearInterval(timer))
+    .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (participant.isAgent) {
+        const mine = `interpretation:${me.participantId}`;
+        if (!me.interpretationOn || publication.trackName !== mine) return;
+        receptions.set(track, {
+          worker: participant,
+          packets: 0,
+          grewAt: -Infinity,
+          live: false,
+        });
+      }
+      // SDK가 다시 쓰는 오디오 요소에는 이전 음량 0이 남아 있을 수 있어 새로 만든다.
+      track.attach(new Audio());
+      update();
+    })
+    .on(RoomEvent.TrackUnsubscribed, (track) => {
+      receptions.delete(track);
+      track.detach();
+      update();
+    });
+  for (const event of [
+    RoomEvent.ConnectionStateChanged,
+    RoomEvent.ParticipantConnected,
+    RoomEvent.ParticipantDisconnected,
+    RoomEvent.ActiveSpeakersChanged,
+    RoomEvent.LocalTrackPublished,
+    RoomEvent.TrackMuted,
+    RoomEvent.TrackUnmuted,
+    RoomEvent.ParticipantAttributesChanged,
+    RoomEvent.AudioPlaybackStatusChanged,
+  ] as const)
+    room.on(event, update);
+
+  return {
+    join: (url: string, token: string) => room.connect(url, token),
+    async setMicrophone(on: boolean) {
+      try {
+        await room.localParticipant.setMicrophoneEnabled(on);
+      } catch (error) {
+        // 마이크를 여는 사이에 퇴장한 것은 오류가 아니다.
+        if (room.state !== ConnectionState.Disconnected) throw error;
+      }
+    },
+    /** 자동 재생이 막혔을 때 버튼을 누른 순간에 불러야 한다. */
+    startSound: () => room.startAudio(),
+    /** 마이크와 받던 트랙, 점검 타이머까지 정리한다. */
+    leave: () => room.disconnect(),
+  };
+}
+
+async function receivedPackets(track: RemoteTrack) {
+  const report = await track.getRTCStatsReport();
+  for (const stat of report?.values() ?? [])
+    if (stat.type === "inbound-rtp") return stat.packetsReceived as number;
+  return 0;
+}
