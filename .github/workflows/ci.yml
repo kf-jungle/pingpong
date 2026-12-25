@@ -2,6 +2,8 @@ name: PingPong CI
 
 on:
   pull_request:
+  # 병합 대기열이 최신 main 과 합친 결과를 검사한다. 없으면 대기열의 병합이 실패한다.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
