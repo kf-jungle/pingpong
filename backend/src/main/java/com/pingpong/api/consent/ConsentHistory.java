@@ -20,7 +20,7 @@ class ConsentHistory {
     }
 
     // 방 토큰 경로에는 최초 약관이나 화면 버전이 오지 않으므로 추정하지 않는다.
-    // 방이 삭제돼도 보관 기준이 유지되도록 게스트 이력에만 24시간 만료 시각을 기록한다.
+    // 방이 삭제돼도 보관 기준이 유지되도록 게스트는 24시간, 회원은 30일 만료 시각을 기록한다.
     void recordRoomChange(RoomParticipant participant, Consents value, boolean guest) {
         jdbc.update(
                 """
@@ -28,7 +28,9 @@ class ConsentHistory {
                   (event_id, actor_id, room_id, action, ai_processing, voice_sample, transcript,
                    expires_at)
                 VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?,
-                        CASE WHEN ? THEN clock_timestamp() + interval '24 hours' ELSE NULL END)
+                        CASE WHEN ?
+                             THEN clock_timestamp() + interval '24 hours'
+                             ELSE clock_timestamp() + interval '30 days' END)
                 """,
                 UUID.randomUUID(),
                 participant.participantId(),
@@ -120,7 +122,7 @@ class ConsentHistory {
                 entryId);
     }
 
-    // 게스트 이력만 24시간 뒤 정리하고, 회원 이력(expires_at IS NULL)은 유지한다.
+    // 게스트 24시간·회원 30일 만료 시각이 지난 이력을 정리한다.
     @Scheduled(fixedDelay = 60000)
     void purgeExpired() {
         jdbc.update("DELETE FROM consent_history WHERE expires_at <= now()");

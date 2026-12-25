@@ -163,8 +163,8 @@ class RoomConsentTests {
     }
 
     @Test
-    @DisplayName("실제 방 동의 이력은 게스트만 24시간 뒤 정리하고 회원은 유지한다")
-    void purgesOnlyGuestRoomHistory() throws Exception {
+    @DisplayName("실제 방 동의 이력은 게스트 24시간, 회원 30일 뒤 자동 정리한다")
+    void purgesRoomHistoryByRetention() throws Exception {
         String body =
                 """
                 {"ai_processing":true,"voice_sample":false,"transcript":true}
@@ -175,21 +175,29 @@ class RoomConsentTests {
                 .isEqualTo(200);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT expires_at IS NOT NULL FROM consent_history WHERE actor_id='p1' AND action='ROOM_UPDATE'",
+                                """
+                                SELECT expires_at > recorded_at + interval '23 hours'
+                                   AND expires_at <= recorded_at + interval '25 hours'
+                                FROM consent_history WHERE actor_id='p1' AND action='ROOM_UPDATE'
+                                """,
                                 Boolean.class))
                 .isTrue();
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT expires_at IS NULL FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'",
+                                """
+                                SELECT expires_at > recorded_at + interval '29 days'
+                                   AND expires_at <= recorded_at + interval '31 days'
+                                FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'
+                                """,
                                 Boolean.class))
                 .isTrue();
-        // 방이 삭제되어 참여자 행이 없어진 뒤에도 게스트 이력만 만료 정리된다.
+        // 방이 삭제되어 참여자 행이 없어진 뒤에도 각 보관 기간이 지나면 자동 정리된다.
         jdbc.update("DELETE FROM participants WHERE room_id='r1'");
         jdbc.update(
                 """
                 UPDATE consent_history
-                SET recorded_at = now() - interval '25 hours',
-                    expires_at = CASE WHEN expires_at IS NOT NULL THEN now() - interval '1 hour' ELSE NULL END
+                SET recorded_at = recorded_at - interval '25 hours',
+                    expires_at = expires_at - interval '25 hours'
                 WHERE room_id = 'r1' AND action = 'ROOM_UPDATE'
                 """);
         history.purgeExpired();
@@ -203,6 +211,18 @@ class RoomConsentTests {
                                 "SELECT count(*) FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'",
                                 Integer.class))
                 .isOne();
+        jdbc.update(
+                """
+                UPDATE consent_history
+                SET expires_at = expires_at - interval '30 days'
+                WHERE actor_id = 'member1' AND action = 'ROOM_UPDATE'
+                """);
+        history.purgeExpired();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'",
+                                Integer.class))
+                .isZero();
     }
 
     @Test
