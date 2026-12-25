@@ -7,8 +7,12 @@ import static org.springframework.security.web.util.matcher.RequestMatchers.not;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -18,10 +22,15 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.context.DelegatingSecurityContextRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -72,9 +81,35 @@ class SecurityConfig {
                 .build();
     }
 
+    /** 로그인 API 는 이 빈의 saveContext 로 로그인을 저장한다. 직접 만들어 쓰면 게스트였던 회원의 세션이 24시간으로 남는다. */
     @Bean
-    SecurityFilterChain sessionChain(HttpSecurity http) throws Exception {
+    SecurityContextRepository securityContextRepository(
+            @Value("${spring.session.timeout}") Duration memberSessionTimeout) {
+        var sessionRepository =
+                new HttpSessionSecurityContextRepository() {
+                    @Override
+                    public void saveContext(
+                            SecurityContext context,
+                            HttpServletRequest request,
+                            HttpServletResponse response) {
+                        super.saveContext(context, request, response);
+                        var session = request.getSession(false);
+                        if (session != null && context.getAuthentication() != null) {
+                            session.setMaxInactiveInterval((int) memberSessionTimeout.toSeconds());
+                        }
+                    }
+                };
+        return new DelegatingSecurityContextRepository(
+                new RequestAttributeSecurityContextRepository(), sessionRepository);
+    }
+
+    @Bean
+    SecurityFilterChain sessionChain(
+            HttpSecurity http, SecurityContextRepository securityContextRepository)
+            throws Exception {
         return common(http)
+                .securityContext(
+                        context -> context.securityContextRepository(securityContextRepository))
                 // 기본값은 로그인하지 않은 요청마다 Redis 에 세션을 만든다.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .authorizeHttpRequests(requests ->

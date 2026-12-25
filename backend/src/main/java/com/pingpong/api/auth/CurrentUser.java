@@ -1,6 +1,7 @@
 package com.pingpong.api.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.util.UUID;
 
 /**
@@ -18,6 +19,9 @@ public record CurrentUser(Type type, String userId, String guestId) {
 
     private static final String GUEST_ID = "guest_id";
 
+    /** room_token 과 같은 24시간이다. 로그인하면 SecurityConfig 가 회원의 유지 시간으로 되돌린다. */
+    private static final Duration GUEST_SESSION_TIMEOUT = Duration.ofHours(24);
+
     /**
      * 로그인하지 않았으면 세션에 게스트 ID 를 만들어 두고, 다음 요청부터 같은 ID 를 돌려준다.
      *
@@ -33,6 +37,7 @@ public record CurrentUser(Type type, String userId, String guestId) {
         if (guestId == null) {
             guestId = "g_" + UUID.randomUUID();
             session.setAttribute(GUEST_ID, guestId);
+            session.setMaxInactiveInterval((int) GUEST_SESSION_TIMEOUT.toSeconds());
         }
         return new CurrentUser(Type.GUEST, null, guestId);
     }
