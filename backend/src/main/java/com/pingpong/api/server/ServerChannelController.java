@@ -118,6 +118,7 @@ class ServerChannelController {
     JoinRoomResponse joinVoice(
             @PathVariable("channel_id") String channelId,
             @Valid @RequestBody JoinRoomRequest request) {
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

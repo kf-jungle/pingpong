@@ -11,5 +11,9 @@ public record JoinRoomRequest(
         @NotNull @Schema(description = "발화 언어. `ko`, `en`, `ja`, `zh`") Lang speakLang,
         @NotNull @Schema(description = "수신 언어. `ko`, `en`, `ja`, `zh`") Lang listenLang,
         @NotNull @Valid @Schema(description = "동의 항목") Consents consents,
-        @Schema(description = "등록한 목소리 샘플 ID. 생략하면 기본 음성을 사용", example = "vs_123")
-                String voiceSampleId) {}
+        @Schema(description = "등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용", example = "vs_123")
+                String voiceSampleId) {
+    public JoinRoomRequest {
+        voiceSampleId = Consents.allowedSampleId(consents, voiceSampleId);
+    }
+}

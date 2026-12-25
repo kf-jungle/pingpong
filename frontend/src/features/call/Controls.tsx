@@ -1,3 +1,4 @@
+import { languages } from "../onboarding/consent";
 import {
   AudioLines,
   ArrowUpRight,
@@ -24,7 +25,7 @@ import {
 import {
   defaultMix,
   activeGame,
-  people,
+  useRoomPeople,
   setMix,
   update,
   useDemo,
@@ -36,7 +37,7 @@ function useRoom() {
   return useDemo((s) => s.rooms.find((r) => r.id === s.current));
 }
 function Keys({ mini = false }: { mini?: boolean }) {
-  const { mic, listening, translated, sharing } = useDemo();
+  const { mic, micRequest, listening, translated, sharing } = useDemo();
   const items = [
     {
       label: "마이크",
@@ -75,6 +76,8 @@ function Keys({ mini = false }: { mini?: boolean }) {
           className="sy-control"
           aria-pressed={on}
           aria-label={label}
+          disabled={ctl === "mic" && !!micRequest}
+          aria-busy={ctl === "mic" && !!micRequest}
           data-ctl={ctl}
           title={label + (on ? " 끄기" : " 켜기") + " · " + key}
           aria-keyshortcuts={key}
@@ -86,7 +89,7 @@ function Keys({ mini = false }: { mini?: boolean }) {
   );
 }
 function Profile() {
-  const { status } = useDemo(),
+  const { status, roomEntry } = useDemo(),
     server = useDemo(activeGame);
   return (
     <div className="corner-own">
@@ -98,7 +101,7 @@ function Profile() {
       >
         <Avatar id="me" size={36} />
         <span className="identity-copy">
-          <b>도윤</b>
+          <b>{roomEntry?.nickname ?? "도윤"}</b>
           <small className="t">{status || server + " 게임 중"}</small>
         </span>
         <ChevronDown className="ic" />
@@ -261,6 +264,8 @@ export function CallHeader() {
   );
 }
 export function Participants() {
+  const mic = useDemo((s) => s.mic);
+  const people = useRoomPeople();
   const room = useRoom();
   return (
     <div className="sy-people" role="group" aria-label="통화 참여자">
@@ -286,7 +291,13 @@ export function Participants() {
                   {say ? "말하는 중" : "듣는 중"}
                 </span>
               </span>
-              {say ? <Wave /> : <Mic className="ic" />}
+              {say ? (
+                <Wave />
+              ) : id === "me" && !mic ? (
+                <MicOff className="ic" aria-label="음소거" />
+              ) : (
+                <Mic className="ic" />
+              )}
             </button>
           </div>
         );
@@ -295,7 +306,7 @@ export function Participants() {
   );
 }
 export function AudioMode({ person }: { person?: ParticipantId }) {
-  const { mix, language } = useDemo();
+  const { mix, listenLang } = useDemo();
   const fallback = useScreen() === "call-fallback";
   const translated = useDemo((s) => s.translated) && !fallback;
   if (fallback) return null;
@@ -323,7 +334,7 @@ export function AudioMode({ person }: { person?: ParticipantId }) {
       {!person && (
         <button data-go="set-translate">
           <Languages className="ic" />
-          {language}
+          {languages[listenLang]}
           <ChevronDown className="ic" />
         </button>
       )}
@@ -331,7 +342,8 @@ export function AudioMode({ person }: { person?: ParticipantId }) {
   );
 }
 export function MemberMenu() {
-  const { mix, selected } = useDemo();
+  const people = useRoomPeople();
+  const { mix, selected, listenLang } = useDemo();
   const { volume, muted } = mix[selected] ?? defaultMix;
   const [name, lang] = people[selected];
   return (
@@ -360,7 +372,7 @@ export function MemberMenu() {
       >
         <Volume2 size={18} /> {muted ? "소리 켜기" : "소리 끄기"}
       </button>
-      {lang === "KO" ? (
+      {lang === listenLang.toUpperCase() ? (
         <p>같은 언어 · 원음</p>
       ) : (
         <AudioMode person={selected} />

@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -105,13 +106,25 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            Environment environment)
             throws Exception {
         return common(http)
                 .securityContext(
                         context -> context.securityContextRepository(securityContextRepository))
                 // 기본값은 로그인하지 않은 요청마다 Redis 에 세션을 만든다.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
+                .authorizeHttpRequests(requests -> {
+                    if (environment.matchesProfiles("local-consent")) {
+                        requests.requestMatchers(HttpMethod.POST, "/api/v1/local/guest-consents")
+                                .permitAll()
+                                .requestMatchers(
+                                        HttpMethod.PUT,
+                                        "/api/v1/local/guest-consents/{entryId}/transcript")
+                                .permitAll();
+                    }
+                })
                 .authorizeHttpRequests(requests ->
                         requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                                 .permitAll()

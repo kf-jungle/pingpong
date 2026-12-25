@@ -1,3 +1,4 @@
+import { LanguageFields } from "../onboarding/LanguageFields";
 import { useDemo } from "../../app/store";
 import type { CSSProperties } from "react";
 import { Agent } from "../agent/Agent";
@@ -193,36 +194,7 @@ export function SetTranslateScreen() {
                   <PartyAccountTools />
                 </header>
                 <div className="se-b">
-                  <div className="pp-flex">
-                    <label>
-                      내가 말할 언어
-                      <select
-                        className="rev-input"
-                        name="say"
-                        aria-label="내가 말할 언어"
-                        defaultValue="KO"
-                      >
-                        <option value="KO">한국어</option>
-                        <option value="EN">영어</option>
-                        <option value="JA">일본어</option>
-                        <option value="ZH">중국어</option>
-                      </select>
-                    </label>
-                    <label>
-                      통역을 들을 언어
-                      <select
-                        className="rev-input"
-                        name="hear"
-                        aria-label="통역을 들을 언어"
-                        defaultValue="KO"
-                      >
-                        <option value="KO">한국어</option>
-                        <option value="EN">영어</option>
-                        <option value="JA">일본어</option>
-                        <option value="ZH">중국어</option>
-                      </select>
-                    </label>
-                  </div>
+                  <LanguageFields />
                   <p className="pp-note pp-langs" role="status">
                     수신 언어와 같은 발화는 원음으로 바로 들어요.
                   </p>

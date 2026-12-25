@@ -18,7 +18,7 @@ import {
 import { Avatar, Wave } from "../../shared/Avatar";
 import { useGo, useScreen } from "../../app/navigation";
 import {
-  people,
+  useRoomPeople,
   update,
   useDemo,
   recruiting,
@@ -110,6 +110,7 @@ function Summary() {
   );
 }
 function VoiceRoom({ room: r }: { room: Room }) {
+  const people = useRoomPeople();
   const { current, cc } = useDemo();
   const joined = current === r.id;
   const screen = useScreen();

@@ -1,3 +1,4 @@
+import { MicrophoneTest } from "../../features/onboarding/MicrophoneTest";
 import type { CSSProperties } from "react";
 export function OnboardingTwo() {
   return (
@@ -6,55 +7,8 @@ export function OnboardingTwo() {
         <div className="col">
           <div className="fld">
             <span className="lb">마이크</span>
-            <div className="inp">
-              <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/artwork.svg#g6a881dcd08" />
-              </svg>
-              <span className="grow t">Yeti Nano</span>
-              <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                <use href="/artwork.svg#ge28539fde2" />
-              </svg>
-            </div>
+            <MicrophoneTest />
           </div>
-          <div
-            className="meter"
-            role="meter"
-            aria-label="입력 크기"
-            aria-valuenow={15.0}
-            aria-valuemin={0.0}
-            aria-valuemax={24.0}
-          >
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="f" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-            <i className="" />
-          </div>
-          <p className="sm row">
-            <svg className="ic s" viewBox="0 0 24 24" aria-hidden="true">
-              <use href="/artwork.svg#g614b95e7d4" />
-            </svg>
-            잘 들립니다
-          </p>
         </div>
         <div className="col">
           <div className="fld">
@@ -63,7 +17,7 @@ export function OnboardingTwo() {
               <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/artwork.svg#g439b60590d" />
               </svg>
-              <span className="grow t">Arctis 7</span>
+              <span className="grow t">기본 스피커 (시연)</span>
               <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/artwork.svg#ge28539fde2" />
               </svg>
@@ -76,7 +30,7 @@ export function OnboardingTwo() {
               </svg>
               시험 음성 재생
             </button>
-            <button className="btn qui" type="button" data-pp="device">
+            <button className="btn qui" type="button" data-pp="audio-help">
               안 들려요
             </button>
           </div>

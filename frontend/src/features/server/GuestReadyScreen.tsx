@@ -1,8 +1,1 @@
-import { GuestDeviceCheck } from "../../shared/layouts";
-export function GuestReadyScreen() {
-  return (
-    <>
-      <GuestDeviceCheck />
-    </>
-  );
-}
+export { GuestScreen as GuestReadyScreen } from "../onboarding/GuestScreen";

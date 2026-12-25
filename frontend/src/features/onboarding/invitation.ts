@@ -5,6 +5,9 @@ import type { ScreenId } from "../../app/screens";
 
 // 시안의 서버 코드와 API 초안의 일회성 파티 코드에 서로 다른 입장 동선을 쓴다.
 const demoRoomId = 5;
+export function isPartyInvite(code: string) {
+  return code === "012345" || code === "demo-party-invite";
+}
 export const invitePreview = z.object({
   name: z.string(),
   game: z.string(),
@@ -16,7 +19,7 @@ export const invitePreview = z.object({
 const preview = createApi(async (path) => {
   const code = path.split("/").pop() ?? "";
   const room = read().rooms.find((r) => r.id === demoRoomId);
-  if (!room || (code !== "012345" && code !== "demo-party-invite")) {
+  if (!room || !isPartyInvite(code)) {
     return Response.json({ code: "INVITE_NOT_FOUND" }, { status: 404 });
   }
   return Response.json({
@@ -41,7 +44,7 @@ export async function checkInvite(go: (id: ScreenId) => void) {
   }
   try {
     await preview("R025", invitePreview, { params: { code } });
-    update({ preview: demoRoomId, guest: true, checked: false });
+    update({ preview: demoRoomId });
     go("code-ok");
   } catch (e) {
     if (e instanceof ApiError && e.code === "TOO_MANY_REQUESTS") {
