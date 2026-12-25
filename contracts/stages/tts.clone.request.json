@@ -1,0 +1,10 @@
+{
+  "utterance_id": "u_1",
+  "participant_id": "p_1",
+  "target_lang": "en",
+  "text": "Don't confirm the kill, let's move.",
+  "is_urgent": false,
+  "is_cancel": false,
+  "voice_sample_id": "vs_123",
+  "default_voice_id": "default_01"
+}
