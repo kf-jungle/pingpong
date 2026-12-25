@@ -14,6 +14,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 원본�
 
 실패하면 모든 API가 `code`와 `message`만 담아 응답한다. 화면은 `code`로 분기한다. 전체 코드는 `backend`의 `ErrorCode`에 있다.
 
+`error.*.json`은 `ErrorCode`로 자동 생성하므로 직접 고치지 않는다. `ErrorCode`를 고친 뒤 `backend`에서 테스트를 실행하고, 바뀐 파일을 함께 커밋한다. 자주 쓰는 것만 아래에 적는다.
+
 | 파일 | HTTP | 경우 |
 |---|---|---|
 | `room.entry.response.json` | 201 | 방 입장 성공. 이후 `/rooms/{room_id}` API에 `Authorization: Bearer <room_token>`을 보낸다 |

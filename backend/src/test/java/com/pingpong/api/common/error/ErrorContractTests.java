@@ -3,38 +3,16 @@ package com.pingpong.api.common.error;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.Test;
 
-/** 오류 코드와 메시지의 기준은 ErrorCode 다. 실패하면 contracts 의 예시를 ErrorCode 에 맞춘다. */
+/** CI 는 예시를 만들지 않고 비교만 한다. 실패하면 로컬에서 테스트를 실행하고 바뀐 contracts 를 커밋한다. */
 class ErrorContractTests {
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("examples")
+    @Test
     @DisplayName("contracts의 오류 예시는 ErrorCode와 같다")
-    void matchesErrorCode(String fileName) {
-        var name = fileName.replaceAll("^error\\.|\\.json$", "").toUpperCase(Locale.ROOT);
-        var code = ErrorCode.valueOf(name);
-        var mapper = JsonMapper.shared();
-
-        var example = mapper.readTree(Path.of("../contracts", fileName));
-
-        assertThat(example)
-                .isEqualTo(mapper.valueToTree(new ErrorResponse(code.name(), code.message())));
-    }
-
-    static List<String> examples() throws IOException {
-        var names = new ArrayList<String>();
-        try (var files = Files.newDirectoryStream(Path.of("../contracts"), "error.*.json")) {
-            files.forEach(file -> names.add(file.getFileName().toString()));
-        }
-        return names;
+    void matchesErrorCode() throws IOException {
+        assertThat(ErrorContractGenerator.actual())
+                .containsExactlyInAnyOrderEntriesOf(ErrorContractGenerator.expected());
     }
 }

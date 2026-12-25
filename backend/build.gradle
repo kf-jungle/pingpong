@@ -46,8 +46,17 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// ErrorCode 가 원본이고 contracts/error.*.json 은 여기서 만든다. 테스트나 빌드를 실행하면 함께 실행된다.
+tasks.register('generateErrorContracts', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.pingpong.api.common.error.ErrorContractGenerator'
+    // CI 에서 만들면 커밋을 빠뜨린 것을 ErrorContractTests 가 찾지 못한다.
+    onlyIf { System.getenv('CI') == null }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
+    dependsOn 'generateErrorContracts'
     // ErrorContractTests 가 읽는다. 적지 않으면 예시만 고쳤을 때 테스트를 건너뛴다.
     inputs.files(fileTree('../contracts'))
 }
