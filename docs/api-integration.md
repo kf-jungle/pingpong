@@ -1,0 +1,255 @@
+# PingPong API 연동표
+
+[지호](#지호) · [상철](#상철) · [소희](#소희) · [영민](#영민) · [실시간 이벤트](#실시간-이벤트) · [서비스 간 연결](#서비스-간-연결) · [화면 ID](wireframe.md)
+
+## 체크 방법
+
+- 첫 칸의 `X`를 영문 대문자 `O`로 바꾸고 같은 행의 마지막 칸에 PR 번호 또는 검증한 날짜와 결과를 남긴다. 연동이 깨지면 다시 `X`로 돌리고 원인을 적는다.
+- `X`는 미연동 또는 미검증이다. 시안, 타입, Mock, 서버 단독 응답은 여기에 해당한다. `O`는 실제 송수신 양쪽을 연결해 정상 결과와 관련 실패 처리를 확인한 상태다. 화면에서 호출하지 않는 콜백과 웹훅은 해당 서비스 사이에서 검증한다.
+- REST는 공통 접두사 `/api/v1`을 생략했다. ID는 행을 옮겨도 유지한다. 화면은 대표 진입점이며 API마다 별도 화면을 만들 필요는 없다. 개발 서버의 `/dev/api`에서 이 파일을 읽어 집계한다.
+- P0는 개인 역할표의 메서드와 경로를 대조했다. P1·P2는 각자 담당 영역에 맞춘 **배정 제안**이다. WebSocket 연결은 소희가 담당하며 이벤트별 담당은 내용 기준으로 제안했다. 명세 v0.10은 검토 중이며 특히 이벤트의 data 필드는 변경될 수 있다.
+
+| 담당 | P0 | P1 | P2 | 합계 |
+|---|---:|---:|---:|---:|
+| [지호](#지호) | 17 | 8 | 3 | 28 |
+| [상철](#상철) | 19 | 15 | 6 | 40 |
+| [소희](#소희) | 12 | 8 | 3 | 23 |
+| [영민](#영민) | 24 | 10 | 10 | 44 |
+| REST 전체 | 72 | 41 | 22 | 135 |
+
+## 함께 확인할 흐름
+
+| 범위 | 연동 ID | 실제 확인할 결과 |
+|---|---|---|
+| 방 생성부터 입장 | R022 → R032 → R025 → R026 → R030 | 일회성 파티는 서버 가입 없이 초대로 입장한다. `invite_code`와 `room_code`를 분리하고 입력 코드의 앞자리 0을 보존한다. 재발급하면 기존 입력 코드만 만료된다. |
+| 동의·목소리 | R029 · R036 → D04 → W07 · R037 | 선택 등록을 건너뛰거나 복제에 실패해도 기본 음성으로 통화를 계속한다. |
+| 장애와 퇴장 | W06 → R024 · R035 → R028 | 원음 자동 전환 뒤 이전 청취 설정 복원. 재접속 시 밀린 음성을 버리고 마지막 사람이 나가면 일회성 초대를 폐기한다. |
+| 메시지 | R079 · R080 → W12 → R083 | 같은 client_message_id가 두 번 표시되지 않고, DM과 채널별 번역을 확인한다. |
+| 교정 | R046 → W08 → R045 → R044 → R043 → W05 | 화자에게만 요청이 보이고 수정한 뜻은 다음 발화부터 그 방에 적용된다. |
+| 비공개 음성 명령 | I02 · W27~W31 | 음량, 원음, 코드 조회, 방 용어 교정을 검증한다. 공용 변경은 승인 뒤 실행한다. |
+
+12/30 시연에는 게스트 방 생성을 임시 허용하고 1/6부터 회원만 생성한다는 역할표의 예외를 별도로 확인한다. 공개 파티와 서버 초대는 입장 경로가 다르다.
+
+## 지호
+
+| 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|---|
+| X | R001 | P0 | `GET /auth/google` | `login` | Google OAuth 시작 (302) | — |
+| X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀 및 신규 가입 | — |
+| X | R003 | P0 | `POST /auth/email/code` | `login-code` | 인증번호 발송 (가입, 비밀번호 재설정) | — |
+| X | R004 | P0 | `POST /auth/signup` | `profile-setup` | 이메일 가입 | — |
+| X | R005 | P0 | `POST /auth/password/login` | `login` | 이메일·비밀번호 로그인 | — |
+| X | R006 | P0 | `POST /auth/password/reset` | `password` | 비밀번호 재설정 | — |
+| X | R007 | P0 | `POST /auth/logout` | `set-account` | 로그아웃 | — |
+| X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
+| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·사진·상태 수정 | — |
+| X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
+| X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | — |
+| X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
+| X | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | — |
+| X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이번 판의 통역 지연 조회 | — |
+| X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
+| X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
+| X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
+| X | R011 | P1 | `GET /users/{user_id}` | `profile-card` | 다른 사용자 프로필 조회 | — |
+| X | R012 | P1 | `PATCH /servers/{server_id}/members/me` | `set-server-profile` | 서버별 닉네임·프로필 수정 | — |
+| X | R013 | P1 | `GET /me/privacy` | `set-privacy` | 개인정보·수신 범위 조회 | — |
+| X | R014 | P1 | `PATCH /me/privacy` | `set-privacy` | DM·친구 요청 수신 범위 수정 | — |
+| X | R015 | P1 | `GET /me/sessions` | `set-account` | 로그인 기기·세션 목록 | — |
+| X | R016 | P1 | `DELETE /me/sessions/{session_id}` | `set-account` | 세션 종료 | — |
+| X | R017 | P1 | `GET /me/settings` | `set-display` | 개인 설정 조회 (기기 간 동기화) | — |
+| X | R018 | P1 | `PATCH /me/settings` | `set-keys` | 테마, 글자 크기, 단축키, 화면 공유 기본값 저장 | — |
+| X | R114 | P2 | `GET /rooms/{room_id}/streams/{participant_id}/viewers` | `watch` | 내 방송 시청자 목록 | — |
+| X | R115 | P2 | `DELETE /rooms/{room_id}/streams/{participant_id}/viewers/{viewer_id}` | `watch` | 시청 권한 회수 | — |
+| X | R128 | P2 | `GET /servers/{server_id}/audit-logs` | `audit` | 감사 로그 조회 | — |
+
+## 상철
+
+| 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|---|
+| X | R021 | P0 | `POST /rooms/draft` | `party-confirm` | 자연어 입력으로 방 설정 초안 받기 | — |
+| X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 초대 문구 번역 생성 | — |
+| X | R040 | P0 | `GET /games` | `home` | 지원 게임·맵 목록 | — |
+| X | R041 | P0 | `GET /glossary` | `glossary` | 기본 용어 검색 (q, game, map, lang) | — |
+| X | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | — |
+| X | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | — |
+| X | R044 | P0 | `POST /rooms/{room_id}/glossary/preview` | `call-fix` | 저장 전 의미 변환 미리보기 | — |
+| X | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | — |
+| X | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | — |
+| X | R054 | P0 | `GET /servers/{server_id}` | `channel-text` | 서버·카테고리·채널·멤버 조회 | — |
+| X | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | — |
+| X | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | — |
+| X | R057 | P0 | `POST /channels/{channel_id}/join` | `channel-voice` | 음성 채널 입장 | — |
+| X | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | — |
+| X | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | — |
+| X | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | — |
+| X | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | — |
+| X | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | — |
+| X | R083 | P0 | `POST /channels/{channel_id}/translations` | `channel-text` | 메시지 번역 (여러 건) | — |
+| X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
+| X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
+| X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
+| X | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | — |
+| X | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집·공유받은 용어집 목록 | — |
+| X | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | — |
+| X | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 적용 | — |
+| X | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-settings` | 채널 이름·설정 수정 | — |
+| X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
+| X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
+| X | R068 | P1 | `PUT /servers/{server_id}/onboarding` | `server-options` | 이용 규칙·환영 문구 설정 | — |
+| X | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | — |
+| X | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | — |
+| X | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | — |
+| X | R129 | P1 | `POST /agent/messages` | `set-agent` | AI 입력·슬래시 명령 전송 및 결과 확인 | — |
+| X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
+| X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
+| X | R132 | P2 | `POST /bots` | 봇 연동 | 봇 등록, 토큰 발급 | — |
+| X | R133 | P2 | `POST /bots/{bot_id}/token` | 봇 연동 | 봇 토큰 재발급 | — |
+| X | R134 | P2 | `PUT /servers/{server_id}/bots/{bot_id}` | 봇 연동 | 서버에 봇 추가, 권한 범위 지정 | — |
+| X | R135 | P2 | `DELETE /servers/{server_id}/bots/{bot_id}` | 봇 연동 | 서버에서 봇 제거 | — |
+
+## 소희
+
+| 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|---|
+| X | R029 | P0 | `PUT /rooms/{room_id}/participants/me/consents` | `consent` | 참여자 동의 변경 | — |
+| X | R036 | P0 | `POST /voice-samples` | `voice-enroll` | 샘플 메타 등록 및 업로드 URL 발급 | — |
+| X | R037 | P0 | `DELETE /voice-samples/{voice_sample_id}` | `set-myvoice` | 녹음·특징값 삭제 | — |
+| X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | — |
+| X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | — |
+| X | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | — |
+| X | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | — |
+| X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
+| X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
+| X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
+| X | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | — |
+| X | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | — |
+| X | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | — |
+| X | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | — |
+| X | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | — |
+| X | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | — |
+| X | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | — |
+| X | R094 | P1 | `DELETE /me/scheduled-messages/{scheduled_id}` | `schedule` | 예약 취소 | — |
+| X | R095 | P1 | `GET /gifs/search` | `channel-text` | GIF 검색 (외부 서비스 중계) | — |
+| X | R096 | P1 | `GET /stickers` | `channel-text` | 스티커 목록 | — |
+| X | R119 | P2 | `GET /servers/{server_id}/automod` | `automod` | 자동 관리 규칙 조회 | — |
+| X | R120 | P2 | `PUT /servers/{server_id}/automod` | `automod` | 금지어, 도배, 스팸, 경고 규칙 설정 | — |
+| X | R121 | P2 | `POST /channels/{channel_id}/messages/bulk-delete` | `bulk-delete` | 메시지 일괄 삭제 | — |
+
+## 영민
+
+| 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|---|
+| X | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | — |
+| X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
+| X | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | — |
+| X | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | — |
+| X | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | — |
+| X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | — |
+| X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
+| X | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | — |
+| X | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `call-member` | 참여자 내보내기·재입장 제한 | — |
+| X | R089 | P0 | `POST /files` | `upload` | 파일 메타데이터 등록, S3 업로드 URL 발급 | — |
+| X | R090 | P0 | `GET /files/{file_id}` | `upload` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | — |
+| X | R098 | P0 | `POST /friend-requests` | `friend-requests` | 친구 요청 (닉네임 + 식별번호) | — |
+| X | R099 | P0 | `GET /friend-requests` | `friend-requests` | 받은·보낸 요청 목록 | — |
+| X | R100 | P0 | `POST /friend-requests/{request_id}/accept` | `friend-requests` | 요청 수락 | — |
+| X | R101 | P0 | `POST /friend-requests/{request_id}/decline` | `friend-requests` | 요청 거절 | — |
+| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 포함) | — |
+| X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
+| X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
+| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | — |
+| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | — |
+| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | — |
+| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | — |
+| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | — |
+| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | — |
+| X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
+| X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
+| X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
+| X | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | — |
+| X | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | — |
+| X | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | — |
+| X | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | — |
+| X | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | — |
+| X | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | — |
+| X | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | — |
+| X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
+| X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
+| X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
+| X | R118 | P2 | `PATCH /reports/{report_id}` | `review` | 신고 처리 상태 변경 | — |
+| X | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | — |
+| X | R123 | P2 | `DELETE /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 해제 | — |
+| X | R124 | P2 | `DELETE /servers/{server_id}/members/{user_id}` | `sanction` | 서버에서 강제 퇴장 | — |
+| X | R125 | P2 | `GET /servers/{server_id}/bans` | `bans` | 차단 목록 | — |
+| X | R126 | P2 | `PUT /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 | — |
+| X | R127 | P2 | `DELETE /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 해제 | — |
+
+## 실시간 이벤트
+
+S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 31개에 포함하지 않는다.
+
+| 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|---|---|
+| X | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | — |
+| X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | — |
+| X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
+| X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 공개 범위 변경 | — |
+| X | W05 | P0 | 상철 | 방 | S→C `glossary.updated` | 방 용어 등록·교정·삭제 | — |
+| X | W06 | P0 | 지호 | 방 | S→C `interpretation.status` | 통역 장애·복구 | — |
+| X | W07 | P0 | 소희 | 방 | S→C `voice_clone.status` | 목소리 복제 상태 변경 | — |
+| X | W08 | P1 | 상철 | 방 | S→C `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | — |
+| X | W09 | P2 | 지호 | 방 | S→C `moderation.warned` | 발언 경고 | — |
+| X | W10 | P2 | 상철 | 방 | S→C `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | — |
+| X | W11 | P2 | 상철 | 방 | S→C `transcript.updated` | 대화 기록 시작·중지 | — |
+| X | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | — |
+| X | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | — |
+| X | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | — |
+| X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
+| X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |
+| X | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | — |
+| X | W18 | P0 | 영민 | 개인 | S→C `friend.requested` | 친구 요청 도착 | — |
+| X | W19 | P0 | 영민 | 개인 | S→C `friend.updated` | 친구 수락·삭제 | — |
+| X | W20 | P0 | 영민 | 개인 | S→C `room.invited` | 친구가 방으로 초대 | — |
+| X | W21 | P0 | 지호 | 개인 | S→C `call.incoming` | 전화 수신 | — |
+| X | W22 | P0 | 지호 | 개인 | S→C `call.accepted` | 상대가 수락 | — |
+| X | W23 | P0 | 지호 | 개인 | S→C `call.ended` | 통화 종료 | — |
+| X | W24 | P0 | 상철 | 개인 | S→C `server.updated` | 채널·카테고리·멤버 변경 | — |
+| X | W25 | P0 | 상철 | 개인 | S→C `voice.updated` | 음성 채널 인원·언어 변경 | — |
+| X | W26 | P0 | 지호 | 개인 | S→C `presence.updated` | 활동 상태 변경 | — |
+| X | W27 | P0 | 상철 | 명령 | S→C `agent.confirm_request` | 실행해도 되는지 확인 요청 | — |
+| X | W28 | P0 | 상철 | 명령 | C→S `agent.confirm` | 확인 응답 (yes / no) | — |
+| X | W29 | P0 | 상철 | 명령 | S→C `agent.reply` | 처리 결과, 되묻기 | — |
+| X | W30 | P0 | 상철 | 명령 | S→C `client.command` | 브라우저가 실행할 명령 | — |
+| X | W31 | P0 | 상철 | 명령 | C→S `client.command_result` | 실행 결과 | — |
+
+## 서비스 간 연결
+
+REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 전달하며 브라우저에서 직접 요청하지 않는다.
+
+| 연동 | ID | 담당 | 연결 | 확인할 결과 | 근거 |
+|---|---|---|---|---|---|
+| X | I01 | 지호 | `POST /internal/ai-events` | 장애·복제·품질 이벤트 중복 제거 | — |
+| X | I02 | 상철 | `POST /internal/voice-commands` | 워커의 요청과 확인 응답, 중복 실행 방지 | — |
+| X | D01 | 지호 | LiveKit 음성 | 참여자별 마이크 송수신 및 원음 전환 | — |
+| X | D02 | 지호 | LiveKit DataChannel | 발화별 자막 수신과 CC 표시 전환 | — |
+| X | D03 | 영민 | 통역 재생 큐 | 긴급 우선, 취소·재연결 후 잔여 음성 정리 | — |
+| X | D04 | 소희 | S3 음성 샘플 | 서명 URL 직접 업로드 및 삭제 후 재사용 방지 | — |
+| X | D05 | 영민 | S3 첨부 파일 | 업로드 후 첨부, 다운로드 권한 차단 | — |
+| X | D06 | 소희 | 방 소켓 | 입·퇴장에 맞춘 연결 해제 및 재접속 | — |
+| X | D07 | 소희 | 개인 소켓 | 로그인 및 로그아웃에 맞춘 구독·해제 | — |
+| X | D08 | 지호 | LiveKit 화면 공유 | 공유 시작·시청·종료 | — |
+
+## 팀 문서
+
+동기화 시각은 한국 시간이며, 새 명세와 담당 변경은 원본을 먼저 확인한다.
+
+- [역할 분담](https://app.notion.com/p/43d8179eb51f80cea243d1250e5b129c) · 2026-12-24 19:45:25 KST
+- [지호 역할](https://app.notion.com/p/4408179eb51f80bda567c123925a1072) · 2026-12-24 19:45:49 KST
+- [상철 역할](https://app.notion.com/p/4408179eb51f8052b9b0d5e2547103c5) · 2026-12-24 19:45:55 KST
+- [소희 역할](https://app.notion.com/p/4408179eb51f80d7b04cef0b73e18bba) · 2026-12-24 19:45:52 KST
+- [영민 역할](https://app.notion.com/p/4408179eb51f80c19251ffc9bb4c6683) · 2026-12-24 19:45:28 KST
+- [API 명세서](https://app.notion.com/p/43e8179eb51f80cdbf47ee64aa804471) · 2026-12-24 19:35:21 KST
+- [REST API 명세서](https://app.notion.com/p/43e8179eb51f80f5bab9e822c489a0ad) · 2026-12-24 19:36:22 KST
+- [WebSocket 이벤트 명세서](https://app.notion.com/p/4408179eb51f81af92eefd2bab065de8) · 2026-12-24 19:37:23 KST
+- [AI 인터페이스 명세서](https://app.notion.com/p/43e8179eb51f8003aa78f7a8982f080d) · 2026-12-24 19:38:22 KST
