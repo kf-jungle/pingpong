@@ -1,0 +1,11 @@
+{
+  "room_id": "r_7",
+  "user": { "type": "GUEST", "user_id": null, "guest_id": "g_1" },
+  "nickname": "플레이어1",
+  "request": {
+    "speak_lang": "ko",
+    "listen_lang": "ko",
+    "consents": { "ai_processing": true, "voice_sample": false, "transcript": false },
+    "voice_sample_id": null
+  }
+}
