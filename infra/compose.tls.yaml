@@ -1,0 +1,4 @@
+services:
+  backend:
+    volumes:
+      - /opt/pingpong/certs/ap-northeast-2-bundle.pem:/run/rds/ap-northeast-2-bundle.pem:ro

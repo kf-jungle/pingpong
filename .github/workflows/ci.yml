@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   frontend:
@@ -35,6 +35,14 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: 검사를 마친 웹 빌드 보관
+        if: github.repository == 'kf-jungle/pingpong' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEV_WEB_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-web
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 1
 
   backend:
     runs-on: ubuntu-24.04
@@ -54,8 +62,19 @@ jobs:
       - run: ./gradlew --no-daemon spotlessCheck test bootJar
       - name: 서버 A 이미지 빌드
         run: docker build --tag "pingpong-backend:$GITHUB_SHA" .
-      - name: PostgreSQL 및 Redis 연결 검사
+      - name: PostgreSQL·Redis 장애 복구와 이전 이미지 롤백 검사
         run: bash ../infra/smoke.sh "pingpong-backend:$GITHUB_SHA"
+      - name: 기동 검사를 통과한 이미지 저장
+        if: github.repository == 'kf-jungle/pingpong' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEV_BACKEND_ENABLED == 'true'
+        run: docker save -o "$RUNNER_TEMP/backend.tar" "pingpong-backend:$GITHUB_SHA"
+      - name: 서버 A 빌드 보관
+        if: github.repository == 'kf-jungle/pingpong' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEV_BACKEND_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-backend
+          path: ${{ runner.temp }}/backend.tar
+          if-no-files-found: error
+          retention-days: 1
 
   ai-worker:
     runs-on: ubuntu-24.04
@@ -85,5 +104,98 @@ jobs:
         with:
           persist-credentials: false
       - run: docker compose config --quiet
-      - run: shellcheck infra/smoke.sh
+      - run: shellcheck infra/*.sh
       - run: python3 -m unittest discover -s infra/tests -v
+      - name: 격리된 HTTPS·WebSocket 프록시와 429 검사
+        run: bash infra/smoke-proxy.sh
+
+  deploy-web:
+    # 웹만 켜면 백엔드 배포는 건너뛴다. 양쪽을 켠 경우 API 롤백 시 웹을 교체하지 않는다.
+    needs: [frontend, backend, ai-worker, infra, deploy-backend]
+    if: >-
+      github.repository == 'kf-jungle/pingpong' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && vars.DEV_WEB_ENABLED == 'true' &&
+      !cancelled() && needs.frontend.result == 'success' && needs.backend.result == 'success' &&
+      needs.ai-worker.result == 'success' && needs.infra.result == 'success' &&
+      (vars.DEV_BACKEND_ENABLED != 'true' || needs.deploy-backend.result == 'success')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-web
+          path: ${{ runner.temp }}/web
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.DEV_WEB_ROLE_ARN }}
+          role-session-name: web-${{ github.run_id }}
+      - name: 웹 게시 및 캐시 갱신
+        env:
+          DEV_WEB_BUCKET: ${{ vars.DEV_WEB_BUCKET }}
+          DEV_DISTRIBUTION_ID: ${{ vars.DEV_DISTRIBUTION_ID }}
+        run: |
+          bash infra/deploy-web.sh "$RUNNER_TEMP/web"
+          echo "웹 게시 완료 $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-backend:
+    needs: [frontend, backend, ai-worker, infra]
+    if: github.repository == 'kf-jungle/pingpong' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEV_BACKEND_ENABLED == 'true'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-backend
+          path: ${{ runner.temp }}/image
+      - id: publish
+        name: 검증한 서버 A 이미지를 GHCR에 게시
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          repo=ghcr.io/kf-jungle/pingpong-backend
+          docker load --input "$RUNNER_TEMP/image/backend.tar"
+          docker tag "pingpong-backend:$GITHUB_SHA" "$repo:$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker push "$repo:$GITHUB_SHA"
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$GITHUB_SHA" |
+            awk -F@ -v repo="$repo" '$1 == repo { print $2 }')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  deploy-backend:
+    needs: publish-backend
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.DEV_BACKEND_ROLE_ARN }}
+          role-session-name: backend-${{ github.run_id }}
+      - name: 서버 A 배포 및 결과 확인
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-backend.outputs.digest }}
+          DEV_BACKEND_INSTANCE_ID: ${{ vars.DEV_BACKEND_INSTANCE_ID }}
+        run: |
+          echo "서버 A 배포 대상 $GITHUB_SHA ($IMAGE_DIGEST)" >> "$GITHUB_STEP_SUMMARY"
+          bash infra/request-backend.sh "$IMAGE_DIGEST"

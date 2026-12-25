@@ -1,8 +1,8 @@
-# 개발 환경 검사
+# 개발 환경 검사와 배포
 
 [로컬 실행과 테스트](../README.md) · [CI 워크플로](../.github/workflows/ci.yml)
 
-PR과 `main` 변경 시 GitHub Actions에서 프론트엔드, 백엔드, 워커, 인프라를 각각 검사한다. CI에는 AWS 권한이 필요 없다. 이미지를 레지스트리에 올리거나 서버에 배포하는 단계는 없다.
+PR, 병합 대기열, `main` 변경 시 GitHub Actions에서 프론트엔드, 백엔드, 워커, 인프라를 각각 검사한다. CI에는 AWS 권한이 필요 없다. 웹과 서버 A 배포는 기본적으로 꺼져 있다. 각 배포를 활성화한 뒤 원본 저장소의 `main`에 푸시하면 네 검사가 모두 통과한 경우에만 배포한다. PR, 병합 대기열, 수동 검사에서는 이미지를 게시하거나 AWS에 접근하지 않는다. 두 배포를 함께 켜면 서버 A의 배포가 성공해야 웹을 교체한다. 웹만 활성화한 경우에는 네 검사를 통과하면 웹을 게시한다.
 
 ## 서버 A 이미지 검사
 
@@ -12,10 +12,30 @@ Java 21, Docker, `!reset`을 지원하는 Docker Compose, Bash, OpenSSL이 필�
 (cd backend && ./gradlew --no-daemon spotlessCheck test bootJar)
 docker build -t pingpong-backend:local backend
 bash infra/smoke.sh pingpong-backend:local
+bash infra/smoke-proxy.sh
 python3 -m unittest discover -s infra/tests -v
 ```
 
-검사할 때마다 별도 Docker 내부 네트워크에 백엔드와 임시 PostgreSQL·Redis를 띄운다. 호스트에 포트를 열지 않는다. 백엔드의 `/actuator/health`가 `UP`인지, Redis 중단 시 HTTP 503을 반환하는지, Redis 재시작 후 백엔드를 재시작하지 않아도 `UP`으로 돌아오는지 확인한다. Redis 연결과 응답 제한 시간은 이 검사에서만 2초로 설정한다. 스크립트가 끝나면 검사에 쓴 컨테이너와 볼륨을 제거한다.
+검사할 때마다 별도 Docker 내부 네트워크에 백엔드와 임시 PostgreSQL·Redis를 띄운다. 호스트에 포트를 열지 않는다. 백엔드의 `/actuator/health`가 `UP`인지, Redis 중단 시 HTTP 503을 반환하는지, Redis 재시작 후 백엔드를 재시작하지 않아도 `UP`으로 돌아오는지 확인한다. 검사 환경의 Redis 연결과 응답 제한 시간은 2초다. 스크립트가 끝나면 검사에 쓴 컨테이너와 볼륨을 제거한다.
+
+백엔드를 실제로 교체하는 검사도 수행한다. 정상 이미지의 ID를 보관하고 상태 검사에 실패하는 임시 이미지를 만든다. 서버 A에서 사용하는 `rollout` 함수로 교체한 뒤, 이전 이미지 ID로 새 컨테이너가 만들어지고 Docker가 `healthy`, Spring Boot가 `UP`을 반환하는지 확인한다. 배포 실패 후 복구에 성공하면 배포 스크립트의 종료 코드는 1, 복구까지 실패하면 2다. 원격 레지스트리 인증과 실제 AWS 자격 증명은 사용하지 않는다.
+
+## HTTPS와 WebSocket 프록시
+
+서버 A의 [Nginx](edge/compose.yaml)는 [HTTP 설정](edge/conf/http.conf)으로 인증서 검증 요청을 처리하고 나머지 요청은 HTTPS로 전환한다. [HTTPS 설정](edge/conf/https.conf)은 `api.ping-pong.tech`의 API와 WebSocket 요청을 `127.0.0.1:8080`으로 전달한다. 루트의 204는 프록시 연결만 확인한다. 백엔드가 기동하기 전에는 API 요청에 503이 반환된다.
+
+- `/api/v1/` 아래 요청의 경로와 쿼리를 유지한다. WebSocket은 `/ws/me`와 `/ws/rooms/{room_id}`만 연결한다. 관리 경로와 워커 내부 경로는 전달하지 않는다.
+- 브라우저의 허용 출처는 `https://ping-pong.tech` 하나다. 출처 없는 요청도 서버 인증이 필요하다. 웹 인증서와 별도 API 호스트의 인증서 적용 범위를 각각 확인한다.
+- 개발 초기값은 IP당 API 초당 10건과 순간 초과분 20건, WebSocket 연결 시도 초당 2건과 순간 초과분 5건이다. 연결 후 메시지는 제한 대상에 포함되지 않는다. Nginx가 거부하면 HTTP 429, JSON의 `code=TOO_MANY_REQUESTS`, `Retry-After: 1`로 응답한다. 앞단 프록시를 추가하면 신뢰할 프록시와 실제 클라이언트 IP 처리를 먼저 확정한다.
+- `smoke-proxy.sh`는 별도의 통신망에서 임시 인증서와 테스트 서버를 쓴다. TLS 검증, CORS 사전 요청, 다른 출처 거부, 관리 경로 차단, WebSocket 양방향 프레임, 요청 제한과 재시도를 확인한다. 팀의 실서비스 로그인이나 통화를 검증하는 절차는 별도로 필요하다.
+
+서버 A의 `/opt/pingpong/edge`에서 인증서 갱신과 프록시를 백엔드 배포와 별도로 관리한다. 저장소에는 현재 구성의 원본만 둔다. 서버의 `conf/active.conf`는 인증서를 설치한 뒤 적용한 `conf/https.conf`다. 개인 키나 ACME 계정 파일은 커밋하지 않는다. 프록시 설정 변경은 이미지 배포로 반영되지 않으므로 별도로 적용하고 확인한다.
+
+```sh
+cd /opt/pingpong/edge
+docker compose -p pingpong-api-edge exec -T nginx nginx -t -c /etc/pingpong/active.conf
+systemctl list-timers pingpong-api-renew.timer
+```
 
 ## 서울 리전 Parameter Store
 
@@ -35,15 +55,53 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 
 각각의 `REDIS_URL`에 백엔드용 쓰기 계정과 워커용 읽기 전용 계정을 따로 지정한다. 공개 웹 번들에는 이 설정을 넣지 않는다.
 
-## 서버 A에서 실행
+## 서버 A에서 수동 실행
 
-인증을 구현하기 전에는 백엔드를 공개하지 않는다. [서버용 Compose](compose.backend.yaml)는 호스트의 `127.0.0.1:8080`에만 연결한다. 서버에는 Python 3.10 이상, AWS CLI v2, Docker Compose가 필요하다. DB와 캐시 연결을 준비하고, 검증한 이미지의 참조를 `BACKEND_IMAGE`에 지정한 뒤 실행한다. 아래는 로컬에 빌드한 이미지를 사용하는 예시다.
+공개 프록시가 연결되어 있으므로 기동 전 공개 경로와 인증 적용 범위를 확인한다. [서버용 Compose](compose.backend.yaml)는 호스트의 `127.0.0.1:8080`에만 연결한다. 서버에는 Python 3.12, AWS CLI v2, Docker Compose가 필요하다. RDS의 서울 리전 CA 번들을 검증한 뒤 `/opt/pingpong/certs/ap-northeast-2-bundle.pem`에 설치한다. DB_URL은 `sslmode=verify-full`과 `sslrootcert=/run/rds/ap-northeast-2-bundle.pem`을 사용한다. DB와 캐시 연결을 준비하고, 검증한 이미지의 참조를 `BACKEND_IMAGE`에 지정한 뒤 실행한다. 아래는 로컬에 빌드한 이미지를 사용하는 예시다.
 
 ```sh
 export BACKEND_IMAGE=pingpong-backend:local
 python3 infra/parameters.py backend -- docker compose --env-file /dev/null \
-  -f infra/compose.backend.yaml -p pingpong-dev up -d --wait --wait-timeout 120 backend
+  -f infra/compose.backend.yaml -f infra/compose.tls.yaml -p pingpong-dev up -d --wait --wait-timeout 120 backend
 curl -fsS http://127.0.0.1:8080/actuator/health
 ```
 
 `--` 뒤에 실행 명령을 지정하면 파라미터를 복호화해 환경 변수로 전달한다. 설정값은 파일로 저장하지 않는다. Docker 접근 권한이 있는 사용자는 컨테이너 환경 변수를 볼 수 있으므로 접근을 제한하고, `docker inspect`와 `docker compose config`의 출력을 공유하지 않는다. 값을 변경하면 실행 명령을 다시 호출해 컨테이너에 반영한다.
+
+## 개발 배포 활성화
+
+GitHub 저장소의 Actions Variables에 아래 값을 등록한다. 역할과 대상이 준비된 서비스만 활성화한다. CloudFront를 준비하는 동안 웹 배포를 끄고 백엔드만 활성화할 수 있다. 설정만 변경하면 실행되지 않고 다음 `main` 푸시부터 적용된다. 서버 비밀번호나 장기 AWS 키는 등록하지 않는다.
+
+| 구분 | 필요한 변수 | 활성화 |
+|---|---|---|
+| 웹 | `DEV_WEB_ROLE_ARN`, `DEV_WEB_BUCKET`, `DEV_DISTRIBUTION_ID` | `DEV_WEB_ENABLED=true` |
+| 서버 A | `DEV_BACKEND_ROLE_ARN`, `DEV_BACKEND_INSTANCE_ID` | `DEV_BACKEND_ENABLED=true` |
+
+- 웹과 서버 A는 각각 지정한 역할로 [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)를 사용한다. 신뢰 정책은 `aud=sts.amazonaws.com`과 해당 저장소의 `main` 브랜치 subject만 허용한다. 현재 저장소의 subject는 조직과 저장소의 ID도 포함한다. 이 워크플로는 GitHub Environment를 지정하지 않는다.
+- 웹 역할은 개발용 웹 버킷의 객체 업로드와 대상 배포의 무효화 생성·조회만 허용한다. S3 퍼블릭 액세스를 차단하고 CloudFront OAC를 연결한다. `index.html`은 정적 자산 업로드가 끝난 뒤 바꾼다. 직전 페이지의 파일은 지우지 않는다.
+- 서버 A 역할은 지정한 인스턴스와 전용 문서에만 `ssm:SendCommand`를 허용하고, 실행 결과는 `ssm:GetCommandInvocation`으로 확인한다. GitHub의 패키지 쓰기 권한은 이미지 게시 작업만 사용한다. EC2에서는 해당 GHCR 패키지의 읽기 인증을 따로 준비한다.
+- 동일 실행에서 테스트한 파일과 Docker 이미지만 하루 동안 Actions 아티팩트로 보관한다. 워커는 실행 코드가 준비될 때까지 CI 검사만 수행한다.
+
+### 서버 A 배포 준비와 장애 대응
+
+1. 서버 A의 `/opt/pingpong/infra`에 승인된 `deploy-backend.sh`, `parameters.py`, `compose.backend.yaml`, `compose.tls.yaml`을 관리자가 설치한다. 새 버전에 필요한 파일이 바뀌었으면 배포 전에 서버의 사본과 검토한 커밋의 체크섬을 대조해 갱신한다. 파일은 root만 쓸 수 있게 하고 셸 스크립트에 실행 권한을 준다. `flock`, `timeout`, 최신 SSM Agent와 위 CA 번들이 필요하다.
+2. 관리자가 [전용 문서](ssm-deploy-backend.yaml)를 서울 리전에 `PingPong-Dev-Deploy-Backend`라는 Command 문서로 등록한다. 이 문서는 SHA-256 이미지 다이제스트 하나만 전달한다. 배포 역할에 임의 셸 실행 권한을 주지 않는다.
+3. 서버 A에서 `python3.12 parameters.py backend`로 현재 버전의 필수 파라미터와 읽기 권한을 확인한다. DB와 Redis 접속, GHCR 이미지 읽기도 확인한 뒤 배포를 활성화한다. 서버는 로컬 주소에서만 수신한다.
+4. 검증한 이미지 다운로드가 실패하면 기존 컨테이너는 그대로 유지한다. 새 이미지가 정상 기동하지 않으면 직전 이미지를 다시 실행하고 워크플로에 실패를 보고한다. 첫 배포 실패 시에는 새 컨테이너를 중지한다. DB 마이그레이션과 설정값은 되돌리지 않는다. 이전 버전과 호환되는 스키마 변경만 자동으로 배포한다.
+5. 문제가 발생하면 해당 활성화 변수를 `false`로 바꾸고 진행 중인 SSM 명령의 결과를 확인한다. 코드를 수정하거나 되돌린 뒤 새 PR로 검증한다.
+
+
+### 통합 시험 기록과 수동 복구
+
+- 성공한 실행마다 Actions 실행 링크, 커밋 SHA, GHCR 다이제스트, 직전 정상 다이제스트, SSM 명령 ID를 내부 배포 기록에 남긴다. SSM 명령 출력의 배포 대상과 복구 대상을 대조하되 설정값이나 원본 로그는 공유하지 않는다.
+- 백엔드를 수동 복구하려면 승인된 배포 권한으로 동일 서버와 전용 문서에 직전 정상 다이제스트를 전달한다. 아래 명령에는 저장소 루트에서 검증한 직전 값만 사용한다.
+- 웹은 이전 정상 실행의 `dev-web` 아티팩트를 보존하고 필요하면 해당 디렉터리를 다시 게시한다. 배포 후 `index.html`과 캐시 갱신을 확인한다. 웹 교체와 DB 마이그레이션은 백엔드 이미지 롤백으로 복원되지 않는다.
+
+```sh
+# 서버 A 복구
+bash infra/request-backend.sh "$PREVIOUS_DIGEST"
+# 웹 복구가 필요한 경우 별도로 실행
+bash infra/deploy-web.sh "$PREVIOUS_WEB_DIRECTORY"
+```
+
+복구 후 서로 다른 네트워크의 두 PC에서 동일 버전의 HTTPS 웹과 API 응답, CORS, WebSocket 연결, 마이크 권한, 로그인 및 방 입장을 다시 확인한다. 시험 시각과 각 결과를 기록한다.
