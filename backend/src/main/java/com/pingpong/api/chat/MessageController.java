@@ -1,0 +1,164 @@
+package com.pingpong.api.chat;
+
+import com.pingpong.api.common.PageResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@Tag(name = "메시지")
+@RestController
+@RequestMapping("/api/v1")
+class MessageController {
+
+    @Operation(
+            summary = "메시지 목록",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Channel
+
+                    - WebSocket이 끊긴 동안 놓친 메시지를 채울 때도 이 API를 쓴다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(
+            responseCode = "200",
+            description = "조회 성공. 메시지가 없으면 `items`는 빈 배열. 최신 메시지부터 정렬 (제안)",
+            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 채널에 접근할 수 없음")
+    @GetMapping("/channels/{channel_id}/messages")
+    PageResponse<MessageResponse> list(
+            @PathVariable("channel_id") String channelId,
+            @Parameter(description = "이전 응답의 `next_before` 값. 첫 조회에서는 생략")
+                    @RequestParam(required = false)
+                    String before,
+            @Parameter(description = "한 번에 받을 개수. 기본값과 최댓값은 미정") @RequestParam(required = false)
+                    Integer limit,
+            @Parameter(description = "지정하면 해당 스레드의 메시지만 조회")
+                    @RequestParam(name = "thread_root_id", required = false)
+                    String threadRootId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "메시지 전송",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Channel
+
+                    - 채널 전체에 WebSocket `message.created`를 보내고, 멘션한 사용자에게 `mention.created`를 보낸다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "201", description = "메시지 생성", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "200",
+            description = "같은 `client_message_id`로 이미 만든 메시지 반환",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "403",
+            description =
+                    """
+                    - `FORBIDDEN`: 공지 채널 등 쓰기 권한이 없음
+                    - `CANNOT_MESSAGE`: DM 상대에게 보낼 수 없음. 차단 여부는 알리지 않음\
+                    """)
+    @ApiResponse(responseCode = "413", description = "`FILE_TOO_LARGE`: 실제 업로드된 파일이 크기 한도 초과")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`INVALID_REQUEST`: 본문과 첨부가 모두 없음, 업로드되지 않은 파일")
+    @PostMapping("/channels/{channel_id}/messages")
+    ResponseEntity<MessageResponse> send(
+            @PathVariable("channel_id") String channelId,
+            @Valid @RequestBody SendMessageRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "메시지 수정",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** 작성자
+
+                    - 채널 전체에 WebSocket `message.updated`를 보낸다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "200", description = "수정한 메시지 반환", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자가 아님")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
+    @PatchMapping("/channels/{channel_id}/messages/{message_id}")
+    MessageResponse update(
+            @PathVariable("channel_id") String channelId,
+            @PathVariable("message_id") String messageId,
+            @Valid @RequestBody UpdateMessageRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "메시지 삭제",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** 작성자/Owner
+
+                    - 채널 전체에 WebSocket `message.deleted`를 보낸다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문 없음")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자도 서버 소유자도 아님")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 이미 삭제된 메시지")
+    @DeleteMapping("/channels/{channel_id}/messages/{message_id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(
+            @PathVariable("channel_id") String channelId,
+            @PathVariable("message_id") String messageId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "[P1] 메시지 검색 (q, author, channel, 기간)",
+            description =
+                    """
+                    **우선순위:** P1 · **인증:** User
+
+                    - 기간으로도 거른다. 기간 파라미터의 이름은 미정이다.
+                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @GetMapping("/messages/search")
+    void search(
+            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false) String q,
+            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
+                    String author,
+            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
+                    String channel) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "[P2] 메시지 일괄 삭제",
+            description =
+                    """
+                    **우선순위:** P2 · **인증:** 권한
+
+                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @PostMapping("/channels/{channel_id}/messages/bulk-delete")
+    void bulkDelete(@PathVariable("channel_id") String channelId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+}
