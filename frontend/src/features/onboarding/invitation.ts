@@ -1,32 +1,30 @@
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
-import { read, update } from "../../app/store";
+import { notify, read, update } from "../../app/store";
 import type { ScreenId } from "../../app/screens";
 
 // 시안의 서버 코드와 API 초안의 일회성 파티 코드에 서로 다른 입장 동선을 쓴다.
-export const invitePreview = z
-  .object({
-    room_id: z.number(),
-    room_name: z.string(),
-    member_count: z.number(),
-    capacity: z.number(),
-  })
-  .transform((v) => ({
-    roomId: v.room_id,
-    roomName: v.room_name,
-    memberCount: v.member_count,
-    capacity: v.capacity,
-  }));
+const demoRoomId = 5;
+export const invitePreview = z.object({
+  name: z.string(),
+  game: z.string(),
+  map: z.string().nullable(),
+  participants: z.number().int().nonnegative(),
+  capacity: z.number().int().positive(),
+  langs: z.array(z.string()),
+});
 const preview = createApi(async (path) => {
   const code = path.split("/").pop() ?? "";
-  const room = read().rooms.find((r) => r.id === 5);
+  const room = read().rooms.find((r) => r.id === demoRoomId);
   if (!room || (code !== "012345" && code !== "demo-party-invite")) {
-    return Response.json({ code: "INVITE_EXPIRED" }, { status: 404 });
+    return Response.json({ code: "INVITE_NOT_FOUND" }, { status: 404 });
   }
   return Response.json({
-    room_id: room.id,
-    room_name: room.name,
-    member_count: room.members.length,
+    game: "pubg",
+    map: "erangel",
+    langs: ["ko", "en"],
+    name: room.name,
+    participants: room.members.length,
     capacity: room.capacity,
   });
 });
@@ -42,13 +40,19 @@ export async function checkInvite(go: (id: ScreenId) => void) {
     return;
   }
   try {
-    const info = await preview("R025", invitePreview, { params: { code } });
-    update({ preview: info.roomId, guest: true, checked: false });
+    await preview("R025", invitePreview, { params: { code } });
+    update({ preview: demoRoomId, guest: true, checked: false });
     go("code-ok");
   } catch (e) {
+    if (e instanceof ApiError && e.code === "TOO_MANY_REQUESTS") {
+      notify("초대 코드를 너무 자주 조회했어요. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
     if (
       e instanceof ApiError &&
-      ["INVITE_EXPIRED", "MISSING_PARAMETER"].includes(e.code)
+      ["INVITE_NOT_FOUND", "INVITE_EXPIRED", "MISSING_PARAMETER"].includes(
+        e.code,
+      )
     ) {
       go("code-error");
       return;

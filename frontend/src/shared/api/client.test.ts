@@ -31,19 +31,21 @@ test("체크리스트 ID는 중복 없이 모든 REST 경로와 이벤트를 포
     parseChecklist("| O | R001 | P0 | GET | login | 설명 | PR |")[0].complete,
   ).toBe(true);
 });
-test("초대 코드 앞자리 0과 경로 문자를 보존하고 응답 필드를 변환한다", async () => {
+test("초대 코드 앞자리 0과 경로 문자를 보존하고 초대 조회 응답을 검증한다", async () => {
   const request = createApi(async (path, init) => {
     const data = await getResponse(
       [
         http.get("https://example.test/api/v1/invites/:code", ({ params }) =>
           params.code === "012345"
             ? HttpResponse.json({
-                room_id: 5,
-                room_name: "랭크",
-                member_count: 3,
+                game: "pubg",
+                map: "erangel",
+                langs: ["ko", "en"],
+                name: "랭크",
+                participants: 3,
                 capacity: 4,
               })
-            : HttpResponse.json({ code: "INVITE_EXPIRED" }, { status: 404 }),
+            : HttpResponse.json({ code: "INVITE_NOT_FOUND" }, { status: 404 }),
         ),
       ],
       new Request("https://example.test" + path, init),
@@ -56,10 +58,10 @@ test("초대 코드 앞자리 0과 경로 문자를 보존하고 응답 필드�
   );
   await expect(
     request("R025", invitePreview, { params: { code: "012345" } }),
-  ).resolves.toMatchObject({ roomId: 5, memberCount: 3 });
+  ).resolves.toMatchObject({ name: "랭크", participants: 3 });
   await expect(
     request("R025", invitePreview, { params: { code: "123456" } }),
-  ).rejects.toMatchObject({ code: "INVITE_EXPIRED" });
+  ).rejects.toMatchObject({ code: "INVITE_NOT_FOUND" });
 });
 test("스키마와 다른 응답은 화면 상태에 넣지 않는다", async () => {
   const request = createApi(async () => Response.json({ room_id: 1 }));
