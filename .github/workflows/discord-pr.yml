@@ -21,6 +21,16 @@ jobs:
           set -euo pipefail
           : "${WEBHOOK:?Missing DISCORD_PR_WEBHOOK}"
           jq -c --arg role '1585599586683195402' '
+            # 본문에서 제목이 $name 인 항목의 내용만 꺼낸다. 디스코드가 그리지 못하는 표와 주석은 뺀다.
+            def section($name; $max):
+              ("\n" + (.pull_request.body // "") | gsub("\r"; "") | gsub("<!--[\\s\\S]*?-->"; ""))
+              | split("\n## ")
+              | map(select(startswith($name + "\n")) | ltrimstr($name))
+              | (.[0] // "") | split("\n") | map(select(startswith("|") | not)) | join("\n")
+              | gsub("\n{3,}"; "\n\n") | gsub("^\\s+|\\s+$"; "")
+              | if . == "" then empty
+                else "**" + $name + "**\n" + (if length > $max then .[0:$max] + "… (이어서 PR에서)" else . end)
+                end;
             .pull_request as $pr |
             {
               username: "PingPong PR",
@@ -29,7 +39,8 @@ jobs:
               embeds: [{
                 title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
                 url: $pr.html_url,
-                description: ($pr.user.login + " → " + $pr.base.ref)
+                author: {name: $pr.user.login},
+                description: ([section("무엇을, 왜"; 300), section("팀원에게 알릴 것"; 600)] | join("\n\n"))
               }]
             }
           ' "$GITHUB_EVENT_PATH" |

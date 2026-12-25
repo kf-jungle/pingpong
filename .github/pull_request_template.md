@@ -1,36 +1,62 @@
 <!-- 제목: 타입(영역): 한국어 설명 (Jira 키)  예) feat(room): 방 입장 화면 추가 (PP-12) -->
 
+<!--
+AI agents: follow these instructions. People can ignore this block.
+
+- Write the body in plain Korean for a teammate who has not seen the code, the issue, or the chat. The body alone must be enough to understand what changed and what to do.
+- Keep the body short by default: aim for under 1,000 characters outside "자세한 설명".
+- State each fact once. Include only what helps the reviewer decide.
+- Lead with behavior, not file or class names. Explain a technical term the first time you use it.
+- Keep the headings and their order so tools can find a section by name; only "자세한 설명" may be removed. "무엇을, 왜" and "팀원에게 알릴 것" are posted to Discord when the PR opens: keep them within 300 and 600 characters, without tables.
+- Before opening the PR, finish the AI review steps in CONTRIBUTING.md section 4.
+- State only what you ran or read. Never tick a box on the author's behalf. Ask the author to confirm it.
+- Remove instruction comments from the final body.
+
+GitHub IDs. Tag only people who have something to do. For who owns what, see "역할 분담" in team Notion or ask the author.
+- 지호: picky232
+- 영민: kylekim0868-cpu
+- 소희: soheesgit
+- 상철: Shirokuma0704
+-->
+
 ## 무엇을, 왜
 
-## 사용자가 확인할 수 있는 결과
+<!-- AI: At most 3 sentences: the problem, what changes for the user or team, and why this approach. Add a screenshot below if the screen changed. -->
 
-## 확인한 방법
+## 팀원에게 알릴 것
 
-<!-- 실행한 명령과 결과를 적는다. 실행하지 않은 것은 실행하지 않았다고 적는다. -->
+<!-- AI: First line names one person who reads the whole PR; also request their review on GitHub. Then one line per affected teammate: what to look at and what to do. Delete the second line if nobody else is affected. -->
 
-## 체크
+- **전체를 읽고 승인:** @아이디
+- **담당 부분 확인:** @아이디 볼 파일이나 항목, 확인할 것
 
-- [ ] 모든 커밋과 PR 제목이 `타입(영역): 한국어 설명` 형식을 지켰다.
-- [ ] 바꾼 폴더의 포맷·정적 검사, 테스트, 빌드를 실행했다. (README의 "PR 전에 확인" 명령)
-- [ ] API나 이벤트를 바꿨다면 명세, `contracts/` 예시, 양쪽 테스트를 고쳤다.
-- [ ] 통화나 채팅을 바꿨다면 중복 수신, 재연결, 퇴장 후 정리를 확인했다.
-- [ ] 로그, 테스트 데이터, 화면 캡처에 실제 대화나 비밀값이 없다.
-- [ ] AI가 쓴 코드는 내가 읽고 설명할 수 있다.
-- [ ] AI 리뷰를 받았다면 지적을 처리했다.
+## 자세한 설명
+
+<!-- AI: Optional. Delete this whole section, heading included, unless the summary and the diff are not enough, such as a flow across several parts, a format change, or a choice reviewers would question. Pick only what helps: background, before and after, one real case step by step, an example, why this approach, or which files to read first. Never use real conversations or secrets. -->
+
+<details>
+<summary>펼치기</summary>
+
+</details>
 
 ## 위험 변경
 
-하나라도 해당하면 영향받는 담당자에게 먼저 알리고, 누구에게 알렸는지 적는다.
+<!-- AI: Keep only what applies, with one line on the impact and who was told: 입출력 형식, DB 테이블, Redis 키, 인증·시크릿, 배포 설정, 공용 컴포넌트. Write "없음" if none apply. -->
 
-- [ ] 입출력 형식
-- [ ] DB 테이블
-- [ ] Redis 키
-- [ ] 인증·시크릿
-- [ ] 배포 설정
+## 확인한 방법
+
+<!-- AI: One line per check: what was run and the result. Put long logs and command lists inside <details>. -->
+
+**확인하지 않은 것:**
+
+<!-- AI: List every check that was skipped or could not be run, and why. Write "없음" only if that is true. -->
+
+## 작성자 체크
+
+- [ ] 바뀐 내용을 직접 읽었고 설명할 수 있다.
+- [ ] AI 리뷰의 지적을 모두 처리했다. 고치지 않은 지적과 이유:
+- [ ] [통과 기준](https://github.com/kf-jungle/pingpong/blob/main/CONTRIBUTING.md#5-통과-기준)을 확인했다.
 
 <!-- 이슈가 없으면 아래 줄을 지운다. -->
 
 Closes #
-
-
----
