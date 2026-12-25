@@ -109,7 +109,7 @@ class ServerChannelController {
             responseCode = "422",
             description =
                     """
-                    - `CONSENT_REQUIRED`: `ai_processing` 또는 `voice_sample` 동의가 없음
+                    - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
                     - `INVALID_REQUEST`: 음성 채널이 아님\
                     """)
