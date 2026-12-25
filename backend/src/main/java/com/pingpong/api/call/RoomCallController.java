@@ -2,11 +2,24 @@ package com.pingpong.api.call;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
+@Tag(name = "통화와 통역 설정")
 @RestController
 @RequestMapping("/api/v1")
 class RoomCallController {
@@ -17,8 +30,96 @@ class RoomCallController {
         this.roomTokens = roomTokens;
     }
 
+    @Operation(
+            summary = "LiveKit 토큰 재발급",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Participant
+
+                    - 요청 본문은 없다.\
+                    """)
+    @SecurityRequirement(name = "roomToken")
+    @ApiResponse(responseCode = "200", description = "새 토큰 발급", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "401",
+            description = "`ROOM_TOKEN_INVALID`: `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐)")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방이 없음")
     @PostMapping("/rooms/{room_id}/livekit-token")
-    IssueLiveKitTokenResponse issueLiveKitToken(@AuthenticationPrincipal RoomParticipant me) {
+    IssueLiveKitTokenResponse issueLiveKitToken(
+            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
         return new IssueLiveKitTokenResponse(roomTokens.issueLiveKitToken(me));
+    }
+
+    @Operation(
+            summary = "발화·수신 언어, 통역, 목소리 복제 설정 변경",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Participant
+
+                    - 바꿀 필드만 보낸다. 변경한 설정은 다음 발화부터 적용한다.
+                    - 발화 언어가 바뀌면 방 전체에 WebSocket `participant.updated`를 보낸다.
+                    - 이후 확장(REST 명세서): 발화·수신 언어, 통역 on/off, 목소리 복제 on/off. P2에서 `filter_mode` 추가\
+                    """)
+    @SecurityRequirement(name = "roomToken")
+    @ApiResponse(responseCode = "200", description = "변경한 전체 설정 반환", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description = "`VOICE_CLONE_UNAVAILABLE`: 목소리 복제를 준비 중이거나 5회 모두 실패함")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 지원하지 않는 언어")
+    @PatchMapping("/rooms/{room_id}/participants/me/settings")
+    InterpretationSettingsResponse updateMySettings(
+            @PathVariable("room_id") String roomId,
+            @Valid @RequestBody UpdateInterpretationSettingsRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "이번 판의 통역 지연 조회",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Participant
+
+                    - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.\
+                    """)
+    @SecurityRequirement(name = "roomToken")
+    @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+    @GetMapping("/rooms/{room_id}/metrics")
+    RoomMetricsResponse getMetrics(@PathVariable("room_id") String roomId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "[P2] 내 방송 시청자 목록",
+            description =
+                    """
+                    **우선순위:** P2 · **인증:** 공유자
+
+                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    """)
+    @SecurityRequirement(name = "roomToken")
+    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @GetMapping("/rooms/{room_id}/streams/{participant_id}/viewers")
+    void listStreamViewers(
+            @PathVariable("room_id") String roomId,
+            @PathVariable("participant_id") String participantId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "[P2] 시청 권한 회수",
+            description =
+                    """
+                    **우선순위:** P2 · **인증:** 공유자
+
+                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    """)
+    @SecurityRequirement(name = "roomToken")
+    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @DeleteMapping("/rooms/{room_id}/streams/{participant_id}/viewers/{viewer_id}")
+    void removeStreamViewer(
+            @PathVariable("room_id") String roomId,
+            @PathVariable("participant_id") String participantId,
+            @PathVariable("viewer_id") String viewerId) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }
