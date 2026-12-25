@@ -1,11 +1,10 @@
-import listener from "../../../../contracts/room.invite.listen-only.request.json";
 import defaultVoice from "../../../../contracts/room.invite.default-voice.request.json";
 import { afterEach, expect, test, vi } from "vitest";
 import { emptyConsent, prepareEntry, missingConsent } from "./consent";
 import { joinBody, updateConsents } from "./consentApi";
 import { microphoneError } from "./useMicrophone";
 
-const accepted = { ...emptyConsent, aiProcessing: true, voiceUse: true };
+const accepted = { ...emptyConsent, aiProcessing: true };
 const profile = {
   termsAccepted: true,
   nickname: "  손님  ",
@@ -17,26 +16,11 @@ const profile = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("필수 동의 둘은 별개이며 선택 항목으로 대신할 수 없다", () => {
-  expect(missingConsent(emptyConsent)).toHaveLength(2);
-  for (const key of ["aiProcessing", "voiceUse"] as const) {
-    const consent = {
-      ...accepted,
-      [key]: false,
-      voiceEnrollment: true,
-      transcript: true,
-    };
-    expect(missingConsent(consent).map(([field]) => field)).toEqual([key]);
-    expect(prepareEntry({ ...profile, consent })).toBeNull();
-  }
+test("선택 동의로 음성 사용 및 AI 통역 처리 동의를 대신할 수 없다", () => {
+  const consent = { ...emptyConsent, voiceEnrollment: true, transcript: true };
+  expect(missingConsent(consent).map(([key]) => key)).toEqual(["aiProcessing"]);
+  expect(prepareEntry({ ...profile, consent })).toBeNull();
   expect(prepareEntry({ ...profile, termsAccepted: false })).toBeNull();
-  expect(
-    prepareEntry({ ...profile, micStatus: "listenOnly" })?.consent,
-  ).toEqual(emptyConsent);
-  expect(prepareEntry({ ...profile, micStatus: "denied" })).toBeNull();
-  expect(
-    prepareEntry({ ...profile, micStatus: "listenOnly" })?.listenOnly,
-  ).toBe(true);
 });
 test("입장 언어 두 개를 유지하고 샘플 동의가 없으면 기존 샘플도 보내지 않는다", () => {
   const entry = prepareEntry(profile)!;
@@ -48,22 +32,24 @@ test("입장 언어 두 개를 유지하고 샘플 동의가 없으면 기존 �
     ),
   ).toHaveProperty("voice_sample_id", "vs");
 });
-test("듣기만 요청은 이전 동의와 샘플을 제거하고 모드를 명시한다", () => {
-  const entry = prepareEntry({ ...profile, micStatus: "listenOnly" })!;
-  expect(
-    joinBody(
-      { ...entry, consent: { ...accepted, voiceEnrollment: true } },
-      "old",
-    ),
-  ).toEqual(listener);
-  expect(() => joinBody({ ...entry, listenOnly: false })).toThrow();
+test("마이크 권한을 확인한 경우에만 입장 정보를 만든다", () => {
+  for (const micStatus of [
+    "idle",
+    "denied",
+    "unavailable",
+    "busy",
+    "unsupported",
+  ] as const)
+    expect(prepareEntry({ ...profile, micStatus })).toBeNull();
+  expect(() =>
+    joinBody({ ...prepareEntry(profile)!, consent: emptyConsent }),
+  ).toThrow();
 });
-test("입장 후 변경은 방 토큰과 네 항목을 보내고 응답 형식을 검증한다", async () => {
+test("입장 후 변경은 방 토큰과 세 항목을 보내고 응답 형식을 검증한다", async () => {
   const session = { roomId: "room", roomToken: "test" };
   const consent = { ...accepted, voiceEnrollment: true };
   const body = {
     ai_processing: true,
-    voice_use: true,
     voice_sample: true,
     transcript: false,
   };

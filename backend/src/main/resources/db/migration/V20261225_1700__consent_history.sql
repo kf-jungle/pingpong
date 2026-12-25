@@ -5,7 +5,7 @@ CREATE TABLE consent_history (
     entry_id uuid,
     actor_id text NOT NULL,
     room_id text,
-    action text NOT NULL CHECK (action IN ('SPEAK', 'LISTEN', 'SERVER', 'TRANSCRIPT_ON', 'TRANSCRIPT_OFF', 'ROOM_UPDATE')),
+    action text NOT NULL CHECK (action IN ('SPEAK', 'SERVER', 'TRANSCRIPT_ON', 'TRANSCRIPT_OFF', 'ROOM_UPDATE')),
     notice_version text,
     terms_accepted boolean,
     terms_checked boolean,

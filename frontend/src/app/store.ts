@@ -384,7 +384,7 @@ function moveToRoom(
       ? {
           guest: true,
           roomEntry: entry,
-          mic: !entry.listenOnly,
+          mic: true,
           consent: emptyConsent,
           micStatus: "idle",
         }

@@ -48,7 +48,6 @@ class RoomInviteController {
                     """
                     **우선순위:** P0 · **인증:** Public
 
-                    - `listen_only: true`이면 `ai_processing`, `voice_use`, `voice_sample`은 모두 false여야 한다.
                     - 방 전체에 WebSocket `participant.joined`를 보낸다.
                     - 목소리 복제가 끝나기를 기다리지 않고 입장한다. 준비되기 전에는 기본 음성을 쓰고, 진행 상태는 WebSocket `voice_clone.status`로 알린다.\
                     """)
@@ -61,9 +60,8 @@ class RoomInviteController {
             responseCode = "422",
             description =
                     """
-                    - `INVALID_REQUEST`: 듣기만 입장에 음성 동의를 보냄
-                    - `CONSENT_REQUIRED`: 발화 시 `ai_processing` 또는 `voice_use` 미동의
-                    - `VOICE_SAMPLE_INVALID`: 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
+                    - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
+                    - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
                     """)
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 짧은 시간에 너무 많이 시도함")
     @PostMapping("/invites/{code}/join")
@@ -73,7 +71,7 @@ class RoomInviteController {
                     @PathVariable
                     String code,
             @Valid @RequestBody JoinByInviteRequest request) {
-        request.validateConsents();
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

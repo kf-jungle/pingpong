@@ -7,31 +7,18 @@ export const languages = {
 export type Language = keyof typeof languages;
 export const emptyConsent = {
   aiProcessing: false,
-  voiceUse: false,
   voiceEnrollment: false,
   transcript: false,
 };
 export type Consent = typeof emptyConsent;
 export type MicStatus =
-  | "idle"
-  | "granted"
-  | "denied"
-  | "unavailable"
-  | "busy"
-  | "unsupported"
-  | "listenOnly";
+  "idle" | "granted" | "denied" | "unavailable" | "busy" | "unsupported";
 
 export const consentOptions = [
   [
     "aiProcessing",
-    "AI 음성 처리",
-    "내 말을 글로 바꾸고 상대방의 언어로 번역해요.",
-    true,
-  ],
-  [
-    "voiceUse",
-    "목소리 사용",
-    "내 음성을 통화에 사용하고 번역문을 합성 음성으로 전달해요.",
+    "음성 사용 및 AI 통역 처리",
+    "내 음성을 통화에 사용하고, AI로 내 말을 인식·번역해 상대방에게 들려줘요.",
     true,
   ],
   [
@@ -68,8 +55,8 @@ export function prepareEntry(s: Entry) {
   if (
     !s.nickname.trim() ||
     !s.termsAccepted ||
-    (s.micStatus !== "listenOnly" && missingConsent(s.consent).length) ||
-    (s.micStatus !== "granted" && s.micStatus !== "listenOnly")
+    missingConsent(s.consent).length ||
+    s.micStatus !== "granted"
   )
     return null;
   return {
@@ -78,8 +65,7 @@ export function prepareEntry(s: Entry) {
     nickname: s.nickname.trim(),
     speakLang: s.speakLang,
     listenLang: s.listenLang,
-    consent: s.micStatus === "listenOnly" ? emptyConsent : s.consent,
-    listenOnly: s.micStatus === "listenOnly",
+    consent: s.consent,
   };
 }
 

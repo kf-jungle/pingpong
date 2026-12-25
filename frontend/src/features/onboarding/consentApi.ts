@@ -1,15 +1,9 @@
 import { z } from "zod";
 import { createApi, ApiError } from "../../shared/api/client";
-import {
-  emptyConsent,
-  missingConsent,
-  type Consent,
-  type RoomEntry,
-} from "./consent";
+import { missingConsent, type Consent, type RoomEntry } from "./consent";
 
 const response = z.object({
   ai_processing: z.boolean(),
-  voice_use: z.boolean(),
   voice_sample: z.boolean(),
   transcript: z.boolean(),
 });
@@ -18,7 +12,6 @@ const response = z.object({
 function consentBody(consent: Consent) {
   return {
     ai_processing: consent.aiProcessing,
-    voice_use: consent.voiceUse,
     voice_sample: consent.voiceEnrollment,
     transcript: consent.transcript,
   };
@@ -26,18 +19,14 @@ function consentBody(consent: Consent) {
 
 // PP-14의 R026 호출 경계에서 사용한다. 목소리 샘플은 등록이 완료된 경우에만 지정한다.
 export function joinBody(entry: RoomEntry, voiceSampleId?: string) {
-  if (
-    !entry.termsAccepted ||
-    (!entry.listenOnly && missingConsent(entry.consent).length)
-  )
+  if (!entry.termsAccepted || missingConsent(entry.consent).length)
     throw new ApiError("CONSENT_REQUIRED", 422);
   return {
     nickname: entry.nickname,
     speak_lang: entry.speakLang,
     listen_lang: entry.listenLang,
-    ...(entry.listenOnly ? { listen_only: true } : {}),
-    consents: consentBody(entry.listenOnly ? emptyConsent : entry.consent),
-    ...(!entry.listenOnly && entry.consent.voiceEnrollment && voiceSampleId
+    consents: consentBody(entry.consent),
+    ...(entry.consent.voiceEnrollment && voiceSampleId
       ? { voice_sample_id: voiceSampleId }
       : {}),
   };
@@ -61,7 +50,6 @@ export async function updateConsents(
   if (
     result.voice_sample !== consent.voiceEnrollment ||
     result.ai_processing !== consent.aiProcessing ||
-    result.voice_use !== consent.voiceUse ||
     result.transcript !== consent.transcript
   )
     throw new ApiError("INVALID_RESPONSE", 200);

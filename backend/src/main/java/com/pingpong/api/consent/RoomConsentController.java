@@ -28,14 +28,13 @@ class RoomConsentController {
                     """
                     **우선순위:** P0 · **인증:** Participant
 
-                    - 네 항목을 모두 보낸다. 듣기 전용 여부는 방 토큰으로 판단하며 이 요청으로 바꿀 수 없다.
+                    - 세 항목을 모두 보낸다.
                     - 통화 중 필수 동의를 철회할 때의 처리는 미정이다. `docs/api/p0/README.md` "팀 확인이 필요한 항목" 10번 참고.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "변경한 전체 동의 상태 반환", useReturnTypeSchema = true)
-    @ApiResponse(
-            responseCode = "422",
-            description = "`CONSENT_REQUIRED`: 발화 시 `ai_processing` 또는 `voice_use` 미동의")
+    @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 유효한 참여자가 아님")
+    @ApiResponse(responseCode = "422", description = "`CONSENT_REQUIRED`: `ai_processing` 미동의")
     @PutMapping("/rooms/{room_id}/participants/me/consents")
     Consents update(
             @AuthenticationPrincipal RoomParticipant participant,

@@ -52,7 +52,7 @@ class GuestConsentTests {
     @DisplayName("입장, 대화 기록 동의와 철회를 보관하고 중복·타 세션·만료 요청을 구분한다")
     void storesChanges() throws Exception {
         var notice =
-                mapper.readTree(Path.of("../contracts/examples/guest-consent-v2.json").toFile());
+                mapper.readTree(Path.of("../contracts/examples/guest-consent-v3.json").toFile());
         var example = notice.get("example");
         String body = example.toString();
         UUID id = UUID.fromString(example.get("event_id").asString());
@@ -62,7 +62,12 @@ class GuestConsentTests {
                         + notice.get("version").asString()
                         + "\",\"transcript\":true}";
         assertThat(
-                        send(client, "", body.replace("\"voice_use\":true", "\"voice_use\":false"))
+                        send(
+                                        client,
+                                        "",
+                                        body.replace(
+                                                "\"ai_processing\":true",
+                                                "\"ai_processing\":false"))
                                 .body())
                 .contains("CONSENT_REQUIRED");
         assertThat(send(client, "", body).statusCode()).isEqualTo(200);
@@ -71,14 +76,12 @@ class GuestConsentTests {
                         send(
                                         client,
                                         "",
-                                        body.replace(
-                                                "\"voice_checked\":false",
-                                                "\"voice_checked\":true"))
+                                        body.replace("\"ai_checked\":false", "\"ai_checked\":true"))
                                 .statusCode())
                 .isEqualTo(422);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT voice_use AND NOT voice_checked FROM consent_history WHERE event_id=?",
+                                "SELECT ai_processing AND NOT ai_checked FROM consent_history WHERE event_id=?",
                                 Boolean.class,
                                 id))
                 .isTrue();
@@ -98,7 +101,7 @@ class GuestConsentTests {
                 .isEqualTo(200);
         assertThat(
                         jdbc.queryForList(
-                                "SELECT action FROM consent_history WHERE entry_id=? AND terms_accepted AND ai_processing AND voice_use AND NOT voice_sample AND notice_version=? ORDER BY seq",
+                                "SELECT action FROM consent_history WHERE entry_id=? AND terms_accepted AND ai_processing AND NOT voice_sample AND notice_version=? ORDER BY seq",
                                 String.class,
                                 id,
                                 GuestConsentController.VERSION))
@@ -117,20 +120,21 @@ class GuestConsentTests {
     }
 
     @Test
-    @DisplayName("잘못된 동의문·필수 동의 누락은 저장하지 않고 듣기 전용에는 음성 동의를 부여하지 않는다")
+    @DisplayName("잘못된 동의문·필수 동의 누락은 저장하지 않고 서버 목록 입장에는 음성 동의를 부여하지 않는다")
     void rejectsMismatches() throws Exception {
         var id = UUID.randomUUID();
         String body =
                 """
-                {"event_id":"%s","notice_version":"%s","mode":"LISTEN","room_id":5,
-                "terms_accepted":true,"terms_checked":false,"ai_processing":false,"ai_checked":false,"voice_use":false,"voice_checked":false}
+                {"event_id":"%s","notice_version":"%s","mode":"SERVER","room_id":null,
+                "terms_accepted":true,"terms_checked":false,"ai_processing":false,"ai_checked":false}
                 """
                         .formatted(id, GuestConsentController.VERSION);
         assertThat(
                         send(client, "", body.replace(GuestConsentController.VERSION, "unknown"))
                                 .statusCode())
                 .isEqualTo(422);
-        assertThat(send(client, "", body.replace("LISTEN", "SPEAK")).body())
+        assertThat(send(client, "", body.replace("SERVER", "LISTEN")).statusCode()).isEqualTo(422);
+        assertThat(send(client, "", body.replace("SERVER", "SPEAK").replace("null", "5")).body())
                 .contains("CONSENT_REQUIRED");
         assertThat(send(client, "", body.replace("true", "false")).body())
                 .contains("CONSENT_REQUIRED");
@@ -138,7 +142,7 @@ class GuestConsentTests {
         assertThat(send(client, "", body).statusCode()).isEqualTo(200);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT NOT (ai_processing OR voice_use OR voice_sample OR transcript) FROM consent_history WHERE event_id=?",
+                                "SELECT NOT (ai_processing OR voice_sample OR transcript) FROM consent_history WHERE event_id=?",
                                 Boolean.class,
                                 id))
                 .isTrue();

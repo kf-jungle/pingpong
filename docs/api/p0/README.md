@@ -108,7 +108,7 @@
 
 입장 요청. 방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신·수락이 함께 쓴다.
 
-**PP-13 로컬 변경** — `voice_sample`은 반드시 보내되 동의 여부는 선택한다. `false`이면 서버는 `voice_sample_id`를 무시하고 기본 음성으로 입장시킨다. [공통 입장 규칙](../rest.md#입장)을 따른다.
+`voice_sample`은 반드시 보내되 동의 여부는 선택한다. `false`이면 서버는 `voice_sample_id`를 무시하고 기본 음성으로 입장시킨다. [공통 입장 규칙](../rest.md#입장)을 따른다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
@@ -123,7 +123,6 @@
   "listen_lang": "ko",
   "consents": {
     "ai_processing": true,
-    "voice_use": true,
     "voice_sample": false,
     "transcript": false
   }
@@ -156,15 +155,13 @@
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `ai_processing` | boolean | O | AI 음성 처리 동의. 발화 시 필수 | 명세 |
-| `voice_use` | boolean | O | 통화에 내 목소리 사용 동의. 발화 시 필수이며 샘플 등록·복제와 별개 | PP-13 로컬 변경 |
+| `ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
 
 ```json
 {
   "ai_processing": true,
-  "voice_use": true,
   "voice_sample": true,
   "transcript": true
 }

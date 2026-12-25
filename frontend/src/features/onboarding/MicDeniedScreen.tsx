@@ -1,5 +1,4 @@
 import { useGo } from "../../app/navigation";
-import { update } from "../../app/store";
 import { MicrophoneTest } from "./MicrophoneTest";
 export function MicDeniedScreen() {
   const go = useGo();
@@ -84,12 +83,9 @@ export function MicDeniedScreen() {
               <button
                 className="btn qui"
                 type="button"
-                onClick={() => {
-                  update({ micStatus: "listenOnly" });
-                  go.back("device-check");
-                }}
+                onClick={() => go.back("device-check")}
               >
-                마이크 없이 듣기만
+                이전 화면으로
               </button>
             </div>
           </div>

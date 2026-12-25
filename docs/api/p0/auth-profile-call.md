@@ -533,8 +533,7 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
-| `consents.ai_processing` | boolean | O | AI 음성 처리 동의. 발화 시 필수 | 명세 |
-| `consents.voice_use` | boolean | O | 통화에 내 목소리 사용 동의. 발화 시 필수이며 샘플 등록·복제와 별개 | PP-13 로컬 변경 |
+| `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
 | `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
@@ -545,7 +544,6 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
   "listen_lang": "ko",
   "consents": {
     "ai_processing": true,
-    "voice_use": true,
     "voice_sample": true,
     "transcript": true
   },
@@ -575,7 +573,7 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `CONSENT_REQUIRED` | 발화 시 `ai_processing` 또는 `voice_use` 미동의 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
 | 403 | `CANNOT_MESSAGE` | 상대에게 연락할 수 없음. 차단 여부는 알리지 않음 |
 | 422 | `INVALID_REQUEST` | 그룹 DM에서 발신함 |
@@ -600,8 +598,7 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
-| `consents.ai_processing` | boolean | O | AI 음성 처리 동의. 발화 시 필수 | 명세 |
-| `consents.voice_use` | boolean | O | 통화에 내 목소리 사용 동의. 발화 시 필수이며 샘플 등록·복제와 별개 | PP-13 로컬 변경 |
+| `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
 | `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
@@ -612,7 +609,6 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
   "listen_lang": "en",
   "consents": {
     "ai_processing": true,
-    "voice_use": true,
     "voice_sample": true,
     "transcript": true
   },
@@ -643,7 +639,7 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 410 | `CALL_ENDED` | 발신자가 끊었거나 응답 시간이 지남 |
-| 422 | `CONSENT_REQUIRED` | 발화 시 `ai_processing` 또는 `voice_use` 미동의 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
 
 **참고**

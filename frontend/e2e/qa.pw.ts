@@ -123,8 +123,9 @@ test("동의에서 목소리 등록을 선택하지 않으면 해당 단계를 �
   await expect(
     page.getByRole("checkbox", { name: /목소리 등록/ }),
   ).not.toBeChecked();
-  await page.getByRole("checkbox", { name: /AI 음성 처리/ }).click();
-  await page.getByRole("checkbox", { name: /목소리 사용/ }).click();
+  await page
+    .getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ })
+    .click();
   await page.getByRole("button", { name: "다음" }).click();
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () =>
@@ -267,12 +268,14 @@ test("언어를 유지하고 권한 재허용과 화면 이탈 시 테스트 트
   const hear = page.getByLabel("통역을 들을 언어");
   await say.selectOption("ja");
   await hear.selectOption("en");
-  await page.getByRole("checkbox", { name: /AI 음성 처리/ }).click();
   const next = page.getByRole("button", { name: "다음" });
   await next.click();
-  await expect(page.getByRole("alert")).toContainText("목소리 사용");
-  await expect(page.getByRole("alert")).not.toContainText("AI 음성 처리");
-  await page.getByRole("checkbox", { name: /목소리 사용/ }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "음성 사용 및 AI 통역 처리",
+  );
+  await page
+    .getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ })
+    .click();
   await next.click();
   await page.evaluate(() => {
     let blocked = true;

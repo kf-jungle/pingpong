@@ -1,4 +1,4 @@
-import notice from "../../../../contracts/examples/guest-consent-v2.json";
+import notice from "../../../../contracts/examples/guest-consent-v3.json";
 import { saveGuestTranscript } from "../onboarding/guestConsentApi";
 import { useState } from "react";
 import { notify, read, update, useDemo } from "../../app/store";

@@ -24,14 +24,13 @@ class ConsentHistory {
         jdbc.update(
                 """
                 INSERT INTO consent_history
-                  (event_id, actor_id, room_id, action, ai_processing, voice_use, voice_sample, transcript)
-                VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?, ?)
+                  (event_id, actor_id, room_id, action, ai_processing, voice_sample, transcript)
+                VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 participant.participantId(),
                 participant.roomId(),
                 value.aiProcessing(),
-                value.voiceUse(),
                 value.voiceSample(),
                 value.transcript());
     }
@@ -42,8 +41,8 @@ class ConsentHistory {
                         """
                         INSERT INTO consent_history
                           (event_id, entry_id, actor_id, room_id, action, notice_version, terms_accepted,
-                           terms_checked, ai_checked, voice_checked, ai_processing, voice_use, voice_sample, transcript)
-                        VALUES (?, ?, ?, ?, ?, ?, true, ?, ?, ?, ?, ?, false, false)
+                           terms_checked, ai_checked, ai_processing, voice_sample, transcript)
+                        VALUES (?, ?, ?, ?, ?, ?, true, ?, ?, ?, false, false)
                         ON CONFLICT (event_id) DO NOTHING
                         """,
                         entry.eventId(),
@@ -54,9 +53,7 @@ class ConsentHistory {
                         entry.noticeVersion(),
                         entry.termsChecked(),
                         entry.aiChecked(),
-                        entry.voiceChecked(),
-                        entry.aiProcessing(),
-                        entry.voiceUse());
+                        entry.aiProcessing());
         if (count == 0) {
             // 응답 유실 뒤 같은 요청만 성공으로 돌려준다.
             Boolean duplicate =
@@ -64,7 +61,7 @@ class ConsentHistory {
                             """
                             SELECT EXISTS (SELECT 1 FROM consent_history WHERE event_id=? AND actor_id=?
                              AND room_id IS NOT DISTINCT FROM ? AND action=? AND notice_version=?
-                             AND terms_checked=? AND ai_checked=? AND voice_checked=? AND recorded_at > now()-interval '24 hours')
+                             AND terms_checked=? AND ai_checked=? AND recorded_at > now()-interval '24 hours')
                             """,
                             Boolean.class,
                             entry.eventId(),
@@ -73,8 +70,7 @@ class ConsentHistory {
                             entry.mode().name(),
                             entry.noticeVersion(),
                             entry.termsChecked(),
-                            entry.aiChecked(),
-                            entry.voiceChecked());
+                            entry.aiChecked());
             if (!Boolean.TRUE.equals(duplicate)) throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
     }
@@ -86,7 +82,7 @@ class ConsentHistory {
                 jdbc.queryForList(
                         """
                         SELECT event_id FROM consent_history WHERE event_id=? AND actor_id=?
-                            AND action IN ('SPEAK','LISTEN') AND notice_version=?
+                            AND action='SPEAK' AND notice_version=?
                             AND recorded_at > now()-interval '24 hours' FOR UPDATE
                         """,
                         UUID.class,
@@ -108,9 +104,9 @@ class ConsentHistory {
                 """
                 INSERT INTO consent_history
                   (event_id, entry_id, actor_id, room_id, action, notice_version, terms_accepted,
-                   ai_processing, voice_use, voice_sample, transcript)
+                   ai_processing, voice_sample, transcript)
                 SELECT ?, event_id, actor_id, room_id, ?, notice_version, terms_accepted,
-                       ai_processing, voice_use, voice_sample, ?
+                       ai_processing, voice_sample, ?
                 FROM consent_history WHERE event_id=?
                 """,
                 UUID.randomUUID(),

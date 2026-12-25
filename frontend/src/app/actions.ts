@@ -81,10 +81,6 @@ export function control(key: string, go: Go) {
   const s = read();
   switch (key) {
     case "mic":
-      if ((s.roomEntry?.listenOnly ?? s.micStatus === "listenOnly") && !s.mic) {
-        notify("마이크를 쓰려면 다시 입장해 권한을 허용해 주세요.");
-        return;
-      }
       update({ mic: !s.mic });
       break;
     case "listen":

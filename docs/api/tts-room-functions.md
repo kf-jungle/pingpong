@@ -275,8 +275,6 @@
 
 ### 6.2 `issueTokens`
 
-PP-13 로컬 변경으로 초대 입장 시 [입장 규칙](rest.md#입장)을 검증하고 `issueTokens(roomId, participantId, listenOnly)`에 모드를 넘긴다. 두 인자 호출은 발화 모드다. 듣기 전용은 Redis의 기존 방 토큰 해시 앞에 `listen:`을 붙여 구분한다. 발급과 재발급 모두 LiveKit의 `canPublish`를 `false`로 설정하고 마이크 소스 권한을 주지 않는다.
-
 입력
 
 | 필드 | 타입 | 필수 | 뜻 |
@@ -472,7 +470,6 @@ PP-13 로컬 변경으로 초대 입장 시 [입장 규칙](rest.md#입장)을 �
     "listen_lang": "en",
     "consents": {
       "ai_processing": true,
-      "voice_use": true,
       "voice_sample": true,
       "transcript": true
     },

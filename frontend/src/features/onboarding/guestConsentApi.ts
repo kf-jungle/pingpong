@@ -1,5 +1,5 @@
 import { z } from "zod";
-import notice from "../../../../contracts/examples/guest-consent-v2.json";
+import notice from "../../../../contracts/examples/guest-consent-v3.json";
 import { ApiError } from "../../shared/api/client";
 
 const endpoint = "/api/v1/local/guest-consents";
@@ -43,11 +43,10 @@ async function save(
 }
 
 export type GuestChoice = {
-  mode: "SPEAK" | "LISTEN" | "SERVER";
+  mode: "SPEAK" | "SERVER";
   roomId: number | null;
   termsChecked: boolean;
   aiChecked: boolean;
-  voiceChecked: boolean;
 };
 export function saveGuestEntry(
   eventId: string,
@@ -63,10 +62,8 @@ export function saveGuestEntry(
       mode: choice.mode,
       terms_accepted: true,
       ai_processing: choice.mode === "SPEAK",
-      voice_use: choice.mode === "SPEAK",
       terms_checked: choice.termsChecked,
       ai_checked: choice.aiChecked,
-      voice_checked: choice.voiceChecked,
     },
     false,
     signal,

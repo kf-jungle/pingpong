@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Headphones, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
 import { useGo } from "../../app/navigation";
 import { enterGuestRoom, move, read, update, useDemo } from "../../app/store";
 import { emptyConsent } from "./consent";
@@ -7,7 +7,7 @@ import { LanguageFields } from "./LanguageFields";
 import { microphoneError } from "./useMicrophone";
 import { isPartyInvite } from "./invitation";
 
-import notice from "../../../../contracts/examples/guest-consent-v2.json";
+import notice from "../../../../contracts/examples/guest-consent-v3.json";
 import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
 import { ApiError } from "../../shared/api/client";
 
@@ -56,20 +56,19 @@ export function GuestScreen() {
   const room = rooms.find((r) => r.id === preview);
   const [accepted, setAccepted] = useState(false);
   const [ai, setAi] = useState(false);
-  const [voice, setVoice] = useState(false);
   const [pending, setPending] = useState<"mic" | "saving" | null>(null);
   const retry = useRef<{ eventId: string; choice: GuestChoice } | null>(null);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
-  const all = accepted && (serverOnly || (ai && voice));
+  const all = accepted && (serverOnly || ai);
   const label = all
     ? "입장하기"
-    : accepted || ai || voice
+    : accepted || ai
       ? "남은 필수 항목에 동의하고 입장하기"
       : "필수 항목 모두 동의하고 입장하기";
 
-  async function join(listenOnly: boolean) {
+  async function join() {
     if (pending) return;
     if (!nickname.trim()) {
       setError("닉네임을 입력해 주세요.");
@@ -78,13 +77,12 @@ export function GuestScreen() {
     setError("");
     const request = new AbortController();
     active.current = request;
-    const mode = serverOnly ? "SERVER" : listenOnly ? "LISTEN" : "SPEAK";
+    const mode = serverOnly ? "SERVER" : "SPEAK";
     const choice: GuestChoice = {
       mode,
       roomId: serverOnly ? null : preview,
       termsChecked: accepted,
       aiChecked: mode === "SPEAK" && ai,
-      voiceChecked: mode === "SPEAK" && voice,
     };
     try {
       if (mode === "SPEAK") {
@@ -110,7 +108,7 @@ export function GuestScreen() {
               ? "주소창의 사이트 설정에서 마이크를 허용한 뒤 다시 입장해 주세요."
               : reason === "busy"
                 ? "마이크를 사용 중인 앱을 닫고 다시 입장해 주세요."
-                : "마이크 연결을 확인하거나 듣기만으로 입장해 주세요.",
+                : "마이크 연결을 확인한 뒤 다시 입장해 주세요.",
           );
           return;
         }
@@ -124,8 +122,7 @@ export function GuestScreen() {
         previous.choice.mode !== mode ||
         previous.choice.roomId !== choice.roomId ||
         previous.choice.termsChecked !== accepted ||
-        previous.choice.aiChecked !== choice.aiChecked ||
-        previous.choice.voiceChecked !== choice.voiceChecked
+        previous.choice.aiChecked !== choice.aiChecked
       ) {
         retry.current = { eventId: crypto.randomUUID(), choice };
       }
@@ -152,10 +149,9 @@ export function GuestScreen() {
           termsAccepted: true,
           consent: {
             ...emptyConsent,
-            aiProcessing: !listenOnly,
-            voiceUse: !listenOnly,
+            aiProcessing: true,
           },
-          micStatus: listenOnly ? "listenOnly" : "granted",
+          micStatus: "granted",
         }),
       );
     } catch (e) {
@@ -214,8 +210,8 @@ export function GuestScreen() {
                   시연이에요
                 </strong>
                 <p>
-                  마이크를 즉시 끄며 음성을 저장하거나 전송하지 않아요. 동의를
-                  거부해도 듣기만 할 수 있어요.
+                  입장하려면 마이크를 허용해 주세요. 권한 확인 후 바로 끄며
+                  음성을 저장하거나 전송하지 않아요.
                 </p>
               </div>
             )}
@@ -227,20 +223,12 @@ export function GuestScreen() {
                 onChange={setAccepted}
               />
               {!serverOnly && (
-                <>
-                  <Agreement
-                    title="발화 시 AI 음성 처리 동의"
-                    text={notice.speech}
-                    checked={ai}
-                    onChange={setAi}
-                  />
-                  <Agreement
-                    title="발화 시 목소리 사용 동의"
-                    text={notice.voice_use}
-                    checked={voice}
-                    onChange={setVoice}
-                  />
-                </>
+                <Agreement
+                  title="음성 사용 및 AI 통역 처리 동의"
+                  text={notice.speech}
+                  checked={ai}
+                  onChange={setAi}
+                />
               )}
             </div>
             <details className="guest-history">
@@ -258,7 +246,7 @@ export function GuestScreen() {
             <button
               type="button"
               className="btn pri big blk"
-              onClick={() => void join(false)}
+              onClick={() => void join()}
             >
               {pending === "mic"
                 ? "마이크 권한 확인 중…"
@@ -266,16 +254,6 @@ export function GuestScreen() {
                   ? "동의 이력 저장 중…"
                   : label}
             </button>
-            {!serverOnly && (
-              <button
-                type="button"
-                className="btn qui blk"
-                onClick={() => void join(true)}
-              >
-                <Headphones size={16} aria-hidden />
-                {accepted ? "마이크 없이 듣기만" : "이용약관에 동의하고 듣기만"}
-              </button>
-            )}
           </fieldset>
           <div className="guest-links">
             {go.current === "code-ok" ? (

@@ -11,12 +11,12 @@ export function DeviceCheckScreen() {
       go(back);
       return;
     }
-    if (micStatus !== "granted" && micStatus !== "listenOnly") {
+    if (micStatus !== "granted") {
       notify("먼저 마이크 테스트를 진행해 주세요.");
       return;
     }
-    update({ mic: micStatus === "granted" });
-    if (consent.voiceEnrollment && micStatus === "granted") {
+    update({ mic: true });
+    if (consent.voiceEnrollment) {
       go("voice-enroll");
       return;
     }

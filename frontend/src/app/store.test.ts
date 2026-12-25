@@ -67,7 +67,7 @@ test("게스트는 먼저 기기를 점검하고, 팀원 음량은 서로 독립
     "guest-check",
   );
   update({
-    consent: { ...initial.consent, aiProcessing: true, voiceUse: true },
+    consent: { ...initial.consent, aiProcessing: true },
     micStatus: "granted",
   });
   expect(enterGuestRoom({ ...read(), termsAccepted: true })).toBe("party-call");

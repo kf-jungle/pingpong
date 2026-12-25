@@ -13,7 +13,6 @@ export function MicrophoneTest({ retry = false }: { retry?: boolean }) {
     unavailable: "마이크를 찾거나 열 수 없어요. 장치 연결을 확인해 주세요.",
     unsupported:
       "HTTPS 또는 localhost에서 마이크를 지원하는 브라우저로 열어 주세요.",
-    listenOnly: "마이크를 끄고 듣기만 해요.",
   }[status];
   return (
     <div className="col">

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import notice from "../../contracts/examples/guest-consent-v2.json" with { type: "json" };
+import notice from "../../contracts/examples/guest-consent-v3.json" with { type: "json" };
 
 // 프런트 단독 테스트에서는 응답만 대체한다. 실제 세션과 DB 검증은 GuestConsentTests에서 수행한다.
 async function mockGuestReceipts(page: Page) {
@@ -112,10 +112,8 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
   await page.getByRole("button", { name: "서버 입장" }).click();
   await expect(page.locator(".x-gp")).toContainText("3/4");
   const terms = page.getByRole("checkbox", { name: /게스트 이용약관/ });
-  const ai = page.getByRole("checkbox", { name: /AI 음성 처리/ });
-  const voice = page.getByRole("checkbox", { name: /목소리 사용 동의/ });
-  await expect(page.getByRole("checkbox")).toHaveCount(3);
-  await expect(voice).not.toBeChecked();
+  const ai = page.getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ });
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
   await expect(terms).not.toBeChecked();
   await expect(ai).not.toBeChecked();
   await expect(
@@ -126,10 +124,6 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
     page.getByRole("button", { name: "남은 필수 항목에 동의하고 입장하기" }),
   ).toBeVisible();
   await ai.check();
-  await expect(
-    page.getByRole("button", { name: "남은 필수 항목에 동의하고 입장하기" }),
-  ).toBeVisible();
-  await voice.check();
   const join = page.getByRole("button", { name: "입장하기", exact: true });
   await expect(join).toBeVisible();
   await terms.uncheck();
@@ -143,19 +137,20 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
   await join.click();
   await expect(page.getByRole("alert")).toContainText("마이크를 허용");
   await expect(page).toHaveURL(/code-ok$/);
-  const listenRequest = page.waitForRequest("**/api/v1/local/guest-consents");
-  await page.getByRole("button", { name: "마이크 없이 듣기만" }).click();
-  expect((await listenRequest).postDataJSON()).toMatchObject({
-    mode: "LISTEN",
-    voice_checked: false,
-    voice_use: false,
-    ai_processing: false,
-    ai_checked: false,
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
   });
-  await expect(page.locator('[data-ctl="mic"]').first()).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  const retryRequest = page.waitForRequest("**/api/v1/local/guest-consents");
+  await join.click();
+  expect((await retryRequest).postDataJSON()).toMatchObject({
+    mode: "SPEAK",
+    ai_processing: true,
+    ai_checked: true,
+  });
+  const mic = page.locator('[data-ctl="mic"]').first();
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".sy-head")).toContainText("스쿼드 1");
   await page.locator('[data-ui="settings"]').first().click();
   await page.getByRole("button", { name: "개인정보와 차단" }).click();
@@ -204,8 +199,12 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   await page.getByLabel("닉네임").fill("바로입장");
   await page.getByLabel("내가 말할 언어").selectOption("ja");
   await page.getByLabel("통역을 들을 언어").selectOption("en");
-  await page.getByRole("button", { name: /AI 음성 처리 동의 보기/ }).click();
-  await expect(page.locator(".guest-detail")).toContainText("거부해도 듣기만");
+  await page
+    .getByRole("button", { name: /음성 사용 및 AI 통역 처리 동의 보기/ })
+    .click();
+  await expect(page.locator(".guest-detail")).toContainText(
+    "마이크를 허용해야",
+  );
   await page.locator(".guest-history summary").click();
   await expect(page.locator(".guest-history")).toContainText("24시간");
   await expect(page.locator(".guest-history")).toContainText("동의문 버전");
@@ -227,8 +226,6 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
     .click();
   expect((await speakRequest).postDataJSON()).toMatchObject({
     mode: "SPEAK",
-    voice_checked: false,
-    voice_use: true,
     ai_processing: true,
     ai_checked: false,
   });
@@ -242,27 +239,22 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   );
 });
 
-test("듣기만 선택하면 마이크 권한을 요청하지 않는다", async ({ page }) => {
-  await mockGuestReceipts(page);
+test("마이크가 없으면 동의 저장과 음성방 입장을 막는다", async ({ page }) => {
+  let saves = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/local/guest-consents")) saves++;
+  });
   await page.goto("/screens/guest");
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
-      document.body.dataset.requested = "true";
-      throw new Error("마이크 접근");
+      throw new DOMException("", "NotFoundError");
     };
   });
-  await page
-    .getByRole("button", { name: "이용약관에 동의하고 듣기만" })
-    .click();
-  await expect(page).toHaveURL(/party-call$/);
-  await expect(page.locator("body")).not.toHaveAttribute(
-    "data-requested",
-    "true",
-  );
-  await expect(page.locator('[data-ctl="mic"]').first()).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await expect(page.getByRole("button", { name: /듣기만/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /필수 항목 모두/ }).click();
+  await expect(page.getByRole("alert")).toContainText("마이크 연결");
+  await expect(page).toHaveURL(/guest$/);
+  expect(saves).toBe(0);
 });
 
 test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다", async ({
@@ -272,12 +264,10 @@ test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다
   await page.route("**/api/v1/local/guest-consents", async (route) => {
     const data = route.request().postDataJSON();
     expect(data).toMatchObject({
-      mode: "LISTEN",
+      mode: "SPEAK",
       terms_accepted: true,
-      ai_processing: false,
+      ai_processing: true,
       ai_checked: false,
-      voice_use: false,
-      voice_checked: false,
     });
     expect(data).not.toHaveProperty("nickname");
     expect(data).not.toHaveProperty("code");
@@ -295,10 +285,13 @@ test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다
     });
   });
   await page.goto("/screens/guest");
-  const listen = page.getByRole("button", { name: /동의하고 듣기만/ });
-  await listen.click();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+  });
+  const join = page.getByRole("button", { name: /필수 항목 모두/ });
+  await join.click();
   await expect(page.getByRole("alert")).toContainText("저장하지 못했어요");
   await expect(page).toHaveURL(/guest$/);
-  await listen.click();
+  await join.click();
   await expect(page).toHaveURL(/party-call$/);
 });

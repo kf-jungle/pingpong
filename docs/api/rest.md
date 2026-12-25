@@ -275,7 +275,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
   "listen_lang": "ko",
   "consents": {
     "ai_processing": true,
-    "voice_use": true,
     "voice_sample": false,
     "transcript": false
   }
@@ -293,9 +292,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-- 네 동의 필드를 모두 전송한다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 발화하려면 AI 음성 처리(`ai_processing`)와 통화 중 목소리 사용(`voice_use`)에 각각 동의해야 한다. 하나라도 `false`면 `422 CONSENT_REQUIRED`다.
-- 초대 입장만 요청 최상위에 `listen_only: true`를 보낼 수 있다. 생략하면 발화 모드다. 듣기만 할 때는 `ai_processing`, `voice_use`, `voice_sample`이 모두 `false`여야 하며, 하나라도 `true`이면 `422 INVALID_REQUEST`다. `transcript`는 별도 선택이다. [듣기만 입장 예시](../../contracts/room.invite.listen-only.request.json)
-- 듣기 전용 참여자는 마이크를 송출할 수 없다. 동의 변경과 토큰 재발급 시 서버에 저장한 입장 모드를 사용한다. 발화하려면 다시 입장해야 한다.
+- 세 동의 필드는 모두 보낸다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 통화 중 음성 사용과 실시간 AI 통역 처리에 동의하지 않으면(`ai_processing: false`) `422 CONSENT_REQUIRED`를 반환한다.
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다.
 - `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`도 전송

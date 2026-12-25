@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/local/guest-consents")
 class GuestConsentController {
-    static final String VERSION = "local-guest-v2";
+    static final String VERSION = "local-guest-v3";
     private final ConsentHistory history;
 
     GuestConsentController(ConsentHistory history) {
@@ -30,7 +30,6 @@ class GuestConsentController {
 
     enum Mode {
         SPEAK,
-        LISTEN,
         SERVER
     }
 
@@ -41,10 +40,8 @@ class GuestConsentController {
             @NotNull Mode mode,
             @NotNull Boolean termsAccepted,
             @NotNull Boolean aiProcessing,
-            @NotNull Boolean voiceUse,
             @NotNull Boolean termsChecked,
-            @NotNull Boolean aiChecked,
-            @NotNull Boolean voiceChecked) {
+            @NotNull Boolean aiChecked) {
         String roomKey() {
             return roomId == null ? null : roomId.toString();
         }
@@ -58,14 +55,12 @@ class GuestConsentController {
     Receipt record(@Valid @RequestBody Entry entry, HttpServletRequest request) {
         if (!VERSION.equals(entry.noticeVersion())
                 || (entry.mode() == Mode.SERVER) != (entry.roomId() == null)
-                || (entry.mode() != Mode.SPEAK && (entry.aiChecked() || entry.voiceChecked()))) {
+                || (entry.mode() == Mode.SERVER && (entry.aiChecked() || entry.aiProcessing()))) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        if (!entry.termsAccepted()) {
+        if (!entry.termsAccepted() || (entry.mode() == Mode.SPEAK && !entry.aiProcessing())) {
             throw new ApiException(ErrorCode.CONSENT_REQUIRED);
         }
-        new Consents(entry.aiProcessing(), entry.voiceUse(), false, false)
-                .validateFor(entry.mode() != Mode.SPEAK);
         history.recordEntry(guest(request), entry);
         return new Receipt(entry.eventId(), VERSION, false);
     }

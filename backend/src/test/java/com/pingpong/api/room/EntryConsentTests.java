@@ -29,39 +29,22 @@ class EntryConsentTests {
                         Path.of("../contracts/room.invite.default-voice.request.json").toFile(),
                         JoinByInviteRequest.class);
         assertThat(request.consents().voiceSample()).isFalse();
-        request.validateConsents();
+        request.consents().requireAiProcessing();
         assertThat(request.voiceSampleId()).isNull();
     }
 
     @Test
-    @DisplayName("듣기만 명시한 초대만 음성 동의 없이 허용하고 발화 동의가 섞이면 거절한다")
-    void listenOnlyInvite() {
-        var request =
-                mapper.readValue(
-                        Path.of("../contracts/room.invite.listen-only.request.json").toFile(),
-                        JoinByInviteRequest.class);
-        request.validateConsents();
-        assertThat(request.listenOnly()).isTrue();
-        assertThat(request.voiceSampleId()).isNull();
-        assertThatThrownBy(() -> request.consents().validateFor(false))
+    @DisplayName("선택 동의만으로 음성 처리 동의를 대신할 수 없다")
+    void requiredConsent() {
+        assertThatThrownBy(() -> new Consents(false, true, true).requireAiProcessing())
                 .isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> new Consents(true, false, false, false).validateFor(false))
-                .isInstanceOf(ApiException.class);
-        for (var invalid :
-                new Consents[] {
-                    new Consents(true, false, false, false),
-                    new Consents(false, true, false, false),
-                    new Consents(false, false, true, false)
-                }) {
-            assertThatThrownBy(() -> invalid.validateFor(true)).isInstanceOf(ApiException.class);
-        }
     }
 
     @Test
     @DisplayName("샘플 미동의 시 모든 입장 요청에서 이전 샘플 ID를 무시한다")
     void ignorePreviousSample() {
-        var consent = new Consents(true, true, false, false);
-        var invite = new JoinByInviteRequest(Lang.KO, Lang.EN, consent, "old", "손님", false);
+        var consent = new Consents(true, false, false);
+        var invite = new JoinByInviteRequest(Lang.KO, Lang.EN, consent, "old", "손님");
         var join = new JoinRoomRequest(Lang.KO, Lang.EN, consent, "old");
         var create =
                 new CreateRoomRequest(
@@ -83,11 +66,11 @@ class EntryConsentTests {
     @Test
     @DisplayName("샘플 동의 시 전달된 ID를 유지하고 AI 처리 동의는 별도로 검사한다")
     void sampleDoesNotReplaceAiConsent() {
-        var consent = new Consents(true, true, true, false);
+        var consent = new Consents(true, true, false);
         assertThat(new JoinRoomRequest(Lang.KO, Lang.EN, consent, "vs1").voiceSampleId())
                 .isEqualTo("vs1");
         assertThat(new JoinRoomRequest(Lang.KO, Lang.EN, consent, null).voiceSampleId()).isNull();
-        assertThatThrownBy(() -> new Consents(false, true, true, false).validateFor(false))
+        assertThatThrownBy(() -> new Consents(false, true, false).requireAiProcessing())
                 .isInstanceOf(ApiException.class);
     }
 }

@@ -68,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (아직 설정 읽기와 STT·번역 가짜 함수만 있다)
+**4. 워커** (설정과 방 상태 읽기, [STT·번역·합성 모의 연동](docs/room-contracts.md))
 
 ```
 cd ai-worker
