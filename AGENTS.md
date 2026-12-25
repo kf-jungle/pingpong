@@ -90,6 +90,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 - `main` is protected. Changes land only through a pull request with one human approval, all review threads resolved, and a squash merge. A new push clears earlier approvals.
 - Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
+- When starting work, reuse the branch if one already exists for it; otherwise branch from the latest `main`. If the branch is not on the remote yet, run `git push -u origin HEAD` before writing code, without an empty commit or placeholder code. The team tracks progress in Jira, so make sure the issue is `진행 중`; if you cannot change it, tell the author.
 - End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
