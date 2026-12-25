@@ -1,0 +1,12 @@
+{
+  "nickname": "손님",
+  "speak_lang": "ko",
+  "listen_lang": "en",
+  "consents": {
+    "ai_processing": false,
+    "voice_use": false,
+    "voice_sample": false,
+    "transcript": false
+  },
+  "listen_only": true
+}

@@ -275,6 +275,8 @@
 
 ### 6.2 `issueTokens`
 
+PP-13 로컬 변경으로 초대 입장 시 [입장 규칙](rest.md#입장)을 검증하고 `issueTokens(roomId, participantId, listenOnly)`에 모드를 넘긴다. 두 인자 호출은 발화 모드다. 듣기 전용은 Redis의 기존 방 토큰 해시 앞에 `listen:`을 붙여 구분한다. 발급과 재발급 모두 LiveKit의 `canPublish`를 `false`로 설정하고 마이크 소스 권한을 주지 않는다.
+
 입력
 
 | 필드 | 타입 | 필수 | 뜻 |
@@ -455,7 +457,7 @@
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
 | R17 | 부르는 쪽은 방을 찾거나 만들고, 그 API에만 있는 조건을 먼저 확인한다. 초대 코드(영민), DM 참여자와 통화 수신자(지호), 서버 멤버(상철)다 | 제안 |
-| R18 | 이 함수는 정원, 재입장 제한, 동의, 목소리 샘플을 확인하고, 참여자와 방 상태(S3 포함)를 저장한 다음 `issueTokens`를 부른다. `issueTokens`가 성공한 뒤에 이름이 같은 알림 두 개를 보낸다. 워커에는 Redis Pub/Sub `participant.joined`([`ai-interface.md`](ai-interface.md) 4장), 방 전체에는 WebSocket `participant.joined`([`websocket.md`](websocket.md) 2장)다. 먼저 보내면 토큰 발급이 실패했을 때 워커와 화면에 없는 사람이 남는다. 음성 채널의 `voice.updated`와 통화의 `call.accepted`는 부르는 쪽이 보낸다 | 제안 |
+| R18 | 이 함수는 정원, 재입장 제한, 동의를 확인한다. `voice_sample: false`이면 샘플 ID를 무시하고 기본 음성을 사용한다. 동의한 경우에만 전달된 샘플을 확인한다. 이후 참여자와 방 상태(S3 포함)를 저장한 다음 `issueTokens`를 부른다. `issueTokens`가 성공한 뒤에 이름이 같은 알림 두 개를 보낸다. 워커에는 Redis Pub/Sub `participant.joined`([`ai-interface.md`](ai-interface.md) 4장), 방 전체에는 WebSocket `participant.joined`([`websocket.md`](websocket.md) 2장)다. 먼저 보내면 토큰 발급이 실패했을 때 워커와 화면에 없는 사람이 남는다. 음성 채널의 `voice.updated`와 통화의 `call.accepted`는 부르는 쪽이 보낸다 | 제안 |
 | R19 | 확인이나 토큰 발급에 실패하면 이 요청에서 만든 것을 남기지 않는다. 참여자와 방 상태는 `joinRoom`이, 방은 방을 만든 쪽(R17)이 지운다. 그사이 다른 사람이 같은 방에 들어왔을 수 있으므로 방은 남은 참여자가 없을 때만 지우고, 확인과 삭제를 한 번에 처리한다. Redis의 방 상태는 DB를 되돌려도 남으므로 따로 지운다. 확인에 실패했을 때의 오류 코드는 API 명세의 `ROOM_FULL`, `FORBIDDEN`, `CONSENT_REQUIRED`, `VOICE_SAMPLE_INVALID`를 쓴다. 예외의 형식은 U5에서 정한다 | 제안 |
 
 입력 예시: 1:1 통화 수락
@@ -470,6 +472,7 @@
     "listen_lang": "en",
     "consents": {
       "ai_processing": true,
+      "voice_use": true,
       "voice_sample": true,
       "transcript": true
     },

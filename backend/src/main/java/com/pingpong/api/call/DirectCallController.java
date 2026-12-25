@@ -39,8 +39,8 @@ class DirectCallController {
             responseCode = "422",
             description =
                     """
-                    - `CONSENT_REQUIRED`: `ai_processing` 또는 `voice_sample` 동의가 없음
-                    - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
+                    - `CONSENT_REQUIRED`: 발화 시 `ai_processing` 또는 `voice_use` 미동의
+                    - `VOICE_SAMPLE_INVALID`: 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
                     - `INVALID_REQUEST`: 그룹 DM에서 발신함\
                     """)
     @PostMapping("/dms/{channel_id}/call")
@@ -48,6 +48,7 @@ class DirectCallController {
     JoinRoomResponse call(
             @PathVariable("channel_id") String channelId,
             @Valid @RequestBody JoinRoomRequest request) {
+        request.consents().validateFor(false);
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 
@@ -66,13 +67,14 @@ class DirectCallController {
             responseCode = "422",
             description =
                     """
-                    - `CONSENT_REQUIRED`: `ai_processing` 또는 `voice_sample` 동의가 없음
-                    - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
+                    - `CONSENT_REQUIRED`: 발화 시 `ai_processing` 또는 `voice_use` 미동의
+                    - `VOICE_SAMPLE_INVALID`: 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
                     """)
     @PostMapping("/calls/{room_id}/accept")
     @ResponseStatus(HttpStatus.CREATED)
     JoinRoomResponse accept(
             @PathVariable("room_id") String roomId, @Valid @RequestBody JoinRoomRequest request) {
+        request.consents().validateFor(false);
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 

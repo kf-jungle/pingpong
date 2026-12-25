@@ -1,4 +1,8 @@
+import { useGo } from "../../app/navigation";
+import { update } from "../../app/store";
+import { MicrophoneTest } from "./MicrophoneTest";
 export function MicDeniedScreen() {
+  const go = useGo();
   return (
     <>
       <div className="gt gt-c stp">
@@ -50,7 +54,7 @@ export function MicDeniedScreen() {
               <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/artwork.svg#ge8d9b8aa9c" />
               </svg>
-              <span className="grow">pingpong.example</span>
+              <span className="grow">{window.location.host}</span>
               <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
                 <use href="/artwork.svg#g5f40274c30" />
               </svg>
@@ -75,19 +79,17 @@ export function MicDeniedScreen() {
                 이 화면으로 돌아와 다시 테스트합니다.
               </li>
             </ol>
+            <MicrophoneTest retry />
             <div className="gt-f">
-              <button className="btn qui" type="button">
-                마이크 없이 듣기만
-              </button>
               <button
-                className="btn pri big"
+                className="btn qui"
                 type="button"
-                data-go="device-check"
+                onClick={() => {
+                  update({ micStatus: "listenOnly" });
+                  go.back("device-check");
+                }}
               >
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#g0280e58ee7" />
-                </svg>
-                다시 테스트
+                마이크 없이 듣기만
               </button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { RoomConsentSettings } from "./RoomConsentSettings";
 import type { CSSProperties } from "react";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
@@ -191,6 +192,7 @@ export function SetPrivacyScreen() {
                   <PartyAccountTools />
                 </header>
                 <div className="se-b">
+                  <RoomConsentSettings />
                   <div>
                     <div className="set">
                       <div className="grow">

@@ -1,3 +1,4 @@
+import { languages } from "../onboarding/consent";
 import {
   AudioLines,
   ArrowUpRight,
@@ -86,7 +87,7 @@ function Keys({ mini = false }: { mini?: boolean }) {
   );
 }
 function Profile() {
-  const { status } = useDemo(),
+  const { status, roomEntry } = useDemo(),
     server = useDemo(activeGame);
   return (
     <div className="corner-own">
@@ -98,7 +99,7 @@ function Profile() {
       >
         <Avatar id="me" size={36} />
         <span className="identity-copy">
-          <b>도윤</b>
+          <b>{roomEntry?.nickname ?? "도윤"}</b>
           <small className="t">{status || server + " 게임 중"}</small>
         </span>
         <ChevronDown className="ic" />
@@ -295,7 +296,7 @@ export function Participants() {
   );
 }
 export function AudioMode({ person }: { person?: ParticipantId }) {
-  const { mix, language } = useDemo();
+  const { mix, listenLang } = useDemo();
   const fallback = useScreen() === "call-fallback";
   const translated = useDemo((s) => s.translated) && !fallback;
   if (fallback) return null;
@@ -323,7 +324,7 @@ export function AudioMode({ person }: { person?: ParticipantId }) {
       {!person && (
         <button data-go="set-translate">
           <Languages className="ic" />
-          {language}
+          {languages[listenLang]}
           <ChevronDown className="ic" />
         </button>
       )}

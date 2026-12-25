@@ -120,8 +120,22 @@ test("동의에서 목소리 등록을 선택하지 않으면 해당 단계를 �
   page,
 }) => {
   await page.goto("/screens/consent");
-  await page.getByRole("checkbox", { name: /목소리 등록/ }).click();
-  await page.locator('[data-go="device-check"]').click();
+  await expect(
+    page.getByRole("checkbox", { name: /목소리 등록/ }),
+  ).not.toBeChecked();
+  await page.getByRole("checkbox", { name: /AI 음성 처리/ }).click();
+  await page.getByRole("checkbox", { name: /목소리 사용/ }).click();
+  await page.getByRole("button", { name: "다음" }).click();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () =>
+      new MediaStream([
+        new AudioContext()
+          .createMediaStreamDestination()
+          .stream.getAudioTracks()[0],
+      ]);
+  });
+  await page.getByRole("button", { name: "마이크 테스트" }).click();
+  await expect(page.getByRole("progressbar")).toBeVisible();
   await page.locator(".gt-f .pri").click();
   await expect(page).toHaveURL(/home$/);
 });
@@ -243,4 +257,50 @@ test("원문을 마우스로 확인하고 통화 마이크와 자막, 방 채팅
     "false",
   );
   await expect(page.locator(".sy-log")).toBeHidden();
+});
+
+test("언어를 유지하고 권한 재허용과 화면 이탈 시 테스트 트랙을 정리한다", async ({
+  page,
+}) => {
+  await page.goto("/screens/consent");
+  const say = page.getByLabel("내가 말할 언어");
+  const hear = page.getByLabel("통역을 들을 언어");
+  await say.selectOption("ja");
+  await hear.selectOption("en");
+  await page.getByRole("checkbox", { name: /AI 음성 처리/ }).click();
+  const next = page.getByRole("button", { name: "다음" });
+  await next.click();
+  await expect(page.getByRole("alert")).toContainText("목소리 사용");
+  await expect(page.getByRole("alert")).not.toContainText("AI 음성 처리");
+  await page.getByRole("checkbox", { name: /목소리 사용/ }).click();
+  await next.click();
+  await page.evaluate(() => {
+    let blocked = true;
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (blocked) {
+        blocked = false;
+        throw new DOMException("", "NotAllowedError");
+      }
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      const track = stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        document.body.dataset.released = track.readyState;
+      };
+      document.body.dataset.released = "live";
+      return stream;
+    };
+  });
+  await page.getByRole("button", { name: "마이크 테스트" }).click();
+  await expect(page).toHaveURL(/mic-denied$/);
+  await page.getByRole("button", { name: "다시 테스트" }).click();
+  await expect(page).toHaveURL(/device-check$/);
+  await expect(page.locator("body")).toHaveAttribute("data-released", "ended");
+  await page.getByRole("button", { name: "다시 테스트" }).click();
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await page.getByRole("button", { name: "뒤로" }).click();
+  await expect(say).toHaveValue("ja");
+  await expect(hear).toHaveValue("en");
+  await expect(page.locator("body")).toHaveAttribute("data-released", "ended");
 });

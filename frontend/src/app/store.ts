@@ -1,3 +1,12 @@
+import {
+  emptyConsent,
+  prepareEntry,
+  type Consent,
+  type Language,
+  type MicStatus,
+  type RoomEntry,
+  type GuestDecision,
+} from "../features/onboarding/consent";
 import { create } from "zustand";
 import type { ScreenId } from "./screens";
 import type { avatars } from "./fixtures";
@@ -118,7 +127,12 @@ type State = {
   approvals: ParticipantId[];
   recordMembers: ParticipantId[];
   pendingConsent: "rec-wait" | "rec-me" | "rec-alex" | "rec-join";
-  consent: { mic: boolean; voice: boolean; history: boolean };
+  consent: Consent;
+  nickname: string;
+  speakLang: Language;
+  listenLang: Language;
+  micStatus: MicStatus;
+  roomEntry: RoomEntry | null;
   glossaryOrigin: ScreenId;
   stageRequest: boolean;
   stageDecision: "pending" | "accepted" | "dismissed";
@@ -147,7 +161,6 @@ type State = {
   drafts: Record<string, string>;
   code: string;
   guest: boolean;
-  checked: boolean;
   commandQuery: string | null;
   agent: boolean;
   command: string;
@@ -156,7 +169,6 @@ type State = {
   requested: string[];
   fixed: string;
   terms: Term[];
-  language: string;
   editing: string;
 };
 export const initial: State = {
@@ -177,7 +189,12 @@ export const initial: State = {
   channelLists: {},
   games: {},
   pendingConsent: "rec-wait",
-  consent: { mic: true, voice: true, history: false },
+  consent: emptyConsent,
+  nickname: "손님 4821",
+  speakLang: "ko",
+  listenLang: "ko",
+  micStatus: "idle",
+  roomEntry: null,
   glossaryOrigin: "party-call",
   stageRequest: false,
   stageDecision: "pending",
@@ -205,7 +222,6 @@ export const initial: State = {
   drafts: {},
   code: "",
   guest: false,
-  checked: false,
   commandQuery: null,
   agent: false,
   command: "",
@@ -222,7 +238,6 @@ export const initial: State = {
       roomId: 4,
     },
   ],
-  language: "한국어",
   editing: "",
 };
 export const useDemo = create<State>(() => initial);
@@ -300,6 +315,21 @@ export function send(key: string, text: string) {
 }
 // 방 이동과 임시방 정리를 한 번에 처리해 사이드바와 모집 목록이 함께 바뀐다.
 export function move(id: number | null, available = read().rooms): ScreenId {
+  return moveToRoom(id, available, null);
+}
+
+export function enterGuestRoom(decision: GuestDecision): ScreenId {
+  const s = read();
+  const entry = prepareEntry({ ...s, ...decision });
+  if (!entry) return "guest-check";
+  return moveToRoom(s.preview, s.rooms, entry);
+}
+
+function moveToRoom(
+  id: number | null,
+  available: Room[],
+  entry: RoomEntry | null,
+): ScreenId {
   const s = read();
   const room = available.find((r) => r.id === id);
   if (id !== null) {
@@ -308,8 +338,8 @@ export function move(id: number | null, available = read().rooms): ScreenId {
       if (room.members.length >= room.capacity) return "error-closed";
       if (room.access === "친구만") return "error-friends";
       if (room.access === "초대받은 사람만") return "error-private";
-      if (s.guest && !s.checked) {
-        update({ preview: id });
+      if (s.guest && !entry) {
+        update({ preview: id, consent: emptyConsent, micStatus: "idle" });
         return "guest-check";
       }
     }
@@ -350,6 +380,17 @@ export function move(id: number | null, available = read().rooms): ScreenId {
       (t) => t.scope !== "room" || next.some((r) => r.id === t.roomId),
     ),
     current: id,
+    ...(entry
+      ? {
+          guest: true,
+          roomEntry: entry,
+          mic: !entry.listenOnly,
+          consent: emptyConsent,
+          micStatus: "idle",
+        }
+      : s.current !== id
+        ? { roomEntry: null }
+        : {}),
     preview: id ?? s.current ?? 5,
     ...cleanup,
     ...(s.current === id

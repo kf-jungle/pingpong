@@ -5,4 +5,8 @@ package com.pingpong.api.auth;
  *
  * <p>방장인지, 회원인지는 담지 않는다. 필요한 기능이 participantId 로 확인한다.
  */
-public record RoomParticipant(String roomId, String participantId) {}
+public record RoomParticipant(String roomId, String participantId, boolean listenOnly) {
+    public RoomParticipant(String roomId, String participantId) {
+        this(roomId, participantId, false);
+    }
+}

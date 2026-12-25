@@ -40,8 +40,6 @@ const navigateTo: Record<string, ScreenId> = {
   "accept-term": "term-recommend",
   reissue: "invite-reset",
   revoke: "invite-off",
-  device: "mic-denied",
-  "guest-cancel": "guest-board",
   "retry-draft": "drafts",
   verify: "profile-setup",
 };
@@ -83,6 +81,10 @@ export function control(key: string, go: Go) {
   const s = read();
   switch (key) {
     case "mic":
+      if ((s.roomEntry?.listenOnly ?? s.micStatus === "listenOnly") && !s.mic) {
+        notify("마이크를 쓰려면 다시 입장해 권한을 허용해 주세요.");
+        return;
+      }
       update({ mic: !s.mic });
       break;
     case "listen":
@@ -452,16 +454,6 @@ export function action(button: HTMLElement, id: ScreenId, go: Go) {
     void checkInvite(go);
     return;
   }
-  if ("enterServer" in d) {
-    move(null);
-    update({ guest: true, checked: false, preview: 5 });
-    go(
-      ["012345", "demo-party-invite"].includes(s.code)
-        ? "guest-check"
-        : "guest-board",
-    );
-    return;
-  }
   if ("newServer" in d) {
     const value = document
       .querySelector<HTMLInputElement>('[name="server-name"]')
@@ -525,6 +517,13 @@ export function action(button: HTMLElement, id: ScreenId, go: Go) {
     return;
   }
   if (p === "records") {
+    if (s.roomEntry && !s.roomEntry.consent.transcript) {
+      notify(
+        "기록을 시작하려면 개인정보 설정에서 이 방의 대화 기록에 동의해 주세요.",
+      );
+      go("set-privacy");
+      return;
+    }
     if (!s.current) {
       notify("음성방에 먼저 입장해 주세요.");
       return;
@@ -551,11 +550,6 @@ export function action(button: HTMLElement, id: ScreenId, go: Go) {
     notify("추가할 참여자가 없어요.");
     return;
   }
-  if (p === "guest-ready") {
-    update({ checked: true });
-    go(move(s.preview));
-    return;
-  }
   if (p === "original") {
     const el = button.nextElementSibling;
     if (el) {
@@ -579,6 +573,12 @@ export function action(button: HTMLElement, id: ScreenId, go: Go) {
   }
   if (p.startsWith("role:")) {
     go("roles");
+    return;
+  }
+  if (p === "audio-help") {
+    notify(
+      "기기의 출력 장치와 볼륨을 확인해 주세요. 스피커 테스트는 시연 화면이에요.",
+    );
     return;
   }
   if (p === "soundcheck") {

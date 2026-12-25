@@ -7,7 +7,7 @@ npm ci
 npm run dev
 ```
 
-Vite가 출력한 로컬 주소에서 시작한다. 시안은 백엔드, 마이크, 카메라, 개인 키 없이 실행된다.
+Vite가 출력한 로컬 주소에서 시작한다. 게스트 입장의 동의 이력 저장은 아래 로컬 서버가 필요하다. 다른 화면은 프론트엔드만으로 확인할 수 있다.
 
 | 주소                    | 확인할 내용                                                          |
 | ----------------------- | -------------------------------------------------------------------- |
@@ -20,6 +20,24 @@ Vite가 출력한 로컬 주소에서 시작한다. 시안은 백엔드, 마이�
 | `/dev/api`              | Markdown에서 읽은 검증 상태와 담당자별 검색                          |
 
 개발 서버에서 M으로 화면 목록을 연다. F7로 AI 채팅을 열고 `/음량 Alex 70`을 보낸 다음 Alex를 우클릭해 변경된 음량을 확인한다. F8은 마이크, F9는 통역, F10은 듣기다. 자막은 헤더에서 따로 끈다. 입력창에서는 단축키를 처리하지 않는다.
+
+## 게스트 동의 시연
+
+루트 README의 로컬 환경 설정대로 PostgreSQL과 Redis를 준비하고, 백엔드를 다음과 같이 시작한다. 이 프로필은 개인 개발 환경에서만 사용한다.
+
+```sh
+cd backend
+./gradlew bootRun --args='--spring.profiles.active=local-consent --server.address=127.0.0.1'
+```
+
+`/screens/guest`에서 입장하면 `POST /api/v1/local/guest-consents`가 게스트 세션과 [동의문 버전](../contracts/examples/guest-consent-v2.json)을 연결한다. 저장 실패 시 입장하지 않는다. 설정의 개인정보와 차단 화면에서 기록 동의를 바꾸면 `PUT /api/v1/local/guest-consents/{entryId}/transcript`가 동일 세션의 선택을 추가한다. 실제 방 토큰은 발급하지 않는다.
+
+동의문 변경 시 기존 버전 파일은 보존하고 새 파일과 서버 버전을 함께 갱신한다. `terms_checked`, `ai_checked`, `voice_checked`는 개별 체크 여부고 `terms_accepted`, `ai_processing`, `voice_use`는 일괄 동의를 포함한 최종 선택이다. 듣기만 또는 서버 입장 시에는 약관만 적용하고 음성 관련 값은 모두 false로 보낸다. 실제 서비스의 음성 처리에 이 동의를 재사용하지 않는다. 이력은 각 행이 생성된 뒤 24시간이 지나면 서버가 1분마다 정리한다. 서버가 꺼져 있으면 재시작 후 정리한다.
+
+```sql
+SELECT recorded_at, action, notice_version, terms_accepted, ai_processing, voice_sample, transcript
+FROM consent_history ORDER BY seq DESC LIMIT 10;
+```
 
 ## 구현 범위
 

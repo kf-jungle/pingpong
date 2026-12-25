@@ -176,8 +176,6 @@ function Screen() {
                 field.disabled = !["2", "existing"].includes(target.value);
             }
           }
-          if (target instanceof HTMLSelectElement && target.name === "hear")
-            update({ language: target.selectedOptions[0].text });
         }}
         onSubmit={submit}
       >

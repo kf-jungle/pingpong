@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import {
   createParty,
+  enterGuestRoom,
   initial,
   move,
   read,
@@ -62,8 +63,20 @@ test("게스트는 먼저 기기를 점검하고, 팀원 음량은 서로 독립
   update({ guest: true });
   expect(move(5)).toBe("guest-check");
   expect(read().current).toBeNull();
-  update({ checked: true });
-  expect(move(5)).toBe("party-call");
+  expect(enterGuestRoom({ ...read(), termsAccepted: false })).toBe(
+    "guest-check",
+  );
+  update({
+    consent: { ...initial.consent, aiProcessing: true, voiceUse: true },
+    micStatus: "granted",
+  });
+  expect(enterGuestRoom({ ...read(), termsAccepted: true })).toBe("party-call");
+  expect(read().roomEntry?.consent.voiceEnrollment).toBe(false);
+  expect(move(4)).toBe("guest-check");
+  expect(read().current).toBe(5);
+  expect(enterGuestRoom({ ...read(), termsAccepted: false })).toBe(
+    "guest-check",
+  );
   setMix("mia", { volume: 150 });
   setMix("mia", { translated: false });
   expect(read().mix.mia?.volume).toBe(150);

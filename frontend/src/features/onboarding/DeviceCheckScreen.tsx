@@ -1,7 +1,27 @@
-import { useDemo } from "../../app/store";
+import { useGo } from "../../app/navigation";
+import { useDemo, notify, update } from "../../app/store";
+import { missingConsent } from "./consent";
 import { OnboardingTwo } from "../../shared/layouts";
 export function DeviceCheckScreen() {
-  const voice = useDemo((s) => s.consent.voice);
+  const go = useGo();
+  const { consent, micStatus } = useDemo();
+  const back = "consent";
+  function next() {
+    if (missingConsent(consent).length) {
+      go(back);
+      return;
+    }
+    if (micStatus !== "granted" && micStatus !== "listenOnly") {
+      notify("먼저 마이크 테스트를 진행해 주세요.");
+      return;
+    }
+    update({ mic: micStatus === "granted" });
+    if (consent.voiceEnrollment && micStatus === "granted") {
+      go("voice-enroll");
+      return;
+    }
+    go("home");
+  }
   return (
     <>
       <div className="gt gt-c wide stp">
@@ -45,14 +65,10 @@ export function DeviceCheckScreen() {
             </header>
             <OnboardingTwo />
             <div className="gt-f">
-              <button className="btn qui" type="button" data-go="consent">
+              <button className="btn qui" type="button" data-go={back}>
                 뒤로
               </button>
-              <button
-                className="btn pri big"
-                type="button"
-                data-go={voice ? "voice-enroll" : "home"}
-              >
+              <button className="btn pri big" type="button" onClick={next}>
                 다음
               </button>
             </div>
