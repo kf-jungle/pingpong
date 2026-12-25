@@ -25,7 +25,7 @@ import {
 import {
   defaultMix,
   activeGame,
-  people,
+  useRoomPeople,
   setMix,
   update,
   useDemo,
@@ -262,6 +262,7 @@ export function CallHeader() {
   );
 }
 export function Participants() {
+  const people = useRoomPeople();
   const room = useRoom();
   return (
     <div className="sy-people" role="group" aria-label="통화 참여자">
@@ -332,6 +333,7 @@ export function AudioMode({ person }: { person?: ParticipantId }) {
   );
 }
 export function MemberMenu() {
+  const people = useRoomPeople();
   const { mix, selected } = useDemo();
   const { volume, muted } = mix[selected] ?? defaultMix;
   const [name, lang] = people[selected];

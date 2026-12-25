@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useGo, useScreen } from "../../app/navigation";
 import {
   move,
-  people,
+  useRoomPeople,
   recruiting,
   serverRooms,
   update,
@@ -96,6 +96,7 @@ export function PartyBoard() {
   );
 }
 export function JoinPreview() {
+  const people = useRoomPeople();
   const room = useDemo((s) => s.rooms.find((r) => r.id === s.preview)),
     go = useGo();
   if (!room)

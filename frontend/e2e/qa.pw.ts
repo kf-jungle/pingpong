@@ -297,6 +297,10 @@ test("언어를 유지하고 권한 재허용과 화면 이탈 시 테스트 트
   });
   await page.getByRole("button", { name: "마이크 테스트" }).click();
   await expect(page).toHaveURL(/mic-denied$/);
+  await expect(page.getByText("마이크 권한 설정 방법")).toBeVisible();
+  await expect(page.locator(".gt-in")).not.toContainText(
+    new URL(page.url()).host,
+  );
   await page.getByRole("button", { name: "다시 테스트" }).click();
   await expect(page).toHaveURL(/device-check$/);
   await expect(page.locator("body")).toHaveAttribute("data-released", "ended");

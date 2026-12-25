@@ -1,11 +1,17 @@
 import { Flag, Languages } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { lines } from "../../app/fixtures";
-import { people, useDemo, update, type ParticipantId } from "../../app/store";
+import {
+  useRoomPeople,
+  useDemo,
+  update,
+  type ParticipantId,
+} from "../../app/store";
 import { Avatar } from "../../shared/Avatar";
 import { useScreen } from "../../app/navigation";
 
 export function Transcript() {
+  const people = useRoomPeople();
   const { current, requested, fixed } = useDemo();
   const [open, setOpen] = useState("");
   const ref = useRef<HTMLOListElement>(null);

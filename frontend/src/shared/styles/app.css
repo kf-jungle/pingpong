@@ -600,15 +600,22 @@ body {
 .sc .guest-links .btn {
   font-size: 13px;
 }
-.sc .guest-history {
+.sc .guest-history,
+.sc .mic-permission-help {
   font-size: 13px;
   color: var(--mu);
   line-height: 1.55;
 }
-.sc .guest-history summary {
+.sc .guest-history summary,
+.sc .mic-permission-help summary {
   cursor: pointer;
   color: var(--tx);
 }
-.sc .guest-history p {
+.sc .guest-history p,
+.sc .mic-permission-help p {
   margin-top: 6px;
+}
+.sc .mic-permission-help strong {
+  margin-right: 6px;
+  color: var(--tx);
 }

@@ -137,6 +137,10 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
   await join.click();
   await expect(page.getByRole("alert")).toContainText("마이크를 허용");
   await expect(page).toHaveURL(/code-ok$/);
+  await expect(page.getByRole("alert")).not.toContainText("주소창");
+  await page.getByText("마이크 권한 설정 방법").click();
+  await expect(page.getByText(/기기 설정에서 PingPong/)).toBeVisible();
+  await expect(page.getByText(/브라우저의 사이트 설정/)).toBeVisible();
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => new MediaStream();
   });
@@ -234,6 +238,13 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   await expect(
     page.locator(".corner-own .identity-copy").first(),
   ).toContainText("바로입장");
+  await expect(page.locator('.sy-person[data-person="me"]')).toHaveAttribute(
+    "title",
+    "바로입장 · JA",
+  );
+  await expect(
+    page.locator('.rev-presence[data-person="me"]').first(),
+  ).toHaveAttribute("title", /바로입장 · JA/);
   await expect(page.locator('[data-go="set-translate"]').first()).toContainText(
     "영어",
   );

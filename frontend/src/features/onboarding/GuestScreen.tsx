@@ -1,3 +1,4 @@
+import { MicPermissionHelp } from "./MicPermissionHelp";
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import { useGo } from "../../app/navigation";
@@ -58,7 +59,7 @@ export function GuestScreen() {
   const [ai, setAi] = useState(false);
   const [pending, setPending] = useState<"mic" | "saving" | null>(null);
   const retry = useRef<{ eventId: string; choice: GuestChoice } | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const all = accepted && (serverOnly || ai);
@@ -74,7 +75,7 @@ export function GuestScreen() {
       setError("닉네임을 입력해 주세요.");
       return;
     }
-    setError("");
+    setError(null);
     const request = new AbortController();
     active.current = request;
     const mode = serverOnly ? "SERVER" : "SPEAK";
@@ -88,7 +89,7 @@ export function GuestScreen() {
       if (mode === "SPEAK") {
         if (!navigator.mediaDevices?.getUserMedia) {
           setError(
-            "마이크를 지원하는 브라우저에서 HTTPS 또는 localhost로 접속해 주세요.",
+            "현재 환경에서는 마이크를 사용할 수 없어요. 다른 기기나 브라우저에서 다시 시도해 주세요.",
           );
           return;
         }
@@ -105,7 +106,7 @@ export function GuestScreen() {
           const reason = microphoneError(e);
           setError(
             reason === "denied"
-              ? "주소창의 사이트 설정에서 마이크를 허용한 뒤 다시 입장해 주세요."
+              ? "denied"
               : reason === "busy"
                 ? "마이크를 사용 중인 앱을 닫고 다시 입장해 주세요."
                 : "마이크 연결을 확인한 뒤 다시 입장해 주세요.",
@@ -198,7 +199,7 @@ export function GuestScreen() {
                 value={nickname}
                 onChange={(e) => {
                   update({ nickname: e.currentTarget.value });
-                  setError("");
+                  setError(null);
                 }}
               />
             </label>
@@ -239,9 +240,14 @@ export function GuestScreen() {
               <p>동의문 버전 {notice.version}</p>
             </details>
             {error && (
-              <p role="alert" className="entry-error">
-                {error}
-              </p>
+              <div>
+                <p role="alert" className="entry-error">
+                  {error === "denied"
+                    ? "마이크를 허용한 뒤 다시 입장해 주세요."
+                    : error}
+                </p>
+                {error === "denied" && <MicPermissionHelp />}
+              </div>
             )}
             <button
               type="button"

@@ -241,6 +241,13 @@ export const initial: State = {
   editing: "",
 };
 export const useDemo = create<State>(() => initial);
+
+export function useRoomPeople() {
+  const entry = useDemo((s) => s.roomEntry);
+  const speakLang = useDemo((s) => s.speakLang);
+  if (!entry) return people;
+  return { ...people, me: [entry.nickname, speakLang.toUpperCase()] as const };
+}
 export const update = useDemo.setState;
 export const read = useDemo.getState;
 export function serverRooms(s: State) {
