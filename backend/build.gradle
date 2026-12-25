@@ -48,6 +48,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // ErrorContractTests 가 읽는다. 적지 않으면 예시만 고쳤을 때 테스트를 건너뛴다.
+    inputs.files(fileTree('../contracts'))
 }
 
 // aosp() 는 google-java-format 의 공백 4칸 방식이다.
