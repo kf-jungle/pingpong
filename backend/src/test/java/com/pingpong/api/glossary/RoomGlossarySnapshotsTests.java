@@ -2,6 +2,9 @@ package com.pingpong.api.glossary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
 import java.util.Set;
@@ -12,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +45,18 @@ class RoomGlossarySnapshotsTests {
         assertThat(version).isEqualTo(1);
         assertThat(json.readTree(redis.opsForValue().get("room:r_1:glossary:v1")))
                 .isEqualTo(json.readTree("{\"glossary_version\": 1, \"terms\": []}"));
+    }
+
+    @Test
+    @DisplayName("저장하지 못하면 번호를 돌려주지 않고 예외를 내 방 생성도 실패하게 한다")
+    void failsWhenRedisIsDown() {
+        var brokenRedis = mock(StringRedisTemplate.class);
+        when(brokenRedis.opsForValue()).thenThrow(new RedisConnectionFailureException("연결 실패"));
+
+        assertThatThrownBy(() ->
+                        new RoomGlossarySnapshots(brokenRedis, json)
+                                .createForNewRoom("r_1", "pubg", null))
+                .isInstanceOf(RedisConnectionFailureException.class);
     }
 
     @Test
