@@ -7,7 +7,7 @@ AI agents: follow these instructions. People can ignore this block.
 - Keep the body short by default: aim for under 1,000 characters outside "자세한 설명".
 - State each fact once. Include only what helps the reviewer decide.
 - Lead with behavior, not file or class names. Explain a technical term the first time you use it.
-- Keep the headings and their order so tools can find a section by name; only "자세한 설명" may be removed. Keep "무엇을, 왜" within 300 characters and "팀원에게 알릴 것" within 600, without tables.
+- Keep the headings and their order so tools can find a section by name; only "자세한 설명" may be removed. "무엇을, 왜" and "팀원에게 알릴 것" are posted to Discord when the PR opens: keep them within 300 and 600 characters, without tables.
 - Before opening the PR, finish the AI review steps in CONTRIBUTING.md section 4.
 - State only what you ran or read. Never tick a box on the author's behalf. Ask the author to confirm it.
 - Remove instruction comments from the final body.
