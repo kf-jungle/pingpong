@@ -103,6 +103,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: PR의 Flyway 마이그레이션 버전 검사
+        if: github.event_name == 'pull_request'
+        run: python3 infra/check_migrations.py "${{ github.event.pull_request.base.sha }}"
+      - name: 병합 순서에 따른 Flyway 마이그레이션 버전 검사
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
+        run: python3 infra/check_migrations.py --each "${{ github.event.merge_group.base_sha || github.event.before }}"
       - run: docker compose config --quiet
       - run: shellcheck infra/*.sh
       - run: python3 -m unittest discover -s infra/tests -v
