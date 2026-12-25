@@ -37,7 +37,7 @@
 | 취소 | STT 출력의 `is_cancel`이 `true` → 워커가 같은 사람의 바로 앞 발화 ID를 찾음(지호) → `cancel`(영민) |
 | 입장: 방 생성, 초대 입장 | 입장 요청 → 방과 권한 확인(영민) → `currentUser`(지호) → `joinRoom`(영민) |
 | 입장: 1:1 통화, 음성 채널 | 입장 요청 → 입력 확인(API 담당) → `currentUser`(지호) → 권한 확인(API 담당) → `joinRoom`(영민). DM 참여자, 통화 수신자, 서버 멤버인지 확인하려면 요청한 사람을 먼저 알아야 한다 |
-| `joinRoom` 안 | 참여자와 방 상태 저장(영민) → `issueTokens`(지호) → `participant.joined` 알림(영민) → 입장 응답(영민) |
+| `joinRoom` 안 | 참여자와 방 상태 저장(영민) → `issueTokens`(지호) → 워커와 방 전체에 `participant.joined` 알림(영민) → 입장 응답(영민) |
 | 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → `isActive`(영민) → LiveKit 토큰 발급(지호) |
 | 연결 끊김 | LiveKit 웹훅 → 서명 확인과 중복 거르기(지호) → `handlePresence`(영민) |
 | 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → `isActive`(영민) → 참여자 상태 변경(영민) → `disconnect`(지호). 12/27 전에는 `revoke`(R12) |
@@ -455,7 +455,7 @@
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
 | R17 | 부르는 쪽은 방을 찾거나 만들고, 그 API에만 있는 조건을 먼저 확인한다. 초대 코드(영민), DM 참여자와 통화 수신자(지호), 서버 멤버(상철)다 | 제안 |
-| R18 | 이 함수는 정원, 재입장 제한, 동의, 목소리 샘플을 확인하고, 참여자와 방 상태(S3 포함)를 저장한 다음 `issueTokens`를 부른다. `issueTokens`가 성공한 뒤에 Redis Pub/Sub으로 `participant.joined`([`ai-interface.md`](ai-interface.md) 4장)를 보낸다. 먼저 보내면 토큰 발급이 실패했을 때 워커에 없는 사람이 남는다 | 제안 |
+| R18 | 이 함수는 정원, 재입장 제한, 동의, 목소리 샘플을 확인하고, 참여자와 방 상태(S3 포함)를 저장한 다음 `issueTokens`를 부른다. `issueTokens`가 성공한 뒤에 이름이 같은 알림 두 개를 보낸다. 워커에는 Redis Pub/Sub `participant.joined`([`ai-interface.md`](ai-interface.md) 4장), 방 전체에는 WebSocket `participant.joined`([`websocket.md`](websocket.md) 2장)다. 먼저 보내면 토큰 발급이 실패했을 때 워커와 화면에 없는 사람이 남는다. 음성 채널의 `voice.updated`와 통화의 `call.accepted`는 부르는 쪽이 보낸다 | 제안 |
 | R19 | 확인이나 토큰 발급에 실패하면 이 요청에서 만든 것을 남기지 않는다. 참여자와 방 상태는 `joinRoom`이, 방은 방을 만든 쪽(R17)이 지운다. Redis의 방 상태는 DB를 되돌려도 남으므로 따로 지운다. 확인에 실패했을 때의 오류 코드는 API 명세의 `ROOM_FULL`, `FORBIDDEN`, `CONSENT_REQUIRED`, `VOICE_SAMPLE_INVALID`를 쓴다. 예외의 형식은 U5에서 정한다 | 제안 |
 
 입력 예시: 1:1 통화 수락
@@ -499,7 +499,7 @@
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X5 | 입장 API 5개(방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신과 수락)는 `currentUser`와 `joinRoom`으로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다. 1:1 통화와 음성 채널의 방을 만드는 함수는 아직 없다 (U12) | [`rest.md`](rest.md) 13장 "입장", [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
 | X6 | LiveKit 웹훅 요청의 값으로 `handlePresence`의 입력을 모두 채울 수 있다 | [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
-| X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 명세의 방 조회와 토큰 재발급에는 403 `FORBIDDEN`으로 적혀 있어 노션 명세를 고쳐야 한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
+| X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 명세의 방 조회와 토큰 재발급에는 403 `FORBIDDEN`으로, 공통 오류 표에는 유효하지 않은 `room_token`이 401 `LOGIN_REQUIRED`로 적혀 있다. 에러 코드 표에는 `ROOM_TOKEN_INVALID`가 없다. 그대로 만들면 화면이 로그인 화면으로 보낼 수 있어 노션 명세를 고쳐야 한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md), [`p0/README.md`](p0/README.md), [`overview.md`](overview.md) 5장 |
 | X8 | T8은 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항과 다르다. 08항은 발화 시작 순번을 매기고, 우선순위가 같으면 먼저 말한 순서를 지킨다고 적었다. 기능 목록은 순서를 지킨다고만 적어 어느 쪽인지 정하지 않았다. 영민, 소희와 합의한 뒤 한쪽을 고쳐야 한다 | 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항, "전체 기능 목록"의 "재생 순서 관리" |
 
 ## 8. 미정
@@ -516,5 +516,7 @@
 | U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1) | 음성 명령을 구현하기 전 |
 | U14 | `disconnect`가 실패했을 때 | 지호 쪽에서 다시 시도한다 (추측). 퇴장을 저장한 뒤라 본인과 방장이 다시 요청해도 끊을 수 없고, LiveKit 연결만 남는다 | 12/27 `disconnect`를 만들 때 |
 | U15 | 긴급한 말이 왔을 때 재생 중인 일반 말을 끊는지 | 재생 중인 말은 끊지 않고, 끝나면 바로 긴급한 말을 재생한다 | 긴급 지시 우선 재생을 구현하기 전 |
+| U16 | 앞 번호를 기다리지 않고 넘어가 재생하지 못한 음성(T12, T13)을 워커에 알리는 방법 | 재생기가 건너뛴 사람과 번호를 로그로 남기고, 원음으로는 바꾸지 않는다 (추측). 합성은 성공했으므로 워커는 정상으로 본다(T11). 출력의 `error_code`는 목표 언어마다 하나라서 한 사람만 놓친 경우를 나타낼 수 없다 | U8의 값을 정할 때 |
+| U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 같은 방에 `user_id`나 `guest_id`가 같은 참여자가 있으면 새로 만들지 않고 그 `participant_id`로 토큰만 다시 발급한다. 정원은 확인하지 않고 `participant.joined`도 보내지 않는다 (추측). 정하지 않으면 새로고침한 사람이 둘이 되거나, 정원이 찬 방에서 본인이 `ROOM_FULL`로 막힌다 | `joinRoom`을 구현하기 전 |
 
 U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6으로 옮겼다.
