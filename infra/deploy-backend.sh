@@ -54,6 +54,7 @@ if [[ -n "$container" ]]; then
   }
 fi
 
-# 가져오기 실패 시 기존 프로세스는 그대로 유지한다.
-timeout 120 docker pull "$image" >/dev/null
+# 같은 디렉터리에 pull_backend.py를 설치한다. 인증만 확인할 때는 --check-login을 쓴다.
+# 인증 또는 다운로드가 실패하면 기존 컨테이너를 교체하지 않는다.
+python3.12 -I pull_backend.py --digest "$digest"
 rollout "$image" "$previous"

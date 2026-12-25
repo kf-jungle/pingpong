@@ -40,8 +40,14 @@ class DeploymentTests(unittest.TestCase):
             "DEV_BACKEND_INSTANCE_ID": "i-0123456789abcdef0",
             "PREVIOUS": PREVIOUS,
         }
+        # 인증 자체는 test_pull_backend에서 검증한다. 여기서는 이미지 교체 순서를 확인한다.
+        (self.infra / "pull_backend.py").write_text(
+            "import os, sys\n"
+            "with open(os.environ['LOG'], 'a') as log:\n"
+            "    print('pull_backend', *sys.argv[1:], file=log)\n"
+            "sys.exit(int(os.environ.get('PULL_EXIT', '0')))\n"
+        )
         self.stub("flock", "exit 0")
-        self.stub("timeout", 'shift; exec "$@"')
         self.stub("sleep", "exit 0")
         self.stub(
             "aws",
@@ -71,7 +77,6 @@ esac
 case "$1" in
   ps) [ -z "${PREVIOUS:-}" ] || echo 0123456789ab ;;
   inspect) echo "$PREVIOUS" ;;
-  pull) exit "${PULL_EXIT:-0}" ;;
   compose)
     test "$DB_PASSWORD" = hidden-test || exit 3
     echo "image=$BACKEND_IMAGE" >> "$LOG"
@@ -179,13 +184,14 @@ esac
         code, calls = self.invoke("deploy-backend.sh", DIGEST)
         self.assertEqual(code, 0, calls)
         self.assertEqual(calls.count(" up -d "), 1)
+        self.assertLess(calls.index("pull_backend --digest " + DIGEST), calls.index("docker compose"))
         self.assertIn("compose.tls.yaml", calls)
         self.assertIn("--wait-timeout 120", calls)
 
     def test_이미지_다운로드_실패는_기존_서비스를_유지한다(self):
         code, calls = self.invoke("deploy-backend.sh", DIGEST, PULL_EXIT="1")
         self.assertNotEqual(code, 0)
-        self.assertIn("docker pull", calls)
+        self.assertIn("pull_backend --digest " + DIGEST, calls)
         self.assertNotIn("docker compose", calls)
 
     def test_지정한_서버에서_SSM_명령_성공을_확인한다(self):
