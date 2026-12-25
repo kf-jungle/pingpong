@@ -1,5 +1,7 @@
 package com.pingpong.api.auth;
 
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import io.livekit.server.AccessToken;
 import io.livekit.server.CanPublishData;
 import io.livekit.server.CanPublishSources;
@@ -67,7 +69,12 @@ public class RoomTokenService {
                 new RoomName(participant.roomId()),
                 new CanPublishSources(List.of("microphone")),
                 new CanPublishData(false));
-        return token.toJwt();
+        var jwt = token.toJwt();
+        // 인증 필터를 지난 뒤에 퇴장했을 수 있다. 그 사이에 나간 사람에게 새 토큰을 주지 않는다.
+        if (!Boolean.TRUE.equals(redis.hasKey(key(participant)))) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
+        return jwt;
     }
 
     /** 유효한 토큰이면 참여자를 돌려준다. 요청한 방과 같은 방인지는 부르는 쪽이 확인한다. */
