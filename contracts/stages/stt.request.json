@@ -1,0 +1,9 @@
+{
+  "utterance_id": "u_1",
+  "participant_id": "p_1",
+  "speak_lang": "ko",
+  "is_final": true,
+  "terms": [
+    { "term_id": "t_1", "layer": "GAME", "source_text": "확킬", "source_lang": "ko", "translations": { "en": "confirm the kill" } }
+  ]
+}
