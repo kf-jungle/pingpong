@@ -619,3 +619,21 @@ body {
   margin-right: 6px;
   color: var(--tx);
 }
+
+.sc .call-mic-error {
+  position: fixed;
+  z-index: 1001;
+  bottom: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, 90vw);
+  padding: 18px;
+  background: white;
+  color: #242631;
+  border-radius: 14px;
+  box-shadow: 0 4px 24px #14172230;
+  line-height: 1.55;
+}
+.sc .call-mic-error .btn {
+  margin-top: 10px;
+}

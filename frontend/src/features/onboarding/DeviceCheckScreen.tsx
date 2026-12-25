@@ -1,21 +1,16 @@
 import { useGo } from "../../app/navigation";
-import { useDemo, notify, update } from "../../app/store";
+import { useDemo } from "../../app/store";
 import { missingConsent } from "./consent";
 import { OnboardingTwo } from "../../shared/layouts";
 export function DeviceCheckScreen() {
   const go = useGo();
-  const { consent, micStatus } = useDemo();
+  const { consent } = useDemo();
   const back = "consent";
   function next() {
     if (missingConsent(consent).length) {
       go(back);
       return;
     }
-    if (micStatus !== "granted") {
-      notify("먼저 마이크 테스트를 진행해 주세요.");
-      return;
-    }
-    update({ mic: true });
     if (consent.voiceEnrollment) {
       go("voice-enroll");
       return;
@@ -62,6 +57,7 @@ export function DeviceCheckScreen() {
           <div className="gt-in">
             <header>
               <h1>마이크와 스피커 점검</h1>
+              <p className="mut">마이크 테스트를 건너뛰어도 돼요.</p>
             </header>
             <OnboardingTwo />
             <div className="gt-f">

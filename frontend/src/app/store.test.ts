@@ -58,7 +58,7 @@ test("정원이 찬 방을 거절해도 이전 통화 상태를 유지한다", (
   expect(read().rooms.filter(recruiting)).toHaveLength(1);
   expect(read().rooms.filter((r) => r.members.includes("me"))).toHaveLength(1);
 });
-test("게스트는 먼저 기기를 점검하고, 팀원 음량은 서로 독립적이다", () => {
+test("게스트는 권한 없이 음소거로 입장하고, 팀원 음량은 서로 독립적이다", () => {
   move(null);
   update({ guest: true });
   expect(move(5)).toBe("guest-check");
@@ -68,9 +68,10 @@ test("게스트는 먼저 기기를 점검하고, 팀원 음량은 서로 독립
   );
   update({
     consent: { ...initial.consent, aiProcessing: true },
-    micStatus: "granted",
+    micStatus: "denied",
   });
   expect(enterGuestRoom({ ...read(), termsAccepted: true })).toBe("party-call");
+  expect(read().mic).toBe(false);
   expect(read().roomEntry?.consent.voiceEnrollment).toBe(false);
   expect(move(4)).toBe("guest-check");
   expect(read().current).toBe(5);

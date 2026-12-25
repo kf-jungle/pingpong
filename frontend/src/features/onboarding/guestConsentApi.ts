@@ -1,5 +1,5 @@
 import { z } from "zod";
-import notice from "../../../../contracts/examples/guest-consent-v3.json";
+import notice from "../../../../contracts/examples/guest-consent-v4.json";
 import { ApiError } from "../../shared/api/client";
 
 const endpoint = "/api/v1/local/guest-consents";

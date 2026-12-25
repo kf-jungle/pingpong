@@ -32,9 +32,9 @@ cd backend
 ./gradlew bootRun --args='--spring.profiles.active=local-consent --server.address=127.0.0.1'
 ```
 
-`/screens/guest`에서 입장하면 `POST /api/v1/local/guest-consents`가 게스트 세션과 [동의문 버전](../contracts/examples/guest-consent-v3.json)을 연결한다. 저장 실패 시 입장하지 않는다. 설정의 개인정보와 차단 화면에서 기록 동의를 바꾸면 `PUT /api/v1/local/guest-consents/{entryId}/transcript`가 동일 세션의 선택을 추가한다. 실제 방 토큰은 발급하지 않는다.
+`/screens/guest`에서 입장하면 `POST /api/v1/local/guest-consents`가 게스트 세션과 [동의문 버전](../contracts/examples/guest-consent-v4.json)을 연결한다. 저장 실패 시 입장하지 않는다. 설정의 개인정보와 차단 화면에서 기록 동의를 바꾸면 `PUT /api/v1/local/guest-consents/{entryId}/transcript`가 동일 세션의 선택을 추가한다. 실제 방 토큰은 발급하지 않는다.
 
-동의문 변경 시 기존 버전 파일은 보존하고 새 파일과 서버 버전을 함께 갱신한다. `terms_checked`와 `ai_checked`는 개별 체크 여부고 `terms_accepted`와 `ai_processing`은 일괄 동의를 포함한 최종 선택이다. 음성방은 용도 안내와 동의 후 마이크 권한을 확인한다. 서버 목록만 볼 때는 약관만 적용한다. 실제 서비스의 음성 처리에 이 동의를 재사용하지 않는다. 이력은 각 행이 생성된 뒤 24시간이 지나면 서버가 1분마다 정리한다. 서버가 꺼져 있으면 재시작 후 정리한다.
+동의문 변경 시 기존 버전 파일은 보존하고 새 파일과 서버 버전을 함께 갱신한다. `terms_checked`와 `ai_checked`는 개별 체크 여부고 `terms_accepted`와 `ai_processing`은 일괄 동의를 포함한 최종 선택이다. 음성방은 음소거 상태로 입장한다. 마이크 버튼이나 F8로 켤 때만 권한을 요청하고 시연에서는 즉시 장치를 해제한다. 서버 목록만 볼 때는 약관만 적용한다. 실제 서비스의 음성 처리에 이 동의를 재사용하지 않는다. 이력은 각 행이 생성된 뒤 24시간이 지나면 서버가 1분마다 정리한다. 서버가 꺼져 있으면 재시작 후 정리한다.
 
 ```sql
 SELECT recorded_at, action, notice_version, terms_accepted, ai_processing, voice_sample, transcript

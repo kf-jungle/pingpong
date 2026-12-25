@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/local/guest-consents")
 class GuestConsentController {
-    static final String VERSION = "local-guest-v3";
+    static final String VERSION = "local-guest-v4";
     private final ConsentHistory history;
 
     GuestConsentController(ConsentHistory history) {

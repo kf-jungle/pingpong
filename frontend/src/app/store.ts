@@ -146,6 +146,8 @@ type State = {
   menu: boolean;
   folded: boolean;
   mic: boolean;
+  micRequest: symbol | null;
+  micError: string | null;
   listening: boolean;
   translated: boolean;
   cc: boolean;
@@ -206,7 +208,9 @@ export const initial: State = {
   channels: ["일반", "잡담"],
   menu: false,
   folded: false,
-  mic: true,
+  mic: false,
+  micRequest: null,
+  micError: null,
   listening: true,
   translated: true,
   cc: true,
@@ -387,11 +391,13 @@ function moveToRoom(
       (t) => t.scope !== "room" || next.some((r) => r.id === t.roomId),
     ),
     current: id,
+    ...(entry || s.current !== id
+      ? { mic: false, micRequest: null, micError: null }
+      : {}),
     ...(entry
       ? {
           guest: true,
           roomEntry: entry,
-          mic: true,
           consent: emptyConsent,
           micStatus: "idle",
         }

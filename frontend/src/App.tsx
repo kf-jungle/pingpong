@@ -9,6 +9,7 @@ import { useGo, useScreen } from "./app/navigation";
 import { byId } from "./app/screens";
 import { views } from "./app/views";
 import { createParty, notify, read, update, useDemo } from "./app/store";
+import { MicPermissionHelp } from "./features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "./features/call/SpeechDemo";
 import { DevPages } from "./app/DevPages";
 import "./shared/styles/theme.css";
@@ -23,6 +24,7 @@ function Screen() {
     View = views[id];
   const [tool, setTool] = useState<ChatTool | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const micError = useDemo((s) => s.micError);
   const folded = useDemo((s) => s.folded),
     notice = useDemo((s) => s.notice);
   useEffect(() => {
@@ -49,6 +51,11 @@ function Screen() {
       };
       if (keys[e.key]) {
         e.preventDefault();
+        if (
+          e.key === "F8" &&
+          (e.repeat || !document.querySelector('[data-ctl="mic"]'))
+        )
+          return;
         control(keys[e.key], go);
       }
       if (
@@ -183,6 +190,19 @@ function Screen() {
         <PostEditor />
         {tool && <ChatOverlay tool={tool} close={() => setTool(null)} />}
         {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
+        {micError && (
+          <aside className="call-mic-error">
+            <p role="alert">{micError}</p>
+            <MicPermissionHelp />
+            <button
+              className="btn"
+              type="button"
+              onClick={() => update({ micError: null })}
+            >
+              닫기
+            </button>
+          </aside>
+        )}
         {notice && (
           <div role="status" className="app-notice">
             {notice}

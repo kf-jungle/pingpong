@@ -5,6 +5,7 @@ import {
   addListener,
 } from "../features/records/consent";
 import { postRef, reactTo, startThread } from "../features/chat/posts";
+import { toggleMicrophone } from "../features/call/toggleMicrophone";
 import { checkInvite } from "../features/onboarding/invitation";
 import {
   createParty,
@@ -81,7 +82,7 @@ export function control(key: string, go: Go) {
   const s = read();
   switch (key) {
     case "mic":
-      update({ mic: !s.mic });
+      void toggleMicrophone();
       break;
     case "listen":
       update({ listening: !s.listening });

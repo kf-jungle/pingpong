@@ -1,14 +1,12 @@
-import { MicPermissionHelp } from "./MicPermissionHelp";
 import { useEffect, useRef, useState } from "react";
-import { Mic } from "lucide-react";
+import { MicOff } from "lucide-react";
 import { useGo } from "../../app/navigation";
 import { enterGuestRoom, move, read, update, useDemo } from "../../app/store";
 import { emptyConsent } from "./consent";
 import { LanguageFields } from "./LanguageFields";
-import { microphoneError } from "./useMicrophone";
 import { isPartyInvite } from "./invitation";
 
-import notice from "../../../../contracts/examples/guest-consent-v3.json";
+import notice from "../../../../contracts/examples/guest-consent-v4.json";
 import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
 import { ApiError } from "../../shared/api/client";
 
@@ -57,7 +55,7 @@ export function GuestScreen() {
   const room = rooms.find((r) => r.id === preview);
   const [accepted, setAccepted] = useState(false);
   const [ai, setAi] = useState(false);
-  const [pending, setPending] = useState<"mic" | "saving" | null>(null);
+  const [pending, setPending] = useState(false);
   const retry = useRef<{ eventId: string; choice: GuestChoice } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -86,36 +84,8 @@ export function GuestScreen() {
       aiChecked: mode === "SPEAK" && ai,
     };
     try {
-      if (mode === "SPEAK") {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          setError(
-            "현재 환경에서는 마이크를 사용할 수 없어요. 다른 기기나 브라우저에서 다시 시도해 주세요.",
-          );
-          return;
-        }
-        setPending("mic");
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: false,
-          });
-          stream.getTracks().forEach((track) => track.stop());
-          if (request.signal.aborted) return;
-        } catch (e) {
-          if (request.signal.aborted) return;
-          const reason = microphoneError(e);
-          setError(
-            reason === "denied"
-              ? "denied"
-              : reason === "busy"
-                ? "마이크를 사용 중인 앱을 닫고 다시 입장해 주세요."
-                : "마이크 연결을 확인한 뒤 다시 입장해 주세요.",
-          );
-          return;
-        }
-      }
       if (read().preview !== preview || read().code !== code) return;
-      setPending("saving");
+      setPending(true);
       // 응답이 유실돼도 같은 결정을 다시 누르면 한 번만 기록한다.
       const previous = retry.current;
       if (
@@ -152,7 +122,6 @@ export function GuestScreen() {
             ...emptyConsent,
             aiProcessing: true,
           },
-          micStatus: "granted",
         }),
       );
     } catch (e) {
@@ -163,7 +132,7 @@ export function GuestScreen() {
             : "동의 이력을 저장하지 못했어요. 서버 연결을 확인하고 다시 시도해 주세요.",
         );
     } finally {
-      if (!request.signal.aborted) setPending(null);
+      if (!request.signal.aborted) setPending(false);
     }
   }
   return (
@@ -207,11 +176,10 @@ export function GuestScreen() {
             {!serverOnly && (
               <div className="guest-notice">
                 <strong>
-                  <Mic size={16} aria-hidden /> 마이크 권한만 확인하는 통역
-                  시연이에요
+                  <MicOff size={16} aria-hidden /> 마이크를 끄고 입장해요
                 </strong>
                 <p>
-                  입장하려면 마이크를 허용해 주세요. 권한 확인 후 바로 끄며
+                  말하고 싶을 때 마이크를 켜 주세요. 시연에서는 권한만 확인하고
                   음성을 저장하거나 전송하지 않아요.
                 </p>
               </div>
@@ -240,25 +208,16 @@ export function GuestScreen() {
               <p>동의문 버전 {notice.version}</p>
             </details>
             {error && (
-              <div>
-                <p role="alert" className="entry-error">
-                  {error === "denied"
-                    ? "마이크를 허용한 뒤 다시 입장해 주세요."
-                    : error}
-                </p>
-                {error === "denied" && <MicPermissionHelp />}
-              </div>
+              <p role="alert" className="entry-error">
+                {error}
+              </p>
             )}
             <button
               type="button"
               className="btn pri big blk"
               onClick={() => void join()}
             >
-              {pending === "mic"
-                ? "마이크 권한 확인 중…"
-                : pending === "saving"
-                  ? "동의 이력 저장 중…"
-                  : label}
+              {pending ? "동의 이력 저장 중…" : label}
             </button>
           </fieldset>
           <div className="guest-links">

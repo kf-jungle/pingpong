@@ -37,7 +37,7 @@ function useRoom() {
   return useDemo((s) => s.rooms.find((r) => r.id === s.current));
 }
 function Keys({ mini = false }: { mini?: boolean }) {
-  const { mic, listening, translated, sharing } = useDemo();
+  const { mic, micRequest, listening, translated, sharing } = useDemo();
   const items = [
     {
       label: "마이크",
@@ -76,6 +76,8 @@ function Keys({ mini = false }: { mini?: boolean }) {
           className="sy-control"
           aria-pressed={on}
           aria-label={label}
+          disabled={ctl === "mic" && !!micRequest}
+          aria-busy={ctl === "mic" && !!micRequest}
           data-ctl={ctl}
           title={label + (on ? " 끄기" : " 켜기") + " · " + key}
           aria-keyshortcuts={key}
@@ -262,6 +264,7 @@ export function CallHeader() {
   );
 }
 export function Participants() {
+  const mic = useDemo((s) => s.mic);
   const people = useRoomPeople();
   const room = useRoom();
   return (
@@ -288,7 +291,13 @@ export function Participants() {
                   {say ? "말하는 중" : "듣는 중"}
                 </span>
               </span>
-              {say ? <Wave /> : <Mic className="ic" />}
+              {say ? (
+                <Wave />
+              ) : id === "me" && !mic ? (
+                <MicOff className="ic" aria-label="음소거" />
+              ) : (
+                <Mic className="ic" />
+              )}
             </button>
           </div>
         );

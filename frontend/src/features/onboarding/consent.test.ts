@@ -10,7 +10,6 @@ const profile = {
   nickname: "  손님  ",
   speakLang: "ko",
   listenLang: "en",
-  micStatus: "granted",
   consent: accepted,
 } as const;
 
@@ -32,15 +31,8 @@ test("입장 언어 두 개를 유지하고 샘플 동의가 없으면 기존 �
     ),
   ).toHaveProperty("voice_sample_id", "vs");
 });
-test("마이크 권한을 확인한 경우에만 입장 정보를 만든다", () => {
-  for (const micStatus of [
-    "idle",
-    "denied",
-    "unavailable",
-    "busy",
-    "unsupported",
-  ] as const)
-    expect(prepareEntry({ ...profile, micStatus })).toBeNull();
+test("마이크 권한 없이도 입장 정보를 만들고 필수 동의는 검증한다", () => {
+  expect(prepareEntry(profile)).not.toBeNull();
   expect(() =>
     joinBody({ ...prepareEntry(profile)!, consent: emptyConsent }),
   ).toThrow();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import notice from "../../contracts/examples/guest-consent-v3.json" with { type: "json" };
+import notice from "../../contracts/examples/guest-consent-v4.json" with { type: "json" };
 
 // 프런트 단독 테스트에서는 응답만 대체한다. 실제 세션과 DB 검증은 GuestConsentTests에서 수행한다.
 async function mockGuestReceipts(page: Page) {
@@ -134,16 +134,6 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
       throw new DOMException("", "NotAllowedError");
     };
   });
-  await join.click();
-  await expect(page.getByRole("alert")).toContainText("마이크를 허용");
-  await expect(page).toHaveURL(/code-ok$/);
-  await expect(page.getByRole("alert")).not.toContainText("주소창");
-  await page.getByText("마이크 권한 설정 방법").click();
-  await expect(page.getByText(/기기 설정에서 PingPong/)).toBeVisible();
-  await expect(page.getByText(/브라우저의 사이트 설정/)).toBeVisible();
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
-  });
   const retryRequest = page.waitForRequest("**/api/v1/local/guest-consents");
   await join.click();
   expect((await retryRequest).postDataJSON()).toMatchObject({
@@ -152,6 +142,19 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
     ai_checked: true,
   });
   const mic = page.locator('[data-ctl="mic"]').first();
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  await mic.click();
+  await expect(page.getByRole("alert")).toContainText("권한을 허용");
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  await expect(page).toHaveURL(/party-call$/);
+  await page.getByText("마이크 권한 설정 방법").click();
+  await expect(page.getByText(/기기 설정에서 PingPong/)).toBeVisible();
+  await expect(page.getByText(/브라우저의 사이트 설정/)).toBeVisible();
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+  });
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(mic).toHaveAttribute("aria-pressed", "true");
   await mic.click();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
@@ -206,14 +209,13 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   await page
     .getByRole("button", { name: /음성 사용 및 AI 통역 처리 동의 보기/ })
     .click();
-  await expect(page.locator(".guest-detail")).toContainText(
-    "마이크를 허용해야",
-  );
+  await expect(page.locator(".guest-detail")).toContainText("직접 켤 때만");
   await page.locator(".guest-history summary").click();
   await expect(page.locator(".guest-history")).toContainText("24시간");
   await expect(page.locator(".guest-history")).toContainText("동의문 버전");
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
+      document.body.dataset.mic = "requested";
       const stream = new AudioContext().createMediaStreamDestination().stream;
       const track = stream.getAudioTracks()[0];
       const stop = track.stop.bind(track);
@@ -234,6 +236,8 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
     ai_checked: false,
   });
   await expect(page).toHaveURL(/party-call$/);
+  await expect(page.locator("body")).not.toHaveAttribute("data-mic", /.+/);
+  await page.locator('[data-ctl="mic"]').first().click();
   await expect(page.locator("body")).toHaveAttribute("data-mic", "ended");
   await expect(
     page.locator(".corner-own .identity-copy").first(),
@@ -250,7 +254,8 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   );
 });
 
-test("마이크가 없으면 동의 저장과 음성방 입장을 막는다", async ({ page }) => {
+test("마이크가 없으면 음소거로 계속 참여한다", async ({ page }) => {
+  await mockGuestReceipts(page);
   let saves = 0;
   page.on("request", (req) => {
     if (req.url().endsWith("/local/guest-consents")) saves++;
@@ -263,9 +268,16 @@ test("마이크가 없으면 동의 저장과 음성방 입장을 막는다", as
   });
   await expect(page.getByRole("button", { name: /듣기만/ })).toHaveCount(0);
   await page.getByRole("button", { name: /필수 항목 모두/ }).click();
+  await expect(page).toHaveURL(/party-call$/);
+  await expect(page.locator('.corner [data-ctl="mic"]').first()).toBeVisible();
+  await page.keyboard.press("F8");
   await expect(page.getByRole("alert")).toContainText("마이크 연결");
-  await expect(page).toHaveURL(/guest$/);
-  expect(saves).toBe(0);
+  await expect(page.locator('[data-ctl="mic"]').first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(page).toHaveURL(/party-call$/);
+  expect(saves).toBe(1);
 });
 
 test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다", async ({
@@ -305,4 +317,57 @@ test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다
   await expect(page).toHaveURL(/guest$/);
   await join.click();
   await expect(page).toHaveURL(/party-call$/);
+});
+
+test("권한 요청 중 중복 입력을 막고 퇴장 뒤 허용된 트랙을 해제한다", async ({
+  page,
+}) => {
+  await mockGuestReceipts(page);
+  await page.goto("/screens/guest");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      new Promise((resolve) => {
+        document.body.dataset.requests = String(
+          Number(document.body.dataset.requests ?? 0) + 1,
+        );
+        window.addEventListener(
+          "allow-mic",
+          () => {
+            const stream = new AudioContext().createMediaStreamDestination()
+              .stream;
+            resolve(stream);
+            setTimeout(() => {
+              document.body.dataset.track =
+                stream.getAudioTracks()[0].readyState;
+            }, 0);
+          },
+          { once: true },
+        );
+      });
+  });
+  await page.getByRole("button", { name: /필수 항목 모두/ }).click();
+  const mic = page.locator('.corner [data-ctl="mic"]').first();
+  await mic.click();
+  await expect(mic).toBeDisabled();
+  await page.keyboard.press("F8");
+  await expect(page.locator("body")).toHaveAttribute("data-requests", "1");
+  await page.locator(".corner-leave").first().click();
+  await expect(page).toHaveURL(/call-leave$/);
+  await page.evaluate(() => window.dispatchEvent(new Event("allow-mic")));
+  await expect(page.locator("body")).toHaveAttribute("data-track", "ended");
+});
+
+test("일반 온보딩에서도 마이크 테스트 없이 진행할 수 있다", async ({
+  page,
+}) => {
+  await page.goto("/screens/consent");
+  await page
+    .getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ })
+    .check();
+  await page.getByRole("button", { name: "다음" }).click();
+  await expect(
+    page.getByRole("button", { name: "마이크 테스트" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "다음" }).click();
+  await expect(page).toHaveURL(/home$/);
 });

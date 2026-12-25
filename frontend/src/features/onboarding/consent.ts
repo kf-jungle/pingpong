@@ -44,7 +44,6 @@ export type GuestDecision = {
   receiptId?: string;
   termsAccepted: boolean;
   consent: Consent;
-  micStatus: MicStatus;
 };
 type Entry = GuestDecision & {
   nickname: string;
@@ -55,8 +54,7 @@ export function prepareEntry(s: Entry) {
   if (
     !s.nickname.trim() ||
     !s.termsAccepted ||
-    missingConsent(s.consent).length ||
-    s.micStatus !== "granted"
+    missingConsent(s.consent).length
   )
     return null;
   return {
