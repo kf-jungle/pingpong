@@ -91,29 +91,77 @@ GitHub 저장소의 Actions Variables에 아래 값을 등록한다. 역할과 �
 
 - 웹과 서버 A는 각각 지정한 역할로 [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)를 사용한다. 신뢰 정책은 `aud=sts.amazonaws.com`과 해당 저장소의 `main` 브랜치 subject만 허용한다. 현재 저장소의 subject는 조직과 저장소의 ID도 포함한다. 이 워크플로는 GitHub Environment를 지정하지 않는다.
 - 웹 역할은 개발용 웹 버킷의 객체 업로드와 대상 배포의 무효화 생성·조회만 허용한다. S3 퍼블릭 액세스를 차단하고 CloudFront OAC를 연결한다. `index.html`은 정적 자산 업로드가 끝난 뒤 바꾼다. 직전 페이지의 파일은 지우지 않는다.
-- 서버 A 역할은 지정한 인스턴스와 전용 문서에만 `ssm:SendCommand`를 허용하고, 실행 결과는 `ssm:GetCommandInvocation`으로 확인한다. GitHub의 패키지 쓰기 권한은 이미지 게시 작업만 사용한다. EC2에서는 해당 GHCR 패키지의 읽기 인증을 따로 준비한다.
+- GitHub Actions의 백엔드 배포 역할은 지정한 인스턴스와 전용 문서에만 `ssm:SendCommand`를 사용하고, `ssm:GetCommandInvocation`으로 실행 결과를 확인한다. GitHub 패키지 쓰기 권한은 이미지 게시 작업에서만 사용한다.
 - 동일 실행에서 테스트한 파일과 Docker 이미지만 하루 동안 Actions 아티팩트로 보관한다. 워커는 실행 코드가 준비될 때까지 CI 검사만 수행한다.
 
 ### 서버 A 배포 준비와 장애 대응
 
-1. 서버 A의 `/opt/pingpong/infra`에 승인된 `deploy-backend.sh`, `parameters.py`, `compose.backend.yaml`, `compose.tls.yaml`을 관리자가 설치한다. 새 버전에 필요한 파일이 바뀌었으면 배포 전에 서버의 사본과 검토한 커밋의 체크섬을 대조해 갱신한다. 파일은 root만 쓸 수 있게 하고 셸 스크립트에 실행 권한을 준다. `flock`, `timeout`, 최신 SSM Agent와 위 CA 번들이 필요하다.
-2. 관리자가 [전용 문서](ssm-deploy-backend.yaml)를 서울 리전에 `PingPong-Dev-Deploy-Backend`라는 Command 문서로 등록한다. 이 문서는 SHA-256 이미지 다이제스트 하나만 전달한다. 배포 역할에 임의 셸 실행 권한을 주지 않는다.
-3. 서버 A에서 `python3.12 parameters.py backend`로 현재 버전의 필수 파라미터와 읽기 권한을 확인한다. DB와 Redis 접속, GHCR 이미지 읽기도 확인한 뒤 배포를 활성화한다. 서버는 로컬 주소에서만 수신한다.
+1. 관리자가 `/opt/pingpong/infra`에 같은 커밋의 `deploy-backend.sh`, [`pull_backend.py`](pull_backend.py), `parameters.py`, `compose.backend.yaml`, `compose.tls.yaml`을 설치한다. root만 파일을 쓸 수 있게 하고 셸 스크립트에 실행 권한을 준다. 배포 전 파일의 체크섬을 검토한 커밋과 대조한다. 서버에 `flock`, 최신 SSM Agent와 위 CA 번들이 필요하다.
+2. 관리자가 [전용 문서](ssm-deploy-backend.yaml)를 서울 리전에 `PingPong-Dev-Deploy-Backend`라는 이름으로 등록한다. 문서에는 이미지의 SHA-256 다이제스트 하나만 전달한다. 배포 역할에 임의 셸 실행 권한을 주지 않는다.
+3. 서버 A에서 아래 인증 검사와 `python3.12 parameters.py backend`를 실행한다. 필수 파라미터와 읽기 권한, DB와 Redis 연결을 확인한 뒤 배포를 활성화한다. 백엔드는 로컬 주소에서만 수신한다.
 4. 검증한 이미지 다운로드가 실패하면 기존 컨테이너는 그대로 유지한다. 새 이미지가 정상 기동하지 않으면 직전 이미지를 다시 실행하고 워크플로에 실패를 보고한다. 첫 배포 실패 시에는 새 컨테이너를 중지한다. DB 마이그레이션과 설정값은 되돌리지 않는다. 이전 버전과 호환되는 스키마 변경만 자동으로 배포한다.
 5. 문제가 발생하면 해당 활성화 변수를 `false`로 바꾸고 진행 중인 SSM 명령의 결과를 확인한다. 코드를 수정하거나 되돌린 뒤 새 PR로 검증한다.
 
+### 서버 A의 GHCR 읽기 인증
+
+- 시크릿 담당자가 백엔드 패키지를 읽을 수 있는 GitHub 계정으로 `read:packages`만 선택한 [클래식 토큰](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)을 발급해 `/pingpong/dev/deploy/GHCR_PULL_TOKEN`에 `SecureString`으로 저장한다. 서버 A의 EC2 역할에 이 경로의 `ssm:GetParameters` 권한을 부여한다.
+- 서버 A의 `/opt/pingpong/infra`에서 `python3.12 -I pull_backend.py --check-login`으로 GitHub 계정과 토큰 권한, Docker 로그인을 확인한다. 이 검사는 이미지를 다운로드하거나 컨테이너를 교체하지 않는다.
+- 배포할 때마다 서버 A가 토큰을 다시 읽어 Docker의 표준 입력으로 전달한다. 인증 정보는 `/run`의 임시 디렉터리에만 두고 다운로드 성공·실패 후 삭제한다. 앱 컨테이너에는 전달하지 않는다.
+- 첫 게시 후에는 Actions와 서버 A의 이미지 다이제스트가 일치하는지 확인한다. 로그인 성공 후 다운로드가 거부되면 해당 버전의 게시 여부와 토큰 소유 계정의 패키지 읽기 권한을 확인한다.
 
 ### 통합 시험 기록과 수동 복구
 
 - 성공한 실행마다 Actions 실행 링크, 커밋 SHA, GHCR 다이제스트, 직전 정상 다이제스트, SSM 명령 ID를 내부 배포 기록에 남긴다. SSM 명령 출력의 배포 대상과 복구 대상을 대조하되 설정값이나 원본 로그는 공유하지 않는다.
 - 백엔드를 수동 복구하려면 승인된 배포 권한으로 동일 서버와 전용 문서에 직전 정상 다이제스트를 전달한다. 아래 명령에는 저장소 루트에서 검증한 직전 값만 사용한다.
-- 웹은 이전 정상 실행의 `dev-web` 아티팩트를 보존하고 필요하면 해당 디렉터리를 다시 게시한다. 배포 후 `index.html`과 캐시 갱신을 확인한다. 웹 교체와 DB 마이그레이션은 백엔드 이미지 롤백으로 복원되지 않는다.
+- 백엔드 이미지 복구는 웹이나 DB 마이그레이션을 되돌리지 않는다.
 
 ```sh
-# 서버 A 복구
 bash infra/request-backend.sh "$PREVIOUS_DIGEST"
-# 웹 복구가 필요한 경우 별도로 실행
-bash infra/deploy-web.sh "$PREVIOUS_WEB_DIRECTORY"
 ```
+
+### S3에서 웹 복구
+
+웹 버킷은 S3 버전 관리를 사용한다. 배포가 정상임을 확인할 때마다 커밋 SHA와 `index.html`의 현재 `VersionId`를 함께 기록한다. Actions의 `dev-web` 아티팩트는 하루만 보관하므로 이후에는 [S3의 이전 버전을 복사](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RestoringPreviousVersions.html)해 복구한다.
+
+복구 담당자의 AWS CLI 프로필에 필요한 권한은 다음과 같다.
+
+| 대상 | 권한 |
+|---|---|
+| 웹 버킷 | `s3:GetBucketVersioning`, `s3:ListBucketVersions` |
+| 복구할 웹 파일 | `s3:GetObject`, `s3:GetObjectVersion`, `s3:PutObject` |
+| 웹 배포 | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` |
+
+1. 진행 중인 웹 배포가 없는지 확인한다. `DEV_WEB_BUCKET`이 `DEV_DISTRIBUTION_ID`로 지정한 CloudFront 배포의 원본 버킷인지 확인한다.
+2. 아래 명령으로 버전 관리 상태가 `Enabled`인지 확인한다. 목록의 시각과 배포 기록을 대조해 정상 버전을 고른다. 처음 배포했거나 이전 버전이 만료돼 정상 버전이 없으면 복사를 중단한다.
+
+```sh
+aws s3api get-bucket-versioning --bucket "$DEV_WEB_BUCKET" --query Status --output text
+aws s3api list-object-versions --bucket "$DEV_WEB_BUCKET" --prefix index.html \
+  --query "Versions[?Key=='index.html'].[LastModified,VersionId,IsLatest]" --output table
+```
+
+3. 선택한 HTML이 참조하는 JS·CSS가 남아 있는지 확인한다. 같은 경로에 덮어쓴 정적 파일도 되돌려야 한다면 해당 배포 시점의 버전을 먼저 복구하고 그 경로도 캐시에서 무효화한다. 정상 빌드 전체를 보관 중이라면 압축을 푼 디렉터리로 `bash infra/deploy-web.sh "$PREVIOUS_WEB_DIRECTORY"`를 실행해 아래 단계를 대신할 수 있다.
+4. 다음 명령에 정상 버전 ID를 입력한다. 현재 객체를 삭제하지 않고 같은 키에 복사하여 새 버전을 만든다. 복사 중 대상이 바뀌어 409 또는 412가 발생하면 배포 상태와 버전 목록을 다시 확인한다.
+
+```sh
+(
+  set -eu
+  bucket=${DEV_WEB_BUCKET:?}
+  distribution=${DEV_DISTRIBUTION_ID:?}
+  printf '%s\n' "$bucket" | grep -Eq '^pingpong-[0-9]{12}-dev-web$'
+  test "$(aws s3api get-bucket-versioning --bucket "$bucket" --query Status --output text)" = Enabled
+  etag=$(aws s3api head-object --bucket "$bucket" --key index.html --query ETag --output text)
+  printf '복원할 index.html VersionId > '
+  read -r version
+  test -n "$version"
+  aws s3api copy-object --bucket "$bucket" --key index.html --if-match "$etag" \
+    --copy-source "$bucket/index.html?versionId=$version" --query VersionId --output text
+  id=$(aws cloudfront create-invalidation --distribution-id "$distribution" \
+    --paths / /index.html --query Invalidation.Id --output text)
+  aws cloudfront wait invalidation-completed --distribution-id "$distribution" --id "$id"
+)
+```
+
+5. 출력된 새 버전 ID를 기록하고 `/`와 `/index.html`이 정상 빌드의 JS·CSS를 불러오는지 확인한다. 복사 후 캐시 무효화만 실패했다면 복사를 반복하지 말고 무효화 상태를 확인한 뒤 해당 단계만 재시도한다.
 
 복구 후 서로 다른 네트워크의 두 PC에서 동일 버전의 HTTPS 웹과 API 응답, CORS, WebSocket 연결, 마이크 권한, 로그인 및 방 입장을 다시 확인한다. 시험 시각과 각 결과를 기록한다.
