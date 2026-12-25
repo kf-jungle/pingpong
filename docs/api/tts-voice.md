@@ -14,7 +14,7 @@
 | 단계 | 담당 | 하는 일 |
 | --- | --- | --- |
 | 입장 | API 서버 | 참여자 번호를 배정하고, 번호에 해당하는 `default_voice_id`를 Redis 방 상태의 참여자 항목에 기록한다. |
-| 번역 완료 | 통역 워커 | 번역 결과의 `participant_id`로 방 상태에서 화자를 찾는다. 번역 결과와 목소리 ID 두 개를 TTS 함수에 전달한다. |
+| 번역 완료 | 통역 워커 | 번역 결과의 `participant_id`로 방 상태에서 화자를 찾는다. 번역 결과, `sequence`, 목소리 ID 두 개를 TTS 함수에 전달한다. |
 | 합성 | TTS | 준비된 샘플이 있으면 복제 목소리를 사용한다. 샘플이 없거나 첫 음성 조각 전에 복제 합성이 실패하면 화자의 기본 목소리를 사용한다. |
 
 ## 3. 기본 목소리 배정
@@ -52,6 +52,7 @@
 | --- | --- | :-: | --- | --- |
 | `utterance_id` | string | O | 번역 결과의 발화 ID | 제안 |
 | `participant_id` | string | O | 번역 결과의 화자 ID | 제안 |
+| `sequence` | integer | O | 방 안에서 말한 순서 번호 ([TTS·입장 함수](tts-room-functions.md#41-tts-합성)의 T8) | 제안 |
 | `target_lang` | string | O | 번역 결과의 목표 언어 (`ko`, `en`, `ja`, `zh`) | 제안 |
 | `text` | string | O | 합성할 번역문 | 제안 |
 | `is_urgent` | boolean | O | 번역 결과의 긴급 표시 | 제안 |
@@ -59,13 +60,13 @@
 | `voice_sample_id` | string 또는 null | O | 복제가 켜져 있고 준비 완료된 샘플의 ID. 사용할 샘플이 없으면 `null`. | 제안 |
 | `default_voice_id` | string | O | 방 상태에 배정된 화자의 기본 목소리 ID | 제안 |
 
-출력과 오류는 [지호의 TTS 합성 초안 4.1절](https://github.com/kf-jungle/pingpong/blob/2ccb1951491661139c2b5268da11d0a1272d075f/docs/api/tts-room-functions.md#41-tts-합성)을 따른다.
+출력과 오류는 [TTS·입장 함수 4.1절](tts-room-functions.md#41-tts-합성)을 따른다.
 
 규칙
 
 | 번호 | 규칙 | 근거 |
 | --- | --- | --- |
-| V4 | 성공한 번역 결과에서 `duration_ms`와 `error_code`를 뺀 뒤 목소리 ID 두 개를 더한다. 화자와 청자의 언어가 같으면 원음을 사용한다. | 명세 · 제안 |
+| V4 | 성공한 번역 결과에서 `duration_ms`와 `error_code`를 뺀 뒤 `sequence`와 목소리 ID 두 개를 더한다. 화자와 청자의 언어가 같으면 원음을 사용한다. | 명세 · 제안 |
 | V5 | 복제가 꺼져 있거나, 샘플이 없거나, 준비 중이거나, 준비에 실패했으면 `voice_sample_id`를 `null`로 보낸다. TTS는 처음부터 `default_voice_id`로 합성한다. | 제안 |
 | V6 | 복제 합성이 첫 음성 조각을 보내기 전에 실패하고 시간이 남아 있으면, TTS가 같은 호출 안에서 `default_voice_id`로 한 번 합성한다. 기본 목소리 합성도 실패하면 오류를 반환하고, 원음 전환은 워커가 결정한다. | 제안 |
 
@@ -75,6 +76,7 @@
 {
   "utterance_id": "u_1",
   "participant_id": "p_1",
+  "sequence": 1,
   "target_lang": "en",
   "text": "Don't confirm the kill, let's move.",
   "is_urgent": false,
