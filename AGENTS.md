@@ -25,6 +25,9 @@ Run and check commands are in `README.md`.
 - Identify participants by `participantId`, never by nickname.
 - Branch on error codes such as `ROOM_FULL`, not on message text. Never swallow exceptions in an empty `catch`.
 - Include related callers, tests and docs needed for the change. Keep unrelated refactors and reformatting separate.
+- Solve the problem with the existing structure first. Before adding a dependency, auth method, abstraction or new layer, check why the current one is not enough and whether the benefit is worth the added complexity (KISS). If you add one, give the reason in the PR.
+- Build only what the current task needs, not what might be needed later (YAGNI).
+- Keep each rule, format and setting in one place and refer to it (DRY, SSOT). Do not merge code that only looks similar.
 
 ## Frontend (`frontend/`)
 
