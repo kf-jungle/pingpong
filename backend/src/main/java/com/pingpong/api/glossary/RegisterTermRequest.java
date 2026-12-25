@@ -1,0 +1,14 @@
+package com.pingpong.api.glossary;
+
+import com.pingpong.api.common.Lang;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import java.util.Map;
+
+record RegisterTermRequest(
+        @NotNull @Schema(description = "원래 표현", example = "개피") String sourceText,
+        @NotNull @Schema(description = "원래 표현의 언어") Lang sourceLang,
+        @Schema(description = "모국어로 쓴 뜻", example = "체력이 거의 없음") String meaning,
+        @NotNull @Schema(description = "언어 코드별 번역 표현") Map<Lang, String> translations,
+        @Schema(description = "화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용")
+                Map<Lang, String> oldTranslations) {}

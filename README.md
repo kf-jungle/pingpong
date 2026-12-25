@@ -52,6 +52,8 @@ cd backend
 .\gradlew.bat bootRun
 ```
 
+담당자별 API 명세는 http://localhost:8080/swagger-ui.html 에서 본다.
+
 **3. 웹** (http://localhost:5173)
 
 ```
