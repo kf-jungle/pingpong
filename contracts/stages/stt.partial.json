@@ -1,0 +1,15 @@
+{
+  "utterance_id": "u_1",
+  "participant_id": "p_1",
+  "speak_lang": "ko",
+  "is_final": false,
+  "text": "확킬하지 말고",
+  "words": [
+    { "text": "확킬하지", "start_ms": 120, "end_ms": 640 },
+    { "text": "말고", "start_ms": 660, "end_ms": 910 }
+  ],
+  "is_urgent": false,
+  "is_cancel": false,
+  "duration_ms": 180,
+  "error_code": null
+}

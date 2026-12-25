@@ -25,8 +25,26 @@
 
 API를 구현할 때는 `p0/`에서 해당 경로의 요청·응답 필드를 보고, 공통 규칙은 메인 API 명세서를 따른다.
 
+## Controller와 Swagger
+
+REST API를 Controller와 요청·응답 DTO로 옮겨 두었다. API 서버를 켜고 http://localhost:8080/swagger-ui.html 위쪽 목록에서 담당자를 고르면, 코드에서 자동 생성된 명세가 보인다.
+
+| 담당 | 패키지(`backend/src/main/java/com/pingpong/api/`) | P0 | P1 | P2 | 내부 API |
+|---|---|---|---|---|---|
+| 지호 | `auth`, `profile`, `call`, `audit` | 17 | 8 | 3 | 1 |
+| 영민 | `room`, `friend`, `dm`, `file`, `member`, `report`, `usage` | 24 | 10 | 10 | - |
+| 소희 | `consent`, `voice`, `chat`, `notification` | 12 | 8 | 3 | - |
+| 상철 | `game`, `glossary`, `server`, `translation`, `agent` | 19 | 15 | 6 | 1 |
+
+- 아직 구현하지 않은 API는 501을 반환한다. 구현할 때 `throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED)`를 지우고 Service를 호출한다.
+- P1과 P2의 담당은 REST API 명세서에 없어서 역할 분담의 기능 목록을 기준으로 나눴다. 필드가 미정이면 경로와 권한만 적었다.
+- 패키지를 새로 만들면 `application.yaml`의 `springdoc.group-configs`에 추가해야 Swagger에 보인다.
+- 필수 필드는 `@NotNull`, `null`이 될 수 있는 필드는 `@Nullable`을 붙인다. Controller와 DTO의 클래스 이름은 패키지가 달라도 겹치지 않게 짓는다.
+- WebSocket 이벤트는 OpenAPI로 표현할 수 없어 [WebSocket 이벤트 명세서](websocket.md)를 본다.
+
 ## 고칠 때
 
 1. 팀 노션의 원본을 먼저 고친다.
 2. 같은 내용을 이 폴더에 반영하고, 문서 위쪽과 이 표의 날짜를 바꾼다.
-3. JSON 예시가 바뀌면 `contracts/`의 예시와 테스트도 함께 고친다.
+3. REST API가 바뀌면 Controller와 DTO도 함께 고친다. Swagger는 코드를 따라 바뀐다.
+4. JSON 예시가 바뀌면 `contracts/`의 예시와 테스트도 함께 고친다.
