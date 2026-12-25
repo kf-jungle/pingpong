@@ -22,7 +22,7 @@
 | [`cancel`](#42-cancel) | 재생 전인 발화를 버린다 | 영민 | 통역 워커(지호) | `ai-worker/` (Python) | 추측 |
 | [`currentUser`](#61-currentuser) | 요청한 사람을 확인한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
 | [`issueTokens`](#62-issuetokens) | 입장에 필요한 토큰을 발급한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
-| [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | 없음. 삭제 제안 (R6) | `backend/` (Java) | 추측 |
+| [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | 없음. 유지할지 논의 중 (U11) | `backend/` (Java) | 추측 |
 | [`handlePresence`](#64-handlepresence) | LiveKit의 입장·퇴장 알림을 반영한다 | 영민 | 웹훅 처리(지호) | `backend/` (Java) | 추측 |
 | [`disconnect`](#65-disconnect) (12/27 예정) | 참여자의 연결을 끊는다 | 지호 | 퇴장·내보내기 처리(영민) | `backend/` (Java) | 추측 |
 | [`RoomTokenService.find`](#66-room_token으로-참여자-찾기) | `room_token`으로 참여자를 찾는다 | 지호 | REST 인증 필터(지호), WebSocket 연결 처리(소희) | `backend/` (Java) | 제안 |
@@ -31,7 +31,7 @@
 
 | 흐름 | 순서 |
 |---|---|
-| 통역 | 말끝 판단(지호) → STT(상철) → 언어마다 번역 한 번(상철) → 언어마다 TTS 합성 한 번(영민) → 재생(영민) |
+| 통역 | 말끝 판단과 `sequence` 매기기(지호) → STT(상철) → 언어마다 번역 한 번(상철) → 언어마다 TTS 합성 한 번(영민) → 재생(영민) |
 | 취소 | STT 출력의 `is_cancel`이 `true` → 워커가 같은 사람의 바로 앞 발화 ID를 찾음(지호) → `cancel`(영민) |
 | 입장 | 입장 요청 → `currentUser`(지호) → 참여자 저장(영민) → `issueTokens`(지호) → 입장 응답(영민) |
 | 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → LiveKit 토큰 발급(지호) |
@@ -48,12 +48,13 @@
 |---|---|:-:|---|:-:|
 | `utterance_id` | string | O | 발화 ID | 제안 |
 | `participant_id` | string | O | 말한 사람의 참여자 ID | 제안 |
+| `sequence` | integer | O | 방 안에서 말한 순서 번호 (T8) | 제안 |
 | `target_lang` | string | O | 합성할 언어. `ko`, `en`, `ja`, `zh` | 제안 |
 | `text` | string | O | 번역문. 빈 문자열은 보내지 않는다 | 제안 |
 | `is_urgent` | boolean | O | 긴급한 말인지 | 제안 |
 | `is_cancel` | boolean | O | 앞 지시를 거두는 말인지 | 제안 |
 | `voice_sample_id` | string 또는 null | O | 화자의 목소리 샘플 ID. 복제를 껐거나 준비되지 않았으면 `null` | 제안 |
-| `default_voice_id` | string | O | 화자의 기본 음성 ID | 추측 |
+| `default_voice_id` | string | O | 화자의 기본 음성 ID | 제안 |
 
 출력
 
@@ -68,7 +69,7 @@
 | `duration_ms` | integer | O | 호출부터 첫 음성 조각까지 걸린 시간(ms) | 제안 |
 | `error_code` | string 또는 null | O | 실패 이유. 성공이면 `null` | 제안 |
 
-음성은 JSON에 넣지 않고 출력과 따로 전달한다. 받는 쪽은 U7에서 정한다.
+음성은 JSON에 넣지 않고 출력과 따로 전달한다. 받는 쪽은 T7의 재생기다.
 
 | 항목 | 값 | 근거 |
 |---|---|:-:|
@@ -90,10 +91,15 @@
 |---|---|:-:|
 | T1 | 듣는 사람마다가 아니라 목표 언어마다 한 번 부른다. 같은 언어를 듣는 사람들에게 나누는 일은 TTS 쪽이 한다 | 제안 |
 | T2 | 번역 출력의 `error_code`가 `null`이 아니면 부르지 않는다 | 제안 |
-| T3 | `voice_sample_id`가 `null`이면 처음부터 `default_voice_id`의 음성으로 합성한다. 복제 음성 합성이 첫 조각 전에 실패하고 제한 시간이 남아 있으면 같은 호출에서 `default_voice_id`로 한 번만 다시 합성한다 ([PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V5, V6). 다시 합성할 때의 제한 시간은 U9에서 정한다 | 제안 |
+| T3 | `voice_sample_id`가 `null`이면 처음부터 `default_voice_id`의 음성으로 합성한다. 복제 음성 합성이 첫 조각 전에 실패하고 제한 시간이 남아 있으면 같은 호출에서 `default_voice_id`로 한 번만 다시 합성한다 ([PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V5, V6). 두 합성은 제한 시간 하나를 함께 쓰고, 값은 U2에서 정한다 | 제안 |
 | T4 | 기본 음성 합성이 첫 조각 전에 실패하면 다시 합성하지 않고, 음성 없이 `error_code`를 채워 돌려준다. T3에 따라 다시 합성한 경우와, 복제 음성 합성이 첫 조각 전에 실패했는데 남은 시간이 없는 경우도 같다. 이때 `duration_ms`는 호출부터 실패할 때까지 걸린 시간이다 (추측) | 제안 |
-| T5 | 조각을 보내던 중에 실패하면 전달을 멈추고 `TTS_FAILED` 오류를 낸다. 그 발화의 남은 조각은 워커가 아니라 재생 쪽(영민)이 버린다 (팀 노션 "TTS와 목소리 복제 상세 설계" 05항). 조각을 넘기는 방법은 U7에서 정한다 | 제안 |
+| T5 | 조각을 보내던 중에 실패하면 전달을 멈추고 `TTS_FAILED` 오류를 낸다. 그 발화의 남은 조각은 워커가 아니라 재생 쪽(영민)이 버린다 (팀 노션 "TTS와 목소리 복제 상세 설계" 05항). 조각을 넘기는 방법은 T7을 따른다 | 제안 |
 | T6 | 실패했을 때 원음으로 바꿀지는 워커가 정한다 | 제안 |
+| T7 | 방마다 재생기 하나를 두고, 재생기는 듣는 사람마다 재생 대기열을 관리한다. TTS는 음성 조각을 재생기에 넘긴다 | 제안 |
+| T8 | `sequence`는 워커가 발화마다 매기는 번호다. 방 안의 모든 사람이 번호 하나를 이어서 쓰고, 말을 시작한 순서대로 1부터 1씩 커진다 (매기는 방법은 추측). 같은 발화를 여러 언어로 합성할 때는 같은 번호를 보낸다 | 제안 |
+| T9 | 재생은 합성이 끝난 순서가 아니라 `sequence` 순서로 한다. 긴급한 말은 재생 대기열 맨 앞에 넣는다 (추측) | 제안 |
+| T10 | `sequence`에는 빈 번호가 생길 수 있다. 번역이 실패했거나(T2) 취소됐거나(C2) 듣는 언어와 같아서 번역하지 않은 발화는 합성 음성이 없다 | 추측 |
+| T11 | 워커는 음성을 받지 않고 출력의 `duration_ms`와 `error_code`로 결과만 확인한다 | 추측 |
 
 입력 예시
 
@@ -101,6 +107,7 @@
 {
   "utterance_id": "u_1",
   "participant_id": "p_1",
+  "sequence": 1,
   "target_lang": "en",
   "text": "Don't confirm the kill, let's move.",
   "is_urgent": false,
@@ -169,12 +176,13 @@
 
 | 필드 | 타입 | 필수 | 뜻 | 근거 |
 |---|---|:-:|---|:-:|
-| `participants[].default_voice_id` | string | O | 참여자의 기본 음성 ID | 추측 |
+| `participants[].default_voice_id` | string | O | 참여자의 기본 음성 ID | 제안 |
 
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
 | S1 | API 서버만 쓰고 워커는 읽기만 한다 | 명세 |
-| S2 | 워커는 이 값을 바꾸지 않고 TTS 입력의 `default_voice_id`로 넘긴다 | 추측 |
+| S2 | 워커는 이 값을 바꾸거나 만들지 않고 TTS 입력의 `default_voice_id`로 넘긴다 | 제안 |
+| S3 | API 서버가 입장 처리 때 참여자 번호로 값을 정해 저장한다 ([PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V1~V3) | 제안 |
 
 `participants[]` 항목의 일부
 
@@ -278,7 +286,7 @@
 
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
-| R6 | [PR #141](https://github.com/kf-jungle/pingpong/pull/141)는 부르지 않는다. LiveKit 토큰을 다시 발급할 때 `room_token`이 유효한지만 확인하고, 퇴장했거나 내보낸 사람의 `room_token`은 `revoke`(R12)로 무효가 된다. 삭제 제안, 영민 확인 필요 | 제안 |
+| R6 | [PR #141](https://github.com/kf-jungle/pingpong/pull/141)는 부르지 않는다. LiveKit 토큰을 다시 발급할 때 `room_token`이 유효한지만 확인하고, 퇴장했거나 내보낸 사람의 `room_token`은 `revoke`(R12)로 무효가 된다. DB에 퇴장을 저장한 뒤 `revoke`가 실패하면 나간 사람의 `room_token`이 최대 24시간 유효하게 남는다. 이 함수를 유지할지는 U11에서 정한다 | 제안 |
 
 입력 예시
 
@@ -388,7 +396,7 @@
 
 | 번호 | 조건 | 기준 문서 |
 |---|---|---|
-| X1 | TTS 입력은 번역 출력에서 `duration_ms`와 `error_code`를 빼고 `voice_sample_id`와 `default_voice_id`를 더한 것과 같다 | [`stt-translation.md`](stt-translation.md) 2장 |
+| X1 | TTS 입력은 번역 출력에서 `duration_ms`와 `error_code`를 빼고 `sequence`, `voice_sample_id`, `default_voice_id`를 더한 것과 같다 | [`stt-translation.md`](stt-translation.md) 2장 |
 | X2 | T1은 결정 4번, C1~C4는 결정 5번, T2와 T6은 결정 6번과 맞는다 | [`stt-translation.md`](stt-translation.md) 3장 |
 | X3 | TTS 입력의 `voice_sample_id`는 방 상태의 `participants[].voice_sample_id`에서 온다. `voice_clone_on`이 `false`면 워커가 `null`로 바꿔 보낸다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
@@ -400,12 +408,12 @@
 | 번호 | 항목 | 지금의 안 | 정하는 시점 |
 |---|---|---|---|
 | U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 웹훅은 바로 넘기고 재접속을 기다리는 일은 `handlePresence`가 맡는다 (추측) | 12/28 테스트 전 |
-| U2 | TTS의 제한 시간 | 값은 환경 변수로 둔다 (추측) | 실제 모델의 지연을 측정한 뒤 |
+| U2 | TTS의 제한 시간 | 복제 음성 합성과 T3의 재합성이 제한 시간 하나를 함께 쓴다. 값은 환경 변수로 둔다 (추측) | 실제 모델의 지연을 측정한 뒤 |
 | U3 | `default_voice_id`의 형식과 목록 | `default_` 뒤에 방 안 참여자 번호를 두 자리로 붙인다. `default_01`~`default_04` ([PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V1) | PR #135에서 정한다 |
 | U4 | TTS 합성 함수의 이름과 Python 타입 | 없음 | 정해지지 않음 |
 | U5 | 입장 함수가 실패했을 때 내는 예외 | 없음 | 정해지지 않음 |
 | U6 | 품질 기록의 `stage_ms.tts`가 TTS 출력의 `duration_ms`와 같은 값인지 | `stage_ms.tts`는 "음성 합성 시간"이고, 첫 조각까지인지는 적혀 있지 않다 ([`ai-interface.md`](ai-interface.md) 5장) | 정해지지 않음 |
-| U7 | 합성 음성을 재생 쪽에 넘기는 방법 | 방마다 재생기 하나를 두고 음성 조각을 그 재생 대기열로 넘긴다. 워커는 음성을 받지 않고 출력의 `duration_ms`와 `error_code`로 결과만 확인한다 (추측) | 영민과 합의한 뒤 |
-| U8 | 재생 순서 | 긴급한 말은 재생 대기열 맨 앞에 넣고, 나머지는 말한 순서로 재생한다 (추측). 말한 순서를 알 값이 TTS 입력에 없다 | 영민과 합의한 뒤 |
-| U9 | 복제 음성 합성과 T3의 재합성을 합친 제한 시간 | 두 시도를 합쳐 제한 시간 하나로 둔다 (추측). [PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V6에는 시간이 남아 있을 때만 다시 합성한다는 조건이 있다 | 영민과 합의한 뒤 |
-| U10 | `default_voice_id`를 Redis에 저장할지 | 저장하지 않고 워커가 방 상태의 `participants[].number`로 만든다 (추측). 5장과 [PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V3은 저장하는 형식이다 | 소희·영민과 합의한 뒤 |
+| U8 | 빈 `sequence`(T10)를 재생 쪽이 기다리는 방법 | 없음. 기다리기만 하면 뒤의 말이 재생되지 않는다 | 정해지지 않음 |
+| U11 | `isActive`를 유지할지 | 유지하면 LiveKit 토큰을 다시 발급할 때 `room_token` 확인에 더해 부른다. 삭제하면 `revoke`가 실패했을 때 나간 사람을 막을 다른 방법이 필요하다 (R6) | 정해지지 않음 |
+
+U7은 T7과 T11, U9는 T3과 U2, U10은 S3으로 옮겼다.
