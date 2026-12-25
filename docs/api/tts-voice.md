@@ -59,7 +59,7 @@
 | `voice_sample_id` | string 또는 null | O | 복제가 켜져 있고 준비 완료된 샘플의 ID. 사용할 샘플이 없으면 `null`. | 제안 |
 | `default_voice_id` | string | O | 방 상태에 배정된 화자의 기본 목소리 ID | 제안 |
 
-출력과 오류는 [지호의 TTS 합성 초안 4.1절](https://github.com/kf-jungle/pingpong/blob/7fb45ca6711fdbf56007ce3089d43a47b4e750a3/docs/api/tts-room-functions.md#41-tts-합성)을 따른다.
+출력과 오류는 [지호의 TTS 합성 초안 4.1절](https://github.com/kf-jungle/pingpong/blob/2ccb1951491661139c2b5268da11d0a1272d075f/docs/api/tts-room-functions.md#41-tts-합성)을 따른다.
 
 규칙
 
