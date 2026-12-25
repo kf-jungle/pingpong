@@ -12,8 +12,9 @@ from collections.abc import Callable, Coroutine
 
 from livekit import rtc
 
-from interpretation.fake_tts import SAMPLE_RATE_HZ, TtsRequest
+from interpretation.fake_tts import SAMPLE_RATE_HZ
 from interpretation.room_state import Participant
+from interpretation.stages.tts import TtsRequest
 
 logger = logging.getLogger(__name__)
 

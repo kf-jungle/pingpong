@@ -1,7 +1,6 @@
 """Redis의 방 상태와 용어집을 읽는다. 쓰기는 API 서버만 한다."""
 
 import asyncio
-import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, fields
@@ -10,6 +9,7 @@ from typing import Any
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from interpretation.room_snapshot import read_room_snapshot
 from interpretation.stages.glossary import Term
 
 logger = logging.getLogger(__name__)
@@ -36,33 +36,22 @@ class RoomState:
 
 
 async def read_room_state(redis: Redis, room_id: str) -> RoomState | None:
-    raw = await redis.get(f"room:{room_id}:state")
-    if not raw:
-        return None
-    data = json.loads(raw)
-    participants = [_pick(Participant, item) for item in data["participants"]]
+    if not await redis.exists(f"room:{room_id}:state"):
+        return None  # 아직 아무도 들어오지 않았거나 끝난 방이다.
+    snapshot = await read_room_snapshot(room_id, redis.get)
     return RoomState(
-        game=data["game"],
-        participants={item.participant_id: item for item in participants},
-        terms=await _read_terms(redis, room_id, data["glossary_version"]),
+        game=snapshot.game,
+        participants={
+            participant_id: _participant(item)
+            for participant_id, item in snapshot.participants.items()
+        },
+        terms=snapshot.terms,
     )
 
 
-async def _read_terms(redis: Redis, room_id: str, version: int) -> tuple[Term, ...]:
-    raw = await redis.get(f"room:{room_id}:glossary:v{version}")
-    try:
-        if raw:
-            return tuple(_pick(Term, item) for item in json.loads(raw)["terms"])
-    except (KeyError, TypeError, ValueError):
-        logger.exception("용어집의 형식이 잘못됐습니다")
-    # 용어 때문에 통역 전체가 멈추지 않게 한다.
-    logger.warning("용어 없이 통역합니다: room_id=%s glossary_version=%s", room_id, version)
-    return ()
-
-
-def _pick[T](kind: type[T], item: dict[str, Any]) -> T:
+def _participant(item: dict[str, Any]) -> Participant:
     """워커가 쓰는 필드만 꺼낸다. 명세에 필드가 늘어도 멈추지 않는다."""
-    return kind(**{field.name: item[field.name] for field in fields(kind)})
+    return Participant(**{field.name: item[field.name] for field in fields(Participant)})
 
 
 async def watch_room_state(
@@ -82,5 +71,6 @@ async def watch_room_state(
             # 오류 문구에는 서버 주소가 들어 있어 종류만 남긴다.
             logger.warning("방 상태를 읽지 못해 다시 연결합니다: %s", type(error).__name__)
         except (KeyError, TypeError, ValueError):
-            logger.exception("방 상태의 형식이 잘못됐습니다")
+            # 가리키는 용어집이 없을 때도 여기로 온다. 마지막으로 읽은 상태를 쓰면서 다시 읽는다.
+            logger.exception("방 상태나 용어집을 읽을 수 없습니다")
         await asyncio.sleep(RETRY_SECONDS)

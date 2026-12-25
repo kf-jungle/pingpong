@@ -18,11 +18,12 @@ from redis.asyncio import Redis
 from interpretation.config import Settings, load_settings
 from interpretation.connections import check_connections
 from interpretation.dispatch import rejoin_rooms
-from interpretation.fake_tts import SAMPLE_RATE_HZ, TtsRequest, TtsResult, synthesize
+from interpretation.fake_tts import SAMPLE_RATE_HZ, synthesize
 from interpretation.player import Player
 from interpretation.room_state import Participant, RoomState, watch_room_state
 from interpretation.stages.stt import SttRequest, SttResult, transcribe
 from interpretation.stages.translation import TranslationRequest, TranslationResult, translate
+from interpretation.stages.tts import TtsResult, build_tts_request
 
 logger = logging.getLogger(__name__)
 
@@ -243,29 +244,17 @@ class Interpreter:
             ),
             self._stage_timeout_seconds,
         )
-        if not translation or not translation.text or utterance.cancelled:
+        request = translation and build_tts_request(
+            translation,
+            sequence=sequence,
+            voice_sample_id=speaker.voice_sample_id if speaker.voice_clone_on else None,
+            default_voice_id=speaker.default_voice_id,
+        )
+        if not request or utterance.cancelled:
             self._fall_back(utterance, sequence, audio, target_lang)
             return
         # 합성은 마지막 조각까지 넘긴 뒤에 끝나므로 제한 시간은 합성 함수가 첫 조각에만 둔다.
-        tts = await self._run_stage(
-            "tts",
-            utterance,
-            synthesize(
-                TtsRequest(
-                    utterance_id=utterance.utterance_id,
-                    participant_id=speaker.participant_id,
-                    sequence=sequence,
-                    target_lang=target_lang,
-                    text=translation.text,
-                    is_urgent=translation.is_urgent,
-                    is_cancel=translation.is_cancel,
-                    voice_sample_id=speaker.voice_sample_id if speaker.voice_clone_on else None,
-                    default_voice_id=speaker.default_voice_id,
-                ),
-                self._player,
-            ),
-            None,
-        )
+        tts = await self._run_stage("tts", utterance, synthesize(request, self._player), None)
         if not tts:
             self._fall_back(utterance, sequence, audio, target_lang)
             return
