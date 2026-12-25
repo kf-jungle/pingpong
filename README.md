@@ -52,6 +52,8 @@ cd backend
 .\gradlew.bat bootRun
 ```
 
+담당자별 API 명세는 http://localhost:8080/swagger-ui.html 에서 본다.
+
 **3. 웹** (http://localhost:5173)
 
 ```
@@ -60,7 +62,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (아직 설정 읽기만 있다)
+**4. 워커** (아직 설정 읽기와 STT·번역 가짜 함수만 있다)
 
 ```
 cd ai-worker
