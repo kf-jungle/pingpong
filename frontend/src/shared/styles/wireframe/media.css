@@ -1,0 +1,684 @@
+.rg.vt .in-game {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-evenly;
+  gap: 8px;
+}
+.sc .in-game dt {
+  font-size: 13px;
+}
+.sc .in-game dd {
+  font: var(--hw) 28px/1.2 var(--fd);
+  color: var(--st);
+}
+.sc .in-game div {
+  min-width: 0;
+  white-space: nowrap;
+}
+.sc :is(.in-gloss, .in-rounds, .in-memo) {
+  display: flex;
+  flex-direction: column;
+}
+.sc :is(.in-gloss, .in-rounds, .in-memo) ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.sc .in-gloss li {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--ln);
+  font-size: 13px;
+}
+.sc .in-gloss .on {
+  background: var(--ab);
+}
+.sc .in-gloss b {
+  font-size: 14px;
+}
+.sc .in-rounds button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-radius: var(--br2);
+}
+.sc .in-rounds .num {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.sc .in-rounds .on {
+  background: var(--ab);
+}
+.sc .in-rounds .mut {
+  grid-column: 1;
+}
+.sc .in-memo li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.sc .in-phase {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+}
+.sc .in-phase li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding-top: 20px;
+}
+.sc .in-phase li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 2px;
+  background: var(--l2);
+}
+.sc .in-phase .done::before {
+  background: var(--st);
+}
+.sc .in-phase i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--mu);
+}
+.sc .in-phase :is(.on, .done) i {
+  background: var(--st);
+}
+.sc .in-phase .on i {
+  outline: 3px solid var(--l2);
+}
+.sc .in-party {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sc .in-party h3 {
+  font-size: 20px;
+  padding: 0;
+}
+.sc .in-party li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.sc .in-party .btn {
+  align-self: flex-start;
+}
+.sc .in-clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 12px;
+  align-self: stretch;
+  flex-wrap: wrap;
+  align-content: center;
+}
+.sc .in-clock b {
+  font: var(--hw) 20px/1.2 var(--fd);
+}
+.sc .cm-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: min(var(--br), 24px);
+  background: var(--hv);
+}
+.sc .cm-bar .ph {
+  flex: 1;
+}
+.sc .cm-bar .kbd {
+  margin-left: 0;
+}
+.sc .cm-find .q {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--l2);
+}
+.sc .q b {
+  font-size: 20px;
+}
+.sc .q > i {
+  width: 2px;
+  height: 24px;
+  margin-left: -8px;
+  background: var(--at);
+}
+.sc .cm-find > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: min(var(--br2), 8px);
+}
+.sc .cm-find .on {
+  background: var(--ac);
+  color: var(--oa);
+}
+.sc .gm {
+  position: relative;
+}
+.sc .gm > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sc .gm .tag {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: var(--br2);
+  background: var(--bg);
+}
+
+.sc .hm-rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sc .hm-rows li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 84px 40px 72px 104px;
+  gap: 16px;
+  align-items: center;
+  min-height: 64px;
+  border-top: 1px solid var(--ln);
+}
+.sc .hm-rows li > div {
+  display: grid;
+}
+.sc .hm-rows b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container (max-width: 620px) {
+  .sc .hm-rows li {
+    grid-template-columns: 36px minmax(0, 1fr) 40px;
+  }
+  .sc .hm-rows :is(.lgs, .when, .btn) {
+    display: none;
+  }
+}
+.sc .hm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  align-content: start;
+  overflow: hidden;
+}
+.sc .hm-cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 208px;
+  padding: 20px;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .hm-cards b {
+  font-size: 16px;
+}
+.sc .hm-cards p {
+  flex: 1;
+}
+.sc .hm-cards .btn {
+  align-self: stretch;
+}
+.sc .hm-cards .num {
+  margin-left: 4px;
+}
+.sc .hm-table b {
+  white-space: nowrap;
+}
+@container (max-width: 760px) {
+  .sc .hm-table :is(th, td):nth-child(3) {
+    display: none;
+  }
+}
+.sc .hm-board,
+.sc .tx-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.sc :is(.hm-board, .tx-board) section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 12px 12px;
+  border-radius: var(--r);
+  background: var(--hv);
+}
+.sc .hm-board ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sc .hm-board li,
+.sc .tx-board article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: max(0px, var(--r) - 8px);
+  background: var(--bg);
+}
+.sc .tx-board section {
+  gap: 8px;
+}
+.sc .hm-board .btn {
+  align-self: flex-start;
+}
+.sc .tx-board .btn {
+  margin-top: auto;
+}
+.sc .hm-sched {
+  display: flex;
+  flex-direction: column;
+}
+.sc .hm-sched > header,
+.sc .r1 {
+  display: grid;
+  grid-template-columns: 64px repeat(4, 1fr);
+  gap: 8px;
+}
+.sc .hm-sched .r1 {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--l2);
+  padding: 8px 0;
+}
+.sc .hm-sched .r1 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sc .hm-sched button {
+  padding: 8px 12px;
+  border-radius: var(--br2);
+  background: var(--ab);
+}
+.sc .hm-sched button .rw {
+  justify-content: space-between;
+}
+.sc .hm-sched b {
+  display: block;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc .hm-sched time {
+  color: var(--st);
+}
+.sc .hm-deck {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 24px;
+}
+.sc .hm-deck article {
+  position: relative;
+  width: min(100cqw - 48px, 440px);
+  height: min(100cqh - 120px, 600px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--l2);
+}
+.sc .hm-deck > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100cqw - 48px, 440px);
+  height: min(100cqh - 120px, 600px);
+  margin: calc(min(100cqh - 120px, 600px) / -2 - 22px) 0 0
+    calc(min(100cqw - 48px, 440px) / -2);
+  border-radius: var(--r);
+  background: var(--hv);
+  box-shadow: 0 0 0 1px var(--l2);
+  transform: rotate(3deg);
+}
+.sc .hm-deck > i + i {
+  transform: rotate(-2deg);
+}
+.sc .hm-deck .pt {
+  flex: 1;
+  min-height: 0;
+}
+.sc .hm-deck .fc {
+  height: min(180px, 24cqh);
+}
+.sc .hm-deck .bd {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+.sc .hm-deck .rw .btn {
+  flex: 1;
+}
+.sc .hm-filt {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 40px;
+}
+.sc .hm-filt aside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.sc .hm-filt legend {
+  padding: 0 0 4px;
+  font-weight: var(--fw);
+  color: var(--st);
+}
+.sc .hm-filt label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.sc .hm-filt > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+.sc .hm-filt .hm-rows {
+  flex: 1;
+  min-height: 0;
+}
+@container (max-width: 860px) {
+  .sc .hm-filt {
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .sc .hm-filt .hm-rows li {
+    grid-template-columns: 36px minmax(0, 1fr) 40px;
+  }
+  .sc .hm-filt .hm-rows :is(.lgs, .when, .btn) {
+    display: none;
+  }
+}
+.sc .hm-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow: hidden;
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+.sc .hm-feed li {
+  display: flex;
+  gap: 16px;
+}
+.sc .hm-feed li > div {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ln);
+}
+.sc .hm-feed .ti {
+  display: block;
+  font-size: 16px;
+}
+.sc .hm-feed .rw {
+  margin-top: 8px;
+  gap: 12px;
+}
+.sc .hm-feed .av {
+  width: 48px;
+  height: 48px;
+}
+.sc :is(.hm-split, .tx-mail) {
+  display: grid;
+  grid-template-columns: minmax(200px, 5fr) 8fr;
+  gap: 32px;
+}
+.sc :is(.hm-split, .tx-mail) > ul {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.sc .hm-split > ul button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  padding: 12px;
+  border-radius: var(--br2);
+}
+.sc .hm-split > ul .num {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+}
+.sc :is(.hm-split, .tx-mail) > ul .on {
+  background: var(--ab);
+}
+.sc .hm-split section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-left: 32px;
+  border-left: 1px solid var(--l2);
+  min-width: 0;
+}
+.sc .hm-split section ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 8px 0;
+}
+.sc .hm-split section li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.sc .hm-split section .av {
+  width: 72px;
+  height: 72px;
+}
+.sc .hm-seats {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.sc .hm-seats li {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  min-height: 64px;
+  border-top: 1px solid var(--ln);
+}
+.sc .hm-seats li > div {
+  display: grid;
+}
+.sc .hm-seats .ss {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@container (max-width: 560px) {
+  .sc .hm-seats li {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px 0;
+  }
+  .sc .hm-seats .lgs {
+    display: none;
+  }
+}
+.sc .hm-lang {
+  width: 100%;
+  height: 100%;
+  border-collapse: separate;
+  border-spacing: 8px;
+  table-layout: fixed;
+}
+.sc .hm-lang :is(th, td) {
+  text-align: left;
+  font-weight: 400;
+  padding: 0;
+}
+.sc .hm-lang thead th {
+  height: 32px;
+  font-size: 13px;
+  color: var(--mu);
+}
+.sc .hm-lang th b {
+  font: var(--hw) 20px/1.3 var(--fd);
+}
+.sc .hm-lang td {
+  height: 20cqh;
+  background: var(--hv);
+  border-radius: var(--br2);
+}
+.sc .hm-lang td > .mut {
+  display: block;
+  padding: 16px;
+}
+.sc .hm-lang button {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border-radius: inherit;
+}
+.sc .hm-lang button b {
+  font-size: 24px;
+}
+.sc .hm-lang .on {
+  background: var(--ac);
+  color: var(--oa);
+}
+.sc .hm-lang .on :is(b, .mut) {
+  color: inherit;
+}
+.sc .hm-menu {
+  columns: 2;
+  column-gap: 56px;
+}
+.sc .hm-menu section {
+  break-inside: avoid;
+  padding-bottom: 28px;
+}
+.sc .hm-menu h3 {
+  font-size: 20px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--l2);
+}
+.sc .hm-menu button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0 8px;
+  width: 100%;
+  padding: 8px 0;
+}
+.sc .hm-menu i {
+  border-bottom: 1px dotted var(--mu);
+}
+.sc .hm-menu .mut {
+  grid-column: 1 / -1;
+}
+@container (max-width: 640px) {
+  .sc .hm-menu {
+    columns: 1;
+  }
+}
+.sc .hm-ticket {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 16px;
+  align-content: start;
+  overflow: hidden;
+}
+.sc .hm-ticket li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  min-height: 112px;
+  background:
+    radial-gradient(
+        circle at calc(100% - 112px) 0,
+        transparent 9px,
+        var(--hv) 10px
+      )
+      0 0 / 100% 51% no-repeat,
+    radial-gradient(
+        circle at calc(100% - 112px) 100%,
+        transparent 9px,
+        var(--hv) 10px
+      )
+      0 100% / 100% 50% no-repeat;
+  border-radius: var(--br2);
+}
+.sc .hm-ticket li > div {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 16px 20px;
+}
+.sc .hm-ticket b {
+  font-size: 16px;
+}
+.sc .hm-ticket button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  border-left: 2px dashed var(--l2);
+  font-size: 13px;
+}
+@container (max-width: 420px) {
+  .sc .hm-ticket {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sc .tx,
+.sc .tx-mail section,
+.sc .tx-album {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}

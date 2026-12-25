@@ -36,3 +36,7 @@ CLAUDE.local.md
 *.iml
 .DS_Store
 Thumbs.db
+
+# 브라우저 테스트 결과
+frontend/test-results/
+frontend/playwright-report/
