@@ -20,10 +20,11 @@ public class RoomConsentService {
     @Transactional
     public Consents update(RoomParticipant participant, Consents request) {
         request.requireAiProcessing();
-        if (!participation.updateConsents(participant, request)) {
-            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
-        }
-        history.recordRoomChange(participant, request);
+        boolean guest =
+                participation
+                        .updateConsents(participant, request)
+                        .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+        history.recordRoomChange(participant, request, guest);
         return request;
     }
 }

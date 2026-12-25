@@ -107,7 +107,7 @@ class GuestConsentTests {
                                 GuestConsentController.VERSION))
                 .containsExactly("SPEAK", "TRANSCRIPT_ON", "TRANSCRIPT_OFF");
         jdbc.update(
-                "UPDATE consent_history SET recorded_at=now()-interval '25 hours' WHERE entry_id=?",
+                "UPDATE consent_history SET recorded_at=now()-interval '25 hours', expires_at=now()-interval '1 hour' WHERE entry_id=?",
                 id);
         assertThat(send(client, path, enabled).statusCode()).isEqualTo(404);
         history.purgeExpired();

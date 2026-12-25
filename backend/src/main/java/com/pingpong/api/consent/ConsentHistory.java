@@ -20,19 +20,23 @@ class ConsentHistory {
     }
 
     // 방 토큰 경로에는 최초 약관이나 화면 버전이 오지 않으므로 추정하지 않는다.
-    void recordRoomChange(RoomParticipant participant, Consents value) {
+    // 방이 삭제돼도 보관 기준이 유지되도록 게스트 이력에만 24시간 만료 시각을 기록한다.
+    void recordRoomChange(RoomParticipant participant, Consents value, boolean guest) {
         jdbc.update(
                 """
                 INSERT INTO consent_history
-                  (event_id, actor_id, room_id, action, ai_processing, voice_sample, transcript)
-                VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?)
+                  (event_id, actor_id, room_id, action, ai_processing, voice_sample, transcript,
+                   expires_at)
+                VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?,
+                        CASE WHEN ? THEN clock_timestamp() + interval '24 hours' ELSE NULL END)
                 """,
                 UUID.randomUUID(),
                 participant.participantId(),
                 participant.roomId(),
                 value.aiProcessing(),
                 value.voiceSample(),
-                value.transcript());
+                value.transcript(),
+                guest);
     }
 
     void recordEntry(String guest, GuestConsentController.Entry entry) {
@@ -41,8 +45,9 @@ class ConsentHistory {
                         """
                         INSERT INTO consent_history
                           (event_id, entry_id, actor_id, room_id, action, notice_version, terms_accepted,
-                           terms_checked, ai_checked, ai_processing, voice_sample, transcript)
-                        VALUES (?, ?, ?, ?, ?, ?, true, ?, ?, ?, false, false)
+                           terms_checked, ai_checked, ai_processing, voice_sample, transcript, expires_at)
+                        VALUES (?, ?, ?, ?, ?, ?, true, ?, ?, ?, false, false,
+                                clock_timestamp() + interval '24 hours')
                         ON CONFLICT (event_id) DO NOTHING
                         """,
                         entry.eventId(),
@@ -61,7 +66,7 @@ class ConsentHistory {
                             """
                             SELECT EXISTS (SELECT 1 FROM consent_history WHERE event_id=? AND actor_id=?
                              AND room_id IS NOT DISTINCT FROM ? AND action=? AND notice_version=?
-                             AND terms_checked=? AND ai_checked=? AND recorded_at > now()-interval '24 hours')
+                             AND terms_checked=? AND ai_checked=? AND expires_at > now())
                             """,
                             Boolean.class,
                             entry.eventId(),
@@ -83,7 +88,7 @@ class ConsentHistory {
                         """
                         SELECT event_id FROM consent_history WHERE event_id=? AND actor_id=?
                             AND action='SPEAK' AND notice_version=?
-                            AND recorded_at > now()-interval '24 hours' FOR UPDATE
+                            AND expires_at > now() FOR UPDATE
                         """,
                         UUID.class,
                         entryId,
@@ -104,9 +109,9 @@ class ConsentHistory {
                 """
                 INSERT INTO consent_history
                   (event_id, entry_id, actor_id, room_id, action, notice_version, terms_accepted,
-                   ai_processing, voice_sample, transcript)
+                   ai_processing, voice_sample, transcript, expires_at)
                 SELECT ?, event_id, actor_id, room_id, ?, notice_version, terms_accepted,
-                       ai_processing, voice_sample, ?
+                       ai_processing, voice_sample, ?, clock_timestamp() + interval '24 hours'
                 FROM consent_history WHERE event_id=?
                 """,
                 UUID.randomUUID(),
@@ -115,8 +120,9 @@ class ConsentHistory {
                 entryId);
     }
 
+    // 게스트 이력만 24시간 뒤 정리하고, 회원 이력(expires_at IS NULL)은 유지한다.
     @Scheduled(fixedDelay = 60000)
     void purgeExpired() {
-        jdbc.update("DELETE FROM consent_history WHERE recorded_at <= now() - interval '24 hours'");
+        jdbc.update("DELETE FROM consent_history WHERE expires_at <= now()");
     }
 }

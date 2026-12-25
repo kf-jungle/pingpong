@@ -252,6 +252,25 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
   await expect(page.locator('[data-go="set-translate"]').first()).toContainText(
     "영어",
   );
+  // 수신 언어(EN)를 기준으로 팀원 설정의 같은 언어 여부를 판단한다.
+  await page.locator('.sy-person[data-person="mia"]').click();
+  await expect(page.locator(".member-card")).toContainText("같은 언어 · 원음");
+  await expect(
+    page.locator('.member-card [data-track="translated"]'),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.locator('.sy-person[data-person="seo"]').click();
+  await expect(page.locator(".member-card")).not.toContainText(
+    "같은 언어 · 원음",
+  );
+  await expect(
+    page.locator('.member-card [data-track="translated"]'),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator('.sy-person[data-person="ken"]').click();
+  await expect(
+    page.locator('.member-card [data-track="translated"]'),
+  ).toBeVisible();
 });
 
 test("마이크가 없으면 음소거로 계속 참여한다", async ({ page }) => {

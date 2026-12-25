@@ -343,7 +343,7 @@ export function AudioMode({ person }: { person?: ParticipantId }) {
 }
 export function MemberMenu() {
   const people = useRoomPeople();
-  const { mix, selected } = useDemo();
+  const { mix, selected, listenLang } = useDemo();
   const { volume, muted } = mix[selected] ?? defaultMix;
   const [name, lang] = people[selected];
   return (
@@ -372,7 +372,7 @@ export function MemberMenu() {
       >
         <Volume2 size={18} /> {muted ? "소리 켜기" : "소리 끄기"}
       </button>
-      {lang === "KO" ? (
+      {lang === listenLang.toUpperCase() ? (
         <p>같은 언어 · 원음</p>
       ) : (
         <AudioMode person={selected} />

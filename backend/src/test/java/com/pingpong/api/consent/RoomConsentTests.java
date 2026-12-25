@@ -22,13 +22,15 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Sql(
         statements = {
+            "INSERT INTO users (user_id,nickname,tag) VALUES ('u1','회원1','1234')",
             "INSERT INTO rooms (room_id,name,game,capacity,visibility) VALUES ('r1','동의 테스트','pubg',4,'private')",
             """
-            INSERT INTO participants (participant_id,room_id,guest_id,number,nickname,is_host,speak_lang,listen_lang,
+            INSERT INTO participants (participant_id,room_id,user_id,guest_id,number,nickname,is_host,speak_lang,listen_lang,
                 interpretation_on,voice_clone_on,voice_sample_id,ai_processing_consent,voice_sample_consent,transcript_consent)
-            VALUES ('p1','r1','g1',1,'손님1',true,'ko','en',true,true,'vs1',true,true,false),
-                   ('p2','r1','g2',2,'손님2',false,'en','ko',true,false,null,true,false,false),
-                   ('speaker','r1','g3',3,'손님3',false,'ko','ko',true,false,null,true,false,false);
+            VALUES ('p1','r1',null,'g1',1,'손님1',true,'ko','en',true,true,'vs1',true,true,false),
+                   ('p2','r1',null,'g2',2,'손님2',false,'en','ko',true,false,null,true,false,false),
+                   ('speaker','r1',null,'g3',3,'손님3',false,'ko','ko',true,false,null,true,false,false),
+                   ('member1','r1','u1',null,4,'회원1',false,'ko','en',true,false,null,true,false,false);
             """
         })
 @Sql(
@@ -36,13 +38,15 @@ import tools.jackson.databind.ObjectMapper;
         statements = {
             "DELETE FROM consent_history WHERE room_id='r1' AND action='ROOM_UPDATE'",
             "DELETE FROM participants WHERE room_id='r1'",
-            "DELETE FROM rooms WHERE room_id='r1'"
+            "DELETE FROM rooms WHERE room_id='r1'",
+            "DELETE FROM users WHERE user_id='u1'"
         })
 class RoomConsentTests {
     @LocalServerPort int port;
     @Autowired RoomTokenService tokens;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ConsentHistory history;
 
     private HttpResponse<String> put(String token, String body) throws Exception {
         var request =
@@ -156,6 +160,49 @@ class RoomConsentTests {
                                 .send(request, HttpResponse.BodyHandlers.discarding())
                                 .statusCode())
                 .isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("실제 방 동의 이력은 게스트만 24시간 뒤 정리하고 회원은 유지한다")
+    void purgesOnlyGuestRoomHistory() throws Exception {
+        String body =
+                """
+                {"ai_processing":true,"voice_sample":false,"transcript":true}
+                """;
+        assertThat(put(tokens.issueTokens("r1", "p1").roomToken(), body).statusCode())
+                .isEqualTo(200);
+        assertThat(put(tokens.issueTokens("r1", "member1").roomToken(), body).statusCode())
+                .isEqualTo(200);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT expires_at IS NOT NULL FROM consent_history WHERE actor_id='p1' AND action='ROOM_UPDATE'",
+                                Boolean.class))
+                .isTrue();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT expires_at IS NULL FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'",
+                                Boolean.class))
+                .isTrue();
+        // 방이 삭제되어 참여자 행이 없어진 뒤에도 게스트 이력만 만료 정리된다.
+        jdbc.update("DELETE FROM participants WHERE room_id='r1'");
+        jdbc.update(
+                """
+                UPDATE consent_history
+                SET recorded_at = now() - interval '25 hours',
+                    expires_at = CASE WHEN expires_at IS NOT NULL THEN now() - interval '1 hour' ELSE NULL END
+                WHERE room_id = 'r1' AND action = 'ROOM_UPDATE'
+                """);
+        history.purgeExpired();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE actor_id='p1' AND action='ROOM_UPDATE'",
+                                Integer.class))
+                .isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE actor_id='member1' AND action='ROOM_UPDATE'",
+                                Integer.class))
+                .isOne();
     }
 
     @Test
