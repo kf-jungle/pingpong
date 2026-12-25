@@ -1,6 +1,6 @@
 # TTS·입장 함수 입출력 형식
 
-> 상태: 제안 (2026-12-24, 지호). 통역 워커가 부르는 TTS 함수와, Spring Boot 안에서 지호와 영민의 코드가 서로 부르는 입장 함수의 형식이다. 노션 사본이 아니다.
+> 상태: 제안 (2026-12-24 작성, 2026-12-25 수정, 지호). 통역 워커가 부르는 TTS 함수와, Spring Boot 안에서 지호와 영민의 코드가 서로 부르는 입장 함수의 형식이다. 노션 사본이 아니다.
 
 ## 1. 표시
 
@@ -11,7 +11,7 @@
 | 추측 | 근거 문서 없이 채운 값. 확정된 사실이 아니다 |
 | 미정 | 값이 없다. [8장](#8-미정)에 모았다 |
 
-- 규칙은 `T`(TTS), `C`(취소), `S`(방 상태), `R`(입장), `X`(문서 사이의 조건), `U`(미정)로 시작하는 번호로 가리킨다.
+- 규칙은 `T`(TTS), `C`(취소), `K`(건너뛰기), `S`(방 상태), `R`(입장), `X`(문서 사이의 조건), `U`(미정)로 시작하는 번호로 가리킨다.
 - 필드의 "필수"가 `O`면 항상 보낸다. 값이 없을 수 있는 필드는 타입에 `null`을 적었다.
 
 ## 2. 함수 목록
@@ -19,24 +19,26 @@
 | 함수 | 하는 일 | 만드는 사람 | 부르는 쪽 | 실행되는 곳 | 형식의 근거 |
 |---|---|---|---|---|:-:|
 | [TTS 합성](#41-tts-합성) (이름 미정) | 번역문을 음성으로 만든다 | 영민 | 통역 워커(지호) | `ai-worker/` (Python) | 제안 |
-| [`cancel`](#42-cancel) | 재생 전인 발화를 버린다 | 영민 | 통역 워커(지호) | `ai-worker/` (Python) | 추측 |
-| [`currentUser`](#61-currentuser) | 요청한 사람을 확인한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
+| [`cancel`](#42-cancel) | 취소된 발화의 재생하지 않은 음성을 버린다 | 영민 | 통역 워커(지호) | `ai-worker/` (Python) | 추측 |
+| [`skip`](#43-skip) | 합성 음성이 없는 순서 번호를 알린다 | 영민 | 통역 워커(지호) | `ai-worker/` (Python) | 제안 |
+| [`currentUser`](#61-currentuser) | 요청한 사람을 확인한다 | 지호 | 입장 API(영민, 지호, 상철) | `backend/` (Java) | 추측 |
 | [`issueTokens`](#62-issuetokens) | 입장에 필요한 토큰을 발급한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
-| [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | 없음. 유지할지 논의 중 (U11) | `backend/` (Java) | 추측 |
+| [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | `RoomTokenService.find`(지호) | `backend/` (Java) | 제안 |
 | [`handlePresence`](#64-handlepresence) | LiveKit의 입장·퇴장 알림을 반영한다 | 영민 | 웹훅 처리(지호) | `backend/` (Java) | 추측 |
 | [`disconnect`](#65-disconnect) (12/27 예정) | 참여자의 연결을 끊는다 | 지호 | 퇴장·내보내기 처리(영민) | `backend/` (Java) | 추측 |
 | [`RoomTokenService.find`](#66-room_token으로-참여자-찾기) | `room_token`으로 참여자를 찾는다 | 지호 | REST 인증 필터(지호), WebSocket 연결 처리(소희) | `backend/` (Java) | 제안 |
+| [`joinRoom`](#67-joinroom) | 참여자를 저장하고 입장 응답을 만든다 | 영민 | 입장 API(영민, 지호, 상철) | `backend/` (Java) | 제안 |
 
 ## 3. 호출 순서
 
 | 흐름 | 순서 |
 |---|---|
-| 통역 | 말끝 판단과 `sequence` 매기기(지호) → STT(상철) → 언어마다 번역 한 번(상철) → 언어마다 TTS 합성 한 번(영민) → 재생(영민) |
+| 통역 | 말끝 판단과 `sequence` 매기기(지호) → STT(상철) → 언어마다 번역 한 번(상철) → 언어마다 TTS 합성 한 번(영민) → 재생(영민). 합성하지 않는 언어는 `skip`(영민) |
 | 취소 | STT 출력의 `is_cancel`이 `true` → 워커가 같은 사람의 바로 앞 발화 ID를 찾음(지호) → `cancel`(영민) |
-| 입장 | 입장 요청 → `currentUser`(지호) → 참여자 저장(영민) → `issueTokens`(지호) → 입장 응답(영민) |
-| 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → LiveKit 토큰 발급(지호) |
+| 입장 | 입장 요청 → 방과 권한 확인(API 담당) → `currentUser`(지호) → `joinRoom`(영민). `joinRoom` 안에서 참여자 저장(영민) → `issueTokens`(지호) → 입장 응답(영민) |
+| 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → `isActive`(영민) → LiveKit 토큰 발급(지호) |
 | 연결 끊김 | LiveKit 웹훅 → 서명 확인과 중복 거르기(지호) → `handlePresence`(영민) |
-| 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → 참여자 상태 변경(영민) → `disconnect`(지호). 12/27 전에는 `revoke`(R12) |
+| 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → `isActive`(영민) → 참여자 상태 변경(영민) → `disconnect`(지호). 12/27 전에는 `revoke`(R12) |
 
 ## 4. TTS 함수
 
@@ -95,11 +97,12 @@
 | T4 | 기본 음성 합성이 첫 조각 전에 실패하면 다시 합성하지 않고, 음성 없이 `error_code`를 채워 돌려준다. T3에 따라 다시 합성한 경우와, 복제 음성 합성이 첫 조각 전에 실패했는데 남은 시간이 없는 경우도 같다. 이때 `duration_ms`는 호출부터 실패할 때까지 걸린 시간이다 (추측) | 제안 |
 | T5 | 조각을 보내던 중에 실패하면 전달을 멈추고 `TTS_FAILED` 오류를 낸다. 그 발화의 남은 조각은 워커가 아니라 재생 쪽(영민)이 버린다 (팀 노션 "TTS와 목소리 복제 상세 설계" 05항). 조각을 넘기는 방법은 T7을 따른다 | 제안 |
 | T6 | 실패했을 때 원음으로 바꿀지는 워커가 정한다 | 제안 |
-| T7 | 방마다 재생기 하나를 두고, 재생기는 듣는 사람마다 재생 대기열을 관리한다. TTS는 음성 조각을 재생기에 넘긴다 | 제안 |
-| T8 | `sequence`는 워커가 발화마다 매기는 번호다. 방 안의 모든 사람이 번호 하나를 이어서 쓰고, 말을 시작한 순서대로 1부터 1씩 커진다 (매기는 방법은 추측). 같은 발화를 여러 언어로 합성할 때는 같은 번호를 보낸다 | 제안 |
-| T9 | 재생은 합성이 끝난 순서가 아니라 `sequence` 순서로 한다. 긴급한 말은 재생 대기열 맨 앞에 넣는다 (추측) | 제안 |
-| T10 | `sequence`에는 빈 번호가 생길 수 있다. 번역이 실패했거나(T2) 취소됐거나(C2) 듣는 언어와 같아서 번역하지 않은 발화는 합성 음성이 없다 | 추측 |
-| T11 | 워커는 음성을 받지 않고 출력의 `duration_ms`와 `error_code`로 결과만 확인한다 | 추측 |
+| T7 | 방마다 재생기 하나를 두고, 재생기는 듣는 사람마다 재생 대기열을 관리한다. TTS는 음성 조각을 재생기에 넘긴다. 말한 사람과 통역을 끈 사람(`interpretation_on`이 `false`)에게는 넣지 않고 그 번호를 넘어간다. 새로 들어왔거나 듣는 언어를 바꿨거나 통역을 켠 사람의 대기열은 그다음에 매기는 번호부터 기다린다 | 제안 |
+| T8 | `sequence`는 워커가 발화마다 매기는 번호다. 방 안의 모든 사람이 번호 하나를 이어서 쓰고, 말이 끝났다고 판단한 순서대로 1부터 1씩 커진다. 말을 시작한 순서로 매기면 먼저 시작한 긴 말이 끝날 때까지 뒤의 짧은 말이 재생되지 않는다. 같은 발화를 여러 언어로 합성할 때는 같은 번호를 보낸다 | 제안 |
+| T9 | 재생은 합성이 끝난 순서가 아니라 `sequence` 순서로 한다. 긴급한 말은 앞 번호를 기다리지 않고 일반 말보다 먼저 재생한다. 긴급한 말끼리는 `sequence` 순서다. 긴급한 말을 재생한 뒤에는 기다리던 번호로 돌아간다 | 제안 |
+| T10 | 재생기는 합성 음성이 없는 번호를 기다리지 않고 넘어간다. 워커가 `skip`으로 알린 번호(K4), TTS가 실패한 번호(T4, T5), `cancel`로 버린 번호(C2)다. 재생기가 이미 재생한 긴급한 말의 번호도 넘어간다(T9) | 제안 |
+| T11 | 워커는 음성을 받지 않고 출력의 `duration_ms`와 `error_code`로 결과만 확인한다. 출력은 마지막 조각을 넘긴 뒤나 실패했을 때 돌려준다. 그래야 조각을 보내던 중의 실패(T5)도 워커가 안다 | 제안 |
+| T12 | `skip`이 빠질 때를 대비해 최대 대기 시간을 둔다. 재생할 음성이 준비됐는데 그보다 앞 번호가 오지 않은 때부터 재고, 시간이 지나면 준비된 번호 가운데 가장 작은 번호로 넘어간다. 넘어간 번호의 음성은 늦게 와도 재생하지 않는다. 값은 U8에서 정한다 | 제안 |
 
 입력 예시
 
@@ -162,14 +165,44 @@
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
 | C1 | 워커는 STT 출력의 `is_cancel`이 `true`면 번역을 기다리지 않고 부른다 | 추측 |
-| C2 | 그 발화를 모든 목표 언어의 합성과 재생 대기열에서 버린다 | 추측 |
-| C3 | 이미 재생한 말은 그대로 둔다 | 제안 |
-| C4 | 버린 발화의 번역이나 합성이 나중에 끝나도 재생하지 않는다 | 제안 |
+| C2 | TTS를 이미 부른 언어는 재생 쪽(영민)이 합성과 재생 대기열에서 그 발화를 버린다. 합성이 나중에 끝나도 재생하지 않는다 | 제안 |
+| C3 | 재생 중이면 멈추고 남은 조각을 버린다. 이미 들린 부분은 그대로 둔다. 취소된 지시를 끝까지 들려주지 않기 위해서다 | 제안 |
+| C4 | TTS를 아직 부르지 않은 언어는 워커(지호)가 맡는다. 번역이 나중에 끝나도 TTS를 부르지 않고 `skip`을 부른다 | 제안 |
+| C5 | 워커는 취소한 발화의 TTS 출력에 `error_code`가 있어도 원음으로 바꾸지 않는다 | 제안 |
+| C6 | 재생 쪽은 모르는 `utterance_id`를 받으면 아무것도 하지 않는다. TTS를 부르기 전에 취소된 발화다 | 제안 |
 
 입력 예시
 
 ```json
 { "utterance_id": "u_1" }
+```
+
+### 4.3 `skip`
+
+같은 언어끼리 한 말처럼 합성하지 않는 발화는 늘 생긴다. 재생기는 TTS가 불리지 않은 번호가 늦는 것인지 오지 않는 것인지 알 수 없으므로 워커가 알린다.
+
+입력
+
+| 필드 | 타입 | 필수 | 뜻 | 근거 |
+|---|---|:-:|---|:-:|
+| `sequence` | integer | O | 합성 음성이 없는 순서 번호 (T8) | 제안 |
+| `target_lang` | string | O | 음성이 없는 언어. `ko`, `en`, `ja`, `zh` | 제안 |
+
+출력: 없음
+
+규칙
+
+| 번호 | 규칙 | 근거 |
+|---|---|:-:|
+| K1 | 워커는 번호를 매길 때 방에 있는 모든 사람의 듣는 언어를 정하고, 그 언어마다 TTS와 `skip` 중 하나를 반드시 부른다. 말한 사람의 듣는 언어도 포함한다 | 제안 |
+| K2 | TTS를 부른 번호와 언어에는 부르지 않는다. TTS 실패와 취소는 재생 쪽이 이미 안다 (T10) | 제안 |
+| K3 | 재생기는 `target_lang`을 듣는 사람들의 대기열에서 그 번호를 넘어간다. 같은 값을 다시 받으면 아무것도 하지 않는다 | 제안 |
+| K4 | TTS를 부르지 않기로 정해지면 바로 `skip`을 부른다. STT가 실패했거나 원문이 빈 경우, 번역이 실패한 경우(T2), TTS를 부르기 전에 취소된 경우(C4), 말한 언어와 듣는 언어가 같은 경우, 그 언어를 듣는 사람이 말한 사람뿐인 경우다 | 제안 |
+
+입력 예시
+
+```json
+{ "sequence": 2, "target_lang": "ko" }
 ```
 
 ## 5. Redis 방 상태에 더하는 필드
@@ -222,7 +255,7 @@
 
 | 번호 | 규칙 |
 |---|---|
-| R3 | 참여자를 저장하기 전에 부른다 |
+| R3 | 참여자를 저장하기 전에 부른다. 게스트가 처음 부르면 세션이 생기므로 초대 코드와 입력을 확인한 뒤에 부른다 |
 | R4 | `user_id`와 `guest_id` 중 하나만 값이 있다 |
 
 출력 예시: 회원
@@ -282,11 +315,13 @@
 
 | 필드 | 타입 | 필수 | 뜻 |
 |---|---|:-:|---|
-| `active` | boolean | O | 지금 방에 있으면 `true`. 퇴장했거나 내보낸 사람이면 `false` |
+| `active` | boolean | O | 아직 방에 있는 참여자면 `true` (R15). 퇴장했거나 내보낸 사람이면 `false` |
 
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
-| R6 | [PR #141](https://github.com/kf-jungle/pingpong/pull/141)는 부르지 않는다. LiveKit 토큰을 다시 발급할 때 `room_token`이 유효한지만 확인하고, 퇴장했거나 내보낸 사람의 `room_token`은 `revoke`(R12)로 무효가 된다. DB에 퇴장을 저장한 뒤 `revoke`가 실패하면 나간 사람의 `room_token`이 최대 24시간 유효하게 남는다. 이 함수를 유지할지는 U11에서 정한다 | 제안 |
+| R6 | `RoomTokenService.find`가 `room_token`을 확인한 다음 부른다. `false`면 `room_token`이 유효하지 않을 때와 똑같이 처리한다. 그래서 REST 요청, WebSocket 연결, LiveKit 토큰 재발급에 모두 적용된다. DB에 퇴장을 저장한 뒤 `revoke`(R12)가 실패하면 `room_token`이 최대 24시간 유효하게 남는데, 이때도 나간 사람을 막기 위해서다 | 제안 |
+| R15 | 참여자를 저장한 때부터 퇴장이 확정될 때까지 `true`다. LiveKit에 연결하기 전과, 연결이 끊겨 재접속을 기다리는 동안(U1)에도 `true`다. `false`면 토큰을 다시 받지 못해 돌아올 수 없다 | 제안 |
+| R16 | 영민이 이 함수를 제공하면 지호가 `find`에 더한다. `joinRoom`이 `RoomTokenService`를 부르므로(R18), 두 클래스가 서로를 필요로 하지 않도록 `isActive`는 `joinRoom`과 다른 클래스에 둔다. 그 전까지 [PR #141](https://github.com/kf-jungle/pingpong/pull/141)의 `find`는 `room_token`만 확인한다 | 제안 |
 
 입력 예시
 
@@ -374,7 +409,7 @@
 | REST `/api/v1/rooms/{room_id}/**` (`/api/v1/rooms/draft` 제외) | 컨트롤러 메서드에서 `@AuthenticationPrincipal RoomParticipant`로 받는다 |
 | WebSocket `/ws/rooms/{room_id}` | `RoomTokenService.find(token)`에 `room_token`을 넣어 부른다. 브라우저가 토큰을 전달하는 방법은 정해지지 않았다 ([`websocket.md`](websocket.md) 5장) |
 
-출력: `RoomParticipant`. `find`는 `Optional<RoomParticipant>`를 돌려주며, 토큰이 유효하지 않으면 비어 있다.
+출력: `RoomParticipant`. `find`는 `Optional<RoomParticipant>`를 돌려주며, 토큰이 유효하지 않거나 `isActive`가 `false`면 비어 있다 (R6).
 
 | 필드 | 타입 | 필수 | 뜻 |
 |---|---|:-:|---|
@@ -392,28 +427,89 @@
 { "room_id": "r_7", "participant_id": "p_1" }
 ```
 
+### 6.7 `joinRoom`
+
+참여자 테이블은 영민만 바꾼다. 지호의 1:1 통화와 상철의 음성 채널도 참여자를 만들어야 하므로 모든 입장 API가 이 함수를 함께 쓴다.
+
+입력
+
+| 필드 | 타입 | 필수 | 뜻 | 근거 |
+|---|---|:-:|---|:-:|
+| `room_id` | string | O | 들어갈 방 ID | 제안 |
+| `user` | object | O | `currentUser`의 출력 | 제안 |
+| `nickname` | string 또는 null | O | 방에서 쓸 닉네임. 요청에 `nickname`이 없는 1:1 통화와 음성 채널은 `null`이고, 이때 회원의 프로필 닉네임을 쓴다 | 제안 |
+| `request` | object | O | 입장 API가 함께 쓰는 요청 `JoinRoomRequest`. `speak_lang`, `listen_lang`, `consents`, `voice_sample_id` | 명세 |
+
+출력: 입장 API가 함께 쓰는 응답 `JoinRoomResponse`
+
+| 필드 | 타입 | 필수 | 뜻 | 근거 |
+|---|---|:-:|---|:-:|
+| `room_id` | string | O | 방 ID | 명세 |
+| `participant_id` | string | O | 이 방에서 쓰는 참여자 ID | 명세 |
+| `room_token` | string | O | `issueTokens`의 출력 | 명세 |
+| `livekit_token` | string | O | `issueTokens`의 출력 | 명세 |
+
+| 번호 | 규칙 | 근거 |
+|---|---|:-:|
+| R17 | 부르는 쪽은 방을 찾거나 만들고, 그 API에만 있는 조건을 먼저 확인한다. 초대 코드(영민), DM 참여자와 통화 수신자(지호), 서버 멤버(상철)다 | 제안 |
+| R18 | 이 함수는 정원, 재입장 제한, 동의, 목소리 샘플을 확인하고, 참여자와 방 상태(S3 포함)를 저장한 다음 `issueTokens`를 부른다 | 제안 |
+| R19 | 확인이나 토큰 발급에 실패하면 이 요청에서 만든 방, 참여자, 방 상태를 남기지 않는다. 확인에 실패했을 때의 오류 코드는 API 명세의 `ROOM_FULL`, `FORBIDDEN`, `CONSENT_REQUIRED`, `VOICE_SAMPLE_INVALID`를 쓴다. 예외의 형식은 U5에서 정한다 | 제안 |
+
+입력 예시: 1:1 통화 수락
+
+```json
+{
+  "room_id": "r_7",
+  "user": { "type": "MEMBER", "user_id": "u_2", "guest_id": null },
+  "nickname": null,
+  "request": {
+    "speak_lang": "en",
+    "listen_lang": "en",
+    "consents": {
+      "ai_processing": true,
+      "voice_sample": true,
+      "transcript": true
+    },
+    "voice_sample_id": "vs_456"
+  }
+}
+```
+
+출력 예시
+
+```json
+{
+  "room_id": "r_7",
+  "participant_id": "p_2",
+  "room_token": "<room_token>",
+  "livekit_token": "<livekit_token>"
+}
+```
+
 ## 7. 다른 문서와 맞아야 하는 조건
 
 | 번호 | 조건 | 기준 문서 |
 |---|---|---|
 | X1 | TTS 입력은 번역 출력에서 `duration_ms`와 `error_code`를 빼고 `sequence`, `voice_sample_id`, `default_voice_id`를 더한 것과 같다 | [`stt-translation.md`](stt-translation.md) 2장 |
-| X2 | T1은 결정 4번, C1~C4는 결정 5번, T2와 T6은 결정 6번과 맞는다 | [`stt-translation.md`](stt-translation.md) 3장 |
+| X2 | T1은 결정 4번, C1, C2, C4는 결정 5번, T2와 T6은 결정 6번과 맞는다. C3은 결정 5번에 없는 재생 중의 취소를 더한 것이다 | [`stt-translation.md`](stt-translation.md) 3장 |
 | X3 | TTS 입력의 `voice_sample_id`는 방 상태의 `participants[].voice_sample_id`에서 온다. `voice_clone_on`이 `false`면 워커가 `null`로 바꿔 보낸다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
-| X5 | 방 생성과 초대 입장 API는 `currentUser`와 `issueTokens`로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
+| X5 | 입장 API 5개(방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신과 수락)는 `currentUser`와 `joinRoom`으로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다. 1:1 통화와 음성 채널의 방을 만드는 함수는 아직 없다 (U12) | [`rest.md`](rest.md) 13장 "입장", [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
 | X6 | LiveKit 웹훅 요청의 값으로 `handlePresence`의 입력을 모두 채울 수 있다 | [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
+| X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 명세의 방 조회와 토큰 재발급에는 403 `FORBIDDEN`으로 적혀 있어 노션 명세를 고쳐야 한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
 
 ## 8. 미정
 
 | 번호 | 항목 | 지금의 안 | 정하는 시점 |
 |---|---|---|---|
-| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 웹훅은 바로 넘기고 재접속을 기다리는 일은 `handlePresence`가 맡는다 (추측) | 12/28 테스트 전 |
+| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 웹훅은 바로 넘기고 재접속을 기다리는 일은 `handlePresence`가 맡는다 (추측). 입장만 하고 LiveKit에 연결하지 않은 사람은 퇴장 웹훅이 오지 않으므로, 이런 사람을 퇴장으로 보는 시간도 함께 정한다 | 12/28 테스트 전 |
 | U2 | TTS의 제한 시간 | 복제 음성 합성과 T3의 재합성이 제한 시간 하나를 함께 쓴다. 값은 환경 변수로 둔다 (추측) | 실제 모델의 지연을 측정한 뒤 |
-| U3 | `default_voice_id`의 형식과 목록 | `default_` 뒤에 방 안 참여자 번호를 두 자리로 붙인다. `default_01`~`default_04` ([PR #135](https://github.com/kf-jungle/pingpong/pull/135)의 V1) | PR #135에서 정한다 |
 | U4 | TTS 합성 함수의 이름과 Python 타입 | 없음 | 정해지지 않음 |
 | U5 | 입장 함수가 실패했을 때 내는 예외 | 없음 | 정해지지 않음 |
 | U6 | 품질 기록의 `stage_ms.tts`가 TTS 출력의 `duration_ms`와 같은 값인지 | `stage_ms.tts`는 "음성 합성 시간"이고, 첫 조각까지인지는 적혀 있지 않다 ([`ai-interface.md`](ai-interface.md) 5장) | 정해지지 않음 |
-| U8 | 빈 `sequence`(T10)를 재생 쪽이 기다리는 방법 | 없음. 기다리기만 하면 뒤의 말이 재생되지 않는다 | 정해지지 않음 |
-| U11 | `isActive`를 유지할지 | 유지하면 LiveKit 토큰을 다시 발급할 때 `room_token` 확인에 더해 부른다. 삭제하면 `revoke`가 실패했을 때 나간 사람을 막을 다른 방법이 필요하다 (R6) | 정해지지 않음 |
+| U8 | 최대 대기 시간(T12) | 값은 환경 변수로 둔다 | 실제 모델의 지연을 측정한 뒤 |
+| U12 | 1:1 통화와 음성 채널의 방을 만드는 함수 | 영민이 만들고 지호와 상철이 부른다. 1:1 통화는 DM 대화방 ID를 받아 정원 2명의 방을 만들고 `room_id`를 돌려준다. 방 상태의 필수 필드 `game`에 넣을 값과, 통화를 수락할 때 `room_id`로 DM 대화방을 찾는 방법도 정해야 한다 (추측) | 1:1 통화는 12/28 구현 전 |
+| U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1) | 음성 명령을 구현하기 전 |
+| U14 | `disconnect`가 실패했을 때 | 지호 쪽에서 다시 시도한다 (추측). 퇴장을 저장한 뒤라 본인과 방장이 다시 요청해도 끊을 수 없고, LiveKit 연결만 남는다 | 12/27 `disconnect`를 만들 때 |
 
-U7은 T7과 T11, U9는 T3과 U2, U10은 S3으로 옮겼다.
+U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6으로 옮겼다.
