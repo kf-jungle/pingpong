@@ -1,0 +1,10 @@
+{
+  "utterance_id": "u_1",
+  "participant_id": "p_1",
+  "target_lang": "en",
+  "sample_rate_hz": 24000,
+  "is_urgent": false,
+  "is_cancel": false,
+  "duration_ms": 150,
+  "error_code": null
+}

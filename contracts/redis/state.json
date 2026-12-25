@@ -1,0 +1,33 @@
+{
+  "room_id": "r_7",
+  "version": 2,
+  "game": "pubg",
+  "map": null,
+  "glossary_version": 1,
+  "participants": [
+    {
+      "participant_id": "p_1",
+      "number": 1,
+      "nickname": "플레이어1",
+      "speak_lang": "ko",
+      "listen_lang": "ko",
+      "interpretation_on": true,
+      "voice_clone_on": false,
+      "voice_sample_id": null,
+      "default_voice_id": "default_01",
+      "transcript_consent": false
+    },
+    {
+      "participant_id": "p_2",
+      "number": 2,
+      "nickname": "Player2",
+      "speak_lang": "en",
+      "listen_lang": "en",
+      "interpretation_on": true,
+      "voice_clone_on": false,
+      "voice_sample_id": null,
+      "default_voice_id": "default_02",
+      "transcript_consent": false
+    }
+  ]
+}

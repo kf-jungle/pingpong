@@ -5,6 +5,7 @@
 | React 화면 목록, 화면별 동작 | [와이어프레임](wireframe.md) |
 | 1차 QA 결과와 재현 방법 | [QA 체크리스트](qa-checklist.md) |
 | 담당자와 연동 검증 여부 | [API 연동표](api-integration.md) |
+| 방 참여 구조와 입장·합성 모의 연동 | [방 입장부터 음성 합성까지](room-contracts.md) |
 | 기획, API 명세, ADR, 코드 컨벤션 | 팀 노션 |
 | 저장소에서 바로 읽는 API 명세 사본 | [`docs/api/`](api/README.md) |
 | 이슈, 브랜치, 커밋, PR, 리뷰 규칙 | 루트의 `CONTRIBUTING.md` |
