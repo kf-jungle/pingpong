@@ -1,0 +1,32 @@
+package com.pingpong.api.chat;
+
+import com.pingpong.api.common.Lang;
+import com.pingpong.api.file.FileResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+@Schema(description = "메시지.")
+public record MessageResponse(
+        @NotNull @Schema(description = "메시지 ID", example = "m_1") String messageId,
+        @NotNull @Schema(description = "채널 또는 DM ID", example = "c_1") String channelId,
+        @NotNull @Schema(description = "작성자") MessageAuthor author,
+        @NotNull @Schema(description = "본문. 멘션은 `<@user_id>` 형식", example = "9시에 모여요 <@u_2>")
+                String text,
+        @NotNull @Schema(description = "본문 언어") Lang lang,
+        @Nullable @Schema(description = "답장 대상 메시지 ID", requiredMode = RequiredMode.REQUIRED)
+                String replyToId,
+        @Nullable @Schema(description = "스레드 첫 메시지 ID", requiredMode = RequiredMode.REQUIRED)
+                String threadRootId,
+        @NotNull @Schema(description = "첨부 파일. 없으면 빈 배열") List<FileResponse> files,
+        @NotNull @Schema(description = "이모지 반응. 없으면 빈 배열") List<MessageReaction> reactions,
+        @NotNull @Schema(description = "상단 고정 여부") Boolean pinned,
+        @Nullable
+                @Schema(
+                        description = "마지막 수정 시각. 수정한 적이 없으면 `null`",
+                        requiredMode = RequiredMode.REQUIRED)
+                Instant editedAt,
+        @NotNull @Schema(description = "작성 시각") Instant createdAt) {}

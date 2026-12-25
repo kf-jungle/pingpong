@@ -1,0 +1,183 @@
+package com.pingpong.api.auth;
+
+import com.pingpong.api.profile.UserResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@Tag(name = "로그인")
+@RestController
+@RequestMapping("/api/v1")
+class AuthController {
+
+    @Operation(
+            summary = "Google 로그인 시작",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - `Location` 헤더에 Google 인증 주소를 담는다. 요청 위조를 막기 위해 `state` 값을 만들어 함께 보낸다.
+                    - 브라우저 주소 이동으로 호출한다. `fetch`로 호출하지 않는다.\
+                    """)
+    @ApiResponse(
+            responseCode = "302",
+            description = "Google 로그인 화면으로 이동. 응답 본문 없음",
+            headers =
+                    @Header(
+                            name = "Location",
+                            description = "이동할 주소",
+                            schema = @Schema(type = "string")))
+    @GetMapping("/auth/google")
+    ResponseEntity<Void> startGoogleLogin() {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "Google 로그인 결과 처리. 신규 사용자는 가입 처리",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - 사용자가 취소했거나 `state`가 일치하지 않으면 로그인에 실패한 것이다. 화면 이동 중이라 JSON 오류를 보여 줄 수 없으므로, 이때도 302로 로그인 화면에 보내고 주소에 `error=LOGIN_FAILED`를 붙이는 방식을 제안한다.
+                    - `code`, `state`, `error`는 Google이 정한 이름이다. [Google OAuth 2.0 문서](https://developers.google.com/identity/protocols/oauth2/web-server)\
+                    """)
+    @ApiResponse(
+            responseCode = "302",
+            description = "웹 앱으로 이동. `Set-Cookie`로 로그인 세션 발급. 응답 본문 없음",
+            headers = {
+                @Header(
+                        name = "Location",
+                        description = "이동할 주소",
+                        schema = @Schema(type = "string")),
+                @Header(
+                        name = "Set-Cookie",
+                        description = "로그인 세션 쿠키",
+                        schema = @Schema(type = "string"))
+            })
+    @GetMapping("/auth/google/callback")
+    ResponseEntity<Void> finishGoogleLogin(
+            @Parameter(description = "Google이 보내는 인증 코드. 성공할 때만 있음 (제안)")
+                    @RequestParam(required = false)
+                    String code,
+            @Parameter(description = "로그인 시작 때 만든 값. 일치하지 않으면 거부 (제안)") @RequestParam String state,
+            @Parameter(description = "Google이 보내는 실패 사유. 예: `access_denied` (제안)")
+                    @RequestParam(required = false)
+                    String error) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "인증번호 이메일 발송",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다.\
+                    """)
+    @ApiResponse(responseCode = "202", description = "발송 요청 접수", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 이메일 형식이 잘못됨")
+    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 짧은 시간에 여러 번 요청함")
+    @PostMapping("/auth/email/code")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    SendEmailCodeResponse sendEmailCode(@Valid @RequestBody SendEmailCodeRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(summary = "이메일 가입", description = "**우선순위:** P0 · **인증:** Public")
+    @ApiResponse(
+            responseCode = "201",
+            description = "계정 생성. `Set-Cookie`로 로그인 세션 발급",
+            useReturnTypeSchema = true,
+            headers =
+                    @Header(
+                            name = "Set-Cookie",
+                            description = "로그인 세션 쿠키",
+                            schema = @Schema(type = "string")))
+    @ApiResponse(
+            responseCode = "409",
+            description = "`EMAIL_TAKEN`: 이미 가입한 이메일. Google 가입자는 Google 로그인으로 안내")
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    """
+                    - `CODE_INVALID`: 인증번호가 다르거나 만료됨
+                    - `INVALID_REQUEST`: 비밀번호 또는 닉네임 규칙 위반\
+                    """)
+    @PostMapping("/auth/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    UserResponse signup(@Valid @RequestBody SignupRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(summary = "이메일·비밀번호 로그인", description = "**우선순위:** P0 · **인증:** Public")
+    @ApiResponse(
+            responseCode = "200",
+            description = "로그인 성공. `Set-Cookie`로 로그인 세션 발급",
+            useReturnTypeSchema = true,
+            headers =
+                    @Header(
+                            name = "Set-Cookie",
+                            description = "로그인 세션 쿠키",
+                            schema = @Schema(type = "string")))
+    @ApiResponse(
+            responseCode = "401",
+            description = "`LOGIN_FAILED`: 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지는 알리지 않음")
+    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 로그인 시도가 너무 많음")
+    @PostMapping("/auth/password/login")
+    UserResponse login(@Valid @RequestBody LoginRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "인증번호로 비밀번호 재설정",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - 재설정하면 기존 로그인 세션을 모두 종료하는 방식을 제안한다.\
+                    """)
+    @ApiResponse(responseCode = "204", description = "재설정 완료. 응답 본문 없음")
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    """
+                    - `CODE_INVALID`: 인증번호가 다르거나 만료됨
+                    - `INVALID_REQUEST`: 비밀번호 규칙 위반\
+                    """)
+    @PostMapping("/auth/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+
+    @Operation(
+            summary = "로그아웃",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** User
+
+                    - 요청 본문은 없다. 서버는 세션을 지우고 쿠키를 만료시킨다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "204", description = "세션 삭제. 응답 본문 없음")
+    @PostMapping("/auth/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout() {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+}
