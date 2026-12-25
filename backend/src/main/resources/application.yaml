@@ -27,3 +27,26 @@ management:
     web:
       exposure:
         include: health
+
+logging:
+  level:
+    # 검증에 실패한 입력값(이메일, 메시지 등)이 경고 로그에 남지 않게 한다.
+    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
+
+# Swagger UI: http://localhost:8080/swagger-ui.html
+springdoc:
+  default-produces-media-type: application/json
+  # 화면 위쪽 목록에서 담당자를 고른다. 패키지 하나는 담당자 한 명만 맡는다.
+  group-configs:
+    - group: auth-profile-call
+      display-name: "지호: 로그인·내 정보·통화"
+      packages-to-scan: com.pingpong.api.auth, com.pingpong.api.profile, com.pingpong.api.call, com.pingpong.api.audit
+    - group: room-friend-dm-file
+      display-name: "영민: 방·초대·친구·DM·파일"
+      packages-to-scan: com.pingpong.api.room, com.pingpong.api.friend, com.pingpong.api.dm, com.pingpong.api.file, com.pingpong.api.member, com.pingpong.api.report, com.pingpong.api.usage
+    - group: consent-voice-message
+      display-name: "소희: 동의·목소리 샘플·메시지"
+      packages-to-scan: com.pingpong.api.consent, com.pingpong.api.voice, com.pingpong.api.chat, com.pingpong.api.notification
+    - group: glossary-server-translation
+      display-name: "상철: 용어집·서버·채널·번역"
+      packages-to-scan: com.pingpong.api.game, com.pingpong.api.glossary, com.pingpong.api.server, com.pingpong.api.translation, com.pingpong.api.agent

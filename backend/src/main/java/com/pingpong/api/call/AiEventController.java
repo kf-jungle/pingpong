@@ -1,0 +1,37 @@
+package com.pingpong.api.call;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@Tag(name = "내부 API (통역 워커)")
+@RestController
+class AiEventController {
+
+    @Operation(
+            summary = "통역 상태, 목소리 복제 상태, 품질 기록 전달 (여러 건)",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Service(서버 간 토큰)
+
+                    - 브라우저가 부르지 않는다. 경로에 `/api/v1`이 붙지 않는다.
+                    - 상태는 바로 보내고 품질 기록은 모아서 보낸다. 응답을 받지 못하면 같은 `event_id`로 다시 보내고, 서버는 이미 처리한 `event_id`를 건너뛴다.
+                    - `quality.recorded`에 음성과 대화 내용은 넣지 않는다.
+                    - `utterance.finalized`(P1)와 `glossary.candidate`(P2)는 필드가 미정이라 넣지 않았다.\
+                    """)
+    @SecurityRequirement(name = "workerToken")
+    @ApiResponse(responseCode = "204", description = "처리 완료. 응답 본문 없음")
+    @PostMapping("/internal/ai-events")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void receive(@Valid @RequestBody ReceiveAiEventsRequest request) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    }
+}
