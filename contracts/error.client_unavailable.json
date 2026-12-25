@@ -1,0 +1,4 @@
+{
+  "code": "CLIENT_UNAVAILABLE",
+  "message": "명령을 실행할 화면이 연결되어 있지 않습니다."
+}

@@ -12,6 +12,8 @@ PARAMETERS = {
         "DB_URL": True,
         "DB_USERNAME": True,
         "DB_PASSWORD": True,
+        "LIVEKIT_API_KEY": True,
+        "LIVEKIT_API_SECRET": True,
         "REDIS_URL": True,
     },
     "worker": {
