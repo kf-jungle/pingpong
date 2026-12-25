@@ -36,4 +36,13 @@ public class TestcontainersConfiguration {
                                         + ":"
                                         + redisContainer.getMappedPort(6379));
     }
+
+    // CI 에는 .env 가 없다.
+    @Bean
+    DynamicPropertyRegistrar livekitKeys() {
+        return registry -> {
+            registry.add("livekit.api-key", () -> "devkey");
+            registry.add("livekit.api-secret", () -> "secret");
+        };
+    }
 }

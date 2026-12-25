@@ -11,6 +11,15 @@ spring:
   data:
     redis:
       url: ${REDIS_URL}
+      # 기본값은 60초다. Redis 가 멈추면 인증이 필요한 요청이 모두 그만큼 매달린다.
+      timeout: 2s
+      connect-timeout: 2s
+  session:
+    # 기본값은 30분이다. 통화만 하고 있어도 로그인이 풀리지 않게 길게 둔다.
+    timeout: 14d
+    servlet:
+      # 기본값에 있는 ERROR 를 뺀다. Redis 가 멈췄을 때 오류 응답을 만들면서 세션을 또 읽다가 실패한다.
+      filter-dispatcher-types: request, async
   jpa:
     open-in-view: false
     hibernate:
@@ -21,6 +30,19 @@ spring:
     out-of-order: true
   jackson:
     property-naming-strategy: SNAKE_CASE
+
+server:
+  # Nginx 뒤에서도 HTTPS 요청인 것을 알아야 세션 쿠키에 Secure 가 붙는다.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        # 다른 사이트에서 보낸 쓰기 요청에는 쿠키가 실리지 않는다. CrossSiteWriteFilter 와 함께 CSRF 를 막는다.
+        same-site: lax
+
+livekit:
+  api-key: ${LIVEKIT_API_KEY}
+  api-secret: ${LIVEKIT_API_SECRET}
 
 management:
   endpoints:
