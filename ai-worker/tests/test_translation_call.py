@@ -1,0 +1,246 @@
+"""실제 모델 대신 이 컴퓨터 안에 띄운 작은 서버로 번역 호출을 시험한다."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
+
+import pytest
+from aiohttp import web
+
+from interpretation.config import TranslationConfig
+from interpretation.stages.glossary import Term
+from interpretation.stages.translation import TranslationRequest, TranslationResult, translate
+
+SMOKE = Term("t_1", "GAME", "연막", "ko", {"en": "smoke"})
+AIRDROP = Term("t_2", "GAME", "보급", "ko", {"en": "airdrop"})
+REQUEST = TranslationRequest(
+    utterance_id="u_9",
+    participant_id="p_9",
+    source_lang="ko",
+    target_lang="en",
+    text="거기 들어가지 마",
+    game="pubg",
+    is_urgent=True,
+    is_cancel=False,
+)
+Reply = Callable[[web.StreamResponse, int], Awaitable[None]]
+
+
+def chunk(content: str | None = None, finish_reason: str | None = None) -> bytes:
+    delta = {} if content is None else {"content": content}
+    body = {"choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}]}
+    return f"data: {json.dumps(body, ensure_ascii=False)}\n\n".encode()
+
+
+def says(*answers: str, finish_reason: str = "stop") -> Reply:
+    """부를 때마다 다음 답을 두 글자씩 나눠 보낸다."""
+
+    async def reply(response: web.StreamResponse, turn: int) -> None:
+        answer = answers[turn]
+        for start in range(0, len(answer), 2):
+            await response.write(chunk(answer[start : start + 2]))
+        await response.write(chunk(finish_reason=finish_reason))
+        await response.write(b"data: [DONE]\n\n")
+
+    return reply
+
+
+def call(
+    reply: Reply,
+    request: TranslationRequest = REQUEST,
+    *,
+    timeout_ms: int = 1000,
+    status: int = 200,
+) -> tuple[TranslationResult, list[dict]]:
+    """번역 결과와 서버가 받은 요청들을 돌려준다."""
+    received = []
+
+    async def handler(http_request: web.Request) -> web.StreamResponse:
+        received.append(await http_request.json())
+        response = web.StreamResponse(status=status, headers={"Content-Type": "text/event-stream"})
+        await response.prepare(http_request)
+        # 언어가 달라 워커가 먼저 끊으면 쓰기가 실패한다.
+        try:
+            await reply(response, len(received) - 1)
+        except ConnectionError:
+            pass
+        return response
+
+    async def run() -> TranslationResult:
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", handler)
+        runner = web.AppRunner(app, shutdown_timeout=0)
+        await runner.setup()
+        try:
+            await web.TCPSite(runner, "127.0.0.1", 0).start()
+            url = f"http://127.0.0.1:{runner.addresses[0][1]}/v1"
+            config = TranslationConfig(provider="vllm", url=url, timeout_ms=timeout_ms)
+            return await translate(request, config=config)
+        finally:
+            await runner.cleanup()
+
+    return asyncio.run(run()), received
+
+
+def test_나눠_온_번역을_이어_요청한_발화의_결과로_돌려준다() -> None:
+    result, received = call(says("Don't go in there."))
+
+    assert (result.utterance_id, result.participant_id) == ("u_9", "p_9")
+    assert (result.target_lang, result.is_urgent, result.is_cancel) == ("en", True, False)
+    assert (result.text, result.error_code) == ("Don't go in there.", None)
+    assert len(received) == 1
+
+
+def test_원문과_언어와_모델_설정을_보낸다() -> None:
+    _, [body] = call(says("Don't go in there."))
+
+    system, user = body["messages"]
+    assert "from Korean to English" in system["content"]
+    assert "glossary" not in system["content"]
+    assert user == {"role": "user", "content": "거기 들어가지 마"}
+    assert (body["model"], body["temperature"], body["stream"], body["max_tokens"]) == (
+        "google/gemma-4-E4B-it",
+        0,
+        True,
+        128,
+    )
+
+
+def test_나온_용어는_확정으로_비슷한_말은_힌트로_보낸다() -> None:
+    request = replace(REQUEST, text="연막 깔고 복음 먹자", terms=(SMOKE, AIRDROP))
+
+    _, [body] = call(says("Smoke first, then loot the airdrop."), request)
+
+    system = body["messages"][0]["content"]
+    assert "- 연막 = smoke" in system
+    assert "- 복음 -> maybe 보급 = airdrop" in system
+    assert body["messages"][1]["content"] == "연막 깔고 복음 먹자"
+
+
+def test_목표_언어_뜻이_없는_용어는_보내지_않는다() -> None:
+    request = replace(REQUEST, text="연막 깔아", terms=(replace(SMOKE, translations={}),))
+
+    _, [body] = call(says("Throw smoke."), request)
+
+    assert "연막" not in body["messages"][0]["content"]
+
+
+def test_언어가_다르면_끊고_틀린_답을_보여_주며_다시_묻는다() -> None:
+    result, received = call(says("거기 들어가지 마세요. 위험합니다.", "Don't go in there."))
+
+    assert (result.text, result.error_code) == ("Don't go in there.", None)
+    first, second = received
+    assert second["messages"][:2] == first["messages"]
+    # 10글자가 나온 순간 끊으므로 뒷부분은 받지 않는다.
+    assert second["messages"][2] == {"role": "assistant", "content": "거기 들어가지 마세"}
+    assert second["messages"][3]["content"] == "Translate it again, in English only."
+
+
+def test_두_번_다_언어가_다르면_실패로_알린다() -> None:
+    result, received = call(says("들어가지 마", "들어가지 말라고", "Don't go in."))
+
+    assert (result.text, result.error_code) == ("", "TRANSLATION_FAILED")
+    assert len(received) == 2
+
+
+@pytest.mark.parametrize(
+    ("target_lang", "answer", "passes"),
+    [
+        ("ko", "AWM 있어?", True),
+        ("ko", "Erangel 가자", True),
+        ("ko", "Don't go in there.", False),
+        ("ko", "3!", True),
+        ("en", "Go!", True),
+        ("en", "Move 하지 마", False),
+        ("en", "확킬하지 말고 이동하자", False),
+        ("ja", "入るな、中に3人いる。", True),
+        ("zh", "别进去，里面有三个人。", True),
+        ("zh", "入るな、中に3人いるよ。", False),
+    ],
+)
+def test_앞_글자로_목표_언어인지_본다(target_lang: str, answer: str, passes: bool) -> None:
+    source_lang = "en" if target_lang == "ko" else "ko"
+    request = replace(REQUEST, source_lang=source_lang, target_lang=target_lang)
+
+    result, received = call(says(answer, answer), request)
+
+    assert (result.error_code is None, len(received)) == ((True, 1) if passes else (False, 2))
+
+
+def test_용어집의_말은_언어를_볼_때_세지_않는다() -> None:
+    term = Term("t_3", "MAP", "Pochinki", "en", {"ko": "Pochinki"})
+    request = replace(REQUEST, source_lang="en", target_lang="ko", text="Go Pochinki")
+
+    without_term, _ = call(says("Pochinki 가", "Pochinki 가"), request)
+    with_term, _ = call(says("Pochinki 가"), replace(request, terms=(term,)))
+
+    assert without_term.error_code == "TRANSLATION_FAILED"
+    assert (with_term.text, with_term.error_code) == ("Pochinki 가", None)
+
+    echoed, _ = call(says("Pochinki now", "Pochinki now"), replace(request, terms=(term,)))
+    assert echoed.error_code == "TRANSLATION_FAILED"
+
+
+def test_재시도까지_합쳐_제한_시간을_넘기면_시간_초과로_알린다() -> None:
+    async def slow(response: web.StreamResponse, turn: int) -> None:
+        if turn == 1:
+            await asyncio.sleep(5)
+        await says("들어가지 마", "Don't go in.")(response, turn)
+
+    result, received = call(slow, timeout_ms=600)
+
+    assert (result.text, result.error_code) == ("", "TRANSLATION_TIMEOUT")
+    assert len(received) == 2
+    assert 550 <= result.duration_ms < 2000
+
+
+@pytest.mark.parametrize(
+    ("answer", "finish_reason"), [("Don't go in", "length"), ("", "stop")], ids=["잘림", "빈_답"]
+)
+def test_끝까지_오지_않은_번역은_쓰지_않는다(answer: str, finish_reason: str) -> None:
+    result, _ = call(says(answer, finish_reason=finish_reason))
+
+    assert (result.text, result.error_code) == ("", "TRANSLATION_FAILED")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b'data: {"error": {"message": "x"}}\n\n',
+        b"data: {broken\n\n",
+        b'data: {"choices": [1]}\n\n',
+        b"data: [DONE]\n\n",
+    ],
+    ids=["서버_오류", "깨진_json", "다른_모양", "바로_끝남"],
+)
+def test_쓸_수_없는_응답은_실패로_알린다(line: bytes) -> None:
+    async def reply(response: web.StreamResponse, _: int) -> None:
+        await response.write(line)
+
+    result, received = call(reply)
+
+    assert (result.text, result.error_code) == ("", "TRANSLATION_FAILED")
+    assert len(received) == 1
+
+
+def test_서버_오류는_다시_묻지_않고_실패로_알린다() -> None:
+    result, received = call(says("무시할 답"), status=500)
+
+    assert (result.error_code, len(received)) == ("TRANSLATION_FAILED", 1)
+
+
+def test_원문이_비면_모델을_부르지_않는다() -> None:
+    result, received = call(says("무엇을 번역할까요?"), replace(REQUEST, text=" "))
+
+    assert (result.text, result.error_code, received) == ("", None, [])
+
+
+def test_원문과_번역문은_로그에_남기지_않는다(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG):
+        call(says("비밀을 말하지 마세요", "Keep it secret."), replace(REQUEST, text="비밀 이야기"))
+
+    assert "utterance_id=u_9 provider=vllm" in caplog.text
+    assert "비밀" not in caplog.text
+    assert "secret" not in caplog.text

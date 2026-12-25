@@ -68,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (아직 설정 읽기와 STT·번역 가짜 함수만 있다)
+**4. 워커** (아직 설정 읽기와 STT·번역 호출만 있다. 기본은 가짜 응답이고, `STT_PROVIDER`와 `TRANSLATION_PROVIDER`를 `vllm`으로 바꾸면 모델 서버를 부른다)
 
 ```
 cd ai-worker
