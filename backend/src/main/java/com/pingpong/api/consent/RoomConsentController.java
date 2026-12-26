@@ -18,7 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 class RoomConsentController {
     private final RoomConsentService service;
 
-    RoomConsentController(RoomConsentService service) {
+    private final RoomConsentSync sync;
+
+    RoomConsentController(RoomConsentService service, RoomConsentSync sync) {
+        this.sync = sync;
         this.service = service;
     }
 
@@ -39,6 +42,9 @@ class RoomConsentController {
     Consents update(
             @AuthenticationPrincipal RoomParticipant participant,
             @Valid @RequestBody Consents request) {
-        return service.update(participant, request);
+        var saved = service.update(participant, request);
+        // 저장 트랜잭션의 연결을 반납한 뒤 동기화한다. 중간에 종료해도 DB에 재시도 시각이 남는다.
+        sync.sendPending(participant.participantId());
+        return saved;
     }
 }

@@ -3,20 +3,34 @@ package com.pingpong.api.consent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -47,6 +61,16 @@ class RoomConsentTests {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired ConsentHistory history;
+
+    @Autowired StringRedisTemplate redis;
+    @Autowired RoomConsentSync sync;
+    @Autowired RoomConsentService service;
+    @Autowired PlatformTransactionManager transactions;
+    private static final String KEY = "room:r1:state";
+    private static final String REVOKE =
+            """
+            {"ai_processing":true,"voice_sample":false,"transcript":true}
+            """;
 
     private HttpResponse<String> put(String token, String body) throws Exception {
         var request =
@@ -233,5 +257,145 @@ class RoomConsentTests {
         String revoked = tokens.issueTokens("r1", "p3").roomToken();
         tokens.revoke("r1", "p3");
         assertThat(put(revoked, "{}").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("같은 방에서 두 참여자가 동시에 변경해도 두 설정과 버전을 모두 보존한다")
+    void concurrentChanges() throws Exception {
+        seedSnapshot();
+        var first = tokens.issueTokens("r1", "p1").roomToken();
+        var second = tokens.issueTokens("r1", "p2").roomToken();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(() -> put(first, REVOKE));
+            var b = pool.submit(() -> put(second, REVOKE));
+            assertThat(a.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            assertThat(b.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        }
+        var state = mapper.readTree(redis.opsForValue().get(KEY));
+        assertThat(state.required("version").intValue()).isEqualTo(4);
+        for (var participant : state.required("participants")) {
+            assertThat(participant.required("transcript_consent").booleanValue()).isTrue();
+        }
+    }
+
+    @AfterEach
+    void clearSnapshot() {
+        redis.delete(KEY);
+    }
+
+    private void seedSnapshot() throws Exception {
+        var state =
+                (ObjectNode)
+                        mapper.readTree(Files.readString(Path.of("../contracts/redis/state.json")));
+        state.put("room_id", "r1");
+        ((ObjectNode) state.at("/participants/0"))
+                .put("participant_id", "p1")
+                .put("voice_clone_on", true)
+                .put("voice_sample_id", "vs1");
+        ((ObjectNode) state.at("/participants/1")).put("participant_id", "p2");
+        redis.opsForValue().set(KEY, state.toString(), Duration.ofMinutes(5));
+    }
+
+    @Test
+    @DisplayName("복제 철회와 기록 변경은 해당 참여자만 갱신하고 저장한 버전으로 방에 알린다")
+    void notifiesWorker() throws Exception {
+        seedSnapshot();
+        var before = mapper.readTree(redis.opsForValue().get(KEY));
+        var received = new LinkedBlockingQueue<String>();
+        var listener = new RedisMessageListenerContainer();
+        listener.setConnectionFactory(redis.getConnectionFactory());
+        listener.addMessageListener(
+                (message, pattern) ->
+                        received.add(new String(message.getBody(), StandardCharsets.UTF_8)),
+                new ChannelTopic("room:r1"));
+        listener.afterPropertiesSet();
+        listener.start();
+        try {
+            var token = tokens.issueTokens("r1", "p1").roomToken();
+            assertThat(put(token, REVOKE).statusCode()).isEqualTo(200);
+            var message = received.poll(3, TimeUnit.SECONDS);
+            assertThat(message).isNotNull();
+            assertThat(mapper.readTree(message))
+                    .isEqualTo(
+                            mapper.readTree(
+                                    """
+                                    {"type":"settings.updated","version":3,"data":{"participant_id":"p1","voice_clone_on":false}}
+                                    """));
+            var state = mapper.readTree(redis.opsForValue().get(KEY));
+            assertThat(state.required("version").intValue()).isEqualTo(3);
+            assertThat(state.required("glossary_version"))
+                    .isEqualTo(before.required("glossary_version"));
+            assertThat(state.at("/participants/1")).isEqualTo(before.at("/participants/1"));
+            var me = state.at("/participants/0");
+            assertThat(me.required("voice_clone_on").booleanValue()).isFalse();
+            assertThat(me.required("voice_sample_id").isNull()).isTrue();
+            assertThat(me.required("default_voice_id").stringValue()).isEqualTo("default_01");
+            assertThat(me.required("transcript_consent").booleanValue()).isTrue();
+            assertThat(redis.getExpire(KEY)).isBetween(1L, 300L);
+            assertThat(put(token, REVOKE).statusCode()).isEqualTo(200);
+            assertThat(
+                            put(
+                                            token,
+                                            REVOKE.replace(
+                                                    "\"transcript\":true", "\"transcript\":false"))
+                                    .statusCode())
+                    .isEqualTo(200);
+            assertThat(mapper.readTree(received.poll(3, TimeUnit.SECONDS)))
+                    .isEqualTo(
+                            mapper.readTree(
+                                    """
+                                    {"type":"settings.updated","version":4,"data":{"participant_id":"p1"}}
+                                    """));
+            assertThat(
+                            mapper.readTree(redis.opsForValue().get(KEY))
+                                    .at("/participants/0/transcript_consent")
+                                    .booleanValue())
+                    .isFalse();
+        } finally {
+            listener.destroy();
+        }
+    }
+
+    @Test
+    @DisplayName("방 상태가 늦게 생성되면 최신 동의로 재시도하고 퇴장한 참여자는 제외한다")
+    void retriesWhenRoomExists() throws Exception {
+        for (String id : new String[] {"p1", "p2"}) {
+            assertThat(put(tokens.issueTokens("r1", id).roomToken(), REVOKE).statusCode())
+                    .isEqualTo(200);
+        }
+        assertThat(redis.hasKey(KEY)).isFalse();
+        jdbc.update("UPDATE participants SET left_at=now() WHERE participant_id='p2'");
+        seedSnapshot();
+        jdbc.update(
+                "UPDATE participants SET consent_sync_at=now() WHERE room_id='r1' AND consent_sync_at IS NOT NULL");
+        sync.retry();
+        var state = mapper.readTree(redis.opsForValue().get(KEY));
+        assertThat(state.at("/participants/0/voice_sample_id").isNull()).isTrue();
+        assertThat(state.at("/participants/1/transcript_consent").booleanValue()).isFalse();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT consent_sync_at IS NULL FROM participants WHERE participant_id='p1'",
+                                Boolean.class))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("동의 트랜잭션이 취소되면 알림과 재시도 모두 남지 않는다")
+    void skipsRollback() throws Exception {
+        seedSnapshot();
+        var before = redis.opsForValue().get(KEY);
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> {
+                    service.update(
+                            new RoomParticipant("r1", "p1"), new Consents(true, false, true));
+                    status.setRollbackOnly();
+                });
+        sync.retry();
+        assertThat(redis.opsForValue().get(KEY)).isEqualTo(before);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM participants WHERE room_id='r1' AND consent_sync_at IS NOT NULL",
+                                Integer.class))
+                .isZero();
     }
 }

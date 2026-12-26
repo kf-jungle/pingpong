@@ -34,7 +34,8 @@ public class RoomParticipation {
         return jdbc.sql(
                         """
                         UPDATE participants
-                        SET ai_processing_consent = ?, voice_sample_consent = ?, transcript_consent = ?,
+                        SET consent_sync_at = clock_timestamp() + interval '5 seconds',
+                            ai_processing_consent = ?, voice_sample_consent = ?, transcript_consent = ?,
                             voice_clone_on = voice_clone_on AND ?,
                             voice_sample_id = CASE WHEN ? THEN voice_sample_id ELSE NULL END
                         WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
