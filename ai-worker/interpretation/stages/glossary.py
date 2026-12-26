@@ -81,11 +81,13 @@ def _find_similar(text: str, terms: list[Term]) -> list[SimilarTerm]:
             continue
         if len(word) not in windows:
             windows[len(word)] = _windows(segments, len(word))
+        # "3갑"은 숫자를 빼면 한 글자라 "삼각"과도 비슷하다. 소리가 똑같을 때만 찾는다.
+        cutoff = 1 if re.fullmatch("[0-9]+.", word) else _MIN_SIMILARITY
         match = process.extractOne(
             _to_jamo(word),
             {part: jamo for part, jamo in windows[len(word)].items() if _same_number(part, word)},
             scorer=Levenshtein.normalized_similarity,
-            score_cutoff=_MIN_SIMILARITY,
+            score_cutoff=cutoff,
         )
         if match:
             found.append((match[1], SimilarTerm(heard=match[2], term=term)))
