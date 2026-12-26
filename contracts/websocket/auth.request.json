@@ -1,0 +1,6 @@
+{
+  "type": "auth",
+  "data": {
+    "room_token": "<room_token>"
+  }
+}

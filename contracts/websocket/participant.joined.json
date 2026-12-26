@@ -1,0 +1,12 @@
+{
+  "type": "participant.joined",
+  "data": {
+    "participant": {
+      "participant_id": "p_2",
+      "number": 2,
+      "nickname": "Player2",
+      "speak_lang": "en"
+    },
+    "count": 2
+  }
+}

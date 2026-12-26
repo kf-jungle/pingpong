@@ -4,6 +4,7 @@ import { endpoints, type EndpointId } from "./catalog";
 type Options = {
   params?: Record<string, string>;
   query?: Record<string, string>;
+  headers?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal;
 };
@@ -35,18 +36,18 @@ export function createApi(transport: Transport) {
     options: Options = {},
   ): Promise<T> {
     const path = apiPath(id, options);
-    const { body, signal } = options;
+    const { body, headers, signal } = options;
+    const mergedHeaders =
+      body !== undefined
+        ? { "Content-Type": "application/json", ...headers }
+        : headers;
     const response = await transport(path, {
       method: endpoints[id].method,
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
         : AbortSignal.timeout(10000),
-      ...(body !== undefined
-        ? {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        : {}),
+      ...(mergedHeaders ? { headers: mergedHeaders } : {}),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const data: unknown =
       response.status === 204

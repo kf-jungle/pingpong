@@ -2,7 +2,7 @@ package com.pingpong.api.call;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-enum InterpretationState {
+public enum InterpretationState {
     @JsonProperty("ok")
     OK,
 

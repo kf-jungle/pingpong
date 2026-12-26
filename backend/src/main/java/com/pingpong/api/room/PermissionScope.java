@@ -2,7 +2,7 @@ package com.pingpong.api.room;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-enum PermissionScope {
+public enum PermissionScope {
     @JsonProperty("host")
     HOST,
 

@@ -1,0 +1,97 @@
+import { reconnectRoomSession, useRoomSession } from "../room/roomSession";
+
+/**
+ * 실시간 방 WebSocket 연결·통역 장애·목소리 복제 상태를 새로고침 없이 통화 화면 상단에 알린다.
+ * 시안(미연결) 상태에서는 아무것도 렌더링하지 않아 기존 화면에 영향을 주지 않는다.
+ */
+export function RoomStatusBanner() {
+  const {
+    connectionState,
+    authErrorCode,
+    removedByHost,
+    interpretationStatus,
+    voiceCloneStatus,
+  } = useRoomSession();
+
+  if (connectionState === "idle" && authErrorCode === null && !removedByHost) {
+    return null;
+  }
+
+  if (removedByHost) {
+    return (
+      <div className="ban red" role="alert">
+        <span className="grow">방장에 의해 통화방에서 퇴장되었습니다.</span>
+      </div>
+    );
+  }
+
+  if (authErrorCode === "ROOM_TOKEN_INVALID") {
+    return (
+      <div className="ban red" role="alert">
+        <span className="grow">
+          방 입장 정보가 만료되었거나 유효하지 않습니다. 초대 코드로 다시 입장해
+          주세요.
+        </span>
+      </div>
+    );
+  }
+
+  if (authErrorCode === "FORBIDDEN") {
+    return (
+      <div className="ban red" role="alert">
+        <span className="grow">이 통화방에 접근할 권한이 없습니다.</span>
+      </div>
+    );
+  }
+
+  if (connectionState === "reconnecting") {
+    return (
+      <div className="ban red" role="status">
+        <span className="grow">
+          연결이 끊겨 다시 연결하고 있습니다. 복구되면 방 상태를 자동으로
+          불러옵니다.
+        </span>
+        <button
+          className="btn pri"
+          type="button"
+          onClick={() => reconnectRoomSession()}
+        >
+          직접 다시 연결
+        </button>
+      </div>
+    );
+  }
+
+  if (interpretationStatus.state === "failed") {
+    return (
+      <div className="ban" role="alert">
+        <span className="grow">
+          통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.
+        </span>
+      </div>
+    );
+  }
+
+  if (voiceCloneStatus?.state === "collecting") {
+    return (
+      <div className="ban" role="status">
+        <span className="grow">
+          목소리 복제를 준비 중입니다({voiceCloneStatus.attempt}/5). 준비가 끝날
+          때까지 기본 목소리로 통역됩니다.
+        </span>
+      </div>
+    );
+  }
+
+  if (voiceCloneStatus?.state === "failed") {
+    return (
+      <div className="ban" role="status">
+        <span className="grow">
+          목소리 복제에 실패해 화자별 기본 목소리로 통역됩니다.
+        </span>
+      </div>
+    );
+  }
+
+  return null;
+}

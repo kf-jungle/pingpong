@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
 @Schema(description = "방.")
-record RoomResponse(
+public record RoomResponse(
         @NotNull @Schema(description = "방 이름", example = "에란겔 스쿼드") String name,
         @NotNull @Schema(description = "게임 키", example = "pubg") String game,
         @Nullable

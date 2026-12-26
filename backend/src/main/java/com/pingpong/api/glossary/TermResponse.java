@@ -8,7 +8,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @Schema(description = "용어. `source_text`와 `source_lang`이 모두 같으면 같은 용어로 본다.")
-record TermResponse(
+public record TermResponse(
         @NotNull @Schema(description = "용어 ID", example = "t_1") String termId,
         @NotNull @Schema(description = "원래 표현", example = "개피") String sourceText,
         @NotNull @Schema(description = "원래 표현의 언어") Lang sourceLang,
