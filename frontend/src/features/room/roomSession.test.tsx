@@ -375,3 +375,116 @@ test("이전 방의 늦은 조회 응답은 새 방 상태를 덮어쓰지 않�
   expect(useRoomSession.getState().authErrorCode).toBe("ROOM_TOKEN_INVALID");
   expect(sockets[1].closedWith?.code).toBe(1000);
 });
+
+function connectWithPendingDetail() {
+  const sockets: FakeWebSocket[] = [];
+  let resolveDetail!: (detail: RoomDetail) => void;
+  const pending = new Promise<RoomDetail>((resolve) => {
+    resolveDetail = resolve;
+  });
+  const fetchRoomDetail = vi
+    .fn(() => Promise.resolve(loadRoomDetail()))
+    .mockReturnValueOnce(pending);
+  connectRoomSession({
+    roomId: "r_7",
+    roomToken: "token",
+    fetchRoomDetail,
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  return { sockets, resolveDetail, fetchRoomDetail };
+}
+
+test("방 조회 중 도착한 퇴장과 통역 장애를 늦은 조회 응답이 되돌리지 않는다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  sockets[0].emitMessage(loadContract("websocket/participant.left.json"));
+  sockets[0].emitMessage(loadContract("websocket/interpretation.status.json"));
+  expect(useRoomSession.getState().listeningMode).toBe("original");
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  expect(Object.keys(useRoomSession.getState().participants)).toEqual(["p_1"]);
+  expect(useRoomSession.getState().interpretationStatus.state).toBe("failed");
+  expect(useRoomSession.getState().listeningMode).toBe("original");
+});
+
+test("같은 방에 재접속한 뒤 이전 연결의 응답은 무시한다", async () => {
+  const { sockets, resolveDetail, fetchRoomDetail } =
+    connectWithPendingDetail();
+  sockets[0].emitClose(1006);
+  vi.advanceTimersByTime(1000);
+  sockets[1].emitOpen();
+  sockets[1].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+  resolveDetail({ ...loadRoomDetail(), participants: [] });
+  await Promise.resolve();
+  expect(Object.keys(useRoomSession.getState().participants)).toEqual([
+    "p_1",
+    "p_2",
+  ]);
+});
+
+test("재접속 인증 전 이벤트와 다른 방의 인증 응답은 반영하지 않는다", () => {
+  const { sockets, fetchRoomDetail } = connectWithPendingDetail();
+  sockets[0].emitClose(1006);
+  vi.advanceTimersByTime(1000);
+  sockets[1].emitOpen();
+  sockets[1].emitMessage(loadContract("websocket/interpretation.status.json"));
+  sockets[1].emitMessage(
+    loadContract("websocket/auth.ok.json").replace("r_7", "r_9"),
+  );
+  expect(useRoomSession.getState().interpretationStatus.state).toBe("ok");
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
+});
+
+test("통역 장애 중 퇴장한 참여자의 음량은 복구하지 않는다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  setRoomParticipantVolume("p_2", 20);
+  sockets[0].emitMessage(loadContract("websocket/interpretation.status.json"));
+  sockets[0].emitMessage(loadContract("websocket/participant.left.json"));
+  sockets[0].emitMessage(
+    JSON.stringify({
+      type: "interpretation.status",
+      data: { state: "recovered", stage: null },
+    }),
+  );
+  expect(useRoomSession.getState().participantVolumes).toEqual({});
+});
+
+test("인증된 참여자와 조회 응답의 참여자가 다르면 내 설정을 교체하지 않는다", async () => {
+  const { resolveDetail } = connectWithPendingDetail();
+  resolveDetail({ ...loadRoomDetail(), myParticipantId: "p_2" });
+  await Promise.resolve();
+  expect(useRoomSession.getState()).toMatchObject({
+    myParticipantId: "p_1",
+    mySettings: null,
+    syncErrorCode: "SYNC_FAILED",
+  });
+});
+
+test("조회 중 내보내진 경우 응답이 늦게 와도 방을 복원하거나 다시 연결하지 않는다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  sockets[0].emitMessage(
+    JSON.stringify({
+      type: "participant.left",
+      data: { participant_id: "p_1", reason: "removed", count: 1 },
+    }),
+  );
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  sockets[0].emitClose(4403);
+  vi.advanceTimersByTime(5000);
+  expect(sockets).toHaveLength(1);
+  expect(useRoomSession.getState()).toMatchObject({
+    removedByHost: true,
+    connectionState: "disconnected",
+    room: null,
+  });
+});

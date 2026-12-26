@@ -66,8 +66,14 @@ export const useRoomSession = create<RoomSessionState>(
 );
 
 let activeSocket: RoomSocketHandle | null = null;
-let activeSyncController: AbortController | null = null;
+let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
+  null;
 let sessionGeneration = 0;
+
+function cancelSync() {
+  activeSync?.controller.abort();
+  activeSync = null;
+}
 
 function applyInterpretationStatus(
   state: RoomSessionState,
@@ -178,12 +184,18 @@ function applyRoomEvent(
       delete rest[event.data.participantId];
       const nextVolumes = { ...state.participantVolumes };
       delete nextVolumes[event.data.participantId];
+      const saved = state.savedAudioBeforeFallback;
+      const savedVolumes = { ...saved?.volumes };
+      delete savedVolumes[event.data.participantId];
       const isMeRemoved =
         event.data.reason === "removed" &&
         event.data.participantId === state.myParticipantId;
       return {
         participants: rest,
         participantVolumes: nextVolumes,
+        savedAudioBeforeFallback: saved
+          ? { ...saved, volumes: savedVolumes }
+          : null,
         ...(isMeRemoved ? { removedByHost: true } : {}),
       };
     }
@@ -224,9 +236,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   });
 
   async function syncRoomState() {
-    activeSyncController?.abort();
+    cancelSync();
     const controller = new AbortController();
-    activeSyncController = controller;
+    const events: RoomWsEvent[] = [];
+    activeSync = { controller, events };
     try {
       const detail = await fetchDetail(
         options.roomId,
@@ -235,12 +248,26 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       );
       // 이전 방이나 교체된 세션의 늦은 조회 응답이 현재 방 상태를 덮어쓰지 않게 막는다.
       if (
+        controller.signal.aborted ||
         generation !== sessionGeneration ||
         useRoomSession.getState().roomId !== options.roomId
       ) {
         return;
       }
-      useRoomSession.setState((current) => applyRoomDetail(current, detail));
+      if (
+        detail.myParticipantId !== useRoomSession.getState().myParticipantId
+      ) {
+        useRoomSession.setState({ syncErrorCode: "SYNC_FAILED" });
+        return;
+      }
+      // 조회 중 받은 변경을 다시 적용해 오래된 응답이 화면을 되돌리지 않게 한다.
+      useRoomSession.setState((current) => {
+        let next = { ...current, ...applyRoomDetail(current, detail) };
+        for (const event of events) {
+          next = { ...next, ...applyRoomEvent(next, event) };
+        }
+        return next;
+      });
     } catch (error) {
       if (generation !== sessionGeneration || controller.signal.aborted) {
         return;
@@ -255,6 +282,8 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       }
       const code = error instanceof ApiError ? error.code : "SYNC_FAILED";
       useRoomSession.setState({ syncErrorCode: code });
+    } finally {
+      if (activeSync?.controller === controller) activeSync = null;
     }
   }
 
@@ -266,6 +295,12 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     reconnectDelaysMs: options.reconnectDelaysMs,
     onStateChange(connectionState) {
       if (generation !== sessionGeneration) return;
+      if (
+        connectionState === "reconnecting" ||
+        connectionState === "disconnected"
+      ) {
+        cancelSync();
+      }
       useRoomSession.setState({
         connectionState,
         ...(connectionState === "reconnecting" ? { authErrorCode: null } : {}),
@@ -282,7 +317,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     },
     onEvent(event) {
       if (generation !== sessionGeneration) return;
+      if (event.type === "glossary.updated") return;
+      activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
+      if (useRoomSession.getState().removedByHost) cancelSync();
     },
     onAuthError(code) {
       if (generation !== sessionGeneration) return;
@@ -315,8 +353,7 @@ export function reconnectRoomSession(): void {
 
 export function disconnectRoomSession(): void {
   sessionGeneration += 1;
-  activeSyncController?.abort();
-  activeSyncController = null;
+  cancelSync();
   if (activeSocket) {
     const socket = activeSocket;
     activeSocket = null;

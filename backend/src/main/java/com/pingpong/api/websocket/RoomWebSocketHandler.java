@@ -91,13 +91,13 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
         synchronized (session) {
             session.getAttributes().put(ATTR_ROOM_ID, roomId);
             session.getAttributes().put(ATTR_AUTHENTICATED, Boolean.FALSE);
+            var timer =
+                    scheduler.schedule(
+                            () -> handleAuthTimeout(session),
+                            authTimeout.toMillis(),
+                            TimeUnit.MILLISECONDS);
+            authTimers.put(session.getId(), timer);
         }
-        var timer =
-                scheduler.schedule(
-                        () -> handleAuthTimeout(session),
-                        authTimeout.toMillis(),
-                        TimeUnit.MILLISECONDS);
-        authTimers.put(session.getId(), timer);
     }
 
     @Override
@@ -125,7 +125,6 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void handleAuthMessage(WebSocketSession session, String payload) {
-        cancelAuthTimer(session);
         JsonNode root;
         try {
             root = json.readTree(payload);
@@ -174,12 +173,17 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                 if (!session.isOpen() || isAuthenticated(session)) {
                     return;
                 }
-                // auth.ok를 먼저 보낸 뒤 세션을 등록해 방 이벤트가 auth.ok보다 앞서 도착하지 않게 한다.
+                // 조회 중 시간 초과나 연결 종료가 먼저 처리된 세션은 다시 등록하지 않는다.
+                if (!cancelAuthTimer(session)) {
+                    return;
+                }
+                // 응답 직후 발행되는 이벤트를 놓치지 않도록 먼저 등록한다.
+                // 방 이벤트도 같은 세션 잠금에서 전송하므로 auth.ok보다 앞서지 않는다.
+                registry.register(participant, session);
                 if (!registry.sendText(session, ok)) {
                     return;
                 }
                 session.getAttributes().put(ATTR_AUTHENTICATED, Boolean.TRUE);
-                registry.register(participant, session);
             }
         } catch (RuntimeException ex) {
             log.error(
@@ -199,8 +203,11 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void handleAuthTimeout(WebSocketSession session) {
-        authTimers.remove(session.getId());
-        reject(session, ErrorCode.ROOM_TOKEN_INVALID, CLOSE_AUTH_TIMEOUT);
+        synchronized (session) {
+            if (authTimers.remove(session.getId()) != null) {
+                reject(session, ErrorCode.ROOM_TOKEN_INVALID, CLOSE_AUTH_TIMEOUT);
+            }
+        }
     }
 
     private void reject(WebSocketSession session, ErrorCode errorCode, CloseStatus closeStatus) {
@@ -219,15 +226,19 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void cleanup(WebSocketSession session) {
-        cancelAuthTimer(session);
-        registry.unregister(session);
+        synchronized (session) {
+            cancelAuthTimer(session);
+            registry.unregister(session);
+        }
     }
 
-    private void cancelAuthTimer(WebSocketSession session) {
+    private boolean cancelAuthTimer(WebSocketSession session) {
         var timer = authTimers.remove(session.getId());
-        if (timer != null) {
-            timer.cancel(false);
+        if (timer == null) {
+            return false;
         }
+        timer.cancel(false);
+        return true;
     }
 
     private static boolean isAuthenticated(WebSocketSession session) {

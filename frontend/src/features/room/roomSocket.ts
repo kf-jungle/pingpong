@@ -78,8 +78,6 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
   let hasConnectedOnce = false;
   let closedByClient = false;
   let terminalRejection = false;
-  let authenticatedParticipantId: string | null = null;
-  let pendingAuthErrorCode: string | null = null;
 
   function clearReconnectTimer() {
     if (reconnectTimer !== null) {
@@ -119,7 +117,8 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       previous.close(1000, "reconnect");
     }
 
-    pendingAuthErrorCode = null;
+    let authenticatedParticipantId: string | null = null;
+    let pendingAuthErrorCode: string | null = null;
     onStateChange(hasConnectedOnce ? "reconnecting" : "connecting");
     const current = createWebSocket(buildRoomWsUrl(roomId, wsBaseUrl));
     socket = current;
@@ -138,9 +137,16 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
     current.onmessage = (messageEvent) => {
       if (socket !== current || closedByClient) return;
       const parsed = parseRoomWsEvent(messageEvent.data);
-      if (!parsed) return;
+      if (!parsed || pendingAuthErrorCode !== null || terminalRejection) return;
 
       if (parsed.type === "auth.ok") {
+        if (authenticatedParticipantId !== null) return;
+        if (parsed.data.roomId !== roomId) {
+          terminalRejection = true;
+          onAuthError("FORBIDDEN", "요청한 방과 인증된 방이 다릅니다.");
+          current.close(4403, "FORBIDDEN");
+          return;
+        }
         const isReconnect = hasConnectedOnce;
         hasConnectedOnce = true;
         reconnectAttempt = 0;
@@ -156,6 +162,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
         return;
       }
 
+      if (authenticatedParticipantId === null) return;
       if (
         parsed.type === "participant.left" &&
         parsed.data.reason === "removed" &&
