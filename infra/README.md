@@ -31,7 +31,7 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 | 경로 | SecureString | String 또는 SecureString |
 |---|---|---|
 | `/pingpong/dev/backend/` | DB_URL, DB_USERNAME, DB_PASSWORD, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | |
-| `/pingpong/dev/worker/` | LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | LIVEKIT_URL, API_BASE_URL |
+| `/pingpong/dev/worker/` | LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | LIVEKIT_URL, API_BASE_URL, STT_PROVIDER, STT_URL, TRANSLATION_PROVIDER, TRANSLATION_URL |
 
 각각의 `REDIS_URL`에 백엔드용 쓰기 계정과 워커용 읽기 전용 계정을 따로 지정한다. 공개 웹 번들에는 이 설정을 넣지 않는다.
 
