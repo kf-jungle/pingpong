@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import notice from "../../contracts/examples/guest-consent-v5.json" with { type: "json" };
+import notice from "../../contracts/examples/guest-consent-v6.json" with { type: "json" };
 
 // 프런트 단독 테스트에서는 응답만 대체한다. 실제 세션과 DB 검증은 GuestConsentTests에서 수행한다.
 async function mockGuestReceipts(page: Page) {
@@ -213,9 +213,18 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
     .getByRole("button", { name: /음성 사용 및 AI 통역 처리 동의 보기/ })
     .click();
   await expect(page.locator(".guest-detail")).toContainText("직접 켤 때만");
+  const details = page.locator(".guest-detail");
+  await expect(details).toContainText("AI 모델 서버로 보내지 않습니다");
+  await expect(details).toContainText(
+    "참여자가 방 용어집에 등록한 관련 용어와 뜻",
+  );
+  await expect(details).toContainText("이전 번역문");
+  await expect(details).toContainText("말하는 언어로 등록된 용어 전체");
   await page.locator(".guest-history summary").click();
   await expect(page.locator(".guest-history")).toContainText("24시간");
-  await expect(page.locator(".guest-history")).toContainText("동의문 버전");
+  await expect(page.locator(".guest-history")).toContainText(
+    "동의문 버전 " + notice.version,
+  );
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       document.body.dataset.mic = "requested";

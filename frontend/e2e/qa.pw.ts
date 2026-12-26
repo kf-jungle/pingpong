@@ -267,6 +267,9 @@ test("언어를 유지하고 권한 재허용과 화면 이탈 시 테스트 트
   page,
 }) => {
   await page.goto("/screens/consent");
+  await expect(
+    page.getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ }),
+  ).toContainText("방 용어집에 등록한 관련 용어와 뜻");
   const say = page.getByLabel("내가 말할 언어");
   const hear = page.getByLabel("통역을 들을 언어");
   await say.selectOption("ja");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import notice from "../../../../contracts/examples/guest-consent-v5.json";
+import notice from "../../../../contracts/examples/guest-consent-v6.json";
 import { ApiError } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
 

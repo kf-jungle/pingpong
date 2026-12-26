@@ -50,9 +50,13 @@ class GuestConsentTests {
     @DisplayName("입장, 대화 기록 동의와 철회를 보관하고 중복·타 세션·만료 요청을 구분한다")
     void storesChanges() throws Exception {
         var notice =
-                mapper.readTree(Path.of("../contracts/examples/guest-consent-v5.json").toFile());
+                mapper.readTree(Path.of("../contracts/examples/guest-consent-v6.json").toFile());
         var example = notice.get("example");
         String body = example.toString();
+        assertThat(
+                        send(client, "", body.replace(GuestConsentController.VERSION, "guest-v5"))
+                                .statusCode())
+                .isEqualTo(422);
         UUID id = UUID.fromString(example.get("event_id").asString());
         String path = "/" + id + "/transcript";
         String enabled =

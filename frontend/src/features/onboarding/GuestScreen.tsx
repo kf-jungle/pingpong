@@ -14,7 +14,7 @@ import { emptyConsent, prepareEntry } from "./consent";
 import { LanguageFields } from "./LanguageFields";
 import { isPartyInvite } from "./invitation";
 
-import notice from "../../../../contracts/examples/guest-consent-v5.json";
+import notice from "../../../../contracts/examples/guest-consent-v6.json";
 import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
 import { ApiError } from "../../shared/api/client";
 
@@ -249,7 +249,11 @@ export function GuestScreen() {
               {!serverOnly && (
                 <Agreement
                   title="음성 사용 및 AI 통역 처리 동의"
-                  text={notice.speech}
+                  text={[
+                    notice.speech,
+                    notice.translation,
+                    notice.additional_transfer,
+                  ].join("\n\n")}
                   checked={ai}
                   onChange={setAi}
                 />
