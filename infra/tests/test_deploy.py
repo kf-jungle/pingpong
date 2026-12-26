@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIGEST = "sha256:" + "a" * 64
 PREVIOUS = "ghcr.io/kf-jungle/pingpong-backend@sha256:" + "b" * 64
+CANDIDATE = "ghcr.io/kf-jungle/pingpong-backend@" + DIGEST
 
 
 class DeploymentTests(unittest.TestCase):
@@ -19,6 +20,8 @@ class DeploymentTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.infra = self.root / "infra"
         self.infra.mkdir()
+        self.known_good = self.infra / ".last-good-backend-image"
+        self.known_good.write_text(PREVIOUS + "\n")
         for filename in (
             "deploy-web.sh",
             "request-backend.sh",
@@ -43,6 +46,7 @@ class DeploymentTests(unittest.TestCase):
         # 인증 자체는 test_pull_backend에서 검증한다. 여기서는 이미지 교체 순서를 확인한다.
         (self.infra / "pull_backend.py").write_text(
             "import os, sys\n"
+            "assert 'DB_PASSWORD' not in os.environ\n"
             "with open(os.environ['LOG'], 'a') as log:\n"
             "    print('pull_backend', *sys.argv[1:], file=log)\n"
             "sys.exit(int(os.environ.get('PULL_EXIT', '0')))\n"
@@ -59,6 +63,9 @@ case "$*" in
   'ssm get-command-invocation '*) echo "${STATUS:-Success}" ;;
   *'ssm get-parameters'*)
     [ -z "${MISSING:-}" ] || { echo '{"Parameters":[]}'; exit 0; }
+    if [[ -n "${FAIL_SECOND_LOOKUP:-}" && $(grep -c 'ssm get-parameters' "$LOG") -gt 1 ]]; then
+      exit 1
+    fi
     printf '{"Parameters":['
     sep=
     # 실제 AWS에 접근하지 않고 백엔드가 요청한 경로만 응답한다.
@@ -154,31 +161,71 @@ esac
         code, calls = self.invoke("deploy-backend.sh", DIGEST, MISSING="1")
         self.assertNotEqual(code, 0)
         self.assertNotIn("docker ", calls)
+        self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
 
     def test_기동_실패는_직전_이미지로_복귀하고_실패를_반환한다(self):
         code, calls = self.invoke("deploy-backend.sh", DIGEST, START_EXIT="1", RESTORE_EXIT="0")
         self.assertEqual(code, 1)
         self.assertEqual(calls.count(" up -d "), 2)
         self.assertTrue(calls.rstrip().endswith("image=" + PREVIOUS))
+        self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
 
     def test_직전_이미지까지_실패한_경우를_구별한다(self):
         code, calls = self.invoke("deploy-backend.sh", DIGEST, START_EXIT="1", RESTORE_EXIT="1")
         self.assertEqual(code, 2)
         self.assertEqual(calls.count(" up -d "), 2)
+        self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
 
     def test_현재_버전과_동일하면_무의미한_재배포를_피한다(self):
+        self.known_good.write_text(CANDIDATE + "\n")
         code, calls = self.invoke("deploy-backend.sh", DIGEST, START_EXIT="1",
-                                  PREVIOUS="ghcr.io/kf-jungle/pingpong-backend@" + DIGEST)
+                                  PREVIOUS=CANDIDATE)
         self.assertEqual(code, 1)
         self.assertEqual(calls.count(" up -d "), 1)
         self.assertNotIn(" stop backend", calls)
 
     def test_첫_배포만_실패하면_재시작을_중단한다(self):
+        self.known_good.unlink()
         code, calls = self.invoke(
             "deploy-backend.sh", DIGEST, PREVIOUS="", START_EXIT="1"
         )
         self.assertNotEqual(code, 0)
         self.assertIn("stop backend", calls)
+        self.assertFalse(self.known_good.exists())
+
+    def test_실패한_첫_배포_컨테이너는_다음_롤백_대상이_아니다(self):
+        self.known_good.unlink()
+        code, _ = self.invoke("deploy-backend.sh", DIGEST, PREVIOUS="", START_EXIT="1")
+        self.assertEqual(code, 1)
+        self.assertFalse(self.known_good.exists())
+        (self.root / "calls").unlink()
+        second_digest = "sha256:" + "c" * 64
+        code, calls = self.invoke(
+            "deploy-backend.sh", second_digest, PREVIOUS=CANDIDATE, START_EXIT="1", RESTORE_EXIT="0"
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(calls.count(" up -d "), 1)
+        self.assertIn("stop backend", calls)
+        self.assertNotIn("image=" + CANDIDATE, calls)
+        self.assertFalse(self.known_good.exists())
+
+    def test_설정을_한_번만_조회하고_동일_설정으로_복구한다(self):
+        code, calls = self.invoke(
+            "deploy-backend.sh", DIGEST, START_EXIT="1", RESTORE_EXIT="0", FAIL_SECOND_LOOKUP="1"
+        )
+        self.assertEqual(code, 1, calls)
+        self.assertEqual(calls.count("ssm get-parameters"), 1)
+        self.assertIn("--with-decryption", calls)
+        self.assertEqual(calls.count(" up -d "), 2)
+        self.assertTrue(calls.rstrip().endswith("image=" + PREVIOUS))
+        self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
+
+    def test_잘못된_정상_기록은_배포를_중단한다(self):
+        self.known_good.write_text("latest\n")
+        code, calls = self.invoke("deploy-backend.sh", DIGEST)
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("pull_backend", calls)
+        self.assertNotIn("docker ", calls)
 
     def test_정상_배포는_한_번만_기동한다(self):
         code, calls = self.invoke("deploy-backend.sh", DIGEST)
@@ -187,12 +234,22 @@ esac
         self.assertLess(calls.index("pull_backend --digest " + DIGEST), calls.index("docker compose"))
         self.assertIn("compose.tls.yaml", calls)
         self.assertIn("--wait-timeout 120", calls)
+        self.assertEqual(self.known_good.read_text(), CANDIDATE + "\n")
+
+    def test_첫_정상_배포는_복구_기록을_생성한다(self):
+        self.known_good.unlink()
+        code, calls = self.invoke("deploy-backend.sh", DIGEST, PREVIOUS="")
+        self.assertEqual(code, 0, calls)
+        self.assertEqual(self.known_good.read_text(), CANDIDATE + "\n")
+        self.assertEqual(calls.count("ssm get-parameters"), 1)
+        self.assertEqual(calls.count(" up -d "), 1)
 
     def test_이미지_다운로드_실패는_기존_서비스를_유지한다(self):
         code, calls = self.invoke("deploy-backend.sh", DIGEST, PULL_EXIT="1")
         self.assertNotEqual(code, 0)
         self.assertIn("pull_backend --digest " + DIGEST, calls)
         self.assertNotIn("docker compose", calls)
+        self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
 
     def test_지정한_서버에서_SSM_명령_성공을_확인한다(self):
         code, calls = self.invoke("request-backend.sh", DIGEST)
