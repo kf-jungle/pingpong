@@ -35,6 +35,8 @@ _MAX_SIMILAR = 3
 _LEADS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 _VOWELS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
 _TAILS = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+# STT는 "4배"를 "사배"로 적기도 한다.
+_DIGIT_SOUNDS = str.maketrans("0123456789", "영일이삼사오육칠팔구")
 # 한 글자 용어("피")는 "피해" 같은 말에도 들어 있어서 조사만 붙을 수 있게 한다.
 _PARTICLES = "(?:이|가|은|는|을|를|에|에서|로|도|만|랑)?"
 
@@ -49,7 +51,8 @@ def find_terms(
         pattern = _pattern(term.word_in(source_lang), source_lang)
         if pattern and pattern.search(text):
             exact.append(term)
-            rest = pattern.sub("\n", rest)
+            # 붙은 조사까지 지운다. 남기면 "보급이 가방 옆에"의 "이가방"이 "2가방"으로 잡힌다.
+            rest = re.sub(rf"(?:{pattern.pattern})\w*", "\n", rest, flags=pattern.flags)
     others = [term for term in terms if term not in exact]
     return exact, _find_similar(rest, others) if source_lang == "ko" else []
 
@@ -69,7 +72,7 @@ def _pattern(word: str | None, lang: str) -> re.Pattern[str] | None:
 
 def _find_similar(text: str, terms: list[Term]) -> list[SimilarTerm]:
     """한글을 자음과 모음으로 나눠 소리가 비슷한 말을 찾는다. 원문은 바꾸지 않는다."""
-    segments = ["".join(filter(str.isalnum, part)) for part in text.split("\n")]
+    segments = [part.split() for part in re.split(r"[^\w\s]|\n", text)]
     windows: dict[int, dict[str, str]] = {}
     found = []
     for term in terms:
@@ -80,7 +83,7 @@ def _find_similar(text: str, terms: list[Term]) -> list[SimilarTerm]:
             windows[len(word)] = _windows(segments, len(word))
         match = process.extractOne(
             _to_jamo(word),
-            windows[len(word)],
+            {part: jamo for part, jamo in windows[len(word)].items() if _same_number(part, word)},
             scorer=Levenshtein.normalized_similarity,
             score_cutoff=_MIN_SIMILARITY,
         )
@@ -90,21 +93,37 @@ def _find_similar(text: str, terms: list[Term]) -> list[SimilarTerm]:
     return [similar for _, similar in found[:_MAX_SIMILAR]]
 
 
-def _windows(segments: list[str], size: int) -> dict[str, str]:
-    """용어보다 한 글자 짧거나 긴 조각까지, 조각마다 자음과 모음으로 나눈 값을 둔다."""
+def _same_number(heard: str, word: str) -> bool:
+    """숫자가 다르면 다른 물건이다. "사배"는 "4배"일 수 있어도 "3배"는 아니다."""
+    heard_numbers, numbers = re.findall("[0-9]+", heard), re.findall("[0-9]+", word)
+    if heard_numbers and numbers:
+        return heard_numbers == numbers
+    lead = len(word) - len(word.lstrip("0123456789"))
+    return _to_jamo(heard[:lead]) == _to_jamo(word[:lead])
+
+
+def _windows(segments: list[list[str]], size: int) -> dict[str, str]:
+    """용어보다 한 글자 짧거나 긴 조각까지, 조각마다 자음과 모음으로 나눈 값을 둔다.
+
+    낱말 중간에서 시작하면 "친구 탄 차"의 "구탄"이 "9탄"으로 잡힌다.
+    한 글자 조각은 너무 흔해서 만들지 않는다. "탄"만 나와도 "오탄"과 75% 비슷하다.
+    따로 적힌 "이"는 대개 "이 조끼"처럼 가리키는 말이라 "2조끼"로 보지 않는다.
+    """
     return {
         part: _to_jamo(part)
-        for segment in segments
-        for length in range(size - 1, size + 2)
-        for start in range(len(segment) - length + 1)
-        for part in [segment[start : start + length]]
+        for words in segments
+        for start in range(len(words))
+        if words[start] != "이"
+        for rest in ["".join(words[start:])]
+        for length in range(max(2, size - 1), min(size + 1, len(rest)) + 1)
+        for part in [rest[:length]]
     }
 
 
 def _to_jamo(text: str) -> str:
-    """소리 없는 첫 ㅇ은 빼고, 소리가 거의 같은 ㅔ와 ㅐ는 합친다."""
+    """숫자는 읽는 소리로 바꾼다. 소리 없는 첫 ㅇ은 빼고, 소리가 거의 같은 ㅔ와 ㅐ는 합친다."""
     jamo = []
-    for char in text:
+    for char in text.translate(_DIGIT_SOUNDS):
         code = ord(char) - ord("가")
         if not 0 <= code < 11172:
             jamo.append(char.lower())
