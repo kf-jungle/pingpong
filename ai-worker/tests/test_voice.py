@@ -30,11 +30,10 @@ def test_서로_다른_화자_4명에게_구별되는_기본_목소리가_선택
     assert default_voice_id_for_number(5) == "default_01"
 
 
-def test_참여자_번호가_1_미만이면_오류를_낸다() -> None:
+@pytest.mark.parametrize("number", [0, -2, True, 1.5])
+def test_참여자_번호가_양의_정수가_아니면_오류를_낸다(number: int | float) -> None:
     with pytest.raises(ValueError):
-        default_voice_id_for_number(0)
-    with pytest.raises(ValueError):
-        default_voice_id_for_number(-2)
+        default_voice_id_for_number(number)
 
 
 def test_같은_참여자가_재접속해도_기본_목소리를_유지하고_방_종료_시_정리한다() -> None:
@@ -88,10 +87,15 @@ def test_복제_준비_중이거나_꺼져_있으면_기본_목소리로_합성_
         "default_voice_id": "default_01",
     }
 
+    unknown = select_speaker_voices(participant)
     collecting = select_speaker_voices(participant, ready_voice_sample_ids=set())
     ready = select_speaker_voices(participant, ready_voice_sample_ids={"vs_123"})
-    clone_off = select_speaker_voices({**participant, "voice_clone_on": False})
+    clone_off = select_speaker_voices(
+        {**participant, "voice_clone_on": False}, ready_voice_sample_ids={"vs_123"}
+    )
 
+    assert unknown.voice_sample_id is None
+    assert unknown.default_voice_id == "default_01"
     assert collecting.voice_sample_id is None
     assert collecting.default_voice_id == "default_01"
     assert ready.voice_sample_id == "vs_123"

@@ -1,5 +1,7 @@
 package com.pingpong.api.voice;
 
+import java.util.Locale;
+
 /**
  * 참여자 번호에 따라 화자별 기본 목소리 ID를 정한다.
  *
@@ -17,6 +19,6 @@ public final class DefaultVoice {
             throw new IllegalArgumentException("참여자 번호는 1 이상이어야 합니다.");
         }
         int slot = ((participantNumber - 1) % POOL_SIZE) + 1;
-        return String.format("default_%02d", slot);
+        return String.format(Locale.ROOT, "default_%02d", slot);
     }
 }

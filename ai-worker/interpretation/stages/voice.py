@@ -27,7 +27,11 @@ def default_voice_id_for_number(participant_number: int) -> str:
 
     4인 이하에서는 default_01~default_04가 겹치지 않고, 5번 이상은 풀을 순환한다.
     """
-    if isinstance(participant_number, bool) or participant_number < 1:
+    if (
+        not isinstance(participant_number, int)
+        or isinstance(participant_number, bool)
+        or participant_number < 1
+    ):
         raise ValueError("참여자 번호는 1 이상의 정수여야 합니다.")
     return DEFAULT_VOICE_POOL[(participant_number - 1) % len(DEFAULT_VOICE_POOL)]
 
@@ -105,10 +109,13 @@ def select_speaker_voices(
     voice_clone_on = participant.get("voice_clone_on") is True
     raw_sample = participant.get("voice_sample_id")
     sample_id = raw_sample.strip() if isinstance(raw_sample, str) and raw_sample.strip() else None
-    is_ready = ready_voice_sample_ids is None or (
-        sample_id is not None and sample_id in ready_voice_sample_ids
+    # 방 상태에 샘플 ID가 있어도 복제 준비가 확인되기 전에는 기본 목소리를 사용한다.
+    can_use_clone = (
+        voice_clone_on
+        and sample_id is not None
+        and ready_voice_sample_ids is not None
+        and sample_id in ready_voice_sample_ids
     )
-    can_use_clone = voice_clone_on and sample_id is not None and is_ready
     selected_sample = sample_id if can_use_clone else None
 
     return SpeakerVoices(
