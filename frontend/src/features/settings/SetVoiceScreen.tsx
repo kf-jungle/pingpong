@@ -1,3 +1,4 @@
+import { SpeakerTest } from "../voice/SpeakerTest";
 import type { CSSProperties } from "react";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
@@ -402,16 +403,7 @@ export function SetVoiceScreen() {
                       </svg>
                       내 소리 들어 보기
                     </button>
-                    <button className="btn" type="button">
-                      <svg
-                        className="ic"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <use href="/artwork.svg#g4b74248cab" />
-                      </svg>
-                      시험 음성 재생
-                    </button>
+                    <SpeakerTest />
                   </div>
                   <div>
                     <div className="set">

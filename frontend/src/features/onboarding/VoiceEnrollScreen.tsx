@@ -1,78 +1,187 @@
+import { useEffect, useRef, useState } from "react";
 import { OnboardingGtL } from "../../shared/layouts";
+import { ApiError } from "../../shared/api/client";
+import { SpeakerTest } from "../voice/SpeakerTest";
+import { VoiceSummary } from "../voice/VoiceSummary";
+import { currentSample, saveSample } from "../voice/sample";
+import { encodeWav } from "../voice/recording";
+import { useRecording } from "../voice/useRecording";
+import { uploadSample } from "../voice/voiceApi";
+import "./voiceEnroll.css";
+
+const prompts = [
+  "내가 먼저 들어갈게, 엄호해 줘.",
+  "오른쪽 건물 뒤에서 만나자.",
+  "준비되면 다 같이 출발하자.",
+];
+
+function Preview({ clip, index }: { clip: Float32Array; index: number }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(encodeWav([clip]));
+    const player = audio.current!;
+    player.src = url;
+    return () => {
+      player.pause();
+      URL.revokeObjectURL(url);
+    };
+  }, [clip]);
+  return <audio ref={audio} controls aria-label={`${index + 1}번 녹음 확인`} />;
+}
+
 export function VoiceEnrollScreen() {
+  const mic = useRecording(prompts.length);
+  const [consent, setConsent] = useState(false);
+  const [uploaded, setUploaded] = useState(() => !!currentSample());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const transfer = useRef<AbortController | null>(null);
+  useEffect(() => () => transfer.current?.abort(), []);
+  const busy = mic.index !== null || saving;
+  const clips = mic.clips.filter((clip) => clip !== null);
+  async function submit() {
+    if (!consent || busy || clips.length !== prompts.length || transfer.current)
+      return;
+    const controller = new AbortController();
+    transfer.current = controller;
+    setSaving(true);
+    setError("");
+    try {
+      const id = await uploadSample(encodeWav(clips), controller.signal);
+      saveSample(id);
+      setUploaded(true);
+      mic.reset();
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof ApiError && e.code === "VOICE_CLONE_UNAVAILABLE"
+            ? "지금은 샘플을 저장할 수 없어요. 기본 목소리로 계속할 수 있어요."
+            : "업로드를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.",
+        );
+    } finally {
+      transfer.current = null;
+      setSaving(false);
+    }
+  }
+
   return (
-    <>
-      <div className="gt gt-c stp">
-        <OnboardingGtL />
-        <section className="gt-r t-m">
-          <div className="gt-in">
-            <header>
-              <h1>내 목소리 등록</h1>
-              <p className="mut">
-                한 문장을 읽으면 내 목소리로 통역을 들려줄 수 있어요.
+    <div className="gt gt-c wide stp voice-enrollment">
+      <OnboardingGtL />
+      <section className="gt-r t-m">
+        <div className="gt-in">
+          <header>
+            <h1>내 목소리 등록</h1>
+            <p className="mut">
+              세 문장을 하나씩 읽고 직접 들어 보세요. 음성 인식과 복제는 아직
+              연결되지 않아 기본 목소리로 통역해요.
+            </p>
+          </header>
+          {uploaded ? (
+            <VoiceSummary />
+          ) : (
+            <>
+              <SpeakerTest />
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  disabled={saving}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    if (!e.target.checked) {
+                      mic.reset();
+                      setError("");
+                    }
+                  }}
+                />
+                <span>
+                  목소리 복제용 녹음과 임시 보관에 동의해요. (선택)
+                  <br />
+                  <span className="mut sm">
+                    업로드 전에는 기기에만 있어요. 올린 샘플은 1시간 뒤 자동
+                    삭제를 요청해요. 이 탭의 내 목소리 설정에서 직접 삭제할 수도
+                    있어요.
+                  </span>
+                </span>
+              </label>
+              <ol className="voice-lines">
+                {prompts.map((prompt, i) => {
+                  const clip = mic.clips[i],
+                    active = mic.index === i;
+                  return (
+                    <li key={prompt}>
+                      <span className="mut">{i + 1}</span>
+                      <div className="grow">
+                        <p>{prompt}</p>
+                        {clip && <Preview clip={clip} index={i} />}
+                      </div>
+                      {active ? (
+                        <button
+                          type="button"
+                          className="btn pri"
+                          disabled={!mic.recording}
+                          onClick={mic.stop}
+                        >
+                          {mic.recording ? "녹음 종료" : "준비 중…"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={!consent || busy}
+                          onClick={() => {
+                            setError("");
+                            void mic.start(i);
+                          }}
+                        >
+                          {clip ? "다시 녹음" : "녹음 시작"}
+                        </button>
+                      )}
+                      {clip && (
+                        <button
+                          type="button"
+                          className="btn qui"
+                          disabled={busy}
+                          onClick={() => mic.remove(i)}
+                        >
+                          삭제
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              <p role="status" className="mut sm">
+                {mic.error ||
+                  error ||
+                  (mic.recording
+                    ? "문장을 다 읽으면 녹음 종료를 눌러 주세요. 12초 후 자동으로 멈춰요."
+                    : `녹음 ${clips.length} / 3 · 화면을 벗어나면 올리지 않은 녹음은 사라져요.`)}
               </p>
-            </header>
-            <div className="rev-record">
-              <p>내가 먼저 들어갈게, 엄호해 줘</p>
-              <div data-meter="" hidden>
-                <div
-                  className="meter"
-                  role="meter"
-                  aria-label="입력 크기"
-                  aria-valuenow={13.0}
-                  aria-valuemin={0.0}
-                  aria-valuemax={24.0}
-                >
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="f" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                  <i className="" />
-                </div>
-              </div>
-              <p role="status" className="mut" />
-              <button className="btn" type="button" data-record="start">
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#g6a881dcd08" />
-                </svg>
-                녹음 시작
-              </button>
-            </div>
-            <div className="gt-f">
-              <button className="btn qui" type="button" data-go="home">
-                건너뛰고 기본 음성 쓰기
-              </button>
+            </>
+          )}
+          <div className="gt-f">
+            <button
+              className="btn qui"
+              type="button"
+              data-go="home"
+              disabled={saving}
+            >
+              기본 목소리로 계속
+            </button>
+            {!uploaded && (
               <button
-                className="btn pri big"
+                className="btn pri"
                 type="button"
-                disabled
-                data-go="home"
+                disabled={!consent || busy || clips.length !== prompts.length}
+                onClick={submit}
               >
-                등록
+                {saving ? "업로드 중…" : "샘플 업로드"}
               </button>
-            </div>
+            )}
           </div>
-        </section>
-      </div>
-    </>
+        </div>
+      </section>
+    </div>
   );
 }

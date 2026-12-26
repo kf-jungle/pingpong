@@ -1,0 +1,121 @@
+import { test, expect } from "@playwright/test";
+
+test.use({
+  launchOptions: {
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
+  },
+});
+test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 삭제", async ({
+  page,
+}) => {
+  const backend = process.env.PP22_TEST_API;
+  let puts = 0,
+    deletes = 0;
+  if (backend) {
+    await page.route("**/api/v1/voice-samples**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const response = await route.fetch({ url: backend + url.pathname });
+      if (req.method() === "DELETE" && response.status() === 204) deletes++;
+      await route.fulfill({ response });
+    });
+    page.on("response", (r) => {
+      if (r.request().method() === "PUT" && r.ok()) puts++;
+    });
+  } else {
+    await page.route("**/api/v1/voice-samples", (route) =>
+      route.fulfill({
+        json: {
+          voice_sample_id: "vs_fake",
+          upload_url:
+            "https://test.s3.ap-northeast-2.amazonaws.com/voice-staging/vs_fake",
+          expires_at: new Date(Date.now() + 300000).toISOString(),
+        },
+      }),
+    );
+    await page.route(
+      "https://test.s3.ap-northeast-2.amazonaws.com/**",
+      async (route) => {
+        expect(route.request().headers()["content-type"]).toBe("audio/wav");
+        expect(route.request().headers()["if-none-match"]).toBe("*");
+        expect(
+          route.request().postDataBuffer()?.subarray(0, 4).toString(),
+        ).toBe("RIFF");
+        puts++;
+        await route.fulfill({ status: 200 });
+      },
+    );
+    await page.route("**/api/v1/voice-samples/vs_fake", (route) => {
+      deletes++;
+      return route.fulfill({ status: 204 });
+    });
+  }
+  await page.goto("/screens/voice-enroll");
+  const start = page.getByRole("button", { name: "녹음 시작" }).first();
+  const submit = page.getByRole("button", { name: "샘플 업로드" });
+  await expect(start).toBeDisabled();
+  await page.getByText("기본 스피커 시험음 재생").click();
+  await expect(page.getByText(/들리지 않으면/)).toBeVisible();
+  await page.getByRole("checkbox").check();
+  async function record() {
+    await start.click();
+    const stop = page.getByRole("button", { name: "녹음 종료" });
+    await expect(stop).toBeEnabled();
+    await page.waitForTimeout(1200);
+    await stop.click();
+  }
+  await record();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(submit).toBeDisabled();
+  for (let i = 1; i <= 3; i++) {
+    await record();
+    await expect(page.locator("audio")).toHaveCount(i);
+  }
+  await page.getByText("다시 녹음").first().click();
+  await expect(page.getByRole("button", { name: "녹음 종료" })).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: "녹음 종료" }).click();
+  await expect(submit).toBeEnabled();
+  expect(puts).toBe(0);
+  if (process.env.PP22_CAPTURE)
+    await page.screenshot({ path: "/tmp/pp22-ui.png" });
+  await submit.click();
+  await expect(page.getByText("기본 목소리 사용 중")).toBeVisible();
+  expect(puts).toBe(1);
+  await page.reload();
+  await page.getByText("샘플 삭제").click();
+  await page.getByText("삭제하기").click();
+  await expect(
+    page.getByRole("button", { name: "목소리 등록", exact: true }),
+  ).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test("동의 철회 시 녹음을 비우고 마이크를 해제한다", async ({ page }) => {
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const open = media.getUserMedia.bind(media);
+    media.getUserMedia = async (constraints) => {
+      const stream = await open(constraints);
+      Object.assign(window, { testTrack: stream.getAudioTracks()[0] });
+      return stream;
+    };
+  });
+  const consent = page.getByRole("checkbox");
+  await consent.check();
+  await page.getByRole("button", { name: "녹음 시작" }).first().click();
+  await expect(page.getByRole("button", { name: "녹음 종료" })).toBeVisible();
+  await consent.uncheck();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, "testTrack").readyState),
+    )
+    .toBe("ended");
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(page.getByText("녹음 시작").first()).toBeDisabled();
+  await expect(page.getByText("기본 목소리로 계속")).toBeEnabled();
+});

@@ -48,12 +48,21 @@ class ParameterTests(unittest.TestCase):
         self.assertEqual(command, ["java", "-jar", "app.jar"])
         self.assertEqual(env["DB_PASSWORD"], "demo-value")
 
+    def test_목소리_버킷_미설정시_백엔드는_기동한다(self, aws, execute):
+        data = json.loads(response("backend"))
+        data["Parameters"] = [
+            item for item in data["Parameters"] if not item["Name"].endswith("/VOICE_SAMPLE_BUCKET")
+        ]
+        aws.return_value.stdout = json.dumps(data).encode()
+        main(["backend", "java"])
+        self.assertEqual(execute.call_args.args[2]["VOICE_SAMPLE_BUCKET"], "")
+
     def test_필수값_누락과_평문_비밀번호는_실행을_막고_값을_출력하지_않는다(
         self, aws, execute
     ):
         data = json.loads(response("backend"))
         data["Parameters"].pop()
-        data["Parameters"][2]["Type"] = "String"
+        next(item for item in data["Parameters"] if item["Name"].endswith("/DB_PASSWORD"))["Type"] = "String"
         aws.return_value.stdout = json.dumps(data).encode()
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):

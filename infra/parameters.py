@@ -9,6 +9,7 @@ from collections.abc import Sequence
 # True인 값은 URL 안에 인증 정보가 포함될 수도 있어 SecureString을 강제한다.
 PARAMETERS = {
     "backend": {
+        "VOICE_SAMPLE_BUCKET": False,
         "DB_URL": True,
         "DB_USERNAME": True,
         "DB_PASSWORD": True,
@@ -53,7 +54,9 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
     invalid = []
     for key, secret in schema.items():
         entry = rows.get(prefix + key)
-        if not entry or not entry.get("Value"):
+        if key == "VOICE_SAMPLE_BUCKET" and not entry:
+            values[key] = ""
+        elif not entry or not entry.get("Value"):
             invalid.append(f"{key} 누락")
         elif entry["Type"] not in (
             {"SecureString"} if secret else {"String", "SecureString"}

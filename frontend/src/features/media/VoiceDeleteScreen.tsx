@@ -1,5 +1,29 @@
 import { SettingsRegion, SettingsRegion3 } from "../../shared/layouts";
+import { useState } from "react";
+import { useGo } from "../../app/navigation";
+import { currentSample, saveSample } from "../voice/sample";
+import { deleteSample } from "../voice/voiceApi";
+import { ApiError } from "../../shared/api/client";
 export function VoiceDeleteScreen() {
+  const go = useGo();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const id = currentSample();
+  async function remove() {
+    if (busy || !id) return;
+    setBusy(true);
+    try {
+      await deleteSample(id);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === "NOT_FOUND")) {
+        setError("삭제를 확인할 수 없어요. 다시 시도해 주세요.");
+        setBusy(false);
+        return;
+      }
+    }
+    if (currentSample() === id) saveSample(null);
+    go("set-myvoice");
+  }
   return (
     <>
       <div
@@ -44,10 +68,10 @@ export function VoiceDeleteScreen() {
           className="dlg t-r pa-sheet"
           role="dialog"
           aria-modal="true"
-          aria-label="등록한 목소리를 삭제할까요?"
+          aria-label="올린 샘플을 삭제할까요?"
         >
           <header className="dlg-h">
-            <h2 className="grow">등록한 목소리를 삭제할까요?</h2>
+            <h2 className="grow">올린 샘플을 삭제할까요?</h2>
             <button
               type="button"
               className="ib"
@@ -62,17 +86,23 @@ export function VoiceDeleteScreen() {
           <div className="dlg-b">
             <div className="pa-fields">
               <p className="pp-note">
-                녹음과 음색 정보를 모두 지워요. 다음 통역부터 기본 음성을
-                사용해요.
+                올린 녹음을 삭제해요. 다시 녹음할 수 있어요.
               </p>
-              <p className="sy-feedback" role="alert" />
+              <p className="sy-feedback" role="alert">
+                {error}
+              </p>
             </div>
           </div>
           <footer className="dlg-f">
             <button type="button" className="btn qui" data-dismiss="">
               취소
             </button>
-            <button type="button" className="btn pri" data-confirm="">
+            <button
+              type="button"
+              className="btn pri"
+              onClick={remove}
+              disabled={busy || !id}
+            >
               삭제하기
             </button>
           </footer>
