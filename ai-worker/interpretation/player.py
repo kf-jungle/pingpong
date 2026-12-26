@@ -54,8 +54,11 @@ class Player:
                 )
                 self._allow_own_track_only()
 
-    def play(self, request: TtsRequest, pcm: bytes) -> None:
-        self._add(request.utterance_id, request.participant_id, request.target_lang, pcm)
+    def play(self, request: TtsRequest, pcm: bytes, participants: dict[str, Participant]) -> None:
+        """`participants`는 말을 시작할 때의 참여자다."""
+        self._add(
+            request.utterance_id, request.participant_id, request.target_lang, pcm, participants
+        )
 
     def play_original(
         self,
@@ -64,13 +67,14 @@ class Player:
         sequence: int,
         target_lang: str,
         pcm: bytes,
+        participants: dict[str, Participant],
         play_before: float,
     ) -> None:
         """통역하지 못한 말을 그 번호의 통역음 자리에 넣는다. `pcm`은 합성 음성과 같은 형식이다.
 
         앞 음성을 기다리다 `play_before`(`time.monotonic()` 기준)를 넘기면 재생하지 않는다.
         """
-        self._add(utterance_id, participant_id, target_lang, pcm, play_before)
+        self._add(utterance_id, participant_id, target_lang, pcm, participants, play_before)
 
     def _add(
         self,
@@ -78,10 +82,14 @@ class Player:
         speaker_id: str,
         target_lang: str,
         pcm: bytes,
+        participants: dict[str, Participant],
         play_before: float = math.inf,
     ) -> None:
         for participant_id, output in self._outputs.items():
-            if output.listen_lang == target_lang and participant_id != speaker_id:
+            # 말하는 도중에 듣는 언어를 바꿔도 하던 말은 바꾸기 전 언어로 들려준다. 새 언어로는
+            # 통역하지 않으므로 지금 언어로 고르면 그 말이 사라진다.
+            listener = participants.get(participant_id, output)
+            if listener.listen_lang == target_lang and participant_id != speaker_id:
                 output.add(utterance_id, pcm, play_before)
 
     def cancel(self, utterance_id: str) -> None:

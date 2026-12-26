@@ -5,13 +5,10 @@
 
 import math
 from array import array
-from typing import TYPE_CHECKING
+from collections.abc import Callable
 
 from interpretation.stages import tts
 from interpretation.stages.tts import TtsRequest, TtsResult
-
-if TYPE_CHECKING:
-    from interpretation.player import Player
 
 SAMPLE_RATE_HZ = 24_000
 
@@ -19,11 +16,11 @@ _FAKE_TONE_HZ = {"ko": 440, "en": 660, "ja": 880, "zh": 1100}
 _FAKE_TONE_SECONDS = 0.8
 
 
-async def synthesize(request: TtsRequest, player: "Player") -> TtsResult:
+async def synthesize(request: TtsRequest, play: Callable[[bytes], None]) -> TtsResult:
     """글을 읽지 않고 언어마다 높이가 다른 신호음을 재생기에 넘긴다."""
     result = await tts.synthesize(request)
     if result.error_code is None:
-        player.play(request, _tone(_FAKE_TONE_HZ[request.target_lang]))
+        play(_tone(_FAKE_TONE_HZ[request.target_lang]))
     return result
 
 

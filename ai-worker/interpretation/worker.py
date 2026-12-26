@@ -72,6 +72,7 @@ class Interpreter:
         room.on("track_unsubscribed", self._on_track_unsubscribed)
         room.on("participant_connected", lambda _: self._update_listeners())
         room.on("participant_disconnected", lambda _: self._update_listeners())
+        room.on("reconnected", self._resend_failures)
 
     def watch(self, redis: Redis) -> None:
         self._start(watch_room_state(redis, self._room.name, self._set_state))
@@ -171,7 +172,7 @@ class Interpreter:
             for listener in self._state.participants.values():
                 self._record(participant_id, self._sequence, listener.listen_lang, failed=True)
             return None
-        original_langs = frozenset(self._failed_langs(participant_id))
+        original_langs = self._original_langs(participant_id)
         return Utterance(f"u_{uuid.uuid4().hex}", speaker, self._state, original_langs)
 
     async def _interpret(self, utterance: Utterance, sequence: int, audio: bytes) -> None:
@@ -226,6 +227,7 @@ class Interpreter:
     ) -> None:
         """합성, 원음 재생, `skip` 중 하나를 반드시 부른다."""
         speaker = utterance.speaker
+        participants = utterance.room.participants
         translation = stt and await self._run_stage(
             "translation",
             utterance,
@@ -254,7 +256,8 @@ class Interpreter:
             self._fall_back(utterance, sequence, audio, target_lang)
             return
         # 합성은 마지막 조각까지 넘긴 뒤에 끝나므로 제한 시간은 합성 함수가 첫 조각에만 둔다.
-        tts = await self._run_stage("tts", utterance, synthesize(request, self._player), None)
+        synthesis = synthesize(request, lambda pcm: self._player.play(request, pcm, participants))
+        tts = await self._run_stage("tts", utterance, synthesis, None)
         if not tts:
             self._fall_back(utterance, sequence, audio, target_lang)
             return
@@ -275,9 +278,8 @@ class Interpreter:
             self._player.skip(sequence, target_lang)
             return
         speaker_id = utterance.speaker.participant_id
-        # 말하는 내내 원음이 켜져 있었으면 이미 들은 말이다. `_record`를 부르면 항상 실패로 바뀌므로
-        # 그 전에 확인한다.
-        heard = target_lang in utterance.original_langs & self._failed_langs(speaker_id)
+        # 말하는 내내 원음이 켜져 있었으면 이미 들은 말이다.
+        heard = target_lang in utterance.original_langs & self._original_langs(speaker_id)
         play_before = utterance.ended_at + self._original_delay_limit_seconds
         if heard or time.monotonic() > play_before:
             self._player.skip(sequence, target_lang)
@@ -288,6 +290,7 @@ class Interpreter:
                 sequence,
                 target_lang,
                 _to_playback_rate(audio),
+                utterance.room.participants,
                 play_before,
             )
         self._record(speaker_id, sequence, target_lang, failed=True)
@@ -326,6 +329,19 @@ class Interpreter:
     def _failed_langs(self, speaker_id: str) -> set[str]:
         results = self._results.get(speaker_id, {})
         return {lang for lang, (_, failed) in results.items() if failed}
+
+    def _original_langs(self, speaker_id: str) -> frozenset[str]:
+        """브라우저가 이 화자의 원음을 켜 둔 언어.
+
+        보낸 속성은 연결이 끊기면 오류 없이 사라지므로, 보낸 값이 아니라 서버에 반영된 값을 본다.
+        """
+        attributes = self._room.local_participant.attributes
+        value = attributes.get(f"{FAILED_ATTRIBUTE_PREFIX}{speaker_id}")
+        return frozenset(value.split(",") if value else ())
+
+    def _resend_failures(self) -> None:
+        for speaker_id in self._results:
+            self._start(self._send_failures(speaker_id))
 
     async def _send_failures(self, speaker_id: str) -> None:
         async with self._results_lock:
