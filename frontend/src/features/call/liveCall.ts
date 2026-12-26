@@ -2,7 +2,6 @@ import {
   ConnectionState,
   Room,
   RoomEvent,
-  TrackInvalidError,
   type RemoteParticipant,
   type RemoteTrack,
 } from "livekit-client";
@@ -150,13 +149,14 @@ export function createLiveCall(
   return {
     join: (url: string, token: string) => room.connect(url, token),
     async setMicrophone(on: boolean) {
+      const { sid } = room.localParticipant;
       try {
         await room.localParticipant.setMicrophoneEnabled(on);
       } catch (error) {
-        // 마이크를 여는 사이에 퇴장한 것은 오류가 아니다. 그새 다시 입장했으면 취소된 마이크를 새로 켠다.
+        // 마이크를 여는 사이에 퇴장한 것은 오류가 아니다. 그새 다시 입장했으면(sid가 바뀜) 취소된 마이크를 새로 켠다.
         if (room.state === ConnectionState.Disconnected) return;
-        if (!on || !(error instanceof TrackInvalidError)) throw error;
-        await room.localParticipant.setMicrophoneEnabled(true);
+        if (!on || room.localParticipant.sid === sid) throw error;
+        await this.setMicrophone(on);
       }
     },
     /** 자동 재생이 막혔을 때 버튼을 누른 순간에 불러야 한다. */

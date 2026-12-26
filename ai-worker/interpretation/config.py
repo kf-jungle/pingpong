@@ -27,7 +27,11 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
     if missing:
         raise RuntimeError(f"환경 변수가 없습니다: {', '.join(missing)}")
     try:
-        _ = urlparse(env["REDIS_URL"]).port
+        url = urlparse(env["REDIS_URL"])
+        _ = url.port
+        # 비밀번호에 / ? # 이 그대로 있으면 주소가 거기서 잘리고 뒤쪽에 @가 남는다.
+        if "@" in url.path + url.query + url.fragment:
+            raise ValueError
     except ValueError:
         # 그대로 연결하면 비밀번호 일부가 들어 있는 오류 문구가 로그에 남는다.
         raise RuntimeError(

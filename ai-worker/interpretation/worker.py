@@ -326,18 +326,20 @@ class Interpreter:
         if failed or was_failed:
             self._start(self._send_failures(speaker_id))
 
-    def _failed_langs(self, speaker_id: str) -> set[str]:
+    def _failed_langs(self, speaker_id: str) -> frozenset[str]:
         results = self._results.get(speaker_id, {})
-        return {lang for lang, (_, failed) in results.items() if failed}
+        return frozenset(lang for lang, (_, failed) in results.items() if failed)
 
     def _original_langs(self, speaker_id: str) -> frozenset[str]:
         """브라우저가 이 화자의 원음을 켜 둔 언어.
 
-        보낸 속성은 연결이 끊기면 오류 없이 사라지므로, 보낸 값이 아니라 서버에 반영된 값을 본다.
+        보낸 속성도, 서버에서 돌아온 속성도 연결이 끊기면 사라질 수 있다.
+        그래서 마지막 결과와 돌아온 속성이 모두 실패일 때만 켜졌다고 본다.
+        어긋난 동안에는 두 번 들릴 수 있지만 말이 사라지지는 않는다.
         """
         attributes = self._room.local_participant.attributes
         value = attributes.get(f"{FAILED_ATTRIBUTE_PREFIX}{speaker_id}")
-        return frozenset(value.split(",") if value else ())
+        return self._failed_langs(speaker_id) & frozenset(value.split(",") if value else ())
 
     def _resend_failures(self) -> None:
         for speaker_id in self._results:
