@@ -68,3 +68,43 @@ export async function uploadSample(file: Blob, signal: AbortSignal) {
     throw error;
   }
 }
+
+// 미리 듣기는 JSON 대신 한 문장의 WAV를 받는다. 등록 주소에는 음성을 보내지 않는다.
+export async function previewSample(id: string, signal: AbortSignal) {
+  if (!/^vs_[\w-]+$/.test(id)) throw new ApiError("VOICE_SAMPLE_INVALID", 0);
+  const response = await fetch(`/api/v1/voice-samples/${id}/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ consent: true }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ApiError(
+      typeof data?.code === "string" ? data.code : "PREVIEW_FAILED",
+      response.status,
+    );
+  }
+  const audio = await response.blob();
+  if (audio.type !== "audio/wav" || audio.size <= 44 || audio.size > 1440044)
+    throw new ApiError("INVALID_RESPONSE", response.status);
+  const view = new DataView(await audio.slice(0, 44).arrayBuffer());
+  if (
+    view.getUint32(0) !== 0x52494646 ||
+    view.getUint32(4, true) !== audio.size - 8 ||
+    view.getUint32(8) !== 0x57415645 ||
+    view.getUint32(12) !== 0x666d7420 ||
+    view.getUint32(16, true) !== 16 ||
+    view.getUint32(36) !== 0x64617461 ||
+    audio.size % 2 !== 0 ||
+    view.getUint16(20, true) !== 1 ||
+    view.getUint16(22, true) !== 1 ||
+    view.getUint32(24, true) !== 24000 ||
+    view.getUint16(34, true) !== 16 ||
+    view.getUint32(40, true) !== audio.size - 44
+  )
+    throw new ApiError("INVALID_RESPONSE", response.status);
+  return audio;
+}

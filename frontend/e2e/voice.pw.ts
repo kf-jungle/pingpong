@@ -1,3 +1,4 @@
+import preview from "../../contracts/voice/preview.request.json" with { type: "json" };
 import { test, expect } from "@playwright/test";
 
 test.use({
@@ -82,7 +83,40 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
   expect(puts).toBe(0);
   if (process.env.PP22_CAPTURE)
     await page.screenshot({ path: "/tmp/pp22-ui.png" });
+  if (!backend)
+    await page.route(
+      "**/api/v1/voice-samples/vs_fake/preview",
+      async (route) => {
+        expect(puts).toBe(1);
+        expect(route.request().postDataJSON()).toEqual(preview);
+        await route.fulfill({
+          status: 409,
+          json: { code: "VOICE_CLONE_UNAVAILABLE" },
+        });
+      },
+    );
   await submit.click();
+  if (!backend) {
+    await expect(page.getByText("복제 다시 시도")).toBeVisible();
+    const wav = Buffer.alloc(44 + 4800);
+    wav.write("RIFF");
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(24000, 24);
+    wav.writeUInt32LE(48000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(4800, 40);
+    await page.route("**/api/v1/voice-samples/vs_fake/preview", (route) =>
+      route.fulfill({ contentType: "audio/wav", body: wav }),
+    );
+    await page.getByText("복제 다시 시도").click();
+    await expect(page.getByLabel("복제 목소리 미리 듣기")).toBeVisible();
+  }
   await expect(page.getByText("기본 목소리 사용 중")).toBeVisible();
   expect(puts).toBe(1);
   await page.reload();

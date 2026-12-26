@@ -64,7 +64,7 @@ class ParameterTests(unittest.TestCase):
         data["Parameters"] = [
             row for row in data["Parameters"] if not row["Name"].endswith("/VOICE_SAMPLE_BUCKET")
         ]
-        aws.side_effect = [denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
+        aws.side_effect = [denied, denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
         with contextlib.redirect_stderr(io.StringIO()) as err:
             main(["backend", "java"])
         self.assertNotIn("VOICE_SAMPLE_BUCKET", " ".join(aws.call_args.args[0]))
@@ -92,3 +92,25 @@ class ParameterTests(unittest.TestCase):
         self.assertIn("DB_PASSWORD 유형 오류", err.getvalue())
         self.assertNotIn("demo-value", err.getvalue())
         execute.assert_not_called()
+
+    def test_복제_권한이_없어도_등록한_버킷은_계속_사용한다(self, aws, execute):
+        denied = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
+        rows = json.loads(response("backend"))["Parameters"]
+        data = {"Parameters": [r for r in rows if "VOICE_CLONE" not in r["Name"]]}
+        aws.side_effect = [denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
+        with contextlib.redirect_stderr(io.StringIO()):
+            main(["backend", "java"])
+        env = execute.call_args.args[2]
+        self.assertEqual(env["VOICE_SAMPLE_BUCKET"], "demo-value")
+        self.assertEqual(env["VOICE_CLONE_URL"], "")
+        self.assertEqual(env["VOICE_CLONE_WORKER_TOKEN"], "")
+        self.assertIn("/pingpong/dev/backend/VOICE_SAMPLE_BUCKET", aws.call_args.args[0])
+
+    def test_공유_토큰은_워커와_백엔드_모두_암호화된_값만_허용한다(self, aws, execute):
+        for service in ["worker", "backend"]:
+            rows = json.loads(response(service))["Parameters"]
+            next(r for r in rows if r["Name"].endswith("/VOICE_CLONE_WORKER_TOKEN"))["Type"] = "String"
+            aws.return_value.stdout = json.dumps({"Parameters": rows}).encode()
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main([service, "run"])
+            execute.assert_not_called()

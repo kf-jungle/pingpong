@@ -5,6 +5,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 
+def voice_clone_token(env: Mapping[str, str] = os.environ) -> str:
+    """설정하지 않은 환경은 기존 기본음 경로만 쓴다."""
+    return env.get("VOICE_CLONE_WORKER_TOKEN", "")
+
+
 @dataclass(frozen=True)
 class Settings:
     livekit_url: str

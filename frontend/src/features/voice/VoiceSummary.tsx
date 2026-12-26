@@ -1,6 +1,7 @@
+import { ClonePreview } from "./ClonePreview";
 import { useSample } from "./sample";
 
-export function VoiceSummary() {
+export function VoiceSummary({ autoId }: { autoId?: string } = {}) {
   const sample = useSample();
   return (
     <div className="set">
@@ -8,9 +9,12 @@ export function VoiceSummary() {
         <p className="h2">기본 목소리 사용 중</p>
         <p className="mut sm">
           {sample
-            ? "이 탭에서 샘플을 올렸어요. 복제는 아직 연결되지 않았어요. 1시간 뒤 자동 삭제를 요청해요."
+            ? "샘플은 1시간 뒤 자동 삭제돼요. 미리 듣기만으로 통화 목소리가 바뀌지는 않아요."
             : "목소리를 등록하지 않아도 통역을 이용할 수 있어요."}
         </p>
+        {sample && (
+          <ClonePreview key={sample} id={sample} auto={sample === autoId} />
+        )}
       </div>
       {sample ? (
         <button type="button" className="btn qui dg" data-pp="delvoice">

@@ -11,6 +11,8 @@ from collections.abc import Sequence
 PARAMETERS = {
     "backend": {
         "VOICE_SAMPLE_BUCKET": False,
+        "VOICE_CLONE_URL": False,
+        "VOICE_CLONE_WORKER_TOKEN": True,
         "DB_URL": True,
         "DB_USERNAME": True,
         "DB_PASSWORD": True,
@@ -20,6 +22,7 @@ PARAMETERS = {
     },
     "worker": {
         "LIVEKIT_URL": False,
+        "VOICE_CLONE_WORKER_TOKEN": True,
         "LIVEKIT_API_KEY": True,
         "LIVEKIT_API_SECRET": True,
         "REDIS_URL": True,
@@ -45,21 +48,26 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "--output",
         "json",
     ]
-    try:
-        result = subprocess.run(command, check=True, capture_output=True, timeout=30)
-    except subprocess.CalledProcessError as error:
-        # 선택 항목의 권한이 아직 없는 서버에서도 필수 항목의 권한은 모두 검증한다.
-        if service != "backend" or b"AccessDenied" not in (error.stderr or b""):
-            raise
-        command = [arg for arg in command if arg != prefix + "VOICE_SAMPLE_BUCKET"]
-        result = subprocess.run(command, check=True, capture_output=True, timeout=30)
-        print("VOICE_SAMPLE_BUCKET 조회 권한을 확인하세요. 업로드를 비활성화합니다.", file=sys.stderr)
+    clone = {"VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
+    optional = clone | {"VOICE_SAMPLE_BUCKET"}
+    # 복제 전용 권한이 아직 없는 서버도 기존 버킷으로 삭제와 만료 처리를 계속한다.
+    groups = [clone, {"VOICE_SAMPLE_BUCKET"}] if service == "backend" else [clone]
+    for group in [*groups, None]:
+        try:
+            result = subprocess.run(command, check=True, capture_output=True, timeout=30)
+            break
+        except subprocess.CalledProcessError as error:
+            if not group or b"AccessDenied" not in (error.stderr or b""):
+                raise
+            excluded = {prefix + key for key in group}
+            command = [arg for arg in command if arg not in excluded]
+            print(f"{', '.join(sorted(group))} 조회 권한을 확인하세요.", file=sys.stderr)
     rows = {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
     values = {}
     invalid = []
     for key, secret in schema.items():
         entry = rows.get(prefix + key)
-        if key == "VOICE_SAMPLE_BUCKET" and not entry:
+        if key in optional and not entry:
             values[key] = ""
         elif not entry or not entry.get("Value"):
             invalid.append(f"{key} 누락")

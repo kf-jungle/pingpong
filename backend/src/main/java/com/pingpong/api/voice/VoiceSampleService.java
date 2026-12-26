@@ -20,11 +20,17 @@ public class VoiceSampleService {
     private static final Logger log = LoggerFactory.getLogger(VoiceSampleService.class);
     private final JdbcClient db;
     private final VoiceStorage storage;
+    private final QwenCloneClient model;
 
     private final TransactionTemplate transactions;
     private final ThreadPoolTaskScheduler cleanupScheduler = new ThreadPoolTaskScheduler();
 
-    VoiceSampleService(JdbcClient db, VoiceStorage storage, TransactionTemplate transactions) {
+    VoiceSampleService(
+            JdbcClient db,
+            VoiceStorage storage,
+            TransactionTemplate transactions,
+            QwenCloneClient model) {
+        this.model = model;
         this.transactions = transactions;
         this.db = db;
         this.storage = storage;
@@ -89,12 +95,64 @@ public class VoiceSampleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.VOICE_SAMPLE_INVALID));
     }
 
+    byte[] preview(CurrentUser user, String id) {
+        var upload = activeUpload(user, id);
+        if (!"audio/wav".equals(upload.type()))
+            throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+        if (db.sql(
+                                """
+                                UPDATE voice_uploads SET preview_attempts = preview_attempts + 1
+                                WHERE sample_id=? AND NOT deleted AND purge_at > now() AND preview_attempts < 5
+                                """)
+                        .param(id)
+                        .update()
+                != 1) throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
+        byte[] reference = storage.reference(id, upload.size());
+        activeUpload(user, id);
+        byte[] wav = model.synthesize(reference, "안녕하세요. 준비되면 함께 출발해요.", "ko");
+        // 삭제와 만료가 먼저 반영됐다면 늦게 도착한 결과를 버린다.
+        if (db.sql(
+                                """
+                                UPDATE voice_uploads SET clone_ready=true
+                                WHERE sample_id=? AND NOT deleted AND purge_at > now()
+                                """)
+                        .param(id)
+                        .update()
+                != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+        return wav;
+    }
+
+    long requireReady(VoiceCloneController.Speaker speaker) {
+        return db.sql(
+                        """
+                        SELECT v.size_bytes FROM voice_uploads v JOIN participants p ON p.voice_sample_id=v.sample_id
+                        WHERE p.room_id=? AND p.participant_id=? AND v.sample_id=?
+                          AND p.left_at IS NULL AND p.voice_clone_on AND p.voice_sample_consent AND p.ai_processing_consent
+                          AND v.clone_ready AND NOT v.deleted AND v.purge_at > now()
+                          AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
+                            OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
+                        """)
+                .params(speaker.roomId(), speaker.participantId(), speaker.voiceSampleId())
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
+    }
+
+    byte[] synthesize(VoiceCloneController.Synthesis input) {
+        var speaker = input.speaker();
+        var reference = storage.reference(speaker.voiceSampleId(), requireReady(speaker));
+        requireReady(speaker);
+        var wav = model.synthesize(reference, input.text(), input.targetLang());
+        requireReady(speaker);
+        return wav;
+    }
+
     void delete(CurrentUser user, String id) {
         // 먼저 사용을 차단한다. 이미 발급한 주소의 만료 후에도 한 번 더 지운다.
         int matched =
                 db.sql(
                                 """
-                                UPDATE voice_uploads SET deleted = true, purge_at = least(purge_at, now())
+                                UPDATE voice_uploads SET deleted = true, clone_ready = false, purge_at = least(purge_at, now())
                                 WHERE sample_id = ? AND owner_type = ? AND owner_id = ?
                                 """)
                         .params(id, user.type().name(), owner(user))
@@ -110,7 +168,7 @@ public class VoiceSampleService {
                 .param(id)
                 .update();
         db.sql(
-                        "UPDATE voice_uploads SET deleted = true, purge_at = expires_at + interval '1 minute' WHERE sample_id = ?")
+                        "UPDATE voice_uploads SET deleted = true, clone_ready = false, purge_at = expires_at + interval '1 minute' WHERE sample_id = ?")
                 .param(id)
                 .update();
     }
@@ -144,7 +202,7 @@ public class VoiceSampleService {
         for (String id : ids) {
             try {
                 db.sql(
-                                "UPDATE voice_uploads SET deleted = true, purge_at = least(purge_at, now()) WHERE sample_id = ?")
+                                "UPDATE voice_uploads SET deleted = true, clone_ready = false, purge_at = least(purge_at, now()) WHERE sample_id = ?")
                         .param(id)
                         .update();
                 purge(id);

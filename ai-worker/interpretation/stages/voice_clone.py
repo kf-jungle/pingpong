@@ -1,0 +1,185 @@
+"""등록한 화자의 복제음을 합성하고 첫 재생 전 실패만 기본음으로 대체한다."""
+
+import asyncio
+import io
+import time
+import wave
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Protocol
+
+import aiohttp
+
+from interpretation.room_snapshot import RoomSnapshot
+from interpretation.stages.translation import TranslationResult
+from interpretation.stages.tts import TtsRequest, TtsResult
+
+
+class SpeakerRequestBuilder(Protocol):
+    def __call__(
+        self,
+        translation: TranslationResult,
+        snapshot: RoomSnapshot,
+        *,
+        sequence: int,
+        ready_voice_sample_ids: set[str],
+    ) -> TtsRequest | None: ...
+
+
+class DefaultSynthesizer(Protocol):
+    async def __call__(
+        self, request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+    ) -> TtsResult: ...
+
+
+class VoiceClones:
+    """방 단위로 생성한다. 녹음, 특징값, 준비 여부는 워커에 저장하지 않는다."""
+
+    def __init__(
+        self, room_id: str, session: aiohttp.ClientSession, api_base_url: str, token: str
+    ) -> None:
+        self._room_id = room_id
+        self._session = session
+        self._url = api_base_url.rstrip("/") + "/internal/voice-clones"
+        self._token = token
+
+    def _speaker(self, participant_id: str, sample_id: str) -> dict[str, str]:
+        return {
+            "room_id": self._room_id,
+            "participant_id": participant_id,
+            "voice_sample_id": sample_id,
+        }
+
+    async def ready_ids(
+        self, participant_id: str, sample_id: str | None, *, timeout_ms: int
+    ) -> set[str]:
+        """PP-17의 ready_voice_sample_ids에 전달한다. 장애나 권한 회수 시 기본음을 고른다."""
+        if not sample_id or len(self._token) < 32 or timeout_ms <= 0:
+            return set()
+        try:
+            async with (
+                asyncio.timeout(timeout_ms / 1000),
+                self._session.post(
+                    self._url + "/check",
+                    json=self._speaker(participant_id, sample_id),
+                    headers={"Authorization": "Bearer " + self._token},
+                    allow_redirects=False,
+                ) as response,
+            ):
+                return {sample_id} if response.status == 204 else set()
+        except (TimeoutError, aiohttp.ClientError, ValueError):
+            return set()
+
+    async def _clone(self, request: TtsRequest, sample_id: str) -> bytes:
+        async with self._session.post(
+            self._url + "/synthesize",
+            json={
+                "speaker": self._speaker(request.participant_id, sample_id),
+                "target_lang": request.target_lang,
+                "text": request.text,
+            },
+            headers={"Authorization": "Bearer " + self._token},
+            allow_redirects=False,
+        ) as response:
+            if response.status != 200 or response.content_type != "audio/wav":
+                raise ValueError("복제 응답을 확인할 수 없습니다.")
+            if response.content_length is None or not 44 < response.content_length <= 1440044:
+                raise ValueError("복제 응답 크기가 올바르지 않습니다.")
+            data = await response.read()
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            if (wav.getframerate(), wav.getsampwidth(), wav.getnchannels()) != (24000, 2, 1):
+                raise ValueError("지원하지 않는 음성 형식입니다.")
+            pcm = wav.readframes(wav.getnframes())
+            if not pcm or len(pcm) != wav.getnframes() * 2:
+                raise ValueError("음성이 없거나 잘렸습니다.")
+            return pcm
+
+    async def synthesize_translation(
+        self,
+        translation: TranslationResult,
+        snapshot: RoomSnapshot,
+        play: Callable[[bytes], None],
+        *,
+        sequence: int,
+        build_request: SpeakerRequestBuilder,
+        default: DefaultSynthesizer,
+        timeout_ms: int,
+    ) -> TtsResult | None:
+        """PP-15 확정 번역과 PP-17 화자 선택을 연결한다. 조회와 합성은 제한 시간을 공유한다."""
+        started = time.monotonic()
+        if (
+            snapshot.room_id != self._room_id
+            or translation.error_code
+            or not translation.text.strip()
+        ):
+            return None
+        participant = snapshot.participants.get(translation.participant_id)
+        if participant is None:
+            return None
+        sample = participant.get("voice_sample_id")
+        ready = set()
+        if participant.get("voice_clone_on") is True and isinstance(sample, str):
+            # 준비 여부를 확인할 수 없는 경우 기본음 합성을 위한 시간을 남긴다.
+            ready = await self.ready_ids(
+                translation.participant_id, sample, timeout_ms=min(150, timeout_ms // 4)
+            )
+        request = build_request(
+            translation, snapshot, sequence=sequence, ready_voice_sample_ids=ready
+        )
+        if request is None:
+            return None
+        elapsed = round((time.monotonic() - started) * 1000)
+        result = await self.synthesize(
+            request, play, default=default, timeout_ms=timeout_ms - elapsed
+        )
+        return replace(result, duration_ms=elapsed + result.duration_ms)
+
+    async def synthesize(
+        self,
+        request: TtsRequest,
+        play: Callable[[bytes], None],
+        *,
+        default: DefaultSynthesizer,
+        timeout_ms: int,
+    ) -> TtsResult:
+        """PP-17과 같은 재생 콜백을 쓴다. 재생을 시작한 뒤에는 절대 재시도하지 않는다."""
+        start = time.monotonic()
+
+        def elapsed() -> int:
+            return round((time.monotonic() - start) * 1000)
+
+        sample = request.voice_sample_id
+        pcm = None
+        if sample and len(self._token) >= 32 and timeout_ms > 0:
+            try:
+                async with asyncio.timeout(timeout_ms / 1000):
+                    audio = await self._clone(request, sample)
+                    # 전송 도중의 삭제·퇴장·동의 변경도 재생 직전에 확인한다.
+                    if await self.ready_ids(request.participant_id, sample, timeout_ms=timeout_ms):
+                        pcm = audio
+            except (TimeoutError, aiohttp.ClientError, ValueError, EOFError, wave.Error):
+                pcm = None
+        remaining = timeout_ms - elapsed()
+        if pcm is None and remaining > 0:
+            try:
+                async with asyncio.timeout(remaining / 1000):
+                    result = await default(
+                        replace(request, voice_sample_id=None), play, timeout_ms=remaining
+                    )
+                return replace(result, duration_ms=elapsed())
+            except TimeoutError:
+                pcm = None
+        if pcm is not None and remaining > 0:
+            play(pcm)
+        else:
+            pcm = None
+        return TtsResult(
+            request.utterance_id,
+            request.participant_id,
+            request.target_lang,
+            24000 if pcm else None,
+            request.is_urgent,
+            request.is_cancel,
+            elapsed(),
+            None if pcm else "TTS_TIMEOUT",
+        )

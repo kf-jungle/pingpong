@@ -29,12 +29,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "VOICE_CLONE_WORKER_TOKEN=local-only-clone-contract-test-token")
 class VoiceSampleTests {
     @Autowired VoiceSampleService samples;
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper json;
     @MockitoBean VoiceStorage storage;
+    @MockitoBean QwenCloneClient model;
     @LocalServerPort int port;
     private static final CurrentUser guest =
             new CurrentUser(CurrentUser.Type.GUEST, null, "g_test");
@@ -219,5 +222,128 @@ class VoiceSampleTests {
         samples.cleanUp();
         verify(storage, times(2)).delete(id);
         assertThat(db.queryForObject("SELECT count(*) FROM voice_uploads", Integer.class)).isZero();
+    }
+
+    private HttpResponse<byte[]> worker(String action, String body, String token) throws Exception {
+        var req =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://localhost:"
+                                                + port
+                                                + "/internal/voice-clones/"
+                                                + action))
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build();
+        return HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private void join(String id) {
+        db.update(
+                "INSERT INTO rooms (room_id,name,game,capacity,visibility) VALUES ('voice_test','테스트','game',2,'private')");
+        db.update(
+                """
+                INSERT INTO participants (participant_id, room_id, guest_id, number,nickname,is_host,
+                  speak_lang,listen_lang,interpretation_on,voice_clone_on,voice_sample_id,
+                  transcript_consent,ai_processing_consent,voice_sample_consent)
+                SELECT 'p_1','voice_test',owner_id,1,'A',true,'ko','en',true,true,sample_id,false,true,true
+                FROM voice_uploads WHERE sample_id=?
+                """,
+                id);
+    }
+
+    @Test
+    @DisplayName("업로드만으로는 준비되지 않고 동의한 소유자의 미리 듣기 성공 후에만 해당 화자에게 합성한다")
+    void cloneContract() throws Exception {
+        var browser =
+                HttpClient.newBuilder()
+                        .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                        .build();
+        var root = Path.of("../contracts/voice");
+        String id =
+                json.readTree(
+                                call(
+                                                browser,
+                                                "",
+                                                Files.readString(
+                                                        root.resolve("create.request.json")))
+                                        .body())
+                        .get("voice_sample_id")
+                        .asString();
+        join(id);
+        String path = "/" + id + "/preview";
+        String consent = Files.readString(root.resolve("preview.request.json"));
+        String check =
+                Files.readString(root.resolve("check.request.json"))
+                        .replace("r_123", "voice_test")
+                        .replace("vs_123", id);
+        String synthesis =
+                Files.readString(root.resolve("synthesize.request.json"))
+                        .replace("r_123", "voice_test")
+                        .replace("vs_123", id);
+        String token = "local-only-clone-contract-test-token";
+        assertThat(worker("check", check, "wrong").statusCode()).isIn(401, 403);
+        assertThat(worker("check", check, token).statusCode()).isEqualTo(409);
+        assertThat(call(browser, path, consent.replace("true", "false")).statusCode())
+                .isEqualTo(422);
+        assertThat(call(HttpClient.newHttpClient(), path, consent).statusCode()).isEqualTo(422);
+        verifyNoInteractions(model);
+        byte[] reference = {1, 2};
+        byte[] audio = {3, 4};
+        when(storage.reference(eq(id), anyLong())).thenReturn(reference);
+        when(model.synthesize(eq(reference), anyString(), anyString())).thenReturn(audio);
+        var preview = call(browser, path, consent);
+        assertThat(preview.statusCode()).isEqualTo(200);
+        assertThat(preview.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(worker("check", check, token).statusCode()).isEqualTo(204);
+        assertThat(worker("check", check.replace("p_1", "p_2"), token).statusCode()).isEqualTo(409);
+        var result = worker("synthesize", synthesis, token);
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(result.body()).isEqualTo(audio);
+        verify(model).synthesize(reference, "Let's move together.", "en");
+        for (String setting :
+                new String[] {"voice_clone_on", "voice_sample_consent", "ai_processing_consent"}) {
+            db.update("UPDATE participants SET " + setting + "=false WHERE room_id='voice_test'");
+            assertThat(worker("synthesize", synthesis, token).statusCode()).isEqualTo(409);
+            db.update("UPDATE participants SET " + setting + "=true WHERE room_id='voice_test'");
+        }
+        db.update("UPDATE participants SET guest_id='other' WHERE room_id='voice_test'");
+        assertThat(worker("check", check, token).statusCode()).isEqualTo(409);
+        db.update(
+                "UPDATE participants SET guest_id=(SELECT owner_id FROM voice_uploads WHERE sample_id=?), left_at=now() WHERE room_id='voice_test'",
+                id);
+        assertThat(worker("check", check, token).statusCode()).isEqualTo(409);
+        assertThat(call(browser, "/" + id, null).statusCode()).isEqualTo(204);
+        assertThat(call(browser, path, consent).statusCode()).isEqualTo(422);
+    }
+
+    @Test
+    @DisplayName("미리 듣기나 번역 합성 도중 삭제하면 늦은 응답을 버린다")
+    void revokeDuringModel() {
+        var id = samples.create(guest, input).voiceSampleId();
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(model.synthesize(any(), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    samples.delete(guest, id);
+                    return new byte[] {1};
+                });
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_SAMPLE_INVALID");
+        var second = samples.create(guest, input).voiceSampleId();
+        join(second);
+        db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", second);
+        when(storage.reference(eq(second), anyLong())).thenReturn(new byte[] {1});
+        doAnswer(
+                        inv -> {
+                            samples.delete(guest, second);
+                            return new byte[] {1};
+                        })
+                .when(model)
+                .synthesize(any(), anyString(), anyString());
+        var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", second);
+        var req = new VoiceCloneController.Synthesis(speaker, "ko", "이동");
+        assertThatThrownBy(() -> samples.synthesize(req)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThatThrownBy(() -> samples.requireReady(speaker))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
     }
 }

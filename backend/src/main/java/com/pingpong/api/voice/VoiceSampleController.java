@@ -60,7 +60,7 @@ class VoiceSampleController {
         return samples.create(CurrentUser.of(http), request);
     }
 
-    @Operation(summary = "복제 전 임시 녹음 삭제", description = "**우선순위:** P0 · **인증:** 본인")
+    @Operation(summary = "녹음 삭제 및 복제 사용 중단", description = "**우선순위:** P0 · **인증:** 본인")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 내 것이 아닌 샘플")

@@ -33,6 +33,7 @@ export function VoiceEnrollScreen() {
   const mic = useRecording(prompts.length);
   const [consent, setConsent] = useState(false);
   const uploaded = useSample();
+  const [autoId, setAutoId] = useState<string>();
   const [testingSpeaker, setTestingSpeaker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +50,7 @@ export function VoiceEnrollScreen() {
     setError("");
     try {
       const id = await uploadSample(encodeWav(clips), controller.signal);
+      setAutoId(id);
       saveSample(id);
       setConsent(false);
       mic.reset();
@@ -75,12 +77,12 @@ export function VoiceEnrollScreen() {
           <header>
             <h1>내 목소리 등록</h1>
             <p className="mut">
-              세 문장을 하나씩 읽고 직접 들어 보세요. 음성 인식과 복제는 아직
-              연결되지 않아 기본 목소리로 통역해요.
+              세 문장을 녹음하고 올리면 내 목소리로 합성한 예시를 들어볼 수
+              있어요.
             </p>
           </header>
           {uploaded ? (
-            <VoiceSummary />
+            <VoiceSummary autoId={autoId} />
           ) : (
             <>
               <SpeakerTest
@@ -104,9 +106,9 @@ export function VoiceEnrollScreen() {
                   목소리 복제용 녹음과 임시 보관에 동의해요. (선택)
                   <br />
                   <span className="mut sm">
-                    업로드 전에는 기기에만 있어요. 올린 샘플은 1시간 뒤 자동
-                    삭제를 요청해요. 이 탭의 내 목소리 설정에서 직접 삭제할 수도
-                    있어요.
+                    업로드하면 AI가 미리 듣기용 복제음을 만들어요. 올린 샘플은
+                    1시간 뒤 자동 삭제를 요청해요. 이 탭의 내 목소리 설정에서
+                    직접 삭제할 수도 있어요.
                   </span>
                 </span>
               </label>

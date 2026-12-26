@@ -105,7 +105,9 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            @Value("${VOICE_CLONE_WORKER_TOKEN:}") String cloneToken)
             throws Exception {
         return common(http)
                 .securityContext(
@@ -143,6 +145,7 @@ class SecurityConfig {
                                         "/api/v1/webhooks/livekit",
                                         // 게스트도 쓴다. 컨트롤러가 CurrentUser 로 누구인지 확인한다.
                                         "/api/v1/voice-samples",
+                                        "/api/v1/voice-samples/{id}/preview",
                                         // 12/30 발표까지만 게스트에게 연다. 1/6 부터 회원만 만든다(PP-48).
                                         "/api/v1/rooms")
                                 .permitAll()
@@ -153,12 +156,29 @@ class SecurityConfig {
                                 // 브라우저의 WebSocket 은 헤더로 room_token 을 보낼 수 없다. 연결을 받는 쪽이 확인한다.
                                 .requestMatchers(HttpMethod.GET, "/ws/rooms/{room_id}")
                                 .permitAll()
-                                // 통역 워커용 인증을 만들기 전까지 막아 둔다.
+                                // 복제 전용 토큰으로 허용한 두 요청 외의 내부 경로는 계속 차단한다.
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/internal/voice-clones/check",
+                                        "/internal/voice-clones/synthesize")
+                                .access((auth, ctx) ->
+                                        new AuthorizationDecision(
+                                                validCloneToken(cloneToken, ctx.getRequest())))
                                 .requestMatchers("/internal/**")
                                 .denyAll()
                                 .anyRequest()
                                 .hasRole("USER"))
                 .build();
+    }
+
+    private static boolean validCloneToken(String token, HttpServletRequest request) {
+        var supplied = request.getHeader("Authorization");
+        return token.length() >= 32
+                && !token.isBlank()
+                && supplied != null
+                && java.security.MessageDigest.isEqual(
+                        ("Bearer " + token).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private HttpSecurity common(HttpSecurity http) throws Exception {

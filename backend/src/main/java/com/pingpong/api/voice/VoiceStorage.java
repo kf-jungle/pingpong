@@ -66,6 +66,19 @@ class VoiceStorage implements AutoCloseable {
         }
     }
 
+    byte[] reference(String id, long size) {
+        try {
+            var object = client.getObjectAsBytes(r -> r.bucket(bucket).key(key(id)));
+            byte[] bytes = object.asByteArrayUnsafe();
+            if (bytes.length != size || !"audio/wav".equals(object.response().contentType()))
+                throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+            VoiceAudio.validateReference(bytes);
+            return bytes;
+        } catch (SdkException ex) {
+            throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+        }
+    }
+
     void delete(String id) {
         try {
             client.deleteObject(r -> r.bucket(bucket).key(key(id)));

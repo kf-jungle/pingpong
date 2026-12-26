@@ -1,0 +1,9 @@
+{
+  "speaker": {
+    "room_id": "r_123",
+    "participant_id": "p_1",
+    "voice_sample_id": "vs_123"
+  },
+  "target_lang": "en",
+  "text": "Let's move together."
+}
