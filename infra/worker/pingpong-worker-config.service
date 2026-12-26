@@ -1,0 +1,27 @@
+[Unit]
+Description=Verify PingPong worker settings from Parameter Store at boot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=ppworker
+Group=ppworker
+WorkingDirectory=/opt/pingpong/worker-current
+ExecStart=/usr/bin/python3.12 -I -B /opt/pingpong/infra/parameters.py worker -- /opt/pingpong/worker-current/.venv/bin/python -s -B -c "from interpretation.config import load_settings; load_settings()"
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=50
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

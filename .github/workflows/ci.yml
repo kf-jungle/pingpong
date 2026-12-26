@@ -16,6 +16,76 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  deploy-media:
+    needs: [frontend, backend, ai-worker, infra]
+    if: >-
+      github.repository == 'kf-jungle/pingpong' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      vars.DEV_MEDIA_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: media
+        name: 통화 중계 설정 변경 확인
+        run: python3 infra/release.py media >> "$GITHUB_OUTPUT"
+      - if: steps.media.outputs.digest != ''
+        name: 서버 B Compose 구성 검사
+        run: docker compose --env-file /dev/null -f infra/media/compose.yaml config --quiet
+      - if: steps.media.outputs.digest != ''
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.DEV_MEDIA_ROLE_ARN }}
+          role-session-name: media-${{ github.run_id }}
+      - if: steps.media.outputs.digest != ''
+        name: 서버 B 설정 배포 및 연결 확인
+        env:
+          INSTANCE_ID: ${{ vars.DEV_MEDIA_INSTANCE_ID }}
+          MEDIA_DIGEST: ${{ steps.media.outputs.digest }}
+        run: bash infra/request-deploy.sh media "$INSTANCE_ID" "$MEDIA_DIGEST"
+
+  deploy-worker:
+    needs: [frontend, backend, ai-worker, infra, deploy-media]
+    if: >-
+      !cancelled() && needs.frontend.result == 'success' && needs.backend.result == 'success' &&
+      needs.ai-worker.result == 'success' && needs.infra.result == 'success' &&
+      (needs.deploy-media.result == 'success' || needs.deploy-media.result == 'skipped') &&
+      github.repository == 'kf-jungle/pingpong' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.DEV_WORKER_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: worker
+        name: 워커 코드와 의존성 변경 확인
+        run: python3 infra/release.py worker >> "$GITHUB_OUTPUT"
+      - if: steps.worker.outputs.digest != ''
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.DEV_WORKER_ROLE_ARN }}
+          role-session-name: worker-${{ github.run_id }}
+      - if: steps.worker.outputs.digest != ''
+        name: 서버 C 워커 배포 및 등록 확인
+        env:
+          INSTANCE_ID: ${{ vars.DEV_WORKER_INSTANCE_ID }}
+          WORKER_DIGEST: ${{ steps.worker.outputs.digest }}
+        run: bash infra/request-deploy.sh worker "$INSTANCE_ID" "$WORKER_DIGEST"
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
