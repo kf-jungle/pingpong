@@ -68,13 +68,23 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (설정과 방 상태 읽기, [STT·번역·합성 모의 연동](docs/room-contracts.md))
+**4. 워커** ([STT·번역·합성은 가짜 응답](docs/room-contracts.md)이다. 통역음 대신 언어마다 높이가 다른 신호음이 난다)
 
 ```
 cd ai-worker
-uv sync
-uv run pytest
+uv run --env-file ../.env python -m interpretation.worker dev
 ```
+
+**5. 두 사람 통화 시험** (입장 API가 나오기 전까지 쓴다)
+
+LiveKit, Redis, 웹, 워커를 켠 뒤 실행하면 참여자마다 주소가 하나씩 나온다. 브라우저 창 두 개로 연다. 주소는 10분 동안 쓸 수 있다.
+
+```
+cd ai-worker
+uv run --env-file ../.env python scripts/dev_room.py ko en
+```
+
+같은 컴퓨터에서 열면 소리가 되돌아 들어가므로 이어폰을 쓴다. 워커를 끄면 원음이, 다시 켜면 통역음이 들린다. `ko en ja`로 만들면 가짜 응답이 없는 일본어만 실패해, 통역이 안 되는 사람만 원음으로 바뀌는 것을 볼 수 있다.
 
 끄려면 `docker compose down`, DB까지 비우려면 `docker compose down -v`를 쓴다.
 
