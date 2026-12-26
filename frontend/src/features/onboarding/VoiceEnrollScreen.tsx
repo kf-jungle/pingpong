@@ -3,7 +3,7 @@ import { OnboardingGtL } from "../../shared/layouts";
 import { ApiError } from "../../shared/api/client";
 import { SpeakerTest } from "../voice/SpeakerTest";
 import { VoiceSummary } from "../voice/VoiceSummary";
-import { currentSample, saveSample } from "../voice/sample";
+import { useSample, saveSample } from "../voice/sample";
 import { encodeWav } from "../voice/recording";
 import { useRecording } from "../voice/useRecording";
 import { uploadSample } from "../voice/voiceApi";
@@ -32,12 +32,13 @@ function Preview({ clip, index }: { clip: Float32Array; index: number }) {
 export function VoiceEnrollScreen() {
   const mic = useRecording(prompts.length);
   const [consent, setConsent] = useState(false);
-  const [uploaded, setUploaded] = useState(() => !!currentSample());
+  const uploaded = useSample();
+  const [testingSpeaker, setTestingSpeaker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const transfer = useRef<AbortController | null>(null);
   useEffect(() => () => transfer.current?.abort(), []);
-  const busy = mic.index !== null || saving;
+  const busy = mic.index !== null || saving || testingSpeaker;
   const clips = mic.clips.filter((clip) => clip !== null);
   async function submit() {
     if (!consent || busy || clips.length !== prompts.length || transfer.current)
@@ -49,14 +50,16 @@ export function VoiceEnrollScreen() {
     try {
       const id = await uploadSample(encodeWav(clips), controller.signal);
       saveSample(id);
-      setUploaded(true);
+      setConsent(false);
       mic.reset();
     } catch (e) {
       if (!controller.signal.aborted)
         setError(
           e instanceof ApiError && e.code === "VOICE_CLONE_UNAVAILABLE"
             ? "지금은 샘플을 저장할 수 없어요. 기본 목소리로 계속할 수 있어요."
-            : "업로드를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.",
+            : e instanceof ApiError && e.code === "TOO_MANY_REQUESTS"
+              ? "업로드 요청이 많아요. 5분 뒤 다시 시도해 주세요."
+              : "업로드를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.",
         );
     } finally {
       transfer.current = null;
@@ -80,7 +83,10 @@ export function VoiceEnrollScreen() {
             <VoiceSummary />
           ) : (
             <>
-              <SpeakerTest />
+              <SpeakerTest
+                disabled={mic.index !== null || saving}
+                onPlaying={setTestingSpeaker}
+              />
               <label className="row">
                 <input
                   type="checkbox"
@@ -113,16 +119,17 @@ export function VoiceEnrollScreen() {
                       <span className="mut">{i + 1}</span>
                       <div className="grow">
                         <p>{prompt}</p>
-                        {clip && <Preview clip={clip} index={i} />}
+                        {clip && mic.index === null && (
+                          <Preview clip={clip} index={i} />
+                        )}
                       </div>
                       {active ? (
                         <button
                           type="button"
                           className="btn pri"
-                          disabled={!mic.recording}
-                          onClick={mic.stop}
+                          onClick={mic.recording ? mic.stop : mic.cancel}
                         >
-                          {mic.recording ? "녹음 종료" : "준비 중…"}
+                          {mic.recording ? "녹음 종료" : "준비 취소"}
                         </button>
                       ) : (
                         <button

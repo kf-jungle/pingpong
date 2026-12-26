@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Sequence
 
 # True인 값은 URL 안에 인증 정보가 포함될 수도 있어 SecureString을 강제한다.
@@ -31,24 +32,28 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
     prefix = f"/pingpong/dev/{service}/"
     schema = PARAMETERS[service]
     # 상위 경로를 재귀 조회하면 다른 서비스의 비밀값까지 가져올 수 있다.
-    result = subprocess.run(
-        [
-            "aws",
-            "--region",
-            "ap-northeast-2",
-            "ssm",
-            "get-parameters",
-            "--names",
-            *(prefix + key for key in schema),
-            "--with-decryption" if decrypt else "--no-with-decryption",
-            "--no-cli-pager",
-            "--output",
-            "json",
-        ],
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
+    command = [
+        "aws",
+        "--region",
+        "ap-northeast-2",
+        "ssm",
+        "get-parameters",
+        "--names",
+        *(prefix + key for key in schema),
+        "--with-decryption" if decrypt else "--no-with-decryption",
+        "--no-cli-pager",
+        "--output",
+        "json",
+    ]
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, timeout=30)
+    except subprocess.CalledProcessError as error:
+        # 선택 항목의 권한이 아직 없는 서버에서도 필수 항목의 권한은 모두 검증한다.
+        if service != "backend" or b"AccessDenied" not in (error.stderr or b""):
+            raise
+        command = [arg for arg in command if arg != prefix + "VOICE_SAMPLE_BUCKET"]
+        result = subprocess.run(command, check=True, capture_output=True, timeout=30)
+        print("VOICE_SAMPLE_BUCKET 조회 권한을 확인하세요. 업로드를 비활성화합니다.", file=sys.stderr)
     rows = {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
     values = {}
     invalid = []

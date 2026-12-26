@@ -14,6 +14,11 @@ import java.net.http.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -144,5 +149,75 @@ class VoiceSampleTests {
         samples.cleanUp();
         verify(storage).delete(id);
         assertThatThrownBy(() -> samples.verifyUpload(guest, id)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    @DisplayName("같은 사용자가 동시에 발급해도 유효한 주소는 10개까지만 허용한다")
+    void simultaneousRequests() throws Exception {
+        for (int i = 0; i < 9; i++) samples.create(guest, input);
+        // DB 쓰기가 밀린 상황을 재현해 여러 트랜잭션이 마지막 한 자리를 경합하게 한다.
+        db.execute(
+                """
+                CREATE FUNCTION voice_test_delay() RETURNS trigger AS $$
+                BEGIN PERFORM pg_sleep(0.1); RETURN NEW; END;
+                $$ LANGUAGE plpgsql
+                """);
+        db.execute(
+                "CREATE TRIGGER voice_delay BEFORE INSERT ON voice_uploads FOR EACH ROW EXECUTE FUNCTION voice_test_delay()");
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < 20; i++) {
+                tasks.add(
+                        executor.submit(() -> {
+                            start.await();
+                            try {
+                                samples.create(guest, input);
+                                return 1;
+                            } catch (ApiException ex) {
+                                assertThat(ex.errorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+                                return 0;
+                            }
+                        }));
+            }
+            start.countDown();
+            int successes = 0;
+            for (var task : tasks) successes += task.get(10, TimeUnit.SECONDS);
+            assertThat(successes).isEqualTo(1);
+        } finally {
+            db.execute("DROP TRIGGER voice_delay ON voice_uploads");
+            db.execute("DROP FUNCTION voice_test_delay()");
+        }
+    }
+
+    @Test
+    @DisplayName("객체를 확인하는 사이 삭제된 샘플은 입장용 검사를 통과하지 못한다")
+    void deletedDuringCheck() {
+        var id = samples.create(guest, input).voiceSampleId();
+        doAnswer(
+                        invocation -> {
+                            samples.delete(guest, id);
+                            return null;
+                        })
+                .when(storage)
+                .verify(id, 48000L, "audio/wav");
+        assertThatThrownBy(() -> samples.verifyUpload(guest, id))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("VOICE_SAMPLE_INVALID");
+    }
+
+    @Test
+    @DisplayName("삭제 후에도 아직 유효한 서명 주소가 만료되면 객체를 다시 지운다")
+    void repeatAfterExpiry() {
+        var id = samples.create(guest, input).voiceSampleId();
+        samples.delete(guest, id);
+        samples.cleanUp();
+        verify(storage).delete(id);
+        db.update(
+                "UPDATE voice_uploads SET expires_at=now()-interval '2 minutes', purge_at=now() WHERE sample_id=?",
+                id);
+        samples.cleanUp();
+        verify(storage, times(2)).delete(id);
+        assertThat(db.queryForObject("SELECT count(*) FROM voice_uploads", Integer.class)).isZero();
     }
 }

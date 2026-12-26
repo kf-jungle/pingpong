@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,26 @@ class ParameterTests(unittest.TestCase):
         aws.return_value.stdout = json.dumps(data).encode()
         main(["backend", "java"])
         self.assertEqual(execute.call_args.args[2]["VOICE_SAMPLE_BUCKET"], "")
+
+    def test_버킷_조회_권한을_아직_받지_못하면_필수값으로만_재시도한다(self, aws, execute):
+        denied = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
+        data = json.loads(response("backend"))
+        data["Parameters"] = [
+            row for row in data["Parameters"] if not row["Name"].endswith("/VOICE_SAMPLE_BUCKET")
+        ]
+        aws.side_effect = [denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            main(["backend", "java"])
+        self.assertNotIn("VOICE_SAMPLE_BUCKET", " ".join(aws.call_args.args[0]))
+        self.assertEqual(execute.call_args.args[2]["VOICE_SAMPLE_BUCKET"], "")
+        self.assertIn("VOICE_SAMPLE_BUCKET", err.getvalue())
+        self.assertNotIn("demo-value", err.getvalue())
+
+    def test_필수값_조회도_거절되면_배포를_중단한다(self, aws, execute):
+        aws.side_effect = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["backend", "java"])
+        execute.assert_not_called()
 
     def test_필수값_누락과_평문_비밀번호는_실행을_막고_값을_출력하지_않는다(
         self, aws, execute

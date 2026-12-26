@@ -119,3 +119,98 @@ test("동의 철회 시 녹음을 비우고 마이크를 해제한다", async ({
   await expect(page.getByText("녹음 시작").first()).toBeDisabled();
   await expect(page.getByText("기본 목소리로 계속")).toBeEnabled();
 });
+
+test("임시 보관 기한이 끝나면 새로고침 없이 다시 녹음할 수 있다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() =>
+    sessionStorage.setItem("pingpong.voiceUpload", "vs_old"),
+  );
+  await page.reload();
+  await expect(page.getByText("샘플 삭제")).toBeVisible();
+  await page.clock.fastForward(3601000);
+  await expect(page.getByRole("checkbox")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("checkbox")).toBeVisible();
+});
+
+test("삭제 대화상자를 떠난 뒤 늦게 온 응답이 현재 화면을 바꾸지 않는다", async ({
+  page,
+}) => {
+  await page.goto("/screens/set-myvoice");
+  await page.evaluate(() =>
+    sessionStorage.setItem("pingpong.voiceUpload", "vs_late"),
+  );
+  await page.reload();
+  const wait = Promise.withResolvers<void>();
+  await page.route("**/api/v1/voice-samples/vs_late", async (route) => {
+    await wait.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await page.getByText("샘플 삭제").click();
+  const request = page.waitForRequest("**/api/v1/voice-samples/vs_late");
+  await page.getByText("삭제하기").click();
+  await request;
+  await page.getByRole("button", { name: "닫기", exact: true }).first().click();
+  await expect(page).toHaveURL(/set-myvoice$/);
+  await page.locator('[data-go="set-voice"]').first().click();
+  await expect(page).toHaveURL(/set-voice$/);
+  const before = page.url();
+  wait.resolve();
+  await expect
+    .poll(() =>
+      page.evaluate(() => sessionStorage.getItem("pingpong.voiceUpload")),
+    )
+    .toBeNull();
+  await expect(page).toHaveURL(before);
+});
+
+test("스피커가 응답하지 않으면 재시도와 녹음이 다시 가능하다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() => {
+    AudioContext.prototype.resume = () => new Promise<void>(() => {});
+  });
+  await page.getByRole("checkbox").check();
+  await page.getByText("기본 스피커 시험음 재생").click();
+  const record = page.getByRole("button", { name: "녹음 시작" }).first();
+  await expect(record).toBeDisabled();
+  await page.clock.fastForward(6000);
+  await expect(record).toBeEnabled();
+  await expect(page.getByText("기본 스피커 시험음 재생")).toBeEnabled();
+});
+
+test("마이크 준비를 취소한 뒤 늦게 허용된 트랙을 즉시 해제한다", async ({
+  page,
+}) => {
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const open = media.getUserMedia.bind(media);
+    media.getUserMedia = async (constraints) => {
+      const stream = await open(constraints);
+      await new Promise<void>((resolve) =>
+        Object.assign(window, {
+          allowMic: resolve,
+          lateTrack: stream.getAudioTracks()[0],
+        }),
+      );
+      return stream;
+    };
+  });
+  await page.getByRole("checkbox").check();
+  await page.getByText("녹음 시작").first().click();
+  await page.waitForFunction(() => Reflect.has(window, "allowMic"));
+  await page.getByText("준비 취소").click();
+  await page.evaluate(() => Reflect.get(window, "allowMic")());
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, "lateTrack").readyState),
+    )
+    .toBe("ended");
+  await expect(page.getByText("녹음 시작").first()).toBeEnabled();
+});

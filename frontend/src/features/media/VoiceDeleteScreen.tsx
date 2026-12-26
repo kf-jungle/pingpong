@@ -1,28 +1,41 @@
 import { SettingsRegion, SettingsRegion3 } from "../../shared/layouts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGo } from "../../app/navigation";
-import { currentSample, saveSample } from "../voice/sample";
+import { notify } from "../../app/store";
+import { useSample, saveSample } from "../voice/sample";
 import { deleteSample } from "../voice/voiceApi";
 import { ApiError } from "../../shared/api/client";
 export function VoiceDeleteScreen() {
   const go = useGo();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const id = currentSample();
+  const id = useSample();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   async function remove() {
     if (busy || !id) return;
     setBusy(true);
     try {
       await deleteSample(id);
     } catch (e) {
-      if (!(e instanceof ApiError && e.code === "NOT_FOUND")) {
+      if (e instanceof ApiError && e.code === "NOT_FOUND") {
+        if (mounted.current)
+          notify(
+            "이 세션에서 샘플을 찾을 수 없어 삭제 여부를 확인하지 못했어요.",
+          );
+      } else {
         setError("삭제를 확인할 수 없어요. 다시 시도해 주세요.");
         setBusy(false);
         return;
       }
     }
-    if (currentSample() === id) saveSample(null);
-    go("set-myvoice");
+    if (useSample.getState() === id) saveSample(null);
+    if (mounted.current) go("set-myvoice");
   }
   return (
     <>
@@ -86,7 +99,11 @@ export function VoiceDeleteScreen() {
           <div className="dlg-b">
             <div className="pa-fields">
               <p className="pp-note">
-                올린 녹음을 삭제해요. 다시 녹음할 수 있어요.
+                {busy
+                  ? "창을 닫아도 삭제 요청은 계속돼요."
+                  : id
+                    ? "올린 녹음을 삭제해요. 다시 녹음할 수 있어요."
+                    : "이 탭에 삭제할 임시 샘플이 없어요."}
               </p>
               <p className="sy-feedback" role="alert">
                 {error}
@@ -95,7 +112,7 @@ export function VoiceDeleteScreen() {
           </div>
           <footer className="dlg-f">
             <button type="button" className="btn qui" data-dismiss="">
-              취소
+              {busy ? "닫기" : "취소"}
             </button>
             <button
               type="button"
@@ -103,7 +120,7 @@ export function VoiceDeleteScreen() {
               onClick={remove}
               disabled={busy || !id}
             >
-              삭제하기
+              {busy ? "삭제 중…" : "삭제하기"}
             </button>
           </footer>
         </section>

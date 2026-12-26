@@ -1,7 +1,7 @@
-import { currentSample } from "./sample";
+import { useSample } from "./sample";
 
 export function VoiceSummary() {
-  const sample = currentSample();
+  const sample = useSample();
   return (
     <div className="set">
       <div className="grow">

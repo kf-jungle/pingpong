@@ -20,11 +20,15 @@ export function useRecording(count: number) {
   function stop() {
     if (recorder.current?.state === "recording") recorder.current.stop();
   }
-  function reset() {
+  function cancel() {
     active.current?.abort();
     active.current = null;
+    recorder.current = null;
     setIndex(null);
     setRecording(false);
+  }
+  function reset() {
+    cancel();
     setClips(Array(count).fill(null));
     setError("");
   }
@@ -98,6 +102,7 @@ export function useRecording(count: number) {
     clips,
     index,
     recording,
+    cancel,
     start,
     stop,
     reset,

@@ -76,3 +76,16 @@ it("지정된 저장소 밖으로는 녹음을 보내지 않는다", async () =>
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   expect(transport).toHaveBeenCalledTimes(1);
 });
+
+it("발급된 ID와 업로드 경로가 다르면 녹음을 보내지 않는다", async () => {
+  const transport = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ ...ticket, voice_sample_id: "vs_other" }),
+    );
+  vi.stubGlobal("fetch", transport);
+  await expect(
+    uploadSample(file, new AbortController().signal),
+  ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  expect(transport).toHaveBeenCalledTimes(1);
+});

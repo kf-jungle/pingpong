@@ -1,27 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 
-export function SpeakerTest() {
-  const active = useRef<AudioContext | null>(null);
+export function SpeakerTest({
+  disabled = false,
+  onPlaying,
+}: {
+  disabled?: boolean;
+  onPlaying?: (playing: boolean) => void;
+}) {
+  const active = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
-  useEffect(
-    () => () => {
-      const audio = active.current;
-      active.current = null;
-      if (audio) void audio.close();
-    },
-    [],
-  );
+  useEffect(() => () => active.current?.abort(), []);
 
   async function test() {
-    if (active.current) return;
+    if (active.current || disabled) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
     setPlaying(true);
+    onPlaying?.(true);
     setMessage("");
+    function finish(success: boolean) {
+      if (signal.aborted) return;
+      controller.abort();
+      active.current = null;
+      setPlaying(false);
+      onPlaying?.(false);
+      setMessage(
+        success
+          ? "들리지 않으면 기기의 출력 장치와 음량을 확인하고 다시 재생해 주세요."
+          : "시험음을 재생할 수 없어요. 브라우저의 소리 설정을 확인해 주세요.",
+      );
+    }
     try {
       const audio = new AudioContext();
-      active.current = audio;
+      // 일부 브라우저는 출력 장치가 멈추면 resume 또는 ended를 완료하지 않는다.
+      const timer = window.setTimeout(() => finish(false), 5000);
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          void audio.close();
+        },
+        { once: true },
+      );
       await audio.resume();
-      if (audio !== active.current) return;
+      if (signal.aborted) return;
       const tone = audio.createOscillator();
       const volume = audio.createGain();
       const now = audio.currentTime;
@@ -30,29 +54,21 @@ export function SpeakerTest() {
       volume.gain.linearRampToValueAtTime(0.08, now + 0.04);
       volume.gain.linearRampToValueAtTime(0, now + 0.8);
       tone.connect(volume).connect(audio.destination);
-      tone.onended = () => {
-        if (audio !== active.current) return;
-        active.current = null;
-        void audio.close();
-        setPlaying(false);
-        setMessage(
-          "들리지 않으면 기기의 출력 장치와 음량을 확인하고 다시 재생해 주세요.",
-        );
-      };
+      tone.onended = () => finish(true);
       tone.start();
       tone.stop(now + 0.85);
     } catch {
-      if (active.current) void active.current.close();
-      active.current = null;
-      setPlaying(false);
-      setMessage(
-        "시험음을 재생할 수 없어요. 브라우저의 소리 설정을 확인해 주세요.",
-      );
+      finish(false);
     }
   }
   return (
     <div className="col">
-      <button className="btn" type="button" disabled={playing} onClick={test}>
+      <button
+        className="btn"
+        type="button"
+        disabled={disabled || playing}
+        onClick={test}
+      >
         {playing ? "재생 중…" : "기본 스피커 시험음 재생"}
       </button>
       {message && (
