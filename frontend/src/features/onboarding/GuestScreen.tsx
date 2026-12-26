@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { MicOff } from "lucide-react";
 import { useGo } from "../../app/navigation";
-import { enterGuestRoom, move, read, update, useDemo } from "../../app/store";
-import { emptyConsent } from "./consent";
+import {
+  enterInvitedRoom,
+  enterGuestRoom,
+  move,
+  read,
+  update,
+  useDemo,
+} from "../../app/store";
+import { joinByInvite } from "./consentApi";
+import { emptyConsent, prepareEntry } from "./consent";
 import { LanguageFields } from "./LanguageFields";
 import { isPartyInvite } from "./invitation";
 
-import notice from "../../../../contracts/examples/guest-consent-v4.json";
+import notice from "../../../../contracts/examples/guest-consent-v5.json";
 import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
 import { ApiError } from "../../shared/api/client";
 
@@ -51,7 +59,11 @@ function Agreement({
 export function GuestScreen() {
   const go = useGo();
   const { code, nickname, preview, rooms, server } = useDemo();
-  const serverOnly = go.current === "code-ok" && !!code && !isPartyInvite(code);
+  const previewData = useDemo((s) => s.invitePreview);
+  const invite =
+    go.current === "code-ok" && previewData?.code === code ? previewData : null;
+  const serverOnly =
+    !invite && go.current === "code-ok" && !!code && !isPartyInvite(code);
   const room = rooms.find((r) => r.id === preview);
   const [accepted, setAccepted] = useState(false);
   const [ai, setAi] = useState(false);
@@ -86,6 +98,23 @@ export function GuestScreen() {
     try {
       if (read().preview !== preview || read().code !== code) return;
       setPending(true);
+      if (invite) {
+        const entry = prepareEntry({
+          ...read(),
+          termsAccepted: true,
+          consent: { ...emptyConsent, aiProcessing: true },
+        });
+        if (!entry) throw new ApiError("INVALID_REQUEST", 422);
+        const session = await joinByInvite(code, entry, request.signal);
+        if (
+          request.signal.aborted ||
+          read().invitePreview !== invite ||
+          read().code !== code
+        )
+          return;
+        go(enterInvitedRoom({ ...entry, session }, invite));
+        return;
+      }
       // 응답이 유실돼도 같은 결정을 다시 누르면 한 번만 기록한다.
       const previous = retry.current;
       if (
@@ -125,6 +154,22 @@ export function GuestScreen() {
         }),
       );
     } catch (e) {
+      if (invite && !request.signal.aborted) {
+        const messages: Record<string, string> = {
+          INVITE_EXPIRED: "초대가 만료됐어요. 새 코드를 요청해 주세요.",
+          INVITE_NOT_FOUND: "초대 코드를 다시 확인해 주세요.",
+          ROOM_FULL: "방 정원이 찼어요.",
+          CONSENT_REQUIRED: "필수 동의 항목을 확인해 주세요.",
+          TOO_MANY_REQUESTS: "잠시 후 다시 시도해 주세요.",
+        };
+        setError(
+          e instanceof ApiError && e.status === 501
+            ? "초대 입장 기능을 준비 중이에요."
+            : (e instanceof ApiError && messages[e.code]) ||
+                "입장을 확인하지 못했어요. 서버 연결을 확인해 주세요.",
+        );
+        return;
+      }
       if (!request.signal.aborted)
         setError(
           e instanceof ApiError && e.code === "INVALID_REQUEST"
@@ -145,9 +190,19 @@ export function GuestScreen() {
       <section className="gt-r t-m">
         <div className="gt-in">
           <header className="x-gp">
-            <p className="mut">게스트 초대 · 로컬 시연</p>
-            <h1>{serverOnly ? server : room?.title || room?.name}</h1>
-            {serverOnly ? (
+            <p className="mut">게스트 초대 · 통화 시연</p>
+            <h1>
+              {invite
+                ? invite.name
+                : serverOnly
+                  ? server
+                  : room?.title || room?.name}
+            </h1>
+            {invite ? (
+              <p className="mut">
+                {invite.participants}/{invite.capacity}명
+              </p>
+            ) : serverOnly ? (
               <p className="mut">서버에서 참여할 음성방을 고르세요.</p>
             ) : (
               room && (
@@ -202,7 +257,7 @@ export function GuestScreen() {
             </div>
             <details className="guest-history">
               <summary>
-                동의 이력은 로컬 서버에 <strong>24시간</strong> 보관해요
+                동의 이력은 서버에 <strong>24시간</strong> 보관해요
               </summary>
               <p>{notice.history}</p>
               <p>동의문 버전 {notice.version}</p>
@@ -217,7 +272,11 @@ export function GuestScreen() {
               className="btn pri big blk"
               onClick={() => void join()}
             >
-              {pending ? "동의 이력 저장 중…" : label}
+              {pending
+                ? invite
+                  ? "입장 확인 중…"
+                  : "동의 이력 저장 중…"
+                : label}
             </button>
           </fieldset>
           <div className="guest-links">

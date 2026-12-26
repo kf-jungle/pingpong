@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import notice from "../../contracts/examples/guest-consent-v4.json" with { type: "json" };
+import notice from "../../contracts/examples/guest-consent-v5.json" with { type: "json" };
 
 // 프런트 단독 테스트에서는 응답만 대체한다. 실제 세션과 DB 검증은 GuestConsentTests에서 수행한다.
 async function mockGuestReceipts(page: Page) {
-  await page.route("**/api/v1/local/guest-consents**", async (route) => {
+  await page.route("**/api/v1/guest-consents**", async (route) => {
     const request = route.request();
     const body = request.postDataJSON();
     expect(body.notice_version).toBe(notice.version);
@@ -105,6 +105,9 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
 }) => {
   await mockGuestReceipts(page);
   await page.goto("/screens/code");
+  await page.route("**/api/v1/invites/123456", (route) =>
+    route.fulfill({ status: 404, json: { code: "INVITE_NOT_FOUND" } }),
+  );
   await page.locator("[data-code]").fill("123456");
   await page.getByRole("button", { name: "서버 입장" }).click();
   await expect(page).toHaveURL(/code-error$/);
@@ -134,7 +137,7 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
       throw new DOMException("", "NotAllowedError");
     };
   });
-  const retryRequest = page.waitForRequest("**/api/v1/local/guest-consents");
+  const retryRequest = page.waitForRequest("**/api/v1/guest-consents");
   await join.click();
   expect((await retryRequest).postDataJSON()).toMatchObject({
     mode: "SPEAK",
@@ -226,7 +229,7 @@ test("게스트는 프로필과 언어를 고른 뒤 일괄 동의 한 번으로
       return stream;
     };
   });
-  const speakRequest = page.waitForRequest("**/api/v1/local/guest-consents");
+  const speakRequest = page.waitForRequest("**/api/v1/guest-consents");
   await page
     .getByRole("button", { name: "필수 항목 모두 동의하고 입장하기" })
     .click();
@@ -277,7 +280,7 @@ test("마이크가 없으면 음소거로 계속 참여한다", async ({ page })
   await mockGuestReceipts(page);
   let saves = 0;
   page.on("request", (req) => {
-    if (req.url().endsWith("/local/guest-consents")) saves++;
+    if (req.url().endsWith("/guest-consents")) saves++;
   });
   await page.goto("/screens/guest");
   await page.evaluate(() => {
@@ -303,7 +306,7 @@ test("동의 저장 실패 시 입장을 막고 같은 선택을 재시도한다
   page,
 }) => {
   let eventId = "";
-  await page.route("**/api/v1/local/guest-consents", async (route) => {
+  await page.route("**/api/v1/guest-consents", async (route) => {
     const data = route.request().postDataJSON();
     expect(data).toMatchObject({
       mode: "SPEAK",
@@ -389,4 +392,89 @@ test("일반 온보딩에서도 마이크 테스트 없이 진행할 수 있다"
   ).toBeVisible();
   await page.getByRole("button", { name: "다음" }).click();
   await expect(page).toHaveURL(/home$/);
+});
+
+test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토큰으로 기록 동의를 바꾼다", async ({
+  page,
+}) => {
+  let attempts = 0;
+  let demoCalls = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/guest-consents")) demoCalls++;
+  });
+  await page.route("**/api/v1/invites/004211", (route) =>
+    route.fulfill({
+      json: {
+        name: "초대받은 방",
+        game: "pubg",
+        map: null,
+        participants: 1,
+        capacity: 2,
+        langs: ["en"],
+      },
+    }),
+  );
+  await page.route("**/api/v1/invites/004211/join", (route) => {
+    attempts++;
+    if (attempts === 1)
+      return route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } });
+    if (attempts === 2)
+      return route.fulfill({ status: 409, json: { code: "ROOM_FULL" } });
+    return route.fulfill({
+      status: 201,
+      json: {
+        room_id: "r_7",
+        participant_id: "p_2",
+        room_token: "test-room-token",
+        livekit_token: "test-livekit-token",
+      },
+    });
+  });
+  await page.route("**/api/v1/rooms/r_7/participants/me/consents", (route) =>
+    route.fulfill({ json: route.request().postDataJSON() }),
+  );
+  await page.goto("/screens/code");
+  await page.locator("[data-code]").fill("004211");
+  await page.locator('[data-go="code-ok"]').click();
+  await expect(
+    page.getByRole("heading", { name: "초대받은 방" }),
+  ).toBeVisible();
+  await page.getByLabel("닉네임").fill("테스트");
+  await page.getByLabel("내가 말할 언어").selectOption("ja");
+  await page.getByLabel("통역을 들을 언어").selectOption("en");
+  const submit = page.getByRole("button", { name: /필수 항목 모두/ });
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("준비 중");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("정원");
+  const join = page.waitForRequest("**/invites/004211/join");
+  await submit.click();
+  const request = await join;
+  expect(request.method()).toBe("POST");
+  expect(request.postDataJSON()).toEqual({
+    nickname: "테스트",
+    speak_lang: "ja",
+    listen_lang: "en",
+    consents: { ai_processing: true, voice_sample: false, transcript: false },
+  });
+  await expect(page.locator(".sy-head")).toContainText("초대받은 방");
+  await expect(page.locator('.corner [data-ctl="mic"]')).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.locator('[data-ui="settings"]').first().click();
+  await page.getByRole("button", { name: "개인정보와 차단" }).click();
+  const change = page.waitForRequest("**/rooms/r_7/participants/me/consents");
+  const toggle = page.getByRole("switch", { name: "현재 방 대화 기록 동의" });
+  await toggle.click();
+  const put = await change;
+  expect(put.method()).toBe("PUT");
+  expect(put.headers().authorization).toBe("Bearer test-room-token");
+  expect(put.postDataJSON()).toEqual({
+    ai_processing: true,
+    voice_sample: false,
+    transcript: true,
+  });
+  await expect(toggle).toBeChecked();
+  expect(demoCalls).toBe(0);
 });

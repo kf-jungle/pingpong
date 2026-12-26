@@ -68,5 +68,10 @@ export function prepareEntry(s: Entry) {
 }
 
 export type RoomEntry = NonNullable<ReturnType<typeof prepareEntry>> & {
-  session?: { roomId: string; roomToken: string };
+  session?: {
+    roomId: string;
+    participantId: string;
+    roomToken: string;
+    livekitToken: string;
+  };
 };

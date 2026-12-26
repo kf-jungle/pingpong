@@ -188,6 +188,9 @@ test("초대 코드 재발급과 비활성화가 다음 코드 확인에도 반�
   await expect(page.locator("[data-visit]")).toBeDisabled();
   await page.keyboard.press("m");
   await page.locator('a[href="/screens/code"]').click();
+  await page.route("**/api/v1/invites/*", (route) =>
+    route.fulfill({ status: 404, json: { code: "INVITE_NOT_FOUND" } }),
+  );
   for (const code of [oldCode, newCode]) {
     await page.locator("[data-code]").fill(code);
     await page.locator('[data-go="code-ok"]').click();

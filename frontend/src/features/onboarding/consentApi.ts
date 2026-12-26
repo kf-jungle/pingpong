@@ -1,3 +1,4 @@
+import { sessionFetch } from "../../shared/api/session";
 import { z } from "zod";
 import { createApi, ApiError } from "../../shared/api/client";
 import { missingConsent, type Consent, type RoomEntry } from "./consent";
@@ -32,7 +33,33 @@ export function joinBody(entry: RoomEntry, voiceSampleId?: string) {
   };
 }
 
-type RoomSession = NonNullable<RoomEntry["session"]>;
+const joined = z.object({
+  room_id: z.string().trim().min(1),
+  participant_id: z.string().trim().min(1),
+  room_token: z.string().trim().min(1),
+  livekit_token: z.string().trim().min(1),
+});
+export async function joinByInvite(
+  code: string,
+  entry: RoomEntry,
+  signal: AbortSignal,
+) {
+  const data = await createApi(sessionFetch)("R026", joined, {
+    params: { code },
+    body: joinBody(entry),
+    signal,
+  });
+  return {
+    roomId: data.room_id,
+    participantId: data.participant_id,
+    roomToken: data.room_token,
+    livekitToken: data.livekit_token,
+  };
+}
+type RoomSession = Pick<
+  NonNullable<RoomEntry["session"]>,
+  "roomId" | "roomToken"
+>;
 
 export async function updateConsents(
   session: RoomSession,
@@ -41,7 +68,7 @@ export async function updateConsents(
   const api = createApi((path, init) => {
     const headers = new Headers(init.headers);
     headers.set("Authorization", "Bearer " + session.roomToken);
-    return fetch(path, { ...init, headers });
+    return sessionFetch(path, { ...init, headers });
   });
   const result = await api("R029", response, {
     params: { room_id: session.roomId },

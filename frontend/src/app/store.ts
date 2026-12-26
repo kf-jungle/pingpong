@@ -162,6 +162,12 @@ type State = {
   messages: Record<string, Message[]>;
   drafts: Record<string, string>;
   code: string;
+  invitePreview: {
+    code: string;
+    name: string;
+    capacity: number;
+    participants: number;
+  } | null;
   guest: boolean;
   commandQuery: string | null;
   agent: boolean;
@@ -225,6 +231,7 @@ export const initial: State = {
   messages: {},
   drafts: {},
   code: "",
+  invitePreview: null,
   guest: false,
   commandQuery: null,
   agent: false,
@@ -334,6 +341,24 @@ export function enterGuestRoom(decision: GuestDecision): ScreenId {
   const entry = prepareEntry({ ...s, ...decision });
   if (!entry) return "guest-check";
   return moveToRoom(s.preview, s.rooms, entry);
+}
+
+// 화면용 숫자 키와 서버의 문자열 방 ID를 분리한다. 시연 참여자를 실제 방에 섞지 않는다.
+export function enterInvitedRoom(
+  entry: RoomEntry,
+  invite: NonNullable<State["invitePreview"]>,
+): ScreenId {
+  const s = read();
+  const id = Math.max(...s.rooms.map((r) => r.id)) + 1;
+  const room: Room = {
+    id,
+    server: s.server,
+    name: invite.name,
+    capacity: invite.capacity,
+    members: [],
+    temporary: true,
+  };
+  return moveToRoom(id, [...s.rooms, room], entry);
 }
 
 function moveToRoom(

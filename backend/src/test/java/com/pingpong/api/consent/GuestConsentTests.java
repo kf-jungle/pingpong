@@ -17,11 +17,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
-@ActiveProfiles("local-consent")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GuestConsentTests {
     @LocalServerPort int port;
@@ -38,7 +36,7 @@ class GuestConsentTests {
                                 URI.create(
                                         "http://localhost:"
                                                 + port
-                                                + "/api/v1/local/guest-consents"
+                                                + "/api/v1/guest-consents"
                                                 + path))
                         .header("Content-Type", "application/json")
                         .method(
@@ -52,7 +50,7 @@ class GuestConsentTests {
     @DisplayName("입장, 대화 기록 동의와 철회를 보관하고 중복·타 세션·만료 요청을 구분한다")
     void storesChanges() throws Exception {
         var notice =
-                mapper.readTree(Path.of("../contracts/examples/guest-consent-v4.json").toFile());
+                mapper.readTree(Path.of("../contracts/examples/guest-consent-v5.json").toFile());
         var example = notice.get("example");
         String body = example.toString();
         UUID id = UUID.fromString(example.get("event_id").asString());

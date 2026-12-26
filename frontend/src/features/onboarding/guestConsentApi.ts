@@ -1,8 +1,9 @@
 import { z } from "zod";
-import notice from "../../../../contracts/examples/guest-consent-v4.json";
+import notice from "../../../../contracts/examples/guest-consent-v5.json";
 import { ApiError } from "../../shared/api/client";
+import { sessionFetch } from "../../shared/api/session";
 
-const endpoint = "/api/v1/local/guest-consents";
+const endpoint = "/api/v1/guest-consents";
 const receipt = z.object({
   entry_id: z.uuid(),
   notice_version: z.literal(notice.version),
@@ -17,7 +18,7 @@ async function save(
   signal?: AbortSignal,
 ) {
   const timeout = AbortSignal.timeout(10000);
-  const result = await fetch(endpoint + path, {
+  const result = await sessionFetch(endpoint + path, {
     method: path ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,

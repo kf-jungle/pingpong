@@ -8,7 +8,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -16,12 +15,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// PP-14 연동 전 시연용. 이 경로에서는 실제 방 참여 권한이나 토큰을 발급하지 않는다.
-@Profile("local-consent")
+// 서버 목록 및 시연 화면의 동의만 저장한다. 실제 방 참여 권한이나 토큰은 발급하지 않는다.
 @RestController
-@RequestMapping("/api/v1/local/guest-consents")
+@RequestMapping("/api/v1/guest-consents")
 class GuestConsentController {
-    static final String VERSION = "local-guest-v4";
+    static final String VERSION = "guest-v5";
     private final ConsentHistory history;
 
     GuestConsentController(ConsentHistory history) {
