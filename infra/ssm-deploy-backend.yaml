@@ -1,0 +1,14 @@
+schemaVersion: '2.2'
+description: PingPong 개발 서버 A에서 검증한 이미지 배포
+parameters:
+  ImageDigest:
+    type: String
+    interpolationType: ENV_VAR
+    allowedPattern: '^sha256:[a-f0-9]{64}$'
+mainSteps:
+  - action: aws:runShellScript
+    name: deployBackend
+    inputs:
+      timeoutSeconds: '480'
+      runCommand:
+        - 'exec /opt/pingpong/infra/deploy-backend.sh "$SSM_ImageDigest"'
