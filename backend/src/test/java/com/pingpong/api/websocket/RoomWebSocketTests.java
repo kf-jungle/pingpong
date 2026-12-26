@@ -239,9 +239,11 @@ class RoomWebSocketTests {
                 """
                 INSERT INTO participants (
                     participant_id, room_id, guest_id, number, nickname, is_host,
-                    left_at, speak_lang, listen_lang, interpretation_on, voice_clone_on,
+                    joined_at, left_at, speak_lang, listen_lang, interpretation_on, voice_clone_on,
                     transcript_consent, ai_processing_consent, voice_sample_consent)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'ko', 'ko', true, false, false, true, false)
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP - INTERVAL '1 minute',
+                    CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END,
+                    'ko', 'ko', true, false, false, true, false)
                 """,
                 participantId,
                 roomId,
@@ -249,7 +251,7 @@ class RoomWebSocketTests {
                 number,
                 "Player" + number,
                 isHost,
-                left ? java.sql.Timestamp.from(java.time.Instant.now()) : null);
+                left);
     }
 
     private JsonNode loadContract(String filename) throws IOException {
