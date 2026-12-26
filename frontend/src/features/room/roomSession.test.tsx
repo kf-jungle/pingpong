@@ -488,3 +488,64 @@ test("조회 중 내보내진 경우 응답이 늦게 와도 방을 복원하거
     room: null,
   });
 });
+
+test.each([
+  [4400, "INVALID_REQUEST"],
+  [4401, "ROOM_TOKEN_INVALID"],
+  [4403, "FORBIDDEN"],
+] as const)(
+  "인증 거부 이벤트가 누락되어도 종료 코드 %i를 안내한다",
+  (code, expected) => {
+    const { sockets } = connectWithPendingDetail();
+    sockets[0].emitClose(code);
+    vi.advanceTimersByTime(30000);
+    expect(sockets).toHaveLength(1);
+    expect(useRoomSession.getState().authErrorCode).toBe(expected);
+  },
+);
+
+test("다른 탭에서 퇴장하면 종료 코드를 받지 못해도 복원하지 않는다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  sockets[0].emitMessage(
+    loadContract("websocket/participant.left.json").replace("p_2", "p_1"),
+  );
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  sockets[0].emitClose(1006);
+  vi.advanceTimersByTime(30000);
+  expect(sockets).toHaveLength(1);
+  expect(useRoomSession.getState()).toMatchObject({
+    room: null,
+    removedByHost: false,
+    authErrorCode: "ROOM_TOKEN_INVALID",
+  });
+});
+
+test("방 조회 실패를 알리고 다시 연결하면 안내를 지운다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  resolveDetail({ ...loadRoomDetail(), myParticipantId: "p_2" });
+  await Promise.resolve();
+  render(<RoomStatusBanner />);
+  expect(screen.getByRole("alert").textContent).toContain("최신 방 정보");
+  fireEvent.click(screen.getByRole("button", { name: "다시 연결" }));
+  await act(async () => {
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(loadContract("websocket/auth.ok.json"));
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("인증 시간 초과로 4408이 오면 만료 안내를 지우고 재시도한다", async () => {
+  const { sockets } = connectWithPendingDetail();
+  sockets[0].emitClose(1006);
+  vi.advanceTimersByTime(1000);
+  sockets[1].emitOpen();
+  sockets[1].emitMessage(loadContract("websocket/auth.error.invalid.json"));
+  sockets[1].emitClose(4408);
+  expect(useRoomSession.getState().authErrorCode).toBeNull();
+  vi.advanceTimersByTime(2000);
+  sockets[2].emitOpen();
+  sockets[2].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  expect(useRoomSession.getState().connectionState).toBe("connected");
+});

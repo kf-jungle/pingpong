@@ -135,8 +135,10 @@ public class RoomSessionRegistry {
 
     public void closeParticipantSessions(String roomId, String participantId, CloseStatus status) {
         for (var session : sessionsForParticipant(roomId, participantId)) {
-            unregister(session);
-            closeQuietly(session, status);
+            synchronized (session) {
+                unregister(session);
+                closeQuietly(session, status);
+            }
         }
     }
 

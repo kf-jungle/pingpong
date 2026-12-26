@@ -186,6 +186,42 @@ class RoomWebSocketTests {
     }
 
     @Test
+    @DisplayName("재접속한 참여자가 퇴장하면 모든 탭에서 마지막 퇴장 이벤트만 받고 구독을 종료한다")
+    void closesAllTabsOnConfirmedLeave() throws Exception {
+        insertParticipant("r_7", "p_2", "g_2", 2, false, false);
+        var token = roomTokens.issueTokens("r_7", "p_2").roomToken();
+        var first = connect("r_7");
+        sendAuth(first, token);
+        first.awaitJson();
+        first.close();
+        waitUntil(() -> registry.activeSessionCount("r_7") == 0);
+
+        insertParticipant("r_7", "p_1", "g_1", 1, true, false);
+        var p1 = connect("r_7");
+        sendAuth(p1, roomTokens.issueTokens("r_7", "p_1").roomToken());
+        p1.awaitJson();
+        var tabs = List.of(connect("r_7"), connect("r_7"));
+        for (var tab : tabs) {
+            sendAuth(tab, token);
+            assertThat(tab.awaitJson().path("type").stringValue()).isEqualTo("auth.ok");
+        }
+        roomTokens.revoke("r_7", "p_2");
+        publisher.publishParticipantLeft("r_7", "p_2", 1, ParticipantLeaveReason.LEFT);
+        for (var tab : tabs) {
+            assertThat(tab.awaitJson()).isEqualTo(loadContract("participant.left.json"));
+            assertThat(tab.awaitCloseCode()).isEqualTo(4401);
+        }
+        assertThat(p1.awaitJson()).isEqualTo(loadContract("participant.left.json"));
+        assertThat(registry.activeSessionCount("r_7")).isEqualTo(1);
+        p1.close();
+        waitUntil(() -> registry.activeSessionCount("r_7") == 0);
+        var retry = connect("r_7");
+        sendAuth(retry, token);
+        assertThat(retry.awaitJson()).isEqualTo(loadContract("auth.error.invalid.json"));
+        assertThat(retry.awaitCloseCode()).isEqualTo(4401);
+    }
+
+    @Test
     @DisplayName("내보내기 퇴장 이벤트는 대상에게 전달된 뒤 대상 연결을 종료하고 남은 참여자는 유지한다")
     void closesRemovedParticipantAfterSendingLeftEvent() throws Exception {
         insertParticipant("r_7", "p_1", "g_1", 1, true, false);
@@ -199,10 +235,6 @@ class RoomWebSocketTests {
         sendAuth(p2, token2);
         p1.awaitJson();
         p2.awaitJson();
-
-        publisher.publishParticipantLeft("r_7", "p_2", 1, ParticipantLeaveReason.LEFT);
-        assertThat(p1.awaitJson()).isEqualTo(loadContract("participant.left.json"));
-        assertThat(p2.awaitJson()).isEqualTo(loadContract("participant.left.json"));
 
         publisher.publishParticipantLeft("r_7", "p_2", 1, ParticipantLeaveReason.REMOVED);
         var p1Removed = p1.awaitJson();

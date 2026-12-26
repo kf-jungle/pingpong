@@ -2,14 +2,12 @@ package com.pingpong.api.websocket;
 
 import com.pingpong.api.call.InterpretationStatus;
 import com.pingpong.api.call.VoiceCloneStatus;
-import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.glossary.TermResponse;
 import com.pingpong.api.room.RoomParticipantResponse;
 import com.pingpong.api.room.RoomResponse;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,9 +19,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 public class RoomEventPublisher {
-
-    private static final CloseStatus CLOSE_REMOVED =
-            new CloseStatus(4403, ErrorCode.FORBIDDEN.name());
 
     private final RoomSessionRegistry registry;
     private final JsonMapper json;
@@ -55,10 +50,13 @@ public class RoomEventPublisher {
                 registry.sessionsInRoom(roomId),
                 new WsMessage<>(
                         "participant.left", new ParticipantLeftData(participantId, count, reason)));
-        // 내보낸 참여자에게는 퇴장 이벤트를 먼저 보낸 뒤 연결을 끊는다.
-        if (reason == ParticipantLeaveReason.REMOVED) {
-            registry.closeParticipantSessions(roomId, participantId, CLOSE_REMOVED);
-        }
+        // 퇴장 확정 시 다른 탭에 남아 있는 같은 참여자의 구독도 함께 종료한다.
+        registry.closeParticipantSessions(
+                roomId,
+                participantId,
+                reason == ParticipantLeaveReason.REMOVED
+                        ? RoomWebSocketHandler.CLOSE_FORBIDDEN
+                        : RoomWebSocketHandler.CLOSE_UNAUTHORIZED);
     }
 
     public void publishRoomUpdated(String roomId, RoomResponse room) {

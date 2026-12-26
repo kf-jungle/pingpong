@@ -311,6 +311,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       useRoomSession.setState({
         myParticipantId: auth.participantId,
         authErrorCode: null,
+        syncErrorCode: null,
       });
       // 끊긴 동안의 이벤트 재전송에 의존하지 않고 방 상태를 재조회해 복원한다.
       void syncRoomState();
@@ -320,7 +321,12 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       if (event.type === "glossary.updated") return;
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
-      if (useRoomSession.getState().removedByHost) cancelSync();
+      if (
+        event.type === "participant.left" &&
+        event.data.participantId === useRoomSession.getState().myParticipantId
+      ) {
+        cancelSync();
+      }
     },
     onAuthError(code) {
       if (generation !== sessionGeneration) return;

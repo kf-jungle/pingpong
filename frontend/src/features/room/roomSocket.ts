@@ -22,7 +22,11 @@ export type WebSocketLike = {
 export type WebSocketFactory = (url: string) => WebSocketLike;
 
 const DEFAULT_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000] as const;
-const TERMINAL_CLOSE_CODES = new Set([4400, 4401, 4403]);
+const TERMINAL_CLOSE_CODES = new Map([
+  [4400, "INVALID_REQUEST"],
+  [4401, "ROOM_TOKEN_INVALID"],
+  [4403, "FORBIDDEN"],
+]);
 const TERMINAL_AUTH_ERROR_CODES = new Set([
   "ROOM_TOKEN_INVALID",
   "FORBIDDEN",
@@ -97,8 +101,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
   function scheduleReconnect() {
     if (closedByClient || terminalRejection) return;
     clearReconnectTimer();
-    const index = Math.min(reconnectAttempt, reconnectDelaysMs.length - 1);
-    const delayMs = reconnectDelaysMs[index];
+    const delays = reconnectDelaysMs.length
+      ? reconnectDelaysMs
+      : DEFAULT_RECONNECT_DELAYS_MS;
+    const delayMs = delays[Math.min(reconnectAttempt, delays.length - 1)];
     reconnectAttempt += 1;
     onStateChange("reconnecting");
     reconnectTimer = setTimeout(() => {
@@ -157,6 +163,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       }
 
       if (parsed.type === "auth.error") {
+        if (authenticatedParticipantId !== null) return;
         pendingAuthErrorCode = parsed.data.code;
         onAuthError(parsed.data.code, parsed.data.message);
         return;
@@ -165,10 +172,12 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       if (authenticatedParticipantId === null) return;
       if (
         parsed.type === "participant.left" &&
-        parsed.data.reason === "removed" &&
         parsed.data.participantId === authenticatedParticipantId
       ) {
-        // 방장이 나를 내보낸 경우 자동 재접속을 시도하지 않는다.
+        // 다른 탭에서 퇴장한 뒤 종료 코드가 유실돼도 다시 접속하지 않는다.
+        if (parsed.data.reason === "left") {
+          onAuthError("ROOM_TOKEN_INVALID", "이미 퇴장한 방입니다.");
+        }
         terminalRejection = true;
       }
 
@@ -191,9 +200,13 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
 
       // 4408(인증 시간 초과)은 일시적 지연일 수 있어 재연결을 허용하고, 그 외 거부 코드는 중단한다.
       const isTimeoutClose = closeEvent.code === 4408;
+      const closeError = TERMINAL_CLOSE_CODES.get(closeEvent.code);
+      if (!terminalRejection && pendingAuthErrorCode === null && closeError) {
+        onAuthError(closeError, closeEvent.reason);
+      }
       if (
         !isTimeoutClose &&
-        (TERMINAL_CLOSE_CODES.has(closeEvent.code) ||
+        (closeError !== undefined ||
           (pendingAuthErrorCode !== null &&
             TERMINAL_AUTH_ERROR_CODES.has(pendingAuthErrorCode)))
       ) {

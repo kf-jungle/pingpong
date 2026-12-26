@@ -68,7 +68,7 @@
 ## 4. 이벤트 전달 범위와 재연결 복원
 
 - **방 전체**: `participant.joined`, `participant.left`, `participant.updated`, `room.updated`, `glossary.updated`
-  - `participant.left`의 `reason`이 `removed`이면 대상 참여자에게 이벤트를 보낸 뒤 해당 참여자의 방 WebSocket 연결을 종료한다.
+  - 퇴장이 확정되면 `participant.left`를 보낸 뒤 대상 참여자의 모든 탭에서 구독을 종료한다. 직접 나가면 `4401`, 내보내면 `4403`을 쓴다. 일시적인 연결 끊김에는 퇴장 이벤트를 발행하지 않는다.
 - **영향받는 참여자**: `interpretation.status` (`state`: `ok` | `failed` | `recovered`, `stage`: `stt` | `translation` | `tts` | `worker` | `null`)
   - 브라우저는 `failed`를 받으면 기존 청취 설정과 음량을 별도 보관한 채 원음으로 전환하고 장애 알림을 표시한다. `recovered` 또는 `ok`를 받으면 보관한 설정을 복원한다.
 - **본인 전용**: `voice_clone.status` (`voice_sample_id`, `state`, `attempt`, `reason`)
