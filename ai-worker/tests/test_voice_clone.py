@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import wave
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -29,7 +30,18 @@ def wav_bytes(rate: int = 24000) -> bytes:
 
 
 @pytest.mark.parametrize(
-    "mode", ["success", "revoked", "failed", "invalid", "truncated", "disabled", "timeout"]
+    "mode",
+    [
+        "success",
+        "revoked",
+        "failed",
+        "invalid",
+        "truncated",
+        "disabled",
+        "timeout",
+        "inactive",
+        "left_during_default",
+    ],
 )
 def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
     async def scenario() -> None:
@@ -39,10 +51,17 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
             assert req.headers["Authorization"] == "Bearer " + TOKEN
             calls.append(req.path)
             if req.path.endswith("/check"):
-                assert await req.json() == SPEAKER
+                who = await req.json()
+                if who == {**SPEAKER, "voice_sample_id": None}:
+                    return web.Response(
+                        status=403 if mode == "left_during_default" and len(calls) > 2 else 204
+                    )
+                assert who == SPEAKER
                 return web.Response(status=409 if mode == "revoked" else 204)
             assert await req.json() == SYNTH
-            if mode == "failed":
+            if mode == "inactive":
+                return web.Response(status=403)
+            if mode in ("failed", "left_during_default"):
                 return web.Response(status=409)
             if mode == "timeout":
                 await asyncio.sleep(0.08)
@@ -58,9 +77,14 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
                 "r_123", session, str(server.make_url("/")), TOKEN if mode != "disabled" else ""
             )
             play = []
-            default = AsyncMock(
-                return_value=TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
-            )
+
+            def emit_default(
+                req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+            ) -> TtsResult:
+                emit(b"default")
+                return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+            default = AsyncMock(side_effect=emit_default)
             result = await client.synthesize(
                 REQUEST, play.append, default=default, timeout_ms=20 if mode == "timeout" else 1000
             )
@@ -72,14 +96,19 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
                 assert not play and result.error_code == "TTS_TIMEOUT"
                 default.assert_not_called()
             else:
-                assert not play and result.error_code is None
+                if mode in ("inactive", "left_during_default"):
+                    assert not play and result.error_code == "TTS_FAILED"
+                    if mode == "inactive":
+                        default.assert_not_called()
+                    return
+                assert play == [b"default"] and result.error_code is None
                 default.assert_awaited_once()
                 req = default.await_args.args[0]
                 assert req.voice_sample_id is None and req.default_voice_id == "default_02"
                 if mode == "disabled":
                     assert not calls
                 if mode == "revoked":
-                    assert len(calls) == 2
+                    assert len(calls) == 4
 
     asyncio.run(scenario())
 
@@ -143,5 +172,28 @@ def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> No
                 translation, snapshot, sequence=1, ready_voice_sample_ids={"vs_123"}
             )
             default.assert_not_called()
+
+    asyncio.run(scenario())
+
+
+def test_복제_요청만_먼저_만료되면_남은_시간에_기본음으로_바꾼다() -> None:
+    async def scenario() -> None:
+        async with aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, "http://localhost", TOKEN)
+            client._clone = AsyncMock(side_effect=TimeoutError)
+            client._active = AsyncMock(return_value=True)
+
+            async def default(
+                req: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+            ) -> TtsResult:
+                assert req.voice_sample_id is None and 0 < timeout_ms <= 500
+                play(b"basic")
+                return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+            played = []
+            result = await client.synthesize(
+                REQUEST, played.append, default=default, timeout_ms=500
+            )
+            assert played == [b"basic"] and result.error_code is None
 
     asyncio.run(scenario())

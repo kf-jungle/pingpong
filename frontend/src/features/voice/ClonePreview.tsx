@@ -2,9 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { previewSample } from "./voiceApi";
 
-export function ClonePreview({ id, auto }: { id: string; auto: boolean }) {
+export function ClonePreview({
+  id,
+  auto,
+  onReady,
+}: {
+  id: string;
+  auto: boolean;
+  onReady: (id: string) => void;
+}) {
   const [attempt, setAttempt] = useState(auto ? 1 : 0);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState(false);
   const [url, setUrl] = useState("");
   const player = useRef<HTMLAudioElement>(null);
   useEffect(() => {
@@ -18,14 +27,16 @@ export function ClonePreview({ id, auto }: { id: string; auto: boolean }) {
         if (controller.signal.aborted) return;
         src = URL.createObjectURL(audio);
         setUrl(src);
+        onReady(id);
       } catch (e) {
         if (controller.signal.aborted) return;
         const code = e instanceof ApiError ? e.code : "";
+        setBlocked(code === "VOICE_SAMPLE_INVALID");
         setError(
           code === "VOICE_SAMPLE_INVALID"
             ? "녹음을 확인할 수 없어요. 샘플을 삭제하고 다시 녹음해 주세요."
             : code === "TOO_MANY_REQUESTS"
-              ? "이 샘플의 미리 듣기 횟수를 모두 사용했어요."
+              ? "잠시 후 다시 시도해 주세요. 다섯 번 연속 실패한 경우에는 삭제 후 다시 등록해 주세요."
               : "지금은 복제음을 만들 수 없어요. 기본 목소리로 계속하거나 다시 시도해 주세요.",
         );
       }
@@ -35,7 +46,7 @@ export function ClonePreview({ id, auto }: { id: string; auto: boolean }) {
       controller.abort();
       if (src) URL.revokeObjectURL(src);
     };
-  }, [attempt, id]);
+  }, [attempt, id, onReady]);
   useEffect(() => {
     const audio = player.current;
     return () => audio?.pause();
@@ -57,16 +68,18 @@ export function ClonePreview({ id, auto }: { id: string; auto: boolean }) {
   return (
     <div>
       {error && <p role="status">{error}</p>}
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          setError("");
-          setAttempt((n) => n + 1);
-        }}
-      >
-        {error ? "복제 다시 시도" : "복제에 동의하고 미리 듣기"}
-      </button>
+      {!blocked && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setError("");
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {error ? "복제 다시 시도" : "복제에 동의하고 미리 듣기"}
+        </button>
+      )}
     </div>
   );
 }

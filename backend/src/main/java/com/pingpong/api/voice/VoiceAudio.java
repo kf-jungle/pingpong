@@ -62,6 +62,14 @@ final class VoiceAudio {
         return -1;
     }
 
+    static byte[] clip(byte[] wav, int offset, int samples) {
+        int bytes = samples * 2;
+        return ByteBuffer.allocate(44 + bytes)
+                .put(header(16000, bytes))
+                .put(wav, 44 + offset * 2, bytes)
+                .array();
+    }
+
     static byte[] playback(byte[] pcm) {
         if (pcm.length % 2 != 0 || pcm.length > 48000 * 30)
             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);

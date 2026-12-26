@@ -19,10 +19,30 @@ class VoiceCloneController {
 
     record Preview(@NotNull @AssertTrue Boolean consent) {}
 
+    record RecognitionRequest(
+            @NotNull @AssertTrue Boolean consent,
+            @NotNull @Size(min = 3, max = 3)
+                    java.util.List<@NotNull @Min(8000) @Max(208000) Integer> clipSamples) {}
+
+    record Recognition(java.util.List<String> texts) {}
+
+    @PostMapping("/api/v1/voice-samples/{id}/recognize")
+    ResponseEntity<Recognition> recognize(
+            @PathVariable String id,
+            @Valid @RequestBody RecognitionRequest input,
+            HttpServletRequest request) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(
+                        new Recognition(
+                                samples.recognize(
+                                        CurrentUser.of(request), id, input.clipSamples())));
+    }
+
     record Speaker(
             @NotBlank @Size(max = 128) String roomId,
             @NotBlank @Size(max = 128) String participantId,
-            @NotBlank @Size(max = 128) String voiceSampleId) {}
+            @Size(min = 1, max = 128) String voiceSampleId) {}
 
     record Synthesis(
             @NotNull @Valid Speaker speaker,
@@ -40,7 +60,8 @@ class VoiceCloneController {
 
     @PostMapping("/internal/voice-clones/check")
     ResponseEntity<Void> check(@Valid @RequestBody Speaker speaker) {
-        samples.requireReady(speaker);
+        if (speaker.voiceSampleId() == null) samples.requireActive(speaker);
+        else samples.requireReady(speaker);
         return ResponseEntity.noContent().build();
     }
 

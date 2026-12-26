@@ -2,37 +2,32 @@ package com.pingpong.api.voice;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
-import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
-import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class QwenCloneClient implements AutoCloseable {
+class QwenCloneClient {
     private static final Map<String, String> LANGUAGES =
             Map.of("ko", "Korean", "en", "English", "ja", "Japanese", "zh", "Chinese");
-    private final HttpClient http =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private final Semaphore slots = new Semaphore(4);
+    private final VoiceModelHttp http;
     private final String endpoint;
     private final JsonMapper json;
 
-    QwenCloneClient(@Value("${VOICE_CLONE_URL:}") String endpoint, JsonMapper json) {
+    QwenCloneClient(
+            @Value("${VOICE_CLONE_URL:}") String endpoint, JsonMapper json, VoiceModelHttp http) {
+        this.http = http;
         this.endpoint = endpoint;
         this.json = json;
     }
 
     byte[] synthesize(byte[] reference, String text, String lang) {
-        if (endpoint.isBlank() || !slots.tryAcquire())
-            throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+        if (endpoint.isBlank()) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         try {
             var body =
                     Map.of(
@@ -61,7 +56,7 @@ class QwenCloneClient implements AutoCloseable {
                                     HttpRequest.BodyPublishers.ofByteArray(
                                             json.writeValueAsBytes(body)))
                             .build();
-            var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            var response = http.send(request, 48000 * 30);
             var headers = response.headers();
             var type = headers.firstValue("Content-Type").orElse("").split(";")[0];
             if (response.statusCode() != 200
@@ -70,18 +65,8 @@ class QwenCloneClient implements AutoCloseable {
                     || !headers.firstValue("x-audio-channels").orElse("1").equals("1"))
                 throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
             return VoiceAudio.playback(response.body());
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
+        } catch (IllegalArgumentException ex) {
             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
-        } catch (IOException | IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
-        } finally {
-            slots.release();
         }
-    }
-
-    @Override
-    public void close() {
-        http.close();
     }
 }

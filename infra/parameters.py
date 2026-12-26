@@ -12,6 +12,7 @@ PARAMETERS = {
     "backend": {
         "VOICE_SAMPLE_BUCKET": False,
         "VOICE_CLONE_URL": False,
+        "VOICE_STT_URL": False,
         "VOICE_CLONE_WORKER_TOKEN": True,
         "DB_URL": True,
         "DB_USERNAME": True,
@@ -49,20 +50,28 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "json",
     ]
     clone = {"VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
-    optional = clone | {"VOICE_SAMPLE_BUCKET"}
-    # 복제 전용 권한이 아직 없는 서버도 기존 버킷으로 삭제와 만료 처리를 계속한다.
-    groups = [clone, {"VOICE_SAMPLE_BUCKET"}] if service == "backend" else [clone]
-    for group in [*groups, None]:
-        try:
-            result = subprocess.run(command, check=True, capture_output=True, timeout=30)
-            break
-        except subprocess.CalledProcessError as error:
-            if not group or b"AccessDenied" not in (error.stderr or b""):
-                raise
-            excluded = {prefix + key for key in group}
-            command = [arg for arg in command if arg not in excluded]
-            print(f"{', '.join(sorted(group))} 조회 권한을 확인하세요.", file=sys.stderr)
-    rows = {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
+    optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL"}
+
+    def read(names: set[str]) -> dict:
+        excluded = {prefix + key for key in schema if key not in names}
+        args = [arg for arg in command if arg not in excluded]
+        result = subprocess.run(args, check=True, capture_output=True, timeout=30)
+        return {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
+
+    try:
+        rows = read(set(schema))
+    except subprocess.CalledProcessError as error:
+        if b"AccessDenied" not in (error.stderr or b""):
+            raise
+        # 권한이 하나 빠져도 정상적인 워커 토큰이나 삭제용 버킷을 잃지 않는다.
+        rows = read(set(schema) - optional)
+        for key in sorted(optional.intersection(schema)):
+            try:
+                rows.update(read({key}))
+            except subprocess.CalledProcessError as denied:
+                if b"AccessDenied" not in (denied.stderr or b""):
+                    raise
+                print(f"{key} 조회 권한을 확인하세요.", file=sys.stderr)
     values = {}
     invalid = []
     for key, secret in schema.items():

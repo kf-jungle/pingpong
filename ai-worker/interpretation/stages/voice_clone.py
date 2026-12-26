@@ -32,6 +32,10 @@ class DefaultSynthesizer(Protocol):
     ) -> TtsResult: ...
 
 
+class InactiveSpeaker(Exception):
+    """퇴장했거나 AI 처리에 동의하지 않은 화자다."""
+
+
 class VoiceClones:
     """방 단위로 생성한다. 녹음, 특징값, 준비 여부는 워커에 저장하지 않는다."""
 
@@ -43,7 +47,7 @@ class VoiceClones:
         self._url = api_base_url.rstrip("/") + "/internal/voice-clones"
         self._token = token
 
-    def _speaker(self, participant_id: str, sample_id: str) -> dict[str, str]:
+    def _speaker(self, participant_id: str, sample_id: str | None) -> dict[str, str | None]:
         return {
             "room_id": self._room_id,
             "participant_id": participant_id,
@@ -70,6 +74,20 @@ class VoiceClones:
         except (TimeoutError, aiohttp.ClientError, ValueError):
             return set()
 
+    async def _active(self, participant_id: str) -> bool:
+        if len(self._token) < 32:
+            return True
+        try:
+            async with self._session.post(
+                self._url + "/check",
+                json=self._speaker(participant_id, None),
+                headers={"Authorization": "Bearer " + self._token},
+                allow_redirects=False,
+            ) as response:
+                return response.status == 204
+        except (aiohttp.ClientError, ValueError):
+            return False
+
     async def _clone(self, request: TtsRequest, sample_id: str) -> bytes:
         async with self._session.post(
             self._url + "/synthesize",
@@ -81,6 +99,8 @@ class VoiceClones:
             headers={"Authorization": "Bearer " + self._token},
             allow_redirects=False,
         ) as response:
+            if response.status == 403:
+                raise InactiveSpeaker
             if response.status != 200 or response.content_type != "audio/wav":
                 raise ValueError("복제 응답을 확인할 수 없습니다.")
             if response.content_length is None or not 44 < response.content_length <= 1440044:
@@ -114,7 +134,7 @@ class VoiceClones:
         ):
             return None
         participant = snapshot.participants.get(translation.participant_id)
-        if participant is None:
+        if participant is None or participant.get("ai_processing_consent") is False:
             return None
         sample = participant.get("voice_sample_id")
         ready = set()
@@ -150,36 +170,53 @@ class VoiceClones:
 
         sample = request.voice_sample_id
         pcm = None
-        if sample and len(self._token) >= 32 and timeout_ms > 0:
-            try:
-                async with asyncio.timeout(timeout_ms / 1000):
-                    audio = await self._clone(request, sample)
-                    # 전송 도중의 삭제·퇴장·동의 변경도 재생 직전에 확인한다.
-                    if await self.ready_ids(request.participant_id, sample, timeout_ms=timeout_ms):
-                        pcm = audio
-            except (TimeoutError, aiohttp.ClientError, ValueError, EOFError, wave.Error):
-                pcm = None
-        remaining = timeout_ms - elapsed()
-        if pcm is None and remaining > 0:
-            try:
-                async with asyncio.timeout(remaining / 1000):
+        error = None
+        try:
+            async with asyncio.timeout(timeout_ms / 1000):
+                if timeout_ms <= 0:
+                    raise TimeoutError
+                if sample and len(self._token) >= 32:
+                    try:
+                        audio = await self._clone(request, sample)
+                        if await self.ready_ids(
+                            request.participant_id, sample, timeout_ms=timeout_ms
+                        ):
+                            pcm = audio
+                    except (TimeoutError, aiohttp.ClientError, ValueError, EOFError, wave.Error):
+                        pcm = None
+                if pcm is None:
+                    # 복제 철회와 AI 처리 철회는 다르다. 기본음도 재생 전에 재실 여부를 확인한다.
+                    if not await self._active(request.participant_id):
+                        raise InactiveSpeaker
+                    remaining = timeout_ms - elapsed()
+                    if remaining <= 0:
+                        raise TimeoutError
+                    output: list[bytes] = []
                     result = await default(
-                        replace(request, voice_sample_id=None), play, timeout_ms=remaining
+                        replace(request, voice_sample_id=None), output.append, timeout_ms=remaining
                     )
-                return replace(result, duration_ms=elapsed())
-            except TimeoutError:
-                pcm = None
-        if pcm is not None and remaining > 0:
+                    if result.error_code:
+                        return replace(result, duration_ms=elapsed())
+                    if not await self._active(request.participant_id):
+                        raise InactiveSpeaker
+                    pcm = b"".join(output)
+                if elapsed() >= timeout_ms:
+                    raise TimeoutError
+        except TimeoutError:
+            error = "TTS_TIMEOUT"
+        except InactiveSpeaker:
+            error = "TTS_FAILED"
+        if not error and pcm:
             play(pcm)
-        else:
-            pcm = None
+        elif not error:
+            error = "TTS_FAILED"
         return TtsResult(
             request.utterance_id,
             request.participant_id,
             request.target_lang,
-            24000 if pcm else None,
+            24000 if not error else None,
             request.is_urgent,
             request.is_cancel,
             elapsed(),
-            None if pcm else "TTS_TIMEOUT",
+            error,
         )

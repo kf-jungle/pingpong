@@ -32,10 +32,25 @@ class VoiceAudioTests {
                 });
         server.start();
         var json = JsonMapper.builder().build();
-        try (var client =
-                new QwenCloneClient(
-                        "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/audio/speech",
-                        json)) {
+        try (var http = new VoiceModelHttp()) {
+            var requestTooLarge =
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create(
+                                            "http://127.0.0.1:"
+                                                    + server.getAddress().getPort()
+                                                    + "/v1/audio/speech"))
+                            .timeout(java.time.Duration.ofSeconds(2))
+                            .GET()
+                            .build();
+            assertThatThrownBy(() -> http.send(requestTooLarge, 256))
+                    .hasMessage("VOICE_CLONE_UNAVAILABLE");
+            var client =
+                    new QwenCloneClient(
+                            "http://127.0.0.1:"
+                                    + server.getAddress().getPort()
+                                    + "/v1/audio/speech",
+                            json,
+                            http);
             var wav = client.synthesize(new byte[] {1, 2, 3}, "이동", "ko");
             var data = json.readTree(request.get());
             assertThat(data.get("task_type").asString()).isEqualTo("Base");

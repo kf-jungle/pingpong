@@ -6,6 +6,7 @@ export function useRecording(count: number) {
     Array(count).fill(null),
   );
   const [index, setIndex] = useState<number | null>(null);
+  const [level, setLevel] = useState(0);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -37,6 +38,7 @@ export function useRecording(count: number) {
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
+    setLevel(0);
     setIndex(i);
     setError("");
     try {
@@ -46,16 +48,55 @@ export function useRecording(count: number) {
         !navigator.mediaDevices?.getUserMedia
       )
         throw new Error("UNSUPPORTED");
+      // 권한 창을 방치해도 화면이 계속 잠기지 않게 한다. 나중에 열린 스트림도 아래에서 닫는다.
+      const permissionTimer = window.setTimeout(() => {
+        if (active.current !== controller || signal.aborted) return;
+        cancel();
+        setError(
+          "마이크 응답이 없어요. 브라우저 권한과 연결을 확인하고 다시 시도해 주세요.",
+        );
+      }, 15000);
+      signal.addEventListener("abort", () => clearTimeout(permissionTimer), {
+        once: true,
+      });
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1 },
         video: false,
       });
+      clearTimeout(permissionTimer);
       const release = () => stream.getTracks().forEach((t) => t.stop());
       if (signal.aborted) {
         release();
         return;
       }
       signal.addEventListener("abort", release, { once: true });
+      if (window.AudioContext) {
+        const context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 1024;
+        const data = new Float32Array(analyser.fftSize);
+        let frame = 0;
+        function meter() {
+          if (signal.aborted) return;
+          analyser.getFloatTimeDomainData(data);
+          const rms = Math.sqrt(
+            data.reduce((sum, x) => sum + x * x, 0) / data.length,
+          );
+          setLevel(Math.min(100, Math.round(350 * rms)));
+          frame = requestAnimationFrame(meter);
+        }
+        signal.addEventListener(
+          "abort",
+          () => {
+            cancelAnimationFrame(frame);
+            void context.close();
+          },
+          { once: true },
+        );
+        context.createMediaStreamSource(stream).connect(analyser);
+        void context.resume().catch(() => setLevel(0));
+        meter();
+      }
       const device = new MediaRecorder(stream);
       recorder.current = device;
       const parts: Blob[] = [];
@@ -67,10 +108,15 @@ export function useRecording(count: number) {
         device.start();
         setRecording(true);
         const timer = window.setTimeout(stop, 12000);
+        const deadline = window.setTimeout(
+          () => reject(new Error("NO_RESPONSE")),
+          15000,
+        );
         signal.addEventListener(
           "abort",
           () => {
             clearTimeout(timer);
+            clearTimeout(deadline);
             if (device.state === "recording") device.stop();
           },
           { once: true },
@@ -100,6 +146,7 @@ export function useRecording(count: number) {
   }
   return {
     clips,
+    level,
     index,
     recording,
     cancel,

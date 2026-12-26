@@ -66,6 +66,7 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
     const stop = page.getByRole("button", { name: "녹음 종료" });
     await expect(stop).toBeEnabled();
     await page.waitForTimeout(1200);
+    await expect(page.getByLabel("마이크 입력 레벨")).toBeVisible();
     await stop.click();
   }
   await record();
@@ -87,7 +88,7 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
     await page.route(
       "**/api/v1/voice-samples/vs_fake/preview",
       async (route) => {
-        expect(puts).toBe(1);
+        expect(puts).toBe(backend ? 1 : 2);
         expect(route.request().postDataJSON()).toEqual(preview);
         await route.fulfill({
           status: 409,
@@ -95,7 +96,39 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
         });
       },
     );
+  if (!backend)
+    await page.route(
+      "**/api/v1/voice-samples/vs_fake/recognize",
+      async (route) => {
+        const input = route.request().postDataJSON();
+        expect(input.consent).toBe(true);
+        expect(input.clip_samples).toHaveLength(3);
+        await route.fulfill({
+          json: {
+            texts: [
+              "내가 먼저 들어갈게, 엄호해 줘.",
+              "다른 문장",
+              "준비되면 다 같이 출발하자.",
+            ],
+          },
+        });
+      },
+    );
   await submit.click();
+  if (!backend) {
+    await expect(page.getByText("다른 문장")).toBeVisible();
+    await expect(page.getByText(/문구가 달라요/)).toBeVisible();
+    await page.getByText("2번 다시 녹음").click();
+    await expect(page.locator("audio")).toHaveCount(2);
+    expect(deletes).toBe(1);
+    await record();
+    await submit.click();
+    await page.getByText("확인하고 복제음 만들기").click();
+  } else {
+    await page
+      .getByRole("button", { name: /복제음 만들기/ })
+      .click({ timeout: 25000 });
+  }
   if (!backend) {
     await expect(page.getByText("복제 다시 시도")).toBeVisible();
     const wav = Buffer.alloc(44 + 4800);
@@ -118,14 +151,14 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
     await expect(page.getByLabel("복제 목소리 미리 듣기")).toBeVisible();
   }
   await expect(page.getByText("기본 목소리 사용 중")).toBeVisible();
-  expect(puts).toBe(1);
+  expect(puts).toBe(backend ? 1 : 2);
   await page.reload();
   await page.getByText("샘플 삭제").click();
   await page.getByText("삭제하기").click();
   await expect(
     page.getByRole("button", { name: "목소리 등록", exact: true }),
   ).toBeVisible();
-  expect(deletes).toBe(1);
+  expect(deletes).toBe(backend ? 1 : 2);
 });
 
 test("동의 철회 시 녹음을 비우고 마이크를 해제한다", async ({ page }) => {
@@ -247,4 +280,98 @@ test("마이크 준비를 취소한 뒤 늦게 허용된 트랙을 즉시 해제
     )
     .toBe("ended");
   await expect(page.getByText("녹음 시작").first()).toBeEnabled();
+});
+
+test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈다", async ({
+  page,
+}) => {
+  let enabled = false,
+    consent = false;
+  const changes: unknown[] = [];
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      "pingpong.voiceUpload",
+      JSON.stringify({
+        id: "vs_me",
+        ready: true,
+        expiresAt: Date.now() + 600000,
+      }),
+    );
+    document.cookie = "guest=private; path=/";
+  });
+  await page.route(
+    "**/rooms/test/participants/me/voice-sample",
+    async (route) => {
+      const req = route.request();
+      expect(await req.headerValue("cookie")).toBeNull();
+      expect(await req.headerValue("authorization")).toBe("Bearer test_token");
+      if (req.method() === "PUT") {
+        const command = req.postDataJSON();
+        changes.push(command);
+        enabled = command.voice_clone_on;
+        consent ||= command.grant_voice_consent;
+      }
+      await route.fulfill({
+        json: {
+          voice_sample_id: consent ? "vs_me" : null,
+          state: consent ? "ready" : "none",
+          voice_clone_on: enabled,
+          voice_sample_consent: consent,
+          ai_processing_consent: true,
+          transcript_consent: true,
+        },
+      });
+    },
+  );
+  await page.goto("/screens/set-myvoice");
+  await page.getByText("샘플 삭제").waitFor();
+  await page.evaluate(async () => {
+    const source = "/src/app/store.ts";
+    const { useDemo } = await import(/* @vite-ignore */ source);
+    useDemo.setState({
+      roomEntry: {
+        session: { roomId: "test", roomToken: "test_token" },
+        consent: {
+          voiceEnrollment: true,
+          aiProcessing: true,
+          transcript: false,
+        },
+      },
+    });
+  });
+  await page.getByRole("switch", { name: /동의하고 복제 켜기/ }).click();
+  await page.getByRole("switch", { name: /복제 끄기/ }).click();
+  await expect(
+    page.getByRole("switch", { name: "이 방에서 복제 켜기" }),
+  ).toBeEnabled();
+  expect(changes).toEqual([
+    {
+      voice_sample_id: "vs_me",
+      voice_clone_on: true,
+      grant_voice_consent: true,
+    },
+    {
+      voice_sample_id: "vs_me",
+      voice_clone_on: false,
+      grant_voice_consent: false,
+    },
+  ]);
+});
+
+test("마이크 권한 창이 응답하지 않아도 다시 녹음할 수 있다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      new Promise<MediaStream>(() => {});
+  });
+  await page.getByRole("checkbox").check();
+  const start = page.getByRole("button", { name: "녹음 시작" }).first();
+  await start.click();
+  await expect(page.getByText("준비 취소")).toBeVisible();
+  await page.clock.fastForward(16000);
+  await expect(page.getByText(/마이크 응답이 없어요/)).toBeVisible();
+  await expect(start).toBeEnabled();
 });

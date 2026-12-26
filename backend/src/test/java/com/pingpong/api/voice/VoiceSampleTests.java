@@ -37,12 +37,16 @@ class VoiceSampleTests {
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper json;
     @MockitoBean VoiceStorage storage;
+    @MockitoBean VoiceTranscriber transcriber;
+    @Autowired com.pingpong.api.auth.RoomTokenService tokens;
+    @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
+    @Autowired RoomVoiceSync sync;
     @MockitoBean QwenCloneClient model;
     @LocalServerPort int port;
     private static final CurrentUser guest =
             new CurrentUser(CurrentUser.Type.GUEST, null, "g_test");
     private static final CreateVoiceSampleRequest input =
-            new CreateVoiceSampleRequest("voice.wav", "audio/wav", 48000L);
+            new CreateVoiceSampleRequest("voice.wav", "audio/wav", 208044L);
 
     @BeforeEach
     void setup() {
@@ -57,6 +61,8 @@ class VoiceSampleTests {
 
     @AfterEach
     void clean() {
+        redis.delete("room:voice_test:state");
+        redis.delete("room_token:voice_test:p_1");
         db.update("DELETE FROM participants WHERE room_id='voice_test'");
         db.update("DELETE FROM rooms WHERE room_id='voice_test'");
         db.update("DELETE FROM voice_uploads");
@@ -92,7 +98,8 @@ class VoiceSampleTests {
                         .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                         .build();
         String body = Files.readString(Path.of("../contracts/voice/create.request.json"));
-        assertThat(call(browser, "", body.replace("48000", "3000000")).statusCode()).isEqualTo(413);
+        assertThat(call(browser, "", body.replace("208044", "3000000")).statusCode())
+                .isEqualTo(413);
         assertThat(call(browser, "", body.replace("audio/wav", "text/plain")).statusCode())
                 .isEqualTo(422);
         verifyNoInteractions(storage);
@@ -116,7 +123,7 @@ class VoiceSampleTests {
         var member = new CurrentUser(CurrentUser.Type.MEMBER, "g_test", null);
         assertThatThrownBy(() -> samples.verifyUpload(member, id)).isInstanceOf(ApiException.class);
         samples.verifyUpload(guest, id);
-        verify(storage).verify(id, 48000L, "audio/wav");
+        verify(storage).verify(id, 208044L, "audio/wav");
         doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
                 .doNothing()
                 .when(storage)
@@ -146,6 +153,10 @@ class VoiceSampleTests {
                        ('p_v2','voice_test','g_other',2,'B',false,'ko','en',true,false,null,false,true,true,null)
                 """,
                 id);
+        samples.cleanUp();
+        verify(storage, never()).delete(id);
+        db.update(
+                "UPDATE participants SET voice_sample_id=NULL,voice_sample_consent=false WHERE participant_id='p_v1'");
         samples.cleanUp();
         verify(storage, never()).delete(id);
         db.update("UPDATE participants SET left_at=now() WHERE participant_id='p_v2'");
@@ -203,7 +214,7 @@ class VoiceSampleTests {
                             return null;
                         })
                 .when(storage)
-                .verify(id, 48000L, "audio/wav");
+                .verify(id, 208044L, "audio/wav");
         assertThatThrownBy(() -> samples.verifyUpload(guest, id))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("VOICE_SAMPLE_INVALID");
@@ -297,7 +308,7 @@ class VoiceSampleTests {
         assertThat(preview.statusCode()).isEqualTo(200);
         assertThat(preview.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(worker("check", check, token).statusCode()).isEqualTo(204);
-        assertThat(worker("check", check.replace("p_1", "p_2"), token).statusCode()).isEqualTo(409);
+        assertThat(worker("check", check.replace("p_1", "p_2"), token).statusCode()).isEqualTo(403);
         var result = worker("synthesize", synthesis, token);
         assertThat(result.statusCode()).isEqualTo(200);
         assertThat(result.body()).isEqualTo(audio);
@@ -305,7 +316,8 @@ class VoiceSampleTests {
         for (String setting :
                 new String[] {"voice_clone_on", "voice_sample_consent", "ai_processing_consent"}) {
             db.update("UPDATE participants SET " + setting + "=false WHERE room_id='voice_test'");
-            assertThat(worker("synthesize", synthesis, token).statusCode()).isEqualTo(409);
+            assertThat(worker("synthesize", synthesis, token).statusCode())
+                    .isEqualTo(setting.equals("ai_processing_consent") ? 403 : 409);
             db.update("UPDATE participants SET " + setting + "=true WHERE room_id='voice_test'");
         }
         db.update("UPDATE participants SET guest_id='other' WHERE room_id='voice_test'");
@@ -313,7 +325,7 @@ class VoiceSampleTests {
         db.update(
                 "UPDATE participants SET guest_id=(SELECT owner_id FROM voice_uploads WHERE sample_id=?), left_at=now() WHERE room_id='voice_test'",
                 id);
-        assertThat(worker("check", check, token).statusCode()).isEqualTo(409);
+        assertThat(worker("check", check, token).statusCode()).isEqualTo(403);
         assertThat(call(browser, "/" + id, null).statusCode()).isEqualTo(204);
         assertThat(call(browser, path, consent).statusCode()).isEqualTo(422);
     }
@@ -345,5 +357,200 @@ class VoiceSampleTests {
         assertThatThrownBy(() -> samples.synthesize(req)).hasMessage("VOICE_CLONE_UNAVAILABLE");
         assertThatThrownBy(() -> samples.requireReady(speaker))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
+    }
+
+    @Test
+    @DisplayName("세 문장을 순서대로 나누며 잘못된 길이와 동의 누락, 여섯 번째 요청은 거절한다")
+    void recognize() throws Exception {
+        var browser =
+                HttpClient.newBuilder()
+                        .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                        .build();
+        var root = Path.of("../contracts/voice");
+        var id =
+                json.readTree(
+                                call(
+                                                browser,
+                                                "",
+                                                Files.readString(
+                                                        root.resolve("create.request.json")))
+                                        .body())
+                        .get("voice_sample_id")
+                        .asString();
+        var path = "/" + id + "/recognize";
+        var body = Files.readString(root.resolve("recognize.request.json"));
+        assertThat(call(browser, path, body.replace("true", "false")).statusCode()).isEqualTo(422);
+        assertThat(call(browser, path, body.replace("32000", "31000")).statusCode()).isEqualTo(422);
+        assertThat(call(HttpClient.newHttpClient(), path, body).statusCode()).isEqualTo(422);
+        verifyNoInteractions(transcriber);
+        byte[] wav = new byte[208044];
+        wav[44] = 1;
+        wav[72044] = 2;
+        wav[144044] = 3;
+        when(storage.reference(id, 208044L)).thenReturn(wav);
+        when(transcriber.recognize(any()))
+                .thenAnswer(c -> {
+                    byte[] clip = c.getArgument(0);
+                    assertThat(clip).hasSize(64044);
+                    return "문장" + clip[44];
+                });
+        var response = call(browser, path, body);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(json.readTree(response.body()).path("texts"))
+                .isEqualTo(json.valueToTree(java.util.List.of("문장1", "문장2", "문장3")));
+        for (int n = 0; n < 4; n++)
+            assertThat(call(browser, path, body).statusCode()).isEqualTo(200);
+        assertThat(call(browser, path, body).statusCode()).isEqualTo(429);
+        verify(transcriber, times(15)).recognize(any());
+    }
+
+    private HttpResponse<String> settings(String token, String body) throws Exception {
+        var builder =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://localhost:"
+                                                + port
+                                                + "/api/v1/rooms/voice_test/participants/me/voice-sample"))
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json");
+        if (body != null) builder.PUT(HttpRequest.BodyPublishers.ofString(body));
+        return HttpClient.newHttpClient()
+                .send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("방 토큰과 동의, 소유권을 확인하고 켜기·끄기·삭제를 Redis에 반영한다")
+    void selection() throws Exception {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        db.update(
+                "UPDATE participants SET voice_clone_on=false,voice_sample_id=NULL WHERE room_id='voice_test'");
+        var token = tokens.issueTokens("voice_test", "p_1").roomToken();
+        String key = "room:voice_test:state";
+        redis.opsForValue().set(key, "잘못된 JSON", java.time.Duration.ofMinutes(3));
+        var root = Path.of("../contracts/voice");
+        String body = Files.readString(root.resolve("bind.request.json")).replace("vs_123", id);
+        assertThat(settings("wrong", body).statusCode()).isEqualTo(401);
+        assertThat(json.readTree(settings(token, null).body()).path("state").asString())
+                .isEqualTo("none");
+        assertThat(settings(token, body).statusCode()).isEqualTo(409);
+        var other =
+                samples.create(new CurrentUser(CurrentUser.Type.GUEST, null, "g_other"), input)
+                        .voiceSampleId();
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        assertThat(settings(token, body.replace(id, other)).statusCode()).isEqualTo(409);
+        db.update("UPDATE participants SET voice_sample_consent=false WHERE room_id='voice_test'");
+        assertThat(settings(token, body).statusCode()).isEqualTo(409);
+        db.update("UPDATE participants SET voice_sample_consent=true WHERE room_id='voice_test'");
+        var result = settings(token, body);
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(result.body()))
+                .isEqualTo(
+                        json.readTree(
+                                Files.readString(root.resolve("bind.response.json"))
+                                        .replace("vs_123", id)));
+        assertThat(
+                        db.queryForObject(
+                                "SELECT retry_at>now() FROM voice_room_updates WHERE participant_id='p_1'",
+                                Boolean.class))
+                .isTrue();
+        redis.opsForValue()
+                .set(
+                        key,
+                        """
+                        {"room_id":"voice_test","version":4,"participants":[{"participant_id":"p_1","voice_clone_on":false},{"participant_id":"p_2","voice_clone_on":false}]}
+                        """,
+                        java.time.Duration.ofMinutes(3));
+        db.update("UPDATE voice_room_updates SET retry_at=now()");
+        sync.retry();
+        var state = json.readTree(redis.opsForValue().get(key));
+        assertThat(state.path("version").asInt()).isEqualTo(5);
+        assertThat(state.at("/participants/0/voice_sample_id").asString()).isEqualTo(id);
+        assertThat(state.at("/participants/1/voice_clone_on").asBoolean()).isFalse();
+        assertThat(redis.getExpire(key)).isPositive();
+        assertThat(settings(token, body.replace("true", "false")).statusCode()).isEqualTo(200);
+        assertThat(
+                        json.readTree(redis.opsForValue().get(key))
+                                .at("/participants/0/voice_clone_on")
+                                .asBoolean())
+                .isFalse();
+        assertThat(settings(token, body).statusCode()).isEqualTo(200);
+        doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE)).when(storage).delete(id);
+        assertThatThrownBy(() -> samples.delete(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        var after = json.readTree(redis.opsForValue().get(key));
+        assertThat(after.at("/participants/0/voice_sample_id").isNull()).isTrue();
+        assertThat(after.path("version").asInt()).isEqualTo(9);
+        assertThat(
+                        json.readTree(settings(token, null).body())
+                                .path("voice_sample_consent")
+                                .asBoolean())
+                .isFalse();
+        assertThat(settings(token, body).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("목소리 동의만 바꾸고 이전 샘플의 삭제 알림이 현재 설정을 덮어쓰지 않는다")
+    @org.springframework.transaction.annotation.Transactional
+    void replaceSample() {
+        // PP-13이 없는 단독 테스트에서도 현재 연결의 동의 이력을 확인한다.
+        db.execute(
+                """
+                CREATE TEMP TABLE consent_history (event_id uuid,actor_id text,room_id text,action text,
+                 ai_processing boolean, voice_sample boolean, transcript boolean,expires_at timestamptz)
+                ON COMMIT DROP
+                """);
+        String old = samples.create(guest, input).voiceSampleId();
+        String next = samples.create(guest, input).voiceSampleId();
+        join(old);
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        db.update(
+                "UPDATE participants SET voice_sample_consent=false,voice_sample_id=NULL,voice_clone_on=false,transcript_consent=true WHERE participant_id='p_1'");
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var status = samples.select(me, new RoomVoiceController.Selection(next, true, true));
+        assertThat(status.voiceSampleConsent()).isTrue();
+        assertThat(status.transcriptConsent()).isTrue();
+        samples.delete(guest, old);
+        assertThat(samples.status(me)).isEqualTo(status);
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM voice_room_updates WHERE participant_id='p_1' AND deleted_sample_id=?",
+                                Integer.class,
+                                old))
+                .isOne();
+        samples.delete(guest, next);
+        assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+        assertThat(
+                        db.queryForList(
+                                "SELECT voice_sample FROM consent_history WHERE transcript AND ai_processing AND actor_id='p_1'",
+                                Boolean.class))
+                .containsExactlyInAnyOrder(true, false);
+    }
+
+    @Test
+    @DisplayName("미리 듣기를 다시 시도해 성공하면 그 뒤의 재생 오류로 준비 상태가 바뀌지 않는다")
+    void retryPreview() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(model.synthesize(any(), anyString(), anyString()))
+                .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
+                .thenReturn(new byte[] {1})
+                .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThat(samples.status(me).state()).isEqualTo("failed");
+        samples.preview(guest, id);
+        assertThat(samples.status(me).state()).isEqualTo("ready");
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("TOO_MANY_REQUESTS");
+        db.update("UPDATE voice_uploads SET preview_after=NULL");
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThat(samples.status(me).state()).isEqualTo("ready");
+        assertThat(
+                        db.queryForObject(
+                                "SELECT ready_attempt FROM voice_uploads WHERE sample_id=?",
+                                Integer.class,
+                                id))
+                .isEqualTo(2);
     }
 }

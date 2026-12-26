@@ -40,7 +40,11 @@ export function deleteSample(id: string) {
   return request("R037", z.undefined(), { params: { voice_sample_id: id } });
 }
 
-export async function uploadSample(file: Blob, signal: AbortSignal) {
+export async function uploadSample(
+  file: Blob,
+  signal: AbortSignal,
+  onExpiry?: (expiresAt: number) => void,
+) {
   const target = await request("R036", ticket, {
     body: {
       file_name: "voice.wav",
@@ -61,6 +65,11 @@ export async function uploadSample(file: Blob, signal: AbortSignal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     });
     if (!response.ok) throw new ApiError("UPLOAD_FAILED", response.status);
+    signal.throwIfAborted();
+    // 서명 유효시간 5분, 보관 시간은 발급부터 한 시간이다.
+    onExpiry?.(
+      Math.min(Date.now() + 3600000, Date.parse(target.expiresAt) + 55 * 60000),
+    );
     return target.id;
   } catch (error) {
     // 연결이 끊겨 삭제 요청도 실패하면 서버가 임시 파일을 만료 처리한다.
@@ -107,4 +116,31 @@ export async function previewSample(id: string, signal: AbortSignal) {
   )
     throw new ApiError("INVALID_RESPONSE", response.status);
   return audio;
+}
+
+export async function recognizeSample(
+  id: string,
+  clips: Float32Array[],
+  signal: AbortSignal,
+) {
+  if (!/^vs_[\w-]+$/.test(id)) throw new ApiError("VOICE_SAMPLE_INVALID", 0);
+  const response = await fetch(`/api/v1/voice-samples/${id}/recognize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      consent: true,
+      clip_samples: clips.map((c) => c.length),
+    }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
+    redirect: "error",
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new ApiError(
+      typeof data?.code === "string" ? data.code : "RECOGNITION_FAILED",
+      response.status,
+    );
+  return z.object({ texts: z.array(z.string().max(512)).length(3) }).parse(data)
+    .texts;
 }

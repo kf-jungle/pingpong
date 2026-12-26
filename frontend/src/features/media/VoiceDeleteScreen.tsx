@@ -2,7 +2,7 @@ import { SettingsRegion, SettingsRegion3 } from "../../shared/layouts";
 import { useEffect, useRef, useState } from "react";
 import { useGo } from "../../app/navigation";
 import { notify } from "../../app/store";
-import { useSample, saveSample } from "../voice/sample";
+import { useSample, forgetSample } from "../voice/sample";
 import { deleteSample } from "../voice/voiceApi";
 import { ApiError } from "../../shared/api/client";
 export function VoiceDeleteScreen() {
@@ -34,7 +34,7 @@ export function VoiceDeleteScreen() {
         return;
       }
     }
-    if (useSample.getState() === id) saveSample(null);
+    forgetSample(id);
     if (mounted.current) go("set-myvoice");
   }
   return (

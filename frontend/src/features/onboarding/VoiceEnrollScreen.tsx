@@ -6,7 +6,9 @@ import { VoiceSummary } from "../voice/VoiceSummary";
 import { useSample, saveSample } from "../voice/sample";
 import { encodeWav } from "../voice/recording";
 import { useRecording } from "../voice/useRecording";
-import { uploadSample } from "../voice/voiceApi";
+import { Preview } from "../voice/Preview";
+import { Recognition } from "../voice/Recognition";
+import { uploadSample, deleteSample } from "../voice/voiceApi";
 import "./voiceEnroll.css";
 
 const prompts = [
@@ -15,30 +17,30 @@ const prompts = [
   "준비되면 다 같이 출발하자.",
 ];
 
-function Preview({ clip, index }: { clip: Float32Array; index: number }) {
-  const audio = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(encodeWav([clip]));
-    const player = audio.current!;
-    player.src = url;
-    return () => {
-      player.pause();
-      URL.revokeObjectURL(url);
-    };
-  }, [clip]);
-  return <audio ref={audio} controls aria-label={`${index + 1}번 녹음 확인`} />;
-}
-
 export function VoiceEnrollScreen() {
   const mic = useRecording(prompts.length);
   const [consent, setConsent] = useState(false);
   const uploaded = useSample();
+  const [review, setReview] = useState<{ id: string; clips: Float32Array[] }>();
   const [autoId, setAutoId] = useState<string>();
   const [testingSpeaker, setTestingSpeaker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const transfer = useRef<AbortController | null>(null);
   useEffect(() => () => transfer.current?.abort(), []);
+  const reviewing = useRef<string | undefined>(undefined);
+  useEffect(
+    () =>
+      useSample.subscribe((id) => {
+        if (reviewing.current && id !== reviewing.current) {
+          reviewing.current = undefined;
+          setReview(undefined);
+          setConsent(false);
+          mic.reset();
+        }
+      }),
+    [mic],
+  );
   const busy = mic.index !== null || saving || testingSpeaker;
   const clips = mic.clips.filter((clip) => clip !== null);
   async function submit() {
@@ -49,11 +51,21 @@ export function VoiceEnrollScreen() {
     setSaving(true);
     setError("");
     try {
-      const id = await uploadSample(encodeWav(clips), controller.signal);
-      setAutoId(id);
-      saveSample(id);
-      setConsent(false);
-      mic.reset();
+      let expiry: number | undefined;
+      const id = await uploadSample(
+        encodeWav(clips),
+        controller.signal,
+        (value) => {
+          expiry = value;
+        },
+      );
+      if (controller.signal.aborted || useSample.getState()) {
+        await deleteSample(id);
+        return;
+      }
+      reviewing.current = id;
+      setReview({ id, clips });
+      saveSample(id, expiry);
     } catch (e) {
       if (!controller.signal.aborted)
         setError(
@@ -81,7 +93,26 @@ export function VoiceEnrollScreen() {
               있어요.
             </p>
           </header>
-          {uploaded ? (
+          {uploaded && review?.id === uploaded ? (
+            <Recognition
+              id={uploaded}
+              clips={review.clips}
+              prompts={prompts}
+              confirm={() => {
+                setAutoId(uploaded);
+                reviewing.current = undefined;
+                setReview(undefined);
+                setConsent(false);
+                mic.reset();
+              }}
+              redo={(i) => {
+                mic.remove(i);
+                reviewing.current = undefined;
+                setReview(undefined);
+                setError("");
+              }}
+            />
+          ) : uploaded ? (
             <VoiceSummary autoId={autoId} />
           ) : (
             <>
@@ -106,9 +137,9 @@ export function VoiceEnrollScreen() {
                   목소리 복제용 녹음과 임시 보관에 동의해요. (선택)
                   <br />
                   <span className="mut sm">
-                    업로드하면 AI가 미리 듣기용 복제음을 만들어요. 올린 샘플은
-                    1시간 뒤 자동 삭제를 요청해요. 이 탭의 내 목소리 설정에서
-                    직접 삭제할 수도 있어요.
+                    업로드하면 AI가 세 문장을 인식해요. 확인 후 복제음을 만들 수
+                    있어요. 올린 샘플은 1시간 뒤 자동 삭제를 요청해요. 이 탭의
+                    내 목소리 설정에서 직접 삭제할 수도 있어요.
                   </span>
                 </span>
               </label>
@@ -160,6 +191,20 @@ export function VoiceEnrollScreen() {
                   );
                 })}
               </ol>
+              {mic.recording && (
+                <label className="row">
+                  마이크 입력{" "}
+                  <meter
+                    aria-label="마이크 입력 레벨"
+                    min={0}
+                    max={100}
+                    value={mic.level}
+                  />{" "}
+                  {mic.level === 0
+                    ? "입력이 없으면 음소거를 확인해 주세요."
+                    : mic.level + "%"}
+                </label>
+              )}
               <p role="status" className="mut sm">
                 {mic.error ||
                   error ||
@@ -176,7 +221,7 @@ export function VoiceEnrollScreen() {
               data-go="home"
               disabled={saving}
             >
-              기본 목소리로 계속
+              {uploaded ? "계속" : "기본 목소리로 계속"}
             </button>
             {!uploaded && (
               <button

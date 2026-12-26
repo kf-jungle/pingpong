@@ -58,19 +58,27 @@ class ParameterTests(unittest.TestCase):
         main(["backend", "java"])
         self.assertEqual(execute.call_args.args[2]["VOICE_SAMPLE_BUCKET"], "")
 
-    def test_버킷_조회_권한을_아직_받지_못하면_필수값으로만_재시도한다(self, aws, execute):
-        denied = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
-        data = json.loads(response("backend"))
-        data["Parameters"] = [
-            row for row in data["Parameters"] if not row["Name"].endswith("/VOICE_SAMPLE_BUCKET")
-        ]
-        aws.side_effect = [denied, denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            main(["backend", "java"])
-        self.assertNotIn("VOICE_SAMPLE_BUCKET", " ".join(aws.call_args.args[0]))
-        self.assertEqual(execute.call_args.args[2]["VOICE_SAMPLE_BUCKET"], "")
-        self.assertIn("VOICE_SAMPLE_BUCKET", err.getvalue())
-        self.assertNotIn("demo-value", err.getvalue())
+    def test_선택값_하나의_권한이_없어도_나머지는_원래_값을_사용한다(self, aws, execute):
+        for service in ("backend", "worker"):
+            rows = json.loads(response(service))["Parameters"]
+            for key in PARAMETERS[service]:
+                if not key.startswith("VOICE_"):
+                    continue
+                with self.subTest(service=service, key=key):
+                    def request(args, **kwargs):
+                        if f"/pingpong/dev/{service}/{key}" in args:
+                            raise subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
+                        found = [r for r in rows if r["Name"] in args]
+                        return subprocess.CompletedProcess(args, 0, json.dumps({"Parameters": found}))
+
+                    aws.side_effect = request
+                    with contextlib.redirect_stderr(io.StringIO()) as err:
+                        main([service, "run"])
+                    env = execute.call_args.args[2]
+                    for name in PARAMETERS[service]:
+                        self.assertEqual(env[name], "" if name == key else "demo-value")
+                    self.assertIn(key, err.getvalue())
+                    self.assertNotIn("demo-value", err.getvalue())
 
     def test_필수값_조회도_거절되면_배포를_중단한다(self, aws, execute):
         aws.side_effect = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
@@ -92,19 +100,6 @@ class ParameterTests(unittest.TestCase):
         self.assertIn("DB_PASSWORD 유형 오류", err.getvalue())
         self.assertNotIn("demo-value", err.getvalue())
         execute.assert_not_called()
-
-    def test_복제_권한이_없어도_등록한_버킷은_계속_사용한다(self, aws, execute):
-        denied = subprocess.CalledProcessError(1, "aws", stderr=b"AccessDeniedException")
-        rows = json.loads(response("backend"))["Parameters"]
-        data = {"Parameters": [r for r in rows if "VOICE_CLONE" not in r["Name"]]}
-        aws.side_effect = [denied, subprocess.CompletedProcess("aws", 0, json.dumps(data))]
-        with contextlib.redirect_stderr(io.StringIO()):
-            main(["backend", "java"])
-        env = execute.call_args.args[2]
-        self.assertEqual(env["VOICE_SAMPLE_BUCKET"], "demo-value")
-        self.assertEqual(env["VOICE_CLONE_URL"], "")
-        self.assertEqual(env["VOICE_CLONE_WORKER_TOKEN"], "")
-        self.assertIn("/pingpong/dev/backend/VOICE_SAMPLE_BUCKET", aws.call_args.args[0])
 
     def test_공유_토큰은_워커와_백엔드_모두_암호화된_값만_허용한다(self, aws, execute):
         for service in ["worker", "backend"]:

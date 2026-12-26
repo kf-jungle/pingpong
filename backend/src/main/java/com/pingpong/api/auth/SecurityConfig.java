@@ -146,6 +146,7 @@ class SecurityConfig {
                                         // 게스트도 쓴다. 컨트롤러가 CurrentUser 로 누구인지 확인한다.
                                         "/api/v1/voice-samples",
                                         "/api/v1/voice-samples/{id}/preview",
+                                        "/api/v1/voice-samples/{id}/recognize",
                                         // 12/30 발표까지만 게스트에게 연다. 1/6 부터 회원만 만든다(PP-48).
                                         "/api/v1/rooms")
                                 .permitAll()

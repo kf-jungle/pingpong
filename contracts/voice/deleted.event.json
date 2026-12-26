@@ -1,0 +1,5 @@
+{
+  "type": "voice_sample.deleted",
+  "version": 3,
+  "data": {"voice_sample_id": "vs_123"}
+}

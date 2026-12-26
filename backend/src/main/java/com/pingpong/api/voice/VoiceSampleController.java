@@ -35,7 +35,7 @@ class VoiceSampleController {
                     **우선순위:** P0 · **인증:** User/Guest
 
                     - 브라우저가 `upload_url`에 `PUT`으로 파일을 직접 올린다. `If-None-Match: *`를 보낸다. `Content-Type`은 요청에 적은 `content_type`과 같아야 한다. [Amazon S3 문서](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
-                    - 최대 2 MiB의 WAV·WebM 파일을 받는다. 주소는 5분 동안 유효하며 발급과 업로드만으로 복제가 시작되지 않는다.
+                    - 최대 2 MiB의 WAV·WebM을 받는다. 문구 확인과 복제는 앱에서 녹음한 16 kHz 모노 PCM16 WAV(2~40초)만 지원한다. 주소는 5분 동안 유효하며 발급과 업로드만으로 복제가 시작되지 않는다.
                     - 발급 1시간 뒤 임시 파일을 정리한다. 게스트 샘플이 참여자에 연결됐으면 방이 비었을 때도 정리한다.\
                     """)
     @SecurityRequirement(name = "session")
