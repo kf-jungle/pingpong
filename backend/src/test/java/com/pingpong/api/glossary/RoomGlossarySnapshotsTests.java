@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
+import java.util.HashMap;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +27,7 @@ class RoomGlossarySnapshotsTests {
     @Autowired RoomGlossarySnapshots snapshots;
     @Autowired StringRedisTemplate redis;
     @Autowired JsonMapper json;
+    @Autowired DefaultTerms defaultTerms;
 
     @AfterEach
     void cleanUp() {
@@ -48,13 +50,42 @@ class RoomGlossarySnapshotsTests {
     }
 
     @Test
+    @DisplayName("배틀그라운드 방을 만들면 공통부터 맵까지 합친 용어를 첫 버전에 저장한다")
+    void savesMergedDefaultTerms() {
+        snapshots.createForNewRoom("r_1", "pubg", "erangel");
+        snapshots.createForNewRoom("r_10", "pubg", null);
+
+        var terms =
+                json.readTree(redis.opsForValue().get("room:r_1:glossary:v1")).required("terms");
+        var layers = new HashMap<String, String>();
+        for (var term : terms) {
+            // 워커는 모르는 필드가 하나라도 있으면 용어집 전체를 읽지 못한다.
+            assertThat(term.propertyNames())
+                    .containsExactlyInAnyOrder(
+                            "term_id", "layer", "source_text", "source_lang", "translations");
+            layers.put(
+                    term.required("source_text").stringValue(),
+                    term.required("layer").stringValue());
+        }
+        assertThat(layers)
+                .containsEntry("개피", "COMMON")
+                .containsEntry("연막", "GENRE")
+                .containsEntry("자기장", "MECHANIC")
+                .containsEntry("3렙", "GAME")
+                .containsEntry("포친키", "MAP");
+        assertThat(redis.opsForValue().get("room:r_10:glossary:v1"))
+                .contains("자기장")
+                .doesNotContain("포친키");
+    }
+
+    @Test
     @DisplayName("저장하지 못하면 번호를 돌려주지 않고 예외를 내 방 생성도 실패하게 한다")
     void failsWhenRedisIsDown() {
         var brokenRedis = mock(StringRedisTemplate.class);
         when(brokenRedis.opsForValue()).thenThrow(new RedisConnectionFailureException("연결 실패"));
 
         assertThatThrownBy(() ->
-                        new RoomGlossarySnapshots(brokenRedis, json)
+                        new RoomGlossarySnapshots(brokenRedis, json, defaultTerms)
                                 .createForNewRoom("r_1", "pubg", null))
                 .isInstanceOf(RedisConnectionFailureException.class);
     }

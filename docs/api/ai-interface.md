@@ -189,7 +189,7 @@ sequenceDiagram
 | `glossary_version` | integer | O | 용어집 번호. 키의 `N`과 같은 값 | 명세 |
 | `terms` | object 배열 | O | 합친 용어 목록 | 명세 |
 | `terms[].term_id` | string | O | 용어 ID | 명세 |
-| `terms[].layer` | string | O | 용어의 출처. `ROOM`(방 용어). 공통·장르·게임 용어의 값은 미정 | 명세 |
+| `terms[].layer` | string | O | 용어의 출처. `COMMON`(공통), `GENRE`(장르), `MECHANIC`(게임 규칙), `GAME`(게임), `MAP`(맵), `ROOM`(방 용어). 같은 말이면 뒤쪽을 쓴다 | 명세 |
 | `terms[].source_text` | string | O | 원래 표현 | 명세 |
 | `terms[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `terms[].translations` | object(언어 코드별 string) | O | 언어별 번역 표현 | 명세 |

@@ -1,7 +1,6 @@
 package com.pingpong.api.glossary;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -16,10 +15,12 @@ public class RoomGlossarySnapshots {
 
     private final StringRedisTemplate redis;
     private final JsonMapper json;
+    private final DefaultTerms defaultTerms;
 
-    RoomGlossarySnapshots(StringRedisTemplate redis, JsonMapper json) {
+    RoomGlossarySnapshots(StringRedisTemplate redis, JsonMapper json, DefaultTerms defaultTerms) {
         this.redis = redis;
         this.json = json;
+        this.defaultTerms = defaultTerms;
     }
 
     /**
@@ -28,10 +29,11 @@ public class RoomGlossarySnapshots {
      * <p>방을 만들 때 한 번, 방 상태를 저장하기 전에 부른다. 방 상태가 먼저 저장되면 워커가 아직 없는 용어집을 찾는다. 저장하지 못하면 예외를 내므로 방 생성도
      * 실패로 처리한다.
      *
-     * <p>아직 어떤 게임이든 빈 용어집을 저장한다. {@code game} 과 {@code map} 은 기본 용어 팩을 합칠 때 쓴다.
+     * <p>{@code game} 과 {@code map} 에 연결된 기본 용어를 넣는다. 연결된 용어가 없는 게임이면 빈 용어집을 저장한다.
      */
     public int createForNewRoom(String roomId, String game, @Nullable String map) {
-        var snapshot = Map.of("glossary_version", FIRST_VERSION, "terms", List.of());
+        var terms = defaultTerms.find(game, map);
+        var snapshot = Map.of("glossary_version", FIRST_VERSION, "terms", terms);
         redis.opsForValue().set(key(roomId, FIRST_VERSION), json.writeValueAsString(snapshot));
         return FIRST_VERSION;
     }
