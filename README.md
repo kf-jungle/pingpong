@@ -68,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (설정과 방 상태 읽기, [STT·번역·합성 모의 연동](docs/room-contracts.md))
+**4. 워커** (설정과 방 상태 읽기, STT·번역 호출, [합성 모의 연동](docs/room-contracts.md). 기본은 모두 가짜 응답이고, `STT_PROVIDER`와 `TRANSLATION_PROVIDER`를 `vllm`으로 바꾸면 모델 서버를 부른다)
 
 ```
 cd ai-worker
