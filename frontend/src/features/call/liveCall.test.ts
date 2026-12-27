@@ -32,11 +32,11 @@ afterEach(() => {
 });
 
 test.each([
-  ["사라지면", undefined],
-  ["0부터 다시 세면", 0],
+  ["사라지면", undefined, 1],
+  ["0부터 다시 세면", 0, 0],
 ])(
   "통역음 수신 통계가 %s 다시 늘어날 때까지 원음을 끄지 않는다",
-  async (_, reset) => {
+  async (_, reset, volumeAtSameCount) => {
     const on = vi.spyOn(Room.prototype, "on");
     let state!: CallState;
     createLiveCall(me, [me, speaker], (next) => {
@@ -73,7 +73,9 @@ test.each([
 
     expect(await originalVolumeAfter(12)).toBe(1);
     expect(await originalVolumeAfter(reset)).toBe(1);
-    // 다시 늘어나면 통역음을 받는 중이므로 원음을 끈다.
-    expect(await originalVolumeAfter(60)).toBe(0);
+    // 사라졌다가 같은 값이면 늘지 않은 것이고, 0부터 다시 세어 같은 값이면 늘어난 것이다.
+    expect(await originalVolumeAfter(12)).toBe(volumeAtSameCount);
+    await originalVolumeAfter(60);
+    expect(await originalVolumeAfter(70)).toBe(0);
   },
 );
