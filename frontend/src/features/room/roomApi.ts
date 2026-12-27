@@ -1,4 +1,5 @@
 import { createApi, type Transport } from "../../shared/api/client";
+import { apiOrigin } from "../../shared/api/session";
 import { roomDetailSchema, type RoomDetail } from "./roomSchemas";
 
 export type FetchRoomDetail = (
@@ -8,7 +9,7 @@ export type FetchRoomDetail = (
 ) => Promise<RoomDetail>;
 
 export function createRoomApi(
-  transport: Transport = (path, init) => fetch(path, init),
+  transport: Transport = (path, init) => fetch(apiOrigin() + path, init),
 ) {
   const request = createApi(transport);
 

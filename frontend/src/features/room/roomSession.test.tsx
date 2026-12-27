@@ -11,7 +11,7 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../shared/api/client";
 import { RoomStatusBanner } from "../call/RoomStatusBanner";
-import { createRoomApi } from "./roomApi";
+import { createRoomApi, defaultRoomApi } from "./roomApi";
 import {
   parseRoomWsEvent,
   roomDetailSchema,
@@ -24,7 +24,7 @@ import {
   setRoomParticipantVolume,
   useRoomSession,
 } from "./roomSession";
-import type { WebSocketLike } from "./roomSocket";
+import { buildRoomWsUrl, type WebSocketLike } from "./roomSocket";
 
 function loadContract(relativePath: string): string {
   return readFileSync(
@@ -85,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   disconnectRoomSession();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -112,6 +113,30 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
   ).toBeNull();
   expect(parseRoomWsEvent("not-json")).toBeNull();
 });
+
+test.each([
+  [
+    "https://ping-pong.tech",
+    "https://api.ping-pong.tech",
+    "wss://api.ping-pong.tech",
+  ],
+  ["http://localhost:5173", "", "ws://localhost:5173"],
+])(
+  "%s에서 방 조회와 WebSocket이 같은 API 서버로 연결된다",
+  async (pageOrigin, apiOrigin, wsOrigin) => {
+    vi.stubGlobal("location", new URL(pageOrigin));
+    const response = new Response(loadContract("room/detail.response.json"));
+    const request = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch", request);
+
+    await defaultRoomApi.fetchRoomDetail("r_7", "test-token");
+    const [url, init] = request.mock.calls[0];
+    expect(url).toBe(`${apiOrigin}/api/v1/rooms/r_7`);
+    expect(init.headers.Authorization).toBe("Bearer test-token");
+    expect(init.credentials).not.toBe("include");
+    expect(buildRoomWsUrl("r_7")).toBe(`${wsOrigin}/ws/rooms/r_7`);
+  },
+);
 
 test("방 조회 API는 Authorization Bearer 헤더로 room_token을 전달한다", async () => {
   let receivedAuth = "";

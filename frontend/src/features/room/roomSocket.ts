@@ -1,3 +1,4 @@
+import { apiOrigin } from "../../shared/api/session";
 import { parseRoomWsEvent, type RoomWsEvent } from "./roomSchemas";
 
 export type RoomSocketConnectionState =
@@ -59,8 +60,8 @@ export function buildRoomWsUrl(roomId: string, wsBaseUrl?: string): string {
   if (wsBaseUrl) {
     return wsBaseUrl.replace(/\/$/, "") + path;
   }
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}${path}`;
+  const origin = apiOrigin() || window.location.origin;
+  return origin.replace(/^http/, "ws") + path;
 }
 
 export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
