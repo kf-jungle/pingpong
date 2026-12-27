@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 class GuestSessionController {
 
     // 첫 응답에 쿠키가 실리므로, 방을 만들면서 세션까지 만들면 응답을 잃었을 때 재시도를 같은 사람으로 알아볼 수 없다.
-    // 게스트 방 생성을 닫을 때 같이 지운다(PP-48).
+    // 게스트 방 생성을 닫을 때 화면의 호출과 함께 지운다. 서버만 지우면 화면이 204를 못 받아 방을 못 만든다(PP-48).
     @Operation(
             summary = "방 만들기 전 게스트 세션 발급",
             description =
