@@ -4,7 +4,7 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from redis.exceptions import ResponseError
+from redis.exceptions import RedisError
 
 from interpretation.stages.glossary import Term
 
@@ -49,8 +49,11 @@ async def read_room_snapshot(
 
     try:
         terms, glossary_error = await _read_terms(room_id, version, get)
-    except (ResponseError, ValueError) as error:
+    except ValueError as error:
         terms, glossary_error = last_terms, str(error)
+    except (RedisError, OSError) as error:
+        # 오류 문구에는 서버 주소가 들어 있어 종류만 남긴다.
+        terms, glossary_error = last_terms, type(error).__name__
 
     return RoomSnapshot(
         room_id=room_id,

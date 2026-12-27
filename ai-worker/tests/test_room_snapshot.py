@@ -3,6 +3,7 @@ import json
 from unittest.mock import AsyncMock, call
 
 import pytest
+from redis.exceptions import ConnectionError, RedisError, TimeoutError
 
 from interpretation.room_snapshot import read_room_snapshot
 from interpretation.stages.glossary import Term
@@ -79,6 +80,20 @@ def test_용어집만_못_읽으면_다른_버전을_찾지_않고_최신_참여
     assert snapshot.terms == last_terms
     assert snapshot.glossary_error
     assert get.await_args_list == [call("room:r_1:state"), call("room:r_1:glossary:v3")]
+
+
+@pytest.mark.parametrize("error", [ConnectionError(), TimeoutError()])
+def test_용어집_조회_중_연결이_끊기거나_시간이_초과돼도_방금_읽은_설정을_쓴다(
+    error: RedisError,
+) -> None:
+    state = {**STATE, "participants": [{"participant_id": "p_1", "voice_clone_on": False}]}
+    get = AsyncMock(side_effect=[json.dumps(state), error])
+
+    snapshot = asyncio.run(read_room_snapshot("r_1", get, (Term(**TERM),)))
+
+    assert snapshot.participants["p_1"]["voice_clone_on"] is False
+    assert snapshot.terms == (Term(**TERM),)
+    assert snapshot.glossary_error == type(error).__name__
 
 
 def test_정상으로_읽은_빈_용어집은_마지막_용어를_대신한다() -> None:

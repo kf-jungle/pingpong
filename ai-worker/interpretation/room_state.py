@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 from redis.asyncio import Redis
@@ -88,4 +88,14 @@ async def watch_room_state(
         except (KeyError, TypeError, ValueError):
             # 마지막으로 읽은 상태를 쓰면서 다시 읽는다.
             logger.exception("방 상태를 읽을 수 없습니다")
+        # 못 읽는 동안 복제 동의가 철회됐을 수 있어 다시 읽을 때까지 기본 음성을 쓴다.
+        # `state`를 바꿔 두어야 다시 읽었을 때 달라진 것으로 보고 원래 설정을 알린다.
+        if state:
+            unconfirmed = {
+                participant_id: replace(participant, voice_clone_on=False)
+                for participant_id, participant in state.participants.items()
+            }
+            if unconfirmed != state.participants:
+                state = replace(state, participants=unconfirmed)
+                on_change(state)
         await asyncio.sleep(RETRY_SECONDS)
