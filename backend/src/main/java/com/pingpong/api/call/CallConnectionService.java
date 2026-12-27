@@ -45,8 +45,10 @@ public class CallConnectionService {
      * 참여자로 여러 번 불러도 된다.
      */
     public void disconnect(String roomId, String participantId) {
+        var revoked = false;
         try {
             roomTokens.revoke(roomId, participantId);
+            revoked = true;
         } catch (RuntimeException e) {
             // 퇴장은 이미 커밋됐으므로 요청을 실패시키지 않는다. 아래에서 다시 지운다.
             log.warn(
@@ -55,14 +57,26 @@ public class CallConnectionService {
                     participantId,
                     e.getClass().getSimpleName());
         }
-        removals.execute(() -> remove(roomId, participantId, 1));
+        schedule(roomId, participantId, revoked, 1, 0);
     }
 
-    private void remove(String roomId, String participantId, int attempt) {
+    private void schedule(
+            String roomId, String participantId, boolean revoked, int attempt, long delaySeconds) {
+        removals.schedule(
+                () -> remove(roomId, participantId, revoked, attempt),
+                delaySeconds,
+                TimeUnit.SECONDS);
+    }
+
+    private void remove(String roomId, String participantId, boolean revoked, int attempt) {
         String failure;
         try {
             // 연결을 먼저 끊으면 그 사이에 새 통화 토큰을 받아 다시 들어올 수 있다.
-            roomTokens.revoke(roomId, participantId);
+            // 한 번 지웠으면 다시 지우지 않는다. 그 뒤에 Redis 가 멈춰도 연결은 끊어야 한다.
+            if (!revoked) {
+                roomTokens.revoke(roomId, participantId);
+                revoked = true;
+            }
             // LiveKit 은 이 시각보다 앞선 초에 갱신된 토큰만 막는다. 끊는 사이에 갱신된 토큰과 서버 시계 차이까지 덮도록 10초 뒤로 보낸다.
             var revokeBefore = Instant.now().plusSeconds(10).getEpochSecond();
             var response = livekit.removeParticipant(roomId, participantId, revokeBefore).execute();
@@ -88,10 +102,7 @@ public class CallConnectionService {
                 participantId,
                 attempt,
                 failure);
-        removals.schedule(
-                () -> remove(roomId, participantId, attempt + 1),
-                1L << (attempt - 1),
-                TimeUnit.SECONDS);
+        schedule(roomId, participantId, revoked, attempt + 1, 1L << (attempt - 1));
     }
 
     @PreDestroy
