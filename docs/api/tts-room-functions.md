@@ -1,6 +1,6 @@
 # TTS·입장 함수 입출력 형식
 
-> 상태: 제안 (2026-12-24 작성, 2026-12-25 수정, 지호). 통역 워커가 부르는 TTS 함수와, Spring Boot 안에서 지호와 영민의 코드가 서로 부르는 입장 함수의 형식이다. 노션 사본이 아니다.
+> 상태: 제안 (2026-12-24 작성, 2026-12-27 수정, 지호). 통역 워커가 부르는 TTS 함수와, Spring Boot 안에서 지호와 영민의 코드가 서로 부르는 입장 함수의 형식이다. 노션 사본이 아니다.
 
 ## 1. 표시
 
@@ -25,7 +25,7 @@
 | [`issueTokens`](#62-issuetokens) | 입장에 필요한 토큰을 발급한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
 | [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | `RoomTokenService.find`(지호) | `backend/` (Java) | 제안 |
 | [`handlePresence`](#64-handlepresence) | LiveKit의 입장·퇴장 알림을 반영한다 | 영민 | 웹훅 처리(지호) | `backend/` (Java) | 추측 |
-| [`disconnect`](#65-disconnect) (12/27 예정) | 참여자의 연결을 끊는다 | 지호 | 퇴장·내보내기 처리(영민) | `backend/` (Java) | 추측 |
+| [`disconnect`](#65-disconnect) | 참여자의 연결을 끊는다 | 지호 | 퇴장·내보내기 처리(영민) | `backend/` (Java) | 제안 |
 | [`RoomTokenService.find`](#66-room_token으로-참여자-찾기) | `room_token`으로 참여자를 찾는다 | 지호 | REST 인증 필터(지호), WebSocket 연결 처리(소희) | `backend/` (Java) | 제안 |
 | [`joinRoom`](#67-joinroom) | 참여자를 저장하고 입장 응답을 만든다 | 영민 | 입장 API(영민, 지호, 상철) | `backend/` (Java) | 제안 |
 
@@ -40,7 +40,7 @@
 | `joinRoom` 안 | 참여자와 방 상태 저장(영민) → `issueTokens`(지호) → 워커와 방 전체에 `participant.joined` 알림(영민) → 입장 응답(영민) |
 | 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → `isActive`(영민) → LiveKit 토큰 발급(지호) |
 | 연결 끊김 | LiveKit 웹훅 → 서명 확인과 중복 거르기(지호) → `handlePresence`(영민) |
-| 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → `isActive`(영민) → 참여자 상태 변경(영민) → `disconnect`(지호). 12/27 전에는 `revoke`(R12) |
+| 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → `isActive`(영민) → 참여자 상태 변경과 DB 커밋(영민) → `disconnect`(지호) |
 
 ## 4. TTS 함수
 
@@ -336,7 +336,7 @@
 
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
-| R6 | `RoomTokenService.find`가 `room_token`을 확인한 다음 부른다. `false`면 `room_token`이 유효하지 않을 때와 똑같이 처리한다. 그래서 REST 요청, WebSocket 연결, LiveKit 토큰 재발급에 모두 적용된다. DB에 퇴장을 저장한 뒤 `revoke`(R12)가 실패하면 `room_token`이 최대 24시간 유효하게 남는데, 이때도 나간 사람을 막기 위해서다 | 제안 |
+| R6 | `RoomTokenService.find`가 `room_token`을 확인한 다음 부른다. `false`면 `room_token`이 유효하지 않을 때와 똑같이 처리한다. 그래서 REST 요청, WebSocket 연결, LiveKit 토큰 재발급에 모두 적용된다. DB에 퇴장을 저장한 뒤 `disconnect`(R20)가 `room_token`을 지우지 못하면 `room_token`이 최대 24시간 유효하게 남는데, 이때도 나간 사람을 막기 위해서다 | 제안 |
 | R15 | 참여자를 저장한 때부터 퇴장이 확정될 때까지 `true`다. LiveKit에 연결하기 전과, 연결이 끊겨 재접속을 기다리는 동안(U1)에도 `true`다. `false`면 토큰을 다시 받지 못해 돌아올 수 없다 | 제안 |
 | R16 | 영민이 이 함수를 제공하면 지호가 `find`에 더한다. `joinRoom`이 `RoomTokenService`를 부르므로(R18), 두 클래스가 서로를 필요로 하지 않도록 `isActive`는 `joinRoom`과 다른 클래스에 둔다. 그 전까지 [PR #141](https://github.com/kf-jungle/pingpong/pull/141)의 `find`는 `room_token`만 확인한다 | 제안 |
 
@@ -395,6 +395,8 @@
 
 ### 6.5 `disconnect`
 
+`CallConnectionService.disconnect(roomId, participantId)`를 부른다.
+
 입력
 
 | 필드 | 타입 | 필수 | 뜻 |
@@ -406,8 +408,10 @@
 
 | 번호 | 규칙 | 근거 |
 |---|---|:-:|
-| R11 | LiveKit 연결을 끊고 그 참여자의 `room_token`도 무효로 한다 | 추측 |
-| R12 | `disconnect`는 12/27에 만들 예정이다. 그 전에는 [PR #141](https://github.com/kf-jungle/pingpong/pull/141)의 `RoomTokenService.revoke(roomId, participantId)`만 있다. `revoke`는 `room_token`만 무효로 하고 LiveKit 연결은 끊지 않는다. 퇴장, 내보내기, 연결이 끊긴 사람을 퇴장으로 확정할 때 부르고, 잠깐 끊겼을 때는 부르지 않는다 | 제안 |
+| R11 | 그 참여자의 `room_token`을 먼저 무효로 한 다음 LiveKit 연결을 끊는다. 순서가 반대면 그 사이에 새 LiveKit 토큰을 받아 다시 들어올 수 있다 | 제안 |
+| R12 | 퇴장, 내보내기, 연결이 끊긴 사람을 퇴장으로 확정할 때 부르고, 잠깐 끊겼을 때는 부르지 않는다. DB에 퇴장을 커밋한 뒤에 부른다. 커밋 전에 부르면 되돌렸을 때 방에 남은 사람의 연결만 끊긴다 | 제안 |
+| R20 | `room_token`이 무효가 되면 바로 돌아오고, LiveKit 연결은 뒤에서 끊는다. Redis나 LiveKit이 멈춰 실패해도 예외를 내지 않고, 간격을 1초부터 두 배씩 늘려 6번 다시 시도한다. 그래도 안 되면 오류 로그를 남긴다. `room_token`을 한 번 지운 뒤에는 LiveKit 연결 끊기만 다시 시도하므로, 그 뒤에 Redis가 멈춰도 연결은 끊는다. 한 번도 지우지 못한 채 Redis가 계속 멈춰 있으면 LiveKit 연결도 끊지 못한다. 다시 시도하는 중에 API 서버가 꺼지면 남은 시도는 사라진다. 이미 나간 사람이면 성공으로 본다. 같은 사람으로 여러 번 불러도 된다 | 제안 |
+| R21 | 나간 사람이 가지고 있던 LiveKit 토큰은 발급한 지 10분까지 유효하다. LiveKit 서버 설정에 `token_revocation.enabled: true`가 있어야 그 토큰으로 다시 들어오지 못한다. LiveKit은 통화 중에도 토큰을 새로 주고, 함께 보낸 시각보다 앞선 초에 갱신된 토큰만 막는다. 그래서 `disconnect`는 끊는 시각보다 10초 뒤를 보내, 끊는 사이에 갱신된 토큰까지 막는다 | 제안 |
 
 입력 예시
 
@@ -528,9 +532,8 @@
 | U8 | 최대 대기 시간(T12) | 값은 환경 변수로 둔다 | 실제 모델의 지연을 측정한 뒤 |
 | U12 | 1:1 통화와 음성 채널의 방을 만드는 함수 | 영민이 만들고 지호와 상철이 부른다. 1:1 통화는 DM 대화방 ID를 받아 정원 2명의 방을 만들고 `room_id`를 돌려준다. 방 상태의 필수 필드 `game`에 넣을 값과, 통화를 수락할 때 `room_id`로 DM 대화방을 찾는 방법도 정해야 한다 (추측) | 1:1 통화는 12/28 구현 전 |
 | U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1). 듣는 사람을 정하는 필드와 이 답변의 `sequence`를 매기는 방법을 상철, 영민, 지호가 함께 정한다 | 음성 명령을 구현하기 전 |
-| U14 | `disconnect`가 실패했을 때 | 지호 쪽에서 다시 시도한다 (추측). 퇴장을 저장한 뒤라 본인과 방장이 다시 요청해도 끊을 수 없고, LiveKit 연결만 남는다 | 12/27 `disconnect`를 만들 때 |
 | U15 | 긴급한 말이 왔을 때 재생 중인 일반 말을 끊는지 | 재생 중인 말은 끊지 않고, 끝나면 바로 긴급한 말을 재생한다 | 긴급 지시 우선 재생을 구현하기 전 |
 | U16 | 앞 번호를 기다리지 않고 넘어가 재생하지 못한 음성(T12, T13)을 워커에 알리는 방법 | 재생기가 건너뛴 사람과 번호를 로그로 남기고, 원음으로는 바꾸지 않는다 (추측). 합성은 성공했으므로 워커는 정상으로 본다(T11). 출력의 `error_code`는 목표 언어마다 하나라서 한 사람만 놓친 경우를 나타낼 수 없다 | U8의 값을 정할 때 |
 | U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 같은 방에 `user_id`나 `guest_id`가 같은 참여자가 있으면 새로 만들지 않고 그 `participant_id`로 토큰만 다시 발급한다. 정원은 확인하지 않고 `participant.joined`도 보내지 않는다 (추측). 정하지 않으면 새로고침한 사람이 둘이 되거나, 정원이 찬 방에서 본인이 `ROOM_FULL`로 막힌다 | `joinRoom`을 구현하기 전 |
 
-U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6으로 옮겼다.
+U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6, U14는 R20으로 옮겼다.

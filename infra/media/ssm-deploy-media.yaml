@@ -1,0 +1,14 @@
+schemaVersion: '2.2'
+description: 서버 B에서 검증한 통화 중계 설정만 적용
+parameters:
+  MediaDigest:
+    type: String
+    interpolationType: ENV_VAR
+    allowedPattern: '^[0-9a-f]{64}$'
+mainSteps:
+  - action: aws:runShellScript
+    name: deployMedia
+    inputs:
+      timeoutSeconds: '720'
+      runCommand:
+        - 'exec /usr/bin/flock -w 90 /run/pingpong-media-deploy.lock /usr/bin/python3 -I -B /opt/pingpong/infra/media/deploy.py "$SSM_MediaDigest"'

@@ -2,7 +2,7 @@ package com.pingpong.api.call;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-enum VoiceCloneState {
+public enum VoiceCloneState {
     @JsonProperty("collecting")
     COLLECTING,
 
