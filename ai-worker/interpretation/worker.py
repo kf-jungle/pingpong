@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 STT_SAMPLE_RATE_HZ = 16_000
 # 말끝을 무음 길이로만 정한다. 중간 인식을 함께 보는 판단은 PP-20에서 만든다.
 END_OF_SPEECH_SILENCE_SECONDS = 0.5
+# 쉬지 않고 말해도 이 길이마다 끊어 통역한다. 말끝까지 기다리면 듣는 사람은 그동안 아무 소리도
+# 듣지 못하고, VAD는 60초 뒤의 소리를 버린다.
+# shortcut: 낱말 중간에서도 끊긴다. PP-20에서 문장이 끝난 곳을 찾아 먼저 끊는다.
+MAX_UTTERANCE_SECONDS = 20
 # 워커의 LiveKit 속성 이름. 뒤에 화자의 참여자 ID가 붙고, 값은 통역에 실패한 언어 목록이다.
 FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
 
@@ -146,16 +150,25 @@ class Interpreter:
 
         feeding = asyncio.create_task(feed())
         utterance: Utterance | None = None
+        pcm = bytearray()
         try:
             async for event in speech:
                 if event.type == VADEventType.START_OF_SPEECH:
                     utterance = self._begin(participant_id)
-                elif event.type == VADEventType.END_OF_SPEECH and utterance:
-                    self._sequence += 1
-                    # 말끝은 조용해지고 0.5초 뒤에 알 수 있으므로 그만큼 뺀다.
-                    utterance.ended_at = time.monotonic() - event.silence_duration
-                    pcm = b"".join(bytes(frame.data) for frame in event.frames)
-                    self._start(self._interpret(utterance, self._sequence, pcm))
+                    pcm = bytearray(event.frames[0].data)
+                elif not utterance:
+                    continue
+                elif event.type == VADEventType.INFERENCE_DONE:
+                    pcm += event.frames[0].data
+                    if len(pcm) >= MAX_UTTERANCE_SECONDS * STT_SAMPLE_RATE_HZ * 2:
+                        self._end(utterance, pcm, time.monotonic())
+                        utterance = self._begin(participant_id)
+                        pcm = bytearray()
+                else:
+                    # 끊은 뒤로 말이 없었으면 남은 것은 말끝의 무음뿐이라 버린다.
+                    if len(pcm) > round(event.silence_duration * STT_SAMPLE_RATE_HZ) * 2:
+                        # 말끝은 조용해지고 0.5초 뒤에 알 수 있으므로 그만큼 뺀다.
+                        self._end(utterance, pcm, time.monotonic() - event.silence_duration)
                     utterance = None
         finally:
             feeding.cancel()
@@ -174,6 +187,11 @@ class Interpreter:
             return None
         original_langs = self._original_langs(participant_id)
         return Utterance(f"u_{uuid.uuid4().hex}", speaker, self._state, original_langs)
+
+    def _end(self, utterance: Utterance, pcm: bytearray, ended_at: float) -> None:
+        self._sequence += 1
+        utterance.ended_at = ended_at
+        self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
 
     async def _interpret(self, utterance: Utterance, sequence: int, audio: bytes) -> None:
         speaker = utterance.speaker
