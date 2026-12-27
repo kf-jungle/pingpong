@@ -22,6 +22,10 @@ PARAMETERS = {
         "LIVEKIT_API_SECRET": True,
         "REDIS_URL": True,
         "API_BASE_URL": False,
+        "STT_PROVIDER": False,
+        "STT_URL": False,
+        "TRANSLATION_PROVIDER": False,
+        "TRANSLATION_URL": False,
     },
 }
 
