@@ -25,6 +25,8 @@ P0 API 12개다.
 
 동의 항목 변경. 인증: Participant
 
+세 항목을 모두 보낸다. `voice_sample: false`는 정상적인 선택으로 저장하고 그대로 반환한다. 필드 누락 또는 `null`은 `422 INVALID_REQUEST`다.
+
 **성공**
 
 - `200` 변경한 전체 동의 상태 반환
@@ -33,14 +35,14 @@ P0 API 12개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `ai_processing` | boolean | O | 음성 AI 처리 동의. `false`면 입장 불가 | 명세 |
-| `voice_sample` | boolean | O | 목소리 샘플 사용 동의. `false`면 입장 불가 | 명세 |
+| `ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
+| `voice_sample` | boolean | O | 목소리 샘플 사용 동의. `false`면 샘플 사용에 동의하지 않은 것으로 저장 | 명세 |
 | `transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
 
 ```json
 {
   "ai_processing": true,
-  "voice_sample": true,
+  "voice_sample": false,
   "transcript": false
 }
 ```
@@ -52,7 +54,7 @@ P0 API 12개다.
 ```json
 {
   "ai_processing": true,
-  "voice_sample": true,
+  "voice_sample": false,
   "transcript": false
 }
 ```
@@ -61,11 +63,12 @@ P0 API 12개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `CONSENT_REQUIRED` | 필수 동의 항목을 `false`로 보냄 |
+| 401 | `ROOM_TOKEN_INVALID` | 토큰이 무효이거나 퇴장한 참여자 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 
 **참고**
 
-- PUT이므로 세 항목을 모두 보낸다.
+- 현재 참여자의 세 동의 값과 변경 이력을 한 번에 저장한다. 샘플 사용 동의를 철회하면 해당 방의 복제 설정을 끄고 샘플 ID 연결을 해제한다.
 - 통화 중 필수 동의를 철회할 때의 처리는 미정이다. 상위 페이지 "팀 확인이 필요한 항목" 10번 참고.
 
 ### POST /voice-samples

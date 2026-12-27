@@ -113,7 +113,13 @@ class SecurityConfig {
                 // 기본값은 로그인하지 않은 요청마다 Redis 에 세션을 만든다.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .authorizeHttpRequests(requests ->
-                        requests.dispatcherTypeMatchers(DispatcherType.ERROR)
+                        requests.requestMatchers(HttpMethod.POST, "/api/v1/guest-consents")
+                                .permitAll()
+                                .requestMatchers(
+                                        HttpMethod.PUT,
+                                        "/api/v1/guest-consents/{entryId}/transcript")
+                                .permitAll()
+                                .dispatcherTypeMatchers(DispatcherType.ERROR)
                                 .permitAll()
                                 .requestMatchers("/actuator/health")
                                 .permitAll()

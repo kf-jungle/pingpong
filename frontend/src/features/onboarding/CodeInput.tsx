@@ -30,8 +30,7 @@ export function CodeInput({ locked }: { locked: boolean }) {
           e.target.value
             .split("/")
             .pop()
-            ?.toUpperCase()
-            .replace(/[^0-9A-Z]/g, "")
+            ?.replace(/[^0-9a-zA-Z]/g, "")
             .slice(0, 6) ?? "";
         update({ code: raw });
       }}

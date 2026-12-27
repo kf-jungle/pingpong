@@ -1,4 +1,4 @@
-import { people, useDemo } from "../../app/store";
+import { useRoomPeople, useDemo } from "../../app/store";
 import { Avatar } from "../../shared/Avatar";
 import type { CSSProperties } from "react";
 import { Agent } from "../agent/Agent";
@@ -13,6 +13,7 @@ import {
 } from "../../shared/layouts";
 import { ServerSidebar } from "../workspace/ServerSidebar";
 export function ProfileCardScreen() {
+  const people = useRoomPeople();
   const selected = useDemo((s) => s.selected);
   const [name, lang] = people[selected];
   return (
