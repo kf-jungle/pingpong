@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import Callable
 from contextlib import aclosing
@@ -111,14 +112,21 @@ class VoiceClones:
             if response.status == 403:
                 raise InactiveSpeaker
             if response.status != 200 or response.content_type != "application/json":
-                raise ValueError("복제용 녹음 주소 발급 실패")
+                raise ValueError("복제용 화자 조회 실패")
             body = bytearray()
             async for chunk in response.content.iter_chunked(4096):
                 body.extend(chunk)
                 if len(body) > 16384:
                     raise ValueError("녹음 주소 응답 크기 초과")
             data = json.loads(body)
-        url = data.get("ref_audio") if isinstance(data, dict) else None
+        if not isinstance(data, dict) or len(data) != 1:
+            raise ValueError("화자 응답은 하나의 입력만 허용합니다.")
+        if "voice" in data:
+            name = data["voice"]
+            if not isinstance(name, str) or not re.fullmatch(r"pp_[a-f0-9]{32}", name):
+                raise ValueError("등록 화자 이름이 올바르지 않습니다.")
+            return name
+        url = data.get("ref_audio")
         if not isinstance(url, str):
             raise ValueError("녹음 주소 누락")
         parts = urlsplit(url)

@@ -23,12 +23,12 @@
 
 ## 통화 중 워커 C → GPU
 
-서버 A는 등록·미리 듣기, 동의와 소유권 확인, 짧은 S3 읽기 주소 발급을 맡는다. 번역문과 합성음은 C와 GPU 사이에서만 전달한다. A의 등록용 모델 HTTP 동시 요청 한도는 통화에 적용되지 않는다.
+서버 A는 등록·미리 듣기, 동의와 소유권 확인, 등록 화자 이름 조회 또는 S3 읽기 주소 발급을 맡는다. 번역문과 합성음은 C와 GPU 사이에서만 전달한다. A의 등록용 모델 HTTP 동시 요청 한도는 통화에 적용되지 않는다.
 
 1. C가 A의 `POST /internal/voice-clones/check`에 [화자](../../contracts/voice/check.request.json)를 보내면 A는 재실·AI 동의와 복제 자격을 확인한다. 샘플 ID가 null이면 재실·AI 동의만 확인한다. 정상은 204, 퇴장·AI 미동의는 403, 복제 불가는 409다.
-2. C는 `POST /internal/voice-clones/reference`에 같은 화자를 보낸다. A는 복제 자격을 확인하고 [15초짜리 읽기 주소](../../contracts/voice/reference.response.json)를 200, `Cache-Control: no-store`로 보낸다. 두 요청에만 A용 워커 토큰을 실어 보낸다. 기존 `/internal/voice-clones/synthesize`는 제거했다.
-3. C가 [Base 요청](../../contracts/voice/synthesize.request.json)을 `VOICE_CLONE_URL`로 보낸다. GPU는 주소로 녹음을 읽고 24 kHz 모노 PCM16을 스트리밍한다. 워커는 조각 전달 전 권한을 다시 확인한다. 첫 조각을 넘긴 뒤 실패하면 남은 조각을 버리고 같은 문장을 다시 합성하지 않는다.
+2. C는 `POST /internal/voice-clones/reference`에 같은 화자를 보낸다. A는 복제 자격을 확인하고 [등록 화자 이름](../../contracts/voice/profile.response.json) 또는 [15초짜리 읽기 주소](../../contracts/voice/reference.response.json)를 200, `Cache-Control: no-store`로 보낸다. 두 요청에만 A용 워커 토큰을 실어 보낸다. 기존 `/internal/voice-clones/synthesize`는 제거했다.
+3. C가 등록 모드에서는 [화자 이름](../../contracts/voice/synthesize.profile.request.json), 기존 모드에서는 [원본 주소](../../contracts/voice/synthesize.request.json)를 `VOICE_CLONE_URL`로 보낸다. 두 입력을 동시에 받으면 거절한다. 등록 모드는 통화 중 S3 조회나 특징 추출을 반복하지 않는다. 모델은 24 kHz 모노 PCM16을 스트리밍한다. 워커는 조각 전달 전 권한을 다시 확인한다. 첫 조각을 넘긴 뒤 실패하면 남은 조각을 버리고 같은 문장을 다시 합성하지 않는다.
 4. 복제가 꺼졌거나 첫 조각 전 복제 실패 시 남은 시간 안에서 [CustomVoice 요청](../../contracts/voice/default.request.json)을 `VOICE_DEFAULT_URL`로 한 번만 보낸다. PP-17에 `clones.speech.fetch_wav`를 넘기면 기본음 WAV를 받아 음량을 조절한다. 기본음에는 샘플·녹음 주소를 보내지 않는다.
 5. 권한 확인은 건당 최대 150ms이며 발화의 남은 기한 안에서만 기다린다. 서버 A가 403을 반환하면 기본음도 중단한다. 연결 실패·확인 시간 초과·5xx 등으로 복제 허용을 확인하지 못하면 기본음만 시도한다. 워커 인증 실패(401)도 복제는 불가하며 기본음만 허용한다. 전체 기한이 지나면 `TTS_TIMEOUT`을 반환한다.
 
-모델 API는 [vLLM-Omni Speech API](https://docs.vllm.ai/projects/vllm-omni/en/latest/serving/speech_api/)의 `stream_format=audio`를 지원해야 한다. GPU에서 S3 서울 리전 버킷으로 HTTPS 접근을 허용한다. 모델 입력·서명 주소·인증 헤더를 로그로 남기지 않는다. [배포 설정과 재생기 연결 예시](../PP-22.md)를 참고한다.
+모델 API는 [vLLM-Omni Speech API](https://docs.vllm.ai/projects/vllm-omni/en/latest/serving/speech_api/)의 `stream_format=audio`를 지원해야 한다. 주소 방식에만 GPU에서 S3 서울 리전 버킷으로 HTTPS 접근이 필요하다. 모델 입력·서명 주소·인증 헤더를 로그로 남기지 않는다. [배포 설정과 재생기 연결 예시](../PP-22.md)를 참고한다.

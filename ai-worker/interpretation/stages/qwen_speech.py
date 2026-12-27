@@ -84,7 +84,8 @@ class QwenSpeech:
             "task_type": "Base",
             "input": text,
             "language": LANGUAGES[lang],
-            "ref_audio": reference,
+            # A가 승인한 등록 화자 이름 또는 기존 샘플의 짧은 읽기 주소 중 하나만 전송한다.
+            ("voice" if reference.startswith("pp_") else "ref_audio"): reference,
             "x_vector_only_mode": True,
             "max_new_tokens": 375,
             "response_format": "pcm",

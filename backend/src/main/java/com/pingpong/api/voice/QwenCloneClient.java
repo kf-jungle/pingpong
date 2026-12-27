@@ -27,6 +27,19 @@ class QwenCloneClient {
     }
 
     byte[] synthesize(byte[] reference, String text, String lang) {
+        return synthesizeInput(
+                "ref_audio",
+                "data:audio/wav;base64," + Base64.getEncoder().encodeToString(reference),
+                text,
+                lang);
+    }
+
+    byte[] previewProfile(java.util.UUID registration) {
+        return synthesizeInput(
+                "voice", VoiceProfileClient.name(registration), "안녕하세요. 준비되면 함께 출발해요.", "ko");
+    }
+
+    private byte[] synthesizeInput(String key, String source, String text, String lang) {
         if (endpoint.isBlank()) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         try {
             var body =
@@ -45,12 +58,11 @@ class QwenCloneClient {
                             375,
                             "stream",
                             false,
-                            "ref_audio",
-                            "data:audio/wav;base64,"
-                                    + Base64.getEncoder().encodeToString(reference));
+                            key,
+                            source);
             var request =
                     HttpRequest.newBuilder(URI.create(endpoint))
-                            .timeout(Duration.ofSeconds(15))
+                            .timeout(Duration.ofSeconds(key.equals("voice") ? 12 : 15))
                             .header("Content-Type", "application/json")
                             .header("Accept-Encoding", "identity")
                             .POST(

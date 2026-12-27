@@ -23,6 +23,7 @@ public class VoiceSampleService {
     private final JdbcClient db;
     private final VoiceStorage storage;
     private final QwenCloneClient model;
+    private final VoiceProfiles profiles;
     private final VoiceTranscriber stt;
     private final RoomVoiceSync sync;
     private final Optional<VoiceNotifications> notifications;
@@ -35,6 +36,7 @@ public class VoiceSampleService {
             VoiceStorage storage,
             TransactionTemplate transactions,
             QwenCloneClient model,
+            VoiceProfiles profiles,
             VoiceTranscriber stt,
             RoomVoiceSync sync,
             Optional<VoiceNotifications> notifications) {
@@ -42,6 +44,7 @@ public class VoiceSampleService {
         this.sync = sync;
         this.stt = stt;
         this.model = model;
+        this.profiles = profiles;
         this.transactions = transactions;
         this.db = db;
         this.storage = storage;
@@ -147,11 +150,38 @@ public class VoiceSampleService {
                         .orElseThrow(() -> new ApiException(ErrorCode.TOO_MANY_REQUESTS));
         if (registration) notifications.ifPresent(n -> n.notifyOwners(id));
         byte[] wav;
+        boolean registered = false;
         try {
-            byte[] reference = storage.reference(id, upload.size());
-            activeUpload(user, id);
-            wav = model.synthesize(reference, "안녕하세요. 준비되면 함께 출발해요.", "ko");
+            var current = profiles.active(id);
+            boolean prepare = current.isEmpty() && profiles.enabled();
+            if (current.isPresent()) {
+                wav = model.previewProfile(current.get());
+            } else {
+                byte[] reference = storage.reference(id, upload.size());
+                activeUpload(user, id);
+                if (prepare) {
+                    profiles.prepare(id, attempt, reference);
+                    registered = true;
+                    activeUpload(user, id);
+                    wav = model.previewProfile(attempt);
+                } else {
+                    wav = model.synthesize(reference, "안녕하세요. 준비되면 함께 출발해요.", "ko");
+                }
+            }
+            transactions.executeWithoutResult(tx -> {
+                // 삭제와 만료가 먼저 반영됐다면 늦게 도착한 결과를 버린다.
+                if (db.sql(
+                                        """
+                                        UPDATE voice_uploads SET ready_attempt=CASE WHEN clone_ready THEN ready_attempt ELSE preview_attempts END,clone_ready=true,preview_request=NULL,preview_attempts=0,preview_after=now()+interval '3 seconds'
+                                        WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_request=? AND preview_after>clock_timestamp()
+                                        """)
+                                .params(id, attempt)
+                                .update()
+                        != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+                if (prepare) profiles.activate(attempt);
+            });
         } catch (ApiException ex) {
+            if (registered) profiles.remove(attempt);
             int updated =
                     db.sql(
                                     "UPDATE voice_uploads SET preview_after=NULL,preview_request=NULL WHERE sample_id=? AND preview_request=?")
@@ -160,15 +190,6 @@ public class VoiceSampleService {
             if (updated == 1 && registration) notifications.ifPresent(n -> n.notifyOwners(id));
             throw ex;
         }
-        // 삭제와 만료가 먼저 반영됐다면 늦게 도착한 결과를 버린다.
-        if (db.sql(
-                                """
-                                UPDATE voice_uploads SET ready_attempt=CASE WHEN clone_ready THEN ready_attempt ELSE preview_attempts END,clone_ready=true,preview_request=NULL,preview_attempts=0,preview_after=now()+interval '3 seconds'
-                                WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_request=?
-                                """)
-                        .params(id, attempt)
-                        .update()
-                != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
         if (registration) notifications.ifPresent(n -> n.notifyOwners(id));
         return wav;
     }
@@ -305,12 +326,19 @@ public class VoiceSampleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
     }
 
-    String referenceUrl(VoiceCloneController.Speaker speaker) {
+    java.util.Map<String, String> reference(VoiceCloneController.Speaker speaker) {
         if (speaker.voiceSampleId() == null) throw new ApiException(ErrorCode.INVALID_REQUEST);
         requireReady(speaker);
+        var profile = profiles.active(speaker.voiceSampleId());
+        if (profile.isPresent()) {
+            requireReady(speaker);
+            return java.util.Map.of("voice", VoiceProfileClient.name(profile.get()));
+        }
+        // 등록형으로 전환한 뒤에는 구버전 샘플의 원음을 모델에 다시 보내지 않는다.
+        if (profiles.enabled()) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         var url = storage.referenceUrl(speaker.voiceSampleId());
         requireReady(speaker);
-        return url;
+        return java.util.Map.of("ref_audio", url);
     }
 
     void checkAvailable(CurrentUser user, String id) {
@@ -326,7 +354,8 @@ public class VoiceSampleService {
             "((v.deleted AND v.purge_at<=now()) OR (NOT v.deleted AND NOT voice_sample_available(v)))";
 
     private void revoke(String id, CurrentUser user) {
-        var participants =
+        record Revoked(java.util.Set<String> participants, java.util.List<UUID> profiles) {}
+        var revoked =
                 transactions.execute(tx -> {
                     var lock =
                             db.sql(
@@ -389,10 +418,11 @@ public class VoiceSampleService {
                                         """)
                                 .params(participant, id)
                                 .update();
-                    return affected;
+                    return new Revoked(affected, profiles.revoke(id));
                 });
-        if (participants == null) return;
-        participants.forEach(sync::send);
+        if (revoked == null) return;
+        revoked.participants().forEach(sync::send);
+        revoked.profiles().forEach(profiles::remove);
         purge(id);
     }
 
@@ -412,9 +442,10 @@ public class VoiceSampleService {
     @PostConstruct
     void startCleanup() {
         cleanupScheduler.setThreadNamePrefix("voice-cleanup-");
-        cleanupScheduler.setPoolSize(2);
+        cleanupScheduler.setPoolSize(3);
         cleanupScheduler.initialize();
         cleanupScheduler.scheduleWithFixedDelay(sync::retry, Duration.ofSeconds(3));
+        cleanupScheduler.scheduleWithFixedDelay(profiles::cleanUp, Duration.ofSeconds(30));
         cleanupScheduler.scheduleWithFixedDelay(this::cleanUp, Duration.ofSeconds(30));
     }
 

@@ -36,6 +36,9 @@ def wav_bytes(rate: int = 24000) -> bytes:
     "mode",
     [
         "success",
+        "profile",
+        "invalid_profile",
+        "ambiguous",
         "revoked",
         "bad_reference",
         "failed",
@@ -74,13 +77,24 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
                 return web.Response(status=403)
             if mode in ("failed", "left_during_default"):
                 return web.Response(status=409)
+            if mode == "profile":
+                return web.json_response(json.loads((ROOT / "profile.response.json").read_text()))
+            if mode == "invalid_profile":
+                return web.json_response({"voice": "vivian"})
+            if mode == "ambiguous":
+                return web.json_response({"voice": "pp_" + "a" * 32, "ref_audio": "url"})
             if mode == "bad_reference":
                 return web.json_response({"ref_audio": "https://example.invalid/other"})
             return web.json_response(json.loads((ROOT / "reference.response.json").read_text()))
 
         async def gpu(req: web.Request) -> web.Response:
             assert "Authorization" not in req.headers
-            assert await req.json() == SYNTH
+            if mode == "profile":
+                assert await req.json() == json.loads(
+                    (ROOT / "synthesize.profile.request.json").read_text()
+                )
+            else:
+                assert await req.json() == SYNTH
             if mode == "timeout":
                 await asyncio.sleep(0.08)
             if mode == "slow_clone":
@@ -126,7 +140,7 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
             result = await client.synthesize(
                 REQUEST, play.append, default=default, timeout_ms=20 if mode == "timeout" else 1000
             )
-            if mode == "success":
+            if mode in ("success", "profile"):
                 assert play == [wav_bytes()[44:]]
                 assert len(calls) == 2 and result.sample_rate_hz == 24000 and result.is_urgent
                 default.assert_not_called()

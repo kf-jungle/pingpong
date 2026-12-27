@@ -49,8 +49,6 @@ class VoiceCloneController {
             @NotBlank @Size(max = 128) String participantId,
             @Size(min = 1, max = 128) String voiceSampleId) {}
 
-    record Reference(String refAudio) {}
-
     @PostMapping("/api/v1/voice-samples/{id}/preview")
     ResponseEntity<byte[]> preview(
             @PathVariable String id,
@@ -70,10 +68,10 @@ class VoiceCloneController {
 
     @SecurityRequirement(name = "workerToken")
     @PostMapping("/internal/voice-clones/reference")
-    ResponseEntity<Reference> reference(@Valid @RequestBody Speaker speaker) {
+    ResponseEntity<java.util.Map<String, String>> reference(@Valid @RequestBody Speaker speaker) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(new Reference(samples.referenceUrl(speaker)));
+                .body(samples.reference(speaker));
     }
 
     private ResponseEntity<byte[]> audio(byte[] wav) {

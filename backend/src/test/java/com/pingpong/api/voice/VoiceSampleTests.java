@@ -42,6 +42,8 @@ class VoiceSampleTests {
     @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
     @Autowired RoomVoiceSync sync;
     @MockitoBean QwenCloneClient model;
+    @MockitoBean VoiceProfileClient profiles;
+    @Autowired VoiceProfiles registry;
     @LocalServerPort int port;
     private static final CurrentUser guest =
             new CurrentUser(CurrentUser.Type.GUEST, null, "g_test");
@@ -66,6 +68,7 @@ class VoiceSampleTests {
         db.update("DELETE FROM participants WHERE room_id='voice_test'");
         db.update("DELETE FROM rooms WHERE room_id='voice_test'");
         db.update("DELETE FROM voice_uploads");
+        db.update("DELETE FROM voice_profiles");
     }
 
     private HttpResponse<String> call(HttpClient client, String path, String body)
@@ -216,7 +219,12 @@ class VoiceSampleTests {
     void consentRevocation() {
         var id = samples.create(guest, input).voiceSampleId();
         join(id);
-        db.update("UPDATE voice_uploads SET clone_ready=true");
+        when(profiles.enabled()).thenReturn(true);
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(profiles.extract(any())).thenReturn("[1]");
+        when(model.previewProfile(any())).thenReturn(new byte[] {2});
+        samples.preview(guest, id);
+        var registered = registry.active(id).orElseThrow();
         db.update(
                 "UPDATE participants SET voice_sample_consent=false, voice_sample_id=NULL,voice_clone_on=false WHERE participant_id='p_1'");
         assertThatThrownBy(() -> samples.checkAvailable(guest, id))
@@ -227,6 +235,8 @@ class VoiceSampleTests {
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
         samples.cleanUp();
         verify(storage).delete(id);
+        verify(profiles).delete(registered);
+        assertThat(registry.active(id)).isEmpty();
     }
 
     @Test
@@ -438,6 +448,94 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("등록과 미리 듣기는 한 번 추출한 특징을 재사용하고 삭제 실패는 원본과 별개로 재시도한다")
+    void reuseAndRemove() throws Exception {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        when(profiles.enabled()).thenReturn(true);
+        when(profiles.extract(any())).thenReturn("[1]");
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(model.previewProfile(any())).thenReturn(new byte[] {2});
+        samples.preview(guest, id);
+        var registration = registry.active(id).orElseThrow();
+        db.update("UPDATE voice_uploads SET preview_after=NULL WHERE sample_id=?", id);
+        samples.preview(guest, id);
+        verify(profiles).register(registration, "[1]");
+        verify(profiles).extract(any());
+        verify(model, times(2)).previewProfile(registration);
+        verify(storage).reference(eq(id), anyLong());
+        String check =
+                Files.readString(Path.of("../contracts/voice/check.request.json"))
+                        .replace("r_123", "voice_test")
+                        .replace("vs_123", id);
+        var expected =
+                Files.readString(Path.of("../contracts/voice/profile.response.json"))
+                        .replace(
+                                "pp_1234567890abcdef1234567890abcdef",
+                                VoiceProfileClient.name(registration));
+        for (int n = 0; n < 2; n++) {
+            var result = worker("reference", check, "local-only-clone-contract-test-token");
+            assertThat(result.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(result.body())).isEqualTo(json.readTree(expected));
+        }
+        verify(storage, never()).referenceUrl(anyString());
+        doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
+                .doNothing()
+                .when(profiles)
+                .delete(registration);
+        samples.delete(guest, id);
+        verify(storage).delete(id);
+        verify(profiles).delete(registration);
+        assertThat(registry.active(id)).isEmpty();
+        assertThat(worker("reference", check, "local-only-clone-contract-test-token").statusCode())
+                .isEqualTo(409);
+        db.update("UPDATE voice_profiles SET delete_after=now()");
+        registry.cleanUp();
+        verify(profiles, times(2)).delete(registration);
+        assertThat(db.queryForObject("SELECT count(*) FROM voice_profiles", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("등록 중 삭제된 화자는 뒤늦은 성공으로 활성화되지 않고 모델에서도 제거한다")
+    void deletedWhileRegistering() {
+        var id = samples.create(guest, input).voiceSampleId();
+        when(profiles.enabled()).thenReturn(true);
+        when(profiles.extract(any())).thenReturn("[1]");
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        doAnswer(
+                        call -> {
+                            samples.delete(guest, id);
+                            return null;
+                        })
+                .when(profiles)
+                .register(any(), anyString());
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_SAMPLE_INVALID");
+        verify(profiles).delete(any());
+        verifyNoInteractions(model);
+        assertThat(db.queryForObject("SELECT count(*) FROM voice_profiles", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("등록 응답이 끊긴 경우에도 만료된 삭제 예약으로 모델의 늦은 등록을 정리한다")
+    void unknownRegistration() {
+        var id = samples.create(guest, input).voiceSampleId();
+        when(profiles.enabled()).thenReturn(true);
+        when(profiles.extract(any())).thenReturn("[1]");
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
+                .when(profiles)
+                .register(any(), anyString());
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThat(registry.active(id)).isEmpty();
+        verifyNoInteractions(model);
+        db.update("UPDATE voice_profiles SET delete_after=now()");
+        registry.cleanUp();
+        verify(profiles).delete(any());
+    }
+
+    @Test
     @DisplayName("미리 듣기나 읽기 주소 발급 도중 삭제하면 늦은 응답을 버린다")
     void revokeDuringModel() {
         var id = samples.create(guest, input).voiceSampleId();
@@ -457,8 +555,7 @@ class VoiceSampleTests {
                     return "https://example.invalid/deleted";
                 });
         var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", second);
-        assertThatThrownBy(() -> samples.referenceUrl(speaker))
-                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThatThrownBy(() -> samples.reference(speaker)).hasMessage("VOICE_CLONE_UNAVAILABLE");
         assertThatThrownBy(() -> samples.requireReady(speaker))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
     }
