@@ -1,0 +1,29 @@
+[Unit]
+Description=Prepare PingPong LiveKit credentials from Parameter Store
+Wants=network-online.target
+After=network-online.target
+Before=pingpong-livekit.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=pingpong-livekit
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+WorkingDirectory=/run/pingpong-livekit
+ExecStart=/usr/bin/python3 -I -B /opt/pingpong/infra/media/load-livekit-keys.py
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+StandardOutput=null
+StandardError=journal
+TimeoutStartSec=60
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

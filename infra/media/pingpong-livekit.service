@@ -1,0 +1,25 @@
+[Unit]
+Description=PingPong LiveKit media service
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+PartOf=docker.service
+ConditionPathExists=/run/pingpong-livekit/livekit.keys
+StartLimitIntervalSec=150
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pingpong/infra/media
+UMask=0077
+ExecStartPre=/usr/bin/test -s /run/pingpong-livekit/livekit.keys
+ExecStart=/usr/bin/docker compose --env-file /dev/null -f compose.yaml up --force-recreate --pull never --no-build --no-deps --exit-code-from livekit livekit
+ExecStop=/usr/bin/docker compose --env-file /dev/null -f compose.yaml stop -t 30 livekit
+TimeoutStopSec=45
+Restart=always
+RestartSec=6
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

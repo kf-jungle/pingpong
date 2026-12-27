@@ -1,0 +1,30 @@
+[Unit]
+Description=PingPong LiveKit interpretation worker
+Wants=network-online.target pingpong-worker-config.service
+After=network-online.target pingpong-worker-config.service
+ConditionPathExists=/opt/pingpong/worker-current/interpretation/worker.py
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=ppworker
+Group=ppworker
+WorkingDirectory=/opt/pingpong/worker-current
+ExecCondition=/opt/pingpong/worker-current/.venv/bin/python -s -B -c "from redis.asyncio import Redis; from livekit.agents import AgentServer"
+ExecStart=/usr/bin/python3.12 -I -B /opt/pingpong/infra/parameters.py worker -- /opt/pingpong/worker-current/.venv/bin/python -s -B -m interpretation.worker start
+Restart=on-failure
+RestartSec=20
+TimeoutStopSec=60
+KillMode=mixed
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
