@@ -26,7 +26,7 @@ docker compose -p pp19-local-check down
 
 ## 통화 워커에 연결하기
 
-방마다 [재생기](../ai-worker/interpretation/voice_playback.py)를 하나 만든다. 아래 함수와 방별 권한을 확인하는 `clones` 객체는 PP-17과 PP-22에서 제공한다. 이 브랜치에는 두 모듈을 복사하지 않았다.
+방마다 [재생기](../ai-worker/interpretation/voice_playback.py)를 하나 만든다. PP-17에서 기본음 배정과 WAV 검증을, PP-22에서 방별 복제 권한 확인과 합성을 맡는다. 기본음 모델 호출 함수 `fetch_wav`는 외부에서 받아 연결한다. 현재 PP-17의 호출부는 번역문, 음색, 언어를 전달하고 WAV 바이트를 기다린다. 아래 예시의 `fetch_wav`에는 실제 통화용 함수를 넘긴다. 브라우저 검사 스크립트 안의 로컬 모델 호출은 시험 전용이다.
 
 ```python
 from interpretation.playout import LiveKitOutput
@@ -43,14 +43,22 @@ player = create_voice_playback(
     max_wait_ms=max_wait_ms,
     on_synthesized=record_synthesis,
 )
-result = await player.submit(translation, snapshot, sequence=sequence, original=original)
+
+# 발화가 시작될 때 한 번 저장한다. 순번은 말이 끝날 때 정해진다.
+start = player.capture(snapshot)
+
+# 목표 언어마다 한 경로만 선택한다. 원음을 보낼 수 없으면 original은 None이다.
+if recognition_failed or translation_failed:
+    player.skip(sequence, target_lang, snapshot=start, original=original)
+else:
+    result = await player.submit(translation, start, sequence=sequence, original=original)
 ```
 
-1. 동의한 화자의 발화 시작 시점 방 상태와 언어별 확정 번역을 넘긴다. 방의 기본 목소리 ID가 없으면 참여자 번호로 배정한다. 복제 준비 조회와 합성에 하나의 제한 시간을 쓴다. 복제 실패 시 기본음으로 한 번 대체하는 책임은 합성기에 있다.
+1. 발화가 시작될 때 화자와 청자의 세션, 수신 언어, 통역 설정을 함께 저장한다. 도중에 언어가 바뀌어도 이번 발화는 시작 언어로 전달한다. 방 상태만 넘기는 예전 호출은 버전과 순번이 같은 재접속을 구별할 수 없으므로 통화 워커는 반드시 `capture` 결과를 넘긴다. 방의 기본 목소리 ID가 없으면 참여자 번호로 배정한다. 복제 준비 조회와 합성에 하나의 제한 시간을 쓴다. 복제 실패 시 기본음 대체는 합성기가 맡는다. 복제 설정이 합성 전이나 도중에 꺼지면 남은 시간 안에서 기본음으로 전환한다. 이미 만든 복제음은 폐기하고 대체 원음은 유지한다.
 2. 청자마다 24kHz 모노 트랙을 만들고 해당 청자만 구독하게 제한한다. 새 세션은 이전 트랙을 재사용하지 않는다. 재접속한 ID는 `update`의 `reconnected`에 넣는다. 설정 변경 시 다음 발화 번호를 넘기고 퇴장·동의 철회는 즉시 반영한다. 종료 시 `close` 후 트랙을 닫는다.
-3. 워커가 순번과 대기 상한을 정한다. 언어별로 합성이 없으면 `skip`을 호출한다. 이미 넘어간 순번은 뒤늦게 재생하지 않는다. 긴급 지시 분류와 우선순위 정책은 PP-43에서 다룬다.
-4. 실패한 문장의 원음을 보내려면 워커가 [OriginalAudio](../ai-worker/interpretation/playback.py)에 같은 발화와 화자의 PCM16 모노 24kHz 음성, 청자별 권한과 청취 여부 조회 함수, 송출 함수, `monotonic()` 기준 마감 시각(초)을 담는다. 합성 실패 시와 송출 직전에 모두 허용되고 아직 듣지 않은 청자에게만 같은 순번에서 한 번 보낸다. 마감은 재생 시작에 적용한다. 확인할 수 없거나 마감이 지났으면 건너뛴다.
-5. 원음을 보냈어도 워커는 `TTS_FAILED` 또는 `TTS_TIMEOUT`을 받는다. 원음을 위임했다면 워커에서 다시 보내지 않는다. `None`은 합성 대상이 없거나 취소·중복된 경우다. `drain`은 대기 중인 송출을 기다리고 송출 오류를 알린다.
+3. 워커가 순번과 대기 상한을 정한다. 언어별로 합성이 없으면 `skip`에 시작 상태를 함께 넘긴다. 인식·번역 실패 시 명시적으로 허용된 원음만 넘긴다. 비공개 명령에는 원음을 넘기지 않는다. 시작 상태가 없는 `skip`은 원음을 보내지 않는다. 이미 넘어간 순번은 뒤늦게 재생하지 않는다. 긴급 지시 분류와 우선순위 정책은 PP-43에서 다룬다.
+4. 실패한 문장의 원음을 보내려면 워커가 [OriginalAudio](../ai-worker/interpretation/playback.py)에 같은 발화와 화자의 PCM16 모노 24kHz 음성, 청자별 권한과 청취 여부 조회 함수, 송출 함수, `monotonic()` 기준 마감 시각(초)을 담는다. 대기열에 넣을 때와 송출 직전에 모두 허용되고 아직 듣지 않은 청자에게만 같은 순번에서 한 번 보낸다. 마감은 재생 시작에 적용한다. 확인할 수 없거나 마감이 지났으면 건너뛴다.
+5. 합성에 실패하면 원음을 보냈어도 워커는 `TTS_FAILED` 또는 `TTS_TIMEOUT`을 받는다. 원음을 위임했다면 워커에서 다시 보내지 않는다. `None`은 합성 대상이 없거나 취소·중복된 경우다. 원음만 전달한 `skip`은 합성 완료로 집계하지 않는다. `drain`은 재접속으로 정리된 청자를 제외하고 남은 송출을 기다리며 송출 오류를 알린다.
 
 ## 첫 재생 보고와 통합 확인
 

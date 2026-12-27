@@ -136,6 +136,7 @@ async def listen(
         process.stdin.write(json.dumps(config).encode() + b"\n")
         if await process.stdout.readline() != b"ready\n":
             raise RuntimeError("브라우저가 통역 트랙을 준비하지 못했습니다.")
+        starts = [player.capture(snapshot) for _ in sentences]
         for number in (2, 1):
             original = None
             if number == 1 and original_sink:
@@ -164,7 +165,7 @@ async def listen(
                     sink=original_sink,
                 )
             result = await player.submit(
-                sentences[number - 1], snapshot, sequence=number, original=original
+                sentences[number - 1], starts[number - 1], sequence=number, original=original
             )
             expected = "TTS_FAILED" if original else None
             if result is None or result.error_code != expected:

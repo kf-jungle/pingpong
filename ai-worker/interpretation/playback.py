@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from math import isfinite
 from time import monotonic
 from typing import Protocol
+from weakref import WeakKeyDictionary
 
 from interpretation.playout import SAMPLE_RATE_HZ
 from interpretation.room_snapshot import RoomSnapshot
@@ -89,6 +90,8 @@ class _Listener:
         self.sink = sink
         self.wait_seconds = wait_ms / 1000
         self.pending: dict[int, _Clip] = {}
+        self.reserved: set[int] = set()
+        self.unassigned: WeakKeyDictionary[UtteranceStart, int] = WeakKeyDictionary()
         self.skipped: set[int] = set()
         self.failed = False
         self.changed = asyncio.Event()
@@ -97,9 +100,15 @@ class _Listener:
 
     def set_language(self, sequence: int, language: str | None) -> None:
         # 완료되지 않은 번역은 발화 시작 당시의 언어로 수신한다.
+        start = max(n for n in self.languages if n <= self.next_sequence)
+        self.languages = {n: lang for n, lang in self.languages.items() if n >= start}
         last = max(self.languages)
         if self.languages[last] != language:
             self.languages[sequence] = language
+            # 발화 없이 설정만 반복되는 경우에도 과거 변경을 무한히 쌓지 않는다.
+            # 시작 상태를 받은 발화는 이 표와 무관하게 수신 언어를 결정한다.
+            if len(self.languages) > _MAX_SKIP_MARKERS:
+                del self.languages[sorted(self.languages)[1]]
             self.changed.set()
 
     def _advance_skips(self) -> None:
@@ -108,20 +117,30 @@ class _Listener:
                 self.skipped.remove(self.next_sequence)
                 self.next_sequence += 1
                 continue
+            if self.next_sequence in self.pending or self.next_sequence in self.reserved:
+                return
             start = max(n for n in self.languages if n <= self.next_sequence)
-            if self.languages[start] is not None:
+            # 번호는 말끝에 정해진다. 끄기 전 시작한 발화가 아직 번역 중이면
+            # 일반적인 번호 누락과 동일하게 첫 준비 음성의 대기 상한을 적용한다.
+            if self.languages[start] is not None or any(
+                boundary <= self.next_sequence for boundary in self.unassigned.values()
+            ):
                 return
             # 통역 OFF 구간은 워커가 submit과 skip을 모두 생략할 수 있다.
             resume = min((n for n in self.languages if n > self.next_sequence), default=None)
             if resume is None:
                 return
-            self.next_sequence = resume
+            # 말끝 번호가 OFF 구간에 있어도 설정 변경 전에 시작한 발화는 유지한다.
+            self.next_sequence = min(
+                resume,
+                min(self.pending, default=resume),
+                min((n for n in self.reserved if n >= self.next_sequence), default=resume),
+            )
+            self.skipped = {n for n in self.skipped if n >= self.next_sequence}
 
     def listens_to(self, sequence: int, language: str) -> bool:
         if not self.accepts(sequence):
             return False
-        start = max(n for n in self.languages if n <= self.next_sequence)
-        self.languages = {n: lang for n, lang in self.languages.items() if n >= start}
         return self.languages[max(n for n in self.languages if n <= sequence)] == language
 
     def accepts(self, sequence: int) -> bool:
@@ -133,6 +152,7 @@ class _Listener:
         )
 
     def put(self, sequence: int, clip: _Clip | None) -> None:
+        self.reserved.discard(sequence)
         if not self.accepts(sequence):
             return
         if clip is None:
@@ -157,6 +177,7 @@ class _Listener:
 
     def stop(self) -> None:
         self.pending.clear()
+        self.reserved.clear()
         self.skipped.clear()
         if self.task:
             self.task.cancel()
@@ -220,11 +241,25 @@ def _allowed(request: TtsRequest, snapshot: RoomSnapshot) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class _Session:
+    first_sequence: int
+    version: int
+
+
+@dataclass(frozen=True, eq=False)
+class UtteranceStart:
+    snapshot: RoomSnapshot
+    sessions: dict[str, _Session]
+
+
 @dataclass
 class _Job:
     request: TtsRequest
     listeners: list[_Listener]
     task: asyncio.Task[tuple[TtsRequest, TtsResult, bytes]]
+    started: float
+    done: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class RoomPlayback:
@@ -257,7 +292,10 @@ class RoomPlayback:
         self._on_synthesized = on_synthesized
         self._default_voice_for_number = default_voice_for_number
         self._ready_ids = ready_ids
-        self._speaker_start = dict.fromkeys(snapshot.participants, next_sequence)
+        self._sessions = {
+            key: _Session(next_sequence, snapshot.version) for key in snapshot.participants
+        }
+        self._retired: set[asyncio.Task] = set()
         self._listeners: dict[str, _Listener] = {}
         self._jobs: dict[tuple[int, str], _Job] = {}
         self._closed = False
@@ -275,6 +313,16 @@ class RoomPlayback:
         if self._closed or snapshot.room_id != self._snapshot.room_id:
             raise ValueError("종료됐거나 다른 방입니다.")
 
+    def capture(self, snapshot: RoomSnapshot) -> UtteranceStart:
+        """말을 시작할 때 호출한다. 동일한 방 버전으로 재접속해도 세션을 구분한다."""
+        self._check_room(snapshot)
+        people = {key: dict(person) for key, person in snapshot.participants.items()}
+        start = UtteranceStart(replace(snapshot, participants=people), self._sessions)
+        for key, listener in self._listeners.items():
+            if people.get(key, {}).get("interpretation_on") is True:
+                listener.unassigned[start] = max(listener.languages)
+        return start
+
     async def update(
         self, snapshot: RoomSnapshot, *, next_sequence: int, reconnected: Set[str] = frozenset()
     ) -> None:
@@ -282,10 +330,10 @@ class RoomPlayback:
         self._check_room(snapshot)
         if snapshot.version < self._snapshot.version or next_sequence < 1:
             raise ValueError("이전 방 상태이거나 시작 번호가 잘못됐습니다.")
-        self._speaker_start = {
-            key: next_sequence
-            if key in reconnected
-            else self._speaker_start.get(key, next_sequence)
+        self._sessions = {
+            key: _Session(next_sequence, snapshot.version)
+            if key in reconnected or key not in self._sessions
+            else self._sessions[key]
             for key in snapshot.participants
         }
         self._snapshot = snapshot
@@ -302,11 +350,30 @@ class RoomPlayback:
                 language = person["listen_lang"] if person["interpretation_on"] is True else None
                 listener.set_language(next_sequence, language)
         self._cancel(
-            lambda request: request.participant_id in reconnected or not _allowed(request, snapshot)
+            lambda request: (
+                request.participant_id in reconnected
+                or not _available(snapshot.participants.get(request.participant_id))
+            )
         )
+        for listener in self._listeners.values():
+            listener.cancel(lambda request: not _allowed(request, snapshot))
+        for job in self._jobs.values():
+            if job.listeners and not _allowed(job.request, snapshot):
+                # 복제만 철회되면 원래의 기한 안에서 기본음으로 전환한다.
+                # 이전 합성기가 취소를 무시해도 그 결과는 더 이상 기다리지 않는다.
+                self._retire(job)
+                job.request = replace(job.request, voice_sample_id=None)
+                job.task = asyncio.create_task(self._render(job.request, job.started))
+                job.task.add_done_callback(lambda _, event=job.done: event.set())
         self._add_listeners(snapshot, next_sequence)
         if stopped:
             await asyncio.gather(*stopped, return_exceptions=True)
+
+    def _retire(self, job: _Job) -> None:
+        self._retired.add(job.task)
+        job.task.add_done_callback(self._retired.discard)
+        job.task.cancel()
+        job.done.set()
 
     def _cancel(self, matches: Callable[[TtsRequest], bool]) -> None:
         for listener in self._listeners.values():
@@ -319,16 +386,104 @@ class RoomPlayback:
                 for item in job.listeners:
                     item.put(job.request.sequence, None)
                 job.listeners.clear()
-                job.task.cancel()
+                self._retire(job)
 
     def cancel(self, utterance_id: str) -> None:
         self._cancel(lambda request: request.utterance_id == utterance_id)
 
-    def skip(self, sequence: int, target_lang: str) -> None:
-        if (sequence, target_lang) not in self._jobs:
-            for listener in self._listeners.values():
-                if listener.listens_to(sequence, target_lang):
+    def _audience(
+        self,
+        start: RoomSnapshot | UtteranceStart,
+        sequence: int,
+        target_lang: str,
+        speaker_id: str | None,
+    ) -> list[_Listener]:
+        snapshot = start.snapshot if isinstance(start, UtteranceStart) else start
+        self._check_room(snapshot)
+
+        def same_session(key: str) -> bool:
+            session = self._sessions.get(key)
+            return (
+                session is not None
+                and sequence >= session.first_sequence
+                and snapshot.version >= session.version
+                and (not isinstance(start, UtteranceStart) or start.sessions.get(key) is session)
+            )
+
+        speaker = snapshot.participants.get(speaker_id) if speaker_id else None
+        can_send = (
+            speaker_id is not None
+            and same_session(speaker_id)
+            and _available(speaker)
+            and _available(self._snapshot.participants.get(speaker_id))
+            and speaker["speak_lang"] != target_lang
+        )
+        listeners = []
+        for key, listener in self._listeners.items():
+            person = snapshot.participants.get(key)
+            if (
+                isinstance(start, UtteranceStart)
+                and person
+                and person["listen_lang"] == target_lang
+            ):
+                listener.unassigned.pop(start, None)
+                listener.changed.set()
+            if not listener.accepts(sequence) or sequence in listener.reserved:
+                continue
+            if not person or not same_session(key) or person["interpretation_on"] is not True:
+                listener.put(sequence, None)
+            elif person["listen_lang"] == target_lang:
+                if can_send and key != speaker_id:
+                    listeners.append(listener)
+                else:
                     listener.put(sequence, None)
+        return listeners
+
+    def skip(
+        self,
+        sequence: int,
+        target_lang: str,
+        *,
+        snapshot: RoomSnapshot | UtteranceStart | None = None,
+        original: OriginalAudio | None = None,
+    ) -> None:
+        """인식·번역 실패 시 워커가 원음을 허용한 경우에는 시작 상태도 함께 받는다."""
+        if (sequence, target_lang) in self._jobs:
+            return
+        if snapshot is None:
+            for listener in self._listeners.values():
+                if sequence not in listener.reserved and listener.listens_to(sequence, target_lang):
+                    listener.put(sequence, None)
+            return
+        listeners = self._audience(
+            snapshot, sequence, target_lang, original.participant_id if original else None
+        )
+        if original is None:
+            return
+        # 원음에만 쓰이는 송출 식별 정보다. 번역문과 합성 결과를 만들어 내지 않는다.
+        request = TtsRequest(
+            original.utterance_id,
+            original.participant_id,
+            sequence,
+            target_lang,
+            "",
+            False,
+            False,
+            None,
+            "",
+        )
+        for listener in listeners:
+            self._put_original(listener, request, original)
+
+    @staticmethod
+    def _put_original(listener: _Listener, request: TtsRequest, original: OriginalAudio) -> None:
+        request = replace(request, voice_sample_id=None)
+        clip = (
+            _Clip(request, original.pcm, original)
+            if original.permits(listener.listener_id, request)
+            else None
+        )
+        listener.put(request.sequence, clip)
 
     def _default_voice(self, speaker: dict) -> str:
         voice = speaker.get("default_voice_id")
@@ -347,41 +502,24 @@ class RoomPlayback:
     async def submit(
         self,
         translation: TranslationResult,
-        snapshot: RoomSnapshot,
+        snapshot: RoomSnapshot | UtteranceStart,
         *,
         sequence: int,
         ready_voice_sample_ids: Set[str] = frozenset(),
         original: OriginalAudio | None = None,
     ) -> TtsResult | None:
         """발화 시작 당시 상태를 사용한다. 확인기가 있으면 사전 목록 대신 권한을 직접 조회한다."""
-        self._check_room(snapshot)
         key = (sequence, translation.target_lang)
         if key in self._jobs:
             return None
-        listeners = []
-        for listener in self._listeners.values():
-            if not listener.listens_to(sequence, translation.target_lang):
-                continue
-            person = snapshot.participants.get(listener.listener_id)
-            if (
-                person
-                and person["interpretation_on"] is True
-                and person["listen_lang"] == translation.target_lang
-                and listener.listener_id != translation.participant_id
-            ):
-                listeners.append(listener)
-            else:
-                listener.put(sequence, None)
-
-        speaker = snapshot.participants.get(translation.participant_id)
-        if (
-            not listeners
-            or not _available(speaker)
-            or sequence < self._speaker_start.get(translation.participant_id, sequence + 1)
-            or speaker["speak_lang"] == translation.target_lang
-        ):
-            self.skip(*key)
+        listeners = self._audience(
+            snapshot, sequence, translation.target_lang, translation.participant_id
+        )
+        if not listeners:
             return None
+        if isinstance(snapshot, UtteranceStart):
+            snapshot = snapshot.snapshot
+        speaker = snapshot.participants[translation.participant_id]
         sample = speaker.get("voice_sample_id")
         request = build_tts_request(
             translation,
@@ -394,37 +532,52 @@ class RoomPlayback:
             else None,
             default_voice_id=self._default_voice(speaker),
         )
-        if request is None or not _allowed(request, self._snapshot):
-            self.skip(*key)
+        if request is None:
+            for listener in listeners:
+                listener.put(sequence, None)
             return None
+        if not _allowed(request, self._snapshot):
+            request = replace(request, voice_sample_id=None)
 
-        job = _Job(request, listeners, asyncio.create_task(self._render(request)))
+        for listener in listeners:
+            listener.reserved.add(sequence)
+        started = monotonic()
+        job = _Job(request, listeners, asyncio.create_task(self._render(request, started)), started)
         self._jobs[key] = job
+        job.task.add_done_callback(lambda _: job.done.set())
         try:
-            request, result, pcm = await job.task
+            while job.listeners and not job.task.done():
+                await job.done.wait()
+                job.done.clear()
             if not job.listeners:
                 return None
+            request, result, pcm = job.task.result()
             clip = _Clip(request, pcm) if not result.error_code else None
             for listener in job.listeners:
-                if (
-                    result.error_code
-                    and original
-                    and original.permits(listener.listener_id, request)
-                ):
-                    listener.put(sequence, _Clip(request, original.pcm, original))
+                if result.error_code and original:
+                    self._put_original(listener, request, original)
                 else:
                     listener.put(sequence, clip)
             if self._on_synthesized:
                 self._on_synthesized(request, result)
             return result
         except asyncio.CancelledError:
-            if not job.listeners:
-                return None
+            self._retire(job)
             for listener in job.listeners:
                 listener.put(sequence, None)
             raise
         finally:
             del self._jobs[key]
+
+    def use_default_voice(self, request: TtsRequest) -> None:
+        """합성기 내부의 기본음 전환을 송출 전까지 유지한다."""
+        job = self._jobs.get((request.sequence, request.target_lang))
+        task = asyncio.current_task()
+        if not job or job.task is not task or not job.listeners or task.cancelling():
+            raise asyncio.CancelledError
+        if request != replace(job.request, voice_sample_id=None):
+            raise ValueError("기본음 요청이 현재 발화와 일치하지 않습니다.")
+        job.request = request
 
     async def _select_voice(self, request: TtsRequest) -> TtsRequest:
         sample = request.voice_sample_id
@@ -442,7 +595,9 @@ class RoomPlayback:
                 return replace(request, voice_sample_id=None)
         return replace(request, voice_sample_id=None)
 
-    async def _render(self, request: TtsRequest) -> tuple[TtsRequest, TtsResult, bytes]:
+    async def _render(
+        self, request: TtsRequest, start: float
+    ) -> tuple[TtsRequest, TtsResult, bytes]:
         # 합성기가 실패하면 그 전에 전달한 일부 조각도 내보내지 않는다.
         chunks: list[bytes] | None = []
 
@@ -450,21 +605,26 @@ class RoomPlayback:
             if chunks is not None:
                 chunks.append(pcm)
 
-        start = monotonic()
         try:
             if not request.default_voice_id:
                 raise ValueError("화자의 기본 음성을 결정할 수 없습니다.")
-            async with asyncio.timeout(self._timeout_ms / 1000):
+            budget = self._timeout_ms / 1000 - (monotonic() - start)
+            if budget <= 0:
+                raise TimeoutError
+            async with asyncio.timeout(budget):
                 request = await self._select_voice(request)
                 # 조회기가 취소 신호를 무시한 경우에도 복제나 기본음 합성을 시작하지 않는다.
                 task = asyncio.current_task()
-                if task and task.cancelling():
+                job = self._jobs.get((request.sequence, request.target_lang))
+                if not job or job.task is not task or not job.listeners or task.cancelling():
                     raise asyncio.CancelledError
+                job.request = request
                 lookup_ms = round((monotonic() - start) * 1000)
                 remaining = self._timeout_ms - lookup_ms
                 if remaining <= 0:
                     raise TimeoutError
                 result = await self._synthesize(request, receive, timeout_ms=remaining)
+                request = job.request
             if (monotonic() - start) * 1000 >= self._timeout_ms:
                 raise TimeoutError
             if (
@@ -515,7 +675,16 @@ class RoomPlayback:
 
     async def drain(self) -> None:
         """모든 submit이 반환된 후 남은 출력을 기다린다. 기기 재생 확인과는 별개다."""
-        await asyncio.gather(*(item.task for item in self._listeners.values() if item.task))
+        outputs = [(item, item.task) for item in self._listeners.values() if item.task]
+        results = await asyncio.gather(*(task for _, task in outputs), return_exceptions=True)
+        for (item, _), result in zip(outputs, results, strict=True):
+            if (
+                isinstance(result, asyncio.CancelledError)
+                and self._listeners.get(item.listener_id) is not item
+            ):
+                continue
+            if isinstance(result, BaseException):
+                raise result
         failed = self._output_failed
         self._output_failed = False
         for listener in self._listeners.values():
@@ -527,6 +696,9 @@ class RoomPlayback:
     async def close(self) -> None:
         self._closed = True
         tasks = [job.task for job in self._jobs.values()]
+        for task in self._retired:
+            task.cancel()
+            tasks.append(task)
         for listener in self._listeners.values():
             listener.stop()
             if listener.task:

@@ -129,7 +129,7 @@ def test_권한_확인_실패시_재생기가_기본음을_직접_재시도하�
 
 
 @pytest.mark.parametrize("action", ["취소", "화자재접속", "청자재접속", "복제철회", "동의철회"])
-def test_조회중_중복은_무시하고_취소후에는_합성하지_않는다(action: str) -> None:
+def test_조회중_중복을_무시하고_복제만_철회하면_기본음으로_바꾼다(action: str) -> None:
     async def run() -> None:
         snapshot = clone_room()
         started = asyncio.Event()
@@ -143,7 +143,9 @@ def test_조회중_중복은_무시하고_취소후에는_합성하지_않는다
                 return {sample_id}
             return set()
 
-        clones = Mock(ready_ids=AsyncMock(side_effect=lookup), synthesize=AsyncMock())
+        clones = Mock(
+            ready_ids=AsyncMock(side_effect=lookup), synthesize=AsyncMock(side_effect=authorized)
+        )
         sink = AsyncMock()
         player = create_voice_playback(
             snapshot,
@@ -171,11 +173,18 @@ def test_조회중_중복은_무시하고_취소후에는_합성하지_않는다
                 else:
                     reconnected.add("p_1" if action == "화자재접속" else "p_2")
                 await player.update(current, next_sequence=2, reconnected=reconnected)
-            assert await task is None
+            result = await task
             await player.drain()
             clones.ready_ids.assert_awaited_once()
-            clones.synthesize.assert_not_awaited()
-            sink.assert_not_awaited()
+            if action == "복제철회":
+                assert result and result.error_code is None
+                clones.synthesize.assert_awaited_once()
+                assert clones.synthesize.await_args.args[0].voice_sample_id is None
+                sink.assert_awaited_once()
+            else:
+                assert result is None
+                clones.synthesize.assert_not_awaited()
+                sink.assert_not_awaited()
         finally:
             await player.close()
 

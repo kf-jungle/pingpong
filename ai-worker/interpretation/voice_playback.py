@@ -51,8 +51,15 @@ def create_voice_playback(
     on_synthesized: Completion | None = None,
 ) -> RoomPlayback:
     """clones는 해당 방의 인스턴스다. 기본음도 재실·동의 확인을 거쳐야 한다."""
-    default = partial(synthesize_default, fetch_wav=fetch_wav)
-    return RoomPlayback(
+
+    async def default(
+        request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+    ) -> TtsResult:
+        # 복제 실패 뒤 기본음이 시작되면 복제 철회로 같은 문장을 재합성하지 않는다.
+        player.use_default_voice(request)
+        return await synthesize_default(request, play, fetch_wav=fetch_wav, timeout_ms=timeout_ms)
+
+    player = RoomPlayback(
         snapshot,
         partial(clones.synthesize, default=default),
         sink,
@@ -63,3 +70,4 @@ def create_voice_playback(
         next_sequence=next_sequence,
         on_synthesized=on_synthesized,
     )
+    return player
