@@ -10,9 +10,12 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
@@ -111,24 +114,42 @@ public class RoomSessionRegistry {
         return sessionsInRoom(roomId).size();
     }
 
+    // 방 이벤트가 없어도 Nginx의 읽기 제한(120초) 전에 제어 프레임을 보낸다.
+    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:45s}")
+    void pingRegisteredSessions() {
+        for (var roomId : rooms.keySet()) {
+            for (var session : sessionsInRoom(roomId)) {
+                sendRegistered(session, new PingMessage());
+            }
+        }
+    }
+
     public boolean sendRegisteredText(WebSocketSession session, String payload) {
+        return sendRegistered(session, new TextMessage(payload));
+    }
+
+    private boolean sendRegistered(WebSocketSession session, WebSocketMessage<?> message) {
         synchronized (session) {
             // 발행 시 확보한 세션 목록이라도 인증 거절 또는 퇴장으로 등록이 해제되면 보내지 않는다.
             if (!sessionOwners.containsKey(session.getId())) {
                 return false;
             }
-            return sendText(session, payload);
+            return send(session, message);
         }
     }
 
     public boolean sendText(WebSocketSession session, String payload) {
+        return send(session, new TextMessage(payload));
+    }
+
+    private boolean send(WebSocketSession session, WebSocketMessage<?> message) {
         synchronized (session) {
             if (!session.isOpen()) {
                 unregister(session);
                 return false;
             }
             try {
-                session.sendMessage(new TextMessage(payload));
+                session.sendMessage(message);
                 return true;
             } catch (IOException | IllegalStateException ex) {
                 // 메시지 본문에는 참여자 정보 등이 있을 수 있어 예외 종류만 기록한다.

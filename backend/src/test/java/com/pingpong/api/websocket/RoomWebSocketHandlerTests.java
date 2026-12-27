@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -175,6 +176,37 @@ class RoomWebSocketHandlerTests {
         assertThat(messages.remove()).contains("auth.error", "INTERNAL_ERROR");
         verify(session).close(CloseStatus.SERVER_ERROR);
         assertThat(registry.sessionsInRoom("r_7")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("인증 전과 연결 종료 후에는 ping을 보내지 않는다")
+    void pingsOnlyRegisteredSessions() throws IOException {
+        registry.pingRegisteredSessions();
+        verify(session, never()).sendMessage(any());
+
+        handler.handleTextMessage(session, auth);
+        registry.pingRegisteredSessions();
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+        registry.pingRegisteredSessions();
+
+        verify(session).sendMessage(any(PingMessage.class));
+    }
+
+    @Test
+    @DisplayName("ping 전송에 실패하면 해당 연결만 정리하고 다른 탭에는 계속 보낸다")
+    void cleansUpOnlyFailedPingSession() throws IOException {
+        handler.handleTextMessage(session, auth);
+        doThrow(new IOException()).when(session).sendMessage(any(PingMessage.class));
+        var other = mock(WebSocketSession.class);
+        when(other.getId()).thenReturn("s_2");
+        when(other.isOpen()).thenReturn(true);
+        registry.register(new RoomParticipant("r_7", "p_1"), other);
+
+        registry.pingRegisteredSessions();
+
+        verify(session).close(CloseStatus.SESSION_NOT_RELIABLE);
+        verify(other).sendMessage(any(PingMessage.class));
+        assertThat(registry.sessionsInRoom("r_7")).containsExactly(other);
     }
 
     @Test

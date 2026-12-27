@@ -11,6 +11,7 @@
 
 - 브라우저 WebSocket은 핸드셰이크에 `Authorization` 헤더를 붙일 수 없고, URL 쿼리 문자열에 `room_token`을 넣으면 서버·프록시 로그에 노출된다. 따라서 연결 직후 첫 JSON 메시지로 전달한다.
 - 서버와 브라우저는 `room_token` 원문을 로그에 남기지 않는다.
+- 배포 웹(`https://ping-pong.tech`)은 방 조회에 `https://api.ping-pong.tech`, 방 연결에 `wss://api.ping-pong.tech`를 쓴다. 로컬에서는 개발 서버가 `/api`와 `/ws`를 프록시한다.
 
 ## 2. `/ws/rooms/{room_id}` 인증 흐름
 
@@ -67,6 +68,7 @@
 
 ## 4. 이벤트 전달 범위와 재연결 복원
 
+- **연결 유지** — 서버는 방 이벤트가 없어도 [Nginx의 120초 읽기 제한](../../infra/edge/conf/https.conf)에 걸리지 않도록 인증된 세션에 기본 45초 간격으로 WebSocket Ping 제어 프레임을 보낸다. 브라우저가 자동으로 Pong을 보낸다. 전송에 실패하면 해당 연결만 정리한다.
 - **방 전체**: `participant.joined`, `participant.left`, `participant.updated`, `room.updated`, `glossary.updated`
   - DB에서 퇴장 확정이 커밋되면 `participant.left`를 보낸 뒤 대상 참여자의 모든 탭에서 구독을 종료한다. 직접 나가면 `4401`, 내보내면 `4403`을 쓴다. 일시적인 연결 끊김에는 퇴장 이벤트를 발행하지 않는다.
 - **영향받는 참여자**: `interpretation.status` (`state`: `ok` | `failed` | `recovered`, `stage`: `stt` | `translation` | `tts` | `worker` | `null`)

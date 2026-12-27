@@ -17,6 +17,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +41,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = "pingpong.websocket.ping-interval=200ms")
 @Sql(
         statements = {
             "INSERT INTO rooms (room_id, name, game, capacity, visibility) VALUES ('r_7', '에란겔 스쿼드', 'pubg', 4, 'private')",
@@ -84,6 +88,25 @@ class RoomWebSocketTests {
         assertThat(client.awaitJson()).isEqualTo(loadContract("participant.updated.json"));
 
         client.close();
+        waitUntil(() -> registry.activeSessionCount("r_7") == 0);
+    }
+
+    @Test
+    @DisplayName("이벤트가 없는 방에도 ping 제어 프레임을 주기적으로 보내고 같은 연결로 다음 이벤트를 전달한다")
+    void keepsIdleConnectionAlive() throws Exception {
+        insertParticipant("r_7", "p_1", "g_1", 1, true, false);
+        var client = connect("r_7");
+        try {
+            sendAuth(client, roomTokens.issueTokens("r_7", "p_1").roomToken());
+            assertThat(client.awaitJson()).isEqualTo(loadContract("auth.ok.json"));
+            assertThat(client.pings.await(3, TimeUnit.SECONDS)).isTrue();
+
+            publisher.publishParticipantJoined(
+                    "r_7", new RoomParticipantResponse("p_2", 2, "Player2", Lang.EN), 2);
+            assertThat(client.awaitJson()).isEqualTo(loadContract("participant.joined.json"));
+        } finally {
+            client.close();
+        }
         waitUntil(() -> registry.activeSessionCount("r_7") == 0);
     }
 
@@ -320,6 +343,7 @@ class RoomWebSocketTests {
     static final class TestWsClient implements WebSocket.Listener {
 
         private final JsonMapper json;
+        private final CountDownLatch pings = new CountDownLatch(2);
         private final BlockingQueue<String> messages = new LinkedBlockingQueue<>();
         private final CompletableFuture<Integer> closeCode = new CompletableFuture<>();
         private final StringBuilder buffer = new StringBuilder();
@@ -355,6 +379,12 @@ class RoomWebSocketTests {
 
         int awaitCloseCode() throws Exception {
             return closeCode.get(3, TimeUnit.SECONDS);
+        }
+
+        @Override
+        public CompletionStage<?> onPing(WebSocket webSocket, ByteBuffer message) {
+            pings.countDown();
+            return WebSocket.Listener.super.onPing(webSocket, message);
         }
 
         @Override
