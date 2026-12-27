@@ -1,7 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import request from "../../../../contracts/voice/create.request.json";
 import response from "../../../../contracts/voice/create.response.json";
-import { uploadSample } from "./voiceApi";
+import {
+  uploadSample,
+  previewSample,
+  recognizeSample,
+  deleteSample,
+  voiceFetch,
+} from "./voiceApi";
 import { encodeWav } from "./recording";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -88,4 +94,40 @@ it("발급된 ID와 업로드 경로가 다르면 녹음을 보내지 않는다"
     uploadSample(file, new AbortController().signal),
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰과 서명 주소를 분리한다", async () => {
+  vi.stubGlobal("location", { origin: "https://ping-pong.tech" });
+  const transport = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(ticket))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(Response.json({ texts: ["하나", "둘", "셋"] }))
+    .mockResolvedValueOnce(
+      Response.json({ code: "VOICE_CLONE_UNAVAILABLE" }, { status: 409 }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }));
+  vi.stubGlobal("fetch", transport);
+
+  const signal = new AbortController().signal;
+  const id = await uploadSample(file, signal);
+  await recognizeSample(id, Array(3).fill(new Float32Array(32000)), signal);
+  await expect(previewSample(id, signal)).rejects.toMatchObject({
+    status: 409,
+  });
+  await deleteSample(id);
+  const room = "/api/v1/rooms/room/participants/me/voice-sample";
+  await voiceFetch(room, { headers: { Authorization: "Bearer room_token" } });
+  const root = "https://api.ping-pong.tech/api/v1/voice-samples";
+  expect(
+    transport.mock.calls.map(([url, init]) => [url, init.credentials]),
+  ).toEqual([
+    [root, "include"],
+    [ticket.upload_url, "omit"],
+    [root + "/" + id + "/recognize", "include"],
+    [root + "/" + id + "/preview", "include"],
+    [root + "/" + id, "include"],
+    ["https://api.ping-pong.tech" + room, "omit"],
+  ]);
 });

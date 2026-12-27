@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
 @RequestMapping("/api/v1/rooms/{room_id}/participants/me/voice-sample")
@@ -17,8 +18,8 @@ class RoomVoiceController {
 
     record Selection(
             @Size(max = 128) @Pattern(regexp = "vs_[a-zA-Z0-9_-]+") String voiceSampleId,
-            @NotNull Boolean voiceCloneOn,
-            Boolean grantVoiceConsent) {}
+            @NotNull @JsonDeserialize(using = VoiceInput.Flag.class) Boolean voiceCloneOn,
+            @JsonDeserialize(using = VoiceInput.Flag.class) Boolean grantVoiceConsent) {}
 
     record Status(
             String voiceSampleId,

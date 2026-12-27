@@ -8,6 +8,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
 class VoiceCloneController {
@@ -17,11 +18,14 @@ class VoiceCloneController {
         this.samples = samples;
     }
 
-    record Preview(@NotNull @AssertTrue Boolean consent) {}
+    record Preview(
+            @NotNull @AssertTrue @JsonDeserialize(using = VoiceInput.Flag.class) Boolean consent) {}
 
     record RecognitionRequest(
-            @NotNull @AssertTrue Boolean consent,
-            @NotNull @Size(min = 3, max = 3)
+            @NotNull @AssertTrue @JsonDeserialize(using = VoiceInput.Flag.class) Boolean consent,
+            @NotNull
+                    @Size(min = 3, max = 3)
+                    @JsonDeserialize(contentUsing = VoiceInput.Samples.class)
                     java.util.List<@NotNull @Min(8000) @Max(208000) Integer> clipSamples) {}
 
     record Recognition(java.util.List<String> texts) {}

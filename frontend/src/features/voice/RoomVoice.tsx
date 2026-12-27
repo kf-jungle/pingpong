@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
 import { useDemo } from "../../app/store";
 import { ApiError } from "../../shared/api/client";
+import { voiceFetch } from "./voiceApi";
 import { useSample } from "./sample";
 import { entrySchema, syncConsent, type Entry } from "./roomVoiceSession";
 
@@ -33,7 +34,7 @@ async function selection(
     "/api/v1/rooms/" +
     encodeURIComponent(session.roomId) +
     "/participants/me/voice-sample";
-  const response = await fetch(path, {
+  const response = await voiceFetch(path, {
     method: change ? "PUT" : "GET",
     headers: {
       Authorization: "Bearer " + session.roomToken,
@@ -48,8 +49,6 @@ async function selection(
       : undefined,
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     cache: "no-store",
-    credentials: "omit",
-    redirect: "error",
   });
   if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
   return status.parse(await response.json());
@@ -76,6 +75,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   const pending = useRef<AbortController | null>(null);
   const [current, setCurrent] = useState<z.infer<typeof status>>();
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   // 다른 탭에서 동의를 철회한 뒤에는 이전 방 설정을 사용하지 않는다.
   const revoked = Boolean(
@@ -85,25 +85,33 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   useEffect(() => {
     const controller = new AbortController();
 
+    pending.current = controller;
     selection({ roomId, roomToken }, controller.signal)
       .then((s) => {
         if (!controller.signal.aborted) {
+          setError("");
           setCurrent(s);
           syncConsent(roomToken, s);
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError("방 설정을 확인할 수 없어요. 다시 입장해 주세요.");
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        setCurrent(undefined);
+        setError(
+          e instanceof ApiError && e.status === 401
+            ? "입장 정보가 만료됐어요. 다시 입장해 주세요."
+            : "방 설정을 확인할 수 없어요.",
+        );
       });
     return () => {
       controller.abort();
       pending.current?.abort();
     };
-  }, [roomId, roomToken, sample, revoked]);
+  }, [roomId, roomToken, sample, revoked, retry]);
 
   async function toggle() {
-    if (!current || busy) return;
+    if (!current || busy || revoked) return;
+    pending.current?.abort();
     setBusy(true);
     setError("");
     const enabled = !current.enabled;
@@ -126,7 +134,8 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
         const latest = await selection(entry.session, controller.signal).catch(
           () => null,
         );
-        if (latest && !controller.signal.aborted) {
+        if (controller.signal.aborted) return;
+        if (latest) {
           setCurrent(latest);
           syncConsent(roomToken, latest);
         }
@@ -144,14 +153,28 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   return (
     <div>
       <p className="h2">
-        {!current
-          ? "방 목소리 확인 중"
+        {!current || revoked
+          ? error
+            ? "방 목소리 확인 실패"
+            : "방 목소리 확인 중"
           : current.enabled
             ? "이 방에서 복제 목소리 사용 중"
             : "기본 목소리 사용 중"}
       </p>
       {error && <p role="alert">{error}</p>}
-      {current && (current.enabled || sample) && (
+      {!current && error && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setError("");
+            setRetry((count) => count + 1);
+          }}
+        >
+          방 설정 다시 확인
+        </button>
+      )}
+      {current && !revoked && (current.enabled || sample) && (
         <button
           type="button"
           role="switch"

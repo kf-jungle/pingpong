@@ -71,7 +71,13 @@ final class VoiceAudio {
     }
 
     static byte[] playback(byte[] pcm) {
-        if (pcm.length % 2 != 0 || pcm.length > 48000 * 30)
+        // 모델에 원시 PCM을 요청했다. WAV 헤더가 섞인 응답은 다시 감싸지 않는다.
+        var prefix = ByteBuffer.wrap(pcm);
+        if (pcm.length % 2 != 0
+                || pcm.length > 48000 * 30
+                || (pcm.length >= 12
+                        && prefix.getInt(0) == 0x52494646
+                        && prefix.getInt(8) == 0x57415645))
             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         int start = firstSound(pcm, 0, 24000, 2, true);
         if (start < 0) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);

@@ -1,7 +1,20 @@
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
 
-const request = createApi((path, init) => fetch(path, init));
+// PP-11의 운영 프록시와 PP-13의 입장 세션을 함께 사용한다. S3 PUT은 서명 주소로 직접 보낸다.
+export function voiceFetch(path: string, init: RequestInit) {
+  const origin =
+    globalThis.location?.origin === "https://ping-pong.tech"
+      ? "https://api.ping-pong.tech"
+      : "";
+  return fetch(origin + path, {
+    ...init,
+    credentials: path.startsWith("/api/v1/rooms/") ? "omit" : "include",
+    redirect: "error",
+  });
+}
+
+const request = createApi(voiceFetch);
 const ticket = z
   .object({
     voice_sample_id: z.string().regex(/^vs_[\w-]+$/),
@@ -81,12 +94,11 @@ export async function uploadSample(
 // 미리 듣기는 JSON 대신 한 문장의 WAV를 받는다. 등록 주소에는 음성을 보내지 않는다.
 export async function previewSample(id: string, signal: AbortSignal) {
   if (!/^vs_[\w-]+$/.test(id)) throw new ApiError("VOICE_SAMPLE_INVALID", 0);
-  const response = await fetch(`/api/v1/voice-samples/${id}/preview`, {
+  const response = await voiceFetch(`/api/v1/voice-samples/${id}/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ consent: true }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
-    redirect: "error",
     cache: "no-store",
   });
   if (!response.ok) {
@@ -124,7 +136,7 @@ export async function recognizeSample(
   signal: AbortSignal,
 ) {
   if (!/^vs_[\w-]+$/.test(id)) throw new ApiError("VOICE_SAMPLE_INVALID", 0);
-  const response = await fetch(`/api/v1/voice-samples/${id}/recognize`, {
+  const response = await voiceFetch(`/api/v1/voice-samples/${id}/recognize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -132,7 +144,6 @@ export async function recognizeSample(
       clip_samples: clips.map((c) => c.length),
     }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
-    redirect: "error",
     cache: "no-store",
   });
   const data = await response.json().catch(() => null);

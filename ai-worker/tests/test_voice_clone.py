@@ -37,7 +37,12 @@ def wav_bytes(rate: int = 24000) -> bytes:
         "failed",
         "invalid",
         "truncated",
+        "compressed",
+        "wrong_size",
+        "silent",
+        "slow_clone",
         "disabled",
+        "short_token",
         "timeout",
         "inactive",
         "left_during_default",
@@ -65,7 +70,21 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
                 return web.Response(status=409)
             if mode == "timeout":
                 await asyncio.sleep(0.08)
+            if mode == "slow_clone":
+                await asyncio.sleep(1.1)
             data = wav_bytes(16000 if mode == "invalid" else 24000)
+            if mode == "compressed":
+                import gzip
+
+                return web.Response(
+                    body=gzip.compress(data),
+                    content_type="audio/wav",
+                    headers={"Content-Encoding": "gzip"},
+                )
+            if mode == "wrong_size":
+                data += b"junk"
+            if mode == "silent":
+                data = data[:44] + bytes(len(data) - 44)
             return web.Response(
                 body=data[:-2] if mode == "truncated" else data, content_type="audio/wav"
             )
@@ -73,9 +92,8 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
         app = web.Application()
         app.router.add_post("/internal/voice-clones/{action}", handle)
         async with TestServer(app) as server, aiohttp.ClientSession() as session:
-            client = VoiceClones(
-                "r_123", session, str(server.make_url("/")), TOKEN if mode != "disabled" else ""
-            )
+            token = {"disabled": "", "short_token": "incomplete"}.get(mode, TOKEN)
+            client = VoiceClones("r_123", session, str(server.make_url("/")), token)
             play = []
 
             def emit_default(
@@ -91,6 +109,9 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
             if mode == "success":
                 assert play == [wav_bytes()[44:]]
                 assert len(calls) == 2 and result.sample_rate_hz == 24000 and result.is_urgent
+                default.assert_not_called()
+            elif mode == "short_token":
+                assert not calls and not play and result.error_code == "TTS_FAILED"
                 default.assert_not_called()
             elif mode == "timeout":
                 assert not play and result.error_code == "TTS_TIMEOUT"
@@ -171,6 +192,10 @@ def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> No
             build.assert_called_once_with(
                 translation, snapshot, sequence=1, ready_voice_sample_ids={"vs_123"}
             )
+            default.assert_not_called()
+            build.side_effect = ValueError("기본 목소리 누락")
+            assert await run(translation, snapshot) is None
+            assert played == [b"pcm"]
             default.assert_not_called()
 
     asyncio.run(scenario())

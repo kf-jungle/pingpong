@@ -292,6 +292,7 @@ test("마이크 준비를 취소한 뒤 늦게 허용된 트랙을 즉시 해제
 test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈다", async ({
   page,
 }) => {
+  let unavailable = true;
   let enabled = false,
     consent = false;
   const changes: unknown[] = [];
@@ -312,6 +313,7 @@ test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈�
       const req = route.request();
       expect(await req.headerValue("cookie")).toBeNull();
       expect(await req.headerValue("authorization")).toBe("Bearer test_token");
+      if (unavailable) return route.fulfill({ status: 503 });
       if (req.method() === "PUT") {
         const command = req.postDataJSON();
         changes.push(command);
@@ -346,6 +348,9 @@ test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈�
       },
     });
   });
+  await expect(page.getByText("방 목소리 확인 실패")).toBeVisible();
+  unavailable = false;
+  await page.getByRole("button", { name: "방 설정 다시 확인" }).click();
   await page.getByRole("switch", { name: /동의하고 복제 켜기/ }).click();
   await page.getByRole("switch", { name: /복제 끄기/ }).click();
   await expect(

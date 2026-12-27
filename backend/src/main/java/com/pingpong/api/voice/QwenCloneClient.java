@@ -52,17 +52,24 @@ class QwenCloneClient {
                     HttpRequest.newBuilder(URI.create(endpoint))
                             .timeout(Duration.ofSeconds(15))
                             .header("Content-Type", "application/json")
+                            .header("Accept-Encoding", "identity")
                             .POST(
                                     HttpRequest.BodyPublishers.ofByteArray(
                                             json.writeValueAsBytes(body)))
                             .build();
             var response = http.send(request, 48000 * 30);
             var headers = response.headers();
-            var type = headers.firstValue("Content-Type").orElse("").split(";")[0];
+            var type = headers.firstValue("Content-Type").orElse("").split(";", 2)[0].trim();
             if (response.statusCode() != 200
-                    || !(type.equals("audio/pcm") || type.equals("application/octet-stream"))
-                    || !headers.firstValue("x-audio-sample-rate").orElse("24000").equals("24000")
-                    || !headers.firstValue("x-audio-channels").orElse("1").equals("1"))
+                    || headers.allValues("Content-Type").size() != 1
+                    || headers.allValues("Content-Encoding").stream()
+                            .anyMatch(value -> !value.equalsIgnoreCase("identity"))
+                    || !(type.equalsIgnoreCase("audio/pcm")
+                            || type.equalsIgnoreCase("application/octet-stream"))
+                    || headers.allValues("x-audio-sample-rate").stream()
+                            .anyMatch(value -> !value.equals("24000"))
+                    || headers.allValues("x-audio-channels").stream()
+                            .anyMatch(value -> !value.equals("1")))
                 throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
             return VoiceAudio.playback(response.body());
         } catch (IllegalArgumentException ex) {

@@ -553,4 +553,49 @@ class VoiceSampleTests {
                                 id))
                 .isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("숫자와 문자열을 동의로 간주하거나 소수인 녹음 길이를 절삭하지 않는다")
+    void rejectCoercedInput() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            for (var invalid : java.util.List.of("-1", "1", "\"true\"")) {
+                String body = "{\"consent\":" + invalid + "}";
+                assertThat(call(client, "/vs_me/preview", body).statusCode()).isEqualTo(422);
+                assertThat(
+                                call(
+                                                client,
+                                                "/vs_me/recognize",
+                                                "{\"clip_samples\":[8000,8000,8000],\"consent\":"
+                                                        + invalid
+                                                        + "}")
+                                        .statusCode())
+                        .isEqualTo(422);
+                for (String selection :
+                        java.util.List.of(
+                                "{\"voice_clone_on\":" + invalid + "}",
+                                "{\"voice_clone_on\":true,\"grant_voice_consent\":"
+                                        + invalid
+                                        + "}")) {
+                    assertThatThrownBy(() ->
+                                    json.readValue(selection, RoomVoiceController.Selection.class))
+                            .isInstanceOf(tools.jackson.core.JacksonException.class);
+                }
+            }
+            assertThat(
+                            call(
+                                            client,
+                                            "/vs_me/recognize",
+                                            "{\"consent\":true,\"clip_samples\":[8000.8,8000,8000]}")
+                                    .statusCode())
+                    .isEqualTo(422);
+            assertThat(
+                            call(
+                                            client,
+                                            "",
+                                            "{\"file_name\":\"voice.wav\",\"content_type\":\"audio/wav\",\"size_bytes\":10.9}")
+                                    .statusCode())
+                    .isEqualTo(422);
+            verifyNoInteractions(storage, transcriber, model);
+        }
+    }
 }

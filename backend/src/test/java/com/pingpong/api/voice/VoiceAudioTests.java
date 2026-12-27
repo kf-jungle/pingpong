@@ -85,4 +85,41 @@ class VoiceAudioTests {
         assertThatThrownBy(() -> VoiceAudio.validateReference(wav))
                 .hasMessage("VOICE_SAMPLE_INVALID");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {"encoded", "container", "invalid-type"})
+    @DisplayName("압축 응답이나 WAV 파일, 잘못된 Content-Type을 원시 PCM으로 재생하지 않는다")
+    void invalidResponse(String variant) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(
+                "/",
+                exchange -> {
+                    exchange.getRequestBody().readAllBytes();
+                    byte[] pcm = new byte[48000];
+                    Arrays.fill(pcm, (byte) 20);
+                    var headers = exchange.getResponseHeaders();
+                    headers.set(
+                            "Content-Type",
+                            variant.equals("invalid-type") ? ";" : "application/octet-stream");
+                    if (variant.equals("encoded")) headers.add("Content-Encoding", "gzip");
+                    if (variant.equals("container")) pcm = VoiceAudio.playback(pcm);
+                    exchange.sendResponseHeaders(200, pcm.length);
+                    try (var out = exchange.getResponseBody()) {
+                        out.write(pcm);
+                    }
+                });
+        server.start();
+        try (var http = new VoiceModelHttp()) {
+            var client =
+                    new QwenCloneClient(
+                            "http://127.0.0.1:" + server.getAddress().getPort(),
+                            JsonMapper.builder().build(),
+                            http);
+            assertThatThrownBy(() -> client.synthesize(new byte[] {1}, "이동", "ko"))
+                    .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        } finally {
+            server.stop(0);
+        }
+    }
 }
