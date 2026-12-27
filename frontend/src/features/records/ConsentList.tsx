@@ -1,7 +1,8 @@
-import { people, useDemo, type ParticipantId } from "../../app/store";
+import { useRoomPeople, useDemo, type ParticipantId } from "../../app/store";
 import { Avatar } from "../../shared/Avatar";
 import { useScreen } from "../../app/navigation";
 export function ConsentList() {
+  const people = useRoomPeople();
   const { approvals, recordMembers } = useDemo();
   const id = useScreen();
   // 화면 목록에서 예시 상태로 바로 진입할 때에만 시안의 참여자를 표시한다.
