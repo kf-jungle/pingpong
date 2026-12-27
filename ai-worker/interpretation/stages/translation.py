@@ -274,7 +274,8 @@ def _is_script(char: str, lang: str) -> bool:
     if lang == "en":
         return char.isascii()
     if lang == "ko":
-        return "가" <= char <= "힣"
+        # "ㅋㅋㅋ 나이스"처럼 낱자만 쓴 글자도 한국어다.
+        return "가" <= char <= "힣" or "ㄱ" <= char <= "ㅣ"
     # 한자만 있으면 일본어와 중국어를 구별하지 못한다. PP-39에서 정한다.
     is_han = "一" <= char <= "鿿"
     return is_han or (lang == "ja" and "ぁ" <= char <= "ヿ")

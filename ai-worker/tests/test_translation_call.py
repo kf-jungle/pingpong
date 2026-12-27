@@ -151,6 +151,7 @@ def test_두_번_다_언어가_다르면_실패로_알린다() -> None:
         ("ko", "AWM 있어?", True),
         ("ko", "Erangel 가자", True),
         ("ko", "Pochinki 가자", True),
+        ("ko", "ㅋㅋㅋ 나이스", True),
         ("ko", "Don't go in there.", False),
         ("ko", "入るな、中に3人いる。", False),
         ("ko", "3!", True),
