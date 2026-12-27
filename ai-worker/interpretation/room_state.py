@@ -33,12 +33,15 @@ class RoomState:
     game: str
     participants: dict[str, Participant]
     terms: tuple[Term, ...]
+    glossary_error: str | None
 
 
-async def read_room_state(redis: Redis, room_id: str) -> RoomState | None:
+async def read_room_state(
+    redis: Redis, room_id: str, last_terms: tuple[Term, ...]
+) -> RoomState | None:
     if not await redis.exists(f"room:{room_id}:state"):
         return None  # 아직 아무도 들어오지 않았거나 끝난 방이다.
-    snapshot = await read_room_snapshot(room_id, redis.get)
+    snapshot = await read_room_snapshot(room_id, redis.get, last_terms)
     return RoomState(
         game=snapshot.game,
         participants={
@@ -46,6 +49,7 @@ async def read_room_state(redis: Redis, room_id: str) -> RoomState | None:
             for participant_id, item in snapshot.participants.items()
         },
         terms=snapshot.terms,
+        glossary_error=snapshot.glossary_error,
     )
 
 
@@ -57,20 +61,31 @@ def _participant(item: dict[str, Any]) -> Participant:
 async def watch_room_state(
     redis: Redis, room_id: str, on_change: Callable[[RoomState | None], None]
 ) -> None:
-    """방 상태를 처음 한 번, 그리고 바뀔 때마다 알린다. 취소할 때까지 끝나지 않는다."""
+    """방 상태가 바뀔 때마다 알린다. 처음 상태는 `None`으로 본다. 취소할 때까지 끝나지 않는다."""
+    state: RoomState | None = None
+    terms: tuple[Term, ...] = ()
     while True:
         try:
             async with redis.pubsub() as pubsub:
                 # 먼저 구독해야 상태를 읽는 사이에 바뀐 설정을 놓치지 않는다.
                 await pubsub.subscribe(f"room:{room_id}")
-                async for message in pubsub.listen():
-                    if message["type"] in ("subscribe", "message"):
-                        on_change(await read_room_state(redis, room_id))
+                while True:
+                    # 못 읽은 용어집은 나중에 생겨도 알림이 오지 않으므로 알림이 없어도 다시 읽는다.
+                    await pubsub.get_message(timeout=RETRY_SECONDS)
+                    latest = await read_room_state(redis, room_id, terms)
+                    if latest == state:
+                        continue
+                    state = latest
+                    if state:
+                        terms = state.terms
+                        if state.glossary_error:
+                            logger.warning("용어집에 문제가 있습니다: %s", state.glossary_error)
+                    on_change(state)
         except (RedisError, OSError) as error:
             # 마지막으로 읽은 상태로 통역을 계속하고, 다시 연결되면 새로 읽는다.
             # 오류 문구에는 서버 주소가 들어 있어 종류만 남긴다.
             logger.warning("방 상태를 읽지 못해 다시 연결합니다: %s", type(error).__name__)
         except (KeyError, TypeError, ValueError):
-            # 가리키는 용어집이 없을 때도 여기로 온다. 마지막으로 읽은 상태를 쓰면서 다시 읽는다.
-            logger.exception("방 상태나 용어집을 읽을 수 없습니다")
+            # 마지막으로 읽은 상태를 쓰면서 다시 읽는다.
+            logger.exception("방 상태를 읽을 수 없습니다")
         await asyncio.sleep(RETRY_SECONDS)

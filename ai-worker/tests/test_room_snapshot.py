@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, call
 import pytest
 
 from interpretation.room_snapshot import read_room_snapshot
+from interpretation.stages.glossary import Term
 
 
 @pytest.mark.parametrize(
@@ -39,22 +40,69 @@ def test_참여자_ID가_중복되면_화자를_덮어쓰지_않고_거부한다
     get.assert_awaited_once_with("room:r_1:state")
 
 
+STATE = {
+    "room_id": "r_1",
+    "version": 2,
+    "game": "pubg",
+    "glossary_version": 3,
+    "participants": [{"participant_id": "p_1"}],
+}
+TERM = {
+    "term_id": "t_1",
+    "layer": "GAME",
+    "source_text": "확킬",
+    "source_lang": "ko",
+    "translations": {"en": "confirm the kill"},
+}
+
+
+@pytest.mark.parametrize("last_terms", [(), (Term(**TERM),)])
 @pytest.mark.parametrize(
     "glossary",
     [
         None,
-        {"glossary_version": 2, "terms": []},
-        {"room_id": "r_2", "glossary_version": 3, "terms": []},
-        {"glossary_version": 3},
+        "{",
+        json.dumps({"glossary_version": 2, "terms": [TERM]}),
+        json.dumps({"room_id": "r_2", "glossary_version": 3, "terms": [TERM]}),
+        json.dumps({"glossary_version": 3}),
+        json.dumps({"glossary_version": 3, "terms": [{"term_id": "t_1"}]}),
     ],
 )
-def test_지정한_용어집이_없거나_일치하지_않으면_다른_버전을_대신_쓰지_않는다(
-    glossary: dict | None,
+def test_용어집만_못_읽으면_다른_버전을_찾지_않고_최신_참여자와_마지막_용어를_쓴다(
+    glossary: str | None, last_terms: tuple[Term, ...]
 ) -> None:
-    state = {"room_id": "r_1", "version": 2, "glossary_version": 3, "participants": []}
-    get = AsyncMock(side_effect=[json.dumps(state), json.dumps(glossary) if glossary else None])
+    get = AsyncMock(side_effect=[json.dumps(STATE), glossary])
 
-    with pytest.raises(ValueError):
-        asyncio.run(read_room_snapshot("r_1", get))
+    snapshot = asyncio.run(read_room_snapshot("r_1", get, last_terms))
 
+    assert snapshot.participants.keys() == {"p_1"}
+    assert snapshot.terms == last_terms
+    assert snapshot.glossary_error
     assert get.await_args_list == [call("room:r_1:state"), call("room:r_1:glossary:v3")]
+
+
+def test_정상으로_읽은_빈_용어집은_마지막_용어를_대신한다() -> None:
+    glossary = {"glossary_version": 3, "terms": []}
+    get = AsyncMock(side_effect=[json.dumps(STATE), json.dumps(glossary)])
+
+    snapshot = asyncio.run(read_room_snapshot("r_1", get, (Term(**TERM),)))
+
+    assert (snapshot.terms, snapshot.glossary_error) == ((), None)
+
+
+def test_형식이_틀린_용어만_빼고_늘어난_필드는_무시한다() -> None:
+    terms = [
+        TERM,
+        "용어가 아님",
+        {"term_id": "t_2"},
+        {**TERM, "term_id": "t_3", "source_text": 5},
+        {**TERM, "term_id": "t_4", "translations": {"en": None}},
+        {**TERM, "term_id": "t_5", "note": "새 필드"},
+    ]
+    glossary = {"glossary_version": 3, "terms": terms}
+    get = AsyncMock(side_effect=[json.dumps(STATE), json.dumps(glossary)])
+
+    snapshot = asyncio.run(read_room_snapshot("r_1", get))
+
+    assert snapshot.terms == (Term(**TERM), Term(**{**TERM, "term_id": "t_5"}))
+    assert snapshot.glossary_error

@@ -4,6 +4,8 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from redis.exceptions import ResponseError
+
 from interpretation.stages.glossary import Term
 
 
@@ -15,11 +17,19 @@ class RoomSnapshot:
     game: str
     participants: dict[str, dict]
     terms: tuple[Term, ...]
+    # 용어집을 읽지 못했거나 일부 용어를 뺐으면 그 이유
+    glossary_error: str | None
 
 
 async def read_room_snapshot(
-    room_id: str, get: Callable[[str], Awaitable[str | bytes | None]]
+    room_id: str,
+    get: Callable[[str], Awaitable[str | bytes | None]],
+    last_terms: tuple[Term, ...] = (),
 ) -> RoomSnapshot:
+    """방 상태를 읽지 못하면 예외를 내고, 용어집만 읽지 못하면 `last_terms`를 쓴다.
+
+    `last_terms`에는 같은 방에서 마지막으로 정상 조회한 용어를 넣는다.
+    """
     raw_state = await get(f"room:{room_id}:state")
     if raw_state is None:
         raise ValueError("방 상태가 없습니다.")
@@ -37,6 +47,25 @@ async def read_room_snapshot(
             raise ValueError("방 상태에 참여자 ID가 중복되었습니다.")
         participants[participant_id] = participant
 
+    try:
+        terms, glossary_error = await _read_terms(room_id, version, get)
+    except (ResponseError, ValueError) as error:
+        terms, glossary_error = last_terms, str(error)
+
+    return RoomSnapshot(
+        room_id=room_id,
+        version=state["version"],
+        glossary_version=version,
+        game=state["game"],
+        participants=participants,
+        terms=terms,
+        glossary_error=glossary_error,
+    )
+
+
+async def _read_terms(
+    room_id: str, version: int, get: Callable[[str], Awaitable[str | bytes | None]]
+) -> tuple[tuple[Term, ...], str | None]:
     raw_glossary = await get(f"room:{room_id}:glossary:v{version}")
     if raw_glossary is None:
         raise ValueError("지정된 용어집이 없습니다.")
@@ -50,11 +79,23 @@ async def read_room_snapshot(
     ):
         raise ValueError("방 상태와 일치하는 용어집이 아닙니다.")
 
-    return RoomSnapshot(
-        room_id=room_id,
-        version=state["version"],
-        glossary_version=version,
-        game=state["game"],
-        participants=participants,
-        terms=tuple(Term(**term) for term in glossary["terms"]),
-    )
+    items = glossary["terms"]
+    terms = tuple(term for item in items if (term := _to_term(item)))
+    if items and not terms:
+        raise ValueError("형식이 맞는 용어가 하나도 없습니다.")
+    excluded = len(items) - len(terms)
+    return terms, f"형식이 틀린 용어 {excluded}개를 뺐습니다." if excluded else None
+
+
+def _to_term(item: object) -> Term | None:
+    """형식이 틀리면 `None`이다. 명세에 필드가 늘어도 버리지 않도록 쓰는 필드만 꺼낸다."""
+    match item:
+        case {
+            "term_id": str(term_id),
+            "layer": str(layer),
+            "source_text": str(source_text),
+            "source_lang": str(source_lang),
+            "translations": dict(translations),
+        } if all(isinstance(text, str) for text in translations.values()):
+            return Term(term_id, layer, source_text, source_lang, translations)
+    return None
