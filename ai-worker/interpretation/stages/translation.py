@@ -19,7 +19,7 @@ _LANGUAGE_NAMES = {"ko": "Korean", "en": "English", "ja": "Japanese", "zh": "Sim
 _MAX_TOKENS = 128
 # 언어를 검사할 때 보는 앞 글자 수
 _CHECK_LENGTH = 10
-# 영어는 한 단어에 글자를 많이 쓴다. 한 글자를 한글의 1/4로 세야 "AWM 있어?"를 한국어로 본다.
+# 영어는 한 단어에 글자를 많이 써서 1/4로 센다. 그래야 "Move 하지 마"를 영어로 보지 않는다.
 _LATIN_WEIGHT = 0.25
 
 
@@ -247,26 +247,27 @@ def _parse_chunk(data: bytes, finish_reason: str | None) -> tuple[str, str | Non
 
 
 def _check_language(text: str, request: TranslationRequest) -> None:
-    """앞 글자의 절반 넘게 목표 언어가 아니면 알린다. 숫자, 기호, 용어는 세지 않는다."""
+    """앞 글자가 목표 언어가 아니면 알린다. 숫자와 기호는 세지 않는다."""
+    lang = request.target_lang
     head = text[:_CHECK_LENGTH]
-    target = other = 0.0
-    # 용어집에 있으면 한국어 번역에 "AWM"이 그대로 나와도 틀린 것이 아니다.
-    words = {_one_line(term.word_in(request.target_lang)) for term in request.terms} - {""}
+    words = {_one_line(term.word_in(lang)) for term in request.terms} - {""}
     for word in sorted(words, key=len, reverse=True):
-        head = re.sub(re.escape(word), " ", head, flags=re.IGNORECASE)
-    for char in head:
-        if _is_script(char, request.target_lang):
-            target += _weight(char)
-        else:
-            other += _weight(char)
-    if other and target <= other:
+        # 한국어 번역에 용어 "AWM"이 그대로 나와도 틀린 것이 아니다.
+        # "기절"처럼 목표 언어로 쓴 용어는 맞게 답했다는 증거라 남긴다.
+        if not all(_is_script(char, lang) for char in word if char.isalpha()):
+            head = re.sub(re.escape(word), " ", head, flags=re.IGNORECASE)
+
+    letters = [char for char in head if char.isalpha()]
+    target = sum(_is_script(char, lang) for char in letters)
+    if lang == "en":
+        wrong = target * _LATIN_WEIGHT <= len(letters) - target
+    else:
+        # "Pochinki 가자"처럼 이름은 영어로 남을 수 있다.
+        # 목표 언어가 한 글자라도 있으면 영어는 문제 삼지 않는다.
+        english = sum(char.isascii() for char in letters)
+        wrong = target <= len(letters) - target - english
+    if letters and wrong:
         raise _WrongLanguageError(text)
-
-
-def _weight(char: str) -> float:
-    if not char.isalpha():
-        return 0
-    return _LATIN_WEIGHT if char.isascii() else 1
 
 
 def _is_script(char: str, lang: str) -> bool:

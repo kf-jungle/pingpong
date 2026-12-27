@@ -150,13 +150,19 @@ def test_두_번_다_언어가_다르면_실패로_알린다() -> None:
     [
         ("ko", "AWM 있어?", True),
         ("ko", "Erangel 가자", True),
+        ("ko", "Pochinki 가자", True),
         ("ko", "Don't go in there.", False),
+        ("ko", "入るな、中に3人いる。", False),
         ("ko", "3!", True),
         ("en", "Go!", True),
         ("en", "Move 하지 마", False),
         ("en", "확킬하지 말고 이동하자", False),
         ("ja", "入るな、中に3人いる。", True),
+        ("ja", "Pochinki 行こう", True),
+        ("ja", "들어가지 마", False),
         ("zh", "别进去，里面有三个人。", True),
+        ("zh", "去 Pochinki 吧", True),
+        ("zh", "Go in now", False),
         ("zh", "入るな、中に3人いるよ。", False),
     ],
 )
@@ -169,17 +175,23 @@ def test_앞_글자로_목표_언어인지_본다(target_lang: str, answer: str,
     assert (result.error_code is None, len(received)) == ((True, 1) if passes else (False, 2))
 
 
-def test_용어집의_말은_언어를_볼_때_세지_않는다() -> None:
-    term = Term("t_3", "MAP", "Pochinki", "en", {"ko": "Pochinki"})
-    request = replace(REQUEST, source_lang="en", target_lang="ko", text="Go Pochinki")
+def test_영어로_쓰는_용어만_언어를_볼_때_세지_않는다() -> None:
+    awm = Term("t_3", "GAME", "AWM", "en", {"ko": "AWM"})
+    knocked = Term("t_4", "MECHANIC", "knocked", "en", {"ko": "기절"})
+    request = replace(REQUEST, source_lang="en", target_lang="ko", text="AWM! Knocked!")
+    with_terms = replace(request, terms=(awm, knocked))
 
-    without_term, _ = call(says("Pochinki 가", "Pochinki 가"), request)
-    with_term, _ = call(says("Pochinki 가"), replace(request, terms=(term,)))
+    # 영어 용어만 있는 답은 용어집에 있을 때만 맞는 번역으로 본다.
+    unknown, _ = call(says("AWM!", "AWM!"), request)
+    known, _ = call(says("AWM!"), with_terms)
+    assert unknown.error_code == "TRANSLATION_FAILED"
+    assert (known.text, known.error_code) == ("AWM!", None)
 
-    assert without_term.error_code == "TRANSLATION_FAILED"
-    assert (with_term.text, with_term.error_code) == ("Pochinki 가", None)
+    # 한국어 용어까지 빼면 "AK"만 남아 영어로 답한 것처럼 보인다.
+    korean_term, _ = call(says("AK 기절!"), with_terms)
+    assert (korean_term.text, korean_term.error_code) == ("AK 기절!", None)
 
-    echoed, _ = call(says("Pochinki now", "Pochinki now"), replace(request, terms=(term,)))
+    echoed, _ = call(says("AWM now", "AWM now"), with_terms)
     assert echoed.error_code == "TRANSLATION_FAILED"
 
 
