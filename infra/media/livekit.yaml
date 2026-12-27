@@ -2,6 +2,9 @@ port: 7880
 bind_addresses: ["127.0.0.1"]
 development: false
 key_file: /run/keys/livekit.keys
+# 퇴장 처리된 참여자가 기존 통화 토큰으로 다시 접속하지 못하게 한다.
+token_revocation:
+  enabled: true
 rtc:
   interfaces:
     includes: ["ens5"]
