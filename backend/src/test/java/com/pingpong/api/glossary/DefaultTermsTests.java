@@ -68,12 +68,33 @@ class DefaultTermsTests {
         assertThat(defaultTerms.find("test_game", "test_map"))
                 .containsExactly(
                         new SnapshotTerm("d_test_1", "MAP", "세이브", "ko", Map.of("en", "map save")));
-        assertThat(defaultTerms.find("test_game", null))
-                .extracting(SnapshotTerm::termId)
-                .containsExactly("d_test_3");
         assertThat(defaultTerms.find("test_game", "other_map"))
                 .extracting(SnapshotTerm::termId)
                 .containsExactly("d_test_3");
+    }
+
+    @Test
+    @DisplayName("맵을 고르지 않으면 그 게임의 모든 맵 용어를 넣고, 고르면 그 맵의 용어만 넣는다")
+    void includesEveryMapWhenMapIsNotChosen() {
+        pack("test_game", "GAME");
+        pack("test_map_a", "MAP");
+        pack("test_map_b", "MAP");
+        pack("test_other_game_map", "MAP");
+        term("d_test_1", "test_game", "세이브", "save");
+        term("d_test_2", "test_map_a", "가 마을", "Town A");
+        term("d_test_3", "test_map_b", "나 마을", "Town B");
+        term("d_test_4", "test_other_game_map", "다 마을", "Town C");
+        link("test_game", null, "test_game");
+        link("test_game", "map_a", "test_map_a");
+        link("test_game", "map_b", "test_map_b");
+        link("test_other_game", "map_a", "test_other_game_map");
+
+        assertThat(defaultTerms.find("test_game", null))
+                .extracting(SnapshotTerm::termId)
+                .containsExactlyInAnyOrder("d_test_1", "d_test_2", "d_test_3");
+        assertThat(defaultTerms.find("test_game", "map_a"))
+                .extracting(SnapshotTerm::termId)
+                .containsExactlyInAnyOrder("d_test_1", "d_test_2");
     }
 
     @Test

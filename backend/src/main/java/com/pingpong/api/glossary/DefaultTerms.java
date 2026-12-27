@@ -20,7 +20,11 @@ class DefaultTerms {
         this.json = json;
     }
 
-    /** 같은 말이 여러 묶음에 있으면 범위가 가장 좁은 묶음의 용어만 고른다. 연결된 묶음이 없으면 빈 목록이다. */
+    /**
+     * 같은 말이 여러 묶음에 있으면 범위가 가장 좁은 묶음의 용어만 고른다. 연결된 묶음이 없으면 빈 목록이다.
+     *
+     * <p>{@code map} 이 null 이면 그 게임의 모든 맵 용어를 넣는다. 방을 만들 때 맵을 고르지 않아도 지명을 알아들어야 한다.
+     */
     List<SnapshotTerm> find(String game, @Nullable String map) {
         return jdbc.sql(
                         """
@@ -29,7 +33,8 @@ class DefaultTerms {
                         FROM game_pack_links l
                         JOIN glossary_packs p USING (pack_id)
                         JOIN glossary_terms t USING (pack_id)
-                        WHERE l.game = :game AND (l.map IS NULL OR l.map = :map)
+                        WHERE l.game = :game
+                            AND (CAST(:map AS text) IS NULL OR l.map IS NULL OR l.map = :map)
                         ORDER BY t.source_lang, t.source_text,
                             array_position(
                                 ARRAY['COMMON', 'GENRE', 'MECHANIC', 'GAME', 'MAP'], p.layer) DESC,

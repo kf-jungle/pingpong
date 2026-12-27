@@ -74,8 +74,9 @@ class RoomGlossarySnapshotsTests {
                 .containsEntry("3렙", "GAME")
                 .containsEntry("포친키", "MAP");
         assertThat(redis.opsForValue().get("room:r_10:glossary:v1"))
+                .as("맵을 고르지 않은 방에도 지명을 넣는다")
                 .contains("자기장")
-                .doesNotContain("포친키");
+                .contains("포친키");
     }
 
     @Test
