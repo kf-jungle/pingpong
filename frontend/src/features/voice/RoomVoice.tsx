@@ -77,6 +77,11 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   const [current, setCurrent] = useState<z.infer<typeof status>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // 다른 탭에서 동의를 철회한 뒤에는 이전 방 설정을 사용하지 않는다.
+  const revoked = Boolean(
+    current?.voiceConsent && !entry.consent.voiceEnrollment,
+  );
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -95,7 +100,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
       controller.abort();
       pending.current?.abort();
     };
-  }, [roomId, roomToken, sample]);
+  }, [roomId, roomToken, sample, revoked]);
 
   async function toggle() {
     if (!current || busy) return;

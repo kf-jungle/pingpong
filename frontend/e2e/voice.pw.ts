@@ -82,6 +82,13 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
   await page.getByRole("button", { name: "녹음 종료" }).click();
   await expect(submit).toBeEnabled();
   expect(puts).toBe(0);
+  const notice = page.getByText(/업로드하면 AI가 세 문장을/);
+  const bounds = await notice.evaluate((node) => {
+    const panel = node.closest("section")!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return box.left >= panel.left && box.right <= panel.right;
+  });
+  expect(bounds).toBe(true);
   if (process.env.PP22_CAPTURE)
     await page.screenshot({ path: "/tmp/pp22-ui.png" });
   if (!backend)

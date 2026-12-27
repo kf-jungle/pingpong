@@ -24,6 +24,17 @@
   height: 32px;
   margin-top: 8px;
 }
+.sc .gt.voice-enrollment label.row {
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+}
+.sc .gt.voice-enrollment label.row > span,
+.sc .gt.voice-enrollment label.row > span .sm {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 .voice-enrollment input[type="checkbox"] {
   appearance: auto;
   flex: none;

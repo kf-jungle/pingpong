@@ -72,12 +72,10 @@ restoreSample();
 
 const deletedKey = "pingpong.deletedVoice";
 window.addEventListener("storage", (event) => {
-  if (
-    event.key === deletedKey &&
-    event.newValue &&
-    event.newValue === useSample.getState()
-  )
-    saveSample(null);
+  if (event.key !== deletedKey || !event.newValue) return;
+  // 현재 방에서 쓰는 샘플과 이 탭에서 새로 올린 샘플은 다를 수 있다.
+  clearBoundConsent(event.newValue);
+  if (event.newValue === useSample.getState()) saveSample(null);
 });
 export function forgetSample(id: string) {
   if (useSample.getState() === id) saveSample(null);
