@@ -69,8 +69,8 @@ class RoomInviteController {
             responseCode = "422",
             description =
                     """
-                    - `INVALID_REQUEST`: 요청 ID 형식 또는 내용 불일치
-                    - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
+                    - `INVALID_REQUEST`: 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치
+                    - `CONSENT_REQUIRED`: `ai_processing` 또는 `terms_accepted`가 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
                     """)
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 짧은 시간에 너무 많이 시도함")

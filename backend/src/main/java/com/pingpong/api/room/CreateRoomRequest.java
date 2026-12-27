@@ -1,5 +1,6 @@
 package com.pingpong.api.room;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Visibility;
 import com.pingpong.api.consent.Consents;
@@ -24,7 +25,13 @@ record CreateRoomRequest(
         @NotNull @Schema(description = "방에서 사용할 닉네임", example = "민수") String nickname,
         @Pattern(regexp = EntryRequest.UUID_V4)
                 @Schema(description = "응답 유실 시 같은 요청에 재사용할 UUID v4. 생략하면 복구하지 않는다.")
-                @Nullable String requestId) {
+                @Nullable String requestId,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Schema(description = "입장 시 표시한 안내 버전", example = PartyRoomService.NOTICE_VERSION)
+                @Nullable String noticeVersion,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Schema(description = "입장 약관 동의 여부. 생략하면 미확인으로 기록")
+                @Nullable Boolean termsAccepted) {
     public CreateRoomRequest {
         voiceSampleId = Consents.allowedSampleId(consents, voiceSampleId);
     }
@@ -51,6 +58,8 @@ record CreateRoomRequest(
                 capacity,
                 visibility,
                 nickname,
+                null,
+                null,
                 null);
     }
 }

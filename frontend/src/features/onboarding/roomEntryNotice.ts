@@ -1,5 +1,6 @@
 // 실제 초대 입장 안내와 시연용 영수증 동의문을 구분한다.
 import demoNotice from "../../../../contracts/examples/guest-consent-v6.json";
+import type { RoomEntry } from "./consent";
 
 export const roomEntryNotice = {
   version: "room-entry-v1",
@@ -12,3 +13,10 @@ export const roomEntryNotice = {
   history:
     "방별 동의 변경 이력은 게스트 24시간, 회원 최대 30일 보관한 뒤 자동 삭제합니다. 일시적인 재접속에서는 동의 상태를 유지하고 기존 참여 세션이 끝난 후 다시 입장하면 동의를 다시 확인합니다.",
 };
+
+export function entryNoticeBody(entry: RoomEntry) {
+  return {
+    notice_version: roomEntryNotice.version,
+    terms_accepted: entry.termsAccepted,
+  };
+}

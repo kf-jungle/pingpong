@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
 import { apiUrl, sessionFetch } from "../../shared/api/session";
 import { prepareEntry } from "../onboarding/consent";
+import { entryNoticeBody } from "../onboarding/roomEntryNotice";
 import { beginEntry } from "./entryWarning";
 
 export const games = {
@@ -175,6 +176,7 @@ export async function enterRoom(form: FormData, inviteCode?: string) {
     nickname: profile.nickname,
     speak_lang: profile.speakLang,
     listen_lang: profile.listenLang,
+    ...entryNoticeBody(profile),
     consents: {
       ai_processing: profile.consent.aiProcessing,
       voice_sample: profile.consent.voiceEnrollment,

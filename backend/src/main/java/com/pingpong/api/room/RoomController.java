@@ -93,9 +93,9 @@ class RoomController {
             responseCode = "422",
             description =
                     """
-                    - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
+                    - `CONSENT_REQUIRED`: `ai_processing` 또는 `terms_accepted`가 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
-                    - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 요청 ID 형식 또는 내용 불일치\
+                    - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치\
                     """)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 방에 참여 중이거나 기존 요청의 활성 방장이 아님")
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 같은 요청 처리 중")

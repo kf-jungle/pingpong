@@ -6,6 +6,7 @@ import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.call.InterpretationStatus;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.room.RoomRepository.Member;
 import java.security.SecureRandom;
 import java.util.List;
@@ -38,6 +39,7 @@ class PartyRoomService {
                     Set.of(),
                     "minecraft",
                     Set.of());
+    static final String NOTICE_VERSION = "room-entry-v1";
     private static final int MIN_CAPACITY = 2;
     private static final int MAX_CAPACITY = 10;
     private static final int CODE_ATTEMPTS = 16;
@@ -46,16 +48,19 @@ class PartyRoomService {
     private final RoomParticipation participation;
     private final RoomTokenService tokens;
     private final RoomStateService state;
+    private final ConsentHistory history;
 
     PartyRoomService(
             RoomRepository rooms,
             RoomParticipation participation,
             RoomTokenService tokens,
-            RoomStateService state) {
+            RoomStateService state,
+            ConsentHistory history) {
         this.rooms = rooms;
         this.participation = participation;
         this.tokens = tokens;
         this.state = state;
+        this.history = history;
     }
 
     @Transactional
@@ -76,6 +81,7 @@ class PartyRoomService {
                         request.consents(),
                         request.voiceSampleId());
         validateEntry(request.nickname(), entry);
+        var notice = new EntryNotice(request.noticeVersion(), request.termsAccepted());
         var key = EntryRequest.of(request.requestId(), "create", request);
         var previous = rooms.previousEntry(key);
         var user = identify.get();
@@ -103,7 +109,7 @@ class PartyRoomService {
             throw new ApiException(ErrorCode.INTERNAL_ERROR);
         }
         state.onRoomCreated(roomId, request.game(), request.map());
-        var response = enter(roomId, user, request.nickname(), entry, 1, true, key);
+        var response = enter(roomId, user, request.nickname(), entry, notice, 1, true, key);
         return new CreateRoomResponse(
                 roomId,
                 response.participantId(),
@@ -138,6 +144,7 @@ class PartyRoomService {
                         request.consents(),
                         request.voiceSampleId());
         validateEntry(request.nickname(), entry);
+        var notice = new EntryNotice(request.noticeVersion(), request.termsAccepted());
         var key = EntryRequest.of(request.requestId(), "join/" + code, request);
         var previous = rooms.previousEntry(key);
         var roomId = rooms.resolveInvite(code);
@@ -167,7 +174,7 @@ class PartyRoomService {
             if (member.profile().number() != number) break;
             number++;
         }
-        return enter(roomId, user, request.nickname(), entry, number, false, key);
+        return enter(roomId, user, request.nickname(), entry, notice, number, false, key);
     }
 
     private void requireNoActiveRoom(CurrentUser user) {
@@ -197,16 +204,34 @@ class PartyRoomService {
         if (entry.voiceSampleId() != null) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
     }
 
+    private record EntryNotice(@Nullable String version, @Nullable Boolean termsAccepted) {
+        EntryNotice {
+            if (version != null && !NOTICE_VERSION.equals(version)) {
+                throw new ApiException(ErrorCode.INVALID_REQUEST);
+            }
+            if (Boolean.FALSE.equals(termsAccepted)) {
+                throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+            }
+        }
+    }
+
     private JoinRoomResponse enter(
             String roomId,
             CurrentUser user,
             String nickname,
             JoinRoomRequest entry,
+            EntryNotice notice,
             int number,
             boolean host,
             @Nullable EntryRequest key) {
         String participantId = "p_" + UUID.randomUUID();
         rooms.addMember(roomId, participantId, number, host, user, nickname, entry);
+        history.recordRoomEntry(
+                new RoomParticipant(roomId, participantId),
+                entry.consents(),
+                user.type() == CurrentUser.Type.GUEST,
+                notice.version(),
+                notice.termsAccepted());
         rooms.saveEntry(key, participantId);
         state.onParticipantJoined(roomId, participantId);
         // 토큰이 Redis에 기록된 뒤 LiveKit 서명 또는 DB 커밋에 실패할 수 있다.

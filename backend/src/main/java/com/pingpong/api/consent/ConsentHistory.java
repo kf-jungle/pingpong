@@ -4,6 +4,7 @@ import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @EnableScheduling
-class ConsentHistory {
+public class ConsentHistory {
     private final JdbcTemplate jdbc;
 
     ConsentHistory(JdbcTemplate jdbc) {
@@ -20,14 +21,33 @@ class ConsentHistory {
     }
 
     // 방 토큰 경로에는 최초 약관이나 화면 버전이 오지 않으므로 추정하지 않는다.
-    // 방이 삭제돼도 보관 기준이 유지되도록 게스트는 24시간, 회원은 30일 만료 시각을 기록한다.
     void recordRoomChange(RoomParticipant participant, Consents value, boolean guest) {
+        recordRoomConsent(participant, value, guest, "ROOM_UPDATE", null, null);
+    }
+
+    public void recordRoomEntry(
+            RoomParticipant participant,
+            Consents value,
+            boolean guest,
+            @Nullable String noticeVersion,
+            @Nullable Boolean termsAccepted) {
+        recordRoomConsent(participant, value, guest, "SPEAK", noticeVersion, termsAccepted);
+    }
+
+    // 방이 삭제돼도 보관 기준이 유지되도록 게스트는 24시간, 회원은 30일 만료 시각을 기록한다.
+    private void recordRoomConsent(
+            RoomParticipant participant,
+            Consents value,
+            boolean guest,
+            String action,
+            @Nullable String noticeVersion,
+            @Nullable Boolean termsAccepted) {
         jdbc.update(
                 """
                 INSERT INTO consent_history
-                  (event_id, actor_id, room_id, action, ai_processing, voice_sample, transcript,
-                   expires_at)
-                VALUES (?, ?, ?, 'ROOM_UPDATE', ?, ?, ?,
+                  (event_id, actor_id, room_id, action, notice_version, terms_accepted,
+                   ai_processing, voice_sample, transcript, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
                         CASE WHEN ?
                              THEN clock_timestamp() + interval '24 hours'
                              ELSE clock_timestamp() + interval '30 days' END)
@@ -35,6 +55,9 @@ class ConsentHistory {
                 UUID.randomUUID(),
                 participant.participantId(),
                 participant.roomId(),
+                action,
+                noticeVersion,
+                termsAccepted,
                 value.aiProcessing(),
                 value.voiceSample(),
                 value.transcript(),

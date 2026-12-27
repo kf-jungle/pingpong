@@ -26,7 +26,7 @@ test.each([
   { request: createRequest, path: "/api/v1/rooms", code: undefined },
   { request: joinRequest, path: "/api/v1/invites/012345/join", code: "012345" },
 ])(
-  "방 생성과 입장 시 $path 요청은 선택 동의를 거절해도 세 값을 모두 전송한다",
+  "방 생성과 입장 시 $path 요청에 실제 안내 버전과 약관 동의, 선택 동의 거절까지 전송한다",
   async ({ request, path, code }) => {
     const fetch = vi
       .fn()

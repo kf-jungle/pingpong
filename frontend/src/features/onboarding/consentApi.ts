@@ -3,6 +3,7 @@ import { sessionFetch } from "../../shared/api/session";
 import { z } from "zod";
 import { createApi, ApiError } from "../../shared/api/client";
 import { missingConsent, type Consent, type RoomEntry } from "./consent";
+import { entryNoticeBody } from "./roomEntryNotice";
 
 const response = z.object({
   ai_processing: z.boolean(),
@@ -27,6 +28,7 @@ export function joinBody(entry: RoomEntry, voiceSampleId?: string) {
     nickname: entry.nickname,
     speak_lang: entry.speakLang,
     listen_lang: entry.listenLang,
+    ...entryNoticeBody(entry),
     consents: consentBody(entry.consent),
     ...(entry.consent.voiceEnrollment && voiceSampleId
       ? { voice_sample_id: voiceSampleId }

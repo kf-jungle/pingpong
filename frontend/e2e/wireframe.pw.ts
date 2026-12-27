@@ -577,6 +577,8 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   expect(request.method()).toBe("POST");
   expect(request.postDataJSON()).toEqual({
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    notice_version: "room-entry-v1",
+    terms_accepted: true,
     nickname: "테스트",
     speak_lang: "ja",
     listen_lang: "en",

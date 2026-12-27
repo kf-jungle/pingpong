@@ -40,6 +40,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -52,6 +53,7 @@ class RoomEntryTests {
     @LocalServerPort int port;
     @Autowired JsonMapper json;
     @Autowired JdbcTemplate db;
+    @Autowired TransactionTemplate transactions;
     @Autowired PartyRoomService rooms;
     @Autowired RoomParticipation participation;
     @Autowired RoomRepository repository;
@@ -74,6 +76,7 @@ class RoomEntryTests {
         host.close();
         guest.close();
         for (var createdRoomId : createdRooms) {
+            db.update("DELETE FROM consent_history WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM room_invites WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM participants WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM rooms WHERE room_id = ?", createdRoomId);
@@ -367,6 +370,8 @@ class RoomEntryTests {
         sameEntry(json.valueToTree(first), json.valueToTree(restored), true);
         var rejoined = rooms.join(code, join, () -> visitor);
         sameEntry(json.valueToTree(joined), json.valueToTree(rejoined), false);
+        assertEntryHistory(first.roomId(), first.participantId(), 30);
+        assertEntryHistory(first.roomId(), joined.participantId(), 30);
 
         var otherCreate =
                 assertThrows(ApiException.class, () -> rooms.create(create, () -> visitor, "/i/"));
@@ -379,6 +384,92 @@ class RoomEntryTests {
                 .contains(new RoomParticipant(first.roomId(), first.participantId()));
         assertThat(tokens.find(rejoined.roomToken()))
                 .contains(new RoomParticipant(first.roomId(), joined.participantId()));
+    }
+
+    private void assertEntryHistory(String roomId, String participant, int days) {
+        // queryForMap은 이력이 없거나 중복이어도 실패한다.
+        var row =
+                db.queryForMap(
+                        """
+                        SELECT action, notice_version, terms_accepted, terms_checked, ai_checked,
+                               ai_processing, voice_sample, transcript,
+                               round(extract(epoch FROM expires_at - recorded_at))::int AS seconds
+                        FROM consent_history WHERE room_id = ? AND actor_id = ?
+                        """,
+                        roomId,
+                        participant);
+        assertThat(row)
+                .containsEntry("action", "SPEAK")
+                .containsEntry("notice_version", "room-entry-v1")
+                .containsEntry("terms_accepted", true)
+                .containsEntry("terms_checked", null)
+                .containsEntry("ai_checked", null)
+                .containsEntry("ai_processing", true)
+                .containsEntry("voice_sample", false)
+                .containsEntry("transcript", false)
+                .containsEntry("seconds", days * 86400);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("안내 버전 오류와 약관 거절은 생성·입장 전에 거절한다")
+    void rejectsInvalidNotice(boolean creating) throws Exception {
+        var path = creating ? "/rooms" : create().invite() + "/join";
+        var invalid = keyed(creating).put("notice_version", "guest-v6");
+        error(send(guest, path, invalid.toString(), null), 422, "INVALID_REQUEST");
+        var declined = keyed(creating).put("terms_accepted", false);
+        error(send(guest, path, declined.toString(), null), 422, "CONSENT_REQUIRED");
+        var cookies = ((CookieManager) guest.cookieHandler().orElseThrow()).getCookieStore();
+        assertThat(cookies.getCookies()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("구버전과 안내 버전만 보낸 요청은 빠진 값을 추정하지 않고 실제 선택 동의를 남긴다")
+    void recordsOnlySubmittedNotice(boolean withVersion) throws Exception {
+        var room = create();
+        var request = keyed(false);
+        request.remove("terms_accepted");
+        if (!withVersion) request.remove("notice_version");
+        request.withObjectProperty("consents").put("voice_sample", true).put("transcript", true);
+        var path = room.invite() + "/join";
+        var joined = success(send(guest, path, request.toString(), null));
+        sameEntry(joined, success(send(guest, path, request.toString(), null)), false);
+        var participant = joined.required("participant_id").asString();
+        assertThat(
+                        db.queryForMap(
+                                """
+                                SELECT notice_version, terms_accepted, voice_sample, transcript
+                                FROM consent_history WHERE room_id = ? AND actor_id = ?
+                                """,
+                                room.id(),
+                                participant))
+                .containsEntry("notice_version", withVersion ? "room-entry-v1" : null)
+                .containsEntry("terms_accepted", null)
+                .containsEntry("voice_sample", true)
+                .containsEntry("transcript", true);
+        request.put("terms_accepted", true);
+        error(send(guest, path, request.toString(), null), 422, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("참여자 저장 뒤 생성 트랜잭션을 되돌리면 최초 동의 이력도 남지 않는다")
+    void rollsBackEntryHistory() throws Exception {
+        var request = json.treeToValue(keyed(true), CreateRoomRequest.class);
+        var owner = member();
+        var roomId =
+                transactions.execute(status -> {
+                    var result = rooms.create(request, () -> owner, "/i/");
+                    assertEntryHistory(result.roomId(), result.participantId(), 30);
+                    status.setRollbackOnly();
+                    return result.roomId();
+                });
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE room_id = ?",
+                                Integer.class,
+                                roomId))
+                .isZero();
     }
 
     private ObjectNode keyed(boolean creating) throws Exception {
@@ -416,6 +507,7 @@ class RoomEntryTests {
         assertThat(before != null).isTrue();
         var retry = success(send(guest, path, body, null));
         sameEntry(first, retry, creating);
+        assertEntryHistory(roomId, participant, 1);
         assertThat(before.equals(redis.opsForValue().get(key))).isTrue();
         var old = first.required("room_token").asString();
         var current = retry.required("room_token").asString();
@@ -501,6 +593,7 @@ class RoomEntryTests {
                                 tokens.find(second.required("room_token").asString()).isPresent());
             }
             var roomId = first.required("room_id").asString();
+            assertEntryHistory(roomId, first.required("participant_id").asString(), 1);
             int expected = creating ? 1 : 2;
             assertThat(
                             db.queryForObject(
