@@ -1,0 +1,7 @@
+{
+  "type": "interpretation.status",
+  "data": {
+    "state": "failed",
+    "stage": "tts"
+  }
+}

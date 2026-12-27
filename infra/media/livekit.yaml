@@ -1,0 +1,23 @@
+port: 7880
+bind_addresses: ["127.0.0.1"]
+development: false
+key_file: /run/keys/livekit.keys
+# 퇴장 처리된 참여자가 기존 통화 토큰으로 다시 접속하지 못하게 한다.
+token_revocation:
+  enabled: true
+rtc:
+  interfaces:
+    includes: ["ens5"]
+  use_external_ip: true
+  tcp_port: 7881
+  udp_port: 7882
+turn:
+  enabled: true
+  domain: turn.ping-pong.tech
+  udp_port: 3478
+  tls_port: 5349
+  external_tls: true
+  proxy_protocol: true
+  proxy_protocol_trusted_cidrs: ["127.0.0.1/32"]
+logging:
+  level: info

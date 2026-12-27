@@ -63,7 +63,7 @@ Run and check commands are in `README.md`.
 - In room controllers take `@AuthenticationPrincipal RoomParticipant`. The token is already checked against the path's room. Check host or member permissions in the feature.
 - Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the Notion API spec together.
 - Before entry (creating a room, joining by invite, voice samples) take `CurrentUser.of(request)`. It creates the guest session on first use, so call it after validating the input.
-- After saving a participant call `RoomTokenService.issueTokens`. On leave or kick call `revoke`. Do not revoke on a dropped connection, or the participant cannot reconnect.
+- After saving a participant call `RoomTokenService.issueTokens`. On leave or kick, commit the change first and then call `CallConnectionService.disconnect`. Do not call it on a dropped connection, or the participant cannot reconnect.
 - `/ws/rooms/{room_id}` accepts any handshake. The handler must check `RoomTokenService.find(token)` and compare its `roomId` with the path before sending anything.
 - Login must save `Authentication` with `ROLE_USER` and the user ID as its name, and change the session ID.
 
