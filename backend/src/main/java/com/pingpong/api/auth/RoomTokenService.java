@@ -89,7 +89,7 @@ public class RoomTokenService {
                 : Optional.empty();
     }
 
-    /** 스스로 나가거나 내보내진 참여자의 room_token 을 무효로 한다. 잠깐 끊긴 참여자에게는 부르지 않는다. */
+    /** room_token 을 무효로 한다. 퇴장과 내보내기에서는 직접 부르지 말고 CallConnectionService.disconnect 를 부른다. */
     public void revoke(String roomId, String participantId) {
         redis.delete(key(new RoomParticipant(roomId, participantId)));
     }

@@ -41,6 +41,8 @@ server:
         same-site: lax
 
 livekit:
+  # 비밀 값이 아니다. 로컬에서는 .env 의 주소를 쓰고, 배포 환경에는 이 변수가 없어 기본값을 쓴다.
+  url: ${LIVEKIT_URL:https://livekit.ping-pong.tech}
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
 
