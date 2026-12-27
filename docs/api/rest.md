@@ -20,7 +20,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 장 | 분류 | P0 | P1 | P2 | P3 | 합계 | 담당 |
 |---|---|---|---|---|---|---|---|
-| 2 | 인증 · 계정 | 10 | 10 | - | - | 20 |  |
+| 2 | 인증 · 계정 | 11 | 10 | - | - | 21 |  |
 | 3 | 파티방 · 초대 | 13 | - | - | - | 13 |  |
 | 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
 | 5 | 용어집 | 5 | 7 | - | - | 12 |  |
@@ -31,7 +31,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 72 | 41 | 22 | - | 135 |  |
+|  | **합계** | 73 | 41 | 22 | - | 136 |  |
 
 **인증 표기**
 
@@ -56,6 +56,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
 | P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
 | P0 | POST | `/auth/logout` | 로그아웃 | User |
+| P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
 | P0 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경 | User |
@@ -275,10 +276,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
   "listen_lang": "ko",
   "consents": {
     "ai_processing": true,
-    "voice_sample": true,
+    "voice_sample": false,
     "transcript": false
-  },
-  "voice_sample_id": "vs_123"
+  }
 }
 ```
 
@@ -293,8 +293,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-- `ai_processing`과 `voice_sample` 동의는 필수. 없으면 `CONSENT_REQUIRED`
-- `voice_sample_id`는 생략 가능. 없으면 기본 음성 사용
+- 세 동의 필드는 모두 보낸다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 통화 중 음성 사용과 실시간 AI 통역 처리에 동의하지 않으면(`ai_processing: false`) `422 CONSENT_REQUIRED`를 반환한다.
+- `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
+- `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다.
 - `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`도 전송
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 

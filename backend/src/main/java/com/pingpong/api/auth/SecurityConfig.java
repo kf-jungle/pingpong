@@ -134,7 +134,13 @@ class SecurityConfig {
                 // 기본값은 로그인하지 않은 요청마다 Redis 에 세션을 만든다.
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .authorizeHttpRequests(requests ->
-                        requests.dispatcherTypeMatchers(DispatcherType.ERROR)
+                        requests.requestMatchers(HttpMethod.POST, "/api/v1/guest-consents")
+                                .permitAll()
+                                .requestMatchers(
+                                        HttpMethod.PUT,
+                                        "/api/v1/guest-consents/{entryId}/transcript")
+                                .permitAll()
+                                .dispatcherTypeMatchers(DispatcherType.ERROR)
                                 .permitAll()
                                 .requestMatchers("/actuator/health")
                                 .permitAll()
@@ -167,6 +173,7 @@ class SecurityConfig {
                                         "/api/v1/voice-samples/{id}/preview",
                                         "/api/v1/voice-samples/{id}/recognize",
                                         // 12/30 발표까지만 게스트에게 연다. 1/6 부터 회원만 만든다(PP-48).
+                                        "/api/v1/guest-sessions",
                                         "/api/v1/rooms")
                                 .permitAll()
                                 .requestMatchers(

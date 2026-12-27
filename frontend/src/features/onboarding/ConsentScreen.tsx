@@ -1,9 +1,23 @@
+import { useState } from "react";
+import { useGo } from "../../app/navigation";
 import { useDemo, update } from "../../app/store";
+import { consentOptions, missingConsent } from "./consent";
+import { LanguageFields } from "./LanguageFields";
+
 export function ConsentScreen() {
+  const go = useGo();
   const consent = useDemo((s) => s.consent);
+  const [attempted, setAttempted] = useState(false);
+  const missing = missingConsent(consent);
+  function next() {
+    setAttempted(true);
+    if (missing.length) return;
+    update({ micStatus: "idle" });
+    go("device-check");
+  }
   return (
     <>
-      <div className="gt gt-c stp">
+      <div className="gt gt-c stp entry-consent">
         <section className="gt-l t-b">
           <p className="brand">
             <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
@@ -38,142 +52,63 @@ export function ConsentScreen() {
             <header>
               <h1>말할 언어와 들을 언어</h1>
               <p className="mut">
-                내 말은 글자로 바뀌고, 번역되고, 합성 음성으로 상대에게
-                전달됩니다.
+                지금은 모의 통화예요. 음성이나 텍스트를 외부로 보내지 않아요.
               </p>
             </header>
-            <div className="pp-flex">
-              <label>
-                내가 말할 언어
-                <select
-                  className="rev-input"
-                  name="say"
-                  aria-label="내가 말할 언어"
-                  defaultValue="KO"
+            <LanguageFields />
+            <div className="consent-options" role="group" aria-label="동의">
+              {consentOptions.map(([key, title, description, required]) => (
+                <button
+                  className="opt"
+                  type="button"
+                  key={key}
+                  role="checkbox"
+                  aria-checked={consent[key]}
+                  aria-invalid={attempted && required && !consent[key]}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    update({
+                      consent: { ...consent, [key]: !consent[key] },
+                      micStatus: "idle",
+                    });
+                  }}
                 >
-                  <option value="KO">한국어</option>
-                  <option value="EN">영어</option>
-                  <option value="JA">일본어</option>
-                  <option value="ZH">중국어</option>
-                </select>
-              </label>
-              <label>
-                통역을 들을 언어
-                <select
-                  className="rev-input"
-                  name="hear"
-                  aria-label="통역을 들을 언어"
-                  defaultValue="KO"
-                >
-                  <option value="KO">한국어</option>
-                  <option value="EN">영어</option>
-                  <option value="JA">일본어</option>
-                  <option value="ZH">중국어</option>
-                </select>
-              </label>
+                  <span className={consent[key] ? "ck on" : "ck"}>
+                    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+                      <use href="/artwork.svg#g614b95e7d4" />
+                    </svg>
+                  </span>
+                  <span className="grow">
+                    <span className="str">
+                      {title}{" "}
+                      <small className={required ? "" : "mut"}>
+                        {required ? "(필수)" : "(선택)"}
+                      </small>
+                    </span>
+                    <span className="sm mut">{description}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-            <p className="pp-note pp-langs" role="status">
-              수신 언어와 같은 발화는 원음으로 바로 들어요.
-            </p>
-            <div
-              className="col"
-              role="group"
-              aria-label="동의"
-              style={{ rowGap: "8px", columnGap: "8px" }}
-            >
-              <button
-                className="opt"
-                type="button"
-                role="checkbox"
-                aria-checked={consent.mic}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  update({ consent: { ...consent, mic: !consent.mic } });
-                }}
-              >
-                <span className={consent.mic ? "ck on" : "ck"}>
-                  <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/artwork.svg#g614b95e7d4" />
-                  </svg>
-                </span>
-                <span className="grow">
-                  <span className="str">마이크 테스트</span>
-                  <br />
-                  <span className="sm mut">
-                    소리 크기와 인식 결과를 확인하는 데만 씁니다.
-                  </span>
-                </span>
-              </button>
-              <button
-                className="opt"
-                type="button"
-                role="checkbox"
-                aria-checked={consent.voice}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  update({ consent: { ...consent, voice: !consent.voice } });
-                }}
-              >
-                <span className={consent.voice ? "ck on" : "ck"}>
-                  <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/artwork.svg#g614b95e7d4" />
-                  </svg>
-                </span>
-                <span className="grow">
-                  <span className="str">목소리 등록</span>
-                  <br />
-                  <span className="sm mut">
-                    번역 음성을 내 목소리로 만들 때 씁니다. 언제든 지울 수
-                    있습니다.
-                  </span>
-                </span>
-              </button>
-              <button
-                className="opt"
-                type="button"
-                role="checkbox"
-                aria-checked={consent.history}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  update({
-                    consent: { ...consent, history: !consent.history },
-                  });
-                }}
-              >
-                <span className={consent.history ? "ck on" : "ck"}>
-                  <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                    <use href="/artwork.svg#g614b95e7d4" />
-                  </svg>
-                </span>
-                <span className="grow">
-                  <span className="str">대화 기록 보관</span>
-                  <br />
-                  <span className="sm mut">
-                    통화마다 전원이 다시 동의해야 기록을 시작해요. 거절해도
-                    통화할 수 있어요.
-                  </span>
-                </span>
-              </button>
-            </div>
+            {attempted && missing.length > 0 && (
+              <p role="alert" className="entry-error">
+                {missing.map(([, title]) => title).join(", ")} 항목에 동의해
+                주세요.
+              </p>
+            )}
             <div className="gt-f">
               <button className="btn lnk" type="button" data-go="set-privacy">
                 처리 방침 보기
               </button>
               <span className="grow" />
-              <button className="btn qui" type="button" data-go="profile-setup">
+              <button
+                className="btn qui"
+                type="button"
+                onClick={() => go("profile-setup")}
+              >
                 뒤로
               </button>
-              <button
-                className="btn pri big"
-                type="button"
-                data-go={
-                  consent.mic
-                    ? "device-check"
-                    : consent.voice
-                      ? "voice-enroll"
-                      : "home"
-                }
-              >
+              <button className="btn pri big" type="button" onClick={next}>
                 다음
               </button>
             </div>
