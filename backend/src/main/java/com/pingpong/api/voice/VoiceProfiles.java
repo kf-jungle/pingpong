@@ -32,8 +32,7 @@ class VoiceProfiles {
     }
 
     void prepare(String id, UUID attempt, byte[] wav) {
-        String vector = client.extract(wav);
-        // 요청이 시간 초과되거나 A가 중단돼도 늦게 등록된 특징값을 삭제한다.
+        // 요청이 시간 초과되거나 A가 중단돼도 늦게 등록된 음성을 삭제한다.
         if (db.sql(
                                 """
                                 INSERT INTO voice_profiles(registration_id,sample_id,delete_after)
@@ -43,7 +42,7 @@ class VoiceProfiles {
                         .params(attempt, id, attempt)
                         .update()
                 != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
-        client.register(attempt, vector);
+        client.register(attempt, wav);
     }
 
     // 샘플의 준비 상태 갱신과 동일한 트랜잭션에서만 호출한다.
@@ -75,7 +74,7 @@ class VoiceProfiles {
                             "UPDATE voice_profiles SET delete_after=now()+interval '1 minute' WHERE registration_id=? AND delete_after IS NOT NULL")
                     .param(id)
                     .update();
-            LoggerFactory.getLogger(VoiceProfiles.class).warn("화자 특징값 삭제를 1분 뒤 재시도합니다.");
+            LoggerFactory.getLogger(VoiceProfiles.class).warn("등록 음성 삭제를 1분 뒤 재시도합니다.");
         }
     }
 

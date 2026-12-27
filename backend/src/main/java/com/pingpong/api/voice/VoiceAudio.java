@@ -62,6 +62,18 @@ final class VoiceAudio {
         return -1;
     }
 
+    // 검증된 16kHz WAV에서 등록용 사본만 vLLM-Omni의 30초 한도에 맞춘다.
+    static byte[] registrationSample(byte[] wav) {
+        int samples = (wav.length - 44) / 2;
+        int limit = 16000 * 30;
+        if (samples <= limit) return wav;
+        int first = firstSound(wav, 44, 16000, 1, false);
+        int offset = Math.min(samples - limit, Math.max(0, (first - 44) / 2 - 1600));
+        byte[] sample = clip(wav, offset, limit);
+        validateReference(sample);
+        return sample;
+    }
+
     static byte[] clip(byte[] wav, int offset, int samples) {
         int bytes = samples * 2;
         return ByteBuffer.allocate(44 + bytes)

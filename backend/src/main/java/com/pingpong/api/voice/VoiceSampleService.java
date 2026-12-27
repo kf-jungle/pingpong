@@ -163,6 +163,7 @@ public class VoiceSampleService {
                     profiles.prepare(id, attempt, reference);
                     registered = true;
                     activeUpload(user, id);
+                    // WAV 등록만으로는 추출되지 않는다. 첫 합성으로 L40S의 화자 캐시를 준비한다.
                     wav = model.previewProfile(attempt);
                 } else {
                     wav = model.synthesize(reference, "안녕하세요. 준비되면 함께 출발해요.", "ko");

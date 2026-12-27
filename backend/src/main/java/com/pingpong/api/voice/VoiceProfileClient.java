@@ -4,8 +4,6 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import java.net.URI;
 import java.net.http.HttpRequest;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,24 +13,24 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class VoiceProfileClient {
-    private final String encoder;
+    private final boolean enabled;
     private final String speech;
     private final VoiceModelHttp http;
     private final JsonMapper json;
 
     VoiceProfileClient(
-            @Value("${VOICE_ENCODER_URL:}") String encoder,
+            @Value("${VOICE_PROFILE_ENABLED:false}") boolean enabled,
             @Value("${VOICE_CLONE_URL:}") String speech,
             VoiceModelHttp http,
             JsonMapper json) {
-        this.encoder = encoder;
+        this.enabled = enabled;
         this.speech = speech;
         this.http = http;
         this.json = json;
     }
 
     boolean enabled() {
-        return !encoder.isBlank();
+        return enabled;
     }
 
     private static ApiException unavailable() {
@@ -42,41 +40,6 @@ class VoiceProfileClient {
     private URI voices() {
         if (!speech.endsWith("/v1/audio/speech")) throw unavailable();
         return URI.create(speech).resolve("voices");
-    }
-
-    // 1.7B Base의 2048개 float32를 검증한다. 벡터와 원음은 로그나 DB에 남기지 않는다.
-    String extract(byte[] wav) {
-        try {
-            var request =
-                    HttpRequest.newBuilder(URI.create(encoder))
-                            .header("Content-Type", "audio/wav")
-                            .timeout(Duration.ofSeconds(3))
-                            .POST(HttpRequest.BodyPublishers.ofByteArray(wav))
-                            .build();
-            var response = http.send(request, 8192);
-            if (response.statusCode() != 200
-                    || response.body().length != 8192
-                    || !response.headers()
-                            .firstValue("Content-Type")
-                            .orElse("")
-                            .equals("application/octet-stream")
-                    || response.headers().firstValue("Content-Encoding").isPresent())
-                throw unavailable();
-            var values = new float[2048];
-            ByteBuffer.wrap(response.body())
-                    .order(ByteOrder.LITTLE_ENDIAN)
-                    .asFloatBuffer()
-                    .get(values);
-            boolean nonzero = false;
-            for (float value : values) {
-                if (!Float.isFinite(value)) throw unavailable();
-                nonzero |= value != 0;
-            }
-            if (!nonzero) throw unavailable();
-            return json.writeValueAsString(values);
-        } catch (IllegalArgumentException | JacksonException e) {
-            throw unavailable();
-        }
     }
 
     static String name(UUID id) {
@@ -93,21 +56,28 @@ class VoiceProfileClient {
                 + "\r\n";
     }
 
-    void register(UUID id, String embedding) {
+    void register(UUID id, byte[] wav) {
         try {
+            byte[] audio = VoiceAudio.registrationSample(wav);
             String boundary = "pp-" + UUID.randomUUID();
-            String body =
+            String header =
                     part(boundary, "name", name(id))
                             + part(boundary, "consent", id.toString())
-                            + part(boundary, "speaker_embedding", embedding)
                             + "--"
                             + boundary
-                            + "--\r\n";
+                            + "\r\n"
+                            + "Content-Disposition: form-data; name=\"audio_sample\"; filename=\"sample.wav\"\r\n"
+                            + "Content-Type: audio/wav\r\n\r\n";
+            var body =
+                    HttpRequest.BodyPublishers.concat(
+                            HttpRequest.BodyPublishers.ofString(header),
+                            HttpRequest.BodyPublishers.ofByteArray(audio),
+                            HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
             var request =
                     HttpRequest.newBuilder(voices())
-                            .timeout(Duration.ofSeconds(2))
+                            .timeout(Duration.ofSeconds(3))
                             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                            .POST(HttpRequest.BodyPublishers.ofString(body))
+                            .POST(body)
                             .build();
             var response = http.send(request, 8192);
             if (response.statusCode() != 200) throw unavailable();
@@ -115,9 +85,11 @@ class VoiceProfileClient {
             var voice = result.path("voice");
             if (!result.path("success").isBoolean()
                     || !result.path("success").asBoolean()
+                    || !name(id).equals(voice.path("id").asString())
                     || !name(id).equals(voice.path("name").asString())
-                    || !"direct".equals(voice.path("embedding_source").asString())
-                    || voice.path("embedding_dim").asInt(0) != 2048) throw unavailable();
+                    || !id.toString().equals(voice.path("consent").asString())
+                    || !"audio/wav".equals(voice.path("mime_type").asString())
+                    || voice.path("file_size").asInt(0) != audio.length) throw unavailable();
         } catch (IllegalArgumentException | JacksonException e) {
             throw unavailable();
         }

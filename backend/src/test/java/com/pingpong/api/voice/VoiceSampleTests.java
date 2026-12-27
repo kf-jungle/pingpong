@@ -221,7 +221,6 @@ class VoiceSampleTests {
         join(id);
         when(profiles.enabled()).thenReturn(true);
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
-        when(profiles.extract(any())).thenReturn("[1]");
         when(model.previewProfile(any())).thenReturn(new byte[] {2});
         samples.preview(guest, id);
         var registered = registry.active(id).orElseThrow();
@@ -448,20 +447,18 @@ class VoiceSampleTests {
     }
 
     @Test
-    @DisplayName("등록과 미리 듣기는 한 번 추출한 특징을 재사용하고 삭제 실패는 원본과 별개로 재시도한다")
+    @DisplayName("WAV를 한 번 등록하고 미리 듣기와 통화에서 등록명을 재사용하며 삭제 실패는 별개로 재시도한다")
     void reuseAndRemove() throws Exception {
         var id = samples.create(guest, input).voiceSampleId();
         join(id);
         when(profiles.enabled()).thenReturn(true);
-        when(profiles.extract(any())).thenReturn("[1]");
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
         when(model.previewProfile(any())).thenReturn(new byte[] {2});
         samples.preview(guest, id);
         var registration = registry.active(id).orElseThrow();
         db.update("UPDATE voice_uploads SET preview_after=NULL WHERE sample_id=?", id);
         samples.preview(guest, id);
-        verify(profiles).register(registration, "[1]");
-        verify(profiles).extract(any());
+        verify(profiles).register(registration, new byte[] {1});
         verify(model, times(2)).previewProfile(registration);
         verify(storage).reference(eq(id), anyLong());
         String check =
@@ -497,11 +494,31 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("등록 직후 첫 합성이 실패하면 등록명을 활성화하지 않고 모델에서 제거한다")
+    void failedFirstSynthesis() {
+        var id = samples.create(guest, input).voiceSampleId();
+        when(profiles.enabled()).thenReturn(true);
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(model.previewProfile(any()))
+                .thenAnswer(call -> {
+                    assertThat(registry.active(id)).isEmpty();
+                    throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+                });
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        var registration = org.mockito.ArgumentCaptor.forClass(java.util.UUID.class);
+        var order = inOrder(profiles, model);
+        order.verify(profiles).register(registration.capture(), any());
+        order.verify(model).previewProfile(registration.getValue());
+        order.verify(profiles).delete(registration.getValue());
+        assertThat(registry.active(id)).isEmpty();
+        verify(model, never()).synthesize(any(), anyString(), anyString());
+    }
+
+    @Test
     @DisplayName("등록 중 삭제된 화자는 뒤늦은 성공으로 활성화되지 않고 모델에서도 제거한다")
     void deletedWhileRegistering() {
         var id = samples.create(guest, input).voiceSampleId();
         when(profiles.enabled()).thenReturn(true);
-        when(profiles.extract(any())).thenReturn("[1]");
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
         doAnswer(
                         call -> {
@@ -509,7 +526,7 @@ class VoiceSampleTests {
                             return null;
                         })
                 .when(profiles)
-                .register(any(), anyString());
+                .register(any(), any());
         assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_SAMPLE_INVALID");
         verify(profiles).delete(any());
         verifyNoInteractions(model);
@@ -522,11 +539,10 @@ class VoiceSampleTests {
     void unknownRegistration() {
         var id = samples.create(guest, input).voiceSampleId();
         when(profiles.enabled()).thenReturn(true);
-        when(profiles.extract(any())).thenReturn("[1]");
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
         doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
                 .when(profiles)
-                .register(any(), anyString());
+                .register(any(), any());
         assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
         assertThat(registry.active(id)).isEmpty();
         verifyNoInteractions(model);

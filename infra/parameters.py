@@ -11,7 +11,7 @@ from collections.abc import Sequence
 PARAMETERS = {
     "backend": {
         "VOICE_SAMPLE_BUCKET": False,
-        "VOICE_ENCODER_URL": False,
+        "VOICE_PROFILE_ENABLED": False,
         "VOICE_CLONE_URL": False,
         "VOICE_STT_URL": False,
         "VOICE_CLONE_WORKER_TOKEN": True,
@@ -56,7 +56,7 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "--names",
     ]
     clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
-    optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_ENCODER_URL"}
+    optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED"}
 
     def read(names: set[str]) -> dict:
         # GetParameters 한 요청에는 이름을 10개까지만 보낸다.
