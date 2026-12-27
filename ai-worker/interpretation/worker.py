@@ -8,7 +8,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from livekit import rtc
 from livekit.agents import AgentServer, AutoSubscribe, JobContext, cli, inference
@@ -186,7 +186,16 @@ class Interpreter:
                 self._record(participant_id, self._sequence, listener.listen_lang, failed=True)
             return None
         original_langs = self._original_langs(participant_id)
-        return Utterance(f"u_{uuid.uuid4().hex}", speaker, self._state, original_langs)
+        # 통화에 아직 연결하지 않은 사람은 통역을 끈 것으로 보고, 연결하기 전의 말을 보내지 않는다.
+        connected = self._room.remote_participants
+        participants = {
+            listener_id: listener
+            if listener_id in connected
+            else replace(listener, interpretation_on=False)
+            for listener_id, listener in self._state.participants.items()
+        }
+        room = replace(self._state, participants=participants)
+        return Utterance(f"u_{uuid.uuid4().hex}", speaker, room, original_langs)
 
     def _end(self, utterance: Utterance, pcm: bytearray, ended_at: float) -> None:
         self._sequence += 1

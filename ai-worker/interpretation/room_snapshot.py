@@ -18,7 +18,7 @@ class RoomSnapshot:
     participants: dict[str, dict]
     terms: tuple[Term, ...]
     # 용어집을 읽지 못했거나 일부 용어를 뺐으면 그 이유
-    glossary_error: str | None
+    glossary_error: str | None = None
 
 
 async def read_room_snapshot(
