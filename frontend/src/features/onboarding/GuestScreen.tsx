@@ -1,93 +1,315 @@
-import type { CSSProperties } from "react";
-export function GuestScreen() {
+import { useEffect, useRef, useState } from "react";
+import { MicOff } from "lucide-react";
+import { useGo } from "../../app/navigation";
+import {
+  enterInvitedRoom,
+  enterGuestRoom,
+  move,
+  read,
+  update,
+  useDemo,
+} from "../../app/store";
+import { joinByInvite } from "./consentApi";
+import { emptyConsent, prepareEntry } from "./consent";
+import { LanguageFields } from "./LanguageFields";
+import { isPartyInvite } from "./invitation";
+
+import demoNotice from "../../../../contracts/examples/guest-consent-v6.json";
+import { roomEntryNotice } from "./roomEntryNotice";
+import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
+import { ApiError } from "../../shared/api/client";
+
+function Agreement({
+  title,
+  text,
+  checked,
+  onChange,
+}: {
+  title: string;
+  text: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      <div className="gt gt-c stp">
-        <section className="gt-l t-b">
-          <p className="brand">
-            <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
-          </p>
-          <div className="x-gp">
-            <div className="giv">
-              <span className="av a72">
-                <i style={{ "--h": "var(--hue-3)" } as CSSProperties}>
-                  <svg viewBox="0 0 40 40" aria-hidden="true">
-                    <use href="/artwork.svg#g34ac75384b" />
-                  </svg>
-                </i>
-                <span className="st game" />
-              </span>
-              <p className="mut">Alex님이 초대했습니다</p>
-              <h2>배틀그라운드 서버</h2>
-              <p className="mut">서버에 들어가서 함께할 파티를 고르세요.</p>
-            </div>
-          </div>
-        </section>
-        <section className="gt-r t-m">
-          <div className="gt-in">
-            <header>
-              <h1>서버에서 쓸 프로필</h1>
-              <p className="mut">가입 없이 입장할 수 있어요.</p>
-            </header>
-            <div className="fld">
-              <span className="lb">닉네임</span>
+    <div>
+      <div className="guest-option">
+        <label className="pp-check">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+          />{" "}
+          {title} <span className="mut">(필수)</span>
+        </label>
+        <button
+          type="button"
+          className="btn lnk"
+          aria-expanded={open}
+          aria-label={title + " " + (open ? "접기" : "보기")}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "접기" : "보기"}
+        </button>
+      </div>
+      {open && <p className="guest-detail">{text}</p>}
+    </div>
+  );
+}
+
+export function GuestScreen() {
+  const go = useGo();
+  const { code, nickname, preview, rooms, server } = useDemo();
+  const previewData = useDemo((s) => s.invitePreview);
+  const invite =
+    go.current === "code-ok" && previewData?.code === code ? previewData : null;
+  const serverOnly =
+    !invite && go.current === "code-ok" && !!code && !isPartyInvite(code);
+  const notice = invite ? roomEntryNotice : demoNotice;
+  const room = rooms.find((r) => r.id === preview);
+  const [accepted, setAccepted] = useState(false);
+  const [ai, setAi] = useState(false);
+  const [pending, setPending] = useState(false);
+  const retry = useRef<{ eventId: string; choice: GuestChoice } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const all = accepted && (serverOnly || ai);
+  const label = all
+    ? "입장하기"
+    : accepted || ai
+      ? "남은 필수 항목에 동의하고 입장하기"
+      : "필수 항목 모두 동의하고 입장하기";
+
+  async function join() {
+    if (pending) return;
+    if (!nickname.trim()) {
+      setError("닉네임을 입력해 주세요.");
+      return;
+    }
+    setError(null);
+    const request = new AbortController();
+    active.current = request;
+    const mode = serverOnly ? "SERVER" : "SPEAK";
+    const choice: GuestChoice = {
+      mode,
+      roomId: serverOnly ? null : preview,
+      termsChecked: accepted,
+      aiChecked: mode === "SPEAK" && ai,
+    };
+    try {
+      if (read().preview !== preview || read().code !== code) return;
+      setPending(true);
+      if (invite) {
+        const entry = prepareEntry({
+          ...read(),
+          termsAccepted: true,
+          consent: { ...emptyConsent, aiProcessing: true },
+        });
+        if (!entry) throw new ApiError("INVALID_REQUEST", 422);
+        const session = await joinByInvite(code, entry, request.signal);
+        if (
+          request.signal.aborted ||
+          read().invitePreview !== invite ||
+          read().code !== code
+        )
+          return;
+        go(enterInvitedRoom({ ...entry, session }, invite));
+        return;
+      }
+      // 응답이 유실돼도 같은 결정을 다시 누르면 한 번만 기록한다.
+      const previous = retry.current;
+      if (
+        !previous ||
+        previous.choice.mode !== mode ||
+        previous.choice.roomId !== choice.roomId ||
+        previous.choice.termsChecked !== accepted ||
+        previous.choice.aiChecked !== choice.aiChecked
+      ) {
+        retry.current = { eventId: crypto.randomUUID(), choice };
+      }
+      const receiptId = await saveGuestEntry(
+        retry.current!.eventId,
+        choice,
+        request.signal,
+      );
+      if (
+        request.signal.aborted ||
+        read().preview !== preview ||
+        read().code !== code
+      )
+        return;
+      if (serverOnly) {
+        move(null);
+        update({ guest: true, consent: emptyConsent, micStatus: "idle" });
+        go("guest-board");
+        return;
+      }
+      go(
+        enterGuestRoom({
+          receiptId,
+          termsAccepted: true,
+          consent: {
+            ...emptyConsent,
+            aiProcessing: true,
+          },
+        }),
+      );
+    } catch (e) {
+      if (invite && !request.signal.aborted) {
+        const messages: Record<string, string> = {
+          INVITE_EXPIRED: "초대가 만료됐어요. 새 코드를 요청해 주세요.",
+          INVITE_NOT_FOUND: "초대 코드를 다시 확인해 주세요.",
+          ROOM_FULL: "방 정원이 찼어요.",
+          CONSENT_REQUIRED: "필수 동의 항목을 확인해 주세요.",
+          TOO_MANY_REQUESTS: "잠시 후 다시 시도해 주세요.",
+        };
+        setError(
+          e instanceof ApiError && e.status === 501
+            ? "초대 입장 기능을 준비 중이에요."
+            : (e instanceof ApiError && messages[e.code]) ||
+                "입장을 확인하지 못했어요. 서버 연결을 확인해 주세요.",
+        );
+        return;
+      }
+      if (!request.signal.aborted)
+        setError(
+          e instanceof ApiError && e.code === "INVALID_REQUEST"
+            ? "동의문 버전을 확인할 수 없어요. 새로고침 후 다시 확인해 주세요."
+            : "동의 이력을 저장하지 못했어요. 서버 연결을 확인하고 다시 시도해 주세요.",
+        );
+    } finally {
+      if (!request.signal.aborted) setPending(false);
+    }
+  }
+  return (
+    <div className="gt gt-c guest-entry">
+      <section className="gt-l t-b">
+        <p className="brand">
+          <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
+        </p>
+      </section>
+      <section className="gt-r t-m">
+        <div className="gt-in">
+          <header className="x-gp">
+            <p className="mut">
+              {invite
+                ? "게스트 초대 · 실제 방 입장"
+                : "게스트 초대 · 통화 시연"}
+            </p>
+            <h1>
+              {invite
+                ? invite.name
+                : serverOnly
+                  ? server
+                  : room?.title || room?.name}
+            </h1>
+            {invite ? (
+              <p className="mut">
+                {invite.participants}/{invite.capacity}명
+              </p>
+            ) : serverOnly ? (
+              <p className="mut">서버에서 참여할 음성방을 고르세요.</p>
+            ) : (
+              room && (
+                <p className="mut">
+                  {room.title && room.name + " · "}
+                  {room.members.length}/{room.capacity}명
+                </p>
+              )
+            )}
+          </header>
+          <fieldset disabled={!!pending}>
+            <label>
+              닉네임
               <input
                 className="rev-input"
                 name="guest-name"
-                aria-label="닉네임"
-                maxLength={20.0}
-                defaultValue="도윤"
+                maxLength={20}
+                value={nickname}
+                onChange={(e) => {
+                  update({ nickname: e.currentTarget.value });
+                  setError(null);
+                }}
               />
+            </label>
+            <LanguageFields />
+            {!serverOnly && (
+              <div className="guest-notice">
+                <strong>
+                  <MicOff size={16} aria-hidden /> 마이크를 끄고 입장해요
+                </strong>
+                <p>
+                  {invite
+                    ? "말하고 싶을 때 마이크를 켜 주세요. 켜면 음성이 통화 및 AI 통역을 위해 처리될 수 있어요."
+                    : "말하고 싶을 때 마이크를 켜 주세요. 시연에서는 권한만 확인하고 음성을 저장하거나 전송하지 않아요."}
+                </p>
+              </div>
+            )}
+            <div className="guest-options">
+              <Agreement
+                title="게스트 이용약관"
+                text={notice.terms}
+                checked={accepted}
+                onChange={setAccepted}
+              />
+              {!serverOnly && (
+                <Agreement
+                  title="음성 사용 및 AI 통역 처리 동의"
+                  text={[
+                    notice.speech,
+                    notice.translation,
+                    notice.additional_transfer,
+                  ].join("\n\n")}
+                  checked={ai}
+                  onChange={setAi}
+                />
+              )}
             </div>
-            <div className="pp-flex">
-              <label>
-                내가 말할 언어
-                <select
-                  className="rev-input"
-                  name="say"
-                  aria-label="내가 말할 언어"
-                  defaultValue="KO"
-                >
-                  <option value="KO">한국어</option>
-                  <option value="EN">영어</option>
-                  <option value="JA">일본어</option>
-                  <option value="ZH">중국어</option>
-                </select>
-              </label>
-              <label>
-                통역을 들을 언어
-                <select
-                  className="rev-input"
-                  name="hear"
-                  aria-label="통역을 들을 언어"
-                  defaultValue="KO"
-                >
-                  <option value="KO">한국어</option>
-                  <option value="EN">영어</option>
-                  <option value="JA">일본어</option>
-                  <option value="ZH">중국어</option>
-                </select>
-              </label>
-            </div>
-            <p className="pp-note pp-langs" role="status">
-              수신 언어와 같은 발화는 원음으로 바로 들어요.
-            </p>
+            <details className="guest-history">
+              <summary>
+                동의 이력은 서버에 <strong>24시간</strong> 보관해요
+              </summary>
+              <p>{notice.history}</p>
+              <p>동의문 버전 {notice.version}</p>
+            </details>
+            {error && (
+              <p role="alert" className="entry-error">
+                {error}
+              </p>
+            )}
             <button
-              className="btn pri big blk"
-              data-enter-server="0"
-              data-go="channel-text"
               type="button"
+              className="btn pri big blk"
+              onClick={() => void join()}
             >
-              파티방 입장
+              {pending
+                ? invite
+                  ? "입장 확인 중…"
+                  : "동의 이력 저장 중…"
+                : label}
             </button>
-            <p className="mut">
-              <button className="btn lnk" type="button" data-go="login">
-                이미 계정이 있나요?
+          </fieldset>
+          <div className="guest-links">
+            {go.current === "code-ok" ? (
+              <button className="btn lnk" type="button" data-go="code">
+                초대 코드 바꾸기
               </button>
-            </p>
+            ) : (
+              <button
+                type="button"
+                className="btn lnk"
+                onClick={() => go.back("code")}
+              >
+                뒤로
+              </button>
+            )}
+            <button className="btn lnk" type="button" data-go="login">
+              로그인
+            </button>
           </div>
-        </section>
-      </div>
-    </>
+        </div>
+      </section>
+    </div>
   );
 }

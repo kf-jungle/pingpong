@@ -1,7 +1,22 @@
+import { useGo } from "../../app/navigation";
 import { useDemo } from "../../app/store";
+import { missingConsent } from "./consent";
 import { OnboardingTwo } from "../../shared/layouts";
 export function DeviceCheckScreen() {
-  const voice = useDemo((s) => s.consent.voice);
+  const go = useGo();
+  const { consent } = useDemo();
+  const back = "consent";
+  function next() {
+    if (missingConsent(consent).length) {
+      go(back);
+      return;
+    }
+    if (consent.voiceEnrollment) {
+      go("voice-enroll");
+      return;
+    }
+    go("home");
+  }
   return (
     <>
       <div className="gt gt-c wide stp">
@@ -42,17 +57,14 @@ export function DeviceCheckScreen() {
           <div className="gt-in">
             <header>
               <h1>마이크와 스피커 점검</h1>
+              <p className="mut">마이크 테스트를 건너뛰어도 돼요.</p>
             </header>
             <OnboardingTwo />
             <div className="gt-f">
-              <button className="btn qui" type="button" data-go="consent">
+              <button className="btn qui" type="button" data-go={back}>
                 뒤로
               </button>
-              <button
-                className="btn pri big"
-                type="button"
-                data-go={voice ? "voice-enroll" : "home"}
-              >
+              <button className="btn pri big" type="button" onClick={next}>
                 다음
               </button>
             </div>
