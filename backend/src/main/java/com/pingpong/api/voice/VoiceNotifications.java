@@ -46,7 +46,7 @@ class VoiceNotifications {
                                             ELSE 'COLLECTING' END,
                                         CASE WHEN v.clone_ready THEN v.ready_attempt ELSE greatest(1,v.preview_attempts) END
                                     FROM participants p JOIN voice_uploads v ON v.sample_id=p.voice_sample_id
-                                    WHERE v.sample_id=? AND NOT v.deleted AND v.purge_at>now()
+                                    WHERE v.sample_id=? AND voice_sample_available(v)
                                         AND p.left_at IS NULL AND p.ai_processing_consent AND p.voice_sample_consent
                                         AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                                           OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))

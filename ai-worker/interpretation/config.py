@@ -26,3 +26,13 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
     if missing:
         raise RuntimeError(f"환경 변수가 없습니다: {', '.join(missing)}")
     return Settings(**{field: env[name] for field, name in names.items()})
+
+
+@dataclass(frozen=True)
+class SpeechEndpoints:
+    clone: str
+    default: str
+
+
+def speech_endpoints(env: Mapping[str, str] = os.environ) -> SpeechEndpoints:
+    return SpeechEndpoints(env.get("VOICE_CLONE_URL", ""), env.get("VOICE_DEFAULT_URL", ""))

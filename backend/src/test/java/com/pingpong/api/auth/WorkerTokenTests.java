@@ -44,7 +44,7 @@ class WorkerTokenTests {
                 "/internal/ai-events",
                 "/internal/voice-commands",
                 "/internal/voice-clones/check",
-                "/internal/voice-clones/synthesize"
+                "/internal/voice-clones/reference"
             })
     @DisplayName("워커 토큰이 맞아야 내부 API의 본문 검증까지 도달한다")
     void requiresWorkerToken(String path) throws Exception {

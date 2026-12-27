@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,7 +37,7 @@ class VoiceSampleController {
 
                     - 브라우저가 `upload_url`에 `PUT`으로 파일을 직접 올린다. `If-None-Match: *`를 보낸다. `Content-Type`은 요청에 적은 `content_type`과 같아야 한다. [Amazon S3 문서](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
                     - 최대 2 MiB의 WAV·WebM을 받는다. 문구 확인과 복제는 앱에서 녹음한 16 kHz 모노 PCM16 WAV(2~40초)만 지원한다. 주소는 5분 동안 유효하며 발급과 업로드만으로 복제가 시작되지 않는다.
-                    - 발급 1시간 뒤 임시 파일을 정리한다. 게스트 샘플이 참여자에 연결됐으면 방이 비었을 때도 정리한다.\
+                    - 방에 연결하지 않은 파일은 발급 1시간 뒤 정리한다. 연결된 게스트 파일은 마지막 방이 비면 정리한다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(
@@ -58,6 +59,13 @@ class VoiceSampleController {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         return samples.create(CurrentUser.of(http), request);
+    }
+
+    @GetMapping("/voice-samples/{id}/availability")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirement(name = "session")
+    void availability(@PathVariable String id, HttpServletRequest request) {
+        samples.checkAvailable(CurrentUser.of(request), id);
     }
 
     @Operation(summary = "녹음 삭제 및 복제 사용 중단", description = "**우선순위:** P0 · **인증:** 본인")

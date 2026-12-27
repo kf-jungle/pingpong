@@ -79,7 +79,7 @@ export async function uploadSample(
     });
     if (!response.ok) throw new ApiError("UPLOAD_FAILED", response.status);
     signal.throwIfAborted();
-    // 서명 유효시간 5분, 보관 시간은 발급부터 한 시간이다.
+    // 서명 유효시간 5분, 방 연결에 따른 보관 연장 여부는 발급 한 시간 뒤 확인한다.
     onExpiry?.(
       Math.min(Date.now() + 3600000, Date.parse(target.expiresAt) + 55 * 60000),
     );

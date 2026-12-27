@@ -110,9 +110,28 @@ class VoiceSampleTests {
                 json.readTree(Files.readString(Path.of("../contracts/voice/create.response.json")));
         assertThat(response.propertyNames()).isEqualTo(example.propertyNames());
         String id = response.get("voice_sample_id").asString();
+        var availability =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://localhost:"
+                                                + port
+                                                + "/api/v1/voice-samples/"
+                                                + id
+                                                + "/availability"))
+                        .GET()
+                        .build();
+        assertThat(browser.send(availability, HttpResponse.BodyHandlers.discarding()).statusCode())
+                .isEqualTo(204);
+        assertThat(
+                        HttpClient.newHttpClient()
+                                .send(availability, HttpResponse.BodyHandlers.discarding())
+                                .statusCode())
+                .isEqualTo(422);
         assertThat(call(HttpClient.newHttpClient(), "/" + id, null).statusCode()).isEqualTo(404);
         verify(storage, never()).delete(any());
         assertThat(call(browser, "/" + id, null).statusCode()).isEqualTo(204);
+        assertThat(browser.send(availability, HttpResponse.BodyHandlers.discarding()).statusCode())
+                .isEqualTo(422);
         verify(storage).delete(id);
     }
 
@@ -163,6 +182,51 @@ class VoiceSampleTests {
         samples.cleanUp();
         verify(storage).delete(id);
         assertThatThrownBy(() -> samples.verifyUpload(guest, id)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    @DisplayName("임시 기한이 지나도 사용 중인 게스트 샘플은 다시 켜고 합성할 수 있고 자동 정리로 동의를 바꾸지 않는다")
+    void activeRoomOutlivesUpload() {
+        var unused = samples.create(guest, input).voiceSampleId();
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", id);
+        db.update("UPDATE voice_uploads SET clone_ready=true,purge_at=now()-interval '1 hour'");
+        samples.select(me, new RoomVoiceController.Selection(null, false, false));
+        samples.cleanUp();
+        verify(storage).delete(unused);
+        verify(storage, never()).delete(id);
+        samples.checkAvailable(guest, id);
+        assertThat(samples.status(me).state()).isEqualTo("ready");
+        samples.select(me, new RoomVoiceController.Selection(id, true, false));
+        assertThat(samples.requireReady(speaker)).isEqualTo(input.sizeBytes());
+        db.update("UPDATE participants SET left_at=now() WHERE participant_id='p_1'");
+        samples.cleanUp();
+        verify(storage).delete(id);
+        assertThat(
+                        db.queryForObject(
+                                "SELECT voice_sample_consent FROM participants WHERE participant_id='p_1'",
+                                Boolean.class))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("동의 철회로 연결이 끊어지면 즉시 재사용을 거부하고 방이 비기 전에도 녹음을 삭제한다")
+    void consentRevocation() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        db.update(
+                "UPDATE participants SET voice_sample_consent=false, voice_sample_id=NULL,voice_clone_on=false WHERE participant_id='p_1'");
+        assertThatThrownBy(() -> samples.checkAvailable(guest, id))
+                .hasMessage("VOICE_SAMPLE_INVALID");
+        assertThatThrownBy(() ->
+                        samples.requireReady(
+                                new VoiceCloneController.Speaker("voice_test", "p_1", id)))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        samples.cleanUp();
+        verify(storage).delete(id);
     }
 
     @Test
@@ -289,10 +353,10 @@ class VoiceSampleTests {
                 Files.readString(root.resolve("check.request.json"))
                         .replace("r_123", "voice_test")
                         .replace("vs_123", id);
-        String synthesis =
-                Files.readString(root.resolve("synthesize.request.json"))
-                        .replace("r_123", "voice_test")
-                        .replace("vs_123", id);
+        String referenceJson =
+                Files.readString(root.resolve("reference.response.json")).replace("vs_123", id);
+        when(storage.referenceUrl(id))
+                .thenReturn(json.readTree(referenceJson).get("ref_audio").asString());
         String token = "local-only-clone-contract-test-token";
         assertThat(worker("check", check, "wrong").statusCode()).isIn(401, 403);
         assertThat(worker("check", check, token).statusCode()).isEqualTo(409);
@@ -309,14 +373,15 @@ class VoiceSampleTests {
         assertThat(preview.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(worker("check", check, token).statusCode()).isEqualTo(204);
         assertThat(worker("check", check.replace("p_1", "p_2"), token).statusCode()).isEqualTo(403);
-        var result = worker("synthesize", synthesis, token);
+        var result = worker("reference", check, token);
         assertThat(result.statusCode()).isEqualTo(200);
-        assertThat(result.body()).isEqualTo(audio);
-        verify(model).synthesize(reference, "Let's move together.", "en");
-        for (String setting :
-                new String[] {"voice_clone_on", "voice_sample_consent", "ai_processing_consent"}) {
+        assertThat(json.readTree(result.body())).isEqualTo(json.readTree(referenceJson));
+        assertThat(result.headers().firstValue("Cache-Control")).contains("no-store");
+        verify(model, times(1)).synthesize(any(), anyString(), anyString());
+        verify(storage, times(1)).reference(anyString(), anyLong());
+        for (String setting : new String[] {"voice_clone_on", "ai_processing_consent"}) {
             db.update("UPDATE participants SET " + setting + "=false WHERE room_id='voice_test'");
-            assertThat(worker("synthesize", synthesis, token).statusCode())
+            assertThat(worker("reference", check, token).statusCode())
                     .isEqualTo(setting.equals("ai_processing_consent") ? 403 : 409);
             db.update("UPDATE participants SET " + setting + "=true WHERE room_id='voice_test'");
         }
@@ -331,7 +396,7 @@ class VoiceSampleTests {
     }
 
     @Test
-    @DisplayName("미리 듣기나 번역 합성 도중 삭제하면 늦은 응답을 버린다")
+    @DisplayName("미리 듣기나 읽기 주소 발급 도중 삭제하면 늦은 응답을 버린다")
     void revokeDuringModel() {
         var id = samples.create(guest, input).voiceSampleId();
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
@@ -344,17 +409,14 @@ class VoiceSampleTests {
         var second = samples.create(guest, input).voiceSampleId();
         join(second);
         db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", second);
-        when(storage.reference(eq(second), anyLong())).thenReturn(new byte[] {1});
-        doAnswer(
-                        inv -> {
-                            samples.delete(guest, second);
-                            return new byte[] {1};
-                        })
-                .when(model)
-                .synthesize(any(), anyString(), anyString());
+        when(storage.referenceUrl(second))
+                .thenAnswer(inv -> {
+                    samples.delete(guest, second);
+                    return "https://example.invalid/deleted";
+                });
         var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", second);
-        var req = new VoiceCloneController.Synthesis(speaker, "ko", "이동");
-        assertThatThrownBy(() -> samples.synthesize(req)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThatThrownBy(() -> samples.referenceUrl(speaker))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
         assertThatThrownBy(() -> samples.requireReady(speaker))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
     }

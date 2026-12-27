@@ -1,3 +1,4 @@
+import { voiceFetch } from "./voiceApi";
 import { create } from "zustand";
 import { clearBoundConsent } from "./roomVoiceSession";
 
@@ -13,19 +14,46 @@ export function markReady(id: string) {
 }
 let deadline = 0;
 let timer: number | undefined;
+let checking: AbortController | undefined;
+
+// 주소 발급 한 시간 뒤에도 통화에 연결된 녹음은 서버가 보관한다.
+// 일시적인 네트워크 오류만으로 이 탭의 삭제 수단을 없애지 않는다.
+async function checkExpiry(id: string) {
+  const controller = new AbortController();
+  checking = controller;
+  const response = await voiceFetch(
+    `/api/v1/voice-samples/${encodeURIComponent(id)}/availability`,
+    {
+      cache: "no-store",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    },
+  ).catch(() => null);
+  if (controller.signal.aborted || useSample.getState() !== id) return;
+  if (response?.status === 422 || response?.status === 404) {
+    // 자동 만료는 사용자가 동의를 철회한 것이 아니다.
+    saveSample(null, Date.now(), false);
+    return;
+  }
+  timer = window.setTimeout(() => void checkExpiry(id), 60000);
+}
 
 export function saveSample(
   id: string | null,
   expiresAt = Date.now() + lifetime,
+  resetConsent = true,
 ) {
   deadline = expiresAt;
   window.clearTimeout(timer);
+  checking?.abort();
   const previous = useSample.getState();
-  if (!id && previous) clearBoundConsent(previous);
+  if (!id && previous && resetConsent) clearBoundConsent(previous);
   if (useSample.getState() !== id) useReadySample.setState(null, true);
   useSample.setState(id, true);
   if (id)
-    timer = window.setTimeout(() => saveSample(null), expiresAt - Date.now());
+    timer = window.setTimeout(
+      () => void checkExpiry(id),
+      Math.max(0, expiresAt - Date.now()),
+    );
   try {
     if (id)
       sessionStorage.setItem(
@@ -55,7 +83,7 @@ function restoreSample() {
       typeof value?.id === "string" &&
       /^vs_[\w-]+$/.test(value.id) &&
       Number.isSafeInteger(value.expiresAt) &&
-      remaining > 0 &&
+      value.expiresAt > 0 &&
       remaining <= lifetime
     ) {
       saveSample(value.id, value.expiresAt);

@@ -49,10 +49,7 @@ class VoiceCloneController {
             @NotBlank @Size(max = 128) String participantId,
             @Size(min = 1, max = 128) String voiceSampleId) {}
 
-    record Synthesis(
-            @NotNull @Valid Speaker speaker,
-            @NotNull @Pattern(regexp = "ko|en|ja|zh") String targetLang,
-            @NotBlank @Size(max = 512) String text) {}
+    record Reference(String refAudio) {}
 
     @PostMapping("/api/v1/voice-samples/{id}/preview")
     ResponseEntity<byte[]> preview(
@@ -72,9 +69,11 @@ class VoiceCloneController {
     }
 
     @SecurityRequirement(name = "workerToken")
-    @PostMapping("/internal/voice-clones/synthesize")
-    ResponseEntity<byte[]> synthesize(@Valid @RequestBody Synthesis input) {
-        return audio(samples.synthesize(input));
+    @PostMapping("/internal/voice-clones/reference")
+    ResponseEntity<Reference> reference(@Valid @RequestBody Speaker speaker) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new Reference(samples.referenceUrl(speaker)));
     }
 
     private ResponseEntity<byte[]> audio(byte[] wav) {

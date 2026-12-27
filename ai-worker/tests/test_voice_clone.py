@@ -3,6 +3,7 @@ import io
 import json
 import wave
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -11,13 +12,15 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from interpretation.config import SpeechEndpoints
+from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.tts import TtsRequest, TtsResult
 from interpretation.stages.voice_clone import VoiceClones
 
 ROOT = Path(__file__).resolve().parents[2] / "contracts" / "voice"
 SPEAKER = json.loads((ROOT / "check.request.json").read_text())
 SYNTH = json.loads((ROOT / "synthesize.request.json").read_text())
-REQUEST = TtsRequest("u1", "p_1", 1, "en", SYNTH["text"], True, False, "vs_123", "default_02")
+REQUEST = TtsRequest("u1", "p_1", 1, "en", SYNTH["input"], True, False, "vs_123", "default_02")
 TOKEN = "a" * 32
 
 
@@ -34,6 +37,7 @@ def wav_bytes(rate: int = 24000) -> bytes:
     [
         "success",
         "revoked",
+        "bad_reference",
         "failed",
         "invalid",
         "truncated",
@@ -63,37 +67,49 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
                     )
                 assert who == SPEAKER
                 return web.Response(status=409 if mode == "revoked" else 204)
-            assert await req.json() == SYNTH
+            assert req.path.endswith("/reference")
+            assert await req.json() == SPEAKER
             if mode == "inactive":
                 return web.Response(status=403)
             if mode in ("failed", "left_during_default"):
                 return web.Response(status=409)
+            if mode == "bad_reference":
+                return web.json_response({"ref_audio": "https://example.invalid/other"})
+            return web.json_response(json.loads((ROOT / "reference.response.json").read_text()))
+
+        async def gpu(req: web.Request) -> web.Response:
+            assert "Authorization" not in req.headers
+            assert await req.json() == SYNTH
             if mode == "timeout":
                 await asyncio.sleep(0.08)
             if mode == "slow_clone":
                 await asyncio.sleep(1.1)
-            data = wav_bytes(16000 if mode == "invalid" else 24000)
+            data = wav_bytes()[44:]
+            headers = {}
             if mode == "compressed":
-                import gzip
-
-                return web.Response(
-                    body=gzip.compress(data),
-                    content_type="audio/wav",
-                    headers={"Content-Encoding": "gzip"},
-                )
+                headers["Content-Encoding"] = "gzip"
+            if mode == "invalid":
+                headers["x-audio-sample-rate"] = "16000"
             if mode == "wrong_size":
-                data += b"junk"
+                data = bytes(1440001)
             if mode == "silent":
-                data = data[:44] + bytes(len(data) - 44)
-            return web.Response(
-                body=data[:-2] if mode == "truncated" else data, content_type="audio/wav"
-            )
+                data = bytes(len(data))
+            if mode == "truncated":
+                data = data[:-1]
+            return web.Response(body=data, content_type="audio/pcm", headers=headers)
 
         app = web.Application()
         app.router.add_post("/internal/voice-clones/{action}", handle)
+        app.router.add_post("/gpu", gpu)
         async with TestServer(app) as server, aiohttp.ClientSession() as session:
             token = {"disabled": "", "short_token": "incomplete"}.get(mode, TOKEN)
-            client = VoiceClones("r_123", session, str(server.make_url("/")), token)
+            client = VoiceClones(
+                "r_123",
+                session,
+                str(server.make_url("/")),
+                token,
+                speech=QwenSpeech(session, SpeechEndpoints(str(server.make_url("/gpu")), "")),
+            )
             play = []
 
             def emit_default(
@@ -150,7 +166,6 @@ def test_취소하면_재생하거나_재합성하지_않는다() -> None:
 
 
 def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> None:
-    from dataclasses import replace
     from unittest.mock import Mock
 
     from interpretation.room_snapshot import RoomSnapshot
@@ -165,7 +180,13 @@ def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> No
         async with aiohttp.ClientSession() as session:
             client = VoiceClones("r_123", session, "http://localhost", TOKEN)
             client.ready_ids = AsyncMock(return_value={"vs_123"})
-            client._clone = AsyncMock(return_value=b"pcm")
+
+            async def emit_clone(
+                req: TtsRequest, sample: str, emit: Callable[[bytes], None]
+            ) -> None:
+                emit(b"pcm")
+
+            client._clone = AsyncMock(side_effect=emit_clone)
             build = Mock(return_value=REQUEST)
             default = AsyncMock()
             played = []
@@ -220,5 +241,125 @@ def test_복제_요청만_먼저_만료되면_남은_시간에_기본음으로_�
                 REQUEST, played.append, default=default, timeout_ms=500
             )
             assert played == [b"basic"] and result.error_code is None
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["503", "timeout", "disconnect", "403", "401", "after403"])
+def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한다(mode: str) -> None:
+    async def scenario() -> None:
+        played = []
+        checks = []
+
+        async def handle(req: web.Request) -> web.Response:
+            checks.append(req.path)
+            if mode == "timeout":
+                await asyncio.sleep(0.4)
+                return web.Response(status=403)
+            if mode == "disconnect":
+                req.transport.close()
+                return web.Response()
+            if mode == "after403":
+                return web.Response(status=204 if len(checks) == 1 else 403)
+            return web.Response(status=int(mode))
+
+        async def default(
+            req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            emit(b"basic")
+            return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+        app = web.Application()
+        app.router.add_post("/internal/voice-clones/check", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            result = await client.synthesize(
+                replace(REQUEST, voice_sample_id=None),
+                played.append,
+                default=default,
+                timeout_ms=750,
+            )
+            if mode in ("503", "401", "timeout", "disconnect"):
+                assert played == [b"basic"] and not result.error_code and len(checks) == 2
+            else:
+                assert not played and result.error_code == "TTS_FAILED"
+
+    asyncio.run(scenario())
+
+
+def test_기본음은_등록_자료_없이_CustomVoice에서_WAV를_받는다() -> None:
+    async def scenario() -> None:
+        bodies = []
+
+        async def handle(req: web.Request) -> web.Response:
+            bodies.append(await req.json())
+            assert "Authorization" not in req.headers
+            return web.Response(
+                body=wav_bytes() if len(bodies) == 1 else b"error", content_type="audio/wav"
+            )
+
+        app = web.Application()
+        app.router.add_post("/gpu", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            speech = QwenSpeech(session, SpeechEndpoints("", str(server.make_url("/gpu"))))
+            assert await speech.fetch_wav(REQUEST.text, "vivian", "english") == wav_bytes()
+            assert bodies == [json.loads((ROOT / "default.request.json").read_text())]
+            with pytest.raises(ValueError):
+                await speech.fetch_wav(REQUEST.text, "vivian", "english")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("revoke", [True, False])
+def test_복제음은_첫_조각부터_전달하고_도중에_철회되면_기본음으로_반복하지_않는다(
+    revoke: bool,
+) -> None:
+    async def scenario() -> None:
+        first = asyncio.Event()
+        played = []
+
+        async def handle(req: web.Request) -> web.Response:
+            if req.path.endswith("/reference"):
+                return web.json_response(json.loads((ROOT / "reference.response.json").read_text()))
+            return web.Response(status=409 if revoke and first.is_set() else 204)
+
+        async def stream(req: web.Request) -> web.StreamResponse:
+            res = web.StreamResponse(headers={"Content-Type": "audio/pcm"})
+            await res.prepare(req)
+            await res.write(bytes(960 * 10) + wav_bytes()[44:])
+            await asyncio.wait_for(first.wait(), timeout=0.5)
+            await res.write(wav_bytes()[44:])
+            return res
+
+        def emit(data: bytes) -> None:
+            first.set()
+            played.append(data)
+
+        app = web.Application()
+        app.router.add_post("/gpu", stream)
+        app.router.add_post("/internal/voice-clones/{action}", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones(
+                "r_123",
+                session,
+                str(server.make_url("/")),
+                TOKEN,
+                speech=QwenSpeech(session, SpeechEndpoints(str(server.make_url("/gpu")), "")),
+            )
+            default = AsyncMock()
+            result = await client.synthesize(REQUEST, emit, default=default, timeout_ms=1500)
+            assert played[0] == bytes(4800) + wav_bytes()[44:]
+            assert len(played) == (1 if revoke else 2)
+            assert result.error_code == ("TTS_FAILED" if revoke else None)
+            default.assert_not_called()
+
+    asyncio.run(scenario())
+
+
+def test_서버_A_토큰이_공통_헤더에_있으면_GPU로_보내지_않는다() -> None:
+    async def scenario() -> None:
+        async with aiohttp.ClientSession(headers={"Authorization": "Bearer " + TOKEN}) as session:
+            with pytest.raises(ValueError, match="공통 인증"):
+                QwenSpeech(session)
 
     asyncio.run(scenario())

@@ -41,3 +41,32 @@ it("다른 탭의 연결 샘플 삭제는 이 탭의 새 임시 샘플을 보존
   expect(useSample.getState()).toBe("vs_new");
   saveSample(null);
 });
+
+it("통화 중에는 1시간이 지나도 샘플을 유지하고 서버 만료를 동의 철회로 기록하지 않는다", async () => {
+  const { saveSample, useSample, markReady, useReadySample } =
+    await import("./sample");
+  vi.useFakeTimers();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 204 })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ status: 422 });
+  vi.stubGlobal("fetch", fetch);
+  try {
+    sessionState.roomEntry.consent.voiceEnrollment = true;
+    syncConsent("token", { id: "vs_live", voiceConsent: true });
+    saveSample("vs_live");
+    markReady("vs_live");
+    await vi.advanceTimersByTimeAsync(3600000);
+    expect(useReadySample.getState()).toBe("vs_live");
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(useSample.getState()).toBe("vs_live");
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(useSample.getState()).toBeNull();
+    expect(sessionState.roomEntry.consent.voiceEnrollment).toBe(true);
+  } finally {
+    saveSample(null);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

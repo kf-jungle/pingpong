@@ -98,7 +98,7 @@ public class VoiceSampleService {
         return db.sql(
                         """
                         SELECT size_bytes, content_type FROM voice_uploads
-                        WHERE sample_id = ? AND owner_type = ? AND owner_id = ? AND NOT deleted AND purge_at > now()
+                        WHERE sample_id = ? AND owner_type = ? AND owner_id = ? AND voice_sample_available(voice_uploads)
                         """)
                 .params(id, user.type().name(), owner(user))
                 .query((rs, row) -> new Upload(rs.getLong(1), rs.getString(2)))
@@ -114,7 +114,7 @@ public class VoiceSampleService {
                         != 44 + 2 * (8000 + lengths.stream().mapToInt(Integer::intValue).sum()))
             throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
         if (db.sql(
-                                "UPDATE voice_uploads SET recognition_attempts=recognition_attempts+1 WHERE sample_id=? AND NOT deleted AND purge_at>now() AND recognition_attempts<5")
+                                "UPDATE voice_uploads SET recognition_attempts=recognition_attempts+1 WHERE sample_id=? AND voice_sample_available(voice_uploads) AND recognition_attempts<5")
                         .param(id)
                         .update()
                 != 1) throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
@@ -139,7 +139,7 @@ public class VoiceSampleService {
                 db.sql(
                                 """
                                 UPDATE voice_uploads SET preview_attempts = preview_attempts + 1, preview_request=?,preview_after=now()+interval '30 seconds'
-                                WHERE sample_id=? AND NOT deleted AND purge_at > now() AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
+                                WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
                                 """)
                         .params(attempt, id)
                         .query(Boolean.class)
@@ -164,7 +164,7 @@ public class VoiceSampleService {
         if (db.sql(
                                 """
                                 UPDATE voice_uploads SET ready_attempt=CASE WHEN clone_ready THEN ready_attempt ELSE preview_attempts END,clone_ready=true,preview_request=NULL,preview_attempts=0,preview_after=now()+interval '3 seconds'
-                                WHERE sample_id=? AND NOT deleted AND purge_at > now() AND preview_request=?
+                                WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_request=?
                                 """)
                         .params(id, attempt)
                         .update()
@@ -178,7 +178,7 @@ public class VoiceSampleService {
                         """
                         SELECT p.voice_sample_id,p.voice_clone_on,
                           CASE WHEN p.voice_sample_id IS NULL THEN 'none'
-                               WHEN v.sample_id IS NULL OR v.deleted OR v.purge_at<=now() OR NOT p.voice_sample_consent OR NOT p.ai_processing_consent THEN 'failed'
+                               WHEN v.sample_id IS NULL OR NOT voice_sample_available(v) OR NOT p.voice_sample_consent OR NOT p.ai_processing_consent THEN 'failed'
                                WHEN v.clone_ready THEN 'ready'
                                WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'failed' ELSE 'collecting' END,p.voice_sample_consent,p.ai_processing_consent,p.transcript_consent
                         FROM participants p LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id
@@ -209,7 +209,7 @@ public class VoiceSampleService {
                                 db.sql(
                                                 """
                                                 SELECT sample_id FROM voice_uploads WHERE sample_id=? AND NOT deleted
-                                                    AND clone_ready AND purge_at>now() FOR UPDATE
+                                                    AND clone_ready AND voice_sample_available(voice_uploads) FOR UPDATE
                                                 """)
                                         .param(choice.voiceSampleId())
                                         .query(String.class)
@@ -285,7 +285,7 @@ public class VoiceSampleService {
                         SELECT v.size_bytes FROM voice_uploads v JOIN participants p ON p.voice_sample_id=v.sample_id
                         WHERE p.room_id=? AND p.participant_id=? AND v.sample_id=?
                           AND p.left_at IS NULL AND p.voice_clone_on AND p.voice_sample_consent AND p.ai_processing_consent
-                          AND v.clone_ready AND NOT v.deleted AND v.purge_at > now()
+                          AND v.clone_ready AND voice_sample_available(v)
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                             OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                         """)
@@ -295,14 +295,16 @@ public class VoiceSampleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
     }
 
-    byte[] synthesize(VoiceCloneController.Synthesis input) {
-        var speaker = input.speaker();
+    String referenceUrl(VoiceCloneController.Speaker speaker) {
         if (speaker.voiceSampleId() == null) throw new ApiException(ErrorCode.INVALID_REQUEST);
-        var reference = storage.reference(speaker.voiceSampleId(), requireReady(speaker));
         requireReady(speaker);
-        var wav = model.synthesize(reference, input.text(), input.targetLang());
+        var url = storage.referenceUrl(speaker.voiceSampleId());
         requireReady(speaker);
-        return wav;
+        return url;
+    }
+
+    void checkAvailable(CurrentUser user, String id) {
+        activeUpload(user, id);
     }
 
     void delete(CurrentUser user, String id) {
@@ -311,12 +313,7 @@ public class VoiceSampleService {
     }
 
     private static final String DUE =
-            """
-            (v.purge_at<=now() OR (NOT v.deleted AND v.owner_type='GUEST'
-             AND EXISTS (SELECT 1 FROM voice_sample_rooms g WHERE g.sample_id=v.sample_id)
-             AND NOT EXISTS (SELECT 1 FROM voice_sample_rooms g JOIN participants a ON g.room_id=a.room_id
-                              WHERE g.sample_id=v.sample_id AND a.left_at IS NULL)))
-            """;
+            "((v.deleted AND v.purge_at<=now()) OR (NOT v.deleted AND NOT voice_sample_available(v)))";
 
     private void revoke(String id, CurrentUser user) {
         var participants =
@@ -353,13 +350,15 @@ public class VoiceSampleService {
                     var ids =
                             db.sql(
                                             """
-                                            UPDATE participants SET voice_clone_on=false,voice_sample_id=NULL,voice_sample_consent=false
+                                            UPDATE participants SET voice_clone_on=false,voice_sample_id=NULL,
+                                              voice_sample_consent=CASE WHEN ? THEN false ELSE voice_sample_consent END
                                             WHERE voice_sample_id=? RETURNING participant_id
                                             """)
-                                    .param(id)
+                                    .params(user != null, id)
                                     .query(String.class)
                                     .list();
-                    for (var participant : ids) recordConsent(participant, false);
+                    // 자동 정리와 PP-13이 이미 기록한 동의 철회를 직접 삭제로 기록하지 않는다.
+                    if (user != null) for (var participant : ids) recordConsent(participant, false);
                     // 다른 샘플로 바뀐 이전 방에도 삭제를 알린다. 현재 설정은 새 샘플 그대로 둔다.
                     var linked =
                             db.sql(

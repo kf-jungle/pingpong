@@ -1,15 +1,18 @@
 """등록한 화자의 복제음을 합성하고 첫 재생 전 실패만 기본음으로 대체한다."""
 
 import asyncio
-import struct
+import json
 import time
 from collections.abc import Callable
+from contextlib import aclosing
 from dataclasses import replace
 from typing import Protocol
+from urllib.parse import urlsplit
 
 import aiohttp
 
 from interpretation.room_snapshot import RoomSnapshot
+from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
 
@@ -39,12 +42,19 @@ class VoiceClones:
     """방 단위로 생성한다. 녹음, 특징값, 준비 여부는 워커에 저장하지 않는다."""
 
     def __init__(
-        self, room_id: str, session: aiohttp.ClientSession, api_base_url: str, token: str
+        self,
+        room_id: str,
+        session: aiohttp.ClientSession,
+        api_base_url: str,
+        token: str,
+        *,
+        speech: QwenSpeech | None = None,
     ) -> None:
         self._room_id = room_id
         self._session = session
         self._url = api_base_url.rstrip("/") + "/internal/voice-clones"
         self._token = token
+        self.speech = speech or QwenSpeech(session)
 
     def _speaker(self, participant_id: str, sample_id: str | None) -> dict[str, str | None]:
         return {
@@ -53,15 +63,11 @@ class VoiceClones:
             "voice_sample_id": sample_id,
         }
 
-    async def ready_ids(
-        self, participant_id: str, sample_id: str | None, *, timeout_ms: int
-    ) -> set[str]:
-        """PP-17의 ready_voice_sample_ids에 전달한다. 장애나 권한 회수 시 기본음을 고른다."""
-        if not sample_id or len(self._token) < 32 or timeout_ms <= 0:
-            return set()
+    async def _check(self, participant_id: str, sample_id: str | None, timeout_ms: int) -> bool:
+        # 기본음은 화자 거부(403) 시 중단한다. 복제에는 항상 명시적인 승인이 필요하다.
         try:
             async with (
-                asyncio.timeout(timeout_ms / 1000),
+                asyncio.timeout(min(150, timeout_ms) / 1000),
                 self._session.post(
                     self._url + "/check",
                     json=self._speaker(participant_id, sample_id),
@@ -69,71 +75,75 @@ class VoiceClones:
                     allow_redirects=False,
                 ) as response,
             ):
-                return {sample_id} if response.status == 204 else set()
-        except (TimeoutError, aiohttp.ClientError, ValueError):
-            return set()
-
-    async def _active(self, participant_id: str) -> bool:
-        # 설정이 비어 있는 기본음 전용 환경과 토큰 설정 오류를 구분한다.
-        if not self._token:
-            return True
-        if len(self._token) < 32:
-            return False
-        try:
-            async with self._session.post(
-                self._url + "/check",
-                json=self._speaker(participant_id, None),
-                headers={"Authorization": "Bearer " + self._token},
-                allow_redirects=False,
-            ) as response:
-                return response.status == 204
+                if response.status == 403:
+                    raise InactiveSpeaker
+                return sample_id is None or response.status == 204
+        except (TimeoutError, aiohttp.ClientConnectionError):
+            return sample_id is None
         except (aiohttp.ClientError, ValueError):
             return False
 
-    async def _clone(self, request: TtsRequest, sample_id: str) -> bytes:
-        async with self._session.post(
-            self._url + "/synthesize",
-            json={
-                "speaker": self._speaker(request.participant_id, sample_id),
-                "target_lang": request.target_lang,
-                "text": request.text,
-            },
-            headers={"Authorization": "Bearer " + self._token, "Accept-Encoding": "identity"},
-            allow_redirects=False,
-            auto_decompress=False,
-        ) as response:
+    async def ready_ids(
+        self, participant_id: str, sample_id: str | None, *, timeout_ms: int
+    ) -> set[str]:
+        if not sample_id or len(self._token) < 32 or timeout_ms <= 0:
+            return set()
+        return {sample_id} if await self._check(participant_id, sample_id, timeout_ms) else set()
+
+    async def _active(self, participant_id: str, timeout_ms: int) -> bool:
+        if not self._token:
+            return True
+        return len(self._token) >= 32 and await self._check(participant_id, None, timeout_ms)
+
+    async def _reference(self, participant_id: str, sample_id: str) -> str:
+        async with (
+            asyncio.timeout(0.15),
+            self._session.post(
+                self._url + "/reference",
+                json=self._speaker(participant_id, sample_id),
+                headers={"Authorization": "Bearer " + self._token, "Accept-Encoding": "identity"},
+                allow_redirects=False,
+                auto_decompress=False,
+            ) as response,
+        ):
             if response.status == 403:
                 raise InactiveSpeaker
-            if response.status != 200 or response.content_type != "audio/wav":
-                raise ValueError("복제 응답을 확인할 수 없습니다.")
-            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise ValueError("압축된 합성 응답은 재생할 수 없습니다.")
-            if response.content_length is None or not 44 < response.content_length <= 1440044:
-                raise ValueError("복제 응답 크기가 올바르지 않습니다.")
-            data = await response.read()
-        # 서버의 VoiceAudio.playback과 같은 고정 WAV 형식만 허용한다.
-        size = len(data) - 44
-        header = struct.pack(
-            "<4sI8sIHHIIHH4sI",
-            b"RIFF",
-            size + 36,
-            b"WAVEfmt ",
-            16,
-            1,
-            1,
-            24000,
-            48000,
-            2,
-            16,
-            b"data",
-            size,
-        )
-        if size % 2 or data[:44] != header:
-            raise ValueError("지원하지 않는 합성 음성 형식입니다.")
-        pcm = data[44:]
-        if not any(pcm):
-            raise ValueError("합성 음성이 무음입니다.")
-        return pcm
+            if response.status != 200 or response.content_type != "application/json":
+                raise ValueError("복제용 녹음 주소 발급 실패")
+            body = bytearray()
+            async for chunk in response.content.iter_chunked(4096):
+                body.extend(chunk)
+                if len(body) > 16384:
+                    raise ValueError("녹음 주소 응답 크기 초과")
+            data = json.loads(body)
+        url = data.get("ref_audio") if isinstance(data, dict) else None
+        if not isinstance(url, str):
+            raise ValueError("녹음 주소 누락")
+        parts = urlsplit(url)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or not parts.hostname.endswith(".s3.ap-northeast-2.amazonaws.com")
+            or parts.username is not None
+            or parts.port
+            or parts.fragment
+            or not parts.query
+            or parts.path != "/voice-staging/" + sample_id
+        ):
+            raise ValueError("기준 녹음의 주소가 올바르지 않습니다.")
+        return url
+
+    async def _clone(
+        self, request: TtsRequest, sample_id: str, emit: Callable[[bytes], None]
+    ) -> None:
+        reference = await self._reference(request.participant_id, sample_id)
+        async with aclosing(
+            self.speech.clone(request.text, request.target_lang, reference)
+        ) as stream:
+            async for chunk in stream:
+                if not await self.ready_ids(request.participant_id, sample_id, timeout_ms=150):
+                    raise ValueError("복제 권한을 확인할 수 없습니다.")
+                emit(chunk)
 
     async def synthesize_translation(
         self,
@@ -161,9 +171,12 @@ class VoiceClones:
         ready = set()
         if participant.get("voice_clone_on") is True and isinstance(sample, str):
             # 준비 여부를 확인할 수 없는 경우 기본음 합성을 위한 시간을 남긴다.
-            ready = await self.ready_ids(
-                translation.participant_id, sample, timeout_ms=min(150, timeout_ms // 4)
-            )
+            try:
+                ready = await self.ready_ids(
+                    translation.participant_id, sample, timeout_ms=min(150, timeout_ms // 4)
+                )
+            except InactiveSpeaker:
+                return None
         try:
             request = build_request(
                 translation, snapshot, sequence=sequence, ready_voice_sample_ids=ready
@@ -194,29 +207,39 @@ class VoiceClones:
             return round((time.monotonic() - start) * 1000)
 
         sample = request.voice_sample_id
-        pcm = None
+        sent = False
         error = None
+
+        def emit(pcm: bytes) -> None:
+            nonlocal sent
+            if elapsed() >= timeout_ms:
+                raise TimeoutError
+            sent = True
+            play(pcm)
+
         try:
             async with asyncio.timeout(timeout_ms / 1000):
                 if timeout_ms <= 0:
                     raise TimeoutError
                 if sample and len(self._token) >= 32:
+                    reserve_ms = min(500, timeout_ms // 3) if timeout_ms >= 150 else 0
                     try:
-                        # 복제 지연으로 전체 기한을 다 쓰지 않도록 기본음에 최대 0.5초를 남긴다.
-                        reserve_ms = min(500, timeout_ms // 3) if timeout_ms >= 150 else 0
-                        async with asyncio.timeout((timeout_ms - reserve_ms) / 1000):
-                            audio = await self._clone(request, sample)
-                            if await self.ready_ids(
-                                request.participant_id,
-                                sample,
-                                timeout_ms=min(150, timeout_ms - elapsed()),
-                            ):
-                                pcm = audio
+                        # 첫 조각까지만 기본음 시간을 남긴다. 송출 후에는 전체 기한을 쓴다.
+                        async with asyncio.timeout((timeout_ms - reserve_ms) / 1000) as first:
+
+                            def forward(pcm: bytes) -> None:
+                                if not sent:
+                                    first.reschedule(None)
+                                emit(pcm)
+
+                            await self._clone(request, sample, forward)
                     except (TimeoutError, aiohttp.ClientError, ValueError):
-                        pcm = None
-                if pcm is None:
-                    # 복제 철회와 AI 처리 철회는 다르다. 기본음도 재생 전에 재실 여부를 확인한다.
-                    if not await self._active(request.participant_id):
+                        if sent:
+                            raise
+                if not sent:
+                    if not await self._active(
+                        request.participant_id, (timeout_ms - elapsed()) // 4
+                    ):
                         raise InactiveSpeaker
                     remaining = timeout_ms - elapsed()
                     if remaining <= 0:
@@ -227,18 +250,16 @@ class VoiceClones:
                     )
                     if result.error_code:
                         return replace(result, duration_ms=elapsed())
-                    if not await self._active(request.participant_id):
+                    if not await self._active(
+                        request.participant_id, (timeout_ms - elapsed()) // 2
+                    ):
                         raise InactiveSpeaker
-                    pcm = b"".join(output)
-                if elapsed() >= timeout_ms:
-                    raise TimeoutError
+                    if not any(output):
+                        raise ValueError("기본음이 비어 있습니다.")
+                    emit(b"".join(output))
         except TimeoutError:
             error = "TTS_TIMEOUT"
-        except (InactiveSpeaker, aiohttp.ClientError, OSError):
-            error = "TTS_FAILED"
-        if not error and pcm:
-            play(pcm)
-        elif not error:
+        except (InactiveSpeaker, aiohttp.ClientError, OSError, ValueError):
             error = "TTS_FAILED"
         return TtsResult(
             request.utterance_id,

@@ -11,7 +11,7 @@ export function VoiceSummary({ autoId }: { autoId?: string } = {}) {
         <RoomVoice ready={!!sample && sample === ready} />
         <p className="mut sm">
           {sample
-            ? "샘플은 1시간 뒤 자동 삭제돼요. 미리 듣기만으로 통화 목소리가 바뀌지는 않아요."
+            ? "방에 연결하지 않은 샘플은 1시간 뒤 삭제돼요. 통화 중에는 복제를 꺼도 샘플이 유지돼요."
             : "목소리를 등록하지 않아도 통역을 이용할 수 있어요."}
         </p>
         {sample && (

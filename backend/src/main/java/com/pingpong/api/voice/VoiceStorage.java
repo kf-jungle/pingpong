@@ -51,6 +51,19 @@ class VoiceStorage implements AutoCloseable {
         }
     }
 
+    // 통화 워커는 S3 권한을 갖지 않는다. GPU가 이번 합성에 쓸 한 객체만 읽는다.
+    String referenceUrl(String id) {
+        try {
+            return signer.presignGetObject(p ->
+                            p.signatureDuration(Duration.ofSeconds(15))
+                                    .getObjectRequest(r -> r.bucket(bucket).key(key(id))))
+                    .url()
+                    .toString();
+        } catch (SdkException ex) {
+            throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+        }
+    }
+
     void verify(String id, long size, String type) {
         try {
             var head = client.headObject(r -> r.bucket(bucket).key(key(id)));

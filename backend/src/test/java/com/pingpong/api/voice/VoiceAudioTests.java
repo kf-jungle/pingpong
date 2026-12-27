@@ -14,13 +14,52 @@ import tools.jackson.databind.json.JsonMapper;
 
 class VoiceAudioTests {
     @Test
+    @DisplayName("음성 인식 서버에 HTTP/2 전환 헤더 없이 녹음 본문 전체를 보낸다")
+    void transcriptionBody() throws Exception {
+        var request = new AtomicReference<byte[]>();
+        var upgrade = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(
+                "/v1/audio/transcriptions",
+                exchange -> {
+                    upgrade.set(exchange.getRequestHeaders().getFirst("Upgrade"));
+                    request.set(exchange.getRequestBody().readAllBytes());
+                    var reply =
+                            "{\"text\":\"ok\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, reply.length);
+                    try (var out = exchange.getResponseBody()) {
+                        out.write(reply);
+                    }
+                });
+        server.start();
+        try (var http = new VoiceModelHttp()) {
+            var client =
+                    new VoiceTranscriber(
+                            "http://127.0.0.1:"
+                                    + server.getAddress().getPort()
+                                    + "/v1/audio/transcriptions",
+                            http,
+                            JsonMapper.builder().build());
+            byte[] audio = new byte[128000];
+            Arrays.fill(audio, (byte) 7);
+            assertThat(client.recognize(audio)).isEqualTo("ok");
+            assertThat(upgrade.get()).isNull();
+            assertThat(request.get()).containsSequence(audio);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     @DisplayName("Qwen Base에 대본과 ID 없이 기준음만 보내고 첫 소리 전 100ms를 남긴다")
     void cloneWithReference() throws Exception {
         var request = new AtomicReference<byte[]>();
+        var upgrade = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(
                 "/v1/audio/speech",
                 exchange -> {
+                    upgrade.set(exchange.getRequestHeaders().getFirst("Upgrade"));
                     request.set(exchange.getRequestBody().readAllBytes());
                     byte[] pcm = new byte[48000];
                     Arrays.fill(pcm, 24000, pcm.length, (byte) 20);
@@ -52,6 +91,7 @@ class VoiceAudioTests {
                             json,
                             http);
             var wav = client.synthesize(new byte[] {1, 2, 3}, "이동", "ko");
+            assertThat(upgrade.get()).isNull();
             var data = json.readTree(request.get());
             assertThat(data.get("task_type").asString()).isEqualTo("Base");
             assertThat(data.get("language").asString()).isEqualTo("Korean");

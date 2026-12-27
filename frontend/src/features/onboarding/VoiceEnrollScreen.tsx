@@ -138,11 +138,15 @@ export function VoiceEnrollScreen() {
                   <br />
                   <span className="mut sm">
                     업로드하면 AI가 세 문장을 인식해요. 확인 후 복제음을 만들 수
-                    있어요. 올린 샘플은 1시간 뒤 자동 삭제를 요청해요. 이 탭의
-                    내 목소리 설정에서 직접 삭제할 수도 있어요.
+                    있어요. 방에 연결하지 않으면 1시간 뒤, 게스트로 연결하면
+                    마지막 방이 끝날 때 삭제돼요. 이 탭의 내 목소리 설정에서
+                    직접 삭제할 수도 있어요.
                   </span>
                 </span>
               </label>
+              <p className="mut sm">
+                아래 문장은 편한 언어로 바꿔 읽어도 돼요.
+              </p>
               <ol className="voice-lines">
                 {prompts.map((prompt, i) => {
                   const clip = mic.clips[i],

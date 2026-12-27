@@ -197,6 +197,9 @@ test("동의 철회 시 녹음을 비우고 마이크를 해제한다", async ({
 test("임시 보관 기한이 끝나면 새로고침 없이 다시 녹음할 수 있다", async ({
   page,
 }) => {
+  await page.route("**/api/v1/voice-samples/vs_old/availability", (route) =>
+    route.fulfill({ status: 422, json: { code: "VOICE_SAMPLE_INVALID" } }),
+  );
   await page.clock.install();
   await page.goto("/screens/voice-enroll");
   await page.evaluate(() =>
@@ -208,6 +211,39 @@ test("임시 보관 기한이 끝나면 새로고침 없이 다시 녹음할 수
   await expect(page.getByRole("checkbox")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("checkbox")).toBeVisible();
+});
+
+test("통화 중인 샘플은 한 시간 뒤에도 새로고침과 직접 삭제가 가능하다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.route("**/api/v1/voice-samples/vs_live/availability", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto("/screens/voice-enroll");
+  await page.evaluate(() =>
+    sessionStorage.setItem("pingpong.voiceUpload", "vs_live"),
+  );
+  await page.reload();
+  await expect(page.getByText("샘플 삭제")).toBeVisible();
+  const check = page.waitForResponse(
+    "**/api/v1/voice-samples/vs_live/availability",
+  );
+  await page.clock.fastForward(3601000);
+  await check;
+  await page.reload();
+  await expect(page.getByText("샘플 삭제")).toBeVisible();
+  await page.route("**/api/v1/voice-samples/vs_live", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.getByText("샘플 삭제").click();
+  await page.getByText("삭제하기").click();
+  await expect(
+    page.getByRole("button", { name: "목소리 등록", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("pingpong.voiceUpload")),
+  ).toBeNull();
 });
 
 test("삭제 대화상자를 떠난 뒤 늦게 온 응답이 현재 화면을 바꾸지 않는다", async ({

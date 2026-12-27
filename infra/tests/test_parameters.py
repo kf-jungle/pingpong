@@ -33,7 +33,7 @@ class ParameterTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             main(["worker"])
-        command = aws.call_args.args[0]
+        command = [arg for call in aws.call_args_list for arg in call.args[0]]
         self.assertIn("--no-with-decryption", command)
         self.assertIn("/pingpong/dev/worker/REDIS_URL", command)
         self.assertNotIn("backend", " ".join(command))
@@ -109,3 +109,20 @@ class ParameterTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main([service, "run"])
             execute.assert_not_called()
+
+    def test_워커_설정이_열_개를_넘으면_나눠서_빠짐없이_읽는다(self, aws, execute):
+        with patch.dict(PARAMETERS["worker"], {f"TEST_{i}": False for i in range(5)}):
+            rows = json.loads(response("worker"))["Parameters"]
+
+            def request(args, **kwargs):
+                names = args[args.index("--names") + 1:]
+                self.assertLessEqual(len(names), 10)
+                found = [item for item in rows if item["Name"] in names]
+                return subprocess.CompletedProcess(args, 0, json.dumps({"Parameters": found}))
+
+            aws.side_effect = request
+            main(["worker", "run"])
+            self.assertEqual(aws.call_count, 2)
+            env = execute.call_args.args[2]
+            for key in PARAMETERS["worker"]:
+                self.assertEqual(env[key], "demo-value")

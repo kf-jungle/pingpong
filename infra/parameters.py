@@ -23,6 +23,8 @@ PARAMETERS = {
     },
     "worker": {
         "LIVEKIT_URL": False,
+        "VOICE_CLONE_URL": False,
+        "VOICE_DEFAULT_URL": False,
         "VOICE_CLONE_WORKER_TOKEN": True,
         "LIVEKIT_API_KEY": True,
         "LIVEKIT_API_SECRET": True,
@@ -42,21 +44,25 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "ap-northeast-2",
         "ssm",
         "get-parameters",
-        "--names",
-        *(prefix + key for key in schema),
         "--with-decryption" if decrypt else "--no-with-decryption",
         "--no-cli-pager",
         "--output",
         "json",
+        "--names",
     ]
-    clone = {"VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
+    clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
     optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL"}
 
     def read(names: set[str]) -> dict:
-        excluded = {prefix + key for key in schema if key not in names}
-        args = [arg for arg in command if arg not in excluded]
-        result = subprocess.run(args, check=True, capture_output=True, timeout=30)
-        return {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
+        # GetParameters 한 요청에는 이름을 10개까지만 보낸다.
+        selected = [prefix + key for key in schema if key in names]
+        rows = {}
+        for start in range(0, len(selected), 10):
+            batch = selected[start:start + 10]
+            request = [*command, *batch]
+            result = subprocess.run(request, check=True, capture_output=True, timeout=30)
+            rows.update({item["Name"]: item for item in json.loads(result.stdout)["Parameters"]})
+        return rows
 
     try:
         rows = read(set(schema))

@@ -70,6 +70,8 @@ P0 API 12개다.
 
 ### POST /voice-samples
 
+[PP-22 등록·미리 듣기·방별 복제 설정과 보관 기한](../voice-sample.md)
+
 목소리 녹음 등록, S3 업로드 주소 발급. 인증: User/Guest
 
 **성공**

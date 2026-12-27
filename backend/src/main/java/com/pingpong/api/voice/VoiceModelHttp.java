@@ -15,7 +15,10 @@ import org.springframework.stereotype.Component;
 @Component
 class VoiceModelHttp implements AutoCloseable {
     private final HttpClient http =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+            HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .build();
     private final Semaphore slots = new Semaphore(4);
 
     HttpResponse<byte[]> send(HttpRequest request, int limit) {

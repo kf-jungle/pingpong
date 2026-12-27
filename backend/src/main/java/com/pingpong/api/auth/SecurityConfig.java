@@ -170,6 +170,9 @@ class SecurityConfig {
                                         "/api/v1/rooms")
                                 .permitAll()
                                 .requestMatchers(
+                                        HttpMethod.GET, "/api/v1/voice-samples/{id}/availability")
+                                .permitAll()
+                                .requestMatchers(
                                         HttpMethod.DELETE,
                                         "/api/v1/voice-samples/{voice_sample_id}")
                                 .permitAll()
