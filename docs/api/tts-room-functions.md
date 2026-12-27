@@ -494,7 +494,7 @@
 | 번호 | 조건 | 기준 문서 |
 |---|---|---|
 | X1 | TTS 입력은 번역 출력에서 `duration_ms`와 `error_code`를 빼고 `sequence`, `voice_sample_id`, `default_voice_id`를 더한 것과 같다 | [`stt-translation.md`](stt-translation.md) 2장 |
-| X2 | T1은 결정 4번, C1, C2, C4는 결정 5번, T2와 T6은 결정 6번과 맞는다. C1의 최종 인식 조건과 C3의 재생 중 취소는 결정 5번에 없는 내용이다. 결정 5번은 상철이 맞춰 고친다 | [`stt-translation.md`](stt-translation.md) 3장 |
+| X2 | T1은 결정 4번, C1~C4는 결정 5번, T2와 T6은 결정 6번과 맞는다 | [`stt-translation.md`](stt-translation.md) 3장 |
 | X3 | TTS 입력의 `voice_sample_id`는 방 상태의 `participants[].voice_sample_id`에서 온다. `voice_clone_on`이 `false`면 워커가 `null`로 바꿔 보낸다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X5 | 입장 API 5개(방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신과 수락)는 `currentUser`와 `joinRoom`으로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다. 1:1 통화와 음성 채널의 방을 만드는 함수는 아직 없다 (U12) | [`rest.md`](rest.md) 13장 "입장", [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
