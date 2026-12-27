@@ -73,6 +73,7 @@ class RoomController {
     @PostMapping("/rooms")
     @ResponseStatus(HttpStatus.CREATED)
     CreateRoomResponse create(@Valid @RequestBody CreateRoomRequest request) {
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 

@@ -71,6 +71,7 @@ class RoomInviteController {
                     @PathVariable
                     String code,
             @Valid @RequestBody JoinByInviteRequest request) {
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

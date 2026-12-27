@@ -5,7 +5,6 @@ import type { CSSProperties } from "react";
 import { CallCorner } from "../../features/call/Controls";
 import { ChannelNavigation, ChannelSeH } from "./channel";
 import { GuestBoardMain } from "./common";
-import { OnboardingTwo } from "./onboarding";
 import { PartyAccountTools, InviteMemberList } from "./party";
 import { ServerSidebar } from "../../features/workspace/ServerSidebar";
 export function ServerRegion() {
@@ -651,49 +650,6 @@ export function ServerRegion2() {
           </div>
         </div>
       </section>
-    </>
-  );
-}
-export function GuestDeviceCheck() {
-  return (
-    <>
-      <div className="gt gt-c wide stp">
-        <section className="gt-l t-b">
-          <p className="brand">
-            <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
-          </p>
-          <div className="x-gp" />
-        </section>
-        <section className="gt-r t-m">
-          <div className="gt-in">
-            <header>
-              <h1>마이크와 스피커 점검</h1>
-            </header>
-            <p className="pp-note">
-              처음 한 번만 확인해요. 통역을 위한 음성 처리에 동의하면 입장할 수
-              있어요.
-            </p>
-            <OnboardingTwo />
-            <label className="pp-check">
-              <input type="checkbox" name="audio-consent" defaultValue="on" />
-              AI 음성 처리에 동의하기
-            </label>
-            <p className="sy-feedback" role="alert" />
-            <div className="gt-f">
-              <button className="btn qui" type="button" data-pp="guest-cancel">
-                취소
-              </button>
-              <button
-                className="btn pri big"
-                type="button"
-                data-pp="guest-ready"
-              >
-                점검 완료 · 음성방 입장
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
     </>
   );
 }
