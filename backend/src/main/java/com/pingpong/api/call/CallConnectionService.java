@@ -63,9 +63,9 @@ public class CallConnectionService {
         try {
             // 연결을 먼저 끊으면 그 사이에 새 통화 토큰을 받아 다시 들어올 수 있다.
             roomTokens.revoke(roomId, participantId);
-            // 시각을 보내지 않으면 LiveKit 이 최근 1분 안에 갱신해 준 토큰은 계속 쓸 수 있다.
-            var revokedAt = Instant.now().getEpochSecond();
-            var response = livekit.removeParticipant(roomId, participantId, revokedAt).execute();
+            // LiveKit 은 이 시각보다 앞선 초에 갱신된 토큰만 막는다. 끊는 사이에 갱신된 토큰과 서버 시계 차이까지 덮도록 10초 뒤로 보낸다.
+            var revokeBefore = Instant.now().plusSeconds(10).getEpochSecond();
+            var response = livekit.removeParticipant(roomId, participantId, revokeBefore).execute();
             if (response.isSuccessful()) {
                 return;
             }
