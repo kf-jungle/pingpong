@@ -52,19 +52,16 @@ export function Recognition({
   async function repeat(index: number) {
     if (deleting) return;
     setDeleting(true);
+    let outcome;
     try {
-      await deleteSample(id);
-    } catch (e) {
-      if (!(e instanceof ApiError && e.code === "NOT_FOUND")) {
-        setError("이전 녹음을 삭제하지 못했어요. 다시 시도해 주세요.");
-        setDeleting(false);
-        return;
-      }
+      outcome = await deleteSample(id);
+    } catch {
+      setError("이전 녹음을 삭제하지 못했어요. 다시 시도해 주세요.");
+      setDeleting(false);
+      return;
     }
-    if (useSample.getState() === id) {
-      redo(index);
-      forgetSample(id);
-    }
+    if (useSample.getState() === id) redo(index);
+    forgetSample(id, outcome);
   }
 
   return (

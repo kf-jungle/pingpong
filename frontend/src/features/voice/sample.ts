@@ -1,4 +1,4 @@
-import { voiceFetch } from "./voiceApi";
+import { voiceFetch, type DeleteOutcome } from "./voiceApi";
 import { create } from "zustand";
 import { clearBoundConsent } from "./roomVoiceSession";
 
@@ -31,7 +31,7 @@ async function checkExpiry(id: string) {
   if (controller.signal.aborted || useSample.getState() !== id) return;
   if (response?.status === 422 || response?.status === 404) {
     // 자동 만료는 사용자가 동의를 철회한 것이 아니다.
-    saveSample(null, Date.now(), false);
+    saveSample(null);
     return;
   }
   timer = window.setTimeout(() => void checkExpiry(id), 60000);
@@ -40,13 +40,10 @@ async function checkExpiry(id: string) {
 export function saveSample(
   id: string | null,
   expiresAt = Date.now() + lifetime,
-  resetConsent = true,
 ) {
   deadline = expiresAt;
   window.clearTimeout(timer);
   checking?.abort();
-  const previous = useSample.getState();
-  if (!id && previous && resetConsent) clearBoundConsent(previous);
   if (useSample.getState() !== id) useReadySample.setState(null, true);
   useSample.setState(id, true);
   if (id)
@@ -105,8 +102,11 @@ window.addEventListener("storage", (event) => {
   clearBoundConsent(event.newValue);
   if (event.newValue === useSample.getState()) saveSample(null);
 });
-export function forgetSample(id: string) {
+export function forgetSample(id: string, outcome: DeleteOutcome) {
   if (useSample.getState() === id) saveSample(null);
+  // 세션이 달라서 보이지 않는 녹음까지 다른 탭에서 삭제 처리하지 않는다.
+  if (outcome === "not_found") return;
+  clearBoundConsent(id);
   try {
     localStorage.setItem(deletedKey, id);
     localStorage.removeItem(deletedKey);

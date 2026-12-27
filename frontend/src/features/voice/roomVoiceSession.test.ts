@@ -70,3 +70,21 @@ it("통화 중에는 1시간이 지나도 샘플을 유지하고 서버 만료�
     vi.useRealTimers();
   }
 });
+
+it("삭제가 확인되지 않은 404는 이 탭의 임시 ID만 지운다", async () => {
+  const { saveSample, forgetSample, useSample } = await import("./sample");
+  syncConsent("token", { id: "vs_missing", voiceConsent: true });
+  saveSample("vs_missing");
+  const write = vi.spyOn(Storage.prototype, "setItem");
+  try {
+    forgetSample("vs_missing", "not_found");
+    expect(useSample.getState()).toBeNull();
+    expect(sessionState.roomEntry.consent.voiceEnrollment).toBe(true);
+    expect(write).not.toHaveBeenCalledWith(
+      "pingpong.deletedVoice",
+      "vs_missing",
+    );
+  } finally {
+    write.mockRestore();
+  }
+});

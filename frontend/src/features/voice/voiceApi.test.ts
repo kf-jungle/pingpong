@@ -116,7 +116,7 @@ it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰�
   await expect(previewSample(id, signal)).rejects.toMatchObject({
     status: 409,
   });
-  await deleteSample(id);
+  await expect(deleteSample(id)).resolves.toBe("deleted");
   const room = "/api/v1/rooms/room/participants/me/voice-sample";
   await voiceFetch(room, { headers: { Authorization: "Bearer room_token" } });
   const root = "https://api.ping-pong.tech/api/v1/voice-samples";
@@ -130,4 +130,22 @@ it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰�
     [root + "/" + id, "include"],
     ["https://api.ping-pong.tech" + room, "omit"],
   ]);
+});
+
+it("삭제 요청의 404만 세션에서 찾을 수 없는 샘플로 구분하고 서버 오류는 전달한다", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ code: "NOT_FOUND" }, { status: 404 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+      ),
+  );
+  await expect(deleteSample("vs_missing")).resolves.toBe("not_found");
+  await expect(deleteSample("vs_missing")).rejects.toMatchObject({
+    status: 500,
+  });
 });

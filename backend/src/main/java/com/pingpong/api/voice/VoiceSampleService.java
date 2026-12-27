@@ -209,30 +209,40 @@ public class VoiceSampleService {
                                 db.sql(
                                                 """
                                                 SELECT sample_id FROM voice_uploads WHERE sample_id=? AND NOT deleted
-                                                    AND clone_ready AND voice_sample_available(voice_uploads) FOR UPDATE
+                                                    AND clone_ready AND voice_sample_available(voice_uploads) FOR NO KEY UPDATE
                                                 """)
                                         .param(choice.voiceSampleId())
                                         .query(String.class)
                                         .optional();
                         if (found.isEmpty())
                             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
-                        boolean grant = Boolean.TRUE.equals(choice.grantVoiceConsent());
+                        // 철회 트리거가 샘플 외래 키를 확인할 수 있도록 샘플에는 NO KEY UPDATE만 사용한다.
+                        boolean consented =
+                                db.sql(
+                                                "SELECT voice_sample_consent FROM participants WHERE room_id=? AND participant_id=? AND left_at IS NULL FOR UPDATE")
+                                        .params(me.roomId(), me.participantId())
+                                        .query(Boolean.class)
+                                        .optional()
+                                        .orElseThrow(() ->
+                                                new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+                        if (!consented && !Boolean.TRUE.equals(choice.grantVoiceConsent()))
+                            throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+                        // 참여자 잠금을 기다리는 동안 철회가 커밋됐을 수 있다.
                         int count =
                                 db.sql(
                                                 """
                                                 UPDATE participants p SET voice_sample_id=v.sample_id,voice_clone_on=true,voice_sample_consent=true
                                                 FROM voice_uploads v WHERE v.sample_id=? AND p.room_id=? AND p.participant_id=?
-                                                AND p.left_at IS NULL AND p.ai_processing_consent AND (p.voice_sample_consent OR ?)
+                                                AND p.left_at IS NULL AND p.ai_processing_consent AND voice_sample_available(v)
                                                 AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id) OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                                                 """)
                                         .params(
                                                 choice.voiceSampleId(),
                                                 me.roomId(),
-                                                me.participantId(),
-                                                grant)
+                                                me.participantId())
                                         .update();
                         if (count != 1) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
-                        if (grant) recordConsent(me.participantId(), true);
+                        if (!consented) recordConsent(me.participantId(), true);
                     } else {
                         db.sql(
                                         "UPDATE participants SET voice_clone_on=false WHERE room_id=? AND participant_id=? AND left_at IS NULL")
@@ -320,7 +330,7 @@ public class VoiceSampleService {
                 transactions.execute(tx -> {
                     var lock =
                             db.sql(
-                                            "SELECT sample_id FROM voice_uploads WHERE sample_id=? FOR UPDATE")
+                                            "SELECT sample_id FROM voice_uploads WHERE sample_id=? FOR NO KEY UPDATE")
                                     .param(id)
                                     .query(String.class)
                                     .optional();

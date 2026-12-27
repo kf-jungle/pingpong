@@ -230,6 +230,48 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("복제 켜기와 동의 철회가 겹쳐도 교착 없이 철회가 완료되고 복제 요청은 거절된다")
+    void concurrentRevocation(@Autowired javax.sql.DataSource source) throws Exception {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+                var conn = source.getConnection();
+                var query = conn.createStatement()) {
+            conn.setAutoCommit(false);
+            query.execute(
+                    "SELECT participant_id FROM participants WHERE participant_id='p_1' FOR UPDATE");
+            var pid = query.executeQuery("SELECT pg_backend_pid()");
+            pid.next();
+            int blocker = pid.getInt(1);
+            var toggling =
+                    executor.submit(() ->
+                            samples.select(me, new RoomVoiceController.Selection(id, true, false)));
+            try {
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!db.queryForObject(
+                        "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))",
+                        Boolean.class,
+                        blocker)) {
+                    if (System.nanoTime() > until) throw new AssertionError("참여자 잠금 대기 확인 실패");
+                    Thread.sleep(10);
+                }
+                query.execute("SET LOCAL lock_timeout='750ms'");
+                query.executeUpdate(
+                        "UPDATE participants SET voice_sample_consent=false,voice_clone_on=false,voice_sample_id=NULL WHERE participant_id='p_1'");
+                conn.commit();
+            } finally {
+                conn.rollback();
+            }
+            assertThatThrownBy(() -> toggling.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ApiException.class)
+                    .hasRootCauseMessage("VOICE_CLONE_UNAVAILABLE");
+            assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("같은 사용자가 동시에 발급해도 유효한 주소는 10개까지만 허용한다")
     void simultaneousRequests() throws Exception {
         for (int i = 0; i < 9; i++) samples.create(guest, input);
@@ -572,6 +614,9 @@ class VoiceSampleTests {
         var status = samples.select(me, new RoomVoiceController.Selection(next, true, true));
         assertThat(status.voiceSampleConsent()).isTrue();
         assertThat(status.transcriptConsent()).isTrue();
+        // 첫 응답을 잃은 클라이언트가 같은 PUT을 반복해도 동의 이력은 한 번만 남긴다.
+        assertThat(samples.select(me, new RoomVoiceController.Selection(next, true, true)))
+                .isEqualTo(status);
         samples.delete(guest, old);
         assertThat(samples.status(me)).isEqualTo(status);
         assertThat(

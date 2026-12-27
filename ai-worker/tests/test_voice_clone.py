@@ -52,7 +52,8 @@ def wav_bytes(rate: int = 24000) -> bytes:
         "left_during_default",
     ],
 )
-def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
+@pytest.mark.parametrize("raise_for_status", [False, True])
+def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_for_status: bool) -> None:
     async def scenario() -> None:
         calls = []
 
@@ -101,7 +102,10 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str) -> None:
         app = web.Application()
         app.router.add_post("/internal/voice-clones/{action}", handle)
         app.router.add_post("/gpu", gpu)
-        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        async with (
+            TestServer(app) as server,
+            aiohttp.ClientSession(raise_for_status=raise_for_status) as session,
+        ):
             token = {"disabled": "", "short_token": "incomplete"}.get(mode, TOKEN)
             client = VoiceClones(
                 "r_123",
@@ -246,7 +250,10 @@ def test_복제_요청만_먼저_만료되면_남은_시간에_기본음으로_�
 
 
 @pytest.mark.parametrize("mode", ["503", "timeout", "disconnect", "403", "401", "after403"])
-def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한다(mode: str) -> None:
+@pytest.mark.parametrize("raise_for_status", [False, True])
+def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한다(
+    mode: str, raise_for_status: bool
+) -> None:
     async def scenario() -> None:
         played = []
         checks = []
@@ -271,7 +278,10 @@ def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한�
 
         app = web.Application()
         app.router.add_post("/internal/voice-clones/check", handle)
-        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        async with (
+            TestServer(app) as server,
+            aiohttp.ClientSession(raise_for_status=raise_for_status) as session,
+        ):
             client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
             result = await client.synthesize(
                 replace(REQUEST, voice_sample_id=None),

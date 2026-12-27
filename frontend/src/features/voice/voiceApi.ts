@@ -49,8 +49,17 @@ const ticket = z
     expiresAt: data.expires_at,
   }));
 
-export function deleteSample(id: string) {
-  return request("R037", z.undefined(), { params: { voice_sample_id: id } });
+export type DeleteOutcome = "deleted" | "not_found";
+
+export async function deleteSample(id: string): Promise<DeleteOutcome> {
+  try {
+    await request("R037", z.undefined(), { params: { voice_sample_id: id } });
+    return "deleted";
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404 && e.code === "NOT_FOUND")
+      return "not_found";
+    throw e;
+  }
 }
 
 export async function uploadSample(

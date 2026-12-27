@@ -4,7 +4,6 @@ import { useGo } from "../../app/navigation";
 import { notify } from "../../app/store";
 import { useSample, forgetSample } from "../voice/sample";
 import { deleteSample } from "../voice/voiceApi";
-import { ApiError } from "../../shared/api/client";
 export function VoiceDeleteScreen() {
   const go = useGo();
   const [busy, setBusy] = useState(false);
@@ -20,21 +19,17 @@ export function VoiceDeleteScreen() {
   async function remove() {
     if (busy || !id) return;
     setBusy(true);
+    let outcome;
     try {
-      await deleteSample(id);
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "NOT_FOUND") {
-        if (mounted.current)
-          notify(
-            "이 세션에서 샘플을 찾을 수 없어 삭제 여부를 확인하지 못했어요.",
-          );
-      } else {
-        setError("삭제를 확인할 수 없어요. 다시 시도해 주세요.");
-        setBusy(false);
-        return;
-      }
+      outcome = await deleteSample(id);
+    } catch {
+      setError("삭제를 확인할 수 없어요. 다시 시도해 주세요.");
+      setBusy(false);
+      return;
     }
-    forgetSample(id);
+    if (outcome === "not_found" && mounted.current)
+      notify("이 세션에서 샘플을 찾을 수 없어 삭제 여부를 확인하지 못했어요.");
+    forgetSample(id, outcome);
     if (mounted.current) go("set-myvoice");
   }
   return (

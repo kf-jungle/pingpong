@@ -73,6 +73,7 @@ class VoiceClones:
                     json=self._speaker(participant_id, sample_id),
                     headers={"Authorization": "Bearer " + self._token},
                     allow_redirects=False,
+                    raise_for_status=False,
                 ) as response,
             ):
                 if response.status == 403:
@@ -103,6 +104,7 @@ class VoiceClones:
                 json=self._speaker(participant_id, sample_id),
                 headers={"Authorization": "Bearer " + self._token, "Accept-Encoding": "identity"},
                 allow_redirects=False,
+                raise_for_status=False,
                 auto_decompress=False,
             ) as response,
         ):

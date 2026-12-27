@@ -1,5 +1,5 @@
 import preview from "../../contracts/voice/preview.request.json" with { type: "json" };
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 test.use({
   launchOptions: {
@@ -325,6 +325,68 @@ test("마이크 준비를 취소한 뒤 늦게 허용된 트랙을 즉시 해제
   await expect(page.getByText("녹음 시작").first()).toBeEnabled();
 });
 
+async function enterVoiceRoom(page: Page) {
+  await page.evaluate(async () => {
+    const source = "/src/app/store.ts";
+    const { useDemo } = await import(/* @vite-ignore */ source);
+    useDemo.setState({
+      roomEntry: {
+        session: { roomId: "test", roomToken: "test_token" },
+        consent: {
+          voiceEnrollment: true,
+          aiProcessing: true,
+          transcript: false,
+        },
+      },
+    });
+  });
+}
+
+test("이 탭에 녹음이 없어도 방에 이미 연결된 목소리를 껐다가 다시 켠다", async ({
+  page,
+}) => {
+  let enabled = true;
+  const changes: unknown[] = [];
+  await page.route(
+    "**/rooms/test/participants/me/voice-sample",
+    async (route) => {
+      const req = route.request();
+      if (req.method() === "PUT") {
+        const command = req.postDataJSON();
+        changes.push(command);
+        enabled = command.voice_clone_on;
+      }
+      await route.fulfill({
+        json: {
+          voice_sample_id: "vs_bound",
+          state: "ready",
+          voice_clone_on: enabled,
+          voice_sample_consent: true,
+          ai_processing_consent: true,
+          transcript_consent: false,
+        },
+      });
+    },
+  );
+  await page.goto("/screens/set-myvoice");
+  await page.getByText("기본 목소리 사용 중").first().waitFor();
+  await enterVoiceRoom(page);
+  await page.getByRole("switch", { name: /복제 끄기/ }).click();
+  await expect(page.getByRole("switch", { name: /복제 켜기/ })).toBeEnabled();
+  await page.getByRole("switch", { name: /복제 켜기/ }).click();
+  await expect(page.getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(changes).toEqual(
+    [false, true].map((voice_clone_on) => ({
+      voice_sample_id: "vs_bound",
+      voice_clone_on,
+      grant_voice_consent: false,
+    })),
+  );
+});
+
 test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈다", async ({
   page,
 }) => {
@@ -370,20 +432,7 @@ test("목소리만 별도로 동의하고 방 토큰으로 복제를 켜고 끈�
   );
   await page.goto("/screens/set-myvoice");
   await page.getByText("샘플 삭제").waitFor();
-  await page.evaluate(async () => {
-    const source = "/src/app/store.ts";
-    const { useDemo } = await import(/* @vite-ignore */ source);
-    useDemo.setState({
-      roomEntry: {
-        session: { roomId: "test", roomToken: "test_token" },
-        consent: {
-          voiceEnrollment: true,
-          aiProcessing: true,
-          transcript: false,
-        },
-      },
-    });
-  });
+  await enterVoiceRoom(page);
   await expect(page.getByText("방 목소리 확인 실패")).toBeVisible();
   unavailable = false;
   await page.getByRole("button", { name: "방 설정 다시 확인" }).click();

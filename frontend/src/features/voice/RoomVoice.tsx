@@ -109,6 +109,13 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
     };
   }, [roomId, roomToken, sample, revoked, retry]);
 
+  const selectedId =
+    sample ??
+    (current?.state === "ready" && current.voiceConsent ? current.id : null);
+  const canEnable =
+    current?.aiConsent &&
+    (ready || (current.state === "ready" && current.id === selectedId));
+
   async function toggle() {
     if (!current || busy || revoked) return;
     pending.current?.abort();
@@ -119,7 +126,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
     pending.current = controller;
     try {
       const result = await selection(entry.session, controller.signal, {
-        id: sample,
+        id: enabled ? selectedId : current.id,
         enabled,
         grant: enabled && !current.voiceConsent,
       });
@@ -174,20 +181,14 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
           방 설정 다시 확인
         </button>
       )}
-      {current && !revoked && (current.enabled || sample) && (
+      {current && !revoked && (current.enabled || selectedId) && (
         <button
           type="button"
           role="switch"
           aria-checked={current.enabled}
           className="btn"
           onClick={() => void toggle()}
-          disabled={
-            busy ||
-            (!current.enabled &&
-              (!current.aiConsent ||
-                (!ready &&
-                  !(current.id === sample && current.state === "ready"))))
-          }
+          disabled={busy || (!current.enabled && !canEnable)}
         >
           {current.enabled
             ? "이 방에서 복제 끄기"
