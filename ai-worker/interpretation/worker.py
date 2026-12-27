@@ -61,6 +61,8 @@ class Interpreter:
         self._room = room
         self._stage_timeout_seconds = settings.stage_timeout_seconds
         self._original_delay_limit_seconds = settings.original_delay_limit_seconds
+        self._stt_config = settings.stt
+        self._translation_config = settings.translation
         self._leave = leave
         self._player = Player(room, self._start)
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
@@ -229,6 +231,7 @@ class Interpreter:
                     terms=utterance.room.terms,
                 ),
                 audio,
+                config=self._stt_config,
             ),
             self._stage_timeout_seconds,
         )
@@ -269,7 +272,8 @@ class Interpreter:
                     is_urgent=stt.is_urgent,
                     is_cancel=stt.is_cancel,
                     terms=utterance.room.terms,
-                )
+                ),
+                config=self._translation_config,
             ),
             self._stage_timeout_seconds,
         )
