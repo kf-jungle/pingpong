@@ -1,0 +1,41 @@
+{
+  "admin": {"disabled":true},
+  "storage": {"module":"file_system", "root":"/data"},
+  "logging": {"logs": {"default":{"level":"INFO","exclude":["http.log.access"]}}},
+  "apps":{
+    "tls":{
+      "certificates":{"automate":["livekit.ping-pong.tech","turn.ping-pong.tech"]},
+      "automation":{"policies":[{"subjects":["livekit.ping-pong.tech","turn.ping-pong.tech"],"issuers":[{"module":"acme","ca":"https://acme-v02.api.letsencrypt.org/directory","challenges":{"tls-alpn":{"disabled":true}}}]}]}
+    },
+    "http":{
+      "servers":{
+        "public":{
+          "listen":["0.0.0.0:443"],
+          "protocols":["h1","h2"],
+          "listener_wrappers":[
+            {"wrapper":"layer4","routes":[
+              {"match":[{"tls":{"sni":["turn.ping-pong.tech"]}}],
+               "handle":[
+                 {"handler":"tls"},
+                 {"handler":"proxy","proxy_protocol":"v2","upstreams":[{"dial":["127.0.0.1:5349"]}]}
+               ]}
+            ]},
+            {"wrapper":"tls"}
+          ],
+          "routes":[
+            {"match":[{"host":["livekit.ping-pong.tech"]}],"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:7880"}]}]},
+            {"handle":[{"handler":"static_response","status_code":404}]}
+          ]
+        },
+        "redirect":{
+          "listen":["0.0.0.0:80"],
+          "protocols":["h1"],
+          "routes":[
+            {"match":[{"host":["livekit.ping-pong.tech"]}],"handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["https://livekit.ping-pong.tech{http.request.uri}"]}}]},
+            {"handle":[{"handler":"static_response","status_code":404}]}
+          ]
+        }
+      }
+    }
+  }
+}
