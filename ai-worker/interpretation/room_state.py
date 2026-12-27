@@ -37,25 +37,37 @@ class RoomState:
 
 
 async def read_room_state(
-    redis: Redis, room_id: str, last_terms: tuple[Term, ...]
+    redis: Redis,
+    room_id: str,
+    last_terms: tuple[Term, ...],
+    on_participants: Callable[[dict[str, Participant]], None],
 ) -> RoomState | None:
     if not await redis.exists(f"room:{room_id}:state"):
         return None  # 아직 아무도 들어오지 않았거나 끝난 방이다.
-    snapshot = await read_room_snapshot(room_id, redis.get, last_terms)
+    snapshot = await read_room_snapshot(
+        room_id, redis.get, last_terms, lambda items: on_participants(_participants(items))
+    )
     return RoomState(
         game=snapshot.game,
-        participants={
-            participant_id: _participant(item)
-            for participant_id, item in snapshot.participants.items()
-        },
+        participants=_participants(snapshot.participants),
         terms=snapshot.terms,
         glossary_error=snapshot.glossary_error,
     )
 
 
+def _participants(items: dict[str, dict[str, Any]]) -> dict[str, Participant]:
+    return {participant_id: _participant(item) for participant_id, item in items.items()}
+
+
 def _participant(item: dict[str, Any]) -> Participant:
     """워커가 쓰는 필드만 꺼낸다. 명세에 필드가 늘어도 멈추지 않는다."""
-    return Participant(**{field.name: item[field.name] for field in fields(Participant)})
+    # 문자열 "false"도 참이므로 진짜 `true`일 때만 켠다.
+    return Participant(
+        **{
+            field.name: item[field.name] is True if field.type is bool else item[field.name]
+            for field in fields(Participant)
+        }
+    )
 
 
 async def watch_room_state(
@@ -64,6 +76,13 @@ async def watch_room_state(
     """방 상태가 바뀔 때마다 알린다. 처음 상태는 `None`으로 본다. 취소할 때까지 끝나지 않는다."""
     state: RoomState | None = None
     terms: tuple[Term, ...] = ()
+
+    def set_participants(participants: dict[str, Participant]) -> None:
+        nonlocal state
+        if state and participants != state.participants:
+            state = replace(state, participants=participants)
+            on_change(state)
+
     while True:
         try:
             async with redis.pubsub() as pubsub:
@@ -72,7 +91,8 @@ async def watch_room_state(
                 while True:
                     # 못 읽은 용어집은 나중에 생겨도 알림이 오지 않으므로 알림이 없어도 다시 읽는다.
                     await pubsub.get_message(timeout=RETRY_SECONDS)
-                    latest = await read_room_state(redis, room_id, terms)
+                    # 용어집 응답이 늦어도 복제 끔은 바로 반영하도록 참여자를 먼저 바꾼다.
+                    latest = await read_room_state(redis, room_id, terms, set_participants)
                     if latest == state:
                         continue
                     state = latest
@@ -91,11 +111,10 @@ async def watch_room_state(
         # 못 읽는 동안 복제 동의가 철회됐을 수 있어 다시 읽을 때까지 기본 음성을 쓴다.
         # `state`를 바꿔 두어야 다시 읽었을 때 달라진 것으로 보고 원래 설정을 알린다.
         if state:
-            unconfirmed = {
-                participant_id: replace(participant, voice_clone_on=False)
-                for participant_id, participant in state.participants.items()
-            }
-            if unconfirmed != state.participants:
-                state = replace(state, participants=unconfirmed)
-                on_change(state)
+            set_participants(
+                {
+                    participant_id: replace(participant, voice_clone_on=False)
+                    for participant_id, participant in state.participants.items()
+                }
+            )
         await asyncio.sleep(RETRY_SECONDS)

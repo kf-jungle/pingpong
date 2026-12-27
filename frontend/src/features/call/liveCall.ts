@@ -96,14 +96,15 @@ export function createLiveCall(
     for (const [track, reception] of receptions) {
       const packets = await receivedPackets(track);
       const sinceGrowth = performance.now() - reception.grewAt;
-      if (packets !== reception.packets) {
+      if (packets !== undefined && packets > reception.packets) {
         // 서버가 끊긴 트랙을 거두기 직전에 무음 패킷을 잠깐 보내므로, 두 번 잇달아 늘어야 받는 중으로 본다.
         reception.live ||= sinceGrowth < STALL_MS;
-        reception.packets = packets;
         reception.grewAt = performance.now();
       } else if (sinceGrowth > STALL_MS) {
         reception.live = false;
       }
+      // 통계가 잠깐 없으면 마지막 값을 두고, 0부터 다시 세면 그 값에서 다시 비교한다.
+      reception.packets = packets ?? reception.packets;
     }
     update();
   }
@@ -166,9 +167,10 @@ export function createLiveCall(
   };
 }
 
-async function receivedPackets(track: RemoteTrack) {
+async function receivedPackets(
+  track: RemoteTrack,
+): Promise<number | undefined> {
   const report = await track.getRTCStatsReport();
   for (const stat of report?.values() ?? [])
-    if (stat.type === "inbound-rtp") return stat.packetsReceived as number;
-  return 0;
+    if (stat.type === "inbound-rtp") return stat.packetsReceived;
 }

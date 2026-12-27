@@ -25,10 +25,12 @@ async def read_room_snapshot(
     room_id: str,
     get: Callable[[str], Awaitable[str | bytes | None]],
     last_terms: tuple[Term, ...] = (),
+    on_participants: Callable[[dict[str, dict]], None] | None = None,
 ) -> RoomSnapshot:
     """방 상태를 읽지 못하면 예외를 내고, 용어집만 읽지 못하면 `last_terms`를 쓴다.
 
-    `last_terms`에는 같은 방에서 마지막으로 정상 조회한 용어를 넣는다.
+    `last_terms`에는 같은 방에서 마지막으로 정상 조회한 용어를 넣는다. `on_participants`를 넣으면
+    용어집을 읽기 전에 참여자를 먼저 알린다.
     """
     raw_state = await get(f"room:{room_id}:state")
     if raw_state is None:
@@ -46,6 +48,8 @@ async def read_room_snapshot(
         if participant_id in participants:
             raise ValueError("방 상태에 참여자 ID가 중복되었습니다.")
         participants[participant_id] = participant
+    if on_participants:
+        on_participants(participants)
 
     try:
         terms, glossary_error = await _read_terms(room_id, version, get)
