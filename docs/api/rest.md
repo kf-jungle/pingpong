@@ -56,6 +56,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
 | P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
 | P0 | POST | `/auth/logout` | 로그아웃 | User |
+| P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
 | P0 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경 | User |
