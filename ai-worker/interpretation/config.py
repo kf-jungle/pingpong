@@ -69,8 +69,9 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         **{field: env[name] for field, name in names.items()},
         # 임시값이다. 실제 모델의 지연을 잰 뒤 정한다.
         stage_timeout_seconds=float(env.get("STAGE_TIMEOUT_SECONDS") or 3),
-        # 임시값이다. 통합 테스트에서 들어 보고 정한다.
-        original_delay_limit_seconds=float(env.get("ORIGINAL_DELAY_LIMIT_SECONDS") or 2),
+        # 임시값이다. 통합 테스트에서 들어 보고 정한다. 말끝 판단(0.5초)에 STT와 번역의 제한 시간을
+        # 더한 것보다 길어야, 번역이 시간 초과된 말도 원음으로 들려줄 수 있다.
+        original_delay_limit_seconds=float(env.get("ORIGINAL_DELAY_LIMIT_SECONDS") or 3),
         stt=SttConfig(
             **_load_model(env, "STT", SttConfig),
             send_terms=_bool(env, "STT_SEND_TERMS", SttConfig.send_terms),

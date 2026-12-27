@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, replace
 
+import aiohttp
 from livekit import rtc
 from livekit.agents import AgentServer, AutoSubscribe, JobContext, cli, inference
 from livekit.agents.vad import VADEventType
@@ -34,6 +35,8 @@ END_OF_SPEECH_SILENCE_SECONDS = 0.5
 # 듣지 못하고, VAD는 60초 뒤의 소리를 버린다.
 # shortcut: 낱말 중간에서도 끊긴다. PP-20에서 문장이 끝난 곳을 찾아 먼저 끊는다.
 MAX_UTTERANCE_SECONDS = 20
+# vLLM은 5초(기본값) 쉰 연결을 끊는다. 끊기는 순간에 보낸 요청은 실패하므로 우리가 먼저 버린다.
+MODEL_KEEPALIVE_SECONDS = 4
 # 워커의 LiveKit 속성 이름. 뒤에 화자의 참여자 ID가 붙고, 값은 통역에 실패한 언어 목록이다.
 FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
 
@@ -63,6 +66,9 @@ class Interpreter:
         self._original_delay_limit_seconds = settings.original_delay_limit_seconds
         self._stt_config = settings.stt
         self._translation_config = settings.translation
+        self._model_session = aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(keepalive_timeout=MODEL_KEEPALIVE_SECONDS)
+        )
         self._leave = leave
         self._player = Player(room, self._start)
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
@@ -91,6 +97,7 @@ class Interpreter:
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._model_session.close()
         await self._player.close()
 
     def _start(self, work: Coroutine[None, None, None]) -> asyncio.Task[None]:
@@ -232,6 +239,7 @@ class Interpreter:
                 ),
                 audio,
                 config=self._stt_config,
+                session=self._model_session,
             ),
             self._stage_timeout_seconds,
         )
@@ -274,6 +282,7 @@ class Interpreter:
                     terms=utterance.room.terms,
                 ),
                 config=self._translation_config,
+                session=self._model_session,
             ),
             self._stage_timeout_seconds,
         )
