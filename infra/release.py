@@ -1,11 +1,10 @@
 """CI와 서버가 같은 경로의 Git 목록으로 배포 버전을 확인한다."""
 
+import argparse
 import hashlib
 import json
 import os
-import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -75,25 +74,81 @@ def download(service: str, expected: str, dest: Path) -> None:
             target.write_bytes(git(repo, "cat-file", "blob", oid.decode()))
 
 
-def target(service: str) -> None:
-    if service not in PATHS:
-        raise ValueError("배포 대상을 확인하세요.")
+def deployments(path: str, **data):
+    endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/deployments{path}"
+    command = ["gh", "api", endpoint]
+    if data:
+        command.extend(["--method", "POST", "--input", "-"])
+    return json.loads(
+        subprocess.check_output(
+            command, input=json.dumps(data).encode() if data else None, timeout=30
+        )
+    )
+
+
+def already_deployed(service: str, version: str) -> bool:
+    # 취소 직전에 서버 교체가 끝났을 수도 있다. 최근 시도가 미확정이면 과거 성공 기록으로 건너뛰지 않는다.
+    recent = deployments(f"?environment=dev-{service}&per_page=1")
+    if not recent:
+        return False
+    deployment = recent[0]
+    payload = deployment["payload"]
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            return False
+    if not isinstance(payload, dict) or payload.get("digest") != version:
+        return False
+    statuses = deployments(f"/{deployment['id']}/statuses?per_page=1")
+    return bool(statuses) and statuses[0]["state"] == "success"
+
+
+def deploy(service: str, version: str) -> None:
+    instance = os.environ["INSTANCE_ID"]
+    # 워크플로의 네 가지 필수 검사 이후에만 호출한다. 검사한 커밋에 다른 변경을 자동 병합하지 않는다.
+    record = deployments(
+        "",
+        ref=os.environ["GITHUB_SHA"],
+        environment=f"dev-{service}",
+        auto_merge=False,
+        required_contexts=[],
+        payload={"digest": version},
+    )
+    statuses = f"/{record['id']}/statuses"
+    try:
+        subprocess.run(
+            ["bash", "infra/request-deploy.sh", service, instance, version],
+            env={k: v for k, v in os.environ.items() if k != "GH_TOKEN"},
+            check=True,
+            timeout=960,
+        )
+    except (OSError, subprocess.SubprocessError):
+        deployments(statuses, state="failure")
+        raise
+    # SSM에서 서버 B의 연결 또는 서버 C의 워커 등록을 확인한 뒤에만 성공으로 남긴다.
+    deployments(statuses, state="success")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("service", choices=PATHS)
+    parser.add_argument("--deploy", metavar="DIGEST")
+    args = parser.parse_args()
+    service = args.service
     event = os.environ["GITHUB_EVENT_NAME"]
+    if event != "push" and not (service == "worker" and event == "workflow_dispatch"):
+        return
     if service == "worker" and not Path("ai-worker/interpretation/worker.py").is_file():
         return
-    if event == "push":
-        before = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["before"]
-        if not re.fullmatch("[0-9a-f]{40}", before) or before == "0" * 40:
-            raise ValueError("변경 전 버전을 확인할 수 없습니다.")
-        changed = git(
-            Path.cwd(), "diff", "--name-only", before, "HEAD", "--", *PATHS[service]
-        )
-        if not changed:
-            return
-    elif event != "workflow_dispatch" or service != "worker":
-        return
-    print(f"digest={digest(manifest(Path.cwd(), service))}")
+    version = digest(manifest(Path.cwd(), service))
+    if args.deploy is not None:
+        if args.deploy != version:
+            raise ValueError("검사한 버전과 배포 요청 버전이 다릅니다.")
+        deploy(service, version)
+    elif event == "workflow_dispatch" or not already_deployed(service, version):
+        print(f"digest={version}")
 
 
 if __name__ == "__main__":
-    target(sys.argv[1])
+    main()

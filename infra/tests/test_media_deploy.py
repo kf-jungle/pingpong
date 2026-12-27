@@ -37,8 +37,15 @@ class MediaDeployTests(unittest.TestCase):
 
     def test_같은_설정은_재기동하지_않는다(self):
         deploy.deploy("a" * 64)
+        self.check_connections.assert_called_once()
         self.run.assert_not_called()
         self.preflight.assert_not_called()
+
+    def test_이미_설치된_설정도_연결_확인에_실패하면_배포_실패로_보고한다(self):
+        self.check_connections.side_effect = RuntimeError("TURN")
+        with self.assertRaisesRegex(RuntimeError, "TURN"):
+            deploy.deploy("a" * 64)
+        self.run.assert_not_called()
 
     def test_Caddy만_변경하면_통화_중계와_인증_파일을_유지한다(self):
         self.new["caddy.json"] += b"\n"

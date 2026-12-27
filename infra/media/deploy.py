@@ -192,6 +192,8 @@ def deploy(expected: str) -> None:
         old, new = files(BASE), files(stage)
         changed = changes(old, new)
         if not changed:
+            # 직전 실행이 파일 교체 도중 끊겼을 수 있어 버전 기록 전에 연결을 확인한다.
+            check_connections()
             print("동일한 설정이므로 재시작하지 않습니다.")
             return
         preflight(stage, changed)
