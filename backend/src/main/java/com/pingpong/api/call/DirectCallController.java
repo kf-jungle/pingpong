@@ -48,6 +48,7 @@ class DirectCallController {
     JoinRoomResponse call(
             @PathVariable("channel_id") String channelId,
             @Valid @RequestBody JoinRoomRequest request) {
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 
@@ -73,6 +74,7 @@ class DirectCallController {
     @ResponseStatus(HttpStatus.CREATED)
     JoinRoomResponse accept(
             @PathVariable("room_id") String roomId, @Valid @RequestBody JoinRoomRequest request) {
+        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 
