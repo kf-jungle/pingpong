@@ -448,6 +448,33 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   await expect(
     page.getByRole("heading", { name: "초대받은 방" }),
   ).toBeVisible();
+  await expect(page.getByText("게스트 초대 · 실제 방 입장")).toBeVisible();
+  await expect(page.locator(".guest-notice")).toContainText(
+    "음성이 통화 및 AI 통역을 위해 처리될 수 있어요",
+  );
+  await page.getByRole("button", { name: "게스트 이용약관 보기" }).click();
+  await expect(page.locator(".guest-detail").first()).toContainText(
+    "실제 통화방에 입장합니다",
+  );
+  await page
+    .getByRole("button", { name: "음성 사용 및 AI 통역 처리 동의 보기" })
+    .click();
+  const realConsent = page.locator(".guest-detail").last();
+  await expect(realConsent).toContainText("음성 사용과 AI 통역 처리에 동의");
+  await expect(realConsent).toContainText(
+    "개인 목소리 등록·복제와 대화 기록 저장은 선택",
+  );
+  await expect(realConsent).toContainText("용어집에 등록한 관련 용어와 뜻");
+  await expect(realConsent).not.toContainText(
+    "실제 AI 처리나 목소리 등록·복제에 사용하지 않습니다",
+  );
+  await page.locator(".guest-history summary").click();
+  await expect(page.locator(".guest-history")).toContainText(
+    "동의문 버전 room-entry-v1",
+  );
+  await expect(page.locator(".guest-history")).not.toContainText(
+    notice.version,
+  );
   await page.getByLabel("닉네임").fill("테스트");
   await page.getByLabel("내가 말할 언어").selectOption("ja");
   await page.getByLabel("통역을 들을 언어").selectOption("en");

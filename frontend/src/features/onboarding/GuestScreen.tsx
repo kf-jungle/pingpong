@@ -14,7 +14,8 @@ import { emptyConsent, prepareEntry } from "./consent";
 import { LanguageFields } from "./LanguageFields";
 import { isPartyInvite } from "./invitation";
 
-import notice from "../../../../contracts/examples/guest-consent-v6.json";
+import demoNotice from "../../../../contracts/examples/guest-consent-v6.json";
+import { roomEntryNotice } from "./roomEntryNotice";
 import { saveGuestEntry, type GuestChoice } from "./guestConsentApi";
 import { ApiError } from "../../shared/api/client";
 
@@ -64,6 +65,7 @@ export function GuestScreen() {
     go.current === "code-ok" && previewData?.code === code ? previewData : null;
   const serverOnly =
     !invite && go.current === "code-ok" && !!code && !isPartyInvite(code);
+  const notice = invite ? roomEntryNotice : demoNotice;
   const room = rooms.find((r) => r.id === preview);
   const [accepted, setAccepted] = useState(false);
   const [ai, setAi] = useState(false);
@@ -190,7 +192,11 @@ export function GuestScreen() {
       <section className="gt-r t-m">
         <div className="gt-in">
           <header className="x-gp">
-            <p className="mut">게스트 초대 · 통화 시연</p>
+            <p className="mut">
+              {invite
+                ? "게스트 초대 · 실제 방 입장"
+                : "게스트 초대 · 통화 시연"}
+            </p>
             <h1>
               {invite
                 ? invite.name
@@ -234,8 +240,9 @@ export function GuestScreen() {
                   <MicOff size={16} aria-hidden /> 마이크를 끄고 입장해요
                 </strong>
                 <p>
-                  말하고 싶을 때 마이크를 켜 주세요. 시연에서는 권한만 확인하고
-                  음성을 저장하거나 전송하지 않아요.
+                  {invite
+                    ? "말하고 싶을 때 마이크를 켜 주세요. 켜면 음성이 통화 및 AI 통역을 위해 처리될 수 있어요."
+                    : "말하고 싶을 때 마이크를 켜 주세요. 시연에서는 권한만 확인하고 음성을 저장하거나 전송하지 않아요."}
                 </p>
               </div>
             )}
