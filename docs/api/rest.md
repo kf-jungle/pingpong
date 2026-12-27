@@ -275,10 +275,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
   "listen_lang": "ko",
   "consents": {
     "ai_processing": true,
-    "voice_sample": true,
+    "voice_sample": false,
     "transcript": false
-  },
-  "voice_sample_id": "vs_123"
+  }
 }
 ```
 
@@ -293,8 +292,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-- `ai_processing`과 `voice_sample` 동의는 필수. 없으면 `CONSENT_REQUIRED`
-- `voice_sample_id`는 생략 가능. 없으면 기본 음성 사용
+- 세 동의 필드는 모두 보낸다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 통화 중 음성 사용과 실시간 AI 통역 처리에 동의하지 않으면(`ai_processing: false`) `422 CONSENT_REQUIRED`를 반환한다.
+- `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
+- `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다.
 - `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`도 전송
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
