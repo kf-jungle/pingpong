@@ -4,10 +4,11 @@ import asyncio
 import json
 import re
 import time
+from collections import defaultdict
 from collections.abc import Callable
 from contextlib import aclosing
-from dataclasses import replace
-from typing import Protocol
+from dataclasses import dataclass, replace
+from typing import Never, Protocol
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -39,6 +40,17 @@ class InactiveSpeaker(Exception):
     """퇴장했거나 AI 처리에 동의하지 않은 화자다."""
 
 
+@dataclass
+class _SpeakerAccess:
+    denied: bool = False
+    revocations: int = 0
+
+    def deny(self) -> Never:
+        self.denied = True
+        self.revocations += 1
+        raise InactiveSpeaker
+
+
 class VoiceClones:
     """방 단위로 생성한다. 녹음, 특징값, 준비 여부는 워커에 저장하지 않는다."""
 
@@ -55,7 +67,23 @@ class VoiceClones:
         self._session = session
         self._url = api_base_url.rstrip("/") + "/internal/voice-clones"
         self._token = token
+        self._access: defaultdict[str, _SpeakerAccess] = defaultdict(_SpeakerAccess)
         self.speech = speech or QwenSpeech(session)
+
+    def guard_original(
+        self, participant_id: str, allowed: Callable[[str], bool]
+    ) -> Callable[[str], bool]:
+        """발화 시작 때 워커의 청자별 허용 조건을 감싸 OriginalAudio.allowed로 넘긴다."""
+        access = self._access[participant_id]
+        if access.denied:
+            return lambda _: False
+        revocations = access.revocations
+
+        def permits(listener_id: str) -> bool:
+            # 다시 허용돼도 거부 전에 녹음한 원음은 대기열에서 되살리지 않는다.
+            return access.revocations == revocations and allowed(listener_id)
+
+        return permits
 
     def _speaker(self, participant_id: str, sample_id: str | None) -> dict[str, str | None]:
         return {
@@ -65,7 +93,8 @@ class VoiceClones:
         }
 
     async def _check(self, participant_id: str, sample_id: str | None, timeout_ms: int) -> bool:
-        # 기본음은 화자 거부(403) 시 중단한다. 복제에는 항상 명시적인 승인이 필요하다.
+        access = self._access[participant_id]
+        revocations = access.revocations
         try:
             async with (
                 asyncio.timeout(min(150, timeout_ms) / 1000),
@@ -77,13 +106,19 @@ class VoiceClones:
                     raise_for_status=False,
                 ) as response,
             ):
-                if response.status == 403:
-                    raise InactiveSpeaker
-                return sample_id is None or response.status == 204
+                status = response.status
+                if status == 403:
+                    access.deny()
         except (TimeoutError, aiohttp.ClientConnectionError):
-            return sample_id is None
+            status = None
         except (aiohttp.ClientError, ValueError):
             return False
+        # 403 이후에 시작한 확인만 차단을 풀 수 있다.
+        if access.revocations != revocations:
+            raise InactiveSpeaker
+        if status == 204:
+            access.denied = False
+        return not access.denied and (sample_id is None or status == 204)
 
     async def ready_ids(
         self, participant_id: str, sample_id: str | None, *, timeout_ms: int
@@ -110,7 +145,7 @@ class VoiceClones:
             ) as response,
         ):
             if response.status == 403:
-                raise InactiveSpeaker
+                self._access[participant_id].deny()
             if response.status != 200 or response.content_type != "application/json":
                 raise ValueError("복제용 화자 조회 실패")
             body = bytearray()
@@ -217,11 +252,16 @@ class VoiceClones:
             return round((time.monotonic() - start) * 1000)
 
         sample = request.voice_sample_id
+        access = self._access[request.participant_id]
+        revocations = access.revocations
         sent = False
         error = None
 
         def emit(pcm: bytes) -> None:
             nonlocal sent
+            # 같은 화자의 다른 언어 합성에서 먼저 403을 받았을 수도 있다.
+            if access.denied or access.revocations != revocations:
+                raise InactiveSpeaker
             if elapsed() >= timeout_ms:
                 raise TimeoutError
             sent = True

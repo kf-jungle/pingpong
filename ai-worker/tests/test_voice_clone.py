@@ -15,7 +15,7 @@ from aiohttp.test_utils import TestServer
 from interpretation.config import SpeechEndpoints
 from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.tts import TtsRequest, TtsResult
-from interpretation.stages.voice_clone import VoiceClones
+from interpretation.stages.voice_clone import InactiveSpeaker, VoiceClones
 
 ROOT = Path(__file__).resolve().parents[2] / "contracts" / "voice"
 SPEAKER = json.loads((ROOT / "check.request.json").read_text())
@@ -137,9 +137,11 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
                 return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
 
             default = AsyncMock(side_effect=emit_default)
+            original = client.guard_original(REQUEST.participant_id, lambda _: True)
             result = await client.synthesize(
                 REQUEST, play.append, default=default, timeout_ms=20 if mode == "timeout" else 1000
             )
+            assert original("p_2") is (mode not in ("inactive", "left_during_default"))
             if mode in ("success", "profile"):
                 assert play == [wav_bytes()[44:]]
                 assert len(calls) == 2 and result.sample_rate_hz == 24000 and result.is_urgent
@@ -297,6 +299,7 @@ def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한�
             aiohttp.ClientSession(raise_for_status=raise_for_status) as session,
         ):
             client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            original = client.guard_original(REQUEST.participant_id, lambda _: True)
             result = await client.synthesize(
                 replace(REQUEST, voice_sample_id=None),
                 played.append,
@@ -305,8 +308,94 @@ def test_기본음은_통신_장애에_계속하고_권한_거부에_차단한�
             )
             if mode in ("503", "401", "timeout", "disconnect"):
                 assert played == [b"basic"] and not result.error_code and len(checks) == 2
+                assert original("p_2")
             else:
                 assert not played and result.error_code == "TTS_FAILED"
+                assert not original("p_2")
+
+    asyncio.run(scenario())
+
+
+def test_403은_같은_화자의_대기_원음도_차단하고_재승인은_새_발화에만_적용한다() -> None:
+    async def scenario() -> None:
+        started, release = asyncio.Event(), asyncio.Event()
+        statuses = iter([204, 403, 503, 204])
+
+        async def handle(req: web.Request) -> web.Response:
+            status = next(statuses)
+            if not started.is_set():
+                started.set()
+                await release.wait()
+            return web.Response(status=status)
+
+        app = web.Application()
+        app.router.add_post("/internal/voice-clones/check", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            listeners = {"p_2"}
+
+            def allowed(listener_id: str) -> bool:
+                return listener_id in listeners
+
+            queued = client.guard_original("p_1", allowed)
+            other = client.guard_original("p_3", allowed)
+            assert queued("p_2") and not queued("p_4")
+            listeners.clear()
+            assert not queued("p_2")
+            listeners.add("p_2")
+
+            # 먼저 보낸 확인의 성공 응답이 뒤늦게 와도 403을 덮어쓰면 안 된다.
+            pending = asyncio.create_task(client.ready_ids("p_1", "vs_123", timeout_ms=1000))
+            try:
+                await asyncio.wait_for(started.wait(), 1)
+                with pytest.raises(InactiveSpeaker):
+                    await client.ready_ids("p_1", "vs_123", timeout_ms=1000)
+                assert not queued("p_2") and other("p_2")
+            finally:
+                release.set()
+            with pytest.raises(InactiveSpeaker):
+                await pending
+
+            assert not client.guard_original("p_1", allowed)("p_2")
+            assert not await client.ready_ids("p_1", "vs_123", timeout_ms=1000)
+            denied = client.guard_original("p_1", allowed)
+            assert not denied("p_2")
+            assert await client.ready_ids("p_1", "vs_123", timeout_ms=1000) == {"vs_123"}
+            assert not queued("p_2") and not denied("p_2")
+            assert client.guard_original("p_1", allowed)("p_2")
+
+    asyncio.run(scenario())
+
+
+def test_다른_언어에서_403을_받으면_같은_발화의_기본음도_버린다() -> None:
+    async def scenario() -> None:
+        async def handle(req: web.Request) -> web.Response:
+            speaker = await req.json()
+            return web.Response(status=403 if speaker["voice_sample_id"] else 204)
+
+        app = web.Application()
+        app.router.add_post("/internal/voice-clones/check", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            played = []
+            original = client.guard_original("p_1", lambda _: True)
+
+            async def default(
+                req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+            ) -> TtsResult:
+                with pytest.raises(InactiveSpeaker):
+                    await client.ready_ids("p_1", "vs_123", timeout_ms=150)
+                emit(b"basic")
+                return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+            result = await client.synthesize(
+                replace(REQUEST, voice_sample_id=None),
+                played.append,
+                default=default,
+                timeout_ms=750,
+            )
+            assert result.error_code == "TTS_FAILED"
+            assert not played and not original("p_2")
 
     asyncio.run(scenario())
 
