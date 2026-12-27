@@ -60,7 +60,7 @@ cd backend
 
 담당자별 API 명세는 http://localhost:8080/swagger-ui.html 에서 본다.
 
-**3. 웹** (http://localhost:5173)
+**3. 웹** (http://localhost:5173, [게스트 방 생성과 초대 입장](docs/room-entry.md))
 
 ```
 cd frontend

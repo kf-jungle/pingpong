@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useGo } from "../../app/navigation";
 import { serverRooms, useDemo, activeGame } from "../../app/store";
 import { PartyDialogLayout } from "../../shared/layouts";
@@ -16,6 +17,9 @@ export function PartyConfirmScreen() {
           <header className="dlg-h">
             <div className="grow">
               <h2>파티 만들기</h2>
+              <div className="room-links">
+                <Link to="/rooms/new">게스트로 방 만들기</Link>
+              </div>
               <p className="mut">{state.server} 서버</p>
             </div>
             <button

@@ -1,8 +1,14 @@
 import { useLocation, useNavigate } from "react-router";
 import { byId, type ScreenId } from "./screens";
+import { useInvitation } from "../features/onboarding/invitation";
 import { read, update } from "./store";
 export function useScreen() {
   const location = useLocation();
+  if (
+    location.pathname.startsWith("/rooms/") ||
+    location.pathname.startsWith("/i/")
+  )
+    return "home";
   return byId.get(location.pathname.split("/").pop() ?? "")?.id ?? "party-call";
 }
 
@@ -50,13 +56,32 @@ export function useGo() {
   const location = useLocation();
   const origin: Origin | undefined = location.state?.origin;
   function go(id: ScreenId, reopenAgent = false, command?: string) {
+    if (id === "code-ok" && useInvitation.getState().pending) {
+      void navigate("/rooms/join");
+      return;
+    }
     if (id === current) return;
     const same = group(id) === group(current);
     const replace = same && !!origin;
     const next: Origin = replace
       ? origin
-      : { from: current, agent: reopenAgent, command };
-    void navigate("/screens/" + id, { replace, state: { origin: next } });
+      : {
+          from:
+            id === "code-error" && current === "code" && origin?.from === "home"
+              ? "home"
+              : current,
+          agent: reopenAgent,
+          command,
+        };
+    // 새로고침 후 실제 초대를 시연으로 오인하지 않도록 초대 유형만 남긴다.
+    const state =
+      id === "code-ok"
+        ? {
+            origin: next,
+            numericInvite: read().invitePreview?.code === read().code,
+          }
+        : { origin: next };
+    void navigate("/screens/" + id, { replace, state });
   }
   function back(fallback?: ScreenId) {
     if (origin && window.history.state?.idx > 0) {

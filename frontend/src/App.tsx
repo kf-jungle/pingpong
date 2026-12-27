@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { action, control, dismiss } from "./app/actions";
@@ -9,6 +9,7 @@ import { useGo, useScreen } from "./app/navigation";
 import { byId } from "./app/screens";
 import { views } from "./app/views";
 import { createParty, notify, read, update, useDemo } from "./app/store";
+import { useSession } from "./features/room/session";
 import { MicPermissionHelp } from "./features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "./features/call/SpeechDemo";
 import { DevPages } from "./app/DevPages";
@@ -51,6 +52,13 @@ function Screen() {
       };
       if (keys[e.key]) {
         e.preventDefault();
+        // 임시방 홈에서는 기존 통화 시안의 단축키가 다른 통화를 제어하지 않게 한다.
+        if (
+          id === "home" &&
+          useSession.getState().current &&
+          keys[e.key] !== "agent"
+        )
+          return;
         if (
           e.key === "F8" &&
           (e.repeat || !document.querySelector('[data-ctl="mic"]'))
@@ -212,11 +220,16 @@ function Screen() {
     </div>
   );
 }
+const RoomScreen = lazy(async () => ({
+  default: (await import("./features/room/RoomScreen")).RoomScreen,
+}));
 function Routes() {
   const { pathname } = useLocation();
   if (import.meta.env.DEV && pathname === "/dev/speech") return <SpeechDemo />;
   if (import.meta.env.DEV && pathname.startsWith("/dev/"))
     return <DevPages api={pathname === "/dev/api"} />;
+  if (pathname.startsWith("/i/") || pathname.startsWith("/rooms/"))
+    return <RoomScreen key={pathname} home={<Screen />} />;
   return <Screen key={pathname} />;
 }
 const client = new QueryClient();

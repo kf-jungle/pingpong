@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -105,8 +106,15 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            ObjectProvider<MockGuestSessionController> mockSession)
             throws Exception {
+        if (mockSession.getIfAvailable() != null) {
+            http.authorizeHttpRequests(requests ->
+                    requests.requestMatchers(HttpMethod.POST, MockGuestSessionController.PATH)
+                            .permitAll());
+        }
         return common(http)
                 .securityContext(
                         context -> context.securityContextRepository(securityContextRepository))

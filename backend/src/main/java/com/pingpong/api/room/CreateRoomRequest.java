@@ -6,6 +6,7 @@ import com.pingpong.api.consent.Consents;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import org.jspecify.annotations.Nullable;
 
 record CreateRoomRequest(
@@ -20,8 +21,36 @@ record CreateRoomRequest(
         @Nullable @Schema(description = "맵 키. 선택하지 않으면 생략", example = "erangel") String map,
         @NotNull @Schema(description = "정원. 허용 범위는 미정", example = "4") Integer capacity,
         @NotNull @Schema(description = "공개 범위. `public`, `private`") Visibility visibility,
-        @NotNull @Schema(description = "방에서 사용할 닉네임", example = "민수") String nickname) {
+        @NotNull @Schema(description = "방에서 사용할 닉네임", example = "민수") String nickname,
+        @Pattern(regexp = EntryRequest.UUID_V4)
+                @Schema(description = "응답 유실 시 같은 요청에 재사용할 UUID v4. 생략하면 복구하지 않는다.")
+                @Nullable String requestId) {
     public CreateRoomRequest {
         voiceSampleId = Consents.allowedSampleId(consents, voiceSampleId);
+    }
+
+    CreateRoomRequest(
+            Lang speakLang,
+            Lang listenLang,
+            Consents consents,
+            String voiceSampleId,
+            String name,
+            String game,
+            @Nullable String map,
+            Integer capacity,
+            Visibility visibility,
+            String nickname) {
+        this(
+                speakLang,
+                listenLang,
+                consents,
+                voiceSampleId,
+                name,
+                game,
+                map,
+                capacity,
+                visibility,
+                nickname,
+                null);
     }
 }

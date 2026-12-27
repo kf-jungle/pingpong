@@ -1,0 +1,10 @@
+{
+  "name": "듀오 연습",
+  "game": "pubg",
+  "capacity": 2,
+  "visibility": "private",
+  "nickname": "방장",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "consents": { "ai_processing": true, "voice_sample": false, "transcript": false }
+}

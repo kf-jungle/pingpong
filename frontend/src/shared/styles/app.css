@@ -506,6 +506,22 @@ body {
   background: #f7f8fa;
 }
 
+.sc .room-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sc .room-links a {
+  color: #6200df;
+  text-decoration: none;
+}
+.sc .room-links a:hover {
+  text-decoration: underline;
+}
 .sc.v2 .gt-c.entry-consent {
   overflow: auto;
   align-content: safe center;

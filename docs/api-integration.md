@@ -140,14 +140,14 @@
 
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
-| X | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | — |
+| O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/27 로컬](room-entry.md) 게스트 생성, 정원 검증 및 동일 요청 복구. 생성 전 세션 발급만 모의 |
 | X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
-| X | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | — |
-| X | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | — |
-| X | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | — |
+| O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/25 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 재접속은 미검증 |
+| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
+| O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/27 로컬](room-entry.md) 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 음성 연결은 미검증 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | — |
 | X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
-| X | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | — |
+| O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
 | X | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `call-member` | 참여자 내보내기·재입장 제한 | — |
 | X | R089 | P0 | `POST /files` | `upload` | 파일 메타데이터 등록, S3 업로드 URL 발급 | — |
 | X | R090 | P0 | `GET /files/{file_id}` | `upload` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | — |

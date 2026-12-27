@@ -1,0 +1,7 @@
+{
+  "request_id": "00000000-0000-4000-8000-000000000002",
+  "nickname": "손님",
+  "speak_lang": "en",
+  "listen_lang": "en",
+  "consents": { "ai_processing": true, "voice_sample": false, "transcript": false }
+}

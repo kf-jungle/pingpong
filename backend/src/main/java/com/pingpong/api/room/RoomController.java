@@ -1,5 +1,7 @@
 package com.pingpong.api.room;
 
+import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -7,8 +9,12 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.net.URI;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -25,6 +31,29 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class RoomController {
+    private final PartyRoomService rooms;
+    private final String inviteBase;
+
+    RoomController(
+            PartyRoomService rooms,
+            @Value("${room.web-origin:https://ping-pong.tech}") String webOrigin) {
+        this.rooms = rooms;
+        // 초대 링크는 요청 헤더나 API 서버 주소가 아닌 웹 화면으로 연결한다.
+        URI origin = URI.create(webOrigin);
+        if (!("https".equalsIgnoreCase(origin.getScheme())
+                        || "http".equalsIgnoreCase(origin.getScheme()))
+                || origin.getHost() == null
+                || origin.getRawAuthority().endsWith(":")
+                || origin.getPort() == 0
+                || origin.getPort() > 65535
+                || origin.getRawUserInfo() != null
+                || !(origin.getRawPath().isEmpty() || origin.getRawPath().equals("/"))
+                || origin.getRawQuery() != null
+                || origin.getRawFragment() != null) {
+            throw new IllegalArgumentException("room.web-origin은 HTTP(S) 웹 출처여야 합니다.");
+        }
+        this.inviteBase = origin.resolve("/i/").toString();
+    }
 
     @Operation(
             summary = "공개 파티 목록",
@@ -55,12 +84,10 @@ class RoomController {
             summary = "파티방 생성, 초대 링크 발급",
             description =
                     """
-                    **우선순위:** P0 · **인증:** User
+                    **우선순위:** P0 · **인증:** 회원 또는 게스트 (12/30 MVP)
 
-                    - 명세서는 로그인 사용자만 방을 만들 수 있다고 정했지만, 역할 분담 문서에는 12/30에만 게스트도 허용한다고 적혀 있다. `docs/api/p0/README.md` "팀 확인이 필요한 항목" 2번 참고.
                     - 이후 확장(REST 명세서): P1에서 `server_id`(생략 가능)를 추가한다. 그 서버의 멤버만 지정할 수 있고 비공개 서버는 지정할 수 없다.\
                     """)
-    @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "방 생성, 방장 입장", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "422",
@@ -68,13 +95,15 @@ class RoomController {
                     """
                     - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
-                    - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과\
+                    - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 요청 ID 형식 또는 내용 불일치\
                     """)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 방에 참여 중이거나 기존 요청의 활성 방장이 아님")
+    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 같은 요청 처리 중")
     @PostMapping("/rooms")
     @ResponseStatus(HttpStatus.CREATED)
-    CreateRoomResponse create(@Valid @RequestBody CreateRoomRequest request) {
-        request.consents().requireAiProcessing();
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    CreateRoomResponse create(
+            @Valid @RequestBody CreateRoomRequest request, HttpServletRequest http) {
+        return rooms.create(request, () -> CurrentUser.of(http), inviteBase);
     }
 
     @Operation(
@@ -90,8 +119,10 @@ class RoomController {
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 퇴장했거나 내보내진 참여자")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방이 없음")
     @GetMapping("/rooms/{room_id}")
-    RoomDetailResponse get(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    RoomDetailResponse get(
+            @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant caller) {
+        return rooms.detail(caller, inviteBase);
     }
 
     @Operation(
@@ -125,8 +156,10 @@ class RoomController {
     @ApiResponse(responseCode = "200", description = "새 코드 발급", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아님")
     @PostMapping("/rooms/{room_id}/invite-code")
-    IssueInviteCodeResponse issueInviteCode(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    IssueInviteCodeResponse issueInviteCode(
+            @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant caller) {
+        return rooms.issueCode(caller);
     }
 
     @Operation(

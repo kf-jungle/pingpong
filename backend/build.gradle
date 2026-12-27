@@ -54,6 +54,10 @@ tasks.register('generateErrorContracts', JavaExec) {
     onlyIf { System.getenv('CI') == null }
 }
 
+tasks.named('bootRun') {
+    environment 'ROOM_WEB_ORIGIN', providers.environmentVariable('ROOM_WEB_ORIGIN').getOrElse('http://localhost:5173')
+}
+
 tasks.named('test') {
     useJUnitPlatform()
     dependsOn 'generateErrorContracts'

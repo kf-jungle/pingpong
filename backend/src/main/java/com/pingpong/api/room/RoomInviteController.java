@@ -1,9 +1,11 @@
 package com.pingpong.api.room;
 
+import com.pingpong.api.auth.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,12 +15,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "초대로 입장")
 @RestController
 @RequestMapping("/api/v1")
 class RoomInviteController {
+    private final PartyRoomService rooms;
+
+    RoomInviteController(PartyRoomService rooms) {
+        this.rooms = rooms;
+    }
 
     @Operation(
             summary = "초대 정보 조회",
@@ -38,8 +44,11 @@ class RoomInviteController {
     RoomSummaryResponse get(
             @Parameter(description = "초대 코드. 링크 코드와 6자리 코드를 모두 쓸 수 있다", example = "k7Qx2m")
                     @PathVariable
-                    String code) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+                    String code,
+            HttpServletRequest http) {
+        var preview = rooms.preview(code);
+        CurrentUser.of(http);
+        return preview;
     }
 
     @Operation(
@@ -52,7 +61,7 @@ class RoomInviteController {
                     - 목소리 복제가 끝나기를 기다리지 않고 입장한다. 준비되기 전에는 기본 음성을 쓰고, 진행 상태는 WebSocket `voice_clone.status`로 알린다.\
                     """)
     @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 내보낸 회원의 재입장")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 중복 참여 또는 기존 요청의 활성 본인이 아님")
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(responseCode = "409", description = "`ROOM_FULL`: 정원이 참")
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 초대, 종료된 방")
@@ -60,6 +69,7 @@ class RoomInviteController {
             responseCode = "422",
             description =
                     """
+                    - `INVALID_REQUEST`: 요청 ID 형식 또는 내용 불일치
                     - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
                     """)
@@ -70,8 +80,8 @@ class RoomInviteController {
             @Parameter(description = "초대 코드. 링크 코드와 6자리 코드를 모두 쓸 수 있다", example = "k7Qx2m")
                     @PathVariable
                     String code,
-            @Valid @RequestBody JoinByInviteRequest request) {
-        request.consents().requireAiProcessing();
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            @Valid @RequestBody JoinByInviteRequest request,
+            HttpServletRequest http) {
+        return rooms.join(code, request, () -> CurrentUser.of(http));
     }
 }
