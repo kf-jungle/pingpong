@@ -9,6 +9,8 @@ import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -36,7 +39,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * 방 안의 API 는 room_token 으로, 나머지는 로그인 세션으로 확인한다.
+ * 방 안의 API 는 room_token 으로, 내부 API 는 워커 토큰으로, 나머지는 로그인 세션으로 확인한다.
  *
  * <p>여기 적지 않은 경로는 로그인해야 쓸 수 있다. 로그인 없이 쓰는 API 를 만들면 sessionChain 에 추가한다.
  */
@@ -81,6 +84,24 @@ class SecurityConfig {
                 .build();
     }
 
+    @Bean
+    @Order(2)
+    SecurityFilterChain workerTokenChain(
+            HttpSecurity http, @Value("${VOICE_CLONE_WORKER_TOKEN:}") String workerToken)
+            throws Exception {
+        // 로그인 세션을 읽거나 만들지 않는다. 새 내부 API도 같은 토큰을 요구한다.
+        return common(http)
+                .securityMatcher("/internal/**")
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(requests ->
+                        requests.anyRequest()
+                                .access((auth, ctx) ->
+                                        new AuthorizationDecision(
+                                                validWorkerToken(workerToken, ctx.getRequest()))))
+                .build();
+    }
+
     /** 로그인 API 는 이 빈의 saveContext 로 로그인을 저장한다. 직접 만들어 쓰면 게스트였던 회원의 세션이 24시간으로 남는다. */
     @Bean
     SecurityContextRepository securityContextRepository(
@@ -105,9 +126,7 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http,
-            SecurityContextRepository securityContextRepository,
-            @Value("${VOICE_CLONE_WORKER_TOKEN:}") String cloneToken)
+            HttpSecurity http, SecurityContextRepository securityContextRepository)
             throws Exception {
         return common(http)
                 .securityContext(
@@ -157,29 +176,21 @@ class SecurityConfig {
                                 // 브라우저의 WebSocket 은 헤더로 room_token 을 보낼 수 없다. 연결을 받는 쪽이 확인한다.
                                 .requestMatchers(HttpMethod.GET, "/ws/rooms/{room_id}")
                                 .permitAll()
-                                // 복제 전용 토큰으로 허용한 두 요청 외의 내부 경로는 계속 차단한다.
-                                .requestMatchers(
-                                        HttpMethod.POST,
-                                        "/internal/voice-clones/check",
-                                        "/internal/voice-clones/synthesize")
-                                .access((auth, ctx) ->
-                                        new AuthorizationDecision(
-                                                validCloneToken(cloneToken, ctx.getRequest())))
-                                .requestMatchers("/internal/**")
-                                .denyAll()
                                 .anyRequest()
                                 .hasRole("USER"))
                 .build();
     }
 
-    private static boolean validCloneToken(String token, HttpServletRequest request) {
-        var supplied = request.getHeader("Authorization");
-        return token.length() >= 32
-                && !token.isBlank()
-                && supplied != null
-                && java.security.MessageDigest.isEqual(
-                        ("Bearer " + token).getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    static boolean validWorkerToken(String token, HttpServletRequest request) {
+        var headers = request.getHeaders(HttpHeaders.AUTHORIZATION);
+        if (token.length() < 32 || token.isBlank() || !headers.hasMoreElements()) {
+            return false;
+        }
+        var supplied = headers.nextElement();
+        return !headers.hasMoreElements()
+                && MessageDigest.isEqual(
+                        ("Bearer " + token).getBytes(StandardCharsets.UTF_8),
+                        supplied.getBytes(StandardCharsets.UTF_8));
     }
 
     private HttpSecurity common(HttpSecurity http) throws Exception {

@@ -1,6 +1,7 @@
 package com.pingpong.api.voice;
 
 import com.pingpong.api.auth.CurrentUser;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -62,6 +63,7 @@ class VoiceCloneController {
         return audio(samples.preview(CurrentUser.of(request), id));
     }
 
+    @SecurityRequirement(name = "workerToken")
     @PostMapping("/internal/voice-clones/check")
     ResponseEntity<Void> check(@Valid @RequestBody Speaker speaker) {
         if (speaker.voiceSampleId() == null) samples.requireActive(speaker);
@@ -69,6 +71,7 @@ class VoiceCloneController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirement(name = "workerToken")
     @PostMapping("/internal/voice-clones/synthesize")
     ResponseEntity<byte[]> synthesize(@Valid @RequestBody Synthesis input) {
         return audio(samples.synthesize(input));
