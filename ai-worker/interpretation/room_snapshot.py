@@ -48,6 +48,8 @@ async def read_room_snapshot(
         if participant_id in participants:
             raise ValueError("방 상태에 참여자 ID가 중복되었습니다.")
         participants[participant_id] = participant
+    # 필수 값이 빠진 상태는 참여자를 알리기 전에 거른다.
+    state_version, game = state["version"], state["game"]
     if on_participants:
         on_participants(participants)
 
@@ -61,9 +63,9 @@ async def read_room_snapshot(
 
     return RoomSnapshot(
         room_id=room_id,
-        version=state["version"],
+        version=state_version,
         glossary_version=version,
-        game=state["game"],
+        game=game,
         participants=participants,
         terms=terms,
         glossary_error=glossary_error,
