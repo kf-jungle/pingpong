@@ -447,6 +447,35 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("등록 모드로 바꾸면 기존 주소 방식 샘플은 등록과 미리 듣기를 마쳐야 사용 가능하다")
+    void legacySampleNeedsProfile() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", id);
+        db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", id);
+        assertThat(samples.status(me).voiceCloneOn()).isTrue();
+        when(profiles.enabled()).thenReturn(true);
+        assertThat(samples.status(me).voiceCloneOn()).isFalse();
+        assertThat(samples.status(me).state()).isNotEqualTo("ready");
+        assertThatThrownBy(() -> samples.requireReady(speaker))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThatThrownBy(() ->
+                        samples.select(me, new RoomVoiceController.Selection(id, true, false)))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
+        when(model.previewProfile(any()))
+                .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
+                .thenReturn(new byte[] {2});
+        assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
+        assertThat(samples.status(me).state()).isEqualTo("failed");
+        samples.preview(guest, id);
+        assertThat(samples.status(me).voiceCloneOn()).isTrue();
+        assertThat(samples.reference(speaker)).containsOnlyKeys("voice");
+        verify(storage, never()).referenceUrl(anyString());
+    }
+
+    @Test
     @DisplayName("WAV를 한 번 등록하고 미리 듣기와 통화에서 등록명을 재사용하며 삭제 실패는 별개로 재시도한다")
     void reuseAndRemove() throws Exception {
         var id = samples.create(guest, input).voiceSampleId();

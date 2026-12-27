@@ -181,11 +181,22 @@ class VoiceClones:
     async def _clone(
         self, request: TtsRequest, sample_id: str, emit: Callable[[bytes], None]
     ) -> None:
+        access = self._access[request.participant_id]
+        revocations = access.revocations
+        if access.denied and not await self.ready_ids(
+            request.participant_id, sample_id, timeout_ms=150
+        ):
+            raise ValueError("복제 권한을 확인할 수 없습니다.")
         reference = await self._reference(request.participant_id, sample_id)
+        # 조회가 늦는 사이 다른 언어에서 철회됐다면 GPU로 번역문도 보내지 않는다.
+        if access.denied or access.revocations != revocations:
+            raise InactiveSpeaker
         async with aclosing(
             self.speech.clone(request.text, request.target_lang, reference)
         ) as stream:
             async for chunk in stream:
+                if access.revocations != revocations:
+                    raise InactiveSpeaker
                 if not await self.ready_ids(request.participant_id, sample_id, timeout_ms=150):
                     raise ValueError("복제 권한을 확인할 수 없습니다.")
                 emit(chunk)
@@ -287,7 +298,8 @@ class VoiceClones:
                         if sent:
                             raise
                 if not sent:
-                    if not await self._active(
+                    # 이전 발화의 대체 요청으로 철회 이후의 권한을 다시 열지 않는다.
+                    if access.revocations != revocations or not await self._active(
                         request.participant_id, (timeout_ms - elapsed()) // 4
                     ):
                         raise InactiveSpeaker
@@ -300,7 +312,7 @@ class VoiceClones:
                     )
                     if result.error_code:
                         return replace(result, duration_ms=elapsed())
-                    if not await self._active(
+                    if access.revocations != revocations or not await self._active(
                         request.participant_id, (timeout_ms - elapsed()) // 2
                     ):
                         raise InactiveSpeaker

@@ -141,9 +141,10 @@ public class VoiceSampleService {
         var registration =
                 db.sql(
                                 """
-                                UPDATE voice_uploads SET preview_attempts = preview_attempts + 1, preview_request=?,preview_after=now()+interval '30 seconds'
-                                WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
-                                """)
+                                UPDATE voice_uploads v SET clone_ready=(%s),preview_attempts = preview_attempts + 1, preview_request=?,preview_after=now()+interval '30 seconds'
+                                WHERE sample_id=? AND voice_sample_available(v) AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
+                                """
+                                        .formatted(profiles.readyCondition()))
                         .params(attempt, id)
                         .query(Boolean.class)
                         .optional()
@@ -201,12 +202,13 @@ public class VoiceSampleService {
                         SELECT p.voice_sample_id,p.voice_clone_on,
                           CASE WHEN p.voice_sample_id IS NULL THEN 'none'
                                WHEN v.sample_id IS NULL OR NOT voice_sample_available(v) OR NOT p.voice_sample_consent OR NOT p.ai_processing_consent THEN 'failed'
-                               WHEN v.clone_ready THEN 'ready'
+                               WHEN %s THEN 'ready'
                                WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'failed' ELSE 'collecting' END,p.voice_sample_consent,p.ai_processing_consent,p.transcript_consent
                         FROM participants p LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id) OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                         WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL
-                        """)
+                        """
+                                .formatted(profiles.readyCondition()))
                 .params(me.roomId(), me.participantId())
                 .query((rs, n) ->
                         new RoomVoiceController.Status(
@@ -230,9 +232,10 @@ public class VoiceSampleService {
                         var found =
                                 db.sql(
                                                 """
-                                                SELECT sample_id FROM voice_uploads WHERE sample_id=? AND NOT deleted
-                                                    AND clone_ready AND voice_sample_available(voice_uploads) FOR NO KEY UPDATE
-                                                """)
+                                                SELECT sample_id FROM voice_uploads v WHERE sample_id=? AND NOT deleted
+                                                    AND %s AND voice_sample_available(v) FOR NO KEY UPDATE
+                                                """
+                                                        .formatted(profiles.readyCondition()))
                                         .param(choice.voiceSampleId())
                                         .query(String.class)
                                         .optional();
@@ -317,10 +320,11 @@ public class VoiceSampleService {
                         SELECT v.size_bytes FROM voice_uploads v JOIN participants p ON p.voice_sample_id=v.sample_id
                         WHERE p.room_id=? AND p.participant_id=? AND v.sample_id=?
                           AND p.left_at IS NULL AND p.voice_clone_on AND p.voice_sample_consent AND p.ai_processing_consent
-                          AND v.clone_ready AND voice_sample_available(v)
+                          AND %s AND voice_sample_available(v)
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                             OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
-                        """)
+                        """
+                                .formatted(profiles.readyCondition()))
                 .params(speaker.roomId(), speaker.participantId(), speaker.voiceSampleId())
                 .query(Long.class)
                 .optional()

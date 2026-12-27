@@ -5,7 +5,7 @@ import wave
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import aiohttp
 import pytest
@@ -186,8 +186,6 @@ def test_취소하면_재생하거나_재합성하지_않는다() -> None:
 
 
 def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> None:
-    from unittest.mock import Mock
-
     from interpretation.room_snapshot import RoomSnapshot
     from interpretation.stages.translation import TranslationResult
 
@@ -396,6 +394,7 @@ def test_다른_언어에서_403을_받으면_같은_발화의_기본음도_버�
             )
             assert result.error_code == "TTS_FAILED"
             assert not played and not original("p_2")
+            assert not client.guard_original("p_1", lambda _: True)("p_2")
 
     asyncio.run(scenario())
 
@@ -474,5 +473,45 @@ def test_서버_A_토큰이_공통_헤더에_있으면_GPU로_보내지_않는�
         async with aiohttp.ClientSession(headers={"Authorization": "Bearer " + TOKEN}) as session:
             with pytest.raises(ValueError, match="공통 인증"):
                 QwenSpeech(session)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("status", [200, 503])
+def test_화자_조회_중_철회되면_늦은_응답으로_GPU에_번역문을_보내지_않는다(status: int) -> None:
+    async def scenario() -> None:
+        started, release = asyncio.Event(), asyncio.Event()
+        checks = iter([403, 204, 204])
+
+        async def handle(req: web.Request) -> web.Response:
+            if req.path.endswith("/check"):
+                return web.Response(status=next(checks))
+            started.set()
+            await release.wait()
+            return web.json_response({"voice": "pp_" + "a" * 32}, status=status)
+
+        app = web.Application()
+        app.router.add_post("/internal/voice-clones/{action}", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            client.speech.clone = Mock(side_effect=ValueError("호출되면 안 됨"))
+            default = AsyncMock(
+                return_value=TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+            )
+            played = []
+            pending = asyncio.create_task(
+                client.synthesize(REQUEST, played.append, default=default, timeout_ms=1500)
+            )
+            await asyncio.wait_for(started.wait(), timeout=1)
+            try:
+                with pytest.raises(InactiveSpeaker):
+                    await client.ready_ids("p_1", "vs_123", timeout_ms=150)
+            finally:
+                release.set()
+            result = await pending
+            client.speech.clone.assert_not_called()
+            default.assert_not_called()
+            assert not played and result.error_code == "TTS_FAILED"
+            assert not client.guard_original("p_1", lambda _: True)("p_2")
 
     asyncio.run(scenario())

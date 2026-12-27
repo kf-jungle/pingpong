@@ -23,6 +23,13 @@ class VoiceProfiles {
         return client.enabled();
     }
 
+    // v는 voice_uploads다. 등록 모드 전환 전의 미리 듣기 성공만으로는 등록명을 발급할 수 없다.
+    String readyCondition() {
+        return enabled()
+                ? "v.clone_ready AND EXISTS (SELECT FROM voice_profiles vp WHERE vp.sample_id=v.sample_id AND vp.delete_after IS NULL)"
+                : "v.clone_ready";
+    }
+
     Optional<UUID> active(String id) {
         return db.sql(
                         "SELECT registration_id FROM voice_profiles WHERE sample_id=? AND delete_after IS NULL")
