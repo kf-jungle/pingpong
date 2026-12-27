@@ -68,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** ([STT·번역·합성은 가짜 응답](docs/room-contracts.md)이다. 통역음 대신 언어마다 높이가 다른 신호음이 난다)
+**4. 워커** (기본은 [STT·번역·합성](docs/room-contracts.md)이 모두 가짜 응답이라, 통역음 대신 언어마다 높이가 다른 신호음이 난다. `STT_PROVIDER`와 `TRANSLATION_PROVIDER`를 `vllm`으로 바꾸면 STT와 번역은 모델 서버를 부른다)
 
 ```
 cd ai-worker
