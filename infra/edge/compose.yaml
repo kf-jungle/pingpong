@@ -1,0 +1,16 @@
+services:
+  nginx:
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    network_mode: host
+    entrypoint: ["nginx", "-c", "/etc/pingpong/active.conf", "-g", "daemon off;"]
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    volumes:
+      - ./conf:/etc/pingpong:ro
+      - ./webroot:/var/www/acme:ro
+      - ./tls:/etc/nginx/tls:ro
