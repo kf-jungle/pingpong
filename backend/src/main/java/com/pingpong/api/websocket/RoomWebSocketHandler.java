@@ -180,10 +180,22 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                 // 응답 직후 발행되는 이벤트를 놓치지 않도록 먼저 등록한다.
                 // 방 이벤트도 같은 세션 잠금에서 전송하므로 auth.ok보다 앞서지 않는다.
                 registry.register(participant, session);
-                if (!registry.sendText(session, ok)) {
-                    return;
+                try {
+                    // 첫 참여 조회 후 퇴장 이벤트가 발행됐을 수 있다. 등록한 뒤 같은 세션 잠금에서
+                    // 다시 확인하면, 이전 퇴장은 거절되고 이후 퇴장은 등록된 세션을 종료할 수 있다.
+                    if (!roomParticipation.isActive(pathRoomId, participant.participantId())) {
+                        reject(session, ErrorCode.ROOM_TOKEN_INVALID, CLOSE_UNAUTHORIZED);
+                        return;
+                    }
+                    if (!registry.sendText(session, ok)) {
+                        return;
+                    }
+                    session.getAttributes().put(ATTR_AUTHENTICATED, Boolean.TRUE);
+                } catch (RuntimeException ex) {
+                    // 바깥의 오류 응답 처리 전 잠금이 풀려도 미인증 세션에는 이벤트를 보내지 않는다.
+                    registry.unregister(session);
+                    throw ex;
                 }
-                session.getAttributes().put(ATTR_AUTHENTICATED, Boolean.TRUE);
             }
         } catch (RuntimeException ex) {
             log.error(

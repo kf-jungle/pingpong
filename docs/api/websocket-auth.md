@@ -31,7 +31,7 @@
    1. `RoomTokenService.find(room_token)`이 참여자를 반환하는지 확인한다. 비어 있으면 만료·위조·회수된 토큰이다.
    2. 반환된 `RoomParticipant.roomId()`가 경로의 `{room_id}`와 같은지 확인한다(R14).
    3. `RoomParticipation.isActive(roomId, participantId)`가 `true`인지 확인한다(R6). DB에서 이미 퇴장했거나 내보내진 미참여자면 거부한다.
-5. 모두 통과하면 서버는 세션 잠금을 잡고 타이머를 취소한 뒤 세션을 방·참여자 목록에 등록하고 `auth.ok`를 보낸다. 방 이벤트도 같은 잠금을 사용하므로 인증 응답 전송 중에 발생한 이벤트는 응답 뒤에 전달된다. 응답 전송에 실패하면 등록을 취소한다.
+5. 모두 통과하면 서버는 세션 잠금을 잡고 타이머를 취소한 뒤 세션을 방·참여자 목록에 등록한다. 등록 후 같은 잠금 안에서 참여 여부를 다시 확인하고 `auth.ok`를 보낸다. 처음 확인한 뒤 퇴장이 확정됐거나 재확인에 실패하면 등록을 취소하며, 인증 응답 전송에 실패해도 등록을 취소한다. 방 이벤트도 같은 잠금을 사용하므로 인증 응답 전송 중 발생한 이벤트는 응답 뒤에 전달되고, 등록이 해제된 세션에는 전달하지 않는다.
 
 ```json
 {
@@ -68,7 +68,7 @@
 ## 4. 이벤트 전달 범위와 재연결 복원
 
 - **방 전체**: `participant.joined`, `participant.left`, `participant.updated`, `room.updated`, `glossary.updated`
-  - 퇴장이 확정되면 `participant.left`를 보낸 뒤 대상 참여자의 모든 탭에서 구독을 종료한다. 직접 나가면 `4401`, 내보내면 `4403`을 쓴다. 일시적인 연결 끊김에는 퇴장 이벤트를 발행하지 않는다.
+  - DB에서 퇴장 확정이 커밋되면 `participant.left`를 보낸 뒤 대상 참여자의 모든 탭에서 구독을 종료한다. 직접 나가면 `4401`, 내보내면 `4403`을 쓴다. 일시적인 연결 끊김에는 퇴장 이벤트를 발행하지 않는다.
 - **영향받는 참여자**: `interpretation.status` (`state`: `ok` | `failed` | `recovered`, `stage`: `stt` | `translation` | `tts` | `worker` | `null`)
   - 브라우저는 `failed`를 받으면 기존 청취 설정과 음량을 별도 보관한 채 원음으로 전환하고 장애 알림을 표시한다. `recovered` 또는 `ok`를 받으면 보관한 설정을 복원한다.
 - **본인 전용**: `voice_clone.status` (`voice_sample_id`, `state`, `attempt`, `reason`)

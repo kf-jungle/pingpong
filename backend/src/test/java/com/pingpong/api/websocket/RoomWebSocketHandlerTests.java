@@ -91,8 +91,8 @@ class RoomWebSocketHandlerTests {
                 var recipients = registry.sessionsForParticipant("r_7", "p_1");
                 assertThat(recipients).containsExactly(session);
                 var event =
-                        executor.submit(
-                                () -> registry.sendText(recipients.getFirst(), "first-event"));
+                        executor.submit(() ->
+                                registry.sendRegisteredText(recipients.getFirst(), "first-event"));
                 release.countDown();
                 assertThat(event.get(5, TimeUnit.SECONDS)).isTrue();
             } finally {
@@ -115,6 +115,65 @@ class RoomWebSocketHandlerTests {
                 });
         handler.handleTextMessage(session, auth);
         verify(session, never()).sendMessage(any());
+        assertThat(registry.sessionsInRoom("r_7")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("첫 참여 확인 뒤 퇴장이 확정되면 늦은 구독 등록을 거부한다")
+    void rejectsLeaveBetweenParticipationCheckAndRegistration() throws IOException {
+        var publisher = new RoomEventPublisher(registry, JsonMapper.builder().build());
+        when(participation.isActive("r_7", "p_1"))
+                .thenAnswer(invocation -> {
+                    // 첫 조회의 결과가 반환되기 전에 다른 탭의 퇴장 알림과 정리가 끝난 상황이다.
+                    publisher.publishParticipantLeft("r_7", "p_1", 0, ParticipantLeaveReason.LEFT);
+                    return true;
+                })
+                .thenAnswer(invocation -> {
+                    // 등록 후 재검증해야 이 사이의 퇴장도 놓치지 않는다.
+                    assertThat(registry.sessionsForParticipant("r_7", "p_1"))
+                            .containsExactly(session);
+                    return false;
+                });
+        var messages = new ConcurrentLinkedQueue<String>();
+        doAnswer(
+                        invocation -> {
+                            messages.add(invocation.getArgument(0, TextMessage.class).getPayload());
+                            return null;
+                        })
+                .when(session)
+                .sendMessage(any());
+
+        handler.handleTextMessage(session, auth);
+
+        // 인증 중 발행자가 이미 가져간 세션도, 등록 해제된 뒤에는 이벤트를 받지 않는다.
+        assertThat(registry.sendRegisteredText(session, "late-event")).isFalse();
+        assertThat(messages).hasSize(1);
+        assertThat(messages.remove()).contains("auth.error", "ROOM_TOKEN_INVALID");
+        verify(session).close(RoomWebSocketHandler.CLOSE_UNAUTHORIZED);
+        assertThat(registry.sessionsInRoom("r_7")).isEmpty();
+        assertThat(registry.sessionsForParticipant("r_7", "p_1")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("등록 후 참여 재확인에 실패해도 구독을 남기지 않는다")
+    void unregistersWhenParticipationRecheckFails() throws IOException {
+        when(participation.isActive("r_7", "p_1"))
+                .thenReturn(true)
+                .thenThrow(new IllegalStateException("DB unavailable"));
+        var messages = new ConcurrentLinkedQueue<String>();
+        doAnswer(
+                        invocation -> {
+                            messages.add(invocation.getArgument(0, TextMessage.class).getPayload());
+                            return null;
+                        })
+                .when(session)
+                .sendMessage(any());
+
+        handler.handleTextMessage(session, auth);
+
+        assertThat(messages).hasSize(1);
+        assertThat(messages.remove()).contains("auth.error", "INTERNAL_ERROR");
+        verify(session).close(CloseStatus.SERVER_ERROR);
         assertThat(registry.sessionsInRoom("r_7")).isEmpty();
     }
 

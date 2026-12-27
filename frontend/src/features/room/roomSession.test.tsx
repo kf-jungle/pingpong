@@ -535,6 +535,58 @@ test("방 조회 실패를 알리고 다시 연결하면 안내를 지운다", a
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("통역 장애와 방 조회 실패가 겹쳐도 원음 안내와 재연결 버튼을 함께 표시한다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  let rejectDetail!: (error: Error) => void;
+  const fetchRoomDetail = vi
+    .fn<() => Promise<RoomDetail>>()
+    .mockReturnValueOnce(
+      new Promise<RoomDetail>((_resolve, reject) => {
+        rejectDetail = reject;
+      }),
+    )
+    .mockResolvedValueOnce({
+      ...loadRoomDetail(),
+      interpretationStatus: { state: "failed", stage: "worker" },
+    });
+  render(<RoomStatusBanner />);
+  await act(async () => {
+    connectRoomSession({
+      roomId: "r_7",
+      roomToken: "token",
+      fetchRoomDetail,
+      createWebSocket: (url) => {
+        const ws = new FakeWebSocket(url);
+        sockets.push(ws);
+        return ws;
+      },
+    });
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    sockets[0].emitMessage(
+      loadContract("websocket/interpretation.status.json"),
+    );
+    rejectDetail(new ApiError("INTERNAL_ERROR", 500));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("최신 방 정보");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "원음을 들려주고 있습니다",
+  );
+  expect(useRoomSession.getState().listeningMode).toBe("original");
+  fireEvent.click(screen.getByRole("button", { name: "다시 연결" }));
+  expect(sockets).toHaveLength(2);
+  await act(async () => {
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(loadContract("websocket/auth.ok.json"));
+  });
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+  expect(useRoomSession.getState().syncErrorCode).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "원음을 들려주고 있습니다",
+  );
+  expect(screen.queryByRole("button", { name: "다시 연결" })).toBeNull();
+});
+
 test("인증 시간 초과로 4408이 오면 만료 안내를 지우고 재시도한다", async () => {
   const { sockets } = connectWithPendingDetail();
   sockets[0].emitClose(1006);

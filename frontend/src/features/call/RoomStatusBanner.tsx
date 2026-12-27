@@ -71,20 +71,15 @@ export function RoomStatusBanner() {
     );
   }
 
-  if (interpretationStatus.state === "failed") {
-    return (
-      <div className="ban" role="alert">
-        <span className="grow">
-          통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.
-        </span>
-      </div>
-    );
-  }
-
   if (syncErrorCode && connectionState === "connected") {
     return (
       <div className="ban red" role="alert">
-        <span className="grow">최신 방 정보를 불러오지 못했습니다.</span>
+        <span className="grow">
+          최신 방 정보를 불러오지 못했습니다.
+          {interpretationStatus.state === "failed" && (
+            <> 통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.</>
+          )}
+        </span>
         <button
           className="btn pri"
           type="button"
@@ -92,6 +87,16 @@ export function RoomStatusBanner() {
         >
           다시 연결
         </button>
+      </div>
+    );
+  }
+
+  if (interpretationStatus.state === "failed") {
+    return (
+      <div className="ban" role="alert">
+        <span className="grow">
+          통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.
+        </span>
       </div>
     );
   }

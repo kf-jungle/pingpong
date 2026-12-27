@@ -111,6 +111,16 @@ public class RoomSessionRegistry {
         return sessionsInRoom(roomId).size();
     }
 
+    public boolean sendRegisteredText(WebSocketSession session, String payload) {
+        synchronized (session) {
+            // 발행 시 확보한 세션 목록이라도 인증 거절 또는 퇴장으로 등록이 해제되면 보내지 않는다.
+            if (!sessionOwners.containsKey(session.getId())) {
+                return false;
+            }
+            return sendText(session, payload);
+        }
+    }
+
     public boolean sendText(WebSocketSession session, String payload) {
         synchronized (session) {
             if (!session.isOpen()) {

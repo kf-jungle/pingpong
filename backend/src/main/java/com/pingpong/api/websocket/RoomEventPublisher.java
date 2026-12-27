@@ -99,7 +99,7 @@ public class RoomEventPublisher {
         }
         var payload = json.writeValueAsString(message);
         for (var session : sessions) {
-            registry.sendText(session, payload);
+            registry.sendRegisteredText(session, payload);
         }
     }
 }
