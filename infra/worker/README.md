@@ -14,6 +14,8 @@ PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버�
 
 ## 처음 연결할 때
 
+워커는 시작할 때 서버 A의 `/actuator/health`를 확인한다. [서버 A의 사설 연결 설정과 복구 절차](server-a/README.md)에 따라 C에서 접속을 먼저 확인한다. A의 소켓과 보안 그룹은 워커 자동 배포가 변경하지 않는다.
+
 1. **서버 담당**이 아래 설치 절차를 진행한다. 기존 서버도 기존 실행 경로를 가리키는 `worker-current` 링크와 새 서비스 파일, 배포 스크립트가 필요하다. 설정 파일이나 서비스 자체의 변경은 자동으로 배포하지 않는다.
 2. **AWS 담당**이 [C 전용 SSM 문서](ssm-deploy-worker.yaml)를 서울 리전에 `PingPong-Dev-Deploy-Worker`로 등록한다. GitHub OIDC 신뢰 대상은 팀 저장소의 `main`으로 한정한다. 배포 역할에 이 문서와 서버 C에 한해 `ssm:SendCommand`를 허용하고 `ssm:GetCommandInvocation`으로 결과를 확인하게 한다. 임의 셸 실행이나 Parameter Store 읽기 권한은 배포 역할에 필요하지 않다.
 3. **설정 담당**이 GitHub Actions 저장소 변수 `DEV_WORKER_ROLE_ARN`과 `DEV_WORKER_INSTANCE_ID`를 준비하고 연결할 때만 `DEV_WORKER_ENABLED`를 `true`로 지정한다. 미설정이면 배포하지 않는다. 애플리케이션 환경변수와는 별개이며 AWS 장기 키나 GitHub 다운로드 토큰이 필요하지 않다.

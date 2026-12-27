@@ -1,0 +1,14 @@
+[Unit]
+Description=Forward private PingPong worker HTTP to the local backend
+Requires=pingpong-worker-api.socket
+After=pingpong-worker-api.socket
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=60s 127.0.0.1:8080
+DynamicUser=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
