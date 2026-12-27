@@ -103,6 +103,13 @@ class DeploymentActionTests(unittest.TestCase):
             path.touch()
         commit()
         self.assertEqual(self.target("media"), b"")
+        self.event.write_text(
+            json.dumps({"before": git("rev-parse", "HEAD").decode().strip()})
+        )
+        (self.root / "infra/parameters.py").write_text("new loader")
+        commit()
+        self.assertEqual(self.target("media"), b"")
+        self.assertRegex(self.target("worker"), rb"^digest=[a-f0-9]{64}\n$")
         for name in ("caddy.json", "livekit.yaml", "compose.yaml"):
             self.event.write_text(
                 json.dumps({"before": git("rev-parse", "HEAD").decode().strip()})

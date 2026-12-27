@@ -22,6 +22,7 @@ RELEASES = ROOT / "worker-releases"
 WORKER = "pingpong-worker.service"
 CONFIG = "pingpong-worker-config.service"
 ENTRY = Path("interpretation/worker.py")
+LOADER = Path(release.WORKER_LOADER)
 
 
 def prepare(dest: Path) -> None:
@@ -31,7 +32,7 @@ def prepare(dest: Path) -> None:
     shutil.chown(venv, user="ppworker")
     subprocess.run(
         [
-            "runuser",
+            "/usr/sbin/runuser",
             "-u",
             "ppworker",
             "--",
@@ -54,7 +55,7 @@ def prepare(dest: Path) -> None:
     subprocess.run(["chown", "-Rh", "root:root", venv], check=True)
     subprocess.run(
         [
-            "runuser",
+            "/usr/sbin/runuser",
             "-u",
             "ppworker",
             "--",
@@ -68,6 +69,46 @@ def prepare(dest: Path) -> None:
         check=True,
         timeout=30,
     )
+
+
+def check_settings(candidate: Path) -> None:
+    # 실제 서비스 계정으로 후보 로더의 필수값·유형과 복호화 후 워커 설정을 검사한다.
+    # SSM 로그에 설정값이나 외부 프로그램의 오류 본문이 노출되지 않게 한다.
+    command = [
+        "/usr/sbin/runuser",
+        "-u",
+        "ppworker",
+        "--",
+        "/usr/bin/python3.12",
+        "-I",
+        "-B",
+        candidate / LOADER,
+        "worker",
+    ]
+    options = {
+        "cwd": candidate,
+        "env": {"PATH": "/usr/local/bin:/usr/bin:/bin"},
+        "stderr": subprocess.DEVNULL,
+        "timeout": 60,
+    }
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, **options)
+    # 로더가 잘못된 채로 0을 반환해도 자식 프로세스가 끝까지 실행돼야 성공이다.
+    result = subprocess.run(
+        [
+            *command,
+            "--",
+            candidate / ".venv/bin/python",
+            "-s",
+            "-B",
+            "-c",
+            "from interpretation.config import load_settings; load_settings(); print('OK')",
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        **options,
+    )
+    if result.stdout.strip() != b"OK":
+        raise RuntimeError("워커 설정 검사가 완료되지 않았습니다.")
 
 
 def systemctl(*args: str) -> None:
@@ -119,14 +160,20 @@ def activate(candidate: Path, previous: Path) -> None:
         point_to(candidate)
         start()
     except (OSError, RuntimeError, subprocess.SubprocessError):
-        systemctl("stop", WORKER)
-        point_to(previous)
+        # 중지 명령이 실패해도 다음 기동은 직전 워커와 로더를 함께 사용해야 한다.
+        try:
+            systemctl("stop", WORKER)
+        finally:
+            point_to(previous)
         if (previous / ENTRY).is_file():
             start()
             print("직전 워커 복구 완료", file=sys.stderr)
         else:
             systemctl("restart", CONFIG)
             print("첫 배포 실패로 워커 실행 전 상태 복구", file=sys.stderr)
+        # 복구 중 중지가 실패한 프로세스가 여전히 새 파일을 사용할 수 있다.
+        # 직전 버전 복구까지 성공한 경우에만 실패한 후보를 지운다.
+        shutil.rmtree(candidate)
         raise
 
 
@@ -138,6 +185,13 @@ def deploy(expected: str) -> None:
     previous = CURRENT.resolve(strict=True)
     if previous != ROOT / "ai-worker" and previous.parent != RELEASES:
         raise RuntimeError("알 수 없는 워커 경로입니다.")
+    loader = ROOT / LOADER
+    if (
+        not loader.is_symlink()
+        or loader.readlink() != CURRENT / LOADER
+        or not loader.is_file()
+    ):
+        raise RuntimeError("서버 C의 워커 설정 로더 연결을 확인하세요.")
     if previous.name.startswith(f"worker-{expected}-") and healthy():
         print("동일한 워커가 이미 실행 중입니다.")
         return
@@ -148,12 +202,14 @@ def deploy(expected: str) -> None:
         release.download("worker", expected, candidate)
         if not (candidate / ENTRY).is_file():
             raise RuntimeError("워커 실행 파일이 없습니다.")
+        if not (candidate / LOADER).is_file():
+            raise RuntimeError("워커 설정 로더가 없습니다.")
         prepare(candidate)
-        activate(candidate, previous)
+        check_settings(candidate)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-        if CURRENT.resolve() != candidate:
-            shutil.rmtree(candidate)
+        shutil.rmtree(candidate)
         raise
+    activate(candidate, previous)
     # 새 버전과 이전 버전만 유지한다. 최초 설치본은 별도 경로에 둔다.
     for old in RELEASES.glob("worker-*"):
         if (

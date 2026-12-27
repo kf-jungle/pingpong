@@ -71,7 +71,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: worker
-        name: 워커 코드와 의존성 변경 확인
+        name: 워커 코드·의존성·설정 로더 변경 확인
         run: python3 infra/release.py worker >> "$GITHUB_OUTPUT"
       - if: steps.worker.outputs.digest != ''
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3

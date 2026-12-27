@@ -12,12 +12,14 @@ from pathlib import Path
 REPOSITORY = "https://github.com/kf-jungle/pingpong.git"
 ROOTS = {"media": "infra/media", "worker": "ai-worker"}
 MEDIA_FILES = ("compose.yaml", "livekit.yaml", "caddy.json")
+WORKER_LOADER = "infra/parameters.py"
 PATHS = {
     "media": tuple(f"infra/media/{name}" for name in MEDIA_FILES),
     "worker": (
         "ai-worker/interpretation",
         "ai-worker/pyproject.toml",
         "ai-worker/uv.lock",
+        WORKER_LOADER,
     ),
 }
 
@@ -57,7 +59,10 @@ def download(service: str, expected: str, dest: Path) -> None:
         for record in tree.rstrip(b"\0").split(b"\0"):
             meta, name = record.split(b"\t", 1)
             mode, kind, oid = meta.split()
-            path = Path(name.decode()).relative_to(ROOTS[service])
+            # 워커와 로더를 한 디렉터리에 담아 심볼릭 링크 하나로 함께 전환한다.
+            path = Path(name.decode())
+            if service != "worker" or path != Path(WORKER_LOADER):
+                path = path.relative_to(ROOTS[service])
             if (
                 mode not in (b"100644", b"100755")
                 or kind != b"blob"
