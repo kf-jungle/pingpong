@@ -1,0 +1,774 @@
+"""확정 번역 한 건을 합성해 발화 시작 때의 청자에게 순서대로 전달한다."""
+
+import asyncio
+from collections.abc import Awaitable, Callable, Set
+from dataclasses import dataclass, field, replace
+from math import isfinite
+from time import monotonic
+from typing import Protocol
+from weakref import WeakKeyDictionary
+
+from interpretation.playout import SAMPLE_RATE_HZ
+from interpretation.room_snapshot import RoomSnapshot
+from interpretation.stages.translation import TranslationResult
+from interpretation.stages.tts import TtsRequest, TtsResult, build_tts_request
+
+_MAX_SKIP_MARKERS = 512
+
+
+class Synthesizer(Protocol):
+    """복제 실패 시 제한 시간 안에서 기본음으로 대체하는 일까지 합성기가 맡는다."""
+
+    async def __call__(
+        self, request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+    ) -> TtsResult: ...
+
+
+class ReadyIds(Protocol):
+    async def __call__(
+        self, participant_id: str, sample_id: str, *, timeout_ms: int
+    ) -> Set[str]: ...
+
+
+type Sink = Callable[[str, TtsRequest, bytes], Awaitable[None]]
+type Completion = Callable[[TtsRequest, TtsResult], None]
+
+
+@dataclass(frozen=True, kw_only=True)
+class OriginalAudio:
+    """워커가 허가한 24 kHz 모노 PCM16 원음. 마감은 monotonic() 기준 초다.
+
+    allowed는 화자 권한·재실, 비공개 여부와 청자별 원음 전달 권한을 확인한다.
+    이미 원음을 들었거나 확인할 수 없으면 송출하지 않는다.
+    """
+
+    utterance_id: str
+    participant_id: str
+    pcm: bytes = field(repr=False)
+    play_before: float
+    allowed: Callable[[str], bool]
+    already_heard: Callable[[str], bool]
+    sink: Sink
+
+    def permits(self, listener_id: str, request: TtsRequest) -> bool:
+        if (
+            self.utterance_id != request.utterance_id
+            or self.participant_id != request.participant_id
+            or not isinstance(self.pcm, bytes)
+            or not self.pcm
+            or len(self.pcm) % 2
+            or not isinstance(self.play_before, (float, int))
+            or not isfinite(self.play_before)
+        ):
+            return False
+        try:
+            return (
+                self.allowed(listener_id) is True
+                and self.already_heard(listener_id) is False
+                and monotonic() < self.play_before
+            )
+        except Exception:  # noqa: BLE001 - 워커의 권한 확인 실패 시 원음 전달을 차단한다.
+            return False
+
+
+@dataclass(frozen=True)
+class _Clip:
+    request: TtsRequest
+    pcm: bytes = field(repr=False)
+    original: OriginalAudio | None = None
+    fallback: OriginalAudio | None = None
+    ready_at: float = field(default_factory=monotonic)
+
+
+class _Listener:
+    def __init__(
+        self, listener_id: str, language: str, next_sequence: int, sink: Sink, wait_ms: int
+    ) -> None:
+        self.listener_id = listener_id
+        self.languages: dict[int, str | None] = {next_sequence: language}
+        self.skipped_through = next_sequence - 1
+        self.next_sequence = next_sequence
+        self.sink = sink
+        self.wait_seconds = wait_ms / 1000
+        self.pending: dict[int, _Clip] = {}
+        self.reserved: set[int] = set()
+        self.unassigned: WeakKeyDictionary[UtteranceStart, int] = WeakKeyDictionary()
+        self.skipped: set[int] = set()
+        self.failed = False
+        self.changed = asyncio.Event()
+        self.current: _Clip | None = None
+        self.task: asyncio.Task[None] | None = None
+
+    def set_language(self, sequence: int, language: str | None) -> None:
+        # 완료되지 않은 번역은 발화 시작 당시의 언어로 수신한다.
+        start = max(n for n in self.languages if n <= self.next_sequence)
+        self.languages = {n: lang for n, lang in self.languages.items() if n >= start}
+        last = max(self.languages)
+        if self.languages[last] != language:
+            self.languages[sequence] = language
+            # 발화 없이 설정만 반복되는 경우에도 과거 변경을 무한히 쌓지 않는다.
+            # 시작 상태를 받은 발화는 이 표와 무관하게 수신 언어를 결정한다.
+            if len(self.languages) > _MAX_SKIP_MARKERS:
+                del self.languages[sorted(self.languages)[1]]
+            self.changed.set()
+
+    def _advance_skips(self) -> None:
+        while True:
+            if self.next_sequence in self.skipped:
+                self.skipped.remove(self.next_sequence)
+                self.next_sequence += 1
+                continue
+            if self.next_sequence in self.pending or self.next_sequence in self.reserved:
+                return
+            start = max(n for n in self.languages if n <= self.next_sequence)
+            # 번호는 말끝에 정해진다. 끄기 전 시작한 발화가 아직 번역 중이면
+            # 일반적인 번호 누락과 동일하게 첫 준비 음성의 대기 상한을 적용한다.
+            if self.languages[start] is not None or any(
+                boundary <= self.next_sequence for boundary in self.unassigned.values()
+            ):
+                return
+            # 통역 OFF 구간은 워커가 submit과 skip을 모두 생략할 수 있다.
+            resume = min((n for n in self.languages if n > self.next_sequence), default=None)
+            if resume is None:
+                return
+            # 말끝 번호가 OFF 구간에 있어도 설정 변경 전에 시작한 발화는 유지한다.
+            self.next_sequence = min(
+                resume,
+                min(self.pending, default=resume),
+                min((n for n in self.reserved if n >= self.next_sequence), default=resume),
+            )
+            self.skipped = {n for n in self.skipped if n >= self.next_sequence}
+
+    def listens_to(self, sequence: int, language: str) -> bool:
+        if not self.accepts(sequence):
+            return False
+        return self.languages[max(n for n in self.languages if n <= sequence)] == language
+
+    def accepts(self, sequence: int) -> bool:
+        return (
+            sequence >= self.next_sequence
+            and sequence > self.skipped_through
+            and sequence not in self.pending
+            and sequence not in self.skipped
+        )
+
+    def put(self, sequence: int, clip: _Clip | None) -> None:
+        self.reserved.discard(sequence)
+        if not self.accepts(sequence):
+            return
+        if clip is None:
+            self.skipped.add(sequence)
+            # 표식이 넘치면 가장 오래된 구간을 닫아 취소된 번호의 재전송도 거부한다.
+            if len(self.skipped) > _MAX_SKIP_MARKERS:
+                self.skipped_through = min(self.skipped)
+                self.skipped.remove(self.skipped_through)
+        else:
+            self.pending[sequence] = clip
+        self.changed.set()
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._run())
+
+    def cancel(self, matches: Callable[[_Clip], bool]) -> None:
+        for number, clip in list(self.pending.items()):
+            if matches(clip):
+                del self.pending[number]
+                self.put(number, None)
+        if self.current and matches(self.current) and self.task:
+            self.task.cancel()
+
+    def stop(self) -> None:
+        self.pending.clear()
+        self.reserved.clear()
+        self.skipped.clear()
+        if self.task:
+            self.task.cancel()
+
+    async def _run(self) -> None:
+        while self.pending or self.skipped:
+            if self.next_sequence <= self.skipped_through:
+                # 이미 준비된 음성은 표식 정리와 관계없이 보낸다.
+                end = self.skipped_through + 1
+                self.next_sequence = min(end, min(self.pending, default=end))
+            self._advance_skips()
+            if not self.pending:
+                return
+            if self.next_sequence not in self.pending:
+                # 먼저 준비된 음성의 대기 기한을 뒤의 결과나 skip으로 늘리지 않는다.
+                oldest = min(clip.ready_at for clip in self.pending.values())
+                remaining = oldest + self.wait_seconds - monotonic()
+                if remaining > 0:
+                    self.changed.clear()
+                    try:
+                        async with asyncio.timeout(remaining):
+                            await self.changed.wait()
+                        continue
+                    except TimeoutError:
+                        # 같은 시점에 도착하거나 취소된 발화가 있는지 다시 본다.
+                        continue
+                self.next_sequence = min(self.pending)
+                self.skipped = {n for n in self.skipped if n > self.next_sequence}
+            clip = self.pending.pop(self.next_sequence)
+            self.next_sequence += 1
+            self.current = clip = replace(clip, fallback=None)
+            try:
+                if clip.original is None:
+                    await self.sink(self.listener_id, clip.request, clip.pcm)
+                elif clip.original.permits(self.listener_id, clip.request):
+                    # 원음도 앞 번호를 기다린다. 마감은 시작에만 적용한다.
+                    await clip.original.sink(self.listener_id, clip.request, clip.pcm)
+            except asyncio.CancelledError:
+                # 취소된 발화의 뒷부분은 버리되 같은 청자의 다음 발화는 계속 보낸다.
+                if not self.pending:
+                    return
+            except Exception:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
+                # 원문이 섞일 수 있는 오류를 저장하지 않고 drain에서 송출 실패를 알린다.
+                self.failed = True
+            finally:
+                self.current = None
+                del clip
+
+
+def _available(speaker: dict | None) -> bool:
+    return bool(speaker) and speaker.get("ai_processing_consent", True) is True
+
+
+def _allowed(request: TtsRequest, snapshot: RoomSnapshot) -> bool:
+    speaker = snapshot.participants.get(request.participant_id)
+    if not _available(speaker):
+        return False
+    return request.voice_sample_id is None or (
+        speaker["voice_clone_on"] is True
+        and speaker.get("voice_sample_id") == request.voice_sample_id
+    )
+
+
+@dataclass(frozen=True)
+class _Session:
+    first_sequence: int
+    version: int
+
+
+@dataclass(frozen=True, eq=False)
+class UtteranceStart:
+    snapshot: RoomSnapshot
+    sessions: dict[str, _Session]
+
+
+@dataclass
+class _Job:
+    request: TtsRequest
+    listeners: list[_Listener]
+    task: asyncio.Task[tuple[TtsRequest, TtsResult, bytes]]
+    started: float
+    done: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+class RoomPlayback:
+    """방마다 하나를 만든다. sink는 해당 음성을 모두 보내면 반환하고 취소 시 버퍼를 비운다.
+
+    워커가 언어마다 submit 또는 skip을 한 번 호출한다. next_sequence는 이 세션에서
+    들을 첫 번호다. 첫 합성 결과가 두 번째 발화여도 첫 번째 발화를 기다린다.
+    """
+
+    def __init__(
+        self,
+        snapshot: RoomSnapshot,
+        synthesize: Synthesizer,
+        sink: Sink,
+        *,
+        timeout_ms: int,
+        max_wait_ms: int,
+        next_sequence: int = 1,
+        on_synthesized: Completion | None = None,
+        default_voice_for_number: Callable[[int], str] | None = None,
+        ready_ids: ReadyIds | None = None,
+    ) -> None:
+        if timeout_ms <= 0 or max_wait_ms < 0 or next_sequence < 1:
+            raise ValueError("합성 시간, 대기 시간 또는 시작 번호가 잘못됐습니다.")
+        self._snapshot = snapshot
+        self._synthesize = synthesize
+        self._sink = sink
+        self._timeout_ms = timeout_ms
+        self._max_wait_ms = max_wait_ms
+        self._on_synthesized = on_synthesized
+        self._default_voice_for_number = default_voice_for_number
+        self._ready_ids = ready_ids
+        self._sessions = {
+            key: _Session(next_sequence, snapshot.version) for key in snapshot.participants
+        }
+        self._retired: set[asyncio.Task] = set()
+        self._replacements: set[asyncio.Task[TtsResult | None]] = set()
+        self._listeners: dict[str, _Listener] = {}
+        self._jobs: dict[tuple[int, str], _Job] = {}
+        self._closed = False
+        self._output_failed = False
+        self._add_listeners(snapshot, next_sequence)
+
+    def _add_listeners(self, snapshot: RoomSnapshot, next_sequence: int) -> None:
+        for key, person in snapshot.participants.items():
+            if key not in self._listeners and person["interpretation_on"] is True:
+                self._listeners[key] = _Listener(
+                    key, person["listen_lang"], next_sequence, self._sink, self._max_wait_ms
+                )
+
+    def _check_room(self, snapshot: RoomSnapshot) -> None:
+        if self._closed or snapshot.room_id != self._snapshot.room_id:
+            raise ValueError("종료됐거나 다른 방입니다.")
+
+    def capture(self, snapshot: RoomSnapshot) -> UtteranceStart:
+        """말을 시작할 때 호출한다. 동일한 방 버전으로 재접속해도 세션을 구분한다."""
+        self._check_room(snapshot)
+        people = {key: dict(person) for key, person in snapshot.participants.items()}
+        start = UtteranceStart(replace(snapshot, participants=people), self._sessions)
+        for key, listener in self._listeners.items():
+            if people.get(key, {}).get("interpretation_on") is True:
+                listener.unassigned[start] = max(listener.languages)
+        return start
+
+    async def update(
+        self, snapshot: RoomSnapshot, *, next_sequence: int, reconnected: Set[str] = frozenset()
+    ) -> None:
+        """수신 언어와 통역 설정은 다음 발화부터 적용하고 퇴장, 재접속 시 이전 대기열은 버린다."""
+        self._check_room(snapshot)
+        if snapshot.version < self._snapshot.version or next_sequence < 1:
+            raise ValueError("이전 방 상태이거나 시작 번호가 잘못됐습니다.")
+        self._sessions = {
+            key: _Session(next_sequence, snapshot.version)
+            if key in reconnected or key not in self._sessions
+            else self._sessions[key]
+            for key in snapshot.participants
+        }
+        self._snapshot = snapshot
+        stopped = []
+        for key, listener in list(self._listeners.items()):
+            person = snapshot.participants.get(key)
+            if key in reconnected or not person:
+                del self._listeners[key]
+                self._output_failed |= listener.failed
+                listener.stop()
+                if listener.task:
+                    stopped.append(listener.task)
+            else:
+                language = person["listen_lang"] if person["interpretation_on"] is True else None
+                listener.set_language(next_sequence, language)
+        self._cancel(
+            lambda request: not _available(snapshot.participants.get(request.participant_id)),
+            reconnected=reconnected,
+        )
+        self._replace_queued_clones(snapshot, reconnected)
+        for job in self._jobs.values():
+            if job.listeners and not _allowed(job.request, snapshot):
+                # 복제만 철회되면 원래의 기한 안에서 기본음으로 전환한다.
+                # 이전 합성기가 취소를 무시해도 그 결과는 더 이상 기다리지 않는다.
+                self._retire(job)
+                job.request = replace(job.request, voice_sample_id=None)
+                job.task = asyncio.create_task(self._render(job.request, job.started))
+                job.task.add_done_callback(lambda _, event=job.done: event.set())
+        self._add_listeners(snapshot, next_sequence)
+        if stopped:
+            await asyncio.gather(*stopped, return_exceptions=True)
+
+    def _replace_queued_clones(self, snapshot: RoomSnapshot, reconnected: Set[str]) -> None:
+        # 청자마다 재생 위치가 다르다. 아직 재생하지 않은 청자끼리만 기본음을 공유한다.
+        replacements: dict[
+            tuple[int, str], tuple[TtsRequest, OriginalAudio | None, list[_Listener]]
+        ] = {}
+        for listener in self._listeners.values():
+            for sequence, clip in list(listener.pending.items()):
+                request = clip.request
+                if request.participant_id in reconnected and clip.fallback:
+                    listener.pending[sequence] = clip = replace(clip, fallback=None)
+                if _allowed(request, snapshot):
+                    continue
+                del listener.pending[sequence]
+                listener.changed.set()
+                key = (sequence, request.target_lang)
+                if key not in replacements:
+                    replacements[key] = (replace(request, voice_sample_id=None), clip.fallback, [])
+                replacements[key][2].append(listener)
+            # 이미 시작한 복제음은 중단하되 같은 문장을 처음부터 반복하지 않는다.
+            listener.cancel(lambda clip: not _allowed(clip.request, snapshot))
+
+        for request, original, listeners in replacements.values():
+            job = self._start(request, listeners)
+            task = asyncio.create_task(self._finish(job, original, replacement=True))
+            self._replacements.add(task)
+            task.add_done_callback(self._replacement_done)
+
+    def _replacement_done(self, task: asyncio.Task[TtsResult | None]) -> None:
+        self._replacements.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            self._output_failed = True
+
+    def _retire(self, job: _Job) -> None:
+        self._retired.add(job.task)
+        job.task.add_done_callback(self._retired.discard)
+        job.task.cancel()
+        job.done.set()
+
+    def _cancel(
+        self, matches: Callable[[TtsRequest], bool], *, reconnected: Set[str] = frozenset()
+    ) -> None:
+        for listener in self._listeners.values():
+            # 재접속한 화자의 완성된 합성음은 유지하지만 이전 세션의 원음은 버린다.
+            listener.cancel(
+                lambda clip: (
+                    matches(clip.request)
+                    or (clip.original is not None and clip.request.participant_id in reconnected)
+                )
+            )
+        for job in self._jobs.values():
+            job.listeners = [
+                item for item in job.listeners if self._listeners.get(item.listener_id) is item
+            ]
+            if (
+                not job.listeners
+                or matches(job.request)
+                or job.request.participant_id in reconnected
+            ):
+                for item in job.listeners:
+                    item.put(job.request.sequence, None)
+                job.listeners.clear()
+                self._retire(job)
+
+    def cancel(self, utterance_id: str) -> None:
+        self._cancel(lambda request: request.utterance_id == utterance_id)
+
+    def _audience(
+        self,
+        start: RoomSnapshot | UtteranceStart,
+        sequence: int,
+        target_lang: str,
+        speaker_id: str | None,
+    ) -> list[_Listener]:
+        snapshot = start.snapshot if isinstance(start, UtteranceStart) else start
+        self._check_room(snapshot)
+
+        def same_session(key: str) -> bool:
+            session = self._sessions.get(key)
+            return (
+                session is not None
+                and sequence >= session.first_sequence
+                and snapshot.version >= session.version
+                and (not isinstance(start, UtteranceStart) or start.sessions.get(key) is session)
+            )
+
+        speaker = snapshot.participants.get(speaker_id) if speaker_id else None
+        can_send = (
+            speaker_id is not None
+            and same_session(speaker_id)
+            and _available(speaker)
+            and _available(self._snapshot.participants.get(speaker_id))
+            and speaker["speak_lang"] != target_lang
+        )
+        listeners = []
+        for key, listener in self._listeners.items():
+            person = snapshot.participants.get(key)
+            if (
+                isinstance(start, UtteranceStart)
+                and person
+                and person["listen_lang"] == target_lang
+            ):
+                listener.unassigned.pop(start, None)
+                listener.changed.set()
+            if not listener.accepts(sequence) or sequence in listener.reserved:
+                continue
+            if not person or not same_session(key) or person["interpretation_on"] is not True:
+                listener.put(sequence, None)
+            elif person["listen_lang"] == target_lang:
+                if can_send and key != speaker_id:
+                    listeners.append(listener)
+                else:
+                    listener.put(sequence, None)
+        return listeners
+
+    def skip(
+        self,
+        sequence: int,
+        target_lang: str,
+        *,
+        snapshot: RoomSnapshot | UtteranceStart | None = None,
+        original: OriginalAudio | None = None,
+    ) -> None:
+        """인식·번역 실패 시 워커가 원음을 허용한 경우에는 시작 상태도 함께 받는다."""
+        if (sequence, target_lang) in self._jobs:
+            return
+        if snapshot is None:
+            for listener in self._listeners.values():
+                if sequence not in listener.reserved and listener.listens_to(sequence, target_lang):
+                    listener.put(sequence, None)
+            return
+        listeners = self._audience(
+            snapshot, sequence, target_lang, original.participant_id if original else None
+        )
+        if original is None:
+            return
+        # 원음에만 쓰이는 송출 식별 정보다. 번역문과 합성 결과를 만들어 내지 않는다.
+        request = TtsRequest(
+            original.utterance_id,
+            original.participant_id,
+            sequence,
+            target_lang,
+            "",
+            False,
+            False,
+            None,
+            "",
+        )
+        for listener in listeners:
+            self._put_original(listener, request, original)
+
+    @staticmethod
+    def _put_original(listener: _Listener, request: TtsRequest, original: OriginalAudio) -> None:
+        request = replace(request, voice_sample_id=None)
+        clip = (
+            _Clip(request, original.pcm, original)
+            if original.permits(listener.listener_id, request)
+            else None
+        )
+        listener.put(request.sequence, clip)
+
+    def _default_voice(self, speaker: dict) -> str:
+        voice = speaker.get("default_voice_id")
+        if isinstance(voice, str) and voice.strip():
+            return voice
+        number = speaker.get("number")
+        if self._default_voice_for_number and type(number) is int and number > 0:
+            try:
+                voice = self._default_voice_for_number(number)
+            except Exception:  # noqa: BLE001 - 배정기 오류도 아래 합성 실패 경로에서 보고한다.
+                return ""
+            if isinstance(voice, str) and voice.strip():
+                return voice
+        return ""
+
+    async def submit(
+        self,
+        translation: TranslationResult,
+        snapshot: RoomSnapshot | UtteranceStart,
+        *,
+        sequence: int,
+        ready_voice_sample_ids: Set[str] = frozenset(),
+        original: OriginalAudio | None = None,
+    ) -> TtsResult | None:
+        """발화 시작 당시 상태를 사용한다. 확인기가 있으면 사전 목록 대신 권한을 직접 조회한다."""
+        key = (sequence, translation.target_lang)
+        if key in self._jobs:
+            return None
+        listeners = self._audience(
+            snapshot, sequence, translation.target_lang, translation.participant_id
+        )
+        if not listeners:
+            return None
+        if isinstance(snapshot, UtteranceStart):
+            snapshot = snapshot.snapshot
+        speaker = snapshot.participants[translation.participant_id]
+        sample = speaker.get("voice_sample_id")
+        request = build_tts_request(
+            translation,
+            sequence=sequence,
+            voice_sample_id=sample
+            if speaker["voice_clone_on"] is True
+            and isinstance(sample, str)
+            and sample.strip()
+            and (self._ready_ids is not None or sample in ready_voice_sample_ids)
+            else None,
+            default_voice_id=self._default_voice(speaker),
+        )
+        if request is None:
+            for listener in listeners:
+                listener.put(sequence, None)
+            return None
+        if not _allowed(request, self._snapshot):
+            request = replace(request, voice_sample_id=None)
+
+        return await self._finish(self._start(request, listeners), original)
+
+    def _start(self, request: TtsRequest, listeners: list[_Listener]) -> _Job:
+        key = (request.sequence, request.target_lang)
+        for listener in listeners:
+            listener.reserved.add(request.sequence)
+        started = monotonic()
+        job = _Job(request, listeners, asyncio.create_task(self._render(request, started)), started)
+        self._jobs[key] = job
+        job.task.add_done_callback(lambda _: job.done.set())
+        return job
+
+    async def _finish(
+        self, job: _Job, original: OriginalAudio | None, *, replacement: bool = False
+    ) -> TtsResult | None:
+        sequence = job.request.sequence
+        key = (sequence, job.request.target_lang)
+        try:
+            while job.listeners and not job.task.done():
+                await job.done.wait()
+                job.done.clear()
+            if not job.listeners:
+                return None
+            request, result, pcm = job.task.result()
+            fallback = original if request.voice_sample_id is not None else None
+            clip = _Clip(request, pcm, fallback=fallback) if not result.error_code else None
+            for listener in job.listeners:
+                if result.error_code and original:
+                    self._put_original(listener, request, original)
+                else:
+                    listener.put(sequence, clip)
+            if self._on_synthesized and (not replacement or result.error_code):
+                self._on_synthesized(request, result)
+            return result
+        except asyncio.CancelledError:
+            self._retire(job)
+            for listener in job.listeners:
+                listener.put(sequence, None)
+            raise
+        finally:
+            del self._jobs[key]
+
+    def use_default_voice(self, request: TtsRequest) -> None:
+        """합성기 내부의 기본음 전환을 송출 전까지 유지한다."""
+        job = self._jobs.get((request.sequence, request.target_lang))
+        task = asyncio.current_task()
+        if not job or job.task is not task or not job.listeners or task.cancelling():
+            raise asyncio.CancelledError
+        if request != replace(job.request, voice_sample_id=None):
+            raise ValueError("기본음 요청이 현재 발화와 일치하지 않습니다.")
+        job.request = request
+
+    async def _select_voice(self, request: TtsRequest) -> TtsRequest:
+        sample = request.voice_sample_id
+        if self._ready_ids is None or not sample:
+            return request
+        # 기본음 합성 시간을 남기기 위해 복제 준비 조회에 전체 예산의 일부만 쓴다.
+        budget = min(150, self._timeout_ms // 4)
+        if budget:
+            try:
+                async with asyncio.timeout(budget / 1000) as lookup:
+                    ready = await self._ready_ids(request.participant_id, sample, timeout_ms=budget)
+                if not lookup.expired() and isinstance(ready, Set) and sample in ready:
+                    return request
+            except (OSError, ValueError, RuntimeError):
+                return replace(request, voice_sample_id=None)
+        return replace(request, voice_sample_id=None)
+
+    async def _render(
+        self, request: TtsRequest, start: float
+    ) -> tuple[TtsRequest, TtsResult, bytes]:
+        # 합성기가 실패하면 그 전에 전달한 일부 조각도 내보내지 않는다.
+        chunks: list[bytes] | None = []
+
+        def receive(pcm: bytes) -> None:
+            if chunks is not None:
+                chunks.append(pcm)
+
+        try:
+            if not request.default_voice_id:
+                raise ValueError("화자의 기본 음성을 결정할 수 없습니다.")
+            budget = self._timeout_ms / 1000 - (monotonic() - start)
+            if budget <= 0:
+                raise TimeoutError
+            async with asyncio.timeout(budget):
+                request = await self._select_voice(request)
+                # 조회기가 취소 신호를 무시한 경우에도 복제나 기본음 합성을 시작하지 않는다.
+                task = asyncio.current_task()
+                job = self._jobs.get((request.sequence, request.target_lang))
+                if not job or job.task is not task or not job.listeners or task.cancelling():
+                    raise asyncio.CancelledError
+                job.request = request
+                lookup_ms = round((monotonic() - start) * 1000)
+                remaining = self._timeout_ms - lookup_ms
+                if remaining <= 0:
+                    raise TimeoutError
+                result = await self._synthesize(request, receive, timeout_ms=remaining)
+                request = job.request
+            if (monotonic() - start) * 1000 >= self._timeout_ms:
+                raise TimeoutError
+            if (
+                not isinstance(result, TtsResult)
+                or result.utterance_id != request.utterance_id
+                or result.participant_id != request.participant_id
+                or result.target_lang != request.target_lang
+                or result.is_urgent is not request.is_urgent
+                or result.is_cancel is not request.is_cancel
+                or type(result.duration_ms) is not int
+                or result.duration_ms < 0
+            ):
+                raise ValueError("합성 응답과 요청이 일치하지 않습니다.")
+            result = replace(result, duration_ms=result.duration_ms + lookup_ms)
+            if result.error_code in ("TTS_TIMEOUT", "TTS_FAILED") and result.sample_rate_hz is None:
+                return request, result, b""
+            if (
+                result.error_code is not None
+                or result.sample_rate_hz != SAMPLE_RATE_HZ
+                or not chunks
+                or not all(
+                    isinstance(chunk, bytes) and chunk and len(chunk) % 2 == 0 for chunk in chunks
+                )
+            ):
+                raise ValueError("잘못된 합성 음성입니다.")
+            return request, result, b"".join(chunks)
+        except TimeoutError:
+            code = "TTS_TIMEOUT"
+        except Exception:  # noqa: BLE001 - 합성기별 예외를 공통 실패 코드로 변환한다.
+            code = "TTS_FAILED"
+        finally:
+            # 합성기가 콜백을 보관해도 이미 끝난 발화의 조각은 남기지 않는다.
+            chunks = None
+        return (
+            request,
+            TtsResult(
+                request.utterance_id,
+                request.participant_id,
+                request.target_lang,
+                None,
+                request.is_urgent,
+                request.is_cancel,
+                round((monotonic() - start) * 1000),
+                code,
+            ),
+            b"",
+        )
+
+    async def drain(self) -> None:
+        """모든 submit이 반환된 후 남은 출력을 기다린다. 기기 재생 확인과는 별개다."""
+        while True:
+            if self._replacements:
+                await asyncio.wait(self._replacements)
+            await self._drain_outputs()
+            if not self._replacements and not any(
+                item.task and not item.task.done() for item in self._listeners.values()
+            ):
+                return
+
+    async def _drain_outputs(self) -> None:
+        outputs = [(item, item.task) for item in self._listeners.values() if item.task]
+        results = await asyncio.gather(*(task for _, task in outputs), return_exceptions=True)
+        for (item, _), result in zip(outputs, results, strict=True):
+            if (
+                isinstance(result, asyncio.CancelledError)
+                and self._listeners.get(item.listener_id) is not item
+            ):
+                continue
+            if isinstance(result, BaseException):
+                raise result
+        failed = self._output_failed
+        self._output_failed = False
+        for listener in self._listeners.values():
+            failed |= listener.failed
+            listener.failed = False
+        if failed:
+            raise RuntimeError("청자 트랙에 음성을 보내지 못했습니다.")
+
+    async def close(self) -> None:
+        self._closed = True
+        tasks = [job.task for job in self._jobs.values()]
+        tasks.extend(self._replacements)
+        for task in self._retired:
+            task.cancel()
+            tasks.append(task)
+        for listener in self._listeners.values():
+            listener.stop()
+            if listener.task:
+                tasks.append(listener.task)
+        self._listeners.clear()
+        self._cancel(lambda _: True)
+        await asyncio.gather(*tasks, return_exceptions=True)
