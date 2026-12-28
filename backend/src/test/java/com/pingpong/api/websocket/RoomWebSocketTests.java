@@ -10,7 +10,11 @@ import com.pingpong.api.call.InterpretationStatus;
 import com.pingpong.api.call.VoiceCloneState;
 import com.pingpong.api.call.VoiceCloneStatus;
 import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.Visibility;
+import com.pingpong.api.room.PermissionScope;
 import com.pingpong.api.room.RoomParticipantResponse;
+import com.pingpong.api.room.RoomPermissions;
+import com.pingpong.api.room.RoomResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -86,6 +90,18 @@ class RoomWebSocketTests {
         publisher.publishParticipantUpdated(
                 "r_7", new RoomParticipantResponse("p_2", 2, "Player2", Lang.KO), 2);
         assertThat(client.awaitJson()).isEqualTo(loadContract("participant.updated.json"));
+
+        publisher.publishRoomUpdated(
+                "r_7",
+                new RoomResponse(
+                        "에란겔 스쿼드",
+                        "pubg",
+                        "erangel",
+                        4,
+                        Visibility.PRIVATE,
+                        new RoomPermissions(PermissionScope.HOST, PermissionScope.ALL),
+                        "p_2"));
+        assertThat(client.awaitJson()).isEqualTo(loadContract("room.updated.json"));
 
         client.close();
         waitUntil(() -> registry.activeSessionCount("r_7") == 0);

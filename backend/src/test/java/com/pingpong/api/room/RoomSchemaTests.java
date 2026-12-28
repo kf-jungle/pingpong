@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,9 +20,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @Import(TestcontainersConfiguration.class)
@@ -44,6 +47,48 @@ class RoomSchemaTests {
     @Autowired RoomTokenService tokens;
     @Autowired JsonMapper json;
     @LocalServerPort int port;
+
+    @Test
+    @DisplayName("통역 품질 테이블이 존재하더라도 임시방을 참조하는 외래 키가 없다")
+    void qualityDoesNotReferenceRoom() {
+        assertThat(
+                        db.queryForObject(
+                                """
+                                SELECT count(*) FROM pg_constraint
+                                WHERE contype = 'f'
+                                  AND conrelid = to_regclass('interpretation_quality')
+                                  AND confrelid = 'rooms'::regclass
+                                """,
+                                Integer.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("기존 외래 키를 제거한 뒤 임시방을 삭제해도 통역 품질 기록은 유지한다")
+    void retainsQualityAfterMigration(@Autowired TransactionTemplate tx) throws Exception {
+        var migration =
+                new ClassPathResource(
+                                "db/migration/V20261228_1756__retain_interpretation_quality.sql")
+                        .getContentAsString(StandardCharsets.UTF_8);
+        tx.executeWithoutResult(status -> {
+            db.execute("CREATE TEMP TABLE rooms (room_id text PRIMARY KEY)");
+            db.execute(
+                    """
+                    CREATE TEMP TABLE interpretation_quality (
+                        room_id text NOT NULL REFERENCES rooms(room_id), total_ms integer)
+                    """);
+            db.update("INSERT INTO rooms VALUES ('r_history')");
+            db.update("INSERT INTO interpretation_quality VALUES ('r_history', 420)");
+            db.execute(migration);
+            db.update("DELETE FROM rooms WHERE room_id = 'r_history'");
+            assertThat(
+                            db.queryForObject(
+                                    "SELECT total_ms FROM interpretation_quality WHERE room_id = 'r_history'",
+                                    Integer.class))
+                    .isEqualTo(420);
+            status.setRollbackOnly();
+        });
+    }
 
     private void join(String id, String user, String guest, int number, boolean host) {
         db.update(
@@ -137,8 +182,16 @@ class RoomSchemaTests {
             assertThat(reissue("r_8", current.roomToken()).statusCode()).isEqualTo(403);
 
             leave();
-            tokens.revoke("r_7", "p_1");
+            // 퇴장 커밋 뒤 Redis 토큰 회수가 늦어져도 통화에 다시 들어갈 수 없어야 한다.
             assertThat(participation.isActive("r_7", "p_1")).isFalse();
+            assertThat(tokens.find(current.roomToken())).isPresent();
+            var pending = reissue("r_7", current.roomToken());
+            assertThat(pending.statusCode()).isEqualTo(401);
+            assertThat(json.readTree(pending.body()).required("code").asString())
+                    .isEqualTo("ROOM_TOKEN_INVALID");
+            assertThat(json.readTree(pending.body()).has("livekit_token")).isFalse();
+
+            tokens.revoke("r_7", "p_1");
             assertThat(tokens.find(current.roomToken())).isEmpty();
             var rejected = reissue("r_7", current.roomToken());
             assertThat(rejected.statusCode()).isEqualTo(401);

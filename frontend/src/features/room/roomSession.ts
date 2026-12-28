@@ -1,6 +1,14 @@
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
-import { defaultRoomApi, type FetchRoomDetail } from "./roomApi";
+import {
+  currentRoomSession,
+  defaultRoomApi,
+  leaveRoom,
+  roomError,
+  type FetchRoomDetail,
+  type RoomSession,
+} from "./roomApi";
+import { useSession } from "./session";
 import type {
   InterpretationStatus,
   RoomDetail,
@@ -27,11 +35,14 @@ type SavedAudioSettings = {
 
 export type RoomSessionState = {
   roomId: string | null;
+  sessionVersion: number | null;
   myParticipantId: string | null;
   connectionState: RoomSocketConnectionState;
   authErrorCode: string | null;
   removedByHost: boolean;
   left: boolean;
+  leaving: boolean;
+  leaveError: string | null;
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
@@ -48,11 +59,14 @@ export type RoomSessionState = {
 
 const initialSessionState: RoomSessionState = {
   roomId: null,
+  sessionVersion: null,
   myParticipantId: null,
   connectionState: "idle",
   authErrorCode: null,
   removedByHost: false,
   left: false,
+  leaving: false,
+  leaveError: null,
   syncErrorCode: null,
   room: null,
   invite: null,
@@ -226,6 +240,10 @@ function applyRoomDetail(
   };
 
   return {
+    sessionVersion:
+      detail.mySessionVersion === undefined
+        ? state.sessionVersion
+        : Math.max(detail.mySessionVersion, state.sessionVersion ?? 0),
     myParticipantId: baseState.myParticipantId,
     room: baseState.room,
     invite: baseState.invite,
@@ -273,7 +291,16 @@ function applyRoomEvent(
       };
     }
     case "room.updated":
-      return { room: event.data.room };
+      // 조회 중에는 유효했던 승계도 최신 명단에서 이미 퇴장한 사람에게 되돌리지 않는다.
+      if (!Object.hasOwn(state.participants, event.data.room.hostParticipantId))
+        return {};
+      return {
+        room: event.data.room,
+        invite:
+          event.data.room.hostParticipantId === state.myParticipantId
+            ? state.invite
+            : null,
+      };
     case "interpretation.status":
       return applyInterpretationStatus(state, event.data);
     case "voice_clone.status":
@@ -282,6 +309,76 @@ function applyRoomEvent(
     case "auth.ok":
     case "auth.error":
       return {};
+  }
+}
+
+function endSession(code: string, departure?: "left" | "removed") {
+  cancelSync();
+  refresh = null;
+  activeSocket?.disconnect();
+  useRoomSession.setState({
+    ...initialSessionState,
+    roomId: useRoomSession.getState().roomId,
+    connectionState: "disconnected",
+    removedByHost: departure === "removed",
+    left: !!departure,
+    authErrorCode: code,
+  });
+}
+
+export async function leaveRoomSession(session: RoomSession) {
+  const generation = sessionGeneration;
+  function stillCurrent() {
+    const current = useSession.getState().current;
+    return (
+      generation === sessionGeneration &&
+      current?.roomToken === session.roomToken &&
+      current.roomId === session.roomId &&
+      current.participantId === session.participantId &&
+      !useRoomSession.getState().left
+    );
+  }
+  if (!stillCurrent() || useRoomSession.getState().leaving) return;
+  useRoomSession.setState({ leaving: true, leaveError: null });
+  try {
+    await leaveRoom(session);
+    // 내 퇴장 알림이 먼저 도착했거나 방을 옮겼다면 뒤늦은 응답은 무시한다.
+    if (stillCurrent()) endSession("ROOM_TOKEN_INVALID", "left");
+  } catch (error) {
+    if (!stillCurrent()) return;
+    const rejection = roomAccessError(error);
+    if (rejection) {
+      endSession(rejection);
+      return;
+    }
+    let leaveError = roomError(error);
+    // 응답이 오지 않았다면 같은 방 토큰으로 DELETE를 반복하기 전에 서버 상태를 확인한다.
+    if (error instanceof TypeError || error instanceof DOMException) {
+      leaveError =
+        "퇴장 여부를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+      try {
+        const result = await currentRoomSession(AbortSignal.timeout(10000));
+        if (!stillCurrent()) return;
+        if (result.state === "none") {
+          endSession("ROOM_TOKEN_INVALID", "left");
+          return;
+        }
+        if ("participantId" in result) {
+          if (
+            result.participantId !== session.participantId ||
+            result.roomId !== session.roomId
+          ) {
+            endSession("ROOM_TOKEN_INVALID");
+            return;
+          }
+          leaveError = "아직 이 방에 참여 중이에요. 퇴장을 다시 시도해 주세요.";
+        }
+      } catch {
+        // 조회 실패나 세션 만료만으로 퇴장 성공으로 표시하지 않는다.
+        if (!stillCurrent()) return;
+      }
+    }
+    useRoomSession.setState({ leaving: false, leaveError });
   }
 }
 
@@ -320,20 +417,6 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     connectionState: "connecting",
   });
 
-  function endSession(code: string, departure?: "left" | "removed") {
-    cancelSync();
-    refresh = null;
-    activeSocket?.disconnect();
-    useRoomSession.setState({
-      ...initialSessionState,
-      roomId: options.roomId,
-      connectionState: "disconnected",
-      removedByHost: departure === "removed",
-      left: !!departure,
-      authErrorCode: code,
-    });
-  }
-
   async function syncRoomState() {
     cancelSync();
     const controller = new AbortController();
@@ -360,6 +443,30 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         else useRoomSession.setState({ syncErrorCode: "SYNC_FAILED" });
         return;
       }
+      const current = useSession.getState().current;
+      if (
+        current?.roomToken === options.roomToken &&
+        current.resumeTarget &&
+        !current.entry
+      ) {
+        if (
+          !detail.myConsents ||
+          !detail.myConsents.aiProcessing ||
+          detail.mySessionVersion === undefined ||
+          detail.mySessionVersion < (current.sessionVersion ?? 0) ||
+          !detail.participants.some(
+            (p) => p.participantId === current.participantId,
+          )
+        ) {
+          throw new ApiError("INVALID_RESPONSE", 200);
+        }
+        useSession.setState({
+          current: {
+            ...current,
+            entry: { consent: detail.myConsents, session: current },
+          },
+        });
+      }
       // 조회 중 받은 변경을 다시 적용해 오래된 응답이 화면을 되돌리지 않게 한다.
       denied = undefined;
       useRoomSession.setState((current) => {
@@ -369,13 +476,18 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         }
         return next;
       });
-      // 조회 중 마지막으로 받은 인원수와도 다르면 누락된 명단을 한 번 더 확인한다.
+      // 조회 도중 방장이 퇴장하고 승계 알림이 유실되면 인원수만으로 감지할 수 없다.
+      const synced = useRoomSession.getState();
       const last = events.findLast((event) => "count" in event.data);
       if (
-        last &&
-        "count" in last.data &&
-        last.data.count !==
-          Object.keys(useRoomSession.getState().participants).length
+        (last &&
+          "count" in last.data &&
+          last.data.count !== Object.keys(synced.participants).length) ||
+        events.some(
+          (event) =>
+            event.type === "participant.left" &&
+            event.data.participantId === synced.room?.hostParticipantId,
+        )
       ) {
         void syncRoomState();
       }
@@ -465,6 +577,20 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         markGlossaryChanged();
         return;
       }
+      const before = useRoomSession.getState();
+      // 연속 승계에서 앞선 방장의 알림이 늦으면 대기열에도 남기지 않는다.
+      if (
+        event.type === "room.updated" &&
+        !Object.hasOwn(before.participants, event.data.room.hostParticipantId)
+      ) {
+        if (
+          !before.room ||
+          (!activeSync &&
+            !Object.hasOwn(before.participants, before.room.hostParticipantId))
+        )
+          void syncRoomState();
+        return;
+      }
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
       if (
@@ -474,13 +600,24 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         endSession("ROOM_TOKEN_INVALID", event.data.reason);
         return;
       }
+      // 승계 알림에는 방장 전용 초대 정보가 없다. 승계 이전의 조회도 교체한다.
+      if (
+        event.type === "room.updated" &&
+        event.data.room.hostParticipantId === before.myParticipantId &&
+        before.room?.hostParticipantId !== before.myParticipantId
+      ) {
+        void syncRoomState();
+        return;
+      }
       if (
         !activeSync &&
         (event.type === "participant.joined" ||
           event.type === "participant.left" ||
           event.type === "participant.updated") &&
-        Object.keys(useRoomSession.getState().participants).length !==
-          event.data.count
+        ((event.type === "participant.left" &&
+          event.data.participantId === before.room?.hostParticipantId) ||
+          Object.keys(useRoomSession.getState().participants).length !==
+            event.data.count)
       ) {
         void syncRoomState();
       }

@@ -63,7 +63,9 @@ class RoomInviteController {
     @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 중복 참여 또는 기존 요청의 활성 본인이 아님")
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
-    @ApiResponse(responseCode = "409", description = "`ROOM_FULL`: 정원이 참")
+    @ApiResponse(
+            responseCode = "409",
+            description = "`ROOM_FULL`: 정원이 참. `ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 초대, 종료된 방")
     @ApiResponse(
             responseCode = "422",

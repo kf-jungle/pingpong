@@ -1,3 +1,4 @@
+import { RoomRecovery } from "./RoomRecovery";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
@@ -144,7 +145,9 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
           다른 초대 코드 입력
         </Link>
       </nav>
-      {link !== null ? (
+      {pathname === "/rooms/current" ? (
+        <RoomRecovery auto />
+      ) : link !== null ? (
         <Invite key={link} code={link} />
       ) : pathname === "/rooms/join" && invite ? (
         <Invite key={invite.code} {...invite} />

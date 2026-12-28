@@ -4,6 +4,10 @@
 
 아직 팀 검토 전인 항목이 많다. 구현하면서 정한 내용은 담당자가 이 폴더에 반영한다.
 
+## 임시방 복귀 (2026-12-28, PP-24)
+
+[방 조회와 복귀 API](p0/room-friend-dm-file.md#임시방-복귀)는 기존 세션 쿠키를 사용한다. 방 입장 요청의 응답만 잃은 경우에는 아래 `request_id` 재시도를 먼저 사용한다. 통화만 끊으면 자리를 유지하고 방에서 나갈 때만 퇴장 API를 사용한다.
+
 ## 방 생성과 초대 입장 (2026-12-28, PP-14 리뷰 반영)
 
 웹은 [방 생성 R022](../../contracts/room/create.request.json)과 [초대 입장 R026](../../contracts/room/invite-join.request.json)에서 최상위 필드 `notice_version: "room-entry-v1"`과 `terms_accepted: true`를 반드시 보낸다. 서버는 누락·null·다른 버전을 422 `INVALID_REQUEST`, 약관 거절을 422 `CONSENT_REQUIRED`로 처리한다. 기존 `consents` 세 항목과 입장 후 변경 R029는 그대로다. [최초 동의 이력](../room-entry.md#최초-입장-동의-이력)에 구버전 영향과 검증 방법을 정리했다.
@@ -22,9 +26,9 @@ R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세�
 | [REST API 명세서](rest.md) | 브라우저와 Spring Boot가 주고받는 HTTP API 목록 | 2026-12-24 17:01 |
 | [WebSocket 이벤트 명세서](websocket.md) | 브라우저와 Spring Boot가 주고받는 실시간 이벤트 | 2026-12-24 17:27 |
 | [AI 인터페이스 명세서](ai-interface.md) | Spring Boot, 통역 워커, LiveKit 사이의 형식 | 2026-12-24 17:55 |
-| [P0 요청·응답 초안 (팀 검토 전)](p0/README.md) | P0 API 72개의 공통 규칙, 공통 객체, 확인할 것 | 2026-12-24 16:57 |
+| [P0 요청·응답 초안 (팀 검토 전)](p0/README.md) | P0 API 75개의 공통 규칙, 공통 객체, 확인할 것 | 2026-12-24 16:57 |
 | [P0 요청·응답: 로그인·내 정보·통화 (지호, 17개)](p0/auth-profile-call.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:53 |
-| [P0 요청·응답: 방·초대·친구·DM·파일 (영민, 24개)](p0/room-friend-dm-file.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:54 |
+| [P0 요청·응답: 방·초대·친구·DM·파일 (영민, 27개)](p0/room-friend-dm-file.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:54 |
 | [P0 요청·응답: 동의·목소리 샘플·메시지 (소희, 12개)](p0/consent-voice-message.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:55 |
 | [P0 요청·응답: 용어집·서버·채널·번역 (상철, 19개)](p0/glossary-server-translation.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:56 |
 

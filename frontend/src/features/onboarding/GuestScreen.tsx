@@ -1,3 +1,4 @@
+import { RoomRecovery } from "../room/RoomRecovery";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { MicOff } from "lucide-react";
@@ -296,6 +297,9 @@ export function GuestScreen() {
               )
             )}
           </header>
+          {invite && !needsConfirmation("join") && (
+            <RoomRecovery key={code} code={code} disabled={pending} />
+          )}
           {invite && full && (
             <>
               <p role="alert" className="entry-error">

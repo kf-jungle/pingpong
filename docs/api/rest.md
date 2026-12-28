@@ -21,7 +21,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 장 | 분류 | P0 | P1 | P2 | P3 | 합계 | 담당 |
 |---|---|---|---|---|---|---|---|
 | 2 | 인증 · 계정 | 11 | 10 | - | - | 21 |  |
-| 3 | 파티방 · 초대 | 13 | - | - | - | 13 |  |
+| 3 | 파티방 · 초대 | 16 | - | - | - | 16 |  |
 | 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
 | 5 | 용어집 | 5 | 7 | - | - | 12 |  |
 | 6 | 서버 · 채널 | 11 | 9 | - | - | 20 |  |
@@ -31,7 +31,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 73 | 41 | 22 | - | 136 |  |
+|  | **합계** | 76 | 41 | 22 | - | 139 |  |
 
 **인증 표기**
 
@@ -39,6 +39,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 |---|---|
 | Public | 인증 불필요 |
 | User / Guest | 로그인 사용자 / 초대받은 비로그인 사용자 |
+| Session | 기존 회원 또는 게스트의 세션 쿠키. 참여 조회 자체는 세션을 만들지 않는다. |
 | Participant / Host | 방 참여자 (게스트 포함) / 방장 |
 | Member / Owner | 서버 멤버 / 서버 소유자 |
 | Channel | 해당 채널이나 DM에 접근할 수 있는 사용자 |
@@ -82,6 +83,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/invites/{code}` | 초대 정보 조회. 링크 코드와 6자리 코드 공용 | Public |
 | P0 | POST | `/invites/{code}/join` | 입장, `room_token`·`livekit_token` 발급 | Public |
 | P0 | POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | Participant |
+| P0 | GET | `/room-sessions/current` | 세션에 연결된 현재 참여 조회 | Session |
+| P0 | POST | `/room-sessions/resume` | 기존 참여자로 복귀, 방·통화 토큰 교체 | Session |
+| P0 | PUT | `/rooms/{room_id}/participants/me/call` | 통화 연결 확인 또는 방 대기 전환 | Participant |
 | P0 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장 | Participant |
 | P0 | PUT | `/rooms/{room_id}/participants/me/consents` | 동의 항목 변경 | Participant |
 | P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
@@ -385,6 +389,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
     "map": null,
     "capacity": 2,
     "visibility": "private",
+    "host_participant_id": "p_1",
     "permissions": {
       "room_code_view": "host",
       "glossary_edit": "all"
@@ -402,6 +407,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
       "speak_lang": "ko"
     }
   ],
+  "my_participant_id": "p_1",
+  "my_session_version": 0,
+  "my_consents": { "ai_processing": true, "voice_sample": true, "transcript": false },
   "my_settings": {
     "speak_lang": "ko",
     "listen_lang": "ko",
@@ -618,12 +626,12 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **파티방 · 초대**
 
-- 일시적 연결 끊김과 퇴장의 구분, 재접속 유예 시간
+- [임시방 복귀](p0/room-friend-dm-file.md#임시방-복귀)의 유예 정책을 다른 방 유형에 적용할 범위
 - 입장 전 게스트 식별 방법과 녹음 소유자 확인
 - 초대 링크 만료 기준
 - LiveKit 이벤트 유실 시 빈 방 정리 방법
 - 공개 파티 목록 갱신 시점: 화면을 열 때 다시 조회 / 실시간 갱신
-- 방장이 먼저 나갔을 때 방장 권한을 넘기는 방법
+- [임시방 승계](p0/room-friend-dm-file.md#delete-roomsroom_idparticipantsme)와 별개로 상시 서버의 소유권 이전 규칙
 - 반복 입장·도배와 6자리 코드 대입 시도를 막는 기준
 - 게스트를 내보낸 방장에게 새 코드를 알리는 방법. `GET /rooms/{room_id}`를 다시 조회하는 방식 제안
 

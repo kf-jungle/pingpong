@@ -1215,6 +1215,33 @@ export const endpoints = {
     screen: "-",
     auth: "권한",
   },
+  R136: {
+    method: "GET",
+    path: "/room-sessions/current",
+    priority: "P0",
+    owner: "영민",
+    detail: "현재 참여 중인 방 조회",
+    screen: "call-reconnect",
+    auth: "Session",
+  },
+  R137: {
+    method: "POST",
+    path: "/room-sessions/resume",
+    priority: "P0",
+    owner: "영민",
+    detail: "기존 참여자로 복귀",
+    screen: "call-reconnect",
+    auth: "Session",
+  },
+  R138: {
+    method: "PUT",
+    path: "/rooms/{room_id}/participants/me/call",
+    priority: "P0",
+    owner: "영민",
+    detail: "통화 연결 또는 방 대기 전환",
+    screen: "channel-voice",
+    auth: "Participant",
+  },
 } as const;
 export type EndpointId = keyof typeof endpoints;
 export const events = [
@@ -1251,7 +1278,7 @@ export const events = [
     priority: "P0",
     dir: "S→C",
     event: "room.updated",
-    info: "공개 범위 변경",
+    info: "방장 승계, 공개 범위 변경",
     channel: "room",
   },
   {

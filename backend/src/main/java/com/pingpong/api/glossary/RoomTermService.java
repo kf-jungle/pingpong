@@ -1,6 +1,7 @@
 package com.pingpong.api.glossary;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -37,6 +38,7 @@ class RoomTermService {
     private final DefaultTerms defaultTerms;
     private final RoomGlossarySnapshots snapshots;
     private final RoomParticipation participation;
+    private final RoomTokenService tokens;
     private final TermTranslator translator;
 
     RoomTermService(
@@ -44,11 +46,13 @@ class RoomTermService {
             DefaultTerms defaultTerms,
             RoomGlossarySnapshots snapshots,
             RoomParticipation participation,
+            RoomTokenService tokens,
             TermTranslator translator) {
         this.roomTerms = roomTerms;
         this.defaultTerms = defaultTerms;
         this.snapshots = snapshots;
         this.participation = participation;
+        this.tokens = tokens;
         this.translator = translator;
     }
 
@@ -102,7 +106,7 @@ class RoomTermService {
      * 확인한다.
      */
     @Transactional
-    Registered register(RoomParticipant me, RegisterTermRequest request) {
+    Registered register(RoomParticipant me, RegisterTermRequest request, String token) {
         var sourceLang = code(request.sourceLang());
         var sourceText = request.sourceText().strip();
         var key = Key.of(sourceLang, sourceText);
@@ -114,7 +118,7 @@ class RoomTermService {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
 
-        var room = lockRoom(me);
+        var room = lockRoom(me, token);
         var defaults = defaultTerms.find(room.game(), room.map());
         var before = roomTerms.findAll(me.roomId());
 
@@ -150,8 +154,8 @@ class RoomTermService {
 
     /** 방에서 고친 용어를 지워 다음 발화부터 기본 용어를 쓰게 한다. 저장과 같이 워커가 읽는 용어집을 바꾸지 못하면 삭제도 취소한다. */
     @Transactional
-    TermResponse delete(RoomParticipant me, String termId) {
-        var room = lockRoom(me);
+    TermResponse delete(RoomParticipant me, String termId, String token) {
+        var room = lockRoom(me, token);
         var term =
                 roomTerms
                         .find(me.roomId(), termId)
@@ -169,11 +173,15 @@ class RoomTermService {
     }
 
     /** 방을 잠그고 아직 참여 중인지 확인한다. 이 뒤로 트랜잭션이 끝날 때까지 다른 사람은 이 방의 용어를 바꾸지 못한다. */
-    private RoomTerms.Room lockRoom(RoomParticipant me) {
+    private RoomTerms.Room lockRoom(RoomParticipant me, String token) {
         var room =
                 roomTerms
                         .lockRoom(me.roomId())
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        // 방 잠금을 기다리는 동안 다른 탭에서 복귀하면 참여자 ID는 같아도 이전 토큰은 무효다.
+        if (tokens.find(token).filter(me::equals).isEmpty()) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
         requireActive(me);
         return room;
     }

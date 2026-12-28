@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pingpong.api.call.InterpretationSettingsResponse;
 import com.pingpong.api.call.InterpretationStatus;
 import com.pingpong.api.call.VoiceCloneStatus;
+import com.pingpong.api.consent.Consents;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.NotNull;
@@ -18,6 +19,8 @@ record RoomDetailResponse(
                 RoomInvite invite,
         @NotNull @Schema(description = "현재 참여자") List<RoomParticipantResponse> participants,
         @NotNull @Schema(description = "내 통역 설정") InterpretationSettingsResponse mySettings,
+        @NotNull @Schema(description = "현재 참여자의 최신 동의") Consents myConsents,
+        @Schema(description = "현재 참여자의 통화·복귀 변경 번호") long mySessionVersion,
         @NotNull @Schema(description = "통역 상태 (검토 중)") InterpretationStatus interpretationStatus,
         @Nullable
                 @Schema(

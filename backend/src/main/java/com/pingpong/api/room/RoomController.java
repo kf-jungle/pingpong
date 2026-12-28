@@ -2,6 +2,7 @@ package com.pingpong.api.room;
 
 import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -98,6 +99,7 @@ class RoomController {
                     - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 약관 동의 또는 안내 버전 누락, 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치\
                     """)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 방에 참여 중이거나 기존 요청의 활성 방장이 아님")
+    @ApiResponse(responseCode = "409", description = "`ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 같은 요청 처리 중")
     @PostMapping("/rooms")
     @ResponseStatus(HttpStatus.CREATED)
@@ -161,25 +163,31 @@ class RoomController {
     @PostMapping("/rooms/{room_id}/invite-code")
     IssueInviteCodeResponse issueInviteCode(
             @PathVariable("room_id") String roomId,
-            @AuthenticationPrincipal RoomParticipant caller) {
-        return rooms.issueCode(caller);
+            @AuthenticationPrincipal RoomParticipant caller,
+            HttpServletRequest request) {
+        return rooms.issueCode(caller, RoomTokenService.bearer(request));
     }
 
     @Operation(
-            summary = "퇴장, 1:1 통화 종료",
+            summary = "파티방 퇴장",
             description =
                     """
                     **우선순위:** P0 · **인증:** Participant
 
-                    - 방 전체에 WebSocket `participant.left`를 보낸다. 1:1 통화면 상대에게 `call.ended`(`reason: hung_up`)를 보낸다.
+                    - 방 전체에 WebSocket `participant.left`를 보낸다. 방장이 바뀌면 `room.updated`를 이어서 보낸다.
                     - 파티방은 마지막 참여자가 나가면 방과 임시 기록을 삭제한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "204", description = "퇴장 완료. 응답 본문 없음")
+    @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 방 토큰이 없거나 무효함")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 퇴장한 참여자")
     @DeleteMapping("/rooms/{room_id}/participants/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void leave(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    void leave(
+            @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant caller,
+            HttpServletRequest request) {
+        rooms.leave(caller, RoomTokenService.bearer(request));
     }
 
     @Operation(
