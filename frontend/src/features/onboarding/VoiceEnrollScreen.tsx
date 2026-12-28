@@ -23,9 +23,11 @@ const prompts = [
 ];
 
 export function VoiceEnrollScreen({
+  notice,
   onContinue,
   onDelete,
 }: {
+  notice?: string;
   onContinue?: () => void;
   onDelete?: () => void;
 }) {
@@ -135,6 +137,7 @@ export function VoiceEnrollScreen({
             <VoiceSummary autoId={autoId} onDelete={onDelete} />
           ) : (
             <>
+              {notice && <p role="status">{notice}</p>}
               <SpeakerTest
                 disabled={mic.index !== null || saving}
                 onPlaying={setTestingSpeaker}

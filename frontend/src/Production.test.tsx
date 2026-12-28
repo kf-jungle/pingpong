@@ -89,6 +89,7 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: "초대 확인" }));
   await screen.findByLabelText("닉네임");
   expect(location.pathname).toBe("/rooms/join");
+  expect(JSON.stringify(history.state)).not.toContain(code);
   expect(fetch).toHaveBeenCalledWith(
     "/api/v1/invites/" + code,
     expect.anything(),
@@ -114,4 +115,44 @@ test("배포본에서도 목소리를 관리하고 기본 목소리로 홈에 �
   expect(screen.queryByLabelText("4단계 중 4단계")).toBeNull();
   fireEvent.click(back);
   await screen.findByLabelText("초대 코드 또는 링크");
+});
+
+test("삭제 결과를 확인할 수 없을 때 녹음 화면 안에 안내를 표시한다", async () => {
+  const message =
+    "이 세션에서 샘플을 찾을 수 없어 삭제 여부를 확인하지 못했어요.";
+  history.replaceState({ usr: { message } }, "", "/screens/voice-enroll");
+  render(<App />);
+  const notice = await screen.findByText(message);
+  expect(notice.closest(".voice-enrollment")).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "기본 목소리로 계속" }));
+  await screen.findByLabelText("초대 코드 또는 링크");
+  expect(screen.queryByText(message)).toBeNull();
+});
+
+test("이전 초대 화면에서 다른 방의 코드를 조회하거나 입장하지 않는다", async () => {
+  useInvitation.setState({ pending: { code: "654321", originKey: "second" } });
+  history.replaceState(
+    { usr: { inviteFrom: "first" }, key: "older", idx: 1 },
+    "",
+    "/rooms/join",
+  );
+  render(<App />);
+  await screen.findByText(/입장 정보가 없어요/);
+  expect(screen.queryByLabelText("닉네임")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("오프라인에서 초대 조회를 중단하고 직접 다시 확인할 수 있다", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    open("/i/offline-link");
+    await screen.findByText(/오프라인 상태/);
+    expect(fetch).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    await screen.findByLabelText("닉네임");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    online.mockRestore();
+  }
 });

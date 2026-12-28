@@ -12,7 +12,7 @@ import {
 export { invitePreview } from "../room/roomApi";
 
 export const useInvitation = create<{
-  pending: { code: string; preview?: Preview } | null;
+  pending: { code: string; preview?: Preview; originKey?: string } | null;
   failure: { code: string; expired: boolean } | null;
 }>(() => ({ pending: null, failure: null }));
 

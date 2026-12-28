@@ -29,6 +29,16 @@ export function RoomRealtime() {
       disconnectRoomSession();
     };
   }, [roomId, participantId, roomToken]);
+  // 방 토큰은 탭 메모리에만 있다. 앱 내부 이동과 달리 문서를 떠나면 복원할 수 없다.
+  useEffect(() => {
+    if (import.meta.env.DEV || !roomToken || ended) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [roomToken, ended]);
   useEffect(() => {
     if (!ended) return;
     const current = useSession.getState().current;

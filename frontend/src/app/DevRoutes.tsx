@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { action, control, dismiss } from "./actions";
 import { ChatOverlay, type ChatTool } from "../features/chat/ChatOverlay";
@@ -10,6 +10,7 @@ import { views } from "./views";
 import { createParty, notify, read, update, useDemo } from "./store";
 import { hidesDemoCall, useRoomCall } from "../features/room/roomCall";
 import { useSession } from "../features/room/session";
+import { RoomScreen } from "../features/room/RoomScreen";
 import { CallDevPage } from "../features/call/CallDevPage";
 import { MicPermissionHelp } from "../features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "../features/call/SpeechDemo";
@@ -217,9 +218,6 @@ function Screen() {
     </div>
   );
 }
-const RoomScreen = lazy(async () => ({
-  default: (await import("../features/room/RoomScreen")).RoomScreen,
-}));
 export default function DevRoutes() {
   const { pathname } = useLocation();
   if (pathname === "/dev/speech") return <SpeechDemo />;

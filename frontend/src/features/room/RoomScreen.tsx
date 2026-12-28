@@ -11,6 +11,7 @@ import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
   previewInvite,
+  requireRoomConnection,
   roomError,
   type Preview,
   type RoomSession,
@@ -21,7 +22,12 @@ import "./room.css";
 function Invite({ code, preview }: { code: string; preview?: Preview }) {
   const query = useQuery({
     queryKey: ["invite", code],
-    queryFn: ({ signal }) => previewInvite(code, signal),
+    // 오프라인에서도 대기 화면에 머물지 않고 재시도 방법을 보여 준다.
+    networkMode: "always",
+    queryFn: ({ signal }) => {
+      requireRoomConnection();
+      return previewInvite(code, signal);
+    },
     // 숫자 코드는 입력 화면에서 확인한 정보를 그대로 보여 준다.
     initialData: preview,
     refetchOnMount: false,
@@ -56,8 +62,9 @@ function BlockedEntry() {
   return (
     <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
       <p>
-        한 번에 한 방에만 참여할 수 있어요. 먼저 현재 방에서 퇴장한 뒤 새 방을
-        만들거나 다른 방에 입장해 주세요.
+        {import.meta.env.DEV
+          ? "한 번에 한 방에만 참여할 수 있어요. 먼저 현재 방에서 퇴장한 뒤 새 방을 만들거나 다른 방에 입장해 주세요."
+          : "한 번에 한 방에만 참여할 수 있어요. 통화에서 나가도 현재 방에는 계속 참여해요."}
       </p>
       <footer className="cr-actions">
         <button type="button" onClick={close}>
@@ -93,12 +100,14 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
 }
 
 export function RoomScreen({ home }: { home?: ReactNode }) {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const current = useSession((s) => s.current);
   // EntryForm이 세션을 저장한 뒤 성공 콜백에서 방으로 이동할 때까지 폼을 유지한다.
   const entering = useIsMutating({ mutationKey: ["room", "entry"] }) > 0;
   // 입장 성공으로 초대가 지워져도 화면 이동이 끝날 때까지 현재 폼을 유지한다.
-  const [invite] = useState(() => useInvitation.getState().pending);
+  const [pending] = useState(() => useInvitation.getState().pending);
+  // 뒤로 가기로 연 과거 화면에서 나중에 입력한 초대를 사용하지 않는다.
+  const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
     document.title = "파티방 · PingPong";
   }, []);
@@ -170,6 +179,12 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         <Invite key={invite.code} {...invite} />
       ) : (
         <>
+          {!import.meta.env.DEV && pathname === "/rooms/current" && (
+            <p role="status">
+              새로고침하거나 다른 탭에서 열면 이전 방으로 자동 복귀할 수 없어요.
+              참여 중인 탭이 남아 있다면 그 탭으로 돌아가세요.
+            </p>
+          )}
           {needsConfirmation("join") && (
             <p role="status">{entryWarning.join}</p>
           )}

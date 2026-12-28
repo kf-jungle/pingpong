@@ -19,7 +19,7 @@ function inviteCode(value: string) {
 
 export function RoomHome() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, key } = useLocation();
   const [invalid, setInvalid] = useState(false);
   return (
     <main className="room-page room-home">
@@ -50,8 +50,11 @@ export function RoomHome() {
               return;
             }
             // 초대 코드는 주소창이나 브라우저 방문 기록에 남기지 않는다.
-            useInvitation.setState({ pending: { code }, failure: null });
-            void navigate("/rooms/join");
+            useInvitation.setState({
+              pending: { code, originKey: key },
+              failure: null,
+            });
+            void navigate("/rooms/join", { state: { inviteFrom: key } });
           }}
         >
           <label htmlFor="room-invite">초대 코드 또는 링크</label>

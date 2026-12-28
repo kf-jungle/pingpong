@@ -578,3 +578,19 @@ test("배포 방의 명단, 내 프로필과 발화자 표시에 닉네임의 �
   expect(initials(".cr-dock .cr-actions")).toEqual(["👩‍💻"]);
   expect(document.querySelector(".cr-avatar svg")).toBeNull();
 });
+
+test("배포 방에 참여 중일 때만 문서를 닫기 전에 확인한다", async () => {
+  vi.stubEnv("DEV", false);
+  const leaving = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  useSession.setState({ current });
+  mockCurrentRoom();
+  openRoom("/rooms/current", true);
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(leaving()).toBe(true);
+  act(() => useSession.setState({ current: null }));
+  expect(leaving()).toBe(false);
+});
