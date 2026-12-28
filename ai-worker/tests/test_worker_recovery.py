@@ -55,7 +55,7 @@ async def _call(synthesize: Callable = _voice) -> AsyncIterator[tuple[Interprete
         patch("interpretation.listener_tracks.rtc.LocalAudioTrack.create_audio_track"),
         patch(
             "interpretation.listener_tracks.rtc.AudioSource",
-            side_effect=lambda rate, channels: Mock(
+            side_effect=lambda rate, channels, *, queue_size_ms: Mock(
                 sample_rate=rate,
                 num_channels=channels,
                 capture_frame=AsyncMock(),

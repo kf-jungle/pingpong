@@ -64,3 +64,91 @@ def test_합성_시간초과는_재생_보고_누락에_포함하지_않는다()
     report.device_result("p_2", REQUEST.utterance_id, played_at=datetime.now(UTC))
     assert report.status("p_2") == "tts_failed"
     assert not report.played_at
+
+
+def test_동시_화자는_한_프레임에_섞고_짧은_말이_끝나도_긴_말을_끝까지_보낸다() -> None:
+    async def run() -> None:
+        source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+        output = LiveKitOutput({"p_2": source})
+        other = replace(REQUEST, participant_id="p_3", sequence=2)
+        first = b"\xff\x7f" * 480
+        second = b"\x00\x40" * 480
+        await asyncio.gather(output("p_2", REQUEST, first), output("p_2", other, second * 2))
+        frames = [bytes(item.args[0].data) for item in source.capture_frame.await_args_list]
+        assert frames == [first, second]
+        source.wait_for_playout.assert_awaited_once()
+        source.clear_queue.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_한_화자만_취소하면_다른_화자의_프레임과_버퍼는_유지한다() -> None:
+    async def run() -> None:
+        source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+        output = LiveKitOutput({"p_2": source})
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def capture(frame: rtc.AudioFrame) -> None:
+            started.set()
+            await release.wait()
+
+        source.capture_frame.side_effect = capture
+        other = replace(REQUEST, participant_id="p_3", sequence=2)
+        pcm = b"\x00\x04" * 480
+        one = asyncio.create_task(output("p_2", REQUEST, pcm * 3))
+        two = asyncio.create_task(output("p_2", other, pcm * 3))
+        await asyncio.wait_for(started.wait(), 1)
+        one.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await one
+        release.set()
+        await asyncio.wait_for(two, 1)
+        frames = [bytes(item.args[0].data) for item in source.capture_frame.await_args_list]
+        assert frames[0] != pcm
+        assert frames[1:] == [pcm, pcm]
+        source.clear_queue.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_재생_도중_합류한_화자는_다음_프레임부터_섞인다() -> None:
+    async def run() -> None:
+        source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+        output = LiveKitOutput({"p_2": source})
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def capture(frame: rtc.AudioFrame) -> None:
+            started.set()
+            await release.wait()
+
+        source.capture_frame.side_effect = capture
+        other = replace(REQUEST, participant_id="p_3", sequence=2)
+        pcm = b"\x00\x04" * 480
+        first = asyncio.create_task(output("p_2", REQUEST, pcm * 3))
+        await asyncio.wait_for(started.wait(), 1)
+        second = asyncio.create_task(output("p_2", other, b"\x00\xfc" * 480))
+        release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 1)
+        frames = [bytes(item.args[0].data) for item in source.capture_frame.await_args_list]
+        assert frames == [pcm, bytes(960), pcm]
+
+    asyncio.run(run())
+
+
+def test_혼합_송출이_실패하면_두_화자에게_알리고_다음_발화는_다시_보낸다() -> None:
+    async def run() -> None:
+        source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+        output = LiveKitOutput({"p_2": source})
+        source.capture_frame.side_effect = OSError
+        other = replace(REQUEST, participant_id="p_3", sequence=2)
+        pcm = b"\x00\x04" * 480
+        results = await asyncio.gather(
+            output("p_2", REQUEST, pcm), output("p_2", other, pcm), return_exceptions=True
+        )
+        assert all(isinstance(error, OSError) for error in results)
+        source.clear_queue.assert_called_once()
+        source.capture_frame.side_effect = None
+        await output("p_2", REQUEST, pcm)
+        assert source.capture_frame.await_count == 2
+
+    asyncio.run(run())

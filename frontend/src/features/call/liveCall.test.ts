@@ -52,7 +52,9 @@ test.each([
 
     let packets: number | undefined;
     const track = {
+      kind: "audio",
       attach: vi.fn(),
+      setVolume: vi.fn(),
       getRTCStatsReport: async () =>
         packets === undefined
           ? undefined
@@ -79,3 +81,56 @@ test.each([
     expect(await originalVolumeAfter(70)).toBe(0);
   },
 );
+
+test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량을 유지한다", () => {
+  const on = vi.spyOn(Room.prototype, "on");
+  const call = createLiveCall(me, [me, speaker], vi.fn());
+  const room = on.mock.contexts[0] as Room;
+  expect(room.options.webAudioMix).toBe(true);
+  const audio = () => ({
+    kind: "audio",
+    attach: vi.fn(),
+    detach: vi.fn(),
+    setVolume: vi.fn(),
+  });
+  const worker = {
+    isAgent: true,
+    attributes: {},
+  } as unknown as RemoteParticipant;
+  const mine = { trackName: "interpretation:p_1" } as RemoteTrackPublication;
+  const first = audio(),
+    other = audio(),
+    next = audio();
+  const subscribe = (track: ReturnType<typeof audio>, publication = mine) =>
+    room.emit(
+      RoomEvent.TrackSubscribed,
+      track as unknown as RemoteTrack,
+      publication,
+      worker,
+    );
+
+  call.setInterpretationVolume(150);
+  subscribe(other, {
+    trackName: "interpretation:p_2",
+  } as RemoteTrackPublication);
+  subscribe(first);
+  subscribe(first);
+  expect(other.attach).not.toHaveBeenCalled();
+  expect(other.setVolume).not.toHaveBeenCalled();
+  expect(first.attach).toHaveBeenCalledTimes(1);
+  expect(first.setVolume).toHaveBeenLastCalledWith(1.5);
+  call.setInterpretationVolume(0);
+  expect(first.setVolume).toHaveBeenLastCalledWith(0);
+  room.emit(
+    RoomEvent.TrackUnsubscribed,
+    first as unknown as RemoteTrack,
+    mine,
+    worker,
+  );
+  expect(first.detach).toHaveBeenCalledOnce();
+  subscribe(next);
+  expect(next.setVolume).toHaveBeenLastCalledWith(0);
+  call.setInterpretationVolume(200);
+  expect(next.setVolume).toHaveBeenLastCalledWith(2);
+  expect(first.setVolume).toHaveBeenLastCalledWith(0);
+});

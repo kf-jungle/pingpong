@@ -59,6 +59,7 @@ import {
   joinRoomCall,
   awaitingCallRestore,
   leaveRoomCall,
+  setRoomInterpretationVolume,
   setRoomMicrophone,
   startRoomSound,
   useRoomCall,
@@ -414,7 +415,16 @@ function Members({
   );
 }
 
-function RoomVoice({ call, error }: { call: CallState; error: string }) {
+function RoomVoice({
+  call,
+  error,
+  interpretationOn,
+}: {
+  call: CallState;
+  error: string;
+  interpretationOn: boolean;
+}) {
+  const volume = useRoomCall((s) => s.interpretationVolume);
   const reconnecting = call.connection !== "connected";
   const alone = Object.keys(call.volumes).length === 0;
   return (
@@ -432,6 +442,24 @@ function RoomVoice({ call, error }: { call: CallState; error: string }) {
               : interpretationLabels[call.interpretation]}
       </p>
       {error && <p role="alert">{error}</p>}
+      {interpretationOn && (
+        <div className="cr-volume">
+          <label htmlFor="interpretation-volume">통역 음량</label>
+          <input
+            type="range"
+            min={0}
+            max={200}
+            step={5}
+            value={volume}
+            id="interpretation-volume"
+            aria-valuetext={volume + "%"}
+            onChange={(event) =>
+              setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
+            }
+          />
+          <output htmlFor="interpretation-volume">{volume}%</output>
+        </div>
+      )}
       <div className="cr-actions">
         {call.soundBlocked && (
           <button type="button" className="cr-dark" onClick={startRoomSound}>
@@ -950,7 +978,15 @@ function RoomView({
           </CallDemo>
         ) : (
           <section className="cr-captions" aria-label="음성 통화">
-            {voice ? <RoomVoice call={voice} error={voiceError} /> : waiting}
+            {voice ? (
+              <RoomVoice
+                call={voice}
+                error={voiceError}
+                interpretationOn={room.interpretationOn}
+              />
+            ) : (
+              waiting
+            )}
             <CallStatusRetry />
           </section>
         )}

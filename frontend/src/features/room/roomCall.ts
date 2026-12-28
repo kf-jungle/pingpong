@@ -37,11 +37,12 @@ const idle = {
 /** 화면을 옮기면 방 화면이 사라지므로 통화는 화면 밖에 둔다. `call`은 연결된 동안에만 있다. */
 export const useRoomCall = create<{
   call: CallState | null;
+  interpretationVolume: number;
   connecting: boolean;
   restoring: boolean;
   error: string;
   retryStatus: (() => void) | null;
-}>(() => idle);
+}>(() => ({ ...idle, interpretationVolume: 100 }));
 
 /** 통화 중이거나 끊김을 안내하는 동안에는 시연용 통화를 함께 보여 주지 않는다. */
 export const hidesDemoCall = (s: { call: CallState | null; error: string }) =>
@@ -74,8 +75,10 @@ useSession.subscribe(({ current }, { current: previous }) => {
     current?.roomToken !== previous?.roomToken ||
     current?.participantId !== previous?.participantId ||
     current?.roomId !== previous?.roomId
-  )
+  ) {
     end();
+    useRoomCall.setState({ interpretationVolume: 100 });
+  }
 });
 
 // 이전 화면의 권한이 끝나면 재입장 안내가 남아 있어도 송출과 수신은 중단한다.
@@ -216,6 +219,9 @@ export async function joinRoomCall(
       speakers(room),
       onChange,
     );
+    mine.live.setInterpretationVolume(
+      useRoomCall.getState().interpretationVolume,
+    );
     await mine.live.join(livekitUrl(), token);
     joined = true;
     // 연결하는 동안의 변화는 화면에 알리지 않았으므로 지금 상태를 한 번 알린다.
@@ -260,6 +266,11 @@ async function loadParticipants(mine: Active, ids: string[]) {
     return;
   mine.known = new Set(Object.keys(state.participants));
   mine.live?.setParticipants(Object.values(state.participants));
+}
+
+export function setRoomInterpretationVolume(percent: number) {
+  useRoomCall.setState({ interpretationVolume: percent });
+  active?.live?.setInterpretationVolume(percent);
 }
 
 export async function setRoomMicrophone(on: boolean) {

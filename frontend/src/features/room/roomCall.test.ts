@@ -5,7 +5,12 @@ import callRequest from "../../../../contracts/room/call-state.request.json";
 import callResponse from "../../../../contracts/room/call-state.response.json";
 import detail from "../../../../contracts/room/detail.response.json";
 import { createLiveCall, type CallState } from "../call/liveCall";
-import { joinRoomCall, leaveRoomCall, useRoomCall } from "./roomCall";
+import {
+  joinRoomCall,
+  leaveRoomCall,
+  setRoomInterpretationVolume,
+  useRoomCall,
+} from "./roomCall";
 import {
   connectRoomSession,
   disconnectRoomSession,
@@ -69,6 +74,7 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
     join,
     setParticipants,
     setMicrophone: vi.fn(),
+    setInterpretationVolume: vi.fn(),
     startSound: vi.fn(),
     leave,
   });
@@ -391,4 +397,16 @@ test("복귀 보고가 실패하고 종료 반영이 늦어지면 대기 전환�
   }
   expect(useRoomSession.getState().sessionVersion).toBe(3);
   expect(useRoomCall.getState().retryStatus).toBeNull();
+});
+
+test("통역 음량을 현재 통화에 적용하고 방을 나가면 초기화한다", async () => {
+  await startCall();
+  const live = vi.mocked(createLiveCall).mock.results[0].value;
+  expect(live.setInterpretationVolume).toHaveBeenCalledWith(100);
+  setRoomInterpretationVolume(145);
+  expect(live.setInterpretationVolume).toHaveBeenLastCalledWith(145);
+  leaveRoomCall();
+  expect(useRoomCall.getState().interpretationVolume).toBe(145);
+  useSession.setState({ current: null });
+  expect(useRoomCall.getState().interpretationVolume).toBe(100);
 });

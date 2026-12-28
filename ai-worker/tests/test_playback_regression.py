@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from test_playback import room, synthesize, translation
@@ -169,5 +169,116 @@ def test_통역을_껐다_켜면_직전_발화는_끝까지_보내고_꺼진_구
             assert heard == [("p_2", 1), ("p_2", 4)]
         finally:
             await player.close()
+
+    asyncio.run(run())
+
+
+def test_한_화자의_5초_통역_네_개는_오래_기다려도_모두_한번씩_순서대로_보낸다() -> None:
+    async def run() -> None:
+        state, release = room(), asyncio.Event()
+        heard = []
+
+        async def send(key: str, request: TtsRequest, pcm: bytes) -> None:
+            heard.append(request.sequence)
+            await release.wait()
+            clock.return_value += 5
+
+        player = RoomPlayback(state, synthesize, send, timeout_ms=1000, max_wait_ms=100)
+        with patch("interpretation.playback.monotonic", return_value=0.0) as clock:
+            try:
+                for number in (1, 2, 3, 4):
+                    item = replace(translation(number), is_urgent=number == 4)
+                    await player.submit(item, state, sequence=number)
+                assert heard == [1]
+                release.set()
+                await player.drain()
+                assert heard == [1, 2, 3, 4]
+                assert await player.submit(translation(2), state, sequence=2) is None
+            finally:
+                await player.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("phase", ["합성", "송출"])
+def test_앞_화자의_두_문장이_밀려도_다른_화자는_바로_시작한다(phase: str) -> None:
+    async def run() -> None:
+        state = room()
+        state.participants["p_3"] = dict(state.participants["p_1"], participant_id="p_3")
+        started, release, other = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        heard = []
+
+        async def render(
+            request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            if request.sequence == 1 and phase == "합성":
+                started.set()
+                await release.wait()
+            return await synthesize(request, play, timeout_ms=timeout_ms)
+
+        async def send(key: str, request: TtsRequest, pcm: bytes) -> None:
+            heard.append(request.sequence)
+            if request.sequence == 1 and phase == "송출":
+                started.set()
+                await release.wait()
+            if request.sequence == 3:
+                other.set()
+
+        player = RoomPlayback(state, render, send, timeout_ms=2000, max_wait_ms=5000)
+        first = asyncio.create_task(player.submit(translation(1), state, sequence=1))
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+            await player.submit(translation(2), state, sequence=2)
+            third = replace(translation(3), participant_id="p_3")
+            await player.submit(third, state, sequence=3)
+            await asyncio.wait_for(other.wait(), 1)
+            assert heard == ([3] if phase == "합성" else [1, 3])
+            assert await player.submit(third, state, sequence=3) is None
+            release.set()
+            await first
+            await asyncio.wait_for(player.drain(), 1)
+            assert heard == ([3, 1, 2] if phase == "합성" else [1, 3, 2])
+        finally:
+            release.set()
+            await player.close()
+            await asyncio.gather(first, return_exceptions=True)
+
+    asyncio.run(run())
+
+
+def test_밀린_통역의_음높이를_유지하며_속도를_높여_다음_발화의_대기를_줄인다() -> None:
+    async def run() -> None:
+        state, release = room(), asyncio.Event()
+        heard = []
+        # 1.55초짜리 400Hz 시험 신호다. 두 번 그대로 들으면 세 번째가 3초를 넘는다.
+        pcm = (b"\x00\x10" * 30 + b"\x00\xf0" * 30) * 620
+
+        async def render(
+            request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            play(pcm)
+            return await synthesize(request, lambda _: None, timeout_ms=timeout_ms)
+
+        async def send(key: str, request: TtsRequest, audio: bytes) -> None:
+            await release.wait()
+            heard.append(audio)
+            clock.return_value += len(audio) / 48000
+
+        player = RoomPlayback(state, render, send, timeout_ms=1000, max_wait_ms=100)
+        with patch("interpretation.playback.monotonic", return_value=0.0) as clock:
+            try:
+                for number in (1, 2, 3):
+                    await player.submit(translation(number), state, sequence=number)
+                release.set()
+                await player.drain()
+                first, faster, last = heard
+                assert first == last == pcm
+                duration = len(faster) / 48000
+                assert duration == pytest.approx(1.55 / 1.15, abs=0.01)
+                samples = memoryview(faster).cast("h")
+                periods = sum(a < 0 <= b for a, b in zip(samples, samples[1:], strict=False))
+                assert periods / duration == pytest.approx(400, abs=2)
+            finally:
+                await player.close()
 
     asyncio.run(run())
