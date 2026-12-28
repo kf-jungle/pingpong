@@ -70,7 +70,7 @@
 | `sample_rate_hz` | integer 또는 null | O | 음성의 샘플레이트. 성공이면 `24000`, 실패면 `null` | 제안 |
 | `is_urgent` | boolean | O | 입력과 같은 값 | 제안 |
 | `is_cancel` | boolean | O | 입력과 같은 값 | 제안 |
-| `duration_ms` | integer | O | 호출부터 첫 소리를 재생할 수 있을 때까지 걸린 시간(ms). 재생기의 시작 버퍼를 채우는 시간을 포함한다 (T14) | 제안 |
+| `duration_ms` | integer | O | 호출부터 첫 소리를 재생할 수 있을 때까지 걸린 시간(ms). 재생기의 시작 버퍼를 채우는 시간을 포함한다 (T14). 실패하면 호출부터 실패할 때까지 걸린 시간이다 | 제안 |
 | `error_code` | string 또는 null | O | 실패 이유. 성공이면 `null` | 제안 |
 
 음성은 JSON에 넣지 않고 출력과 따로 전달한다. 받는 쪽은 T7의 재생기다.
