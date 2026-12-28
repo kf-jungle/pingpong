@@ -1,0 +1,414 @@
+package com.pingpong.api.glossary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.websocket.RoomSessionRegistry;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class RoomTermRegistrationTests {
+
+    private static final String ROOM = "r_23";
+    private static final String STATE = "room:r_23:state";
+
+    @Autowired JdbcTemplate db;
+    @Autowired StringRedisTemplate redis;
+    @Autowired JsonMapper json;
+    @Autowired RoomTokenService tokens;
+    @Autowired RoomGlossarySnapshots snapshots;
+    @Autowired DefaultTerms defaultTerms;
+    @Autowired RoomSessionRegistry sessions;
+    @LocalServerPort int port;
+
+    private String token;
+
+    @BeforeEach
+    void openRoom() throws Exception {
+        db.update(
+                "INSERT INTO rooms (room_id, name, game, capacity, visibility) VALUES (?, '테스트 방', 'pubg', 4, 'private')",
+                ROOM);
+        db.update(
+                """
+                INSERT INTO participants (participant_id, room_id, guest_id, number, nickname, is_host,
+                    speak_lang, listen_lang, interpretation_on, voice_clone_on, transcript_consent,
+                    ai_processing_consent, voice_sample_consent)
+                VALUES ('p_23', ?, 'g_23', 1, '플레이어', true, 'ko', 'ko', true, false, false, true, true)
+                """,
+                ROOM);
+        snapshots.createForNewRoom(ROOM, "pubg", null);
+        var state =
+                (ObjectNode)
+                        json.readTree(Files.readString(Path.of("../contracts/redis/state.json")));
+        redis.opsForValue().set(STATE, json.writeValueAsString(state.put("room_id", ROOM)));
+        token = tokens.issueTokens(ROOM, "p_23").roomToken();
+    }
+
+    @AfterEach
+    void closeRoom() {
+        tokens.revoke(ROOM, "p_23");
+        snapshots.deleteAll(ROOM);
+        redis.delete(STATE);
+        db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
+        db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
+        db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
+    }
+
+    private HttpResponse<String> send(String method, String body) throws Exception {
+        var request =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://localhost:"
+                                                + port
+                                                + "/api/v1/rooms/"
+                                                + ROOM
+                                                + "/glossary"))
+                        .header("Authorization", "Bearer " + token)
+                        .header("Content-Type", "application/json")
+                        .method(method, HttpRequest.BodyPublishers.ofString(body))
+                        .build();
+        // 기본값(HTTP/2)은 첫 요청에 Upgrade 헤더를 붙인다. 이 헤더 뒤의 본문을 버리는 보안 프로그램이 있어 HTTP/1.1 로 고정한다.
+        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private JsonNode state() {
+        return json.readTree(redis.opsForValue().get(STATE));
+    }
+
+    private JsonNode termInVersion(int version, String sourceText) {
+        for (var term :
+                json.readTree(redis.opsForValue().get("room:r_23:glossary:v" + version))
+                        .required("terms")) {
+            if (term.required("source_text").stringValue().equals(sourceText)) {
+                return term;
+            }
+        }
+        return null;
+    }
+
+    private int savedTerms() {
+        return db.queryForObject(
+                "SELECT count(*) FROM room_terms WHERE room_id = ?", Integer.class, ROOM);
+    }
+
+    @Test
+    @DisplayName("기본 용어를 고치면 새 번호의 용어집에만 반영하고 워커에 알린다")
+    void correctsDefaultTermFromNextVersion() throws Exception {
+        var events = new LinkedBlockingQueue<String>();
+        var listener = new RedisMessageListenerContainer();
+        listener.setConnectionFactory(redis.getRequiredConnectionFactory());
+        listener.addMessageListener(
+                (message, pattern) -> events.add(new String(message.getBody())),
+                new ChannelTopic("room:r_23"));
+        listener.afterPropertiesSet();
+        listener.start();
+        try {
+            var response =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": " 확킬 ", "source_lang": "ko", "meaning": "마무리",
+                             "translations": {"ja": "確キル"}, "old_translations": {"en": "confirm the kill"}}
+                            """);
+
+            assertThat(response.statusCode()).isEqualTo(201);
+            var term = json.readTree(response.body());
+            assertThat(term.required("source_text").stringValue()).isEqualTo("확킬");
+            assertThat(term.required("translations")).isEqualTo(json.readTree("{\"ja\": \"確キル\"}"));
+            assertThat(term.required("created_by").stringValue()).isEqualTo("p_23");
+
+            assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
+            assertThat(state().required("version").intValue()).isEqualTo(3);
+            var corrected = termInVersion(2, "확킬");
+            // 워커는 모르는 필드가 하나라도 있으면 용어집 전체를 읽지 못한다.
+            assertThat(corrected.propertyNames())
+                    .containsExactlyInAnyOrder(
+                            "term_id", "layer", "source_text", "source_lang", "translations");
+            assertThat(corrected.required("layer").stringValue()).isEqualTo("ROOM");
+            assertThat(corrected.required("translations"))
+                    .as("방에서 고치지 않은 언어는 기본 번역을 쓴다")
+                    .isEqualTo(json.readTree("{\"en\": \"confirm the kill\", \"ja\": \"確キル\"}"));
+            assertThat(termInVersion(2, "자기장")).as("다른 기본 용어도 그대로 있다").isNotNull();
+            assertThat(termInVersion(1, "확킬").required("layer").stringValue())
+                    .as("진행 중인 발화가 쓰는 앞 번호는 바꾸지 않는다")
+                    .isEqualTo("MECHANIC");
+
+            var event = events.poll(5, TimeUnit.SECONDS);
+            assertThat(event).isNotNull();
+            assertThat(json.readTree(event))
+                    .isEqualTo(
+                            json.readTree(
+                                    """
+                                    {"type": "glossary.updated", "version": 3, "data": {"glossary_version": 2}}
+                                    """));
+        } finally {
+            listener.destroy();
+        }
+    }
+
+    @Test
+    @DisplayName("저장에 성공한 용어만 방 화면에 알린다")
+    void notifiesRoomOnlyAfterSaving() throws Exception {
+        var screen = mock(WebSocketSession.class);
+        when(screen.getId()).thenReturn("s_23");
+        when(screen.isOpen()).thenReturn(true);
+        sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
+        try {
+            var saved =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                            """);
+            var rejected =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "killed"},
+                             "old_translations": {"en": "downed"}}
+                            """);
+
+            assertThat(rejected.statusCode()).isEqualTo(409);
+            var sent = ArgumentCaptor.forClass(TextMessage.class);
+            verify(screen, times(1)).sendMessage(sent.capture());
+            var event = json.readTree(sent.getValue().getPayload());
+            assertThat(event.required("type").stringValue()).isEqualTo("glossary.updated");
+            assertThat(event.required("data").required("action").stringValue()).isEqualTo("upsert");
+            assertThat(event.required("data").required("term"))
+                    .isEqualTo(json.readTree(saved.body()));
+        } finally {
+            sessions.unregister(screen);
+        }
+    }
+
+    @Test
+    @DisplayName("같은 용어를 다시 보내면 보낸 언어만 덮어쓰고 뜻과 등록자를 남긴다")
+    void overwritesOnlySentLanguages() throws Exception {
+        send(
+                "POST",
+                """
+                {"source_text": "눕혔다", "source_lang": "ko", "meaning": "기절시킴",
+                 "translations": {"en": "killed", "zh": "击倒"}}
+                """);
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var term = json.readTree(response.body());
+        assertThat(term.required("meaning").stringValue()).isEqualTo("기절시킴");
+        assertThat(term.required("translations"))
+                .isEqualTo(json.readTree("{\"en\": \"knocked\", \"zh\": \"击倒\"}"));
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(3);
+        assertThat(json.readTree(send("GET", "").body()).required("items")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("화면에서 본 번역이 그사이 바뀌었으면 거절하고 용어집 번호를 유지한다")
+    void rejectsStaleCorrection() throws Exception {
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "확킬", "source_lang": "ko", "translations": {"en": "finish"},
+                         "old_translations": {"en": "sure kill"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(json.readTree(response.body()).required("code").stringValue())
+                .isEqualTo("TERM_CONFLICT");
+        assertThat(savedTerms()).isZero();
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"source_text\": \" \", \"source_lang\": \"ko\", \"translations\": {\"en\": \"a\"}}",
+                "{\"source_text\": \"가\", \"source_lang\": \"ko\", \"translations\": {}}",
+                "{\"source_text\": \"가\", \"source_lang\": \"ko\", \"translations\": {\"en\": \" \"}}",
+                "{\"source_text\": \"가\", \"source_lang\": \"ko\", \"translations\": {\"en\": null}}",
+                "{\"source_text\": \"가\", \"source_lang\": \"ko\", \"translations\": {\"ko\": \"나\"}}"
+            })
+    @DisplayName("원래 표현이나 번역이 비었거나 원래 언어의 번역을 보내면 거절한다")
+    void rejectsInvalidInput(String body) throws Exception {
+        assertThat(send("POST", body).statusCode()).isEqualTo(422);
+        assertThat(savedTerms()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "100, 200, 100, 201",
+        "101, 200, 100, 422",
+        "100, 201, 100, 422",
+        "100, 200, 101, 422"
+    })
+    @DisplayName("통역이 느려지지 않게 원래 표현과 번역은 100자, 뜻은 200자까지만 받는다")
+    void limitsTermLength(int sourceText, int meaning, int translation, int status)
+            throws Exception {
+        var body =
+                """
+                {"source_text": "%s", "source_lang": "ko", "meaning": "%s", "translations": {"en": "%s"}}
+                """
+                        .formatted(
+                                "가".repeat(sourceText),
+                                "나".repeat(meaning),
+                                "a".repeat(translation));
+
+        assertThat(send("POST", body).statusCode()).isEqualTo(status);
+        assertThat(savedTerms()).isEqualTo(status == 201 ? 1 : 0);
+    }
+
+    @Test
+    @DisplayName("토큰이 남아 있어도 이미 나간 참여자는 용어를 바꾸지 못한다")
+    void rejectsParticipantWhoLeft() throws Exception {
+        db.update(
+                "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = 'p_23'");
+
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(savedTerms()).isZero();
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("워커가 읽는 용어집을 바꾸지 못하면 DB 저장도 취소하고 실패로 알린다")
+    void cancelsWhenGlossaryCannotBePublished() throws Exception {
+        redis.delete(STATE);
+
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(savedTerms()).isZero();
+    }
+
+    @Test
+    @DisplayName("두 사람이 동시에 다른 용어를 등록해도 마지막 용어집에 둘 다 있다")
+    void keepsBothConcurrentTerms() {
+        var responses =
+                List.of("눕혔다", "버스").parallelStream()
+                        .map(text ->
+                                CompletableFuture.supplyAsync(() -> {
+                                    try {
+                                        return send(
+                                                        "POST",
+                                                        "{\"source_text\": \"%s\", \"source_lang\": \"ko\", \"translations\": {\"en\": \"x\"}}"
+                                                                .formatted(text))
+                                                .statusCode();
+                                    } catch (Exception ex) {
+                                        throw new IllegalStateException(ex);
+                                    }
+                                }))
+                        .toList();
+
+        assertThat(responses).extracting(CompletableFuture::join).containsOnly(201);
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(3);
+        assertThat(termInVersion(3, "눕혔다")).isNotNull();
+        assertThat(termInVersion(3, "버스")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("저장하는 사이 방 상태가 바뀌면 그 변경을 지키면서 다시 시도한다")
+    void retriesWithoutLosingOtherChanges() {
+        var busyRedis = mock(StringRedisTemplate.class, delegatesTo(redis));
+        doAnswer(
+                        call -> {
+                            if (state().required("version").intValue() == 2) {
+                                var changed = (ObjectNode) state();
+                                redis.opsForValue()
+                                        .set(
+                                                STATE,
+                                                json.writeValueAsString(
+                                                        changed.put("version", 3)
+                                                                .put("map", "erangel")));
+                            }
+                            return redis.execute(
+                                    call.<RedisScript<Long>>getArgument(0),
+                                    call.<List<String>>getArgument(1),
+                                    Arrays.copyOfRange(
+                                            call.getArguments(), 2, call.getArguments().length));
+                        })
+                .when(busyRedis)
+                .execute(any(RedisScript.class), anyList(), any(Object[].class));
+
+        new RoomGlossarySnapshots(busyRedis, json, defaultTerms).publishNext(ROOM, List.of());
+
+        assertThat(state().required("map").stringValue()).isEqualTo("erangel");
+        assertThat(state().required("version").intValue()).isEqualTo(4);
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Redis 연결이 계속 실패하면 세 번까지만 시도하고 예외를 낸다")
+    void givesUpAfterThreeAttempts() {
+        var brokenRedis = mock(StringRedisTemplate.class);
+        when(brokenRedis.opsForValue()).thenThrow(new RedisConnectionFailureException("연결 실패"));
+
+        assertThatThrownBy(() ->
+                        new RoomGlossarySnapshots(brokenRedis, json, defaultTerms)
+                                .publishNext(ROOM, List.of()))
+                .isInstanceOf(RedisConnectionFailureException.class);
+        verify(brokenRedis, times(3)).opsForValue();
+    }
+}
