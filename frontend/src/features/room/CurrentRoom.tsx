@@ -46,9 +46,9 @@ import {
 import { useRoom, type Room } from "./useRoom";
 import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
+import { RoomAvatar } from "./RoomAvatar";
 import { CallBar } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
-import { RoomAvatar } from "./RoomAvatar";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
 import type { CallState } from "../call/liveCall";
