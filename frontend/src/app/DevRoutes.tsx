@@ -10,6 +10,7 @@ import { views } from "./views";
 import { createParty, notify, read, update, useDemo } from "./store";
 import { hidesDemoCall, useRoomCall } from "../features/room/roomCall";
 import { useSession } from "../features/room/session";
+import VoiceScreen from "../features/voice/VoiceScreen";
 import { RoomScreen } from "../features/room/RoomScreen";
 import { CallDevPage } from "../features/call/CallDevPage";
 import { MicPermissionHelp } from "../features/onboarding/MicPermissionHelp";
@@ -220,6 +221,18 @@ function Screen() {
 }
 export default function DevRoutes() {
   const { pathname } = useLocation();
+  const inRoom = useSession((s) => !!s.current);
+  if (
+    inRoom &&
+    (pathname === "/screens/voice-enroll" ||
+      pathname === "/screens/voice-delete")
+  )
+    return (
+      <VoiceScreen
+        key={pathname}
+        deleting={pathname === "/screens/voice-delete"}
+      />
+    );
   if (pathname === "/dev/speech") return <SpeechDemo />;
   if (pathname === "/dev/call") return <CallDevPage />;
   if (pathname.startsWith("/dev/"))

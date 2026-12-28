@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
 import type { RoomSession } from "../room/roomApi";
 import { useRoomConsentEntry } from "../room/session";
-import { useRoomSession } from "../room/roomSession";
+import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { voiceFetch } from "./voiceApi";
 import { useReadySample, useSample } from "./sample";
@@ -78,14 +78,22 @@ function selection(
   });
 }
 
-export function RoomVoice() {
+export function RoomVoice({ onReturn }: { onReturn?: () => void }) {
   const sample = useSample();
   const ready = useReadySample();
   const entry = useRoomConsentEntry("room");
-  if (!entry?.session) return <p className="h2">기본 목소리 사용 중</p>;
+  if (!entry?.session)
+    return onReturn ? (
+      <button type="button" className="btn" onClick={onReturn}>
+        방으로 돌아가기
+      </button>
+    ) : (
+      <p className="h2">기본 목소리 사용 중</p>
+    );
   return (
     <RoomControls
       session={entry.session}
+      onReturn={onReturn}
       consented={entry.consent.voiceEnrollment}
       ready={!!sample && sample === ready}
       key={JSON.stringify([entry.session.roomToken, sample])}
@@ -97,10 +105,12 @@ function RoomControls({
   session,
   consented,
   ready,
+  onReturn,
 }: {
   session: RoomSession;
   consented: boolean;
   ready: boolean;
+  onReturn?: () => void;
 }) {
   const sample = useSample();
   const clone = useRoomSession((s) =>
@@ -151,6 +161,16 @@ function RoomControls({
     current?.aiConsent &&
     (ready || (cloneState === "ready" && current.id === selectedId));
 
+  const applying = !!onReturn && !current?.enabled;
+
+  const enableLabel = applying
+    ? current?.voiceConsent
+      ? "복제 켜고 방으로 돌아가기"
+      : "목소리 사용에 동의하고 복제 켜기"
+    : current?.voiceConsent
+      ? "이 방에서 복제 켜기"
+      : "이 방에서 목소리 사용에 동의하고 복제 켜기";
+
   async function toggle() {
     if (!current || busy || revoked) return;
     pending.current?.abort();
@@ -159,14 +179,29 @@ function RoomControls({
     const enabled = !current.enabled;
     const controller = new AbortController();
     pending.current = controller;
+    function accept(result: z.infer<typeof status>) {
+      setCurrent(result);
+      if (enabled !== result.enabled) return false;
+      if (
+        enabled &&
+        (result.id !== selectedId ||
+          result.state !== "ready" ||
+          !result.voiceConsent ||
+          !result.aiConsent)
+      )
+        return false;
+      void refreshRoomSession();
+      if (enabled) onReturn?.();
+      return true;
+    }
     try {
       const result = await selection(session, controller.signal, {
         id: enabled ? selectedId : current.id,
         enabled,
         grant: enabled && !current.voiceConsent,
       });
-      if (!controller.signal.aborted) {
-        setCurrent(result);
+      if (!controller.signal.aborted && !accept(result)) {
+        setError("목소리 설정이 반영되지 않았어요. 다시 시도해 주세요.");
       }
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -176,9 +211,7 @@ function RoomControls({
           () => null,
         );
         if (controller.signal.aborted) return;
-        if (latest) {
-          setCurrent(latest);
-        }
+        if (latest && accept(latest)) return;
       }
       setError(
         e instanceof ApiError && e.status === 401
@@ -191,8 +224,8 @@ function RoomControls({
     }
   }
   return (
-    <div>
-      <p className="h2">
+    <div className={onReturn ? "voice-room-controls" : undefined}>
+      <p className="h2" role="status">
         {!current || revoked
           ? error
             ? "방 목소리 확인 실패"
@@ -214,20 +247,32 @@ function RoomControls({
           방 설정 다시 확인
         </button>
       )}
+      {onReturn && (
+        <button
+          type="button"
+          className="btn qui"
+          onClick={onReturn}
+          disabled={busy}
+        >
+          {current && !current.enabled
+            ? "기본 목소리로 돌아가기"
+            : "방으로 돌아가기"}
+        </button>
+      )}
       {current && !revoked && (current.enabled || selectedId) && (
         <button
           type="button"
-          role="switch"
-          aria-checked={current.enabled}
-          className="btn"
+          role={applying ? undefined : "switch"}
+          aria-checked={applying ? undefined : current.enabled}
+          className={applying ? "btn pri" : "btn"}
           onClick={() => void toggle()}
           disabled={busy || (!current.enabled && !canEnable)}
         >
-          {current.enabled
-            ? "이 방에서 복제 끄기"
-            : current.voiceConsent
-              ? "이 방에서 복제 켜기"
-              : "이 방에서 목소리 사용에 동의하고 복제 켜기"}
+          {busy
+            ? "설정 저장 중…"
+            : current.enabled
+              ? "이 방에서 복제 끄기"
+              : enableLabel}
         </button>
       )}
     </div>

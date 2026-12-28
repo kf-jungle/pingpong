@@ -553,6 +553,14 @@ function RoomView({
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
+  const cloneOn = useRoomSession(
+    (s) => s.mySettings?.voiceCloneOn && s.voiceCloneStatus?.state !== "failed",
+  );
+  const cloneLabel = consentEntry?.consent.voiceEnrollment
+    ? cloneOn
+      ? "복제 켜짐"
+      : "복제 꺼짐"
+    : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
   const canInvite = host && !!room.invite && !!session;
   const visibility = room.visibility === "private" ? "비공개" : "공개";
@@ -626,7 +634,7 @@ function RoomView({
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
-          <Link to="/screens/set-myvoice">목소리 등록 및 샘플 관리</Link>
+          <Link to="/screens/voice-enroll">목소리 등록 및 샘플 관리</Link>
         </RoomDialog>
       )
     ) : panel === "consent" ? (
@@ -911,10 +919,13 @@ function RoomView({
               <button
                 type="button"
                 aria-label="내 목소리"
+                aria-description={cloneLabel}
                 title="내 목소리"
+                aria-haspopup="dialog"
                 onClick={() => setPanel("voice")}
               >
                 <Speech size={20} aria-hidden="true" />
+                {cloneLabel}
               </button>
             )}
             <button

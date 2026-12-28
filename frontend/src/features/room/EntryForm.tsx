@@ -154,14 +154,14 @@ function Profile({ guest }: { guest: boolean }) {
           <input type="checkbox" name="voice_sample" />
           <span>선택</span> 내 목소리 복제를 위한 음성 샘플 사용
         </label>
+        <p>
+          선택하면 입장 후 내 목소리를 등록하고 이 방에서 복제를 켤 수 있어요.
+        </p>
         <label>
           <input type="checkbox" name="transcript" />
           <span>선택</span> 이 방의 대화 기록 저장
         </label>
-        <p>
-          모두가 동의해야 대화 기록을 저장해요. 등록한 목소리 샘플이 없으면 기본
-          음성을 사용해요.
-        </p>
+        <p>모두가 동의해야 대화 기록을 저장해요.</p>
       </fieldset>
     </>
   );
@@ -303,9 +303,6 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       {
         onError() {
           submitting.current = false;
-        },
-        onSuccess() {
-          void navigate("/rooms/current", { replace: true });
         },
       },
     );

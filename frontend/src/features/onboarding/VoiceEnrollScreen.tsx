@@ -1,6 +1,7 @@
 import { lazy, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { SpeakerTest } from "../voice/SpeakerTest";
+import { RoomVoice } from "../voice/RoomVoice";
 import { VoiceSummary } from "../voice/VoiceSummary";
 import { useSample, saveSample } from "../voice/sample";
 import { encodeWav } from "../voice/recording";
@@ -24,10 +25,12 @@ const prompts = [
 
 export function VoiceEnrollScreen({
   notice,
+  inRoom = false,
   onContinue,
   onDelete,
 }: {
   notice?: string;
+  inRoom?: boolean;
   onContinue?: () => void;
   onDelete?: () => void;
 }) {
@@ -110,8 +113,9 @@ export function VoiceEnrollScreen({
           <header>
             <h1>내 목소리 등록</h1>
             <p className="mut">
-              세 문장을 녹음하고 올리면 내 목소리로 합성한 예시를 들어볼 수
-              있어요.
+              {inRoom && uploaded
+                ? "이 방에서 복제를 켜면 다른 언어로 듣는 참여자에게 내 목소리로 통역돼요."
+                : "세 문장을 녹음하고 올리면 내 목소리로 합성한 예시를 들어볼 수 있어요."}
             </p>
           </header>
           {uploaded && review?.id === uploaded ? (
@@ -134,7 +138,11 @@ export function VoiceEnrollScreen({
               }}
             />
           ) : uploaded ? (
-            <VoiceSummary autoId={autoId} onDelete={onDelete} />
+            <VoiceSummary
+              autoId={autoId}
+              onDelete={onDelete}
+              showRoomControls={!inRoom}
+            />
           ) : (
             <>
               {notice && <p role="status">{notice}</p>}
@@ -240,27 +248,35 @@ export function VoiceEnrollScreen({
               </p>
             </>
           )}
-          <div className="gt-f">
-            <button
-              className="btn qui"
-              type="button"
-              data-go="home"
-              onClick={onContinue}
-              disabled={saving}
-            >
-              {uploaded ? "계속" : "기본 목소리로 계속"}
-            </button>
-            {!uploaded && (
+          {inRoom && uploaded && review?.id !== uploaded ? (
+            <RoomVoice onReturn={onContinue} />
+          ) : (
+            <div className="gt-f">
               <button
-                className="btn pri"
+                className="btn qui"
                 type="button"
-                disabled={!consent || busy || clips.length !== prompts.length}
-                onClick={submit}
+                data-go="home"
+                onClick={onContinue}
+                disabled={saving}
               >
-                {saving ? "업로드 중…" : "샘플 업로드"}
+                {inRoom
+                  ? "방으로 돌아가기"
+                  : uploaded
+                    ? "계속"
+                    : "기본 목소리로 계속"}
               </button>
-            )}
-          </div>
+              {!uploaded && (
+                <button
+                  className="btn pri"
+                  type="button"
+                  disabled={!consent || busy || clips.length !== prompts.length}
+                  onClick={submit}
+                >
+                  {saving ? "업로드 중…" : "샘플 업로드"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </div>

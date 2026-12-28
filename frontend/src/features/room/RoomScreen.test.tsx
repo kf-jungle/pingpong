@@ -1,3 +1,6 @@
+import { webcrypto } from "node:crypto";
+import VoiceScreen from "../voice/VoiceScreen";
+import { markReady, saveSample } from "../voice/sample";
 import detailFixture from "../../../../contracts/room/detail.response.json";
 import currentFixture from "../../../../contracts/room/current.response.json";
 import resumeFixture from "../../../../contracts/room/resume.response.json";
@@ -75,6 +78,10 @@ function openRoom(path: string, reactStrictMode = false) {
           <Route
             path="/screens/home"
             element={<Link to="/rooms/current">방으로 돌아가기</Link>}
+          />
+          <Route
+            path="/screens/voice-enroll"
+            element={<VoiceScreen deleting={false} />}
           />
           <Route path="*" element={<RoomScreen />} />
         </Routes>
@@ -697,3 +704,98 @@ test("배포 통화 화면에서 통역 음량을 기본값보다 높게 조절�
   expect(useRoomCall.getState().interpretationVolume).toBe(150);
   expect(slider.getAttribute("aria-valuetext")).toBe("150%");
 });
+
+test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선택"])(
+  "입장 후 등록한 목소리의 방 적용 · %s",
+  async (choice) => {
+    const consent = choice !== "미동의";
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("crypto", webcrypto);
+    const changes: unknown[] = [];
+    let enabled = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url.endsWith("/invites/test-link")) return Response.json(preview);
+        if (url.endsWith("/join")) {
+          return Response.json({
+            room_id: current.roomId,
+            participant_id: current.participantId,
+            room_token: current.roomToken,
+            livekit_token: current.livekitToken,
+          });
+        }
+        if (url.endsWith("/participants/me/voice-sample")) {
+          if (init.method === "PUT") {
+            changes.push(JSON.parse(String(init.body)));
+            if (choice === "적용" && changes.length === 1)
+              return new Response(null, { status: 409 });
+            enabled = true;
+            if (choice === "저장 응답 유실") throw new TypeError("offline");
+          }
+          return Response.json({
+            voice_sample_id: enabled ? "vs_test" : null,
+            voice_clone_on: enabled,
+            voice_sample_consent: true,
+            ai_processing_consent: true,
+            transcript_consent: false,
+            state: enabled ? "ready" : "none",
+          });
+        }
+        const detail = await details().json();
+        detail.my_settings.voice_clone_on = enabled;
+        detail.my_consents.voice_sample = consent;
+        return Response.json(detail);
+      }),
+    );
+    saveSample("vs_test");
+    markReady("vs_test");
+    try {
+      openRoom("/i/test-link");
+      fireEvent.change(await screen.findByLabelText("닉네임"), {
+        target: { value: "나" },
+      });
+      for (const label of [/게스트 이용약관/, /실시간 AI 통역 처리/])
+        fireEvent.click(screen.getByRole("checkbox", { name: label }));
+      if (consent)
+        fireEvent.click(
+          screen.getByRole("checkbox", { name: /음성 샘플 사용/ }),
+        );
+      fireEvent.click(screen.getByRole("button", { name: "임시방 입장" }));
+      if (choice === "기본 목소리 선택") {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "기본 목소리로 돌아가기" }),
+        );
+      }
+      if (!consent || choice === "기본 목소리 선택") {
+        await screen.findByRole("button", { name: "통화 연결" });
+        expect(changes).toEqual([]);
+        return;
+      }
+      const apply = await screen.findByRole("button", {
+        name: "복제 켜고 방으로 돌아가기",
+      });
+      expect(changes).toEqual([]);
+      fireEvent.click(apply);
+      if (choice === "적용") {
+        await screen.findByText(/설정을 바꾸지 못했어요/);
+        fireEvent.click(apply);
+      }
+      await screen.findByRole("button", { name: "통화 연결" });
+      await screen.findByText("복제 켜짐");
+      expect(changes).toEqual(
+        Array(choice === "적용" ? 2 : 1).fill({
+          voice_sample_id: "vs_test",
+          voice_clone_on: true,
+          grant_voice_consent: false,
+        }),
+      );
+      expect(useSession.getState().current?.participantId).toBe(
+        current.participantId,
+      );
+    } finally {
+      cleanup();
+      saveSample(null);
+    }
+  },
+);
