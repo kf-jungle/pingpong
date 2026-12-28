@@ -5,10 +5,12 @@ import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.room.RoomRecoveryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,15 +29,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class RoomCallController {
 
-    private final RoomTokenService roomTokens;
+    private final RoomRecoveryService recovery;
     private final InterpretationQuality quality;
     private final RoomParticipation participation;
 
     RoomCallController(
-            RoomTokenService roomTokens,
+            RoomRecoveryService recovery,
             InterpretationQuality quality,
             RoomParticipation participation) {
-        this.roomTokens = roomTokens;
+        this.recovery = recovery;
         this.quality = quality;
         this.participation = participation;
     }
@@ -54,10 +56,14 @@ class RoomCallController {
             responseCode = "401",
             description = "`ROOM_TOKEN_INVALID`: `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐)")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방이 없음")
+    @ApiResponse(responseCode = "422", description = "`CONSENT_REQUIRED`: AI 처리 미동의")
     @PostMapping("/rooms/{room_id}/livekit-token")
     IssueLiveKitTokenResponse issueLiveKitToken(
-            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
-        return new IssueLiveKitTokenResponse(roomTokens.issueLiveKitToken(me));
+            @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant me,
+            HttpServletRequest request) {
+        return new IssueLiveKitTokenResponse(
+                recovery.issueLiveKitToken(me, RoomTokenService.bearer(request)));
     }
 
     @Operation(

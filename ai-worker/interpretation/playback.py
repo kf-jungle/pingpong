@@ -434,6 +434,10 @@ class RoomPlayback:
     def cancel(self, utterance_id: str) -> None:
         self._cancel(lambda request: request.utterance_id == utterance_id)
 
+    def cancel_speaker(self, participant_id: str) -> None:
+        """화자의 연결이나 마이크가 끊기면 재생 중이거나 기다리던 그 사람의 말을 모두 버린다."""
+        self._cancel(lambda request: request.participant_id == participant_id)
+
     def _audience(
         self,
         start: RoomSnapshot | UtteranceStart,

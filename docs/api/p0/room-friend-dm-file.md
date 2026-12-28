@@ -1,8 +1,8 @@
-# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 24개)
+# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 27개)
 
 > 팀 노션 문서(2026-12-24 16:54 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
-P0 API 24개다.
+P0 API 27개다.
 
 > 방 생성과 초대 입장의 약관 확인(`notice_version`, `terms_accepted`)은 2026-12-28 PP-14에서 추가했다. 오류와 구버전 처리는 [최초 입장 동의 이력](../../room-entry.md#최초-입장-동의-이력)을 참고한다.
 
@@ -15,6 +15,9 @@ P0 API 24개다.
 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급 | 200 | 있음 |
 | GET | `/invites/{code}` | 초대 정보 조회 | 200 | 있음 |
 | POST | `/invites/{code}/join` | 초대로 방 입장 | 201 | 있음 |
+| GET | `/room-sessions/current` | 기존 참여 조회 | 200 | 있음 |
+| POST | `/room-sessions/resume` | 같은 참여자로 복귀 | 200 | 있음 |
+| PUT | `/rooms/{room_id}/participants/me/call` | 통화 연결 또는 대기 전환 | 200 | 있음 |
 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장, 1:1 통화 종료 | 204 | 없음 |
 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 참여자 내보내기 | 204 | 없음 |
 | POST | `/friend-requests` | 친구 요청 보내기 | 201 | 있음 |
@@ -107,6 +110,7 @@ P0 API 24개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 409 | `ROOM_SESSION_CHANGED` | 이전 요청 재시도 중 기존 참여가 변경되었거나 이미 연결됨. 현재 참여를 다시 확인 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 422 | `INVALID_REQUEST` | 없는 게임·맵, 정원 범위 초과 |
@@ -185,6 +189,8 @@ P0 API 24개다.
 | `participants[].number` | integer | O | 방 안에서 쓰는 참여자 번호 | 명세 |
 | `participants[].nickname` | string | O | 닉네임 | 명세 |
 | `participants[].speak_lang` | string | O | 발화 언어 | 명세 |
+| `my_session_version` | integer | O | 본인 참여 상태의 변경 번호 | 명세 |
+| `my_consents` | `Consents` | O | 본인의 현재 동의 세 항목. 다른 참여자에게 전송하지 않는다 | 명세 |
 | `my_settings` | `Settings` | O | 내 통역 설정 | 명세 |
 | `interpretation_status` | object | O | 통역 상태 | 명세(검토 중) |
 | `interpretation_status.state` | string | O | `ok`, `failed`, `recovered` | 명세(검토 중) |
@@ -210,6 +216,8 @@ P0 API 24개다.
     "host_participant_id": "p_1"
   },
   "my_participant_id": "p_1",
+  "my_session_version": 0,
+  "my_consents": { "ai_processing": true, "voice_sample": false, "transcript": false },
   "invite": {
     "invite_url": "https://<서비스 주소>/i/k7Qx2m",
     "room_code": "482913"
@@ -440,6 +448,7 @@ P0 API 24개다.
 |---|---|---|
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
 | 410 | `INVITE_EXPIRED` | 만료된 초대, 종료된 방 |
+| 409 | `ROOM_SESSION_CHANGED` | 이전 요청 재시도 중 기존 참여가 변경되었거나 이미 연결됨. 현재 참여를 다시 확인 |
 | 409 | `ROOM_FULL` | 정원이 참 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
@@ -450,6 +459,44 @@ P0 API 24개다.
 
 - 방 전체에 WebSocket `participant.joined`를 보낸다.
 - 목소리 복제가 끝나기를 기다리지 않고 입장한다. 준비되기 전에는 기본 음성을 쓰고, 진행 상태는 WebSocket `voice_clone.status`로 알린다.
+
+## 임시방 복귀
+
+세 경로의 공통 접두사는 `/api/v1`이다. 브라우저는 복귀용 방 ID와 토큰을 저장소에 기록하지 않는다. 복귀를 위해 새 게스트를 발급하지 않는다. 기존에 참여한 사용자와 입장 시의 로그인 또는 게스트 세션을 함께 확인한다.
+
+### GET /room-sessions/current
+
+기존 세션 쿠키로 본인의 참여 상태를 조회한다. 토큰은 교체하지 않는다. [응답 예시](../../../contracts/room/current.response.json)의 `session_version`은 사용자가 확인한 이후 참여 상태가 바뀌었는지 비교하는 값이다. `reconnect_deadline_at`은 UTC 유예 기한 또는 null이다.
+
+| state | 화면 동작 |
+|---|---|
+| `no_session` | 세션이 없다. 로그인이나 초대 입장을 안내한다. |
+| `none` | 현재 참여가 없다. 위 두 응답에는 state만 있다. |
+| `ready` | 방 대기로 복귀할 수 있다. |
+| `reconnecting` | 이전 통화가 끊겼고 복귀할 수 있다. |
+| `confirm_transfer` | 기존 화면이나 통화가 활성 상태다. 이동 확인 전에는 복귀 요청을 보내지 않는다. |
+| `pending` | 복귀 처리 또는 연결 확인 중이다. 잠시 후 다시 조회한다. |
+
+### POST /room-sessions/resume
+
+[요청 예시](../../../contracts/room/resume.request.json)의 `expected_participant_id`, `expected_session_version`, `confirm_transfer`는 모두 필수다. 자동 복귀는 `false`를 사용한다. 초대에서 복귀할 때만 문자열 `code`를 추가한다. 초대가 가리키는 방과 본인의 활성 방이 일치해야 한다. 정원과 관계없이 같은 참여자로 [두 토큰을 재발급](../../../contracts/room/resume.response.json)하고 이전 방 토큰을 무효화한다. 번호·인원·동의·통역 설정을 유지하고 입장 이벤트를 다시 보내지 않는다.
+
+복귀한 화면은 새 방 토큰으로 방 상세를 조회한다. `resume_target`이 `room`이면 방에서 대기하고 `call`이면 통화에 다시 연결한다. 마이크는 사용자가 직접 켠다. 이전 탭은 교체된 소켓과 통화를 정리하고 자동으로 소유권을 되찾지 않는다. 이전 탭의 동의 변경, 음성 복제 설정, 용어 등록·삭제 요청이 저장을 기다리는 동안 토큰이 교체되면 401 `ROOM_TOKEN_INVALID`를 반환하고 변경을 반영하지 않는다.
+
+### PUT /rooms/{room_id}/participants/me/call
+
+방 토큰으로 [목표 상태, 확인한 버전과 연결 SID](../../../contracts/room/call-state.request.json)를 보낸다. `target=call`은 본인 통화 연결을 확인하고 `target=room`은 통화만 종료하고 방에 남는다. [응답](../../../contracts/room/call-state.response.json)의 변경 번호가 오래됐으면 상세 조회로 갱신한다.
+
+복귀 직후 새 통화 연결 보고가 실패하면 서버에 이전 연결 SID가 남을 수 있다. 이때 새 SID로 대기를 요청하면 서버는 LiveKit에서 본인의 연결이 사라졌는지 확인한다. 연결이 남아 있으면 409, 조회가 실패하면 503이다. 부재가 확인된 경우에만 최신 토큰과 변경 번호, 저장된 SID를 다시 검사하고 대기 상태로 바꾼다.
+
+### 실패와 재접속
+
+- 기존 세션으로 복귀할 수 없으면 403, 무효한 방 토큰이면 401이다. 초대 없음은 404, 만료는 410이다.
+- 409 `ROOM_SESSION_CHANGED`면 현재 참여와 연결 상태를 다시 확인한다. 사용자의 이전 이동 승인을 새 버전에 적용하지 않는다. 422는 잘못된 입력이다.
+- 503 `ROOM_SESSION_UNAVAILABLE`은 연결 상태를 확인할 수 없는 경우다. 서버는 조회 장애를 퇴장으로 확정하지 않는다.
+- 현재 토큰의 방 WebSocket과 LiveKit 통화가 모두 끊겼을 때만 기본 60초간 자리를 유지한다. 같은 단절 통지가 다시 와도 기한을 연장하지 않는다. 만료 후에도 두 연결과 참여 상태를 재검사하고 조회에 실패하면 퇴장을 보류한다. 단순 단절이나 탭 이동만으로는 `left_at`을 기록하거나 `participant.left`를 보내지 않는다. 사용자가 직접 방을 나가면 유예 없이 아래 절차를 따른다.
+
+## 퇴장과 내보내기
 
 ### DELETE /rooms/{room_id}/participants/me
 
@@ -462,7 +509,8 @@ P0 API 24개다.
 **참고**
 
 - 방 전체에 WebSocket `participant.left`를 보낸다. 1:1 통화면 상대에게 `call.ended`(`reason: hung_up`)를 보낸다.
-- 파티방은 마지막 참여자가 나가면 방과 임시 기록을 삭제한다.
+- 임시방에서 방장이 나가면 남은 회원 중 먼저 입장한 사람이 방장을 이어받는다. MVP에서는 회원이 없으면 먼저 입장한 게스트에게 넘긴다. 입장 시각이 같으면 참여자 ID 오름차순으로 정한다. `room.updated`의 `room.host_participant_id`로 알린다.
+- 마지막 사람이 나가면 링크와 숫자 초대를 모두 만료시키고 임시방을 삭제한다. 통역 품질 지표와 기록 당시의 방 ID는 유지한다. 기존 초대 조회는 410, 회수한 방 토큰을 다시 쓰면 401이다. 통화만 끊는 동작은 이 API를 호출하지 않는다.
 
 ### DELETE /rooms/{room_id}/participants/{participant_id}
 

@@ -30,6 +30,12 @@
       "speak_lang": "en"
     }
   ],
+  "my_session_version": 0,
+  "my_consents": {
+    "ai_processing": true,
+    "voice_sample": false,
+    "transcript": false
+  },
   "my_settings": {
     "speak_lang": "ko",
     "listen_lang": "ko",

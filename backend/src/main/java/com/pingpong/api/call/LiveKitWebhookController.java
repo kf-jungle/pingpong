@@ -3,6 +3,7 @@ package com.pingpong.api.call;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.RoomPresenceScanner;
 import io.livekit.server.WebhookReceiver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,14 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 class LiveKitWebhookController {
 
     private final WebhookReceiver webhooks;
-    private final DisconnectWatcher disconnects;
+    private final RoomPresenceScanner presence;
 
     LiveKitWebhookController(
             @Value("${livekit.api-key}") String apiKey,
             @Value("${livekit.api-secret}") String apiSecret,
-            DisconnectWatcher disconnects) {
+            RoomPresenceScanner presence) {
         this.webhooks = new WebhookReceiver(apiKey, apiSecret);
-        this.disconnects = disconnects;
+        this.presence = presence;
     }
 
     @Operation(
@@ -48,7 +49,7 @@ class LiveKitWebhookController {
                       - `room.name`: LiveKit 방 이름. PingPong의 `room_id`와 연결. `room`은 방과 관련된 이벤트에만 포함 (제안)
                       - `participant.identity`: LiveKit 참여자 식별자. PingPong의 `participant_id`와 연결. `participant`는 참여자 이벤트에만 포함 (제안)
                       - `participant.kind`: 참여자 종류. 사람이면 생략되고, 통역 워커(`AGENT`)는 처리하지 않음 (제안)
-                    - 통화 퇴장을 바로 방 퇴장으로 처리하지 않는다. 60초 뒤에 통화와 방 WebSocket이 모두 끊겨 있을 때만 퇴장시킨다.
+                    - 통화 퇴장을 바로 방 퇴장으로 처리하지 않는다. 통화와 방 WebSocket이 모두 끊기고 60초 안에 돌아오지 않을 때만 퇴장시킨다.
                     - `Content-Type`은 `application/webhook+json`이다. `Authorization` 헤더의 JWT에 본문의 SHA-256 해시가 들어 있으므로, 본문을 변환하기 전의 원문으로 검증한다.
                     - LiveKit은 전송에 실패하면 여러 번 재시도하지만 도착을 보장하지 않는다. 같은 이벤트가 여러 번 와도 결과가 같고, 처리하지 않는 이벤트에도 204를 반환한다. 오류를 반환하면 재시도가 끝날 때까지 다음 이벤트가 늦어진다. [LiveKit 웹훅 문서](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)\
                     """)
@@ -69,7 +70,7 @@ class LiveKitWebhookController {
         // 통역 워커도 참여자로 방에 들어오므로 사람의 퇴장만 넘긴다. 입장은 방 입장 API 가 이미 저장했다.
         if (event.getEvent().equals("participant_left")
                 && participant.getKind() == ParticipantInfo.Kind.STANDARD) {
-            disconnects.onDisconnected(
+            presence.onDisconnected(
                     new RoomParticipant(event.getRoom().getName(), participant.getIdentity()));
         }
     }

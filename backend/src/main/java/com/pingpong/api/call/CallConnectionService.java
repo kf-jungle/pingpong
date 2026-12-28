@@ -12,9 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import retrofit2.Response;
 
-/** 참여자의 통화 연결을 확인하고 끊는다. */
+/** 방에서 나간 참여자의 통화 연결을 끊는다. */
 @Service
 public class CallConnectionService {
 
@@ -25,7 +24,7 @@ public class CallConnectionService {
 
     private final RoomTokenService roomTokens;
     private final RoomServiceClient livekit;
-    // shortcut: 메모리에만 남는다. 다시 시도하는 중에 서버가 꺼지면 연결이 남으므로, 배포가 잦아지면 Redis 에 저장한다.
+    // 즉시 재시도는 메모리에서 처리한다. 임시방 퇴장은 RoomCleanupJobs가 재시작 후에도 실제 해제를 확인한다.
     private final ScheduledExecutorService removals =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon().name("livekit-removal").factory());
@@ -61,32 +60,6 @@ public class CallConnectionService {
         schedule(roomId, participantId, revoked, 1, 0);
     }
 
-    /** 지금 통화에 연결돼 있는지 LiveKit 에 묻는다. 확인하지 못하면 끊긴 것으로 본다. */
-    boolean isConnected(String roomId, String participantId) {
-        String failure;
-        try {
-            var response = livekit.getParticipant(roomId, participantId).execute();
-            if (response.isSuccessful()) {
-                return true;
-            }
-            if (isNotFound(response)) {
-                return false;
-            }
-            failure = "HTTP " + response.code();
-        } catch (IOException | RuntimeException e) {
-            failure = e.getClass().getSimpleName();
-        }
-        log.warn(
-                "통화 연결을 확인하지 못해 끊긴 것으로 봅니다. (방 {}, 참여자 {}, 원인 {})", roomId, participantId, failure);
-        return false;
-    }
-
-    /** 이미 나간 참여자나 닫힌 방이면 not_found 다. 주소가 틀려도 404 가 오므로 본문까지 본다. */
-    private static boolean isNotFound(Response<?> response) throws IOException {
-        var error = response.errorBody();
-        return error != null && error.string().contains("\"not_found\"");
-    }
-
     private void schedule(
             String roomId, String participantId, boolean revoked, int attempt, long delaySeconds) {
         removals.schedule(
@@ -110,7 +83,9 @@ public class CallConnectionService {
             if (response.isSuccessful()) {
                 return;
             }
-            if (isNotFound(response)) {
+            // 이미 나간 참여자나 닫힌 방이면 not_found 다. 주소가 틀려도 404 가 오므로 본문까지 본다.
+            var error = response.errorBody();
+            if (error != null && error.string().contains("\"not_found\"")) {
                 return;
             }
             failure = "HTTP " + response.code();

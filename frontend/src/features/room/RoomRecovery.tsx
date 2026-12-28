@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { ApiError } from "../../shared/api/client";
+import { RoomDialog } from "./RoomDialog";
+import {
+  currentRoomSession,
+  resumeRoom,
+  roomError,
+  type ActiveRoom,
+} from "./roomApi";
+import { useSession } from "./session";
+import { useInvitation } from "../onboarding/invitation";
+
+// 방 화면만 자동 복귀한다. 홈과 초대 화면에서 둘러보는 동안에는 기존 탭의 토큰을 교체하지 않는다.
+export function RoomRecovery({
+  auto = false,
+  code,
+  disabled = false,
+}: {
+  auto?: boolean;
+  code?: string;
+  disabled?: boolean;
+}) {
+  const navigate = useNavigate();
+  const [transfer, setTransfer] = useState<ActiveRoom | null>(null);
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(auto);
+  const request = useRef<AbortController | null>(null);
+
+  const recover = useCallback(
+    async (confirmed?: ActiveRoom) => {
+      if (request.current || useSession.getState().current) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      request.current = controller;
+      setPending(true);
+      setMessage("");
+      setTransfer(null);
+      try {
+        let previous = confirmed ?? (await currentRoomSession(signal));
+        if (
+          auto &&
+          !confirmed &&
+          (previous.state === "confirm_transfer" ||
+            previous.state === "pending")
+        ) {
+          // 새로고침 도중 닫히는 이전 연결을 바로 다른 탭으로 판단하지 않는다.
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          signal.throwIfAborted();
+          const latest = await currentRoomSession(signal);
+          if (
+            "participantId" in latest &&
+            (latest.roomId !== previous.roomId ||
+              latest.participantId !== previous.participantId)
+          )
+            throw new ApiError("ROOM_SESSION_CHANGED", 409);
+          previous = latest;
+        }
+        if (signal.aborted || useSession.getState().current) return;
+        if (!("participantId" in previous)) {
+          setMessage(
+            previous.state === "no_session"
+              ? "이 브라우저의 입장 정보를 확인할 수 없어요. 로그인하거나 초대 코드로 다시 입장해 주세요."
+              : "현재 참여 중인 방이 없어요.",
+          );
+          return;
+        }
+        if (previous.state === "pending") {
+          setMessage("이전 연결을 확인 중이에요. 잠시 후 다시 확인해 주세요.");
+          return;
+        }
+        if (previous.state === "confirm_transfer" && !confirmed) {
+          setTransfer(previous);
+          return;
+        }
+        const resumed = await resumeRoom(previous, signal, code);
+        if (signal.aborted || useSession.getState().current) return;
+        useSession.setState({ current: { ...resumed, entryCode: code } });
+        if (code && useInvitation.getState().pending?.code === code)
+          useInvitation.setState({ pending: null });
+        if (!auto) void navigate("/rooms/current", { replace: true });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiError && error.code === "LOGIN_REQUIRED")
+          void navigate("/screens/login");
+        else setMessage(roomError(error));
+      } finally {
+        if (request.current === controller) {
+          request.current = null;
+          setPending(false);
+        }
+      }
+    },
+    [auto, code, navigate],
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    if (auto)
+      queueMicrotask(() => {
+        if (mounted) void recover();
+      });
+    return () => {
+      mounted = false;
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [auto, recover]);
+
+  function cancel() {
+    setTransfer(null);
+    if (auto) void navigate("/screens/home", { replace: true });
+  }
+
+  return (
+    <section
+      className={auto ? "room-card" : "cr-ui cr-feedback"}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {message && <p role="status">{message}</p>}
+      {pending ? (
+        <p role="status">참여 중인 방을 확인하고 있어요.</p>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => void recover()}
+        >
+          {message ? "참여 상태 다시 확인" : "기존 방으로 돌아가기"}
+        </button>
+      )}
+      {auto && !pending && <Link to="/screens/code">초대 코드 입력</Link>}
+      {transfer && (
+        <RoomDialog title="여기서 이어갈까요?" close={cancel}>
+          <p>
+            다른 화면에서 이 방을 사용 중이에요. 여기서 이어가면 이전 화면의
+            연결이 끊어져요.
+          </p>
+          <footer className="cr-actions">
+            <button type="button" onClick={cancel}>
+              취소
+            </button>
+            <button
+              type="button"
+              className="cr-primary"
+              onClick={() => void recover(transfer)}
+            >
+              여기서 이어가기
+            </button>
+          </footer>
+        </RoomDialog>
+      )}
+    </section>
+  );
+}

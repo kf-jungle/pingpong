@@ -199,15 +199,16 @@ class VoiceSampleTests {
         var id = samples.create(guest, input).voiceSampleId();
         join(id);
         var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
         var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", id);
         db.update("UPDATE voice_uploads SET clone_ready=true,purge_at=now()-interval '1 hour'");
-        samples.select(me, new RoomVoiceController.Selection(null, false, false));
+        samples.select(me, new RoomVoiceController.Selection(null, false, false), token);
         samples.cleanUp();
         verify(storage).delete(unused);
         verify(storage, never()).delete(id);
         samples.checkAvailable(guest, id);
         assertThat(samples.status(me).state()).isEqualTo("ready");
-        samples.select(me, new RoomVoiceController.Selection(id, true, false));
+        samples.select(me, new RoomVoiceController.Selection(id, true, false), token);
         assertThat(samples.requireReady(speaker)).isEqualTo(input.sizeBytes());
         db.update("UPDATE participants SET left_at=now() WHERE participant_id='p_1'");
         samples.cleanUp();
@@ -250,6 +251,7 @@ class VoiceSampleTests {
         join(id);
         db.update("UPDATE voice_uploads SET clone_ready=true");
         var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor();
                 var conn = source.getConnection();
                 var query = conn.createStatement()) {
@@ -261,7 +263,8 @@ class VoiceSampleTests {
             int blocker = pid.getInt(1);
             var toggling =
                     executor.submit(() ->
-                            samples.select(me, new RoomVoiceController.Selection(id, true, false)));
+                            samples.select(
+                                    me, new RoomVoiceController.Selection(id, true, false), token));
             try {
                 long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 while (!db.queryForObject(
@@ -483,6 +486,7 @@ class VoiceSampleTests {
         var id = samples.create(guest, input).voiceSampleId();
         join(id);
         var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
         var speaker = new VoiceCloneController.Speaker("voice_test", "p_1", id);
         db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", id);
         assertThat(samples.status(me).voiceCloneOn()).isTrue();
@@ -492,7 +496,8 @@ class VoiceSampleTests {
         assertThatThrownBy(() -> samples.requireReady(speaker))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
         assertThatThrownBy(() ->
-                        samples.select(me, new RoomVoiceController.Selection(id, true, false)))
+                        samples.select(
+                                me, new RoomVoiceController.Selection(id, true, false), token))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
         when(model.previewProfile(any()))
@@ -767,6 +772,38 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("이전 탭의 지연된 복제 켜기와 끄기는 새 탭의 설정과 동의 이력을 바꾸지 않는다")
+    void rejectsReplacedTokenAfterAuthentication() {
+        var id = samples.create(guest, input).voiceSampleId();
+        var next = samples.create(guest, input).voiceSampleId();
+        join(id);
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        var old = tokens.issueTokens("voice_test", "p_1").roomToken();
+        // 이전 요청은 이미 인증 필터를 통과한 상태다.
+        var me = tokens.find(old).orElseThrow();
+        tokens.replace(me, tokens.currentHash(me), null);
+        var before = samples.status(me);
+        assertThat(before.voiceCloneOn()).isTrue();
+        assertThatThrownBy(() ->
+                        samples.select(
+                                me, new RoomVoiceController.Selection(null, false, false), old))
+                .hasMessage("ROOM_TOKEN_INVALID");
+        assertThat(samples.status(me)).isEqualTo(before);
+        db.update(
+                "UPDATE participants SET voice_sample_consent=false,voice_sample_id=NULL,voice_clone_on=false WHERE room_id='voice_test'");
+        var off = samples.status(me);
+        var history =
+                "SELECT count(*) FROM consent_history WHERE actor_id='p_1' AND room_id='voice_test'";
+        var count = db.queryForObject(history, Integer.class);
+        assertThatThrownBy(() ->
+                        samples.select(
+                                me, new RoomVoiceController.Selection(next, true, true), old))
+                .hasMessage("ROOM_TOKEN_INVALID");
+        assertThat(samples.status(me)).isEqualTo(off);
+        assertThat(db.queryForObject(history, Integer.class)).isEqualTo(count);
+    }
+
+    @Test
     @DisplayName("목소리 동의만 바꾸고 이전 샘플의 삭제 알림이 현재 설정을 덮어쓰지 않는다")
     @org.springframework.transaction.annotation.Transactional
     void replaceSample() {
@@ -784,11 +821,12 @@ class VoiceSampleTests {
         db.update(
                 "UPDATE participants SET voice_sample_consent=false,voice_sample_id=NULL,voice_clone_on=false,transcript_consent=true WHERE participant_id='p_1'");
         var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
-        var status = samples.select(me, new RoomVoiceController.Selection(next, true, true));
+        var token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
+        var status = samples.select(me, new RoomVoiceController.Selection(next, true, true), token);
         assertThat(status.voiceSampleConsent()).isTrue();
         assertThat(status.transcriptConsent()).isTrue();
         // 첫 응답을 잃은 클라이언트가 같은 PUT을 반복해도 동의 이력은 한 번만 남긴다.
-        assertThat(samples.select(me, new RoomVoiceController.Selection(next, true, true)))
+        assertThat(samples.select(me, new RoomVoiceController.Selection(next, true, true), token))
                 .isEqualTo(status);
         samples.delete(guest, old);
         assertThat(samples.status(me)).isEqualTo(status);
@@ -885,10 +923,12 @@ class VoiceSampleTests {
         var id = samples.create(guest, input).voiceSampleId();
         join(id);
         var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        var token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
         db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", id);
         when(profiles.enabled()).thenReturn(true);
         assertThatThrownBy(() ->
-                        samples.select(me, new RoomVoiceController.Selection(id, true, false)))
+                        samples.select(
+                                me, new RoomVoiceController.Selection(id, true, false), token))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
         var status = notifications.current(me);
         assertThat(status.state()).isEqualTo(com.pingpong.api.call.VoiceCloneState.COLLECTING);

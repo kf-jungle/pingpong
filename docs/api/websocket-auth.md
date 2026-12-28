@@ -68,7 +68,7 @@
 
 ## 4. 이벤트 전달 범위와 재연결 복원
 
-- **연결 유지** — 서버는 방 이벤트가 없어도 [Nginx의 120초 읽기 제한](../../infra/edge/conf/https.conf)에 걸리지 않도록 인증된 세션에 기본 20초 간격으로 WebSocket Ping 제어 프레임을 보낸다. 브라우저가 자동으로 Pong을 보낸다. 전송에 실패하거나 다음 Ping을 보낼 때까지 Pong이 오지 않으면 해당 연결만 닫는다. 인터넷이 끊기면 종료 신호가 오지 않으므로 이렇게 알아낸다.
+- **연결 유지** — 서버는 방 이벤트가 없어도 [Nginx의 120초 읽기 제한](../../infra/edge/conf/https.conf)에 걸리지 않도록 인증된 세션에 기본 15초 간격으로 WebSocket Ping 제어 프레임을 보낸다. 브라우저가 자동으로 Pong을 보낸다. 전송에 실패하면 해당 연결만 정리한다.
 - **방 전체**: `participant.joined`, `participant.left`, `participant.updated`, `room.updated`, `glossary.updated`
   - DB에서 퇴장 확정이 커밋되면 `participant.left`를 보낸 뒤 대상 참여자의 모든 탭에서 구독을 종료한다. 직접 나가면 `4401`, 내보내면 `4403`을 쓴다. 일시적인 연결 끊김에는 퇴장 이벤트를 발행하지 않는다.
 - **영향받는 참여자**: `interpretation.status` (`state`: `ok` | `failed` | `recovered`, `stage`: `stt` | `translation` | `tts` | `worker` | `null`)

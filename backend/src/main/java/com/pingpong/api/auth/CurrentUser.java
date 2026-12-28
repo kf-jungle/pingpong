@@ -1,8 +1,16 @@
 package com.pingpong.api.auth;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 방에 들어가기 전에 요청한 사람. 방 안에서는 RoomParticipant 를 쓴다.
@@ -10,7 +18,40 @@ import java.util.UUID;
  * @param userId 회원 ID. 게스트면 null
  * @param guestId 게스트 ID. 회원이면 null
  */
-public record CurrentUser(Type type, String userId, String guestId) {
+public record CurrentUser(
+        Type type, String userId, String guestId, @JsonIgnore @Nullable UUID ownerSessionRef) {
+
+    public CurrentUser(Type type, String userId, String guestId) {
+        this(type, userId, guestId, null);
+    }
+
+    // 로그인 전용 쿠키를 DB에 복사하지 않는다. 동시에 연 두 탭도 같은 세션이면 참조가 같다.
+    private static UUID sessionRef(HttpSession session) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            var bytes =
+                    ByteBuffer.wrap(
+                            digest.digest(
+                                    ("room-owner:" + session.getId())
+                                            .getBytes(StandardCharsets.UTF_8)));
+            return new UUID(bytes.getLong(), bytes.getLong());
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** 복귀 조회로 새 게스트나 새 세션을 만들지 않는다. */
+    public static Optional<CurrentUser> existing(HttpServletRequest request) {
+        var session = request.getSession(false);
+        if (session == null) return Optional.empty();
+        var member = request.getUserPrincipal();
+        if (member != null) {
+            return Optional.of(
+                    new CurrentUser(Type.MEMBER, member.getName(), null, sessionRef(session)));
+        }
+        return Optional.ofNullable((String) session.getAttribute(GUEST_ID))
+                .map(id -> new CurrentUser(Type.GUEST, null, id, sessionRef(session)));
+    }
 
     public enum Type {
         MEMBER,
@@ -30,7 +71,8 @@ public record CurrentUser(Type type, String userId, String guestId) {
     public static CurrentUser of(HttpServletRequest request) {
         var member = request.getUserPrincipal();
         if (member != null) {
-            return new CurrentUser(Type.MEMBER, member.getName(), null);
+            return new CurrentUser(
+                    Type.MEMBER, member.getName(), null, sessionRef(request.getSession()));
         }
         var session = request.getSession();
         var guestId = (String) session.getAttribute(GUEST_ID);
@@ -39,6 +81,6 @@ public record CurrentUser(Type type, String userId, String guestId) {
             session.setAttribute(GUEST_ID, guestId);
             session.setMaxInactiveInterval((int) GUEST_SESSION_TIMEOUT.toSeconds());
         }
-        return new CurrentUser(Type.GUEST, null, guestId);
+        return new CurrentUser(Type.GUEST, null, guestId, sessionRef(session));
     }
 }

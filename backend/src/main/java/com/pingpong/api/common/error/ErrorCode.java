@@ -21,6 +21,8 @@ public enum ErrorCode {
     ROOM_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "방 입장 정보가 유효하지 않습니다. 다시 입장해 주세요."),
     INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "초대 코드를 찾을 수 없습니다."),
     INVITE_EXPIRED(HttpStatus.GONE, "만료된 초대입니다."),
+    ROOM_SESSION_CHANGED(HttpStatus.CONFLICT, "참여 상태가 바뀌었습니다. 다시 확인해 주세요."),
+    ROOM_SESSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "연결 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),
     CONSENT_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "필수 동의가 필요합니다."),
     CALL_ENDED(HttpStatus.GONE, "이미 끝난 통화입니다."),

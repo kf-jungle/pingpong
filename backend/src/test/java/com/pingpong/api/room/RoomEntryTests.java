@@ -1,6 +1,7 @@
 package com.pingpong.api.room;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -9,8 +10,10 @@ import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.call.CallConnectionService;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.websocket.ParticipantLeaveReason;
 import com.pingpong.api.websocket.RoomEventPublisher;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -55,7 +58,11 @@ import tools.jackson.databind.node.ObjectNode;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "room.web-origin=https://web.example.test/")
+        properties = {
+            "room.web-origin=https://web.example.test/",
+            "livekit.url=http://127.0.0.1:1",
+            "pingpong.room.presence-interval=1h"
+        })
 class RoomEntryTests {
     @LocalServerPort int port;
     @Autowired JsonMapper json;
@@ -63,10 +70,14 @@ class RoomEntryTests {
     @Autowired TransactionTemplate transactions;
     @Autowired PartyRoomService rooms;
     @Autowired RoomParticipation participation;
+    @Autowired RoomRecoveryService recovery;
+    @Autowired RoomPresenceScanner scanner;
+    @MockitoSpyBean RoomPresence presence;
     @Autowired RoomRepository repository;
     @Autowired RoomTokenService tokens;
     @Autowired StringRedisTemplate redis;
     @MockitoSpyBean RoomEventPublisher events;
+    @MockitoSpyBean CallConnectionService calls;
 
     private final HttpClient host = browser();
     private final HttpClient guest = browser();
@@ -86,6 +97,7 @@ class RoomEntryTests {
         for (var createdRoomId : createdRooms) {
             db.update("DELETE FROM consent_history WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM room_invites WHERE room_id = ?", createdRoomId);
+            db.update("DELETE FROM room_terms WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM participants WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM rooms WHERE room_id = ?", createdRoomId);
         }
@@ -930,6 +942,638 @@ class RoomEntryTests {
                                 Integer.class,
                                 room.id()))
                 .isEqualTo(2);
+    }
+
+    private static final String CURRENT = "/room-sessions/current";
+    private static final String RESUME = "/room-sessions/resume";
+
+    private ObjectNode resumeRequest(String id, long version, boolean transfer) throws Exception {
+        return ((ObjectNode) json.readTree(example("resume")))
+                .put("expected_participant_id", id)
+                .put("expected_session_version", version)
+                .put("confirm_transfer", transfer);
+    }
+
+    @Test
+    @DisplayName("게스트 쿠키를 새로 만들지 않고 다른 게스트에게 참여 정보나 복귀 토큰을 주지 않는다")
+    void isolatesGuestRecovery() throws Exception {
+        var room = create();
+        var response = send(guest, CURRENT, null, null);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        assertThat(expect(response, 200))
+                .isEqualTo(json.createObjectNode().put("state", "no_session"));
+        var body = resumeRequest(room.participant(), 0, false).toString();
+        error(send(guest, RESUME, body, null), 403, "FORBIDDEN");
+        expect(send(guest, room.invite(), null, null), 200);
+        assertThat(expect(send(guest, CURRENT, null, null), 200))
+                .isEqualTo(json.createObjectNode().put("state", "none"));
+        error(send(guest, RESUME, body, null), 403, "FORBIDDEN");
+        assertThat(tokens.find(room.token())).isPresent();
+    }
+
+    @Test
+    @DisplayName("회원은 만석인 초대에도 원래 로그인 세션에서만 같은 참여자로 복귀한다")
+    void bindsRecoveryToMemberSession() throws Exception {
+        var id = member().userId();
+        var owner = new CurrentUser(CurrentUser.Type.MEMBER, id, null, UUID.randomUUID());
+        var other = new CurrentUser(CurrentUser.Type.MEMBER, id, null, UUID.randomUUID());
+        var room =
+                rooms.create(
+                        json.treeToValue(keyed(true), CreateRoomRequest.class), () -> owner, "/i/");
+        createdRooms.add(room.roomId());
+        doReturn(null).when(presence).liveSid(any());
+        var code = room.inviteUrl().substring("/i/".length());
+        var path = "/invites/" + code + "/join";
+        var joined = success(send(guest, path, example("invite-join"), null));
+        var visitor = joined.required("participant_id").asString();
+        assertThat(repository.room(room.roomId(), false).orElseThrow().capacity()).isEqualTo(2);
+        assertThat(repository.activeCount(room.roomId())).isEqualTo(2);
+        var request = new ResumeRoomRequest(room.participantId(), 0, false, code);
+        assertThat(assertThrows(ApiException.class, () -> recovery.current(other)).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(
+                        assertThrows(ApiException.class, () -> recovery.resume(other, request))
+                                .errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(recovery.current(owner).state()).isEqualTo("ready");
+        var result = recovery.resume(owner, request);
+        assertThat(result.participantId()).isEqualTo(room.participantId());
+        assertThat(tokens.find(room.roomToken())).isEmpty();
+        assertThat(tokens.find(result.roomToken()))
+                .contains(new RoomParticipant(room.roomId(), room.participantId()));
+        assertThat(repository.activeCount(room.roomId())).isEqualTo(2);
+        assertThat(participation.isActive(room.roomId(), visitor)).isTrue();
+    }
+
+    @Test
+    @DisplayName("만석이어도 같은 초대에서 동시 복귀는 한 번만 성공하고 번호와 설정·동의를 유지한다")
+    void resumesOnlyOnceWhenFull() throws Exception {
+        var room = create();
+        var joined = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        var old = joined.required("room_token").asString();
+        var me = tokens.find(old).orElseThrow();
+        doReturn(null).when(presence).liveSid(me);
+        var before = expect(send(guest, room.path(), null, old), 200);
+        var current = expect(send(guest, CURRENT, null, null), 200);
+        assertThat(current.required("state").asString()).isEqualTo("ready");
+        assertThat(current.required("participant_id").asString()).isEqualTo(me.participantId());
+        assertThat(current.has("room_token") || current.has("livekit_token")).isFalse();
+        var body =
+                resumeRequest(
+                                me.participantId(),
+                                current.required("session_version").asLong(),
+                                false)
+                        .put("code", repository.activeCode(room.id(), true).orElseThrow())
+                        .toString();
+        var gate = new CyclicBarrier(2);
+        Callable<HttpResponse<String>> submit =
+                () -> {
+                    gate.await(5, TimeUnit.SECONDS);
+                    return send(guest, RESUME, body, null);
+                };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(submit);
+            var b = pool.submit(submit);
+            var results = List.of(a.get(), b.get());
+            assertThat(results.stream().map(HttpResponse::statusCode))
+                    .containsExactlyInAnyOrder(200, 409);
+            var success =
+                    results.stream().filter(it -> it.statusCode() == 200).findFirst().orElseThrow();
+            var resumed = json.readTree(success.body());
+            assertThat(resumed.required("participant_id").asString()).isEqualTo(me.participantId());
+            assertThat(resumed.required("room_id").asString()).isEqualTo(room.id());
+            assertThat(resumed.required("resume_target").asString()).isEqualTo("room");
+            assertThat(resumed.required("livekit_token").asString().isBlank()).isFalse();
+            var token = resumed.required("room_token").asString();
+            error(send(guest, room.path(), null, old), 401, "ROOM_TOKEN_INVALID");
+            var after = expect(send(guest, room.path(), null, token), 200);
+            for (var field : List.of("participants", "my_consents", "my_settings")) {
+                assertThat(after.required(field)).isEqualTo(before.required(field));
+            }
+            assertThat(after.required("my_session_version"))
+                    .isEqualTo(resumed.required("session_version"));
+            verify(events).publishParticipantJoined(eq(room.id()), any(), eq(2));
+            assertEntryHistory(room.id(), me.participantId(), 1);
+        }
+    }
+
+    @Test
+    @DisplayName("잘못된 이동 확인·다른 방·만료 초대·동의 누락으로 거절되면 기존 토큰과 버전을 유지한다")
+    void rejectsInvalidTransfers() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn(null).when(presence).liveSid(me);
+        var body = resumeRequest(room.participant(), 0, false);
+        error(
+                send(
+                        host,
+                        RESUME,
+                        body.deepCopy().put("confirm_transfer", "false").toString(),
+                        null),
+                422,
+                "INVALID_REQUEST");
+        var other = repository.activeCode(independentRoom().id(), true).orElseThrow();
+        error(
+                send(host, RESUME, body.deepCopy().put("code", other).toString(), null),
+                409,
+                "ROOM_SESSION_CHANGED");
+        var expired = issueCode(room);
+        issueCode(room);
+        error(
+                send(host, RESUME, body.deepCopy().put("code", expired).toString(), null),
+                410,
+                "INVITE_EXPIRED");
+        db.update(
+                "UPDATE participants SET ai_processing_consent = false WHERE participant_id = ?",
+                room.participant());
+        error(send(host, RESUME, body.toString(), null), 422, "CONSENT_REQUIRED");
+        var state = repository.recovery(me, false).orElseThrow();
+        assertThat(state.version()).isZero();
+        assertThat(state.reserved()).isFalse();
+        assertThat(tokens.find(room.token())).contains(me);
+    }
+
+    @Test
+    @DisplayName("살아 있는 탭은 이동 확인이 필요하고 이전 탭의 늦은 응답은 새 복귀 예약을 해제하지 않는다")
+    void requiresTransferAndIgnoresOldPong() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn(null).when(presence).liveSid(me);
+        var old = RoomTokenService.hash(room.token());
+        presence.pong(me, old, "old");
+        var current = expect(send(host, CURRENT, null, null), 200);
+        assertThat(current.required("state").asString()).isEqualTo("confirm_transfer");
+        var body = resumeRequest(room.participant(), 0, false);
+        error(send(host, RESUME, body.toString(), null), 409, "ROOM_SESSION_CHANGED");
+        assertThat(tokens.find(room.token())).contains(me);
+        body.put("confirm_transfer", true);
+        var result = expect(send(host, RESUME, body.toString(), null), 200);
+        presence.pong(me, old, "old");
+        assertThat(presence.closed(me, old, "old")).isFalse();
+        assertThat(presence.absent(me)).isFalse();
+        assertThat(repository.recovery(me, false).orElseThrow().reserved()).isTrue();
+        assertThat(presence.online(me)).isFalse();
+        presence.pong(me, RoomTokenService.hash(result.required("room_token").asString()), "new");
+        assertThat(repository.recovery(me, false).orElseThrow().reserved()).isFalse();
+        assertThat(presence.online(me)).isTrue();
+        error(send(host, RESUME, body.toString(), null), 409, "ROOM_SESSION_CHANGED");
+    }
+
+    private HttpResponse<String> call(Entry room, String target, long version, String sid)
+            throws Exception {
+        var body =
+                ((ObjectNode) json.readTree(example("call-state")))
+                        .put("target", target)
+                        .put("expected_session_version", version)
+                        .put("participant_sid", sid);
+        var path = "/api/v1" + room.path() + "/participants/me/call";
+        var request =
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Authorization", "Bearer " + room.token())
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString(body.toString()))
+                        .build();
+        return host.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("실제 연결과 다른 SID는 거절하고 통화만 종료하면 방을 유지하며 늦은 만료 처리를 무시한다")
+    void distinguishesCallFromRoomLeave() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn("sid_new").when(presence).liveSid(me);
+        error(call(room, "call", 0, "sid_old"), 409, "ROOM_SESSION_CHANGED");
+        var connected = expect(call(room, "call", 0, "sid_new"), 200);
+        assertThat(connected.required("session_version").asLong()).isOne();
+        assertThat(expect(call(room, "call", 1, "sid_new"), 200)).isEqualTo(connected);
+        error(call(room, "room", 1, "sid_old"), 409, "ROOM_SESSION_CHANGED");
+        var returned = expect(call(room, "room", 1, "sid_new"), 200);
+        assertThat(returned.required("target").asString()).isEqualTo("room");
+        assertThat(returned.required("session_version").asLong()).isEqualTo(2);
+        doReturn(null).when(presence).liveSid(me);
+        rooms.leaveExpired(me, 1);
+        assertThat(participation.isActive(me.roomId(), me.participantId())).isTrue();
+        assertThat(repository.recovery(me, false).orElseThrow().sid()).isNull();
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    @Test
+    @DisplayName("통화 복귀 후 새 연결을 확정하면 이전 화면의 통화 종료와 뒤늦은 이탈 관찰은 무시한다")
+    void restoresCallBeforeDelayedDisconnection() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn("sid_old").when(presence).liveSid(me);
+        expect(call(room, "call", 0, "sid_old"), 200);
+        doReturn(null).when(presence).liveSid(me);
+        closeLastSocket(me, room.token());
+        scanner.scan();
+        var current = expect(send(host, CURRENT, null, null), 200);
+        assertThat(current.required("state").asString()).isEqualTo("reconnecting");
+        var version = current.required("session_version").asLong();
+        var body = resumeRequest(me.participantId(), version, false).toString();
+        var result = expect(send(host, RESUME, body, null), 200);
+        assertThat(result.required("resume_target").asString()).isEqualTo("call");
+        var next = result.required("session_version").asLong();
+        var token = result.required("room_token").asString();
+        var resumed = new Entry(room.id(), room.participant(), token, room.invite());
+        doReturn("sid_new").when(presence).liveSid(me);
+        expect(call(resumed, "call", next, "sid_new"), 200);
+        error(call(room, "room", version, "sid_old"), 401, "ROOM_TOKEN_INVALID");
+
+        var active = repository.recovery(me, false).orElseThrow();
+        assertThat(active.sid()).isEqualTo("sid_new");
+        assertThat(active.deadline()).isNull();
+        assertThat(active.reserved()).isFalse();
+        doReturn(null).when(presence).liveSid(me);
+        scanner.check(new RoomPresenceScanner.Candidate(me, 1, "sid_old", false));
+        assertThat(repository.recovery(me, false)).contains(active);
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    @Test
+    @DisplayName("복귀한 통화의 연결 보고가 실패해도 실제 종료를 확인한 뒤 방에 남는다")
+    void staysInRoomAfterFailedCallReport() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn("sid_old").when(presence).liveSid(me);
+        expect(call(room, "call", 0, "sid_old"), 200);
+        var body = resumeRequest(me.participantId(), 1, true).toString();
+        var result = expect(send(host, RESUME, body, null), 200);
+        long next = result.required("session_version").asLong();
+        var token = result.required("room_token").asString();
+        var resumed = new Entry(room.id(), room.participant(), token, room.invite());
+
+        doThrow(new ApiException(ErrorCode.ROOM_SESSION_UNAVAILABLE)).when(presence).liveSid(me);
+        error(call(resumed, "call", next, "sid_new"), 503, "ROOM_SESSION_UNAVAILABLE");
+        error(call(resumed, "room", next, "sid_new"), 503, "ROOM_SESSION_UNAVAILABLE");
+        doReturn("sid_new").when(presence).liveSid(me);
+        error(call(resumed, "room", next, "sid_new"), 409, "ROOM_SESSION_CHANGED");
+        doReturn(null).when(presence).liveSid(me);
+        // 복귀 예약 후에도 화면 응답이 없는 경우를 재현한다.
+        redis.opsForZSet()
+                .add(
+                        "room:" + room.id() + ":presence:" + room.participant(),
+                        "observed_from_ms",
+                        0);
+        scanner.scan();
+        var waiting = repository.recovery(me, false).orElseThrow();
+        assertThat(waiting.sid()).isEqualTo("sid_old");
+        assertThat(waiting.deadline()).isNotNull();
+        error(call(room, "room", next, "sid_new"), 401, "ROOM_TOKEN_INVALID");
+        error(call(resumed, "room", next - 1, "sid_new"), 409, "ROOM_SESSION_CHANGED");
+        var returned = expect(call(resumed, "room", next, "sid_new"), 200);
+        assertThat(returned.required("target").asString()).isEqualTo("room");
+        assertThat(returned.required("session_version").asLong()).isEqualTo(next + 1);
+        var state = repository.recovery(me, false).orElseThrow();
+        assertThat(state.sid()).isNull();
+        assertThat(state.deadline()).isNull();
+        assertThat(state.reserved()).isFalse();
+        presence.pong(me, RoomTokenService.hash(token), "new");
+        scanner.check(new RoomPresenceScanner.Candidate(me, next, "sid_old", true));
+        assertThat(repository.recovery(me, false)).contains(state);
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    @Test
+    @DisplayName("복귀 예약 롤백이나 통화 조회 장애가 발생해도 이전 참여와 토큰을 유지한다")
+    void protectsSessionOnRecoveryFailure() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        var before = repository.recovery(me, false);
+        transactions.executeWithoutResult(status -> {
+            repository.reserve(me, 0);
+            assertThat(repository.recovery(me, false).orElseThrow().reserved()).isTrue();
+            status.setRollbackOnly();
+        });
+        doThrow(new ApiException(ErrorCode.ROOM_SESSION_UNAVAILABLE)).when(presence).liveSid(me);
+        var body = resumeRequest(me.participantId(), 0, false).toString();
+        error(send(host, CURRENT, null, null), 503, "ROOM_SESSION_UNAVAILABLE");
+        error(send(host, RESUME, body, null), 503, "ROOM_SESSION_UNAVAILABLE");
+        error(call(room, "call", 0, "sid_new"), 503, "ROOM_SESSION_UNAVAILABLE");
+        assertThat(repository.recovery(me, false)).isEqualTo(before);
+        assertThat(tokens.find(room.token())).contains(me);
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    @Test
+    @DisplayName("소켓 응답 없이 복귀 예약만 반복하면 최초 유예는 유지하고 퇴장 확정만 예약 종료까지 미룬다")
+    void observesAbsenceDuringRepeatedReservations() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn(null).when(presence).liveSid(me);
+        var key = "room:" + room.id() + ":presence:" + room.participant();
+        var body = resumeRequest(me.participantId(), 0, false);
+        expect(send(host, RESUME, body.toString(), null), 200);
+        scanner.scan();
+        var observed = redis.opsForZSet().score(key, "observed_from_ms");
+        assertThat(observed).isNotNull();
+        assertThat(repository.recovery(me, false).orElseThrow().deadline()).isNull();
+
+        // 시계를 기다리지 않고 관찰 기간과 첫 예약이 지난 상태를 재현한다.
+        redis.opsForZSet().add(key, "observed_from_ms", observed - 60000);
+        var endReservation =
+                "UPDATE participants SET resume_until = clock_timestamp() - interval '1 second' WHERE participant_id = ?";
+        db.update(endReservation, room.participant());
+        body.put("expected_session_version", 1);
+        var second = expect(send(host, RESUME, body.toString(), null), 200);
+        scanner.scan();
+        var waiting = repository.recovery(me, false).orElseThrow();
+        assertThat(waiting.deadline()).isNotNull();
+        assertThat(waiting.reserved()).isTrue();
+        assertThat(waiting.version()).isEqualTo(second.required("session_version").asLong());
+        assertThat(waiting.sid()).isNull();
+        var token = second.required("room_token").asString();
+        var resumed = new Entry(room.id(), room.participant(), token, room.invite());
+        expect(call(resumed, "room", waiting.version(), "sid_old"), 200);
+        assertThat(repository.recovery(me, false)).contains(waiting);
+
+        db.update(endReservation, room.participant());
+        body.put("expected_session_version", waiting.version());
+        var third = expect(send(host, RESUME, body.toString(), null), 200);
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().deadline())
+                .isEqualTo(waiting.deadline());
+        db.update(
+                "UPDATE participants SET reconnect_deadline_at = clock_timestamp() - interval '1 second' WHERE participant_id = ?",
+                room.participant());
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().expired()).isTrue();
+        verify(calls, never()).disconnect(any(), any());
+        db.update(endReservation, room.participant());
+        scanner.scan();
+        assertThat(repository.room(room.id(), false)).isEmpty();
+        assertThat(tokens.find(third.required("room_token").asString())).isEmpty();
+        verify(calls).disconnect(room.id(), room.participant());
+    }
+
+    @Test
+    @DisplayName("이전 통화 SID가 남아도 소켓이 살아 있거나 응답 관찰 중에는 퇴장 유예를 시작하지 않는다")
+    void keepsSeatWhenOnlyCallDrops() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn("sid_current").when(presence).liveSid(me);
+        expect(call(room, "call", 0, "sid_current"), 200);
+        var hash = RoomTokenService.hash(room.token());
+        presence.pong(me, hash, "active");
+        doReturn(null).when(presence).liveSid(me);
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().deadline()).isNull();
+
+        // Redis 키 유실은 마지막 소켓 종료 통지가 아니다. 관찰을 다시 시작한다.
+        presence.clear(me);
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().deadline()).isNull();
+        assertThat(presence.absent(me)).isFalse();
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    private void closeLastSocket(RoomParticipant me, String token) {
+        var hash = RoomTokenService.hash(token);
+        presence.pong(me, hash, "last");
+        assertThat(presence.closed(me, hash, "last")).isTrue();
+    }
+
+    @Test
+    @DisplayName("마지막 소켓과 통화가 모두 끊겨야 유예를 시작하고 새 응답이 오면 이전 만료 처리를 무시한다")
+    void rechecksBothConnectionsOnDisconnect() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        var hash = RoomTokenService.hash(room.token());
+        doReturn("sid_current").when(presence).liveSid(me);
+        expect(call(room, "call", 0, "sid_current"), 200);
+        presence.pong(me, hash, "a");
+        presence.pong(me, hash, "b");
+        assertThat(presence.closed(me, hash, "a")).isFalse();
+        assertThat(presence.online(me)).isTrue();
+        assertThat(presence.closed(me, hash, "b")).isTrue();
+        assertThat(presence.closed(me, hash, "b")).isFalse();
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().deadline()).isNull();
+
+        doReturn(null).when(presence).liveSid(me);
+        scanner.onDisconnected(me);
+        scanner.onDisconnected(me);
+        await().atMost(5, TimeUnit.SECONDS)
+                .until(() -> repository.recovery(me, false).orElseThrow().deadline() != null);
+        var waiting = repository.recovery(me, false).orElseThrow();
+        scanner.scan();
+        assertThat(repository.recovery(me, false)).contains(waiting);
+
+        presence.pong(me, hash, "back");
+        assertThat(repository.recovery(me, false).orElseThrow().deadline()).isNull();
+        scanner.check(
+                new RoomPresenceScanner.Candidate(me, waiting.version(), "sid_current", true));
+        assertThat(participation.isActive(room.id(), room.participant())).isTrue();
+        verify(calls, never()).disconnect(any(), any());
+    }
+
+    @Test
+    @DisplayName("통화 이탈 유예는 한 번만 시작하고 만료 뒤 조회 실패 시 유지하다 부재가 확인되면 정리한다")
+    void rechecksPresenceAfterGrace() throws Exception {
+        var room = create();
+        var me = tokens.find(room.token()).orElseThrow();
+        doReturn("sid_current").when(presence).liveSid(me);
+        expect(call(room, "call", 0, "sid_current"), 200);
+        doReturn(null).when(presence).liveSid(me);
+        closeLastSocket(me, room.token());
+        scanner.scan();
+        var waiting = repository.recovery(me, false).orElseThrow();
+        assertThat(waiting.version()).isEqualTo(2);
+        assertThat(waiting.deadline()).isNotNull();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT extract(epoch FROM reconnect_deadline_at - clock_timestamp()) FROM participants WHERE participant_id = ?",
+                                Double.class,
+                                room.participant()))
+                .isBetween(50.0, 60.1);
+        scanner.scan();
+        assertThat(repository.recovery(me, false)).contains(waiting);
+        db.update(
+                "UPDATE participants SET reconnect_deadline_at = clock_timestamp() - interval '1 second' WHERE participant_id = ?",
+                room.participant());
+        doThrow(new ApiException(ErrorCode.ROOM_SESSION_UNAVAILABLE)).when(presence).liveSid(me);
+        scanner.scan();
+        assertThat(repository.recovery(me, false).orElseThrow().expired()).isTrue();
+        verify(calls, never()).disconnect(any(), any());
+        doReturn(null).when(presence).liveSid(me);
+        scanner.scan();
+        scanner.scan();
+        assertThat(repository.room(me.roomId(), false)).isEmpty();
+        assertThat(tokens.find(room.token())).isEmpty();
+        assertThat(redis.hasKey("room:" + room.id() + ":state")).isFalse();
+        verify(calls).disconnect(me.roomId(), me.participantId());
+    }
+
+    private HttpResponse<String> leave(Entry room, String token) throws Exception {
+        var uri = "http://localhost:" + port + "/api/v1" + room.path() + "/participants/me";
+        var request = HttpRequest.newBuilder(URI.create(uri)).timeout(Duration.ofSeconds(10));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return host.send(request.DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("퇴장을 취소하면 방과 연결이 유지되고 예전 토큰의 지연 요청으로 새 연결을 끊지 않는다")
+    void preservesSessionOnRollbackOrTokenReplacement() throws Exception {
+        var room = create();
+        var key = "room:" + room.id() + ":state";
+        var before = redis.opsForValue().get(key);
+        var caller = tokens.find(room.token()).orElseThrow();
+        transactions.executeWithoutResult(status -> {
+            rooms.leave(caller, room.token());
+            assertThat(participation.isActive(room.id(), room.participant())).isFalse();
+            status.setRollbackOnly();
+        });
+
+        assertThat(participation.isActive(room.id(), room.participant())).isTrue();
+        assertThat(tokens.find(room.token())).contains(caller);
+        assertThat(redis.opsForValue().get(key)).isEqualTo(before);
+        error(leave(room, null), 401, "ROOM_TOKEN_INVALID");
+        error(leave(independentRoom(), room.token()), 403, "FORBIDDEN");
+
+        var next = tokens.issueTokens(room.id(), room.participant());
+        var denied = assertThrows(ApiException.class, () -> rooms.leave(caller, room.token()));
+        assertThat(denied.errorCode()).isEqualTo(ErrorCode.ROOM_TOKEN_INVALID);
+        expect(send(host, room.path(), null, next.roomToken()), 200);
+        verify(calls, never()).disconnect(any(), any());
+        verify(events, never()).publishParticipantLeft(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("같은 게스트가 동시에 나가도 한 번만 퇴장하고 같은 초대로 새 참여자가 될 수 있다")
+    void freesOneSeatOnce() throws Exception {
+        var room = create();
+        var path = room.invite() + "/join";
+        var joined = success(send(guest, path, example("invite-join"), null));
+        var token = joined.required("room_token").asString();
+        var id = joined.required("participant_id").asString();
+        var barrier = new CyclicBarrier(2);
+        Callable<Integer> attempt =
+                () -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return leave(room, token).statusCode();
+                };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(attempt);
+            var second = pool.submit(attempt);
+            var statuses = List.of(first.get(), second.get());
+            assertThat(statuses).containsOnlyOnce(204).containsAnyOf(401, 403);
+        }
+        verify(calls).disconnect(room.id(), id);
+        verify(events).publishParticipantLeft(room.id(), id, 1, ParticipantLeaveReason.LEFT);
+        verify(events, never()).publishRoomUpdated(any(), any());
+        error(send(guest, room.path() + "/livekit-token", "", token), 401, "ROOM_TOKEN_INVALID");
+        assertThat(
+                        db.queryForObject(
+                                "SELECT left_at IS NOT NULL FROM participants WHERE participant_id = ?",
+                                Boolean.class,
+                                id))
+                .isTrue();
+        var state = json.readTree(redis.opsForValue().get("room:" + room.id() + ":state"));
+        assertThat(state.required("participants").size()).isOne();
+        assertThat(state.at("/participants/0/participant_id").asString())
+                .isEqualTo(room.participant());
+        var again = success(send(guest, path, example("invite-join"), null));
+        assertThat(again.required("participant_id").asString()).isNotEqualTo(id);
+    }
+
+    @Test
+    @DisplayName("먼저 입장한 회원부터 승계하고 회원이 없으면 게스트에게 초대 관리 권한을 넘긴다")
+    void promotesMembersThenGuest() throws Exception {
+        var room = create();
+        db.update("UPDATE rooms SET capacity = 4 WHERE room_id = ?", room.id());
+        var link = repository.activeCode(room.id(), true).orElseThrow();
+        var visitor = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        var first = member();
+        var second = member();
+        var a =
+                rooms.join(
+                        link,
+                        json.treeToValue(keyed(false), JoinByInviteRequest.class),
+                        () -> first);
+        var b =
+                rooms.join(
+                        link,
+                        json.treeToValue(keyed(false), JoinByInviteRequest.class),
+                        () -> second);
+        var current = room.token();
+        for (var successor :
+                List.of(a.roomToken(), b.roomToken(), visitor.required("room_token").asString())) {
+            var departed = tokens.find(current).orElseThrow();
+            var next = tokens.find(successor).orElseThrow();
+            var response = leave(room, current);
+            assertThat(response.statusCode()).isEqualTo(204);
+            assertThat(response.body()).isEmpty();
+            assertThat(tokens.find(current)).isEmpty();
+            var detail = expect(send(host, room.path(), null, successor), 200);
+            assertThat(detail.at("/room/host_participant_id").asString())
+                    .isEqualTo(next.participantId());
+            assertThat(detail.has("invite")).isTrue();
+            var order = inOrder(events);
+            order.verify(events)
+                    .publishParticipantLeft(
+                            room.id(),
+                            departed.participantId(),
+                            detail.required("participants").size(),
+                            ParticipantLeaveReason.LEFT);
+            order.verify(events)
+                    .publishRoomUpdated(
+                            room.id(),
+                            json.treeToValue(detail.required("room"), RoomResponse.class));
+            current = successor;
+        }
+    }
+
+    @Test
+    @DisplayName("입장 응답을 잃고 그사이 방장을 승계해도 같은 요청은 같은 참여자의 토큰만 교체한다")
+    void retriesJoinAfterBecomingHost() throws Exception {
+        var room = create();
+        expect(send(guest, room.invite(), null, null), 200);
+        var path = room.invite() + "/join";
+        var body = keyed(false).toString();
+        var first = success(send(guest, path, body, null));
+        assertThat(leave(room, room.token()).statusCode()).isEqualTo(204);
+        var retry = success(send(guest, path, body, null));
+        sameEntry(first, retry, false);
+        assertThat(tokens.find(first.required("room_token").asString())).isEmpty();
+        var token = retry.required("room_token").asString();
+        var detail = expect(send(guest, room.path(), null, token), 200);
+        assertThat(detail.at("/room/host_participant_id"))
+                .isEqualTo(first.required("participant_id"));
+        assertThat(detail.required("participants").size()).isOne();
+        assertThat(detail.has("invite")).isTrue();
+        verify(events).publishParticipantJoined(eq(room.id()), any(), eq(2));
+    }
+
+    @Test
+    @DisplayName("마지막 퇴장은 임시 방의 용어·참여자·상태를 지우고 링크와 숫자 초대를 모두 만료시킨다")
+    void removesEmptyParty() throws Exception {
+        var room = create();
+        var code = issueCode(room);
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, source_text, source_lang, translations, created_by)
+                VALUES (?, '테스트', 'ko', '{"en":"test"}', ?)
+                """,
+                room.id(),
+                room.participant());
+        var prefix = "room:" + room.id();
+        assertThat(redis.hasKey(prefix + ":state")).isTrue();
+        assertThat(redis.hasKey(prefix + ":glossary:v1")).isTrue();
+        assertThat(leave(room, room.token()).statusCode()).isEqualTo(204);
+        verify(calls).disconnect(room.id(), room.participant());
+        verify(events)
+                .publishParticipantLeft(
+                        room.id(), room.participant(), 0, ParticipantLeaveReason.LEFT);
+        verify(events, never()).publishRoomUpdated(any(), any());
+        assertThat(repository.room(room.id(), false)).isEmpty();
+        assertThat(redis.hasKey(prefix + ":state")).isFalse();
+        assertThat(redis.hasKey(prefix + ":glossary:v1")).isFalse();
+        for (var path : List.of(room.invite(), "/invites/" + code)) {
+            error(send(guest, path, null, null), 410, "INVITE_EXPIRED");
+            error(send(guest, path + "/join", example("invite-join"), null), 410, "INVITE_EXPIRED");
+        }
+        error(leave(room, room.token()), 401, "ROOM_TOKEN_INVALID");
     }
 
     @Test

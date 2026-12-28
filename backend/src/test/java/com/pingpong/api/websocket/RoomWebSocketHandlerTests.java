@@ -6,13 +6,15 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
-import com.pingpong.api.call.DisconnectWatcher;
 import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.room.RoomPresence;
+import com.pingpong.api.room.RoomPresenceScanner;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -35,16 +37,19 @@ import tools.jackson.databind.json.JsonMapper;
 class RoomWebSocketHandlerTests {
     private final RoomTokenService tokens = mock(RoomTokenService.class);
     private final RoomParticipation participation = mock(RoomParticipation.class);
-    private final RoomSessionRegistry registry = new RoomSessionRegistry();
+    private final RoomSessionRegistry registry = new RoomSessionRegistry(tokens);
     private final WebSocketSession session = mock(WebSocketSession.class);
+    private final RoomPresence presence = mock(RoomPresence.class);
+    private final RoomPresenceScanner scanner = mock(RoomPresenceScanner.class);
     private final RoomWebSocketHandler handler =
             new RoomWebSocketHandler(
                     tokens,
                     participation,
                     registry,
-                    mock(DisconnectWatcher.class),
                     JsonMapper.builder().build(),
-                    Duration.ofSeconds(5));
+                    Duration.ofSeconds(5),
+                    presence,
+                    scanner);
     private final TextMessage auth =
             new TextMessage(
                     """
@@ -57,7 +62,9 @@ class RoomWebSocketHandlerTests {
         when(session.getId()).thenReturn("s_1");
         when(session.getUri()).thenReturn(URI.create("ws://localhost/ws/rooms/r_7"));
         when(session.isOpen()).thenReturn(true);
-        when(tokens.find("token")).thenReturn(Optional.of(new RoomParticipant("r_7", "p_1")));
+        var me = new RoomParticipant("r_7", "p_1");
+        when(tokens.find("token")).thenReturn(Optional.of(me));
+        when(tokens.currentHash(me)).thenReturn(RoomTokenService.hash("token"));
         when(participation.isActive("r_7", "p_1")).thenReturn(true);
         handler.afterConnectionEstablished(session);
     }
@@ -85,7 +92,7 @@ class RoomWebSocketHandlerTests {
                             return null;
                         })
                 .when(session)
-                .sendMessage(any());
+                .sendMessage(any(TextMessage.class));
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var authentication = executor.submit(() -> handler.handleTextMessage(session, auth));
@@ -181,6 +188,18 @@ class RoomWebSocketHandlerTests {
     }
 
     @Test
+    @DisplayName("다른 화면에서 방 토큰이 교체되면 이전 소켓에 후속 이벤트를 보내지 않는다")
+    void rejectsEventAfterTokenReplacement() throws IOException {
+        handler.handleTextMessage(session, auth);
+        var me = new RoomParticipant("r_7", "p_1");
+        when(tokens.currentHash(me)).thenReturn(RoomTokenService.hash("replacement"));
+        assertThat(registry.sendRegisteredText(session, "late-event")).isFalse();
+        verify(session).sendMessage(any(TextMessage.class));
+        verify(session).close(RoomWebSocketHandler.CLOSE_UNAUTHORIZED);
+        assertThat(registry.sessionsInRoom("r_7")).isEmpty();
+    }
+
+    @Test
     @DisplayName("인증 전과 연결 종료 후에는 ping을 보내지 않는다")
     void pingsOnlyRegisteredSessions() throws IOException {
         registry.pingRegisteredSessions();
@@ -191,7 +210,19 @@ class RoomWebSocketHandlerTests {
         handler.afterConnectionClosed(session, CloseStatus.NORMAL);
         registry.pingRegisteredSessions();
 
-        verify(session).sendMessage(any(PingMessage.class));
+        verify(session, times(2)).sendMessage(any(PingMessage.class));
+        verify(scanner, never()).onDisconnected(any());
+    }
+
+    @Test
+    @DisplayName("마지막 인증 소켓 종료만 한 번 통지한다")
+    void notifiesOnceOnLastSocketClose() throws IOException {
+        var me = new RoomParticipant("r_7", "p_1");
+        when(presence.closed(me, RoomTokenService.hash("token"), "s_1")).thenReturn(true);
+        handler.handleTextMessage(session, auth);
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+        verify(scanner).onDisconnected(me);
     }
 
     @Test

@@ -110,6 +110,14 @@ export const roomDetailSchema = z
   .object({
     room: roomInfoSchema,
     my_participant_id: roomIdSchema,
+    my_session_version: z.int().nonnegative().optional(),
+    my_consents: z
+      .object({
+        ai_processing: z.boolean(),
+        voice_sample: z.boolean(),
+        transcript: z.boolean(),
+      })
+      .optional(),
     invite: roomInviteSchema.nullish(),
     participants: z.array(roomParticipantSchema),
     my_settings: roomSettingsSchema,
@@ -119,6 +127,12 @@ export const roomDetailSchema = z
   .transform((v) => ({
     room: v.room,
     myParticipantId: v.my_participant_id,
+    mySessionVersion: v.my_session_version,
+    myConsents: v.my_consents && {
+      aiProcessing: v.my_consents.ai_processing,
+      voiceEnrollment: v.my_consents.voice_sample,
+      transcript: v.my_consents.transcript,
+    },
     invite:
       v.room.hostParticipantId === v.my_participant_id
         ? (v.invite ?? null)

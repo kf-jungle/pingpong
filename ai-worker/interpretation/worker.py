@@ -54,12 +54,21 @@ FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
 server = AgentServer(drain_timeout=1)
 
 
+@dataclass(frozen=True, eq=False)
+class _Connection:
+    """명단에서 빠졌다가 같은 SID로 돌아와도 이전 발화는 이어받지 않는다."""
+
+    sid: str
+
+
 @dataclass
 class Utterance:
     """말을 시작할 때의 방 상태와 용어집을 고정한다. 바뀐 설정은 다음 발화부터 쓴다."""
 
     utterance_id: str
     speaker: Participant
+    # 화자가 탭을 옮겨도 이전 연결에서 시작한 말은 보내지 않는다.
+    connection: _Connection
     room: RoomState
     # 재생기가 같은 순간을 고정한 것. 이 발화를 들을 사람은 이것으로 정한다.
     start: UtteranceStart
@@ -125,11 +134,14 @@ class Interpreter:
         self._results: dict[str, dict[str, tuple[int, bool]]] = {}
         self._results_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
-        self._microphones: dict[str, rtc.AudioStream] = {}
+        self._connections: dict[str, _Connection] = {}
+        self._microphones: dict[str, tuple[rtc.Track, rtc.AudioStream]] = {}
+        self._interpreting: dict[asyncio.Task[None], Utterance] = {}
         room.on("track_subscribed", self._on_track_subscribed)
         room.on("track_unsubscribed", self._on_track_unsubscribed)
-        room.on("participant_connected", lambda who: self._update_listeners({who.identity}))
+        room.on("participant_connected", lambda _: self._update_listeners())
         room.on("participant_disconnected", lambda _: self._update_listeners())
+        room.on("reconnected", self._update_listeners)
         room.on("reconnected", self._resend_failures)
 
     def watch(self, redis: Redis) -> None:
@@ -166,7 +178,31 @@ class Interpreter:
         logger.error("예상하지 못한 오류로 방에서 나갑니다", exc_info=error)
         self._leave()
 
-    def _update_listeners(self, reconnected: Set[str] = frozenset()) -> None:
+    def _update_listeners(self) -> None:
+        participants = self._state.participants if self._state else {}
+        # LiveKit과 방 명단 양쪽에서 계속 확인된 연결만 이전 발화를 이어받는다.
+        remotes = self._room.remote_participants
+        connections: dict[str, _Connection] = {}
+        for identity, remote in remotes.items():
+            if identity in participants:
+                previous = self._connections.get(identity)
+                connections[identity] = (
+                    previous if previous and previous.sid == remote.sid else _Connection(remote.sid)
+                )
+        for identity, previous in self._connections.items():
+            if connections.get(identity) is not previous:
+                # 방 상태 키만 사라졌다면 복구 뒤에도 같은 마이크를 쓸 수 있어야 한다.
+                remote = remotes.get(identity)
+                if remote and remote.sid == previous.sid:
+                    self._cancel_speech(identity)
+                else:
+                    self._stop_speaker(identity)
+        reconnected = {
+            identity
+            for identity, connection in connections.items()
+            if self._connections.get(identity) is not connection
+        }
+        self._connections = connections
         self._start(self._sync_listeners(reconnected))
 
     async def _sync_listeners(self, reconnected: Set[str]) -> None:
@@ -243,17 +279,36 @@ class Interpreter:
         if (
             participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
             and publication.source == rtc.TrackSource.SOURCE_MICROPHONE
+            and self._room.remote_participants.get(participant.identity) is participant
         ):
+            if participant.identity in self._microphones:
+                self._stop_speaker(participant.identity)
             audio = rtc.AudioStream(track, sample_rate=STT_SAMPLE_RATE_HZ, num_channels=1)
-            self._microphones[publication.sid] = audio
+            self._microphones[participant.identity] = (track, audio)
             self._start(self._listen(audio, participant.identity))
 
     def _on_track_unsubscribed(
-        self, _: rtc.Track, publication: rtc.RemoteTrackPublication, __: rtc.RemoteParticipant
+        self, track: rtc.Track, _: rtc.RemoteTrackPublication, participant: rtc.RemoteParticipant
     ) -> None:
-        # 사람이 나가도 스트림은 스스로 끝나지 않는다. 닫아야 마지막 말까지 처리하고 끝난다.
-        if audio := self._microphones.pop(publication.sid, None):
-            self._start(audio.aclose())
+        # 탭 이동 뒤에 이전 마이크의 해제 이벤트가 늦게 오기도 한다.
+        current = self._microphones.get(participant.identity)
+        if current and current[0] is track:
+            self._stop_speaker(participant.identity)
+
+    def _stop_speaker(self, identity: str) -> None:
+        if mic := self._microphones.pop(identity, None):
+            self._start(mic[1].aclose())
+        self._cancel_speech(identity)
+
+    def _cancel_speech(self, identity: str) -> None:
+        if previous := self._last_utterances.pop(identity, None):
+            previous.cancelled = True
+        for task, utterance in self._interpreting.items():
+            if utterance.speaker.participant_id == identity:
+                utterance.cancelled = True
+                task.cancel()
+        if self._player:
+            self._player.cancel_speaker(identity)
 
     async def _listen(self, audio: rtc.AudioStream, participant_id: str) -> None:
         speech = self._vad.stream()
@@ -261,9 +316,6 @@ class Interpreter:
         async def feed() -> None:
             async for event in audio:
                 speech.push_frame(event.frame)
-            # 말하자마자 나가면 말끝을 정할 무음이 오지 않아 마지막 말이 사라지므로 직접 채운다.
-            silence = int(STT_SAMPLE_RATE_HZ * END_OF_SPEECH_SILENCE_SECONDS * 2)
-            speech.push_frame(rtc.AudioFrame(bytes(silence * 2), STT_SAMPLE_RATE_HZ, 1, silence))
             speech.end_input()
 
         feeding = asyncio.create_task(feed())
@@ -271,6 +323,9 @@ class Interpreter:
         pcm = bytearray()
         try:
             async for event in speech:
+                current = self._microphones.get(participant_id)
+                if not current or current[1] is not audio:
+                    break
                 if event.type == VADEventType.START_OF_SPEECH:
                     utterance = self._begin(participant_id)
                     pcm = bytearray(event.frames[0].data)
@@ -296,7 +351,7 @@ class Interpreter:
 
     def _begin(self, participant_id: str) -> Utterance | None:
         room = self._played_state
-        if not room:
+        if not room or participant_id not in self._room.remote_participants:
             return None  # 아직 통역음 트랙이 없어 모두 원음을 듣는다.
         speaker = room.participants.get(participant_id)
         if not speaker:
@@ -304,9 +359,13 @@ class Interpreter:
             for listener in room.participants.values():
                 self._record(participant_id, self._sequence, listener.listen_lang, failed=True)
             return None
+        connection = self._connections.get(participant_id)
+        if not connection:
+            return None
         return Utterance(
             f"u_{uuid.uuid4().hex}",
             speaker,
+            connection,
             room,
             self._player.capture(_to_snapshot(self._room.name, room)),
             # shortcut: 팀에 들려주지 않는 음성 명령도 막지 못한다. PP-36에서 구분한다.
@@ -315,9 +374,20 @@ class Interpreter:
         )
 
     def _end(self, utterance: Utterance, pcm: bytearray, ended_at: float) -> None:
+        if self._connections.get(utterance.speaker.participant_id) is not utterance.connection:
+            return
         self._sequence += 1
         utterance.ended_at = ended_at
-        self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
+        task = self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
+        self._interpreting[task] = utterance
+        task.add_done_callback(partial(self._interpreted, self._sequence))
+
+    def _interpreted(self, sequence: int, task: asyncio.Task[None]) -> None:
+        utterance = self._interpreting.pop(task)
+        if task.cancelled():
+            # 번호를 비워 두면 재생기가 기다리느라 다른 사람의 뒷말이 늦어진다.
+            for language in {person.listen_lang for person in utterance.room.participants.values()}:
+                self._skip(utterance, sequence, language)
 
     async def _interpret(self, utterance: Utterance, sequence: int, audio: bytes) -> None:
         endpoint_ms = ms_since(utterance.ended_at)
@@ -364,7 +434,7 @@ class Interpreter:
                 endpoint_ms,
                 stt.duration_ms if stt else None,
             )
-        if stt and not stt.text:
+        if utterance.cancelled or (stt and not stt.text):
             for language in targets:
                 self._skip(utterance, sequence, language)
             return

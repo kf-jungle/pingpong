@@ -1,5 +1,5 @@
 import { submitRoomEntry } from "../room/roomApi";
-import { sessionFetch } from "../../shared/api/session";
+import { apiOrigin } from "../../shared/api/session";
 import { z } from "zod";
 import { createApi, ApiError } from "../../shared/api/client";
 import { missingConsent, type Consent, type RoomEntry } from "./consent";
@@ -55,7 +55,7 @@ export async function updateConsents(
   const api = createApi((path, init) => {
     const headers = new Headers(init.headers);
     headers.set("Authorization", "Bearer " + session.roomToken);
-    return sessionFetch(path, { ...init, headers });
+    return fetch(apiOrigin() + path, { ...init, headers, credentials: "omit" });
   });
   const result = await api("R029", response, {
     params: { room_id: session.roomId },

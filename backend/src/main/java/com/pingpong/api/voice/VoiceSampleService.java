@@ -2,6 +2,7 @@ package com.pingpong.api.voice;
 
 import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import jakarta.annotation.PostConstruct;
@@ -26,6 +27,7 @@ public class VoiceSampleService {
     private final VoiceProfiles profiles;
     private final VoiceTranscriber stt;
     private final RoomVoiceSync sync;
+    private final RoomTokenService tokens;
     private final Optional<VoiceNotifications> notifications;
 
     private final TransactionTemplate transactions;
@@ -39,9 +41,11 @@ public class VoiceSampleService {
             VoiceProfiles profiles,
             VoiceTranscriber stt,
             RoomVoiceSync sync,
+            RoomTokenService tokens,
             Optional<VoiceNotifications> notifications) {
         this.notifications = notifications;
         this.sync = sync;
+        this.tokens = tokens;
         this.stt = stt;
         this.model = model;
         this.profiles = profiles;
@@ -222,7 +226,8 @@ public class VoiceSampleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
     }
 
-    RoomVoiceController.Status select(RoomParticipant me, RoomVoiceController.Selection choice) {
+    RoomVoiceController.Status select(
+            RoomParticipant me, RoomVoiceController.Selection choice, String token) {
         var result =
                 transactions.execute(tx -> {
                     if (choice.voiceCloneOn()) {
@@ -250,6 +255,7 @@ public class VoiceSampleService {
                                         .optional()
                                         .orElseThrow(() ->
                                                 new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+                        requireCurrent(me, token);
                         if (!consented && !Boolean.TRUE.equals(choice.grantVoiceConsent()))
                             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
                         // 참여자 잠금을 기다리는 동안 철회가 커밋됐을 수 있다.
@@ -273,6 +279,7 @@ public class VoiceSampleService {
                                         "UPDATE participants SET voice_clone_on=false WHERE room_id=? AND participant_id=? AND left_at IS NULL")
                                 .params(me.roomId(), me.participantId())
                                 .update();
+                        requireCurrent(me, token);
                     }
                     return status(me);
                 });
@@ -280,6 +287,13 @@ public class VoiceSampleService {
         if (choice.voiceCloneOn())
             notifications.ifPresent(n -> n.notifyOwners(choice.voiceSampleId()));
         return result;
+    }
+
+    // 복귀가 인증 필터를 통과한 요청보다 먼저 완료될 수 있어 참여자 행 잠금 뒤에 확인한다.
+    private void requireCurrent(RoomParticipant me, String token) {
+        if (tokens.find(token).filter(me::equals).isEmpty()) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
     }
 
     // PP-13의 동의 이력과 보관 기한을 따른다. 같은 트랜잭션에서 현재 값을 기록해 다른 동의를 덮어쓰지 않는다.

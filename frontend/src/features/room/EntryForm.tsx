@@ -1,3 +1,4 @@
+import { RoomRecovery } from "./RoomRecovery";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
@@ -382,6 +383,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           </label>
         </fieldset>
       )}
+      {invite &&
+        !invalid &&
+        !uncertain &&
+        !confirmation &&
+        !needsConfirmation("join") && (
+          <RoomRecovery key={invite.code} code={invite.code} disabled={busy} />
+        )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>

@@ -126,7 +126,7 @@ class RoomStateServiceTests {
     }
 
     @Test
-    @DisplayName("입장과 용어집 갱신을 확정한 뒤에만 방 버전과 같은 알림을 보낸다")
+    @DisplayName("입장과 용어집 갱신, 마지막 퇴장을 확정한 뒤에만 방 버전과 같은 알림을 보낸다")
     void publishesCommittedChanges() throws Exception {
         var events = new LinkedBlockingQueue<JsonNode>();
         var listener = new RedisMessageListenerContainer();
@@ -168,6 +168,21 @@ class RoomStateServiceTests {
                                     {"type":"glossary.updated","version":2,"data":{"glossary_version":2}}
                                     """));
             assertThat(state().required("participants")).isEqualTo(prior.required("participants"));
+
+            tx.executeWithoutResult(status -> {
+                db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
+                db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
+                service.onParticipantLeft(ROOM, true);
+                assertThat(redis.hasKey(STATE)).isTrue();
+                assertThat(events).isEmpty();
+            });
+            var last = events.poll(3, TimeUnit.SECONDS);
+            assertThat(last.required("type").asString()).isEqualTo("participant.left");
+            assertThat(last.required("version").intValue()).isEqualTo(3);
+            assertThat(last.required("data")).isEqualTo(first.required("data"));
+            assertThat(redis.hasKey(STATE)).isFalse();
+            assertThat(redis.hasKey(GLOSSARY + 1)).isFalse();
+            assertThat(redis.hasKey(GLOSSARY + 2)).isFalse();
         } finally {
             listener.destroy();
         }
@@ -264,6 +279,22 @@ class RoomStateServiceTests {
                         assertThat(state().required("participants"))
                                 .extracting(member -> member.required("participant_id").asString())
                                 .containsExactlyInAnyOrder("state_p1", "state_p2"));
+    }
+
+    @Test
+    @DisplayName("방 종료 시 상태 삭제가 실패하면 용어집을 남겨 두고 복구 뒤 둘 다 정리한다")
+    void cleansGlossaryOnlyAfterStateDeletion() {
+        tx.executeWithoutResult(status -> create());
+        var before = state();
+        failPublication(() -> {
+            db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
+            db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
+            service.onParticipantLeft(ROOM, true);
+        });
+        assertThat(redis.hasKey(GLOSSARY + 1)).isTrue();
+        redis.opsForValue().set(STATE, json.writeValueAsString(before));
+        await().atMost(5, TimeUnit.SECONDS).until(() -> !redis.hasKey(GLOSSARY + 1));
+        assertThat(redis.hasKey(STATE)).isFalse();
     }
 
     @Test
