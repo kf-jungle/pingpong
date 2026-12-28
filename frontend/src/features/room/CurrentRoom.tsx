@@ -39,6 +39,7 @@ import type { RoomDetail } from "./roomSchemas";
 import { useRoom, roomKey, type Room } from "./useRoom";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomDialog } from "./RoomDialog";
+import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import {
   CallDemo,
@@ -376,6 +377,7 @@ function Members({
 // 시연 설정만 현재 탭의 세션 수명 동안 유지한다. 미리보기는 별도 상태를 사용한다.
 const demos = new WeakMap<RoomSession, DemoState>();
 type Panel =
+  | "glossary"
   | "consent"
   | "invite"
   | "devices"
@@ -462,7 +464,13 @@ function RoomView({
     </div>
   );
   const modal =
-    panel === "consent" ? (
+    panel === "glossary" ? (
+      session && (
+        <RoomDialog title="방 용어집" close={close}>
+          <RoomGlossary session={session} />
+        </RoomDialog>
+      )
+    ) : panel === "consent" ? (
       canEditConsent && (
         <RoomDialog title="대화 기록 동의 설정" close={close}>
           <RoomConsentSettings target="room" />
@@ -677,9 +685,10 @@ function RoomView({
             </button>
             <button
               type="button"
-              disabled
+              disabled={!session}
               aria-label="용어집"
-              title="용어집 준비 중"
+              title="용어집"
+              onClick={() => setPanel("glossary")}
             >
               <BookOpen size={19} aria-hidden="true" />
             </button>
