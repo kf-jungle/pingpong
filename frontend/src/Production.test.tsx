@@ -130,6 +130,38 @@ test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지�
   );
 });
 
+test("전체 동의 후 기본 목소리를 선택하거나 기록 동의를 취소해도 필수 동의는 유지한다", async () => {
+  open("/i/test-link");
+  await screen.findByLabelText("닉네임");
+  const checkbox = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name });
+  const all = checkbox(/전체 동의/);
+  const sample = checkbox(/음성 샘플 사용/);
+  const record = checkbox(/대화 기록 저장/);
+  const register = screen.getByLabelText<HTMLInputElement>("내 목소리 등록");
+  const basic = screen.getByLabelText<HTMLInputElement>("기본 목소리 사용");
+  expect(basic.checked).toBe(true);
+  fireEvent.click(register);
+  expect(sample.checked).toBe(false);
+  expect(sample.checkValidity()).toBe(false);
+  fireEvent.click(all);
+  expect(sample.checked).toBe(true);
+  expect(record.checked).toBe(true);
+  fireEvent.click(basic);
+  expect(sample.checked).toBe(false);
+  expect(sample.checkValidity()).toBe(true);
+  expect(record.checked).toBe(true);
+  fireEvent.click(record);
+  expect(all.indeterminate).toBe(true);
+  expect(checkbox(/게스트 이용약관/).checked).toBe(true);
+  expect(checkbox(/실시간 AI 통역/).checked).toBe(true);
+  fireEvent.click(all);
+  expect(register.checked).toBe(true);
+  fireEvent.click(all);
+  expect(basic.checked).toBe(true);
+  expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+});
+
 test.each([
   "7K2-M9Q",
   "abc012345",

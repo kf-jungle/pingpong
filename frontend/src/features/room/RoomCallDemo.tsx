@@ -31,6 +31,8 @@ export type CallView = DemoState & {
   demo: boolean;
   /** 통화 제어 위에 보여 줄 연결 상태 */
   status: string;
+  /** 연결되지 않았을 때 본인 카드에만 표시하는 상태 */
+  selfStatus: string;
   speaking: string[];
   /** 통화에 연결된 참여자 */
   present: string[];
@@ -179,6 +181,11 @@ export function CallDock({
                 <br />
                 듣기 · {languages[room.listenLang]}
               </p>
+              {!call.demo && (
+                <small>
+                  언어는 방을 만들거나 초대로 입장할 때 선택할 수 있어요.
+                </small>
+              )}
             </RoomDialog>
           )}
         </div>

@@ -29,6 +29,7 @@ const DISCONNECT_RETRY_MS = 600;
 const idle = {
   call: null,
   connecting: false,
+  leftCall: false,
   restoring: false,
   error: "",
   retryStatus: null,
@@ -39,10 +40,13 @@ export const useRoomCall = create<{
   call: CallState | null;
   interpretationVolume: number;
   connecting: boolean;
+  leftCall: boolean;
+  // 연결 전 취소도 한 번의 시도다. 방 세션이 바뀔 때만 초기화한다.
+  callAttempted: boolean;
   restoring: boolean;
   error: string;
   retryStatus: (() => void) | null;
-}>(() => ({ ...idle, interpretationVolume: 100 }));
+}>(() => ({ ...idle, callAttempted: false, interpretationVolume: 100 }));
 
 /** 통화 중이거나 끊김을 안내하는 동안에는 시연용 통화를 함께 보여 주지 않는다. */
 export const hidesDemoCall = (s: { call: CallState | null; error: string }) =>
@@ -58,11 +62,12 @@ export function awaitingCallRestore(
   return s.restoring && !s.retryStatus;
 }
 
-function end(error = "", restoring = false) {
+function end(error = "", restoring = false, leftCall = false) {
   const live = active?.live;
   active = null;
   useRoomCall.setState({
     ...idle,
+    leftCall,
     restoring,
     error: restoring ? "통화가 끊겼어요. 다시 연결해 주세요." : error,
   });
@@ -77,7 +82,7 @@ useSession.subscribe(({ current }, { current: previous }) => {
     current?.roomId !== previous?.roomId
   ) {
     end();
-    useRoomCall.setState({ interpretationVolume: 100 });
+    useRoomCall.setState({ callAttempted: false, interpretationVolume: 100 });
   }
 });
 
@@ -174,7 +179,12 @@ export async function joinRoomCall(
   };
   active = mine;
   const restoring = !!resumedToken || useRoomCall.getState().restoring;
-  useRoomCall.setState({ ...idle, connecting: true, restoring });
+  useRoomCall.setState({
+    ...idle,
+    callAttempted: true,
+    connecting: true,
+    restoring,
+  });
   try {
     // LiveKit은 크므로 통화할 때만 내려받는다.
     const [{ createLiveCall }, token] = await Promise.all([
@@ -305,6 +315,7 @@ export function leaveRoomCall() {
   if (awaitingCallRestore(useRoomCall.getState())) return;
   const session = useSession.getState().current;
   const sid = active?.sid;
-  end();
+  // 오류 안내만 닫거나 연결을 취소한 경우에는 통화 참여 이력을 만들지 않는다.
+  end("", false, !!useRoomCall.getState().call);
   if (session && sid) reportCall(session, "room", sid);
 }

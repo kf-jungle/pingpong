@@ -239,6 +239,26 @@ for (const action of ["방 만들기", "임시방 입장"]) {
   });
 }
 
+for (const [width, height] of [
+  [375, 667],
+  [320, 568],
+]) {
+  test(`모바일 ${width}×${height}에서 참여자를 펼쳐도 프로필과 설정이 잘리지 않는다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/rooms/preview");
+    await page.getByRole("button", { name: "사이드바 열기" }).click();
+    await expect(page.getByLabel("임시방 정보")).toBeVisible();
+    const dock = page.getByRole("region", { name: "통화 제어" });
+    // 버튼을 누르면 자동으로 스크롤되므로 먼저 전체 노출을 확인한다.
+    for (const name of ["내 프로필", "설정"]) {
+      const button = dock.getByRole("button", { name, exact: true });
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
 test("임시방 시연에서 기기 점검과 자막 전환, 개인 퇴장과 전원 종료를 서버 요청 없이 구분한다", async ({
   page,
 }) => {

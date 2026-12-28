@@ -249,7 +249,7 @@
 }
 .cr-rail aside {
   overflow-y: auto;
-  min-height: 120px;
+  min-height: 0;
 }
 .cr-rail h2 {
   color: var(--cr-muted);
@@ -349,8 +349,11 @@
   border: 0;
   border-radius: 8px;
 }
-.cr-dock .cr-danger span {
+.cr-dock .cr-danger span:not(.cr-end-label) {
   display: none;
+}
+.cr-end-label {
+  font-size: 12px;
 }
 .cr-dock .cr-danger {
   color: #d12032;
@@ -509,7 +512,7 @@
   padding-inline: 10px;
 }
 .cr-interpretation,
-.cr-interpretation span {
+.cr-interpretation button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -529,8 +532,11 @@
   font-weight: 600;
   border-radius: 20px;
 }
-.cr-interpretation span {
+.cr-interpretation button {
   margin-left: auto;
+  padding: 4px 6px;
+  border: 0;
+  min-height: 34px;
   font-size: 14px;
   color: var(--cr-muted);
 }
@@ -708,6 +714,7 @@
   .cr-rail:has(aside[hidden])
     :is(
       .cr-brand span,
+      .cr-end-label,
       .cr-profile-info > :not(.cr-presence),
       .cr-dock .cr-actions > :not(button)
     ) {
@@ -731,6 +738,28 @@
   }
   .cr-rail:has(aside[hidden]) .cr-controls {
     grid-template-columns: 1fr;
+  }
+}
+/* 낮은 창에서도 접힌 사이드바의 통화 종료와 프로필을 함께 표시한다. */
+@media (min-width: 721px) and (max-height: 450px) {
+  .cr-rail:has(aside[hidden]) header {
+    min-height: 44px;
+    padding: 2px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-brand {
+    display: none;
+  }
+  .cr-rail:has(aside[hidden]) .cr-dock,
+  .cr-rail:has(aside[hidden]) .cr-profile {
+    padding-block: 2px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-dock button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-controls {
+    margin-block: 4px;
+    gap: 3px;
   }
 }
 @media (max-width: 1160px) {
@@ -777,12 +806,18 @@
     background: var(--cr-soft);
     flex: none;
   }
+  /* 통화 패널의 높이를 먼저 확보하고 나머지를 목록과 본문이 나눠 쓴다. */
+  .cr-rail aside {
+    flex: 0 1 auto;
+    max-height: 30%;
+  }
   .cr-dock {
     order: 1;
   }
   .cr-main {
+    flex-basis: 180px;
+    min-height: 0;
     padding-inline: 16px;
-    min-height: 280px;
   }
   .cr-rail header,
   .cr-main header {
@@ -835,7 +870,7 @@
     padding-left: 4px;
   }
   .cr-interpretation,
-  .cr-interpretation span {
+  .cr-interpretation button {
     gap: 6px;
   }
   .cr-main .cr-members .av {
