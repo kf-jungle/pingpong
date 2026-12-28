@@ -4,11 +4,17 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Sequence
 
 # True인 값은 URL 안에 인증 정보가 포함될 수도 있어 SecureString을 강제한다.
 PARAMETERS = {
     "backend": {
+        "VOICE_SAMPLE_BUCKET": False,
+        "VOICE_PROFILE_ENABLED": False,
+        "VOICE_CLONE_URL": False,
+        "VOICE_STT_URL": False,
+        "VOICE_CLONE_WORKER_TOKEN": True,
         "DB_URL": True,
         "DB_USERNAME": True,
         "DB_PASSWORD": True,
@@ -18,6 +24,9 @@ PARAMETERS = {
     },
     "worker": {
         "LIVEKIT_URL": False,
+        "VOICE_CLONE_URL": False,
+        "VOICE_DEFAULT_URL": False,
+        "VOICE_CLONE_WORKER_TOKEN": True,
         "LIVEKIT_API_KEY": True,
         "LIVEKIT_API_SECRET": True,
         "REDIS_URL": True,
@@ -34,30 +43,53 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
     prefix = f"/pingpong/dev/{service}/"
     schema = PARAMETERS[service]
     # 상위 경로를 재귀 조회하면 다른 서비스의 비밀값까지 가져올 수 있다.
-    result = subprocess.run(
-        [
-            "aws",
-            "--region",
-            "ap-northeast-2",
-            "ssm",
-            "get-parameters",
-            "--names",
-            *(prefix + key for key in schema),
-            "--with-decryption" if decrypt else "--no-with-decryption",
-            "--no-cli-pager",
-            "--output",
-            "json",
-        ],
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
-    rows = {item["Name"]: item for item in json.loads(result.stdout)["Parameters"]}
+    command = [
+        "aws",
+        "--region",
+        "ap-northeast-2",
+        "ssm",
+        "get-parameters",
+        "--with-decryption" if decrypt else "--no-with-decryption",
+        "--no-cli-pager",
+        "--output",
+        "json",
+        "--names",
+    ]
+    clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
+    optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED"}
+
+    def read(names: set[str]) -> dict:
+        # GetParameters 한 요청에는 이름을 10개까지만 보낸다.
+        selected = [prefix + key for key in schema if key in names]
+        rows = {}
+        for start in range(0, len(selected), 10):
+            batch = selected[start:start + 10]
+            request = [*command, *batch]
+            result = subprocess.run(request, check=True, capture_output=True, timeout=30)
+            rows.update({item["Name"]: item for item in json.loads(result.stdout)["Parameters"]})
+        return rows
+
+    try:
+        rows = read(set(schema))
+    except subprocess.CalledProcessError as error:
+        if b"AccessDenied" not in (error.stderr or b""):
+            raise
+        # 권한이 하나 빠져도 정상적인 워커 토큰이나 삭제용 버킷을 잃지 않는다.
+        rows = read(set(schema) - optional)
+        for key in sorted(optional.intersection(schema)):
+            try:
+                rows.update(read({key}))
+            except subprocess.CalledProcessError as denied:
+                if b"AccessDenied" not in (denied.stderr or b""):
+                    raise
+                print(f"{key} 조회 권한을 확인하세요.", file=sys.stderr)
     values = {}
     invalid = []
     for key, secret in schema.items():
         entry = rows.get(prefix + key)
-        if not entry or not entry.get("Value"):
+        if key in optional and not entry:
+            values[key] = ""
+        elif not entry or not entry.get("Value"):
             invalid.append(f"{key} 누락")
         elif entry["Type"] not in (
             {"SecureString"} if secret else {"String", "SecureString"}
