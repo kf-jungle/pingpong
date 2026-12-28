@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { useDemo } from "../../app/store";
-import { useSession } from "../room/session";
+import { changeRoomConsent, useSession } from "../room/session";
 import { readOrChangeVoice, clearBoundConsent } from "./roomVoiceSession";
 
 function enterRoom() {
@@ -79,6 +79,66 @@ it("다른 탭의 연결 샘플 삭제는 이 탭의 새 임시 샘플을 보존
   await vi.waitFor(() => expect(consent()?.voiceEnrollment).toBe(false));
   expect(useSample.getState()).toBe("vs_new");
   saveSample(null);
+});
+
+it("삭제 전 조회 응답과 재확인 결과로 동의를 되살리지 않는다", async () => {
+  const session = useSession.getState().current!.entry!.session!;
+  await bindSample("vs_old");
+  const stale = { id: "vs_old", voiceConsent: true };
+  const pending = readOrChangeVoice(session, async () => {
+    clearBoundConsent("vs_old");
+    return stale;
+  });
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(consent()?.voiceEnrollment).toBe(false);
+
+  const recheck = vi.fn().mockResolvedValueOnce(stale).mockResolvedValueOnce({
+    id: null,
+    voiceConsent: false,
+  });
+  const lost = readOrChangeVoice(
+    session,
+    async () => {
+      throw new Error("offline");
+    },
+    recheck,
+  );
+  await expect(lost).rejects.toThrow("offline");
+  const save = vi.fn(async () => false);
+  await expect(
+    changeRoomConsent(session, "transcript", save),
+  ).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(save).not.toHaveBeenCalled();
+  await changeRoomConsent(session, "transcript", save);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ voiceEnrollment: false }),
+  );
+});
+
+it("교체 중 이전 샘플을 삭제하면 새 샘플에 대한 동의는 유지한다", async () => {
+  const session = useSession.getState().current!.entry!.session!;
+  await bindSample("vs_old");
+  const recheck = vi.fn();
+  await readOrChangeVoice(
+    session,
+    async () => {
+      clearBoundConsent("vs_old");
+      return { id: "vs_new", voiceConsent: true };
+    },
+    recheck,
+  );
+  expect(recheck).not.toHaveBeenCalled();
+  expect(consent()?.voiceEnrollment).toBe(true);
+  await changeRoomConsent(session, "transcript", async () => {
+    clearBoundConsent("vs_new");
+    return false;
+  });
+  expect(consent()).toMatchObject({
+    voiceEnrollment: false,
+    transcript: false,
+  });
 });
 
 it("통화 중에는 1시간이 지나도 샘플을 유지하고 서버 만료를 동의 철회로 기록하지 않는다", async () => {
