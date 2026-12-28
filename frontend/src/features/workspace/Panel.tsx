@@ -1,0 +1,71 @@
+import { Link } from "react-router";
+import { MessageSquare, Search, Users } from "lucide-react";
+import { panels, type Page } from "./pages";
+import { RoomHome } from "../room/RoomHome";
+import { useSession } from "../room/session";
+
+export function Panel({ id }: { id: keyof typeof panels }) {
+  const current = useSession((s) => s.current);
+  const page: Page = panels[id];
+  const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
+  return (
+    <div className="pg-s web-content">
+      {page.links && (
+        <nav className="fb" aria-label="관련 화면">
+          {page.links.map((key) => (
+            <Link className="btn" key={key} to={"/screens/" + key}>
+              {panels[key as keyof typeof panels].title}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {page.search && (
+        <input
+          type="search"
+          aria-label={page.search}
+          className="rev-input"
+          placeholder={page.search}
+          disabled
+        />
+      )}
+      {(page.empty || page.chat) && !(current && page.room) && (
+        <div className="web-empty">
+          <Icon size={32} />
+          {page.empty ?? "표시할 메시지가 없어요."}
+        </div>
+      )}
+      {page.room &&
+        (current ? (
+          <Link to="/rooms/current">방으로 돌아가기</Link>
+        ) : (
+          <RoomHome />
+        ))}
+      {page.chat && (
+        <input
+          className="rev-input"
+          disabled
+          placeholder="메시지 입력"
+          aria-label="메시지 입력"
+        />
+      )}
+      {page.submit && (
+        <fieldset disabled className="pp-stack">
+          {id === "upload" && <input type="file" aria-label="파일 선택" />}
+          {page.fields?.map((label) => (
+            <label className="fld" key={label}>
+              {label}
+              <input
+                className="rev-input"
+                type={label === "예약 시간" ? "datetime-local" : "text"}
+              />
+            </label>
+          ))}
+          <button type="button" className="btn pri">
+            {page.submit}
+          </button>
+        </fieldset>
+      )}
+      {!page.room && <p className="mut">이 기능은 준비 중이에요.</p>}
+    </div>
+  );
+}

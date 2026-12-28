@@ -5,7 +5,7 @@ export { ConsentScreen } from "./ConsentScreen";
 export { DeviceCheckScreen } from "./DeviceCheckScreen";
 export { GuestScreen } from "./GuestScreen";
 export { LoginCodeScreen } from "./LoginCodeScreen";
-export { LoginScreen } from "./LoginScreen";
+export { DevLoginScreen as LoginScreen } from "./DevLoginScreen";
 export { MicDeniedScreen } from "./MicDeniedScreen";
 export { PasswordScreen } from "./PasswordScreen";
 export { ProfileSetupScreen } from "./ProfileSetupScreen";

@@ -1,6 +1,7 @@
 import { Link } from "react-router";
-import { CodeInput } from "../onboarding/CodeInput";
-export function LoginScreen() {
+import type { ReactNode } from "react";
+import { RoomHome } from "../room/RoomHome";
+export function LoginScreen({ children }: { children?: ReactNode }) {
   return (
     <>
       <div className="gt gt-c wide">
@@ -14,15 +15,26 @@ export function LoginScreen() {
             <div className="lg2">
               <div className="lgf">
                 <h1 className="h1 xl">로그인</h1>
-                <p className="sy-feedback" role="alert" />
-                <button className="btn big blk" type="button" data-go="consent">
+                {import.meta.env.DEV ? (
+                  <p className="sy-feedback" role="alert" />
+                ) : (
+                  <p className="mut web-note">
+                    회원 로그인은 준비 중이에요. 게스트로 바로 시작할 수 있어요.
+                  </p>
+                )}
+                <button
+                  className="btn big blk"
+                  type="button"
+                  data-go="consent"
+                  disabled={!import.meta.env.DEV}
+                >
                   <svg
                     viewBox="0 0 24 24"
                     width="18"
                     height="18"
                     aria-hidden="true"
                   >
-                    <use href="/artwork.svg#g4fe74563fe" />
+                    <use href="/game-icons.svg#g4fe74563fe" />
                   </svg>
                   Google로 계속하기
                 </button>
@@ -45,47 +57,46 @@ export function LoginScreen() {
                     type="email"
                     aria-label="이메일"
                     placeholder="name@example.com"
-                    defaultValue="doyun@example.com"
+                    defaultValue={
+                      import.meta.env.DEV ? "doyun@example.com" : ""
+                    }
+                    disabled={!import.meta.env.DEV}
                   />
                 </div>
                 <button
                   className="btn pri big blk"
                   type="button"
                   data-go="login-code"
+                  disabled={!import.meta.env.DEV}
                 >
                   인증번호 받기
                 </button>
                 <p className="sm mut">
                   {"비밀번호를 쓰는 계정인가요? "}
-                  <button
-                    className="btn lnk sm"
-                    type="button"
-                    data-go="password"
-                  >
-                    비밀번호로 로그인
-                  </button>
+                  {import.meta.env.DEV ? (
+                    <button
+                      className="btn lnk sm"
+                      type="button"
+                      data-go="password"
+                    >
+                      비밀번호로 로그인
+                    </button>
+                  ) : (
+                    <Link to="/screens/password">비밀번호로 로그인</Link>
+                  )}
                 </p>
               </div>
               <section className="lgc">
                 <h2>초대 코드를 받았나요?</h2>
-                <div className="room-links">
-                  <Link to="/rooms/new">게스트로 방 만들기</Link>
-                </div>
-                <p className="mut">가입 없이 서버에 입장할 수 있어요.</p>
-                <div className="fld">
-                  <span className="lb">초대 코드</span>
-                  <label className="inp cdi">
-                    <span className="code-slots">
-                      <CodeInput locked={false} />
-                      <span aria-hidden="true" className="code-rest">
-                        ___-___
-                      </span>
-                    </span>
-                  </label>
-                </div>
-                <button className="btn blk" type="button" data-go="code">
-                  초대 코드로 입장
-                </button>
+                {children ?? (
+                  <>
+                    <p className="mut">가입 없이 파티방에 입장할 수 있어요.</p>
+                    <RoomHome />
+                    <Link to="/screens/home" className="web-browse">
+                      홈 둘러보기
+                    </Link>
+                  </>
+                )}
               </section>
             </div>
           </div>

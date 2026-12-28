@@ -1,0 +1,197 @@
+.web .web-grid {
+  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "s m";
+}
+.web .web-grid a {
+  text-decoration: none;
+  color: inherit;
+}
+.web .web-grid .web-logo,
+.web .web-account,
+.web .web-account a {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.web .web-logo {
+  flex: 1;
+}
+.web .web-account {
+  margin-top: auto;
+  padding: 12px 16px;
+  justify-content: space-between;
+  border-top: 1px solid var(--ln);
+}
+.web .web-grid .sy-tree a.sy-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+.web .web-grid .sy-item[aria-current="page"] {
+  background: var(--sy-tint);
+  color: #6200ee;
+}
+.web .web-grid .sy-tree {
+  overflow: auto;
+}
+.web .web-grid .pg {
+  overflow-y: auto;
+}
+.web .web-grid .web-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: stretch;
+  padding-bottom: 36px;
+}
+.web .web-content .fb {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.web .web-grid .web-empty {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  align-content: center;
+  min-height: 210px;
+  color: var(--mu);
+  background: var(--hv);
+  border-radius: 12px;
+}
+.web .web-grid :is(.pp-stack, .web-settings) {
+  display: grid;
+  gap: 18px;
+  max-width: 600px;
+}
+.web .web-grid .pp-stack .btn {
+  justify-self: start;
+}
+.web .web-grid .pg .web-entry {
+  max-width: 460px;
+}
+.web .web-grid .home-party .web-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 10px;
+}
+.web .web-grid .home-party .room-fields {
+  grid-template-columns: minmax(160px, 1fr) auto;
+  gap: 8px;
+}
+.web .home-party .web-entry .fld > label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.web .web-grid .home-party .web-entry .btn {
+  height: 44px;
+  width: auto;
+}
+.web .web-grid .web-entry a.btn.pri {
+  color: white;
+}
+.web .web-grid .pg > .fb {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.web .web-grid .pg > .fb button {
+  flex-shrink: 0;
+}
+.web .web-grid .pg-b:has(.rev-games) {
+  min-height: 320px;
+}
+.web .web-grid .server-games .btn {
+  gap: 6px;
+}
+.web .web-grid .pg > .cr-home {
+  max-width: 100%;
+}
+@media (max-width: 1000px) {
+  .web .web-grid .server-games.x-cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .web .web-grid > .rg[data-k="ch.hub"],
+  .web .web-grid > .rg[data-k="st.hub"] {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(88vw, 310px);
+    z-index: 4;
+    box-shadow: 0 0 32px #14142c22;
+  }
+  .web .web-grid {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .web .web-grid .pg > .sy-page-head {
+    padding: 0 12px;
+    gap: 4px;
+  }
+  .web .web-grid .pg > .sy-page-head .ph-x {
+    gap: 0;
+  }
+  .web .web-grid .pg > .sy-page-head .ph-t {
+    gap: 4px;
+  }
+  .web .web-grid .pg > .sy-page-head .ph-t .ic {
+    display: none;
+  }
+  .web .web-grid .pg > .sy-page-head h1 {
+    font-size: 18px;
+  }
+  .web .web-grid .home-party .web-entry .fld {
+    width: 100%;
+  }
+  .web .web-grid .home-party .room-fields {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.web .web-grid .pg > .sy-page-head .ph-x .ib {
+  display: inline-grid;
+  place-items: center;
+}
+.web .web-grid .pg > .sy-page-head .ph-x {
+  margin-left: auto;
+}
+.web .web-grid .web-content .fb {
+  overflow: visible;
+}
+.web .web-grid .pg > .cr-home {
+  flex: none;
+}
+.web .web-grid .sy-tree .sy-item {
+  flex: none;
+}
+.web .web-grid .web-content :is(.pp-stack, .web-settings) {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 580px;
+  width: 100%;
+  flex: none;
+}
+.web .web-grid .web-content .fld {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: 6px;
+}
+.web .web-grid .web-content .fld .rev-input {
+  width: 100%;
+  max-width: none;
+}
+.web .web-grid .web-content fieldset:disabled {
+  color: var(--tx);
+}
+.web .web-grid .web-content .fb {
+  gap: 8px;
+}

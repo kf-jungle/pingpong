@@ -1,9 +1,16 @@
-import { ChannelGtL } from "../../shared/layouts";
-export function ServerCreateScreen() {
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+export function ServerCreateScreen({ children }: { children?: ReactNode }) {
   return (
     <>
       <div className="gt gt-c wide stp">
-        <ChannelGtL />
+        {children ?? (
+          <section className="gt-l t-b">
+            <p className="brand">
+              <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
+            </p>
+          </section>
+        )}
         <section className="gt-r t-m">
           <div className="gt-in">
             <header>
@@ -11,15 +18,18 @@ export function ServerCreateScreen() {
             </header>
             <div className="pa-fields pa-server">
               <div className="row g16">
-                <span className="rb" data-server-img="">
-                  <svg className="em" viewBox="0 0 40 40" aria-hidden="true">
-                    <use href="/artwork.svg#g5216a89c75" />
-                  </svg>
-                </span>
+                {import.meta.env.DEV && (
+                  <span className="rb" data-server-img="">
+                    <svg className="em" viewBox="0 0 40 40" aria-hidden="true">
+                      <use href="/artwork.svg#g5216a89c75" />
+                    </svg>
+                  </span>
+                )}
                 <label className="btn">
                   아이콘 올리기
                   <input
                     type="file"
+                    disabled={!import.meta.env.DEV}
                     accept="image/png,image/jpeg,image/webp"
                     hidden
                     name="server-icon"
@@ -44,7 +54,7 @@ export function ServerCreateScreen() {
                   className="rev-input"
                   maxLength={30.0}
                   name="server-name"
-                  placeholder="예: 새벽 배그단"
+                  placeholder="서버 이름"
                   defaultValue=""
                 />
               </label>
@@ -76,7 +86,9 @@ export function ServerCreateScreen() {
                 <div className="pp-drafts" role="status" />
               </div>
               <div className="pa-auto mut">
-                게임 용어집이 모든 음성방에 자동으로 적용돼요.
+                {import.meta.env.DEV
+                  ? "게임 용어집이 모든 음성방에 자동으로 적용돼요."
+                  : "서버 만들기는 준비 중이에요. 입력한 내용은 저장되지 않아요."}
               </div>
               <div className="row g16">
                 <b>처음 만들 채널</b>
@@ -111,15 +123,26 @@ export function ServerCreateScreen() {
               <p className="sy-feedback" role="alert" />
             </div>
             <div className="gt-f">
+              {import.meta.env.DEV ? (
+                <button
+                  className="btn qui"
+                  type="button"
+                  data-return=""
+                  data-go="home"
+                >
+                  취소
+                </button>
+              ) : (
+                <Link className="btn qui" to="/screens/home">
+                  취소
+                </Link>
+              )}
               <button
-                className="btn qui"
                 type="button"
-                data-return=""
-                data-go="home"
+                className="btn pri big"
+                data-new-server=""
+                disabled={!import.meta.env.DEV}
               >
-                취소
-              </button>
-              <button type="button" className="btn pri big" data-new-server="">
                 서버 만들기
               </button>
             </div>

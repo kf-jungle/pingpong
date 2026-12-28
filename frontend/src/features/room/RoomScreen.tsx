@@ -3,11 +3,11 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useInvitation } from "../onboarding/invitation";
-import { RoomHome } from "./RoomHome";
+import { WebScreen } from "../../app/WebScreen";
 import { RoomDialog } from "./RoomDialog";
 import { useRoomSession } from "./roomSession";
 import { useRoom } from "./useRoom";
-import { ActiveRoomHome, CurrentRoom, RoomPreview } from "./CurrentRoom";
+import { CurrentRoom, RoomPreview } from "./CurrentRoom";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
@@ -111,8 +111,9 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   // 뒤로 가기로 연 과거 화면에서 나중에 입력한 초대를 사용하지 않는다.
   const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
-    document.title = "파티방 · PingPong";
-  }, []);
+    if (pathname.startsWith("/rooms/") || pathname.startsWith("/i/"))
+      document.title = "파티방 · PingPong";
+  }, [pathname]);
   if (pathname === "/rooms/current") {
     if (current) {
       if (!showedRoom) setShowedRoom(true);
@@ -122,23 +123,18 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   }
   if (import.meta.env.DEV && pathname === "/rooms/preview")
     return <RoomPreview />;
-  if (!import.meta.env.DEV) {
-    if (["/", "/screens/home", "/screens/code"].includes(pathname)) {
-      if (!current) return <RoomHome />;
-      // 복귀 직후 다른 홈 주소로 이동하면 복귀 요청의 방 화면 이동을 덮어쓴다.
-      return (
-        <main className="room-home">
-          <ActiveRoomHome session={current} />
-        </main>
-      );
-    }
-    if (
-      !["/rooms/new", "/rooms/join", "/rooms/current"].includes(pathname) &&
-      !pathname.startsWith("/i/")
-    )
-      return <Navigate to="/" replace />;
-  }
-  const backdrop = import.meta.env.DEV ? home : <RoomHome />;
+  if (
+    !import.meta.env.DEV &&
+    (pathname === "/" || pathname.startsWith("/screens/"))
+  )
+    return <WebScreen />;
+  if (
+    !import.meta.env.DEV &&
+    !["/rooms/new", "/rooms/join", "/rooms/current"].includes(pathname) &&
+    !pathname.startsWith("/i/")
+  )
+    return <Navigate to="/" replace />;
+  const backdrop = import.meta.env.DEV ? home : <WebScreen backdrop />;
   const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
