@@ -2,7 +2,7 @@ package com.pingpong.api.common.error;
 
 import org.springframework.http.HttpStatus;
 
-/** 노션 API 명세서 5장의 오류 코드. 화면은 message 가 아니라 code 로 분기한다. */
+/** 메인 API 명세서({@code docs/api/overview.md}) 5장의 오류 코드. 화면은 message 가 아니라 code 로 분기한다. */
 public enum ErrorCode {
     // 공통
     INVALID_REQUEST(HttpStatus.UNPROCESSABLE_CONTENT, "요청 값이 올바르지 않습니다."),
