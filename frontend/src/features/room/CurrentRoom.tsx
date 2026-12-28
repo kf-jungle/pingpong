@@ -38,6 +38,7 @@ import "./currentRoom.css";
 
 import {
   connectRoomSession,
+  leaveRoomSession,
   refreshRoomSession,
   roomAccessError,
   updateRoomCode,
@@ -47,7 +48,7 @@ import { useRoom, type Room } from "./useRoom";
 import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
-import { CallBar } from "./RoomCallBar";
+import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
@@ -56,6 +57,7 @@ import type { CallState } from "../call/liveCall";
 import { RoomStatusBanner } from "../call/RoomStatusBanner";
 import {
   joinRoomCall,
+  awaitingCallRestore,
   leaveRoomCall,
   setRoomMicrophone,
   startRoomSound,
@@ -103,7 +105,9 @@ function HostInvite({
       if (
         current?.roomToken !== session.roomToken ||
         current.roomId !== session.roomId ||
-        current.participantId !== session.participantId
+        current.participantId !== session.participantId ||
+        useRoomSession.getState().room?.hostParticipantId !==
+          session.participantId
       )
         return;
       // 발급 권한과 방 참여 권한은 다르다. 발급을 반복하지 않고 방 정보만 확인한다.
@@ -485,6 +489,7 @@ function RoomView({
     original: false,
     captions: true,
   });
+  const restoring = useRoomCall(awaitingCallRestore);
   const { call: voice, connecting, error: voiceError } = useRoomCall();
   const other = room.participants.find((p) => p.id !== room.myId);
   const call: CallView = preview
@@ -515,6 +520,8 @@ function RoomView({
     if (preview) setDemo({ ...demo, ...update });
     else if (update.mic !== undefined) void setRoomMicrophone(update.mic);
   }
+  const leaving = useRoomSession((s) => s.leaving);
+  const leaveError = useRoomSession((s) => s.leaveError);
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
@@ -523,7 +530,16 @@ function RoomView({
   const visibility = room.visibility === "private" ? "비공개" : "공개";
   const close = () => setPanel(null);
   const invite = () => setPanel("invite");
-  // 통화 중에 시연용 퇴장 창을 거치면 나간 줄 알고도 마이크가 켜져 있을 수 있어 바로 끊는다.
+  const leave = session && (
+    <button
+      type="button"
+      className="cr-leave"
+      onClick={() => setPanel("exit")}
+      disabled={leaving}
+    >
+      {leaving ? "나가는 중…" : "방 나가기"}
+    </button>
+  );
   const exit =
     !preview && (voice || connecting) ? (
       <button
@@ -531,23 +547,26 @@ function RoomView({
         className="cr-danger"
         title="통화 나가기"
         aria-label="통화 나가기"
+        disabled={restoring}
         onClick={leaveRoomCall}
       >
         <PhoneOff size={18} aria-hidden="true" />
         <span>통화 나가기</span>
       </button>
-    ) : import.meta.env.DEV ? (
-      <button
-        type="button"
-        className="cr-danger"
-        title={host ? "방 종료" : "퇴장"}
-        aria-label={host ? "방 종료" : "퇴장"}
-        onClick={() => setPanel("exit")}
-      >
-        <PhoneOff size={18} aria-hidden="true" />
-        <span>{host ? "방 종료" : "퇴장"}</span>
-      </button>
-    ) : null;
+    ) : (
+      preview && (
+        <button
+          type="button"
+          className="cr-danger"
+          title={host ? "방 종료" : "퇴장"}
+          aria-label={host ? "방 종료" : "퇴장"}
+          onClick={() => setPanel("exit")}
+        >
+          <PhoneOff size={18} aria-hidden="true" />
+          <span>{host ? "방 종료" : "퇴장"}</span>
+        </button>
+      )
+    );
   const demoBar = preview && (
     <div className="cr-preview">
       <strong>임시방 시연</strong>
@@ -594,6 +613,28 @@ function RoomView({
           {room.name} · 현재 <Count room={room} />
         </p>
         <HostInvite session={session} invite={room.invite!} />
+      </RoomDialog>
+    ) : panel === "exit" && session ? (
+      <RoomDialog title="이 방에서 나갈까요?" close={close}>
+        <p>
+          내 통화도 함께 종료돼요.{" "}
+          {host && "다른 참여자가 남아 있으면 방장을 넘겨요. "}
+          마지막 참여자가 나가면 방과 초대 정보가 사라져요.
+        </p>
+        {leaveError && <p role="alert">{leaveError}</p>}
+        <footer className="cr-actions">
+          <button type="button" onClick={close}>
+            {leaving ? "닫기" : "취소"}
+          </button>
+          <button
+            type="button"
+            className="cr-destructive"
+            disabled={leaving}
+            onClick={() => void leaveRoomSession(session)}
+          >
+            {leaving ? "나가는 중…" : leaveError ? "다시 시도" : "나가기"}
+          </button>
+        </footer>
       </RoomDialog>
     ) : !import.meta.env.DEV ? null : panel === "devices" ? (
       <DeviceCheck
@@ -653,6 +694,7 @@ function RoomView({
             : "방으로 돌아가면 참여자와 통화 상태를 확인할 수 있어요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
+        {!preview && <CallStatusRetry />}
         {!preview && voice?.soundBlocked && (
           <button type="button" className="cr-dark" onClick={startRoomSound}>
             소리 켜기
@@ -704,11 +746,12 @@ function RoomView({
               </button>
             )}
             {exit}
+            {leave}
           </div>
           <small>
             {preview
               ? "통화와 퇴장은 시연용이에요. 실제 방은 유지돼요."
-              : "통화를 나가도 방에는 계속 참여해요. 방 퇴장은 준비 중이에요."}
+              : "통화만 나가면 방에는 계속 참여해요."}
           </small>
         </div>
         {modal}
@@ -897,6 +940,7 @@ function RoomView({
               초대
             </button>
           )}
+          {leave}
         </header>
         {!preview && <RoomStatusBanner />}
         <Members room={room} call={call} />
@@ -907,6 +951,7 @@ function RoomView({
         ) : (
           <section className="cr-captions" aria-label="음성 통화">
             {voice ? <RoomVoice call={voice} error={voiceError} /> : waiting}
+            <CallStatusRetry />
           </section>
         )}
         {demoBar}

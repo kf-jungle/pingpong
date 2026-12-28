@@ -5,6 +5,7 @@ import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.glossary.RoomGlossarySnapshots;
 import com.pingpong.api.voice.DefaultVoice;
 import jakarta.annotation.PreDestroy;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -13,13 +14,14 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,11 +44,16 @@ public class RoomStateService {
             RedisScript.of(
                     """
                     if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
-                    redis.call('SET', KEYS[1], ARGV[2])
+                    if ARGV[2] == '' then
+                        redis.call('DEL', KEYS[1])
+                    else
+                        redis.call('SET', KEYS[1], ARGV[2])
+                    end
                     for i = 4, #ARGV do redis.call('PUBLISH', ARGV[3], ARGV[i]) end
                     return 1
                     """,
                     Long.class);
+    private final DataSource dataSource;
     private final JdbcClient db;
     private final StringRedisTemplate redis;
     private final RoomGlossarySnapshots glossaries;
@@ -62,11 +69,13 @@ public class RoomStateService {
     }
 
     RoomStateService(
+            DataSource dataSource,
             JdbcClient db,
             StringRedisTemplate redis,
             RoomGlossarySnapshots glossaries,
             JsonMapper json,
             PlatformTransactionManager transactionManager) {
+        this.dataSource = dataSource;
         this.db = db;
         this.redis = redis;
         this.glossaries = glossaries;
@@ -107,7 +116,7 @@ public class RoomStateService {
     private ObjectNode initialState(String roomId, @Nullable String previous) {
         if (previous != null) return parseState(roomId, previous);
         var created = (ObjectNode) TransactionSynchronizationManager.getResource(stateKey(roomId));
-        if (created != null) return created;
+        if (created != null) return created.deepCopy();
 
         // 최초 공개가 실패했을 때 저장만 하고 확정하지 않은 상위 용어집을 임의로 선택하지 않는다.
         validateGlossary(roomId, 1);
@@ -227,25 +236,18 @@ public class RoomStateService {
                 validateGlossary(roomId, glossary);
             else if (previous != null) return;
         }
-        var stale = staleParticipants(initial, participants);
+        int version = initial.required("glossary_version").intValue();
+        int committedVersion = glossary == null ? version : Math.max(version, glossary);
+        boolean stale = !staleParticipants(initial, participants).isEmpty();
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
                         if (status == STATUS_COMMITTED) {
-                            if (!publish(
-                                    roomId, previous, initial, participants, stale, glossary)) {
-                                int version = initial.required("glossary_version").intValue();
-                                scheduleRetry(
-                                        roomId,
-                                        glossary == null ? version : Math.max(version, glossary),
-                                        1);
-                            }
-                        } else if (status == STATUS_ROLLED_BACK && !stale.isEmpty()) {
-                            if (!publish(roomId, previous, initial, List.of(), stale, null)) {
-                                scheduleRetry(
-                                        roomId, initial.required("glossary_version").intValue(), 1);
-                            }
+                            publishOrRetry(roomId, committedVersion, false, 0);
+                        } else if (status == STATUS_ROLLED_BACK && stale) {
+                            // 앞선 롤백에서 남은 참여자만 정리하고 취소된 용어집은 적용하지 않는다.
+                            publishOrRetry(roomId, version, false, 0);
                         }
                     }
                 });
@@ -253,106 +255,141 @@ public class RoomStateService {
 
     private static Set<String> staleParticipants(
             ObjectNode initial, List<ObjectNode> participants) {
-        // 잠금 시점에 이미 취소된 참여자만 제거한다. 이후 입장한 사람은 이 목록에 없다.
         var stale = new HashSet<String>();
         for (var p : initial.required("participants")) stale.add(id(p));
         for (var p : participants) stale.remove(id(p));
         return stale;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    void onParticipantLeft(String roomId, boolean roomEnded) {
+        // Redis 장애가 퇴장 확정을 막지 않도록 읽기도 커밋 이후에 한다.
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_COMMITTED) publishOrRetry(roomId, null, roomEnded, 0);
+                    }
+                });
+    }
+
     // 프로필이나 이전 상태를 큐에 넣지 않는다. 방이 종료됐으면 다시 만들지 않는다.
-    private void scheduleRetry(String roomId, int version, int attempt) {
-        if (attempt > MAX_RETRIES) {
+    private void publishOrRetry(
+            String roomId, @Nullable Integer version, boolean roomEnded, int attempt) {
+        try {
+            if (roomEnded || attempt > 0) {
+                if (reconcileCommitted(roomId, version, roomEnded)) return;
+            } else {
+                if (reconcileAfterCompletion(roomId, version)) return;
+            }
+        } catch (SQLException | RuntimeException error) {
+            log.warn("방 상태 공개 실패 (시도 {}, 원인 {})", attempt + 1, error.getClass().getSimpleName());
+        }
+        if (attempt >= MAX_RETRIES) {
             log.error("방 상태 공개 재시도 한도를 초과했습니다.");
             return;
         }
         retries.schedule(
-                () -> {
-                    try {
-                        if (Boolean.TRUE.equals(
-                                transactions.execute(status -> reconcile(roomId, version)))) return;
-                    } catch (RuntimeException error) {
-                        log.warn(
-                                "방 상태 복구 실패 (시도 {}, 원인 {})",
-                                attempt,
-                                error.getClass().getSimpleName());
-                    }
-                    scheduleRetry(roomId, version, attempt + 1);
-                },
-                250L << (attempt - 1),
+                () -> publishOrRetry(roomId, version, roomEnded, attempt + 1),
+                250L << attempt,
                 TimeUnit.MILLISECONDS);
     }
 
-    private boolean reconcile(String roomId, int version) {
+    // DB에 기록한 퇴장 작업은 재시도 예약이 아니라 실제 반영 여부를 확인한다.
+    boolean reconcileCommitted(String roomId, @Nullable Integer version, boolean roomEnded) {
+        if (!roomEnded) {
+            return Boolean.TRUE.equals(transactions.execute(status -> reconcile(roomId, version)));
+        }
+        // 상태가 사라져야 뒤늦은 용어집 변경도 새 스냅샷을 저장하지 못한다.
+        if (!publish(roomId, List.of(), null, true)) return false;
+        glossaries.deleteAll(roomId);
+        return true;
+    }
+
+    private boolean reconcileAfterCompletion(String roomId, @Nullable Integer version)
+            throws SQLException {
+        // 완료 콜백은 연결 반납 전이다. 동시에 모두 새 연결을 기다리면 풀이 고갈된다.
+        if (!(TransactionSynchronizationManager.getResource(dataSource)
+                instanceof ConnectionHolder holder)) return false;
+        var connection = holder.getConnection();
+        if (connection.isClosed()) return false;
+        if (!connection.getAutoCommit()) {
+            // 다른 완료 콜백의 처리는 건드리지 않고 이번 조회의 방 잠금만 해제한다.
+            var beforeLock = connection.setSavepoint();
+            try {
+                return reconcile(roomId, version);
+            } finally {
+                connection.rollback(beforeLock);
+                connection.releaseSavepoint(beforeLock);
+            }
+        }
+        // 자동 커밋 상태에서는 명단 조회와 공개가 끝날 때까지 잠금을 유지한다.
+        connection.setAutoCommit(false);
+        try {
+            return reconcile(roomId, version);
+        } finally {
+            try {
+                connection.rollback();
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private boolean reconcile(String roomId, @Nullable Integer version) {
+        // 늦게 실행된 입장 콜백이 이미 퇴장한 사람이나 종료된 방을 복원하지 않게 한다.
         if (!lockRoom(roomId)) return true;
         var participants = activeParticipants(roomId);
-        if (participants.isEmpty()) return true;
-        String previous = redis.opsForValue().get(stateKey(roomId));
-        var initial = initialState(roomId, previous);
-        if (version > initial.required("glossary_version").intValue())
-            validateGlossary(roomId, version);
-        return publish(
-                roomId,
-                previous,
-                initial,
-                participants,
-                staleParticipants(initial, participants),
-                version);
+        return participants.isEmpty() || publish(roomId, participants, version, false);
     }
 
     private boolean publish(
             String roomId,
-            @Nullable String previous,
-            ObjectNode initial,
             List<ObjectNode> participants,
-            Set<String> stale,
-            @Nullable Integer glossary) {
+            @Nullable Integer glossary,
+            boolean roomEnded) {
         String key = stateKey(roomId);
         for (int attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
-            try {
-                if (attempt > 0) {
-                    previous = redis.opsForValue().get(key);
-                    if (previous == null && initial.required("version").intValue() != 0) break;
+            String previous = redis.opsForValue().get(key);
+            if (roomEnded && previous == null) return true;
+            var state = initialState(roomId, previous);
+            var stale = staleParticipants(state, participants);
+            var members = state.withArrayProperty("participants");
+            var events = new ArrayList<String>();
+            var existing = new HashSet<String>();
+            for (var member : members) {
+                if (!stale.contains(id(member))) {
+                    existing.add(id(member));
+                } else {
+                    events.add(event(state, "participant.left", member));
                 }
-                var state = previous == null ? initial.deepCopy() : parseState(roomId, previous);
-                var members = state.withArrayProperty("participants");
-                int oldSize = members.size();
-                members.removeIf(p -> stale.contains(id(p)));
-                var existing = new HashSet<String>();
-                for (var p : members) existing.add(id(p));
-
-                var events = new ArrayList<String>();
-                // 뒤의 입장이 먼저 공개되면 앞서 확정된 참여자도 함께 반영한다.
-                for (var participant : participants) {
-                    if (existing.add(id(participant))) {
-                        members.add(participant);
-                        events.add(event(state, "participant.joined", participant));
-                    }
-                }
-                if (glossary != null && glossary > state.required("glossary_version").intValue()) {
-                    state.put("glossary_version", glossary);
-                    events.add(
-                            event(
-                                    state,
-                                    "glossary.updated",
-                                    json.createObjectNode().put("glossary_version", glossary)));
-                }
-                if (events.isEmpty() && oldSize == members.size()) return true;
-                var args = new ArrayList<String>();
-                args.add(previous == null ? "" : previous);
-                args.add(json.writeValueAsString(state));
-                args.add("room:" + roomId);
-                args.addAll(events);
-                if (Long.valueOf(1).equals(redis.execute(PUBLISH, List.of(key), args.toArray())))
-                    return true;
-            } catch (DataAccessException exception) {
-                // 이미 확정된 입장을 실패로 응답하지 않는다. 응답만 유실되면 다음 조회에서 중복을 거른다.
-                log.warn(
-                        "방 상태 공개 실패 (시도 {}, 원인 {})",
-                        attempt + 1,
-                        exception.getClass().getSimpleName());
-                break;
             }
+            members.removeIf(p -> stale.contains(id(p)));
+
+            // 뒤의 입장이 먼저 공개되면 앞서 확정된 참여자도 함께 반영한다.
+            for (var participant : participants) {
+                if (existing.add(id(participant))) {
+                    members.add(participant);
+                    events.add(event(state, "participant.joined", participant));
+                }
+            }
+            if (glossary != null && glossary > state.required("glossary_version").intValue()) {
+                validateGlossary(roomId, glossary);
+                state.put("glossary_version", glossary);
+                events.add(
+                        event(
+                                state,
+                                "glossary.updated",
+                                json.createObjectNode().put("glossary_version", glossary)));
+            }
+            if (!roomEnded && events.isEmpty()) return true;
+            var args = new ArrayList<String>();
+            args.add(previous == null ? "" : previous);
+            args.add(roomEnded ? "" : json.writeValueAsString(state));
+            args.add("room:" + roomId);
+            args.addAll(events);
+            if (Long.valueOf(1).equals(redis.execute(PUBLISH, List.of(key), args.toArray())))
+                return true;
         }
         return false;
     }

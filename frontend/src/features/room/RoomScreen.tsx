@@ -1,3 +1,4 @@
+import { RoomRecovery } from "./RoomRecovery";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
@@ -62,9 +63,8 @@ function BlockedEntry() {
   return (
     <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
       <p>
-        {import.meta.env.DEV
-          ? "한 번에 한 방에만 참여할 수 있어요. 먼저 현재 방에서 퇴장한 뒤 새 방을 만들거나 다른 방에 입장해 주세요."
-          : "한 번에 한 방에만 참여할 수 있어요. 통화에서 나가도 현재 방에는 계속 참여해요."}
+        한 번에 한 방에만 참여할 수 있어요. 현재 방에서 ‘방 나가기’를 누른 뒤 새
+        방을 만들거나 다른 방에 입장해 주세요.
       </p>
       <footer className="cr-actions">
         <button type="button" onClick={close}>
@@ -102,6 +102,8 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
 export function RoomScreen({ home }: { home?: ReactNode }) {
   const { pathname, state } = useLocation();
   const current = useSession((s) => s.current);
+  // 퇴장 시 세션이 먼저 지워지고 화면이 바뀐다. 이 사이에 자동 복귀를 시작하지 않는다.
+  const [showedRoom, setShowedRoom] = useState(!!current);
   // EntryForm이 세션을 저장한 뒤 성공 콜백에서 방으로 이동할 때까지 폼을 유지한다.
   const entering = useIsMutating({ mutationKey: ["room", "entry"] }) > 0;
   // 입장 성공으로 초대가 지워져도 화면 이동이 끝날 때까지 현재 폼을 유지한다.
@@ -111,15 +113,19 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   useEffect(() => {
     document.title = "파티방 · PingPong";
   }, []);
-  if (pathname === "/rooms/current" && current)
-    return <CurrentRoom session={current} />;
+  if (pathname === "/rooms/current") {
+    if (current) {
+      if (!showedRoom) setShowedRoom(true);
+      return <CurrentRoom session={current} />;
+    }
+    if (showedRoom) return null;
+  }
   if (import.meta.env.DEV && pathname === "/rooms/preview")
     return <RoomPreview />;
   if (!import.meta.env.DEV) {
     if (["/", "/screens/home", "/screens/code"].includes(pathname)) {
       if (!current) return <RoomHome />;
-      if (pathname !== "/screens/home")
-        return <Navigate to="/screens/home" replace />;
+      // 복귀 직후 다른 홈 주소로 이동하면 복귀 요청의 방 화면 이동을 덮어쓴다.
       return (
         <main className="room-home">
           <ActiveRoomHome session={current} />
@@ -173,21 +179,12 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
           다른 초대 코드 입력
         </Link>
       </nav>
-      {link !== null ? (
+      {pathname === "/rooms/current" ? (
+        <RoomRecovery auto />
+      ) : link !== null ? (
         <Invite key={link} code={link} />
       ) : pathname === "/rooms/join" && invite ? (
         <Invite key={invite.code} {...invite} />
-      ) : !import.meta.env.DEV && pathname === "/rooms/current" ? (
-        <>
-          <p role="status">
-            이 탭에는 입장 정보가 없어요. 새로고침 후에도 참여 기록이 남아 같은
-            코드로 다시 들어가지 못할 수 있어요. 방을 열어 둔 탭이 있다면 해당
-            탭으로 돌아가세요.
-          </p>
-          <Link to="/screens/home" replace>
-            홈으로 돌아가기
-          </Link>
-        </>
       ) : (
         <>
           {needsConfirmation("join") && (

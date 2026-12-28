@@ -1,10 +1,12 @@
 package com.pingpong.api.consent;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,8 +43,9 @@ class RoomConsentController {
     @PutMapping("/rooms/{room_id}/participants/me/consents")
     Consents update(
             @AuthenticationPrincipal RoomParticipant participant,
-            @Valid @RequestBody Consents request) {
-        var saved = service.update(participant, request);
+            @Valid @RequestBody Consents request,
+            HttpServletRequest http) {
+        var saved = service.update(participant, request, RoomTokenService.bearer(http));
         // 저장 트랜잭션의 연결을 반납한 뒤 동기화한다. 중간에 종료해도 DB에 재시도 시각이 남는다.
         sync.sendPending(participant.participantId());
         return saved;

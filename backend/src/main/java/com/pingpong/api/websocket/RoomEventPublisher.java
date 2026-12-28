@@ -98,8 +98,10 @@ public class RoomEventPublisher {
             return;
         }
         var payload = json.writeValueAsString(message);
+        var departing =
+                message.data() instanceof ParticipantLeftData left ? left.participantId() : null;
         for (var session : sessions) {
-            registry.sendRegisteredText(session, payload);
+            registry.sendRegisteredText(session, payload, departing);
         }
     }
 }

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { useInvitation } from "../onboarding/invitation";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { invitePath, normalizeInviteInput, roomCode } from "./roomSchemas";
+import { RoomRecovery } from "./RoomRecovery";
 import "./roomHome.css";
 
 export function RoomHome() {
@@ -82,6 +83,7 @@ export function RoomHome() {
             <p role="status">{entryWarning.join}</p>
           )}
         </form>
+        <RoomRecovery />
       </section>
     </main>
   );

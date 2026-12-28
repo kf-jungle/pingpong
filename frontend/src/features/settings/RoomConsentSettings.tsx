@@ -1,6 +1,7 @@
 import notice from "../../../../contracts/examples/guest-consent-v6.json";
 import { useState } from "react";
 import {
+  type ConsentEntry,
   type ConsentTarget,
   callConsentEntry,
   changeRoomConsent,
@@ -8,13 +9,12 @@ import {
   useSession,
 } from "../room/session";
 import { notify, read, update } from "../../app/store";
-import type { RoomEntry } from "../onboarding/consent";
 import { updateConsents } from "../onboarding/consentApi";
 import { ApiError } from "../../shared/api/client";
 import { stopRecording } from "../records/consent";
 
 // 같은 방의 목소리 동의가 갱신돼도 입장 세션은 유지된다.
-function sameEntry(a: RoomEntry | null | undefined, b: RoomEntry) {
+function sameEntry(a: ConsentEntry | null | undefined, b: ConsentEntry) {
   return a === b || (!!b.session && a?.session === b.session);
 }
 
@@ -25,11 +25,11 @@ export function RoomConsentSettings({
 }) {
   const entry = useRoomConsentEntry(target);
   const [failure, setFailure] = useState<{
-    entry: RoomEntry;
+    entry: ConsentEntry;
     message: string;
   } | null>(null);
-  const [saved, setSaved] = useState<RoomEntry | null>(null);
-  const [pending, setPending] = useState<RoomEntry | null>(null);
+  const [saved, setSaved] = useState<ConsentEntry | null>(null);
+  const [pending, setPending] = useState<ConsentEntry | null>(null);
   if (!entry) return null;
   const saving = sameEntry(pending, entry);
   const { consent, receiptId, session } = entry;

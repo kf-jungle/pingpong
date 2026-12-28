@@ -99,6 +99,7 @@
   background: #9c172d;
 }
 .cr-ui .cr-danger,
+.cr-ui .cr-leave,
 .cr-ui [role="alert"] {
   color: #b22235;
 }

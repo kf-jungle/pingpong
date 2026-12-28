@@ -1,4 +1,6 @@
 import detailFixture from "../../../../contracts/room/detail.response.json";
+import currentFixture from "../../../../contracts/room/current.response.json";
+import resumeFixture from "../../../../contracts/room/resume.response.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -92,9 +94,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function details(code?: string) {
+function details(
+  code?: string,
+  sessionVersion = detailFixture.my_session_version,
+) {
   return Response.json({
     ...detailFixture,
+    my_session_version: sessionVersion,
     invite: code
       ? { invite_url: "https://example.test/i/test-link", room_code: code }
       : undefined,
@@ -176,13 +182,38 @@ test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에�
   expect(screen.getByRole("dialog", center)).toBeTruthy();
 });
 
-test("배포 방에서 시연용 종료 버튼 없이 통화에 연결하면 통화 나가기만 보인다", async () => {
+test("배포 첫 화면에서 기존 방으로 복귀하면 홈을 거치지 않고 참여자 화면이 열린다", async () => {
+  vi.stubEnv("DEV", false);
+  const ids = {
+    room_id: current.roomId,
+    participant_id: current.participantId,
+  };
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ ...currentFixture, ...ids, state: "ready" }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...resumeFixture, ...ids, resume_target: "room" }),
+    )
+    .mockResolvedValueOnce(details("012345", resumeFixture.session_version));
+  vi.stubGlobal("fetch", request);
+  openRoom("/");
+  fireEvent.click(screen.getByRole("button", { name: "기존 방으로 돌아가기" }));
+  await screen.findByRole("button", { name: "통화 연결" });
+  expect(screen.queryByRole("link", { name: "방으로 돌아가기" })).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화만 끊으면 방에 남는다", async () => {
   vi.stubEnv("DEV", false);
   useSession.setState({ current: { ...current } });
   mockCurrentRoom();
   openRoom("/rooms/current");
   await screen.findByRole("button", { name: "통화 연결" });
   expect(screen.queryByRole("button", { name: /방 종료|퇴장/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "통화 나가기" })).toBeNull();
   expect(screen.queryByText(/시연|Alex|도윤/)).toBeNull();
   act(() =>
     useRoomCall.setState({
@@ -196,6 +227,7 @@ test("배포 방에서 시연용 종료 버튼 없이 통화에 연결하면 통
       },
     }),
   );
+  expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "통화 나가기" }));
   expect(useRoomCall.getState().call).toBeNull();
   expect(useSession.getState().current?.roomId).toBe(current.roomId);
@@ -600,6 +632,29 @@ test("배포 방의 명단, 내 프로필과 발화자 표시에 닉네임의 �
   );
   expect(initials(".cr-dock .cr-actions")).toEqual(["👩‍💻"]);
   expect(document.querySelector(".cr-avatar svg")).toBeNull();
+});
+
+test("배포 방에서 퇴장을 취소하면 자리를 유지하고 확인한 경우에만 실제로 퇴장한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const request = mockCurrentRoom();
+  openRoom("/rooms/current");
+  const leave = await screen.findByRole("button", { name: "방 나가기" });
+  fireEvent.click(leave);
+  await screen.findByRole("dialog", { name: "이 방에서 나갈까요?" });
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expectDetailsOnly(request);
+  expect(useSession.getState().current).toBe(current);
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  fireEvent.click(leave);
+  fireEvent.click(screen.getByRole("button", { name: "나가기" }));
+  await screen.findByRole("heading", { name: "코드 입력 화면" });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/rooms/r_active/participants/me",
+    expect.objectContaining({ method: "DELETE" }),
+  );
+  expect(useSession.getState().current).toBeNull();
 });
 
 test("배포 방에 참여 중일 때만 문서를 닫기 전에 확인한다", async () => {

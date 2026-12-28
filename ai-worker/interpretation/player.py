@@ -9,6 +9,7 @@ import logging
 import math
 import time
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
 
 from livekit import rtc
 
@@ -92,11 +93,20 @@ class Player:
                 and listener.listen_lang == target_lang
                 and participant_id != speaker_id
             ):
-                output.add(utterance_id, pcm, play_before)
+                output.add(_Sound(utterance_id, speaker_id, pcm, play_before))
 
     def cancel(self, utterance_id: str) -> None:
         for output in self._outputs.values():
-            output.cancel(utterance_id)
+            output.discard(lambda sound: sound.utterance_id == utterance_id)
+
+    def cancel_speaker(self, speaker_id: str) -> None:
+        for output in self._outputs.values():
+            output.discard(lambda sound: sound.speaker_id == speaker_id)
+
+    def clear_listener(self, listener_id: str) -> None:
+        # 트랙 회수는 비동기지만 이전 연결의 버퍼는 재접속 전에 비워야 한다.
+        if output := self._outputs.get(listener_id):
+            output.discard(lambda _: True)
 
     def skip(self, sequence: int, target_lang: str) -> None:
         """도착한 순서대로 재생해 기다리는 번호가 없으므로 넘어갈 것도 없다."""
@@ -121,22 +131,30 @@ class Player:
         )
 
 
+@dataclass(eq=False)
+class _Sound:
+    utterance_id: str
+    speaker_id: str
+    pcm: bytes
+    play_before: float
+
+
 class _Output:
     def __init__(self, track_sid: str, source: rtc.AudioSource, start_task: StartTask) -> None:
         self.track_sid = track_sid
         self._source = source
         # 맨 앞이 재생 중이다. 합성이 도중에 실패하면 같은 발화의 원음이 뒤에 붙는다.
-        self._waiting: list[tuple[str, bytes, float]] = []
+        self._waiting: list[_Sound] = []
         self._ready = asyncio.Event()
         self._task = start_task(self._run())
 
-    def add(self, utterance_id: str, pcm: bytes, play_before: float) -> None:
-        self._waiting.append((utterance_id, pcm, play_before))
+    def add(self, sound: _Sound) -> None:
+        self._waiting.append(sound)
         self._ready.set()
 
-    def cancel(self, utterance_id: str) -> None:
-        playing = bool(self._waiting) and self._waiting[0][0] == utterance_id
-        self._waiting = [sound for sound in self._waiting if sound[0] != utterance_id]
+    def discard(self, matches: Callable[[_Sound], bool]) -> None:
+        playing = bool(self._waiting) and matches(self._waiting[0])
+        self._waiting = [sound for sound in self._waiting if not matches(sound)]
         if playing:
             self._source.clear_queue()
 
@@ -151,8 +169,8 @@ class _Output:
                 self._ready.clear()
                 await self._ready.wait()
             sound = self._waiting[0]
-            _, pcm, play_before = sound
-            if time.monotonic() > play_before:
+            pcm = sound.pcm
+            if time.monotonic() > sound.play_before:
                 self._waiting.remove(sound)
                 continue
             for start in range(0, len(pcm), FRAME_BYTES):
@@ -162,6 +180,10 @@ class _Output:
                 await self._source.capture_frame(
                     rtc.AudioFrame(frame, SAMPLE_RATE_HZ, 1, FRAME_SAMPLES)
                 )
+            if sound not in self._waiting:
+                # capture_frame이 끝나기 직전에 취소했다면 뒤늦게 들어온 프레임도 지운다.
+                self._source.clear_queue()
+                continue
             await self._source.wait_for_playout()
             if sound in self._waiting:
                 self._waiting.remove(sound)

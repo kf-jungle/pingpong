@@ -1,6 +1,8 @@
 package com.pingpong.api.voice;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,7 +38,9 @@ class RoomVoiceController {
 
     @PutMapping
     Status select(
-            @AuthenticationPrincipal RoomParticipant me, @Valid @RequestBody Selection selection) {
-        return samples.select(me, selection);
+            @AuthenticationPrincipal RoomParticipant me,
+            @Valid @RequestBody Selection selection,
+            HttpServletRequest request) {
+        return samples.select(me, selection, RoomTokenService.bearer(request));
     }
 }

@@ -3,9 +3,21 @@ import { create } from "zustand";
 import type { Consent, RoomEntry } from "../onboarding/consent";
 import type { RoomSession } from "./roomApi";
 
+// 복귀한 사용자는 현재 동의만 받는다. 최초 약관 동의나 영수증을 새로 만들지 않는다.
+export type ConsentEntry = Pick<RoomEntry, "consent" | "session"> & {
+  receiptId?: string;
+};
+
 // 방 토큰과 통화 토큰은 URL이나 브라우저 저장소에 남기지 않는다.
 export const useSession = create<{
-  current: (RoomSession & { entryCode?: string; entry?: RoomEntry }) | null;
+  current:
+    | (RoomSession & {
+        entryCode?: string;
+        entry?: RoomEntry | ConsentEntry;
+        resumeTarget?: "room" | "call";
+        sessionVersion?: number;
+      })
+    | null;
 }>(() => ({
   current: null,
 }));
@@ -44,7 +56,9 @@ function useDemoEntry() {
 }
 const useCallEntry = import.meta.env.DEV ? useDemoEntry : () => null;
 
-export function useRoomConsentEntry(target: ConsentTarget): RoomEntry | null {
+export function useRoomConsentEntry(
+  target: ConsentTarget,
+): ConsentEntry | null {
   const current = useSession((s) => s.current);
   const call = useCallEntry();
   if (target === "room") return roomEntry(current);
@@ -64,7 +78,7 @@ export function callConsentEntry() {
 
 // R029는 모든 동의 항목을 보내므로, 직전 작업이 끝난 뒤 최신 값으로 요청을 만든다.
 type Session = NonNullable<RoomEntry["session"]>;
-const changes = new WeakMap<Session, Promise<RoomEntry | null>>();
+const changes = new WeakMap<Session, Promise<ConsentEntry | null>>();
 const unconfirmedVoice = new WeakMap<Session, () => Promise<boolean>>();
 
 // 저장을 기다리는 동안 다른 탭에서 철회된 항목을 이전 값으로 덮어쓰지 않는다.

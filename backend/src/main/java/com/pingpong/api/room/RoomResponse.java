@@ -19,5 +19,8 @@ public record RoomResponse(
         @NotNull @Schema(description = "정원", example = "4") Integer capacity,
         @NotNull @Schema(description = "공개 범위. `public`, `private`") Visibility visibility,
         @NotNull @Schema(description = "기능별 허용 범위. 값은 `host`, `all`") RoomPermissions permissions,
-        @NotNull @Schema(description = "방장의 참여자 ID. 방장이 먼저 나갔을 때의 처리는 미정 (제안)", example = "p_1")
+        @NotNull
+                @Schema(
+                        description = "방장의 참여자 ID. 임시 방은 회원 우선, 같은 유형이면 입장순으로 승계한다.",
+                        example = "p_1")
                 String hostParticipantId) {}

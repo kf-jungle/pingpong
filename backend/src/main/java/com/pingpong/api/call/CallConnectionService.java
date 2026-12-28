@@ -24,7 +24,7 @@ public class CallConnectionService {
 
     private final RoomTokenService roomTokens;
     private final RoomServiceClient livekit;
-    // shortcut: 메모리에만 남는다. 다시 시도하는 중에 서버가 꺼지면 연결이 남으므로, 배포가 잦아지면 Redis 에 저장한다.
+    // 즉시 재시도는 메모리에서 처리한다. 임시방 퇴장은 RoomCleanupJobs가 재시작 후에도 실제 해제를 확인한다.
     private final ScheduledExecutorService removals =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon().name("livekit-removal").factory());

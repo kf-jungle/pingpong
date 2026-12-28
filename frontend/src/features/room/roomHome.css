@@ -15,6 +15,10 @@
   justify-self: center;
   height: auto;
 }
+.room-home > .room-card > .cr-feedback {
+  padding: 0;
+  text-align: center;
+}
 .room-home header p {
   word-break: keep-all;
   text-wrap: balance;

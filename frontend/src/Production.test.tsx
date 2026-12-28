@@ -174,14 +174,34 @@ test("이전 초대 화면에서 다른 방의 코드를 조회하거나 입장�
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("방에서 새로고침하면 코드 재입력 대신 기존 탭을 안내한다", async () => {
+test("방에서 새로고침하면 참여 상태를 먼저 확인하고 방이 없을 때만 초대 입력으로 돌아간다", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ state: "none" }));
   open("/rooms/current");
-  await screen.findByText(/참여 기록이 남아/);
-  expect(screen.getByRole("status").textContent).toContain("해당 탭");
+  await screen.findByText("현재 참여 중인 방이 없어요.");
   expect(screen.queryByText(/초대 코드를 다시 입력해 주세요/)).toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "홈으로 돌아가기" }));
+  fireEvent.click(screen.getByRole("link", { name: "초대 코드 입력" }));
   await screen.findByLabelText("초대 코드 또는 링크");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/room-sessions/current",
+    expect.objectContaining({ method: "GET" }),
+  );
+});
+
+test("배포 홈에서는 기존 방 복귀를 직접 요청할 때만 참여 상태를 확인한다", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ state: "none" }));
+  open("/");
+  const resume = await screen.findByRole("button", {
+    name: "기존 방으로 돌아가기",
+  });
   expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(resume);
+  await screen.findByText("현재 참여 중인 방이 없어요.");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/room-sessions/current",
+    expect.objectContaining({ method: "GET" }),
+  );
 });
 
 test("오프라인에서 초대 조회를 중단하고 직접 다시 확인할 수 있다", async () => {

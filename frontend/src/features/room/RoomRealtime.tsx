@@ -7,6 +7,8 @@ import {
 import { useNavigate } from "react-router";
 import { move, notify, read } from "../../app/store";
 import { roomCode } from "./roomSchemas";
+import { joinRoomCall } from "./roomCall";
+import { useRoom } from "./useRoom";
 import { useSession } from "./session";
 
 // 경로나 동의 객체 갱신은 연결 수명에 영향을 주지 않는다.
@@ -15,8 +17,31 @@ export function RoomRealtime() {
   const ended = useRoomSession(
     (s) => s.connectionState === "disconnected" && !!s.authErrorCode,
   );
-  const { roomId, participantId, roomToken } =
-    useSession((s) => s.current) ?? {};
+  const left = useRoomSession((s) => s.left);
+  const currentSession = useSession((s) => s.current);
+  const { roomId, participantId, roomToken } = currentSession ?? {};
+  const readyForCall = useRoomSession(
+    (s) =>
+      s.connectionState === "connected" && !s.authErrorCode && !s.syncErrorCode,
+  );
+  const room = useRoom(
+    currentSession?.resumeTarget === "call" ? currentSession : null,
+  );
+  useEffect(() => {
+    if (
+      !readyForCall ||
+      !room ||
+      !currentSession?.entry ||
+      currentSession.resumeTarget !== "call" ||
+      useSession.getState().current !== currentSession
+    )
+      return;
+    // 재인증이나 경로 전환 때마다 통화를 다시 시작하지 않도록 복귀 요청을 한 번만 소비한다.
+    useSession.setState({
+      current: { ...currentSession, resumeTarget: undefined },
+    });
+    void joinRoomCall(currentSession, room, currentSession.livekitToken);
+  }, [currentSession, readyForCall, room]);
   useEffect(() => {
     if (!roomId || !participantId || !roomToken) return;
     let active = true;
@@ -29,7 +54,7 @@ export function RoomRealtime() {
       disconnectRoomSession();
     };
   }, [roomId, participantId, roomToken]);
-  // 방 토큰은 탭 메모리에만 있다. 앱 내부 이동과 달리 문서를 떠나면 복원할 수 없다.
+  // 새로고침하면 기존 연결이 끊기고 서버에서 참여 상태를 다시 확인해야 한다.
   useEffect(() => {
     if (import.meta.env.DEV || !roomToken || ended) return;
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
@@ -56,24 +81,20 @@ export function RoomRealtime() {
       call?.roomId === current.roomId &&
       call.participantId === current.participantId;
     // 새 방 화면의 숫자 초대는 시연용 통화 정보를 만들지 않는다.
-    if (
-      !state.left &&
-      !invited &&
-      !roomCode.safeParse(current.entryCode).success
-    )
+    if (!left && !invited && !roomCode.safeParse(current.entryCode).success)
       return;
     if (import.meta.env.DEV && invited) move(null);
     useSession.setState({ current: null });
-    const leftMessage = state.left
+    const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."
         : "방에서 퇴장했어요."
       : undefined;
     void navigate("/screens/code", {
       replace: true,
-      state: { roomAccessLost: !state.left, leftMessage },
+      state: { roomAccessLost: !left, leftMessage },
     });
     if (import.meta.env.DEV && leftMessage) notify(leftMessage);
-  }, [ended, roomToken, navigate]);
+  }, [ended, left, roomToken, navigate]);
   return null;
 }
