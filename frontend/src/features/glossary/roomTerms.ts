@@ -1,0 +1,127 @@
+import { z } from "zod";
+import { ApiError, createApi } from "../../shared/api/client";
+import { sessionFetch } from "../../shared/api/session";
+import { termSchema } from "../room/roomSchemas";
+
+export type RoomTermSession = { roomId: string; roomToken: string };
+
+export type RoomTermInput = {
+  sourceText: string;
+  sourceLang: string;
+  /** 보내지 않으면 서버에 있던 뜻을 남기고, 빈 글자를 보내면 지운다. */
+  meaning?: string;
+  translations: Record<string, string>;
+  /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
+  oldTranslations: Record<string, string>;
+};
+
+export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
+
+const request = createApi(sessionFetch);
+const inRoom = ({ roomId, roomToken }: RoomTermSession) => ({
+  params: { room_id: roomId },
+  headers: { Authorization: "Bearer " + roomToken },
+});
+
+/** 이 방에서 등록하거나 고친 용어만 온다. 기본 용어는 들어 있지 않다. */
+export async function listRoomTerms(
+  session: RoomTermSession,
+  signal?: AbortSignal,
+) {
+  const schema = z.object({ items: z.array(termSchema) });
+  const { items } = await request("R042", schema, {
+    ...inRoom(session),
+    signal,
+  });
+  return items;
+}
+
+export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
+  return request("R043", termSchema, {
+    ...inRoom(session),
+    body: {
+      source_text: term.sourceText,
+      source_lang: term.sourceLang,
+      meaning: term.meaning,
+      translations: term.translations,
+      old_translations: term.oldTranslations,
+    },
+  });
+}
+
+/** 뜻에 맞는 번역과 지금 쓰는 번역, 뜻을 받는다. 서버에 저장하지는 않는다. */
+export function previewRoomTerm(
+  session: RoomTermSession,
+  term: { sourceText: string; sourceLang: string; meaning: string },
+) {
+  const translations = z.record(z.string(), z.string());
+  const schema = z
+    .object({
+      translations,
+      old_translations: translations,
+      old_meaning: z.string().nullable(),
+    })
+    .transform((data) => ({
+      translations: data.translations,
+      old: { translations: data.old_translations, meaning: data.old_meaning },
+    }));
+  return request("R044", schema, {
+    ...inRoom(session),
+    body: {
+      source_text: term.sourceText,
+      source_lang: term.sourceLang,
+      meaning: term.meaning,
+    },
+  });
+}
+
+export function deleteRoomTerm(
+  { roomId, roomToken }: RoomTermSession,
+  termId: string,
+) {
+  const { headers } = inRoom({ roomId, roomToken });
+  return request("R048", z.undefined(), {
+    params: { room_id: roomId, term_id: termId },
+    headers,
+  });
+}
+
+const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+
+export function previewErrorMessage(error: unknown): string {
+  return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
+    ? roomEnded
+    : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";
+}
+
+export function deleteErrorMessage(error: unknown): string {
+  switch (error instanceof ApiError ? error.code : undefined) {
+    case "FORBIDDEN":
+      return "등록한 사람이나 방장만 지울 수 있어요.";
+    case "NOT_FOUND":
+      return "이미 지워진 용어예요.";
+    case "ROOM_TOKEN_INVALID":
+      return roomEnded;
+    case "INTERNAL_ERROR":
+      return "지우지 못했어요. 번역은 바뀌지 않았어요. 다시 시도해 주세요.";
+    default:
+      return "지워졌는지 확인하지 못했어요. 목록을 확인해 주세요.";
+  }
+}
+
+export function saveErrorMessage(error: unknown): string {
+  switch (error instanceof ApiError ? error.code : undefined) {
+    case "TERM_CONFLICT":
+      return "다른 사람이 먼저 고치거나 지웠어요. 지금 번역을 확인하고 다시 저장해 주세요.";
+    case "INVALID_REQUEST":
+      return "용어와 번역을 다시 확인해 주세요.";
+    case "ROOM_TOKEN_INVALID":
+      return roomEnded;
+    case "INTERNAL_ERROR":
+      // 서버는 워커가 읽는 용어집을 바꾸지 못하면 저장도 취소한다.
+      return "저장하지 못했어요. 번역은 바뀌지 않았어요. 다시 시도해 주세요.";
+    default:
+      // 응답을 받지 못했거나 읽지 못했으면 서버에는 저장됐을 수도 있다.
+      return "저장됐는지 확인하지 못했어요. 목록을 확인하고 다시 시도해 주세요.";
+  }
+}

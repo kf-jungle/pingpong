@@ -257,7 +257,7 @@ P0 API 19개다.
 |---|---|---|---|---|
 | `source_text` | string | O | 원래 표현 | 명세 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
-| `meaning` | string | X | 모국어로 쓴 뜻 | 명세 |
+| `meaning` | string | X | 모국어로 쓴 뜻. 보내지 않으면 전에 쓴 뜻을 남기고, 빈 글자면 지운다 | 명세 |
 | `translations` | object(언어 코드별 string) | O | 언어 코드별 번역 표현 | 명세 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
 
@@ -298,13 +298,34 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 409 | `TERM_CONFLICT` | `old_translations`가 현재 값과 다름 |
+| 409 | `TERM_CONFLICT` | `old_translations`에 넣은 번역이 지금과 다르거나, 거기에 없는 언어를 그사이 다른 사람이 방에서 등록함 |
+| 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄 |
 | 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
 
 **참고**
 
-- 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다.
+- 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다. `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어다.
+- `old_translations`를 보내지 않으면 비교하지 않고 덮어쓴다. 화면이 본 번역이 없으면 빈 객체를 보내며, 그 언어의 번역이 이미 방에 있으면 거절한다. 용어집 목록은 방에서 넣은 번역만 주므로, 거기에 없는 기본 번역이 있어도 거절하지 않는다.
 - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
+
+### DELETE /rooms/{room_id}/glossary/{term_id}
+
+등록 용어 삭제. 다음 발화부터 기본 용어로 돌아간다. P1이지만 MVP에 넣었다(PP-23). 인증: 등록자 또는 Host
+
+**성공**
+
+- `204` 삭제 성공. 응답 본문 없음
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 등록자도 방장도 아님 |
+| 404 | `NOT_FOUND` | 이 방에 없는 용어. 이미 지웠을 때도 같음 |
+
+**참고**
+
+- 방 전체에 `action`이 `delete`인 WebSocket `glossary.updated`를 보낸다.
 
 ### POST /rooms/{room_id}/glossary/preview
 
@@ -336,7 +357,7 @@ P0 API 19개다.
 |---|---|---|---|---|
 | `translations` | object(언어 코드별 string) | O | 새로 만든 언어별 번역 표현 | 명세 |
 | `old_translations` | object(언어 코드별 string) | O | 지금 적용 중인 번역 표현. 없으면 빈 객체 | 명세 |
-| `old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 제안 |
+| `old_meaning` | string 또는 null | O | 이 방에서 적은 뜻. 없으면 `null`이며, 기본 용어의 뜻은 주지 않는다 | 제안 |
 
 ```json
 {
@@ -355,10 +376,12 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘음 |
 | 502 | `AI_FAILED` | 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음 |
 
 **참고**
 
+- MVP에서는 번역을 한 언어로만 만든다. 한국어 원문이면 영어, 그 밖의 원문이면 한국어다. 예시의 `zh`는 이후 확장이다.
 - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
 
 ## 서버와 채널
