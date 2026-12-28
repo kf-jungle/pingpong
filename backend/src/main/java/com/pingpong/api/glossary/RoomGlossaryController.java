@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -85,18 +86,21 @@ class RoomGlossaryController {
                     """
                     **우선순위:** P0 · **인증:** Participant
 
-                    - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.\
+                    - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
+                    - MVP에서는 한국어 용어의 영어 표현, 그 밖의 언어 용어의 한국어 표현만 만든다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "미리 보기 생성", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 원래 표현이나 뜻이 비었거나 너무 김")
     @ApiResponse(
             responseCode = "502",
             description = "`AI_FAILED`: 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음")
     @PostMapping("/rooms/{room_id}/glossary/preview")
     PreviewTermResponse preview(
             @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody PreviewTermRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return roomTerms.preview(me, request);
     }
 
     @Operation(
@@ -105,13 +109,21 @@ class RoomGlossaryController {
                     """
                     **우선순위:** P1 · **인증:** 등록자 / Host
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 기본 용어를 고친 것이면 기본 용어로 돌아가고, 새로 등록한 용어면 사라진다.
+                    - 방 전체에 WebSocket `glossary.updated`(`action: delete`)를 보낸다. 다음 발화부터 적용한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "삭제 성공")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 등록자도 방장도 아님")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 이 방에 없는 용어. 이미 지웠을 때도 같음")
     @DeleteMapping("/rooms/{room_id}/glossary/{term_id}")
-    void delete(@PathVariable("room_id") String roomId, @PathVariable("term_id") String termId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(
+            @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant me,
+            @PathVariable("term_id") String termId) {
+        var deleted = roomTerms.delete(me, termId);
+        events.publishGlossaryUpdated(me.roomId(), GlossaryAction.DELETE, deleted);
     }
 
     @Operation(

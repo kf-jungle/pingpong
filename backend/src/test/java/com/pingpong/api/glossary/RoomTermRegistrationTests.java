@@ -9,11 +9,15 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.websocket.RoomSessionRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -44,6 +48,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
@@ -64,6 +69,7 @@ class RoomTermRegistrationTests {
     @Autowired RoomGlossarySnapshots snapshots;
     @Autowired DefaultTerms defaultTerms;
     @Autowired RoomSessionRegistry sessions;
+    @MockitoBean TermTranslator translator;
     @LocalServerPort int port;
 
     private String token;
@@ -100,6 +106,10 @@ class RoomTermRegistrationTests {
     }
 
     private HttpResponse<String> send(String method, String body) throws Exception {
+        return send(method, "", body);
+    }
+
+    private HttpResponse<String> send(String method, String path, String body) throws Exception {
         var request =
                 HttpRequest.newBuilder(
                                 URI.create(
@@ -107,7 +117,8 @@ class RoomTermRegistrationTests {
                                                 + port
                                                 + "/api/v1/rooms/"
                                                 + ROOM
-                                                + "/glossary"))
+                                                + "/glossary"
+                                                + path))
                         .header("Authorization", "Bearer " + token)
                         .header("Content-Type", "application/json")
                         .method(method, HttpRequest.BodyPublishers.ofString(body))
@@ -131,6 +142,29 @@ class RoomTermRegistrationTests {
             }
         }
         return null;
+    }
+
+    private void joinAsGuest(String participantId) {
+        db.update(
+                """
+                INSERT INTO participants (participant_id, room_id, guest_id, number, nickname, is_host,
+                    speak_lang, listen_lang, interpretation_on, voice_clone_on, transcript_consent,
+                    ai_processing_consent, voice_sample_consent)
+                VALUES (?, ?, ?, 2, '친구', false, 'en', 'en', true, false, false, true, true)
+                """,
+                participantId,
+                ROOM,
+                "g_" + participantId);
+    }
+
+    private String registerTerm(String sourceText, String translation) throws Exception {
+        var response =
+                send(
+                        "POST",
+                        "{\"source_text\": \"%s\", \"source_lang\": \"ko\", \"translations\": {\"en\": \"%s\"}}"
+                                .formatted(sourceText, translation));
+        assertThat(response.statusCode()).isEqualTo(201);
+        return json.readTree(response.body()).required("term_id").stringValue();
     }
 
     private int savedTerms() {
@@ -341,6 +375,146 @@ class RoomTermRegistrationTests {
 
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(savedTerms()).isZero();
+    }
+
+    @Test
+    @DisplayName("교정을 지우면 새 번호의 용어집에서 기본 용어로 돌아가고 화면에 알린다")
+    void returnsToDefaultTermAfterDelete() throws Exception {
+        var termId = registerTerm("확킬", "secure the kill");
+        var screen = mock(WebSocketSession.class);
+        when(screen.isOpen()).thenReturn(true);
+        sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
+        try {
+            assertThat(send("DELETE", "/" + termId, "").statusCode()).isEqualTo(204);
+
+            var sent = ArgumentCaptor.forClass(TextMessage.class);
+            verify(screen).sendMessage(sent.capture());
+            var event = json.readTree(sent.getValue().getPayload());
+            assertThat(event.required("type").stringValue()).isEqualTo("glossary.updated");
+            assertThat(event.at("/data/action").stringValue()).isEqualTo("delete");
+            assertThat(event.at("/data/term/term_id").stringValue()).isEqualTo(termId);
+        } finally {
+            sessions.unregister(screen);
+        }
+
+        assertThat(savedTerms()).isZero();
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(3);
+        var restored = termInVersion(3, "확킬");
+        assertThat(restored.required("layer").stringValue()).isNotEqualTo("ROOM");
+        assertThat(restored.at("/translations/en").stringValue()).isEqualTo("confirm the kill");
+        // 삭제 전에 시작한 발화는 이전 번호를 계속 읽는다.
+        assertThat(termInVersion(2, "확킬").at("/translations/en").stringValue())
+                .isEqualTo("secure the kill");
+        assertThat(send("DELETE", "/" + termId, "").statusCode()).isEqualTo(404);
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("방장은 남이 등록한 용어도 지우지만 다른 참여자는 지우지 못한다")
+    void allowsOnlyRegistrantOrHostToDelete() throws Exception {
+        var hostTerm = registerTerm("눕혔다", "knocked");
+        joinAsGuest("p_24");
+        var hostToken = token;
+        try {
+            token = tokens.issueTokens(ROOM, "p_24").roomToken();
+            assertThat(send("DELETE", "/" + hostTerm, "").statusCode()).isEqualTo(403);
+            assertThat(savedTerms()).isEqualTo(1);
+            assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
+
+            var first = registerTerm("버스", "carry");
+            var second = registerTerm("존버", "camping");
+            assertThat(send("DELETE", "/" + first, "").statusCode()).isEqualTo(204);
+
+            token = hostToken;
+            assertThat(send("DELETE", "/" + second, "").statusCode()).isEqualTo(204);
+            assertThat(savedTerms()).isEqualTo(1);
+        } finally {
+            tokens.revoke(ROOM, "p_24");
+        }
+    }
+
+    @Test
+    @DisplayName("워커가 읽는 용어집을 바꾸지 못하면 용어도 지우지 않는다")
+    void keepsTermWhenDeleteCannotBePublished() throws Exception {
+        var termId = registerTerm("눕혔다", "knocked");
+        redis.delete(STATE);
+
+        assertThat(send("DELETE", "/" + termId, "").statusCode()).isEqualTo(500);
+        assertThat(savedTerms()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("미리보기는 새 번역과 지금 값을 보여 줄 뿐 저장하지 않고, 그 값으로 바로 저장할 수 있다")
+    void previewsWithoutSaving() throws Exception {
+        registerTerm("확킬", "secure the kill");
+        when(translator.translate("확킬", Lang.KO, "기절한 적을 마무리", Lang.EN, "pubg"))
+                .thenReturn("finish the knock");
+
+        var response =
+                send(
+                        "POST",
+                        "/preview",
+                        """
+                        {"source_text": " 확킬 ", "source_lang": "ko", "meaning": "기절한 적을 마무리"}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var preview = json.readTree(response.body());
+        assertThat(preview.at("/translations/en").stringValue()).isEqualTo("finish the knock");
+        assertThat(preview.at("/old_translations/en").stringValue()).isEqualTo("secure the kill");
+        assertThat(preview.required("old_meaning").isNull()).isTrue();
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
+        assertThat(termInVersion(2, "확킬").at("/translations/en").stringValue())
+                .isEqualTo("secure the kill");
+
+        var saved =
+                send(
+                        "POST",
+                        json.writeValueAsString(
+                                json.createObjectNode()
+                                        .put("source_text", "확킬")
+                                        .put("source_lang", "ko")
+                                        .put("meaning", "기절한 적을 마무리")
+                                        .<ObjectNode>set(
+                                                "translations", preview.required("translations"))
+                                        .set(
+                                                "old_translations",
+                                                preview.required("old_translations"))));
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(termInVersion(3, "확킬").at("/translations/en").stringValue())
+                .isEqualTo("finish the knock");
+    }
+
+    @Test
+    @DisplayName("번역을 만들지 못하면 AI_FAILED 로 알리고 용어집은 그대로 둔다")
+    void reportsPreviewFailure() throws Exception {
+        when(translator.translate(any(), any(), any(), any(), any()))
+                .thenThrow(new ApiException(ErrorCode.AI_FAILED));
+
+        var response =
+                send(
+                        "POST",
+                        "/preview",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "meaning": "기절시켰다"}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(502);
+        assertThat(json.readTree(response.body()).required("code").stringValue())
+                .isEqualTo("AI_FAILED");
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "용어 {0}자, 뜻 {1}자")
+    @CsvSource({"101, 5", "5, 201", "0, 5", "5, 0"})
+    @DisplayName("비었거나 너무 긴 입력은 모델에 보내지 않는다")
+    void rejectsPreviewInputBeforeModel(int term, int meaning) throws Exception {
+        var body =
+                "{\"source_text\": \"%s\", \"source_lang\": \"ko\", \"meaning\": \"%s\"}"
+                        .formatted("가".repeat(term), "나".repeat(meaning));
+
+        assertThat(send("POST", "/preview", body).statusCode()).isEqualTo(422);
+        verifyNoInteractions(translator);
     }
 
     @Test

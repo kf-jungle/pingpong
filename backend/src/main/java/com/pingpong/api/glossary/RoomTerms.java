@@ -37,11 +37,30 @@ class RoomTerms {
                 .optional();
     }
 
+    Optional<Room> findRoom(String roomId) {
+        return jdbc.sql("SELECT game, map FROM rooms WHERE room_id = ?")
+                .param(roomId)
+                .query((row, index) -> new Room(row.getString("game"), row.getString("map")))
+                .optional();
+    }
+
     List<RoomTerm> findAll(String roomId) {
         return jdbc.sql("SELECT * FROM room_terms WHERE room_id = ? ORDER BY created_at, term_id")
                 .param(roomId)
                 .query(this::toRoomTerm)
                 .list();
+    }
+
+    Optional<RoomTerm> find(String roomId, String termId) {
+        return jdbc.sql("SELECT * FROM room_terms WHERE room_id = ? AND term_id = ?")
+                .param(roomId)
+                .param(termId)
+                .query(this::toRoomTerm)
+                .optional();
+    }
+
+    void delete(String termId) {
+        jdbc.sql("DELETE FROM room_terms WHERE term_id = ?").param(termId).update();
     }
 
     /** 이미 있는 용어면 보낸 언어의 번역만 덮어쓴다. 뜻을 보내지 않으면 전에 쓴 뜻을 남기고, 등록자는 바꾸지 않는다. */
