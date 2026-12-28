@@ -76,7 +76,10 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
     if (query.isPending || query.isFetching)
       return <p role="status">참여 중인 방을 확인하고 있어요.</p>;
     const invite = query.isSuccess ? query.data.invite : null;
-    if (invite && (invite.path === "/i/" + code || invite.code === code))
+    if (
+      invite &&
+      (new URL(invite.url).pathname === "/i/" + code || invite.code === code)
+    )
       return <Navigate to="/rooms/current" replace />;
     // 진입 시 한 번만 판정해 재조회로 안내창과 포커스를 잃지 않도록 한다.
     setBlocked(true);

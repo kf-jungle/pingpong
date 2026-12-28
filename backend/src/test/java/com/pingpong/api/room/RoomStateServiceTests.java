@@ -80,6 +80,27 @@ class RoomStateServiceTests {
         service.onParticipantJoined(ROOM, participantId);
     }
 
+    @Test
+    @DisplayName("Redis 방 상태에 기본 목소리 네 개를 순환해 저장한다")
+    void rotatesDefaultVoices() {
+        tx.executeWithoutResult(status -> {
+            create();
+            db.update("UPDATE rooms SET capacity = 10 WHERE room_id = ?", ROOM);
+        });
+        for (int number = 2; number <= 10; number++) {
+            int next = number;
+            tx.executeWithoutResult(status -> join(next));
+        }
+        var participants = state().required("participants");
+        assertThat(participants.size()).isEqualTo(10);
+        assertThat(participants.get(4).required("default_voice_id").asString())
+                .isEqualTo("default_01");
+        assertThat(participants.get(5).required("default_voice_id").asString())
+                .isEqualTo("default_02");
+        assertThat(participants.get(9).required("default_voice_id").asString())
+                .isEqualTo("default_02");
+    }
+
     private JsonNode state() {
         return json.readTree(redis.opsForValue().get(STATE));
     }

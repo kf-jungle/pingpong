@@ -12,6 +12,9 @@ import {
   gameName,
   games,
   languages,
+  nameLengthError,
+  nicknameLimit,
+  roomNameLimit,
   requireRoomConnection,
   roomEntryError,
   roomError,
@@ -33,8 +36,9 @@ function options(list: Record<string, string>) {
   ));
 }
 
+const glossaryNotice = "게임에 연결된 기본 용어가 있으면 적용해요.";
+
 function RoomSettings() {
-  const [game, setGame] = useState("pubg");
   return (
     <fieldset className="room-fields room-settings">
       <legend>방 설정</legend>
@@ -42,6 +46,11 @@ function RoomSettings() {
         방 이름
         <input
           name="room"
+          onChange={({ currentTarget }) =>
+            currentTarget.setCustomValidity(
+              nameLengthError(currentTarget.value, roomNameLimit),
+            )
+          }
           placeholder="예) 듀오 연습"
           required
           pattern=".*\S.*"
@@ -50,11 +59,7 @@ function RoomSettings() {
       </label>
       <label>
         게임
-        <select
-          name="game"
-          value={game}
-          onChange={(e) => setGame(e.target.value)}
-        >
+        <select name="game" defaultValue="pubg">
           {options(games)}
         </select>
       </label>
@@ -75,7 +80,7 @@ function RoomSettings() {
           <option value="public">공개</option>
         </select>
       </label>
-      <p>{gameName(game)} 기본 용어집은 빈 상태로 시작해요.</p>
+      <p>{glossaryNotice}</p>
     </fieldset>
   );
 }
@@ -90,6 +95,11 @@ function Profile({ guest }: { guest: boolean }) {
           닉네임
           <input
             name="nickname"
+            onChange={({ currentTarget }) =>
+              currentTarget.setCustomValidity(
+                nameLengthError(currentTarget.value, nicknameLimit),
+              )
+            }
             placeholder="이 방에서 쓸 이름"
             required
             pattern=".*\S.*"
@@ -166,7 +176,7 @@ function Summary({ data }: { data: FormData }) {
       <dt>공개 범위</dt>
       <dd>{text("visibility") === "private" ? "비공개 · 초대만" : "공개"}</dd>
       <dt>기본 용어집</dt>
-      <dd>등록된 용어 없음</dd>
+      <dd>{glossaryNotice}</dd>
       <dt>닉네임</dt>
       <dd>{text("nickname")}</dd>
       <dt>내가 말할 언어</dt>

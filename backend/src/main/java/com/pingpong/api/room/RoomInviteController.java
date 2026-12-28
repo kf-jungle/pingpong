@@ -69,7 +69,7 @@ class RoomInviteController {
             responseCode = "422",
             description =
                     """
-                    - `INVALID_REQUEST`: 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치
+                    - `INVALID_REQUEST`: 약관 동의 또는 안내 버전 누락, 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치
                     - `CONSENT_REQUIRED`: `ai_processing` 또는 `terms_accepted`가 `false`인 경우
                     - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)\
                     """)

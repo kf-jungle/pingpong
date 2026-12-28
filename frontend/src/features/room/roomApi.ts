@@ -1,8 +1,18 @@
 import { z } from "zod";
-import { ApiError, createApi } from "../../shared/api/client";
-import { apiUrl, sessionFetch } from "../../shared/api/session";
+import { ApiError, createApi, type Transport } from "../../shared/api/client";
+import { apiOrigin, sessionFetch } from "../../shared/api/session";
 import { prepareEntry } from "../onboarding/consent";
 import { entryNoticeBody } from "../onboarding/roomEntryNotice";
+import {
+  langSchema as language,
+  roomDetailSchema,
+  inviteLink as link,
+  invitePath,
+  roomCode as code,
+  roomIdSchema as id,
+  type RoomDetail,
+} from "./roomSchemas";
+export { invitePath };
 import { beginEntry } from "./entryWarning";
 
 export const games = {
@@ -22,7 +32,6 @@ export const languages = {
   ja: "日本語",
   zh: "中文",
 };
-const language = z.enum(["ko", "en", "ja", "zh"]);
 const room = z.object({
   name: z.string().min(1),
   game: z.string().min(1),
@@ -34,13 +43,19 @@ export const invitePreview = room.extend({
   langs: z.array(language),
 });
 export type Preview = z.infer<typeof invitePreview>;
-export const invitePath = /^\/i\/([A-Za-z0-9_-]+)$/;
-const link = z
-  .url({ protocol: /^https?$/ })
-  .transform((url) => new URL(url).pathname)
-  .refine((path) => invitePath.test(path));
-const code = z.string().regex(/^\d{6}$/);
-const id = z.string().regex(/^[a-zA-Z0-9_-]+$/);
+export const roomNameLimit = 26;
+export const nicknameLimit = 20;
+
+export function nameLengthError(value: string, limit: number) {
+  return value.trim().length > limit
+    ? `앞뒤 공백을 제외하고 ${limit}자 이내로 입력해 주세요.`
+    : "";
+}
+function invalidName(value: string, limit: number) {
+  return (
+    !value.trim() || !!nameLengthError(value, limit) || value.includes("\0")
+  );
+}
 const session = z.object({
   room_id: id,
   participant_id: id,
@@ -56,65 +71,44 @@ function toSession(data: z.infer<typeof session>) {
   };
 }
 export type RoomSession = ReturnType<typeof toSession>;
-const detail = z
-  .object({
-    room: room.extend({
-      visibility: z.enum(["private", "public"]),
-      host_participant_id: id,
-    }),
-    my_participant_id: id,
-    invite: z
-      .object({ invite_url: link, room_code: code.nullable() })
-      .nullish(),
-    participants: z.array(
-      z.object({
-        participant_id: id,
-        nickname: z.string().min(1),
-        speak_lang: language,
-      }),
-    ),
-    my_settings: z.object({ speak_lang: language, listen_lang: language }),
-  })
-  .transform(
-    ({ room, my_participant_id, invite, participants, my_settings }) => ({
-      name: room.name,
-      game: room.game,
-      map: room.map,
-      capacity: room.capacity,
-      visibility: room.visibility,
-      hostId: room.host_participant_id,
-      myId: my_participant_id,
-      speakLang: my_settings.speak_lang,
-      listenLang: my_settings.listen_lang,
-      invite:
-        invite && room.host_participant_id === my_participant_id
-          ? { path: invite.invite_url, code: invite.room_code }
-          : null,
-      participants: participants.map((p) => ({
-        id: p.participant_id,
-        nickname: p.nickname,
-        speakLang: p.speak_lang,
-      })),
-    }),
-  );
+export type FetchRoomDetail = (
+  roomId: string,
+  roomToken: string,
+  signal?: AbortSignal,
+) => Promise<RoomDetail>;
+
+export function createRoomApi(transport: Transport = roomTransport) {
+  const request = createApi(transport);
+
+  return {
+    /** 입장 직후와 WebSocket 재연결 뒤 최신 방 상태(GET /rooms/{room_id})를 조회한다. */
+    fetchRoomDetail(
+      roomId: string,
+      roomToken: string,
+      signal?: AbortSignal,
+    ): Promise<RoomDetail> {
+      return request("R024", roomDetailSchema, {
+        params: { room_id: roomId },
+        headers: { Authorization: `Bearer ${roomToken}` },
+        signal,
+      });
+    },
+  };
+}
+
+export const defaultRoomApi = createRoomApi();
+
 const api = createApi(sessionFetch);
 // 연결이 돌아와도 창을 닫은 사용자의 요청이 뒤늦게 실행되지 않도록 한다.
 export function requireRoomConnection() {
   if (navigator.onLine === false) throw new ApiError("CLIENT_OFFLINE", 0);
 }
-function authorized(session: RoomSession) {
-  return createApi((path, init) =>
-    fetch(apiUrl(path), {
-      ...init,
-      // 방 토큰으로 인증하므로 병렬 요청이 로그인 세션을 함께 갱신하지 않도록 한다.
-      credentials: "omit",
-      headers: {
-        ...init.headers,
-        Authorization: "Bearer " + session.roomToken,
-      },
-    }),
-  );
+// 방 토큰으로 인증하는 상세 조회와 코드 발급에는 로그인 쿠키를 섞지 않는다.
+function roomTransport(path: string, init: RequestInit) {
+  return fetch(apiOrigin() + path, { ...init, credentials: "omit" });
 }
+const roomRequest = createApi(roomTransport);
+
 export function previewInvite(code: string, signal?: AbortSignal) {
   if (!invitePath.test("/i/" + code))
     throw new ApiError("INVITE_NOT_FOUND", 404);
@@ -132,10 +126,8 @@ export function entryOutcomeUnknown(error: unknown) {
 }
 
 async function prepareGuestSession() {
-  if (!import.meta.env.DEV || import.meta.env.VITE_PP14_MOCK_SESSION !== "true")
-    return;
   try {
-    const response = await sessionFetch("/api/v1/dev/guest-session", {
+    const response = await sessionFetch("/api/v1/guest-sessions", {
       method: "POST",
       signal: AbortSignal.timeout(10000),
     });
@@ -171,7 +163,6 @@ export function roomProfile(form: FormData) {
 export async function enterRoom(form: FormData, inviteCode?: string) {
   const text = (name: string) => String(form.get(name) ?? "").trim();
   const profile = roomProfile(form);
-  if (!inviteCode && !text("room")) throw new ApiError("INVALID_REQUEST", 0);
   const entry = {
     nickname: profile.nickname,
     speak_lang: profile.speakLang,
@@ -198,12 +189,17 @@ export async function enterRoom(form: FormData, inviteCode?: string) {
 // 숫자 초대와 홈·링크 입장 화면 사이를 이동해도 한 번에 한 요청만 전송한다.
 let entering = false;
 export async function submitRoomEntry(
-  body: object,
+  body: { nickname: string; name?: string },
   inviteCode?: string,
   signal?: AbortSignal,
 ) {
   if (inviteCode !== undefined && !invitePath.test("/i/" + inviteCode))
     throw new ApiError("INVITE_NOT_FOUND", 0);
+  if (
+    invalidName(body.nickname, nicknameLimit) ||
+    (!inviteCode && invalidName(body.name ?? "", roomNameLimit))
+  )
+    throw new ApiError("INVALID_REQUEST", 0);
   if (entering) throw new ApiError("ENTRY_PENDING", 0);
   requireRoomConnection();
   entering = true;
@@ -240,19 +236,23 @@ export async function submitRoomEntry(
   }
 }
 export async function roomDetails(session: RoomSession, signal: AbortSignal) {
-  const data = await authorized(session)("R024", detail, {
-    params: { room_id: session.roomId },
+  const data = await defaultRoomApi.fetchRoomDetail(
+    session.roomId,
+    session.roomToken,
     signal,
-  });
-  if (data.myId !== session.participantId)
+  );
+  if (data.myParticipantId !== session.participantId)
     throw new ApiError("INVALID_RESPONSE", 0);
   return data;
 }
 export function issueCode(session: RoomSession) {
-  return authorized(session)(
+  return roomRequest(
     "R032",
     z.object({ room_code: code }).transform((data) => data.room_code),
-    { params: { room_id: session.roomId } },
+    {
+      params: { room_id: session.roomId },
+      headers: { Authorization: "Bearer " + session.roomToken },
+    },
   );
 }
 export function roomEntryError(error: unknown) {

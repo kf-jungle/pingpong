@@ -3,11 +3,11 @@ package com.pingpong.api.room;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.glossary.RoomGlossarySnapshots;
+import com.pingpong.api.voice.DefaultVoice;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -147,9 +147,7 @@ public class RoomStateService {
                             .put("interpretation_on", rs.getBoolean("interpretation_on"))
                             .put("voice_clone_on", rs.getBoolean("voice_clone_on"))
                             .put("voice_sample_id", rs.getString("voice_sample_id"))
-                            .put(
-                                    "default_voice_id",
-                                    String.format(Locale.ROOT, "default_%02d", number))
+                            .put("default_voice_id", DefaultVoice.forParticipantNumber(number))
                             .put("transcript_consent", rs.getBoolean("transcript_consent"));
                 })
                 .list();

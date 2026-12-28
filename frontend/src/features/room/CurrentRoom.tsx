@@ -35,6 +35,7 @@ import {
 } from "./roomApi";
 import "./currentRoom.css";
 
+import type { RoomDetail } from "./roomSchemas";
 import { useRoom, roomKey, type Room } from "./useRoom";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomDialog } from "./RoomDialog";
@@ -55,7 +56,7 @@ function HostInvite({
   session: RoomSession;
   invite: NonNullable<Room["invite"]>;
 }) {
-  const link = window.location.origin + invite.path;
+  const link = invite.url;
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const client = useQueryClient();
@@ -82,9 +83,9 @@ function HostInvite({
         error.status < 500 &&
         error.status !== 408;
       if (!rejected) {
-        client.setQueryData<Room>(queryKey, (room) =>
+        client.setQueryData<RoomDetail>(queryKey, (room) =>
           room?.invite
-            ? { ...room, invite: { ...room.invite, code: code ?? null } }
+            ? { ...room, invite: { ...room.invite, roomCode: code ?? null } }
             : room,
         );
       }
@@ -189,7 +190,7 @@ function ConnectedRoom({
 }) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { query, failedSession } = useRoom(session);
+  const { query } = useRoom(session);
   const error = query.error;
   const accessLost =
     error instanceof ApiError &&
@@ -200,11 +201,13 @@ function ConnectedRoom({
   function reenter() {
     // 재조회가 시작됐거나 같은 참여자의 세션이 갱신됐다면 이전 실패를 적용하지 않는다.
     const latest = client.getQueryState(roomKey(session));
+    const current = useSession.getState().current;
     if (
       latest?.fetchStatus !== "idle" ||
       latest.error !== error ||
-      failedSession.current !== session ||
-      useSession.getState().current !== session
+      current?.roomId !== session.roomId ||
+      current.participantId !== session.participantId ||
+      current.roomToken !== session.roomToken
     )
       return;
     useSession.setState({ current: null });

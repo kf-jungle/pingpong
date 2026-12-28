@@ -9,7 +9,9 @@ import { useGo, useScreen } from "./app/navigation";
 import { byId } from "./app/screens";
 import { views } from "./app/views";
 import { createParty, notify, read, update, useDemo } from "./app/store";
+import { useRoomConnection } from "./features/room/useRoom";
 import { useSession } from "./features/room/session";
+import { CallDevPage } from "./features/call/CallDevPage";
 import { MicPermissionHelp } from "./features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "./features/call/SpeechDemo";
 import { DevPages } from "./app/DevPages";
@@ -226,6 +228,7 @@ const RoomScreen = lazy(async () => ({
 function Routes() {
   const { pathname } = useLocation();
   if (import.meta.env.DEV && pathname === "/dev/speech") return <SpeechDemo />;
+  if (import.meta.env.DEV && pathname === "/dev/call") return <CallDevPage />;
   if (import.meta.env.DEV && pathname.startsWith("/dev/"))
     return <DevPages api={pathname === "/dev/api"} />;
   if (pathname.startsWith("/i/") || pathname.startsWith("/rooms/"))
@@ -234,6 +237,7 @@ function Routes() {
 }
 const client = new QueryClient();
 export function App() {
+  useRoomConnection(client);
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>

@@ -102,7 +102,7 @@ class RoomRepository {
                         """)
                 .params(
                         id,
-                        request.name().strip(),
+                        EntryRequest.trimName(request.name()),
                         request.game(),
                         request.map(),
                         request.capacity(),
@@ -209,7 +209,7 @@ class RoomRepository {
                         user.userId(),
                         user.guestId(),
                         number,
-                        nickname.strip(),
+                        EntryRequest.trimName(nickname),
                         host,
                         request.speakLang().name().toLowerCase(Locale.ROOT),
                         request.listenLang().name().toLowerCase(Locale.ROOT),

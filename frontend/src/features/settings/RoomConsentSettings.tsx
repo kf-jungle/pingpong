@@ -3,7 +3,8 @@ import { saveGuestTranscript } from "../onboarding/guestConsentApi";
 import { useState } from "react";
 import {
   type ConsentTarget,
-  matchesRoomSession,
+  callConsentEntry,
+  changeRoomConsent,
   useRoomConsentEntry,
   useSession,
 } from "../room/session";
@@ -18,7 +19,6 @@ export function RoomConsentSettings({
 }: {
   target?: ConsentTarget;
 }) {
-  const current = useSession((s) => s.current);
   const entry = useRoomConsentEntry(target);
   const [failure, setFailure] = useState<{
     entry: RoomEntry;
@@ -26,50 +26,44 @@ export function RoomConsentSettings({
   } | null>(null);
   const [pending, setPending] = useState<RoomEntry | null>(null);
   if (!entry) return null;
-  const saving = pending === entry;
+  const saving =
+    pending === entry ||
+    (!!entry.session && pending?.session === entry.session);
   const { consent, receiptId, session } = entry;
   const isCurrent = () =>
-    session
-      ? useSession.getState().current === current &&
-        (current?.entry ?? read().roomEntry) === entry
-      : read().roomEntry === entry && read().current !== null;
-  const sameCall = () => {
-    const { roomEntry, current: callId } = read();
-    return (
-      callId !== null &&
-      (session && current
-        ? matchesRoomSession(roomEntry, current)
-        : roomEntry === entry)
-    );
-  };
+    (target === "call"
+      ? callConsentEntry()
+      : useSession.getState().current?.entry) === entry;
   const toggle = async (button: HTMLButtonElement) => {
-    if (saving || !isCurrent() || (target === "call" && !sameCall())) return;
+    if (saving || !isCurrent()) return;
     setFailure(null);
     setPending(entry);
-    const next = { ...consent, transcript: !consent.transcript };
+    const transcript = !consent.transcript;
     try {
-      let saved = next;
-      if (session) saved = await updateConsents(session, next);
-      else if (receiptId) await saveGuestTranscript(receiptId, next.transcript);
-      else throw new ApiError("ROOM_TOKEN_INVALID", 401);
-      if (!isCurrent()) return;
-      const updated = { ...entry, consent: saved };
-      if (session && current?.entry) {
-        useSession.setState({ current: { ...current, entry: updated } });
-      }
-      // 저장을 기다리는 동안 기존 통화가 끝나거나 다른 방으로 바뀔 수 있다.
-      if (target === "call" && !sameCall()) return;
-      const call = read().roomEntry;
-      if (call && sameCall()) {
-        update({ roomEntry: { ...call, consent: saved } });
-        if (!saved.transcript) stopRecording();
-      }
+      if (session) {
+        const updated = await changeRoomConsent(
+          session,
+          "transcript",
+          async (latest) =>
+            (await updateConsents(session, { ...latest, transcript }))
+              .transcript,
+        );
+        if (!updated) return;
+        if (callConsentEntry() === updated && !transcript) stopRecording();
+        if (target === "call" && callConsentEntry() !== updated) return;
+      } else if (receiptId) {
+        await saveGuestTranscript(receiptId, transcript);
+        const demo = read().roomEntry;
+        if (!demo || demo !== entry || !isCurrent()) return;
+        update({ roomEntry: { ...demo, consent: { ...consent, transcript } } });
+        if (!transcript) stopRecording();
+      } else throw new ApiError("ROOM_TOKEN_INVALID", 401);
       if (!button.isConnected) return;
       notify(
         session ? "동의를 변경했어요." : "이 방의 모의 동의를 변경했어요.",
       );
     } catch (error) {
-      if (!isCurrent() || (target === "call" && !sameCall())) return;
+      if (!isCurrent()) return;
       const code = error instanceof ApiError ? error.code : "";
       setFailure({
         entry,

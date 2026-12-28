@@ -1,0 +1,9 @@
+[Unit]
+Description=PingPong private worker HTTP socket on server A
+[Socket]
+ListenStream=${backend}:18080
+FreeBind=true
+IPAddressDeny=any
+IPAddressAllow=${worker}/32
+[Install]
+WantedBy=sockets.target

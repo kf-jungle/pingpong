@@ -29,8 +29,8 @@ public class ConsentHistory {
             RoomParticipant participant,
             Consents value,
             boolean guest,
-            @Nullable String noticeVersion,
-            @Nullable Boolean termsAccepted) {
+            String noticeVersion,
+            boolean termsAccepted) {
         recordRoomConsent(participant, value, guest, "SPEAK", noticeVersion, termsAccepted);
     }
 

@@ -1,3 +1,4 @@
+import detailFixture from "../../../../contracts/room/detail.response.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -59,10 +60,12 @@ afterEach(() => {
 
 function details(code?: string) {
   return Response.json({
+    ...detailFixture,
     invite: code
       ? { invite_url: "https://example.test/i/test-link", room_code: code }
       : undefined,
     room: {
+      ...detailFixture.room,
       name: "현재 방",
       game: "pubg",
       map: null,
@@ -74,11 +77,16 @@ function details(code?: string) {
     participants: [
       {
         participant_id: current.participantId,
+        number: 1,
         nickname: "나",
         speak_lang: "ko",
       },
     ],
-    my_settings: { speak_lang: "ko", listen_lang: "ko" },
+    my_settings: {
+      ...detailFixture.my_settings,
+      speak_lang: "ko",
+      listen_lang: "ko",
+    },
   });
 }
 
@@ -91,6 +99,20 @@ function delayedResponse() {
   });
   return { promise, resolve, reject };
 }
+
+test("방장 화면의 주소가 달라도 서버가 반환한 초대 링크를 그대로 표시하고 복사한다", async () => {
+  useSession.setState({ current });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(details("012345")));
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  const link = "https://example.test/i/test-link";
+  expect(screen.getByDisplayValue(link)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
+  await screen.findByText("초대 링크를 복사했어요.");
+  expect(writeText).toHaveBeenCalledWith(link);
+});
 
 test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에서만 초대한다", async () => {
   useSession.setState({ current: { ...current } });
@@ -369,10 +391,14 @@ test("권한 오류를 다시 확인하는 동안 이전 오류로 세션을 해
 });
 
 test("같은 참여자의 갱신된 세션을 이전 권한 오류로 해제하지 않는다", async () => {
-  await failDetails(401, "ROOM_TOKEN_INVALID");
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  const reenter = screen.getByRole("button", { name: "초대 코드 입력" });
+  request.mockResolvedValueOnce(details());
   const renewed = { ...current, roomToken: "<renewed_token>" };
   act(() => useSession.setState({ current: renewed }));
-  fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+  fireEvent.click(reenter);
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(useSession.getState().current).toBe(renewed);
   expect(screen.queryByRole("heading", { name: "코드 입력 화면" })).toBeNull();
 });

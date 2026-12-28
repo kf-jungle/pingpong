@@ -56,10 +56,9 @@ import tools.jackson.databind.json.JsonMapper;
         description = "입장 응답의 `room_token`. 방 안 API는 회원과 게스트 모두 이 토큰을 쓴다.")
 @SecurityScheme(
         name = "workerToken",
-        type = SecuritySchemeType.APIKEY,
-        in = SecuritySchemeIn.HEADER,
-        paramName = "Authorization",
-        description = "통역 워커가 보내는 서버 간 토큰. 값의 형식은 미정이다.")
+        type = SecuritySchemeType.HTTP,
+        scheme = "bearer",
+        description = "통역 워커가 /internal/** 요청에 사용하는 서버 간 토큰. 브라우저에 입력하지 않는다.")
 @SecurityScheme(
         name = "livekitSignature",
         type = SecuritySchemeType.APIKEY,

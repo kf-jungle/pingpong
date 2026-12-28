@@ -9,14 +9,16 @@ import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.function.Supplier;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -37,7 +39,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * 방 안의 API 는 room_token 으로, 나머지는 로그인 세션으로 확인한다.
+ * 방 안의 API 는 room_token 으로, 내부 API 는 워커 토큰으로, 나머지는 로그인 세션으로 확인한다.
  *
  * <p>여기 적지 않은 경로는 로그인해야 쓸 수 있다. 로그인 없이 쓰는 API 를 만들면 sessionChain 에 추가한다.
  */
@@ -82,6 +84,24 @@ class SecurityConfig {
                 .build();
     }
 
+    @Bean
+    @Order(2)
+    SecurityFilterChain workerTokenChain(
+            HttpSecurity http, @Value("${VOICE_CLONE_WORKER_TOKEN:}") String workerToken)
+            throws Exception {
+        // 로그인 세션을 읽거나 만들지 않는다. 새 내부 API도 같은 토큰을 요구한다.
+        return common(http)
+                .securityMatcher("/internal/**")
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(requests ->
+                        requests.anyRequest()
+                                .access((auth, ctx) ->
+                                        new AuthorizationDecision(
+                                                validWorkerToken(workerToken, ctx.getRequest()))))
+                .build();
+    }
+
     /** 로그인 API 는 이 빈의 saveContext 로 로그인을 저장한다. 직접 만들어 쓰면 게스트였던 회원의 세션이 24시간으로 남는다. */
     @Bean
     SecurityContextRepository securityContextRepository(
@@ -106,15 +126,8 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http,
-            SecurityContextRepository securityContextRepository,
-            ObjectProvider<MockGuestSessionController> mockSession)
+            HttpSecurity http, SecurityContextRepository securityContextRepository)
             throws Exception {
-        if (mockSession.getIfAvailable() != null) {
-            http.authorizeHttpRequests(requests ->
-                    requests.requestMatchers(HttpMethod.POST, MockGuestSessionController.PATH)
-                            .permitAll());
-        }
         return common(http)
                 .securityContext(
                         context -> context.securityContextRepository(securityContextRepository))
@@ -157,9 +170,14 @@ class SecurityConfig {
                                         "/api/v1/webhooks/livekit",
                                         // 게스트도 쓴다. 컨트롤러가 CurrentUser 로 누구인지 확인한다.
                                         "/api/v1/voice-samples",
+                                        "/api/v1/voice-samples/{id}/preview",
+                                        "/api/v1/voice-samples/{id}/recognize",
                                         // 12/30 발표까지만 게스트에게 연다. 1/6 부터 회원만 만든다(PP-48).
                                         "/api/v1/guest-sessions",
                                         "/api/v1/rooms")
+                                .permitAll()
+                                .requestMatchers(
+                                        HttpMethod.GET, "/api/v1/voice-samples/{id}/availability")
                                 .permitAll()
                                 .requestMatchers(
                                         HttpMethod.DELETE,
@@ -168,12 +186,21 @@ class SecurityConfig {
                                 // 브라우저의 WebSocket 은 헤더로 room_token 을 보낼 수 없다. 연결을 받는 쪽이 확인한다.
                                 .requestMatchers(HttpMethod.GET, "/ws/rooms/{room_id}")
                                 .permitAll()
-                                // 통역 워커용 인증을 만들기 전까지 막아 둔다.
-                                .requestMatchers("/internal/**")
-                                .denyAll()
                                 .anyRequest()
                                 .hasRole("USER"))
                 .build();
+    }
+
+    static boolean validWorkerToken(String token, HttpServletRequest request) {
+        var headers = request.getHeaders(HttpHeaders.AUTHORIZATION);
+        if (token.length() < 32 || token.isBlank() || !headers.hasMoreElements()) {
+            return false;
+        }
+        var supplied = headers.nextElement();
+        return !headers.hasMoreElements()
+                && MessageDigest.isEqual(
+                        ("Bearer " + token).getBytes(StandardCharsets.UTF_8),
+                        supplied.getBytes(StandardCharsets.UTF_8));
     }
 
     private HttpSecurity common(HttpSecurity http) throws Exception {

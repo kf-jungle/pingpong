@@ -13,6 +13,8 @@ import {
 import { useSession } from "../room/session";
 import {
   entryOutcomeUnknown,
+  nameLengthError,
+  nicknameLimit,
   previewInvite,
   roomEntryError,
   roomError,
@@ -145,6 +147,11 @@ export function GuestScreen() {
     if (pending || full) return;
     if (!nickname.trim()) {
       setError("닉네임을 입력해 주세요.");
+      return;
+    }
+    const lengthError = nameLengthError(nickname, nicknameLimit);
+    if (invite && lengthError) {
+      setError(lengthError);
       return;
     }
     setError(null);
@@ -317,7 +324,7 @@ export function GuestScreen() {
                 <input
                   className="rev-input"
                   name="guest-name"
-                  maxLength={20}
+                  maxLength={invite ? undefined : nicknameLimit}
                   value={nickname}
                   onChange={(e) => {
                     update({ nickname: e.currentTarget.value });

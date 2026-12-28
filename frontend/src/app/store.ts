@@ -132,7 +132,13 @@ type State = {
   speakLang: Language;
   listenLang: Language;
   micStatus: MicStatus;
-  roomEntry: RoomEntry | null;
+  roomEntry: (RoomEntry & { session?: never }) | null;
+  // 숫자 초대 통화의 표시 정보만 연결한다. 실제 동의와 토큰은 useSession에서 관리한다.
+  invitedCall: {
+    roomId: string;
+    participantId: string;
+    nickname: string;
+  } | null;
   glossaryOrigin: ScreenId;
   stageRequest: boolean;
   stageDecision: "pending" | "accepted" | "dismissed";
@@ -203,6 +209,7 @@ export const initial: State = {
   listenLang: "ko",
   micStatus: "idle",
   roomEntry: null,
+  invitedCall: null,
   glossaryOrigin: "party-call",
   stageRequest: false,
   stageDecision: "pending",
@@ -254,7 +261,7 @@ export const initial: State = {
 export const useDemo = create<State>(() => initial);
 
 export function useRoomPeople() {
-  const entry = useDemo((s) => s.roomEntry);
+  const entry = useDemo((s) => s.invitedCall ?? s.roomEntry);
   const speakLang = useDemo((s) => s.speakLang);
   if (!entry) return people;
   return { ...people, me: [entry.nickname, speakLang.toUpperCase()] as const };
@@ -345,7 +352,7 @@ export function enterGuestRoom(decision: GuestDecision): ScreenId {
 
 // 화면용 숫자 키와 서버의 문자열 방 ID를 분리한다. 시연 참여자를 실제 방에 섞지 않는다.
 export function enterInvitedRoom(
-  entry: RoomEntry,
+  entry: RoomEntry & { session: NonNullable<RoomEntry["session"]> },
   invite: NonNullable<State["invitePreview"]>,
 ): ScreenId {
   const s = read();
@@ -358,13 +365,19 @@ export function enterInvitedRoom(
     members: [],
     temporary: true,
   };
-  return moveToRoom(id, [...s.rooms, room], entry);
+  const { roomId, participantId } = entry.session;
+  return moveToRoom(id, [...s.rooms, room], null, {
+    roomId,
+    participantId,
+    nickname: entry.nickname,
+  });
 }
 
 function moveToRoom(
   id: number | null,
   available: Room[],
-  entry: RoomEntry | null,
+  entry: State["roomEntry"],
+  invitedCall: State["invitedCall"] = null,
 ): ScreenId {
   const s = read();
   const room = available.find((r) => r.id === id);
@@ -374,7 +387,7 @@ function moveToRoom(
       if (room.members.length >= room.capacity) return "error-closed";
       if (room.access === "친구만") return "error-friends";
       if (room.access === "초대받은 사람만") return "error-private";
-      if (s.guest && !entry) {
+      if (s.guest && !entry && !invitedCall) {
         update({ preview: id, consent: emptyConsent, micStatus: "idle" });
         return "guest-check";
       }
@@ -416,18 +429,19 @@ function moveToRoom(
       (t) => t.scope !== "room" || next.some((r) => r.id === t.roomId),
     ),
     current: id,
-    ...(entry || s.current !== id
+    ...(entry || invitedCall || s.current !== id
       ? { mic: false, micRequest: null, micError: null }
       : {}),
-    ...(entry
+    ...(entry || invitedCall
       ? {
           guest: true,
           roomEntry: entry,
+          invitedCall,
           consent: emptyConsent,
           micStatus: "idle",
         }
       : s.current !== id
-        ? { roomEntry: null }
+        ? { roomEntry: null, invitedCall: null }
         : {}),
     preview: id ?? s.current ?? 5,
     ...cleanup,

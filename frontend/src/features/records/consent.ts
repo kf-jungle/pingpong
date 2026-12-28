@@ -1,5 +1,13 @@
 import { read, update, people, type ParticipantId } from "../../app/store";
 import type { ScreenId } from "../../app/screens";
+import { callConsentEntry } from "../room/session";
+
+export function needsTranscriptConsent() {
+  const { invitedCall, roomEntry } = read();
+  return (
+    !!(invitedCall || roomEntry) && !callConsentEntry()?.consent.transcript
+  );
+}
 
 export function requestConsent() {
   const state = read();
@@ -38,6 +46,10 @@ export function addListener() {
   return true;
 }
 export function grantConsent(key: string): ScreenId {
+  if (needsTranscriptConsent()) {
+    stopRecording();
+    return "set-privacy";
+  }
   const state = read();
   const participant = state.recordMembers.find((id) => id === key);
   if (

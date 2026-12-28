@@ -40,12 +40,13 @@ async function configureRoom(host: Page) {
 
 async function createRoom(host: Page) {
   await fillRoom(host);
+  const created = host.waitForResponse((r) => isEntryPost(r.request()));
   await host.getByRole("button", { name: "방 만들기", exact: true }).click();
   await host.getByRole("button", { name: "참여자 초대" }).click();
   const link = host.getByLabel("초대 링크", { exact: true });
   await expect(link).toBeVisible();
   const url = await link.inputValue();
-  expect(new URL(url).origin).toBe(new URL(host.url()).origin);
+  expect(url === (await (await created).json()).invite_url).toBe(true);
   expect(new URL(url).pathname).toMatch(/^\/i\/[A-Za-z0-9_-]+$/);
   return url;
 }
@@ -131,7 +132,9 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   await expect(
     page.getByRole("dialog", { name: "임시방 설정 확인" }),
   ).toBeVisible();
-  await expect(page.locator("dl")).toContainText("등록된 용어 없음");
+  await expect(page.locator("dl")).toContainText(
+    "게임에 연결된 기본 용어가 있으면 적용해요.",
+  );
   await expect(page.locator("dl")).toContainText("English");
   await page.getByRole("button", { name: "수정" }).click();
   await expect(page.getByLabel("닉네임")).toHaveValue("방장");
@@ -287,19 +290,45 @@ for (const action of ["코드 발급", "코드 재발급"]) {
   });
 }
 
-for (const action of ["방 만들기", "임시방 입장"]) {
-  test(`${action} 성공 응답이 유실되면 재확인과 새로고침, 재진입으로 중복 요청하지 않는다`, async ({
+for (const [action, loseSession] of [
+  ["방 만들기", false],
+  ["방 만들기", true],
+  ["임시방 입장", false],
+] as const) {
+  const scenario = loseSession
+    ? "세션까지 잃으면 다른 게스트의 복구를 거절한다"
+    : "재확인과 새로고침, 재진입으로 중복 요청하지 않는다";
+  test(`${action} 성공 응답 유실 후 ${scenario}`, async ({
     page,
     browser,
     request,
   }) => {
     const creating = action === "방 만들기";
-    if (creating) {
-      await fillRoom(page);
-    } else {
-      const host = await browser.newPage();
-      await page.goto(await createRoom(host));
+    const host = creating ? null : await browser.newPage();
+    const arrivals: {
+      participant: { participant_id: string };
+      count: number;
+    }[] = [];
+    if (host) {
+      let authenticated = false;
+      host.on("websocket", (socket) => {
+        if (!new URL(socket.url()).pathname.startsWith("/ws/rooms/")) return;
+        socket.on("framereceived", ({ payload }) => {
+          const event = JSON.parse(payload.toString());
+          if (event.type === "auth.ok") authenticated = true;
+          if (event.type === "participant.joined") arrivals.push(event.data);
+        });
+      });
+      const url = await createRoom(host);
+      await expect.poll(() => authenticated).toBe(true);
+      await host
+        .getByRole("dialog")
+        .getByRole("button", { name: "닫기" })
+        .click();
+      await page.goto(url);
       await fillGuest(page);
+    } else {
+      await fillRoom(page);
     }
 
     const received = Promise.withResolvers<APIResponse>();
@@ -307,7 +336,10 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     let sessionRequested = false;
     await page.route("**/api/v1/**", async (route) => {
       const post = route.request();
-      if (new URL(post.url()).pathname === "/api/v1/dev/guest-session")
+      if (
+        post.method() === "POST" &&
+        new URL(post.url()).pathname === "/api/v1/guest-sessions"
+      )
         sessionRequested = true;
       if (!isEntryPost(post)) return route.continue();
       ids.push(post.postDataJSON().request_id);
@@ -327,6 +359,17 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     const response = await received.promise;
     expect(response.status()).toBe(201);
     const { room_id, room_token, participant_id } = await response.json();
+    if (host) {
+      await expect.poll(() => arrivals.length).toBe(1);
+      expect(arrivals[0].participant.participant_id === participant_id).toBe(
+        true,
+      );
+      expect(arrivals[0].count).toBe(2);
+      // 주기적인 조회를 기다리지 않고 입장 알림이 화면에 반영돼야 한다.
+      await expect(
+        host.getByText("두번째 사용자", { exact: true }).first(),
+      ).toBeVisible({ timeout: 3000 });
+    }
     const detail = await request.get(`/api/v1/rooms/${room_id}`, {
       headers: { Authorization: `Bearer ${room_token}` },
     });
@@ -340,9 +383,9 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     const hasSession = (await page.context().cookies()).some(
       (c) => c.name === "SESSION",
     );
-    if (creating && process.env.VITE_PP14_MOCK_SESSION === "true")
-      expect(sessionRequested).toBe(true);
-    expect(hasSession).toBe(!creating || sessionRequested);
+    expect(sessionRequested).toBe(creating);
+    expect(hasSession).toBe(true);
+    if (loseSession) await page.context().clearCookies();
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "입력 내용 다시 보기" }).click();
     await expect(page.locator('[name="nickname"]')).toHaveValue(
@@ -400,8 +443,8 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     const retry = await result;
     expect(ids.length).toBe(2);
     expect(!!ids[0] && ids[0] === ids[1]).toBe(true);
-    if (!hasSession) {
-      // 생성 전 본인을 확인할 세션이 없으면 다른 게스트에게 첫 방의 권한을 주지 않는다.
+    if (loseSession) {
+      // 생성할 때 사용한 세션이 없으면 다른 게스트에게 첫 방의 권한을 주지 않는다.
       expect(retry.status()).toBe(403);
       const denied = await retry.json();
       expect(denied.code).toBe("FORBIDDEN");
@@ -426,6 +469,7 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     const active = await current.json();
     expect(active.my_participant_id === participant_id).toBe(true);
     expect(active.participants.length).toBe(room.participants.length);
+    if (host) expect(arrivals).toHaveLength(1);
     expect(ids.length).toBe(2);
   });
 }
@@ -560,6 +604,45 @@ test("새 브라우저에서 복사한 초대 링크로 입장하고 만석이�
   ).toBeVisible();
 });
 
+test("기록 동의 저장이 거절돼도 기존 상태를 유지하고 재시도와 철회 시 복제 동의를 보존한다", async ({
+  page,
+  browser,
+}) => {
+  const url = await createRoom(page);
+  const guest = await browser.newPage();
+  await guest.goto(url);
+  await fillGuest(guest);
+  await guest.locator('[name="voice_sample"]').check();
+  await guest.getByRole("button", { name: "임시방 입장", exact: true }).click();
+  await guest.getByRole("button", { name: "대화 기록 동의 설정" }).click();
+  const toggle = guest.getByRole("switch", { name: "현재 방 대화 기록 동의" });
+  const path = "**/participants/me/consents";
+  await guest.route(
+    path,
+    (route) =>
+      route.continue({
+        headers: { ...route.request().headers(), authorization: undefined },
+      }),
+    { times: 1 },
+  );
+  const rejected = guest.waitForResponse(path);
+  await toggle.click();
+  expect((await rejected).status()).toBe(401);
+  await expect(guest.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  for (const transcript of [true, false]) {
+    const pending = guest.waitForResponse(path);
+    await toggle.click();
+    const saved = await pending;
+    expect(saved.status()).toBe(200);
+    const expected = { voice_sample: true, transcript };
+    expect(saved.request().postDataJSON()).toMatchObject(expected);
+    expect(await saved.json()).toMatchObject(expected);
+    await expect(toggle).toBeChecked({ checked: transcript });
+  }
+  await guest.close();
+});
+
 test("만료된 코드를 새 코드로 고쳐 입장하고 원래 링크는 그대로 유지한다", async ({
   page,
   browser,
@@ -634,6 +717,59 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
   await page.unroute("**/api/v1/rooms/*/invite-code");
   await issue.click();
   await expect(page.locator("[data-room-code]")).toHaveText(/^\d{6}$/);
+});
+
+test("소켓 재연결 뒤 조회 권한이 없으면 입장 알림이 와도 초대 정보를 숨기고 코드 입력으로 돌아간다", async ({
+  page,
+  browser,
+}) => {
+  const disconnect = Promise.withResolvers<() => Promise<void>>();
+  let authenticated = 0;
+  let joined = false;
+  await page.routeWebSocket("**/ws/rooms/*", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const { type } = JSON.parse(message.toString());
+      if (type === "auth.ok") {
+        authenticated++;
+        disconnect.resolve(async () => {
+          await socket.close({ code: 1012 });
+          await server.close();
+        });
+      }
+      if (type === "participant.joined") joined = true;
+      socket.send(message);
+    });
+  });
+  const url = await createRoom(page);
+  const close = await disconnect.promise;
+  // 401을 받은 소켓은 즉시 종료되므로 재조회 도중 먼저 입장 이벤트를 수신한다.
+  const detail = "**/api/v1/rooms/*";
+  const querying = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  await page.route(detail, async (route) => {
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), authorization: undefined },
+    });
+    querying.resolve();
+    await resume.promise;
+    await route.fulfill({ response });
+  });
+  const denied = page.waitForResponse(detail);
+  await close();
+  await querying.promise;
+  expect(authenticated).toBe(2);
+  const guest = await browser.newPage();
+  await guest.goto(url);
+  await join(guest);
+  await expect.poll(() => joined).toBe(true);
+  resume.resolve();
+  expect((await denied).status()).toBe(401);
+  await expect(page.getByRole("alert")).toContainText("만료");
+  await expect(page.getByLabel("초대 링크", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "초대 코드 입력" }).click();
+  await expect(page).toHaveURL(/\/screens\/code$/);
+  await guest.close();
 });
 
 test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 복구 후 새 코드만 보여 준다", async ({

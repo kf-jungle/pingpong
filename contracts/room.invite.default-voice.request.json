@@ -2,6 +2,8 @@
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
   "consents": {
     "ai_processing": true,
     "voice_sample": false,

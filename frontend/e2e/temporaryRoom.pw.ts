@@ -89,6 +89,66 @@ for (const [status, code, message] of [
   });
 }
 
+test("임시방 이름과 닉네임은 앞뒤 공백을 뺀 뒤 제한을 적용하고 원문을 자르지 않는다", async ({
+  page,
+}) => {
+  await page.goto("/rooms/new");
+  await page.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
+  const room = page.getByLabel("방 이름");
+  const name = "가".repeat(25) + "끝";
+  const next = page.getByRole("button", { name: "다음", exact: true });
+  await room.fill(name + "초");
+  await next.click();
+  await expect(room).toHaveValue(name + "초");
+  await expect(room).toHaveJSProperty(
+    "validationMessage",
+    "앞뒤 공백을 제외하고 26자 이내로 입력해 주세요.",
+  );
+  await room.fill(" " + name + " ");
+  await next.click();
+  const nickname = page.getByLabel("닉네임");
+  const nick = "나".repeat(19) + "끝";
+  await nickname.fill(nick + "초");
+  await page.locator('[name="terms_accepted"]').check();
+  await page.locator('[name="ai_processing"]').check();
+  const review = page.getByRole("button", { name: "설정 확인" });
+  await review.click();
+  await expect(nickname).toHaveValue(nick + "초");
+  await expect(nickname).toHaveJSProperty(
+    "validationMessage",
+    "앞뒤 공백을 제외하고 20자 이내로 입력해 주세요.",
+  );
+  await nickname.fill(" " + nick + " ");
+  await review.click();
+  await expect(page.locator("dl")).toContainText(name);
+  await expect(page.locator("dl")).toContainText(nick);
+});
+
+test("숫자 코드 입장에서도 닉네임을 자르지 않고 공백 제거 후 20자까지 보낸다", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/invites/004211", (route) =>
+    route.fulfill({ json: preview }),
+  );
+  await page.route("**/api/v1/invites/004211/join", (route) =>
+    route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } }),
+  );
+  await page.goto("/screens/code");
+  await page.locator("[data-code]").fill("004211");
+  await page.locator('[data-go="code-ok"]').click();
+  const nickname = page.getByLabel("닉네임");
+  const nick = "손".repeat(19) + "끝";
+  const submit = page.getByRole("button", { name: /필수 항목 모두/ });
+  await nickname.fill(nick + "초");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("20자 이내");
+  await expect(nickname).toHaveValue(nick + "초");
+  await nickname.fill(" " + nick + " ");
+  const join = page.waitForRequest("**/invites/004211/join");
+  await submit.click();
+  expect((await join).postDataJSON().nickname).toBe(nick);
+});
+
 for (const action of ["방 만들기", "임시방 입장"]) {
   test(`${action} 응답이 유실되면 수정 후에도 재전송을 확인해야 한 번 더 보낸다`, async ({
     page,
@@ -96,9 +156,14 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     const create = action === "방 만들기";
     await page.setViewportSize({ width: 390, height: 844 });
     let posts = 0;
+    let sessions = 0;
     await page.route("**/api/v1/**", (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({ json: preview });
+      if (route.request().url().endsWith("/api/v1/guest-sessions")) {
+        sessions++;
+        return route.fulfill({ status: 204 });
+      }
       posts++;
       if (posts === 2)
         return route.fulfill({
@@ -147,6 +212,7 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     await confirm.click();
     await expect(alert).toContainText("입력 내용을 확인해 주세요");
     expect(posts).toBe(2);
+    expect(sessions).toBe(create ? 2 : 0);
     // 재시도 거절은 최초 요청의 결과를 알려 주지 않는다.
     await page.reload();
     await expect(

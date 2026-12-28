@@ -23,11 +23,7 @@ test("선택 동의로 음성 사용 및 AI 통역 처리 동의를 대신할 �
 });
 test("입장 언어 두 개를 유지하고 샘플 동의가 없으면 기존 샘플도 보내지 않는다", () => {
   const entry = prepareEntry(profile)!;
-  expect(joinBody(entry, "old")).toEqual({
-    ...defaultVoice,
-    notice_version: "room-entry-v1",
-    terms_accepted: true,
-  });
+  expect(joinBody(entry, "old")).toEqual(defaultVoice);
   expect(
     joinBody(
       { ...entry, consent: { ...accepted, voiceEnrollment: true } },

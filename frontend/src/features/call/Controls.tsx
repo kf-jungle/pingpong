@@ -89,7 +89,8 @@ function Keys({ mini = false }: { mini?: boolean }) {
   );
 }
 function Profile() {
-  const { status, roomEntry } = useDemo(),
+  const { status } = useDemo(),
+    people = useRoomPeople(),
     server = useDemo(activeGame);
   return (
     <div className="corner-own">
@@ -101,7 +102,7 @@ function Profile() {
       >
         <Avatar id="me" size={36} />
         <span className="identity-copy">
-          <b>{roomEntry?.nickname ?? "도윤"}</b>
+          <b>{people.me[0]}</b>
           <small className="t">{status || server + " 게임 중"}</small>
         </span>
         <ChevronDown className="ic" />

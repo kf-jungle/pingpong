@@ -28,6 +28,8 @@ class EntryConsentTests {
                 mapper.readValue(
                         Path.of("../contracts/room.invite.default-voice.request.json").toFile(),
                         JoinByInviteRequest.class);
+        assertThat(request.noticeVersion()).isEqualTo(PartyRoomService.NOTICE_VERSION);
+        assertThat(request.termsAccepted()).isTrue();
         assertThat(request.consents().voiceSample()).isFalse();
         request.consents().requireAiProcessing();
         assertThat(request.voiceSampleId()).isNull();
@@ -44,7 +46,16 @@ class EntryConsentTests {
     @DisplayName("샘플 미동의 시 모든 입장 요청에서 이전 샘플 ID를 무시한다")
     void ignorePreviousSample() {
         var consent = new Consents(true, false, false);
-        var invite = new JoinByInviteRequest(Lang.KO, Lang.EN, consent, "old", "손님");
+        var invite =
+                new JoinByInviteRequest(
+                        Lang.KO,
+                        Lang.EN,
+                        consent,
+                        "old",
+                        "손님",
+                        null,
+                        PartyRoomService.NOTICE_VERSION,
+                        true);
         var join = new JoinRoomRequest(Lang.KO, Lang.EN, consent, "old");
         var create =
                 new CreateRoomRequest(
@@ -57,7 +68,10 @@ class EntryConsentTests {
                         null,
                         4,
                         Visibility.PUBLIC,
-                        "손님");
+                        "손님",
+                        null,
+                        PartyRoomService.NOTICE_VERSION,
+                        true);
         assertThat(invite.voiceSampleId()).isNull();
         assertThat(join.voiceSampleId()).isNull();
         assertThat(create.voiceSampleId()).isNull();

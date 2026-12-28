@@ -112,7 +112,7 @@
 
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
-| X | R029 | P0 | `PUT /rooms/{room_id}/participants/me/consents` | `consent` | 참여자 동의 변경 | — |
+| O | R029 | P0 | `PUT /rooms/{room_id}/participants/me/consents` | `consent` | 참여자 동의 변경 | [12/28 로컬](room-entry.md) 인증 누락 시 401과 이전 선택 유지, 재시도·철회 시 목소리 복제 동의 보존 |
 | X | R036 | P0 | `POST /voice-samples` | `voice-enroll` | 샘플 메타 등록 및 업로드 URL 발급 | — |
 | X | R037 | P0 | `DELETE /voice-samples/{voice_sample_id}` | `set-myvoice` | 녹음·특징값 삭제 | — |
 | X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | — |
@@ -140,11 +140,11 @@
 
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
-| O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/27 로컬](room-entry.md) 게스트 생성, 정원 검증 및 동일 요청 복구. 생성 전 세션 발급만 모의 |
+| O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/28 로컬](room-entry.md) `POST /guest-sessions` 204 후 약관·버전을 포함해 생성, 정원 검증, 응답 유실 후 같은 요청 복구와 세션 유실 시 거절 |
 | X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
-| O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/25 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 재접속은 미검증 |
+| O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
 | O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
-| O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/27 로컬](room-entry.md) 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 음성 연결은 미검증 |
+| O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 음성 연결은 미검증 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | — |
 | X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
@@ -191,7 +191,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
-| X | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | — |
+| O | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | [12/28 로컬](room-entry.md) 신규 입장 시 방장 목록 갱신, 응답 유실 후 재시도 시 중복 알림 없음 |
 | X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | — |
 | X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
 | X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 공개 범위 변경 | — |

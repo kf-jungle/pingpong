@@ -1,0 +1,14 @@
+schemaVersion: '2.2'
+description: 서버 C에 CI를 통과한 통역 워커 버전 배포
+parameters:
+  WorkerDigest:
+    type: String
+    interpolationType: ENV_VAR
+    allowedPattern: '^[0-9a-f]{64}$'
+mainSteps:
+  - action: aws:runShellScript
+    name: deployWorker
+    inputs:
+      timeoutSeconds: '720'
+      runCommand:
+        - 'exec /usr/bin/flock -w 90 /run/pingpong-worker-deploy.lock /usr/bin/python3.12 -I -B /opt/pingpong/infra/worker/deploy.py "$SSM_WorkerDigest"'

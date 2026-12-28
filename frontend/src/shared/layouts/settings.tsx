@@ -1,3 +1,4 @@
+import { VoiceSummary } from "../../features/voice/VoiceSummary";
 import type { CSSProperties } from "react";
 import { CallCorner } from "../../features/call/Controls";
 import { ChannelServerMenu } from "./channel";
@@ -280,113 +281,7 @@ export function SettingsRegion3() {
                 <PartyAccountTools />
               </header>
               <div className="se-b">
-                <div className="row g24">
-                  <span className="av a72">
-                    <i style={{ "--h": "var(--hue-0)" } as CSSProperties}>
-                      <svg viewBox="0 0 40 40" aria-hidden="true">
-                        <use href="/artwork.svg#g41c20931cc" />
-                      </svg>
-                    </i>
-                  </span>
-                  <div className="grow">
-                    <p className="h2">등록된 목소리를 쓰고 있습니다</p>
-                    <p className="mut sm">12월 20일 등록, 문장 1개</p>
-                  </div>
-                  <button className="btn" type="button">
-                    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                      <use href="/artwork.svg#g67a5438663" />
-                    </svg>
-                    들어 보기
-                  </button>
-                </div>
-                <div>
-                  <p className="h2">녹음한 문장</p>
-                  <ul className="ls">
-                    <li className="li">
-                      <button className="ib" type="button" aria-label="재생">
-                        <svg
-                          className="ic"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <use href="/artwork.svg#g67a5438663" />
-                        </svg>
-                      </button>
-                      <span className="grow">
-                        내가 먼저 들어갈게, 엄호해 줘
-                      </span>
-                      <button
-                        className="btn qui"
-                        type="button"
-                        data-go="voice-enroll"
-                      >
-                        다시 녹음
-                      </button>
-                      <button className="ib" type="button" aria-label="삭제">
-                        <svg
-                          className="ic"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <use href="/artwork.svg#gf9001af100" />
-                        </svg>
-                      </button>
-                    </li>
-                  </ul>
-                </div>
-                <div>
-                  <div className="set">
-                    <div className="grow">
-                      <p>번역 음성에 내 목소리 쓰기</p>
-                      <p className="mut sm">
-                        끄거나 만들기에 실패하면 기본 음성으로 읽습니다.
-                      </p>
-                    </div>
-                    <button
-                      className="sw"
-                      type="button"
-                      role="switch"
-                      aria-checked="true"
-                      aria-label="내 목소리 쓰기"
-                    />
-                  </div>
-                  <div className="set">
-                    <div className="grow">
-                      <p>기본 음성</p>
-                    </div>
-                    <div style={{ width: "220px" }}>
-                      <div className="inp">
-                        <span className="grow t">낮은 톤 2</span>
-                        <svg
-                          className="ic"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <use href="/artwork.svg#ge28539fde2" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="set far">
-                  <div className="grow">
-                    <p>목소리 지우기</p>
-                    <p className="mut">
-                      녹음과 음색 정보를 모두 지우고, 번역 음성은 기본 음성으로
-                      바뀝니다. 다시 등록할 수 있습니다.
-                    </p>
-                  </div>
-                  <button
-                    className="btn qui dg"
-                    type="button"
-                    data-pp="delvoice"
-                  >
-                    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                      <use href="/artwork.svg#gf9001af100" />
-                    </svg>
-                    목소리 지우기
-                  </button>
-                </div>
+                <VoiceSummary />
               </div>
             </div>
           </div>
