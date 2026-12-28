@@ -5,7 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { RoomGlossary } from "./RoomGlossary";
 
@@ -367,4 +371,43 @@ test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 �
     source_lang: "en",
     translations: { ko: "딸피" },
   });
+});
+
+test("오프라인에서 저장에 실패해도 입력이 잠긴 채로 남지 않는다", async () => {
+  onSave = () => {
+    onlineManager.setOnline(false);
+    return Promise.reject(new TypeError("Failed to fetch"));
+  };
+  await write("확킬", "finish him");
+  try {
+    submit();
+    await screen.findByRole("alert");
+    await screen.findByRole("button", { name: "저장" });
+    expect(field("영어 번역").readOnly).toBe(false);
+    expect(field("영어 번역").value).toBe("finish him");
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("같은 글자의 다른 언어 용어를 지워도 고치던 내용은 남는다", async () => {
+  const korean = { ...term("good game"), source_text: "GG" };
+  const english = {
+    ...korean,
+    term_id: "t_2",
+    source_lang: "en",
+    translations: { ko: "수고", en: "" },
+  };
+  items = [korean, english];
+  reopen();
+  const [edit] = await screen.findAllByRole("button", { name: "GG 고치기" });
+  fireEvent.click(edit);
+  onDelete = () => {
+    items = [korean];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  fireEvent.click(screen.getAllByRole("button", { name: "GG 삭제" })[1]);
+  await screen.findByText(/지웠어요/);
+  expect(field("한국어 용어").value).toBe("GG");
+  expect(field("영어 번역").value).toBe("good game");
 });

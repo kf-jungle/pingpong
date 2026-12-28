@@ -50,6 +50,8 @@ export function RoomGlossary({
   const terms = useQuery({
     queryKey,
     queryFn: ({ signal }) => listRoomTerms(session, signal),
+    // 기본값이면 오프라인일 때 멈춘다. 저장에 실패한 뒤 다시 읽기를 기다리느라 입력이 계속 잠긴다.
+    networkMode: "always",
     retry: false,
   });
   // MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
@@ -115,7 +117,9 @@ export function RoomGlossary({
     mutationFn: (term: Term) => deleteRoomTerm(session, term.termId),
     onSuccess: (_, term) =>
       setDraft((now) =>
-        now.editing && now.sourceText === term.sourceText
+        now.editing &&
+        now.sourceText === term.sourceText &&
+        now.sourceLang === term.sourceLang
           ? emptyDraft(now.sourceLang)
           : now,
       ),
