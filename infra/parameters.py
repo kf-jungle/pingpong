@@ -14,6 +14,7 @@ PARAMETERS = {
         "VOICE_PROFILE_ENABLED": False,
         "VOICE_CLONE_URL": False,
         "VOICE_STT_URL": False,
+        "TEXT_AI_MODEL": False,
         "VOICE_CLONE_WORKER_TOKEN": True,
         "DB_URL": True,
         "DB_USERNAME": True,
@@ -56,7 +57,9 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "--names",
     ]
     clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
-    optional = clone | {"VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED"}
+    optional = clone | {
+        "VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED", "TEXT_AI_MODEL",
+    }
 
     def read(names: set[str]) -> dict:
         # GetParameters 한 요청에는 이름을 10개까지만 보낸다.

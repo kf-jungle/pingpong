@@ -48,6 +48,7 @@ import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { CallBar } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
 import type { CallState } from "../call/liveCall";
@@ -449,6 +450,7 @@ function RoomVoice({ call, error }: { call: CallState; error: string }) {
 }
 
 type Panel =
+  | "glossary"
   | "voice"
   | "consent"
   | "invite"
@@ -566,7 +568,13 @@ function RoomView({
     </div>
   );
   const modal =
-    panel === "voice" ? (
+    panel === "glossary" ? (
+      session && (
+        <RoomDialog title="방 용어집" close={close}>
+          <RoomGlossary session={session} speakLang={room.speakLang} />
+        </RoomDialog>
+      )
+    ) : panel === "voice" ? (
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
@@ -876,9 +884,10 @@ function RoomView({
             </button>
             <button
               type="button"
-              disabled
+              disabled={!session}
               aria-label="용어집"
-              title="용어집 준비 중"
+              title="용어집"
+              onClick={() => setPanel("glossary")}
             >
               <BookOpen size={19} aria-hidden="true" />
             </button>

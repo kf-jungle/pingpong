@@ -37,6 +37,13 @@ class RoomTerms {
                 .optional();
     }
 
+    Optional<Room> findRoom(String roomId) {
+        return jdbc.sql("SELECT game, map FROM rooms WHERE room_id = ?")
+                .param(roomId)
+                .query((row, index) -> new Room(row.getString("game"), row.getString("map")))
+                .optional();
+    }
+
     List<RoomTerm> findAll(String roomId) {
         return jdbc.sql("SELECT * FROM room_terms WHERE room_id = ? ORDER BY created_at, term_id")
                 .param(roomId)
@@ -44,7 +51,19 @@ class RoomTerms {
                 .list();
     }
 
-    /** 이미 있는 용어면 보낸 언어의 번역만 덮어쓴다. 뜻을 보내지 않으면 전에 쓴 뜻을 남기고, 등록자는 바꾸지 않는다. */
+    Optional<RoomTerm> find(String roomId, String termId) {
+        return jdbc.sql("SELECT * FROM room_terms WHERE room_id = ? AND term_id = ?")
+                .param(roomId)
+                .param(termId)
+                .query(this::toRoomTerm)
+                .optional();
+    }
+
+    void delete(String termId) {
+        jdbc.sql("DELETE FROM room_terms WHERE term_id = ?").param(termId).update();
+    }
+
+    /** 이미 있는 용어면 보낸 언어의 번역만 덮어쓴다. 뜻이 null 이면 전에 쓴 뜻을 남기고 빈 글자면 지운다. 등록자는 바꾸지 않는다. */
     RoomTerm save(
             String roomId,
             String participantId,
@@ -56,9 +75,10 @@ class RoomTerms {
                         """
                         INSERT INTO room_terms
                             (room_id, created_by, source_text, source_lang, meaning, translations)
-                        VALUES (:room, :participant, :text, :lang, :meaning, CAST(:translations AS jsonb))
+                        VALUES (:room, :participant, :text, :lang, nullif(CAST(:meaning AS text), ''),
+                            CAST(:translations AS jsonb))
                         ON CONFLICT (room_id, source_lang, source_text) DO UPDATE SET
-                            meaning = coalesce(EXCLUDED.meaning, room_terms.meaning),
+                            meaning = nullif(coalesce(CAST(:meaning AS text), room_terms.meaning), ''),
                             translations = room_terms.translations || EXCLUDED.translations
                         RETURNING *
                         """)
