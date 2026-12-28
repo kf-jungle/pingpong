@@ -357,7 +357,7 @@ P0 API 19개다.
 |---|---|---|---|---|
 | `translations` | object(언어 코드별 string) | O | 새로 만든 언어별 번역 표현 | 명세 |
 | `old_translations` | object(언어 코드별 string) | O | 지금 적용 중인 번역 표현. 없으면 빈 객체 | 명세 |
-| `old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 제안 |
+| `old_meaning` | string 또는 null | O | 이 방에서 적은 뜻. 없으면 `null`이며, 기본 용어의 뜻은 주지 않는다 | 제안 |
 
 ```json
 {

@@ -120,7 +120,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 **등록과 교정 (P0)**
 
 1. 사용자가 단어와 뜻을 모국어로 입력
-2. `POST /rooms/{room_id}/glossary/preview`로 언어별 표현을 받아, 기존 뜻과 새 뜻을 함께 표시
+2. `POST /rooms/{room_id}/glossary/preview`로 언어별 표현을 받아, 지금 번역과 새 번역을 함께 표시
 3. 사용자가 확인하면 `POST /rooms/{room_id}/glossary`로 저장. 다음 발화부터 적용
 
 언어별 표현을 이미 알면 2번 없이 바로 저장 가능.

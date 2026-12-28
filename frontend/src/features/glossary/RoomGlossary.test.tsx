@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { RoomGlossary } from "./RoomGlossary";
+import { roomTermsKey } from "./roomTerms";
 
 const path = "/api/v1/rooms/r_7/glossary";
 const term = (en: string) => ({
@@ -155,6 +156,21 @@ test("같은 새 용어를 다른 사람이 먼저 등록했으면, 덮어쓰지
   await screen.findByText("지금 번역: secure the kill");
   expect(saves()[0]).toMatchObject({ old_translations: {} });
   expect(field("영어 번역").value).toBe("finish him");
+});
+
+test("번역을 적는 사이 다른 사람이 고친 용어는, 목록이 먼저 바뀌어도 덮어쓰지 않는다", async () => {
+  items = [term("confirm")];
+  const client = reopen();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  fireEvent.change(field("한국어 용어"), { target: { value: "확킬" } });
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+
+  items = [term("secure the kill")];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await screen.findByText("secure the kill");
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({ old_translations: { en: "confirm" } });
 });
 
 test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어가 목록에 나온다", async () => {
@@ -307,14 +323,16 @@ test("지울 권한이 없으면 이유를 알리고 용어를 남긴다", async
 
 function reopen(speakLang: "ko" | "en" = "ko") {
   cleanup();
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <RoomGlossary
         session={{ roomId: "r_7", roomToken: "token" }}
         speakLang={speakLang}
       />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 test("이미 고친 용어를 다시 적으면 지금 번역을 보여 주고 그 값과 비교한다", async () => {

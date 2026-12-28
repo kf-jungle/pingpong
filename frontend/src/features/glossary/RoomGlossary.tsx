@@ -254,7 +254,12 @@ export function RoomGlossary({
             value={draft.translation}
             readOnly={save.isPending}
             onChange={(e) =>
-              setDraft({ ...draft, translation: e.target.value })
+              setDraft({
+                ...draft,
+                translation: e.target.value,
+                // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
+                seen: shown ?? {},
+              })
             }
           />
         </label>
