@@ -173,104 +173,80 @@ def test_통역을_껐다_켜면_직전_발화는_끝까지_보내고_꺼진_구
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("flag", [None, "is_urgent", "is_cancel"])
-def test_5초_통역_네_개가_겹치면_밀린_일반_음성만_건너뛴다(flag: str | None) -> None:
+def test_한_화자의_5초_통역_네_개는_오래_기다려도_모두_한번씩_순서대로_보낸다() -> None:
     async def run() -> None:
-        state = room()
-        release = asyncio.Event()
-        started = asyncio.Event()
+        state, release = room(), asyncio.Event()
         heard = []
-        expired = []
 
         async def send(key: str, request: TtsRequest, pcm: bytes) -> None:
             heard.append(request.sequence)
-            started.set()
             await release.wait()
             clock.return_value += 5
-
-        player = RoomPlayback(
-            state,
-            synthesize,
-            send,
-            timeout_ms=1000,
-            max_wait_ms=100,
-            on_expired=lambda req: expired.append(req.sequence),
-        )
-        with patch("interpretation.playback.monotonic", return_value=0.0) as clock:
-            try:
-                await player.submit(translation(1), state, sequence=1)
-                await asyncio.wait_for(started.wait(), 1)
-                for number in (2, 3, 4):
-                    item = translation(number)
-                    if flag and number == 4:
-                        item = replace(item, **{flag: True})
-                    await player.submit(item, state, sequence=number)
-                release.set()
-                await player.drain()
-                assert heard == ([1, 4] if flag else [1])
-                assert expired == ([2, 3] if flag else [2, 3, 4])
-                assert await player.submit(translation(2), state, sequence=2) is None
-                await player.submit(translation(5), state, sequence=5)
-                await player.drain()
-                assert heard[-1] == 5
-            finally:
-                await player.close()
-
-    asyncio.run(run())
-
-
-def test_청자별로_3초가_된_통역만_생략하고_그_뒤의_새_통역은_유지한다() -> None:
-    async def run() -> None:
-        state = room()
-        state.participants["p_3"] = dict(state.participants["p_2"], participant_id="p_3")
-        heard = {"p_2": [], "p_3": []}
-        release, second = asyncio.Event(), asyncio.Event()
-
-        async def send(key: str, request: TtsRequest, pcm: bytes) -> None:
-            heard[key].append(request.sequence)
-            if key == "p_2" and request.sequence == 1:
-                await release.wait()
-            if request.sequence == 2:
-                second.set()
 
         player = RoomPlayback(state, synthesize, send, timeout_ms=1000, max_wait_ms=100)
         with patch("interpretation.playback.monotonic", return_value=0.0) as clock:
             try:
-                for number in (1, 2):
-                    await player.submit(translation(number), state, sequence=number)
-                await asyncio.wait_for(second.wait(), 1)
-                clock.return_value = 0.001
-                await player.submit(translation(3), state, sequence=3)
-                clock.return_value = 3.0
+                for number in (1, 2, 3, 4):
+                    item = replace(translation(number), is_urgent=number == 4)
+                    await player.submit(item, state, sequence=number)
+                assert heard == [1]
                 release.set()
                 await player.drain()
-                assert heard == {"p_2": [1, 3], "p_3": [1, 2, 3]}
+                assert heard == [1, 2, 3, 4]
+                assert await player.submit(translation(2), state, sequence=2) is None
             finally:
                 await player.close()
 
     asyncio.run(run())
 
 
-def test_앞_순번이_비어도_긴급_지시를_먼저_한번만_재생한다() -> None:
+@pytest.mark.parametrize("phase", ["합성", "송출"])
+def test_앞_화자의_두_문장이_밀려도_다른_화자는_바로_시작한다(phase: str) -> None:
     async def run() -> None:
-        state, sink = room(), AsyncMock()
-        player = RoomPlayback(state, synthesize, sink, timeout_ms=1000, max_wait_ms=5000)
+        state = room()
+        state.participants["p_3"] = dict(state.participants["p_1"], participant_id="p_3")
+        started, release, other = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        heard = []
+
+        async def render(
+            request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            if request.sequence == 1 and phase == "합성":
+                started.set()
+                await release.wait()
+            return await synthesize(request, play, timeout_ms=timeout_ms)
+
+        async def send(key: str, request: TtsRequest, pcm: bytes) -> None:
+            heard.append(request.sequence)
+            if request.sequence == 1 and phase == "송출":
+                started.set()
+                await release.wait()
+            if request.sequence == 3:
+                other.set()
+
+        player = RoomPlayback(state, render, send, timeout_ms=2000, max_wait_ms=5000)
+        first = asyncio.create_task(player.submit(translation(1), state, sequence=1))
         try:
-            await player.submit(replace(translation(2), is_urgent=True), state, sequence=2)
+            await asyncio.wait_for(started.wait(), 1)
+            await player.submit(translation(2), state, sequence=2)
+            third = replace(translation(3), participant_id="p_3")
+            await player.submit(third, state, sequence=3)
+            await asyncio.wait_for(other.wait(), 1)
+            assert heard == ([3] if phase == "합성" else [1, 3])
+            assert await player.submit(third, state, sequence=3) is None
+            release.set()
+            await first
             await asyncio.wait_for(player.drain(), 1)
-            assert sink.await_args.args[1].sequence == 2
-            assert await player.submit(translation(2), state, sequence=2) is None
-            for number in (1, 3):
-                await player.submit(translation(number), state, sequence=number)
-            await asyncio.wait_for(player.drain(), 1)
-            assert [c.args[1].sequence for c in sink.await_args_list] == [2, 1, 3]
+            assert heard == ([3, 1, 2] if phase == "합성" else [1, 3, 2])
         finally:
+            release.set()
             await player.close()
+            await asyncio.gather(first, return_exceptions=True)
 
     asyncio.run(run())
 
 
-def test_밀린_통역의_음높이를_유지하며_속도를_높여_다음_발화를_살린다() -> None:
+def test_밀린_통역의_음높이를_유지하며_속도를_높여_다음_발화의_대기를_줄인다() -> None:
     async def run() -> None:
         state, release = room(), asyncio.Event()
         heard = []

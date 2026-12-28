@@ -21,7 +21,8 @@ class ListenerTracks:
         # 먼저 막아 두지 않으면 첫 트랙을 내보내는 순간 다른 사람도 받을 수 있다.
         self._allow_own_track_only()
         for listener_id in listener_ids - self.sources.keys():
-            source = rtc.AudioSource(SAMPLE_RATE_HZ, 1)
+            # 기본 1초 버퍼를 채우면 도중에 합류한 화자도 그만큼 늦게 들린다.
+            source = rtc.AudioSource(SAMPLE_RATE_HZ, 1, queue_size_ms=60)
             publication = await self._room.local_participant.publish_track(
                 rtc.LocalAudioTrack.create_audio_track(f"interpretation:{listener_id}", source)
             )

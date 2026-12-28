@@ -14,9 +14,8 @@ from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult, build_tts_request
 
 _MAX_SKIP_MARKERS = 512
-# 앞 번호 누락을 기다리는 시간과 달리 이미 재생 중인 음성 뒤에서 보낸 시간도 포함한다.
-_MAX_QUEUE_SECONDS = 3.0
 _CATCH_UP_SECONDS = 0.5
+_HEAVY_BACKLOG_SECONDS = 3.0
 
 
 class Synthesizer(Protocol):
@@ -34,7 +33,6 @@ class ReadyIds(Protocol):
 
 
 type Sink = Callable[[str, TtsRequest, bytes], Awaitable[None]]
-type Expiration = Callable[[TtsRequest], None]
 type Completion = Callable[[TtsRequest, TtsResult], None]
 
 
@@ -86,28 +84,21 @@ class _Clip:
 
 class _Listener:
     def __init__(
-        self,
-        listener_id: str,
-        language: str,
-        next_sequence: int,
-        sink: Sink,
-        wait_ms: int,
-        on_expired: Expiration | None,
+        self, listener_id: str, language: str, next_sequence: int, sink: Sink, wait_ms: int
     ) -> None:
         self.listener_id = listener_id
         self.languages: dict[int, str | None] = {next_sequence: language}
         self.skipped_through = next_sequence - 1
         self.next_sequence = next_sequence
         self.sink = sink
-        self.on_expired = on_expired
         self.wait_seconds = wait_ms / 1000
         self.pending: dict[int, _Clip] = {}
-        self.reserved: set[int] = set()
+        self.reserved: dict[int, str] = {}
         self.unassigned: WeakKeyDictionary[UtteranceStart, int] = WeakKeyDictionary()
         self.skipped: set[int] = set()
         self.failed = False
         self.changed = asyncio.Event()
-        self.current: _Clip | None = None
+        self.playing: dict[str, tuple[_Clip, asyncio.Task[None]]] = {}
         self.task: asyncio.Task[None] | None = None
 
     def set_language(self, sequence: int, language: str | None) -> None:
@@ -164,7 +155,7 @@ class _Listener:
         )
 
     def put(self, sequence: int, clip: _Clip | None) -> None:
-        self.reserved.discard(sequence)
+        self.reserved.pop(sequence, None)
         if not self.accepts(sequence):
             return
         if clip is None:
@@ -184,35 +175,87 @@ class _Listener:
             if matches(clip):
                 del self.pending[number]
                 self.put(number, None)
-        if self.current and matches(self.current) and self.task:
-            self.task.cancel()
+        for clip, task in self.playing.values():
+            if matches(clip):
+                task.cancel()
 
     def stop(self) -> None:
         self.pending.clear()
         self.reserved.clear()
         self.skipped.clear()
-        if self.task:
-            self.task.cancel()
+        for _, task in self.playing.values():
+            task.cancel()
+        self.changed.set()
+
+    def _next_ready(self) -> int | None:
+        # 같은 화자의 앞말이 합성·재생 중이면 그 화자만 기다린다. 아직 화자를
+        # 모르는 번호는 순서를 뒤집지 않도록 기존 누락 번호 대기 규칙을 따른다.
+        busy = set(self.playing)
+        number = self.next_sequence
+        while True:
+            if number in self.reserved:
+                busy.add(self.reserved[number])
+            elif clip := self.pending.get(number):
+                speaker = clip.request.participant_id
+                # 실패한 말을 대신 보내는 원음끼리는 기존 순서와 권한 확인 시점을 유지한다.
+                if clip.original and any(item.original for item, _ in self.playing.values()):
+                    busy.add(speaker)
+                if speaker not in busy:
+                    return number
+            elif number not in self.skipped:
+                return None
+            number += 1
+
+    async def _send(self, clip: _Clip) -> None:
+        request = clip.request
+        if clip.original is not None:
+            if clip.original.permits(self.listener_id, request):
+                await clip.original.sink(self.listener_id, request, clip.pcm)
+            return
+        # 밀린 말은 버리지 않고 음높이를 유지한 채 따라잡는다.
+        pcm = clip.pcm
+        waited = monotonic() - clip.ready_at
+        # 같은 화자의 다음 문장이 이미 준비됐다면 이번 문장의 길이도 대기에 포함한다.
+        queued = any(
+            item.request.participant_id == request.participant_id for item in self.pending.values()
+        )
+        if not (request.is_urgent or request.is_cancel):
+            if waited >= _HEAVY_BACKLOG_SECONDS or (
+                queued and len(pcm) / (2 * SAMPLE_RATE_HZ) >= _HEAVY_BACKLOG_SECONDS
+            ):
+                pcm = await asyncio.to_thread(speed_up_speech, pcm, 1.35)
+            elif queued and waited >= _CATCH_UP_SECONDS:
+                pcm = await asyncio.to_thread(speed_up_speech, pcm, 1.15)
+        await self.sink(self.listener_id, request, pcm)
+
+    def _finished(self, task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            self.failed = True
+        self.changed.set()
 
     async def _run(self) -> None:
-        while self.pending or self.skipped:
+        while self.pending or self.skipped or self.playing:
+            self.changed.clear()
+            self.playing = {key: item for key, item in self.playing.items() if not item[1].done()}
             if self.next_sequence <= self.skipped_through:
                 # 이미 준비된 음성은 표식 정리와 관계없이 보낸다.
                 end = self.skipped_through + 1
                 self.next_sequence = min(end, min(self.pending, default=end))
             self._advance_skips()
             if not self.pending:
-                return
-            # 재생 중인 말은 자르지 않고, 준비된 긴급 지시끼리는 번호순으로 보낸다.
-            urgent = min(
-                (n for n, item in self.pending.items() if item.request.is_urgent), default=None
-            )
-            if urgent is None and self.next_sequence not in self.pending:
+                if not self.playing:
+                    return
+                await self.changed.wait()
+                continue
+            number = self._next_ready()
+            if number is None:
+                if self.next_sequence in self.pending or self.next_sequence in self.reserved:
+                    await self.changed.wait()
+                    continue
                 # 먼저 준비된 음성의 대기 기한을 뒤의 결과나 skip으로 늘리지 않는다.
                 oldest = min(clip.ready_at for clip in self.pending.values())
                 remaining = oldest + self.wait_seconds - monotonic()
                 if remaining > 0:
-                    self.changed.clear()
                     try:
                         async with asyncio.timeout(remaining):
                             await self.changed.wait()
@@ -220,40 +263,19 @@ class _Listener:
                     except TimeoutError:
                         # 같은 시점에 도착하거나 취소된 발화가 있는지 다시 본다.
                         continue
-                self.next_sequence = min(self.pending)
+                self.next_sequence = min(
+                    n for n in self.pending.keys() | self.reserved.keys() if n >= self.next_sequence
+                )
                 self.skipped = {n for n in self.skipped if n > self.next_sequence}
-            if urgent is not None and urgent != self.next_sequence:
-                clip = self.pending.pop(urgent)
-                self.put(urgent, None)  # 앞 번호로 돌아갔다가 같은 지시를 다시 보내지 않는다.
-            else:
-                clip = self.pending.pop(self.next_sequence)
+                continue
+            clip = replace(self.pending.pop(number), fallback=None)
+            if number == self.next_sequence:
                 self.next_sequence += 1
-            # 원음은 자체 마감을 따른다. 긴급 지시와 취소는 늦더라도 전달한다.
-            if clip.original is None and not clip.request.is_urgent and not clip.request.is_cancel:
-                waited = monotonic() - clip.ready_at
-                if self.pending and _CATCH_UP_SECONDS <= waited < _MAX_QUEUE_SECONDS:
-                    clip = replace(clip, pcm=speed_up_speech(clip.pcm))
-                if monotonic() - clip.ready_at >= _MAX_QUEUE_SECONDS:
-                    if self.on_expired:
-                        self.on_expired(clip.request)
-                    continue
-            self.current = clip = replace(clip, fallback=None)
-            try:
-                if clip.original is None:
-                    await self.sink(self.listener_id, clip.request, clip.pcm)
-                elif clip.original.permits(self.listener_id, clip.request):
-                    # 원음도 앞 번호를 기다린다. 마감은 시작에만 적용한다.
-                    await clip.original.sink(self.listener_id, clip.request, clip.pcm)
-            except asyncio.CancelledError:
-                # 취소된 발화의 뒷부분은 버리되 같은 청자의 다음 발화는 계속 보낸다.
-                if not self.pending:
-                    return
-            except Exception:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
-                # 원문이 섞일 수 있는 오류를 저장하지 않고 drain에서 송출 실패를 알린다.
-                self.failed = True
-            finally:
-                self.current = None
-                del clip
+            else:
+                self.put(number, None)  # 다른 화자보다 먼저 보낸 번호는 중복 재생하지 않는다.
+            task = asyncio.create_task(self._send(clip))
+            self.playing[clip.request.participant_id] = clip, task
+            task.add_done_callback(self._finished)
 
 
 def _available(speaker: dict | None) -> bool:
@@ -292,7 +314,7 @@ class _Job:
 
 
 class RoomPlayback:
-    """방마다 하나를 만든다. sink는 해당 음성을 모두 보내면 반환하고 취소 시 버퍼를 비운다.
+    """방마다 하나를 만든다. sink는 청자 한 명에게도 여러 화자의 음성을 동시에 받을 수 있다.
 
     워커가 언어마다 submit 또는 skip을 한 번 호출한다. next_sequence는 이 세션에서
     들을 첫 번호다. 첫 합성 결과가 두 번째 발화여도 첫 번째 발화를 기다린다.
@@ -308,7 +330,6 @@ class RoomPlayback:
         max_wait_ms: int,
         next_sequence: int = 1,
         on_synthesized: Completion | None = None,
-        on_expired: Expiration | None = None,
         default_voice_for_number: Callable[[int], str] | None = None,
         ready_ids: ReadyIds | None = None,
     ) -> None:
@@ -320,7 +341,6 @@ class RoomPlayback:
         self._timeout_ms = timeout_ms
         self._max_wait_ms = max_wait_ms
         self._on_synthesized = on_synthesized
-        self._on_expired = on_expired
         self._default_voice_for_number = default_voice_for_number
         self._ready_ids = ready_ids
         self._sessions = {
@@ -338,12 +358,7 @@ class RoomPlayback:
         for key, person in snapshot.participants.items():
             if key not in self._listeners and person["interpretation_on"] is True:
                 self._listeners[key] = _Listener(
-                    key,
-                    person["listen_lang"],
-                    next_sequence,
-                    self._sink,
-                    self._max_wait_ms,
-                    self._on_expired,
+                    key, person["listen_lang"], next_sequence, self._sink, self._max_wait_ms
                 )
 
     def _check_room(self, snapshot: RoomSnapshot) -> None:
@@ -626,7 +641,8 @@ class RoomPlayback:
     def _start(self, request: TtsRequest, listeners: list[_Listener]) -> _Job:
         key = (request.sequence, request.target_lang)
         for listener in listeners:
-            listener.reserved.add(request.sequence)
+            listener.reserved[request.sequence] = request.participant_id
+            listener.changed.set()
         started = monotonic()
         job = _Job(request, listeners, asyncio.create_task(self._render(request, started)), started)
         self._jobs[key] = job

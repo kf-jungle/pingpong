@@ -769,6 +769,7 @@ dependencies = [
     { name = "aiohttp" },
     { name = "av" },
     { name = "livekit-agents" },
+    { name = "numpy" },
     { name = "rapidfuzz" },
     { name = "redis" },
 ]
@@ -784,6 +785,7 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.14,<4" },
     { name = "av", specifier = ">=19.1,<20" },
     { name = "livekit-agents", specifier = ">=1.9.7,<2" },
+    { name = "numpy", specifier = ">=2,<3" },
     { name = "rapidfuzz", specifier = ">=3.14,<4" },
     { name = "redis", specifier = ">=7,<9" },
 ]
