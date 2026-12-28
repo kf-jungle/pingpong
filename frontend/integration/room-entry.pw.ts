@@ -1496,27 +1496,14 @@ test("방 실시간 · 단절 중 놓친 입장은 재인증 뒤 상세 조회�
   await guest.close();
 });
 
-test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 조회하고 복제 켜기를 표시한다", async ({
-  page: host,
-  browser,
-}) => {
+async function joinByNumericCode(host: Page, guest: Page) {
   const link = await createRoom(host, "3");
   await host.getByRole("button", { name: "코드 발급", exact: true }).click();
   const digits = host.locator("[data-room-code]");
   await expect(digits).toHaveText(/^\d{6}$/);
-  const guest = await browser.newPage();
-  // 실제 입장 절차를 거치고, 녹음을 마친 탭의 샘플 준비 상태만 재현한다.
-  await guest.addInitScript((id) => {
-    sessionStorage.setItem(
-      "pingpong.voiceUpload",
-      JSON.stringify({ id, ready: true, expiresAt: Date.now() + 600000 }),
-    );
-  }, "vs_ready");
   await guest.goto("/screens/code");
   await guest.getByLabel("초대 코드").fill(await digits.innerText());
-  const button = (name: string) =>
-    guest.getByRole("button", { name, exact: true });
-  await button("초대 확인").click();
+  await guest.getByRole("button", { name: "초대 확인", exact: true }).click();
   await guest.getByLabel("닉네임").fill("손님");
   const [joined] = await Promise.all([
     guest.waitForResponse("**/invites/*/join"),
@@ -1525,6 +1512,46 @@ test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 �
   expect(joined.status()).toBe(201);
   const { room_id, room_token } = await joined.json();
   await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
+  return { link, room_id, room_token };
+}
+
+test("숫자 초대 통화 재접속 중 404를 받으면 종료 안내와 초대 코드 입력란을 표시한다", async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  await enableRoomDisconnect(guest);
+  const { room_id } = await joinByNumericCode(host, guest);
+  const count = guest.locator(".sy-head .sy-total");
+  await expect(count).toHaveText("2");
+  await guest.route("**/api/v1/rooms/" + room_id, (route) =>
+    route.fulfill({ status: 404, json: { code: "NOT_FOUND" } }),
+  );
+  const denied = waitForDetail(guest);
+  await guest.evaluate(() =>
+    window.dispatchEvent(new Event("drop-room-socket")),
+  );
+  expect((await denied).status()).toBe(404);
+  await expect(guest).toHaveURL(/\/screens\/code$/);
+  await expect(guest.getByRole("alert")).toContainText("새 초대 코드");
+  await expect(guest.getByLabel("초대 코드")).toBeEditable();
+  await expect(count).toHaveCount(0);
+  await guest.close();
+});
+
+test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 조회하고 복제 켜기를 표시한다", async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  // 실제 입장 절차를 거치고, 녹음을 마친 탭의 샘플 준비 상태만 재현한다.
+  await guest.addInitScript((id) => {
+    sessionStorage.setItem(
+      "pingpong.voiceUpload",
+      JSON.stringify({ id, ready: true, expiresAt: Date.now() + 600000 }),
+    );
+  }, "vs_ready");
+  const { link, room_id, room_token } = await joinByNumericCode(host, guest);
   // 로그인 화면의 숫자 초대는 임시방과 다른 통화 화면을 연다.
   const count = guest.locator(".sy-head .sy-total");
   const members = guest.getByRole("group", { name: "통화 참여자" });
@@ -1552,7 +1579,7 @@ test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 �
         new URL(response.url()).pathname === path &&
         response.request().method() === "GET",
     ),
-    button("내 목소리").click(),
+    guest.getByRole("button", { name: "내 목소리", exact: true }).click(),
   ]);
   expect(read.status()).toBe(200);
   await expectRoomTokenOnly(read.request(), room_token);

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { CodeScreen } from "../onboarding/CodeScreen";
 import { enterInvitedRoom, useDemo, read } from "../../app/store";
 import { CallHeader, Participants } from "../call/Controls";
 import { CurrentRoom } from "./CurrentRoom";
@@ -994,3 +995,50 @@ test("인증 대기 중 방을 떠나면 시간 초과로 조회하거나 다시
   expect(sockets).toHaveLength(1);
   expect(useRoomSession.getState().connectionState).toBe("idle");
 });
+
+test.each(["NOT_FOUND", "ROOM_TOKEN_INVALID", "FORBIDDEN"])(
+  "숫자 초대 통화가 %s로 종료되면 해당 방을 정리하고 다시 입장할 수 있다",
+  async (authErrorCode) => {
+    const previous = read();
+    try {
+      const entry = enterWithToken();
+      const route = enterInvitedRoom(entry, {
+        name: "통화방",
+        capacity: 4,
+        participants: 1,
+        code: "123456",
+      });
+      const room = read().current;
+      vi.stubGlobal("WebSocket", FakeWebSocket);
+      render(
+        <MemoryRouter initialEntries={["/screens/" + route]}>
+          <RoomRealtime />
+          <Routes>
+            <Route path="/screens/code" element={<CodeScreen />} />
+            <Route path="*" element={<RoomStatusBanner />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await act(async () => {
+        await Promise.resolve();
+        useRoomSession.setState({ connectionState: "reconnecting" });
+      });
+      expect(read().current).toBe(room);
+      expect(useSession.getState().current?.entry).toBe(entry);
+      act(() =>
+        useRoomSession.setState({
+          connectionState: "disconnected",
+          authErrorCode,
+        }),
+      );
+      expect(screen.getByRole("alert").textContent).toContain("새 초대 코드");
+      expect(screen.getByLabelText("초대 코드")).toBeTruthy();
+      expect(useSession.getState().current).toBeNull();
+      expect(read().invitedCall).toBeNull();
+      expect(read().current).toBeNull();
+      expect(read().rooms.some((r) => r.id === room)).toBe(false);
+    } finally {
+      useDemo.setState(previous, true);
+    }
+  },
+);
