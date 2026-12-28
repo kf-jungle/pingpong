@@ -230,7 +230,7 @@ class _Listener:
         # 밀린 말은 버리지 않고 음높이를 유지한 채 따라잡는다.
         pcm = clip.pcm
         if isinstance(pcm, SpeechStream):
-            if not pcm.ended:
+            if pcm.failed or not pcm.ended:
                 await self._send_stream(clip, pcm)
                 return
             pcm = bytes(pcm.pcm)
@@ -249,13 +249,17 @@ class _Listener:
         await self.sink(self.listener_id, request, pcm)
 
     async def _send_stream(self, clip: _Clip, speech: SpeechStream) -> None:
-        await self.sink(self.listener_id, clip.request, speech)
-        if not speech.failed or clip.fallback is None:
-            return
-        # 앞부분만 들은 문장은 원음으로 처음부터 다시 들려준다. 방금까지 듣던 말이므로
-        # 오래된 원음을 막는 마감은 적용하지 않는다.
-        original = replace(clip.fallback, play_before=float(monotonic() + 1))
-        if original.permits(self.listener_id, clip.request):
+        original = clip.fallback
+        # 차례가 왔을 때 이미 합성에 실패했으면 잘린 통역음을 들려주지 않고 원음만 보낸다.
+        if not speech.failed:
+            await self.sink(self.listener_id, clip.request, speech)
+            if not speech.failed:
+                return
+            # 앞부분만 들은 문장은 원음으로 처음부터 다시 들려준다. 방금까지 듣던 말이므로
+            # 오래된 원음을 막는 마감은 적용하지 않는다.
+            if original:
+                original = replace(original, play_before=float(monotonic() + 1))
+        if original and original.permits(self.listener_id, clip.request):
             await original.sink(self.listener_id, clip.request, original.pcm)
 
     def _finished(self, task: asyncio.Task[None]) -> None:
@@ -346,6 +350,8 @@ class _Job:
     # 재생을 시작할 만큼 모인 뒤에만 있다. 결과의 소요 시간은 그때까지다.
     speech: SpeechStream | None = None
     ready: TtsResult | None = None
+    # 청자의 대기열에 넣었는지. 준비된 직후에는 아직 넣기 전일 수 있다.
+    announced: bool = False
 
 
 class RoomPlayback:
@@ -443,7 +449,7 @@ class RoomPlayback:
         revoked = [
             (key, job)
             for key, job in self._jobs.items()
-            if job.speech and job.listeners and not _allowed(job.request, snapshot)
+            if job.announced and job.listeners and not _allowed(job.request, snapshot)
         ]
         for key, _ in revoked:
             del self._jobs[key]  # 같은 번호로 기본음을 다시 합성할 수 있게 비운다.
@@ -456,6 +462,7 @@ class RoomPlayback:
                 # 복제만 철회되면 원래의 기한 안에서 기본음으로 전환한다.
                 # 이전 합성기가 취소를 무시해도 그 결과는 더 이상 기다리지 않는다.
                 self._retire(job)
+                job.speech = job.ready = None
                 job.request = replace(job.request, voice_sample_id=None)
                 job.task = asyncio.create_task(self._render(job.request, job.started))
                 job.task.add_done_callback(lambda _, event=job.done: event.set())
@@ -528,6 +535,7 @@ class RoomPlayback:
                 for item in job.listeners:
                     item.put(job.request.sequence, None)
                 job.listeners.clear()
+                job.ready = None  # 취소한 말은 합성에 성공한 것으로 돌려주지 않는다.
                 self._retire(job)
 
     def cancel(self, utterance_id: str) -> None:
@@ -703,11 +711,10 @@ class RoomPlayback:
     ) -> TtsResult | None:
         sequence = job.request.sequence
         key = (sequence, job.request.target_lang)
-        announced = False
         try:
             while job.listeners and not job.task.done():
-                if job.speech and not announced:
-                    announced = True
+                if job.speech and not job.announced:
+                    job.announced = True
                     clip = _Clip(job.request, job.speech, fallback=original)
                     for listener in job.listeners:
                         listener.put(sequence, clip)
@@ -718,7 +725,7 @@ class RoomPlayback:
             if not job.listeners:
                 return job.ready
             request, result, pcm = job.task.result()
-            if announced:
+            if job.announced:
                 if result.error_code:
                     self._replace_interrupted(job, original)
                     if self._on_synthesized:
