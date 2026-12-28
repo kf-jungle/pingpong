@@ -4,6 +4,12 @@
 
 옮긴 시각: 2026-12-24 21:10. 모든 문서는 아직 팀 검토 전이다.
 
+## 방 생성과 초대 입장 (2026-12-28, PP-14 리뷰 반영)
+
+웹은 [방 생성 R022](../../contracts/room/create.request.json)과 [초대 입장 R026](../../contracts/room/invite-join.request.json)에서 최상위 필드 `notice_version: "room-entry-v1"`과 `terms_accepted: true`를 반드시 보낸다. 서버는 누락·null·다른 버전을 422 `INVALID_REQUEST`, 약관 거절을 422 `CONSENT_REQUIRED`로 처리한다. 기존 `consents` 세 항목과 입장 후 변경 R029는 그대로다. [최초 동의 이력](../room-entry.md#최초-입장-동의-이력)에 구버전 영향과 검증 방법을 정리했다.
+
+R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세션 확보는 [재시도 예시와 오류 처리](../room-entry.md)를 참고한다. 게스트는 방을 만들기 전에 `POST /guest-sessions`로 세션을 확보한다. 아래 원본 사본과 다른 최초 동의 규칙은 위의 날짜와 계약 예시를 기준으로 검증한다.
+
 ## 입장 동의 기준 보완 (2026-12-25, PR #155)
 
 12월 24일 REST·P0 사본에는 `voice_sample` 거절 시 입장이 제한된다고 적혀 있다. [PR #155에서 합의한 입장 기준](../room-contracts.md#회원방참여자-저장-구조)에 따라 세 동의 필드를 모두 보낸다. `ai_processing`은 반드시 `true`여야 하며, `voice_sample`과 `transcript`는 각각 동의 여부를 선택한다.
@@ -28,6 +34,7 @@
 - [TTS·입장 함수 입출력 형식](tts-room-functions.md): 워커가 부르는 TTS 함수와 Spring Boot 안의 입장 함수가 주고받는 형식 (제안)
 - [TTS 기본 목소리 ID와 배정 규칙](tts-voice.md): 화자별 기본 목소리 ID(`default_01`~`default_04`) 배정과 합성 입력 규칙 (제안)
 - [WebSocket 인증 전달 방식과 거부 응답](websocket-auth.md): `/ws/rooms/{room_id}` 첫 메시지 인증, 거부 코드, 회원 세션과의 구분 (제안)
+- [통역음과 원음 전환 형식](livekit-audio.md): 통역 워커와 브라우저가 LiveKit으로 주고받는 형식 (제안)
 
 API를 구현할 때는 `p0/`에서 해당 경로의 요청·응답 필드를 보고, 공통 규칙은 메인 API 명세서를 따른다.
 

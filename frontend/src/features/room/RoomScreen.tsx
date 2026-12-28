@@ -1,0 +1,162 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useInvitation } from "../onboarding/invitation";
+import { RoomDialog } from "./RoomDialog";
+import { useRoom } from "./useRoom";
+import { CurrentRoom, RoomPreview } from "./CurrentRoom";
+import { entryWarning, needsConfirmation } from "./entryWarning";
+import { EntryForm } from "./EntryForm";
+import {
+  previewInvite,
+  roomError,
+  type Preview,
+  type RoomSession,
+} from "./roomApi";
+import { useSession } from "./session";
+import "./room.css";
+
+function Invite({ code, preview }: { code: string; preview?: Preview }) {
+  const query = useQuery({
+    queryKey: ["invite", code],
+    queryFn: ({ signal }) => previewInvite(code, signal),
+    // 숫자 코드는 입력 화면에서 확인한 정보를 그대로 보여 준다.
+    initialData: preview,
+    refetchOnMount: false,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
+  if (query.isError && !query.data)
+    return (
+      <section className="room-card">
+        <p role="alert">{roomError(query.error)}</p>
+        <button onClick={() => void query.refetch()}>다시 확인</button>
+      </section>
+    );
+  return (
+    <EntryForm
+      invite={{
+        refreshError: query.error,
+        code,
+        preview: query.data,
+        checking: query.isFetching,
+        refresh: () => query.refetch(),
+      }}
+    />
+  );
+}
+
+function BlockedEntry() {
+  const navigate = useNavigate();
+  const close = () => void navigate("/screens/home", { replace: true });
+  return (
+    <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
+      <p>
+        한 번에 한 방에만 참여할 수 있어요. 먼저 현재 방에서 퇴장한 뒤 새 방을
+        만들거나 다른 방에 입장해 주세요.
+      </p>
+      <footer className="cr-actions">
+        <button type="button" onClick={close}>
+          취소
+        </button>
+        <Link to="/rooms/current" className="cr-primary" replace>
+          현재 방으로 돌아가기
+        </Link>
+      </footer>
+    </RoomDialog>
+  );
+}
+
+function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
+  const [blocked, setBlocked] = useState(false);
+  const { query } = useRoom(session, { enabled: !blocked });
+  if (!blocked) {
+    if (query.isPending || query.isFetching)
+      return <p role="status">참여 중인 방을 확인하고 있어요.</p>;
+    const invite = query.isSuccess ? query.data.invite : null;
+    if (
+      invite &&
+      (new URL(invite.url).pathname === "/i/" + code || invite.code === code)
+    )
+      return <Navigate to="/rooms/current" replace />;
+    // 진입 시 한 번만 판정해 재조회로 안내창과 포커스를 잃지 않도록 한다.
+    setBlocked(true);
+  }
+  return <BlockedEntry />;
+}
+
+export function RoomScreen({ home }: { home?: ReactNode }) {
+  const { pathname } = useLocation();
+  const current = useSession((s) => s.current);
+  // EntryForm이 세션을 저장한 뒤 성공 콜백에서 방으로 이동할 때까지 폼을 유지한다.
+  const entering = useIsMutating({ mutationKey: ["room", "entry"] }) > 0;
+  // 입장 성공으로 초대가 지워져도 화면 이동이 끝날 때까지 현재 폼을 유지한다.
+  const [invite] = useState(() => useInvitation.getState().pending);
+  useEffect(() => {
+    document.title = "파티방 · PingPong";
+  }, []);
+  if (pathname === "/rooms/current" && current)
+    return <CurrentRoom session={current} />;
+  if (pathname === "/rooms/preview") return <RoomPreview />;
+  const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
+  const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
+  if (current && !entering) {
+    if (code && code === current.entryCode)
+      return <Navigate to="/rooms/current" replace />;
+    return (
+      <>
+        {home}
+        {code ? (
+          <CheckRoom
+            key={`${current.roomId}:${current.participantId}:${code}`}
+            session={current}
+            code={code}
+          />
+        ) : (
+          <BlockedEntry />
+        )}
+      </>
+    );
+  }
+  if (pathname === "/rooms/new")
+    return (
+      <>
+        {home}
+        <EntryForm />
+      </>
+    );
+  return (
+    <main className="room-page">
+      <nav>
+        <Link to="/screens/home">
+          <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
+        </Link>
+        <Link
+          to="/screens/code"
+          state={{ origin: { from: "home", agent: false } }}
+        >
+          다른 초대 코드 입력
+        </Link>
+      </nav>
+      {link !== null ? (
+        <Invite key={link} code={link} />
+      ) : pathname === "/rooms/join" && invite ? (
+        <Invite key={invite.code} {...invite} />
+      ) : (
+        <>
+          {needsConfirmation("join") && (
+            <p role="status">{entryWarning.join}</p>
+          )}
+          <Link
+            to="/screens/code"
+            state={{ origin: { from: "home", agent: false } }}
+          >
+            입장 정보가 없어요. 초대 코드를 다시 입력해 주세요.
+          </Link>
+        </>
+      )}
+    </main>
+  );
+}

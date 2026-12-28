@@ -1,0 +1,91 @@
+import { read, useDemo } from "../../app/store";
+import { create } from "zustand";
+import type { Consent, RoomEntry } from "../onboarding/consent";
+import type { RoomSession } from "./roomApi";
+
+// 방 토큰과 통화 토큰은 URL이나 브라우저 저장소에 남기지 않는다.
+export const useSession = create<{
+  current: (RoomSession & { entryCode?: string; entry?: RoomEntry }) | null;
+}>(() => ({
+  current: null,
+}));
+
+export type ConsentTarget = "call" | "room";
+
+type Current = ReturnType<typeof useSession.getState>["current"];
+type InvitedCall = ReturnType<typeof read>["invitedCall"];
+
+function roomEntry(current: Current) {
+  const entry = current?.entry;
+  if (
+    !entry?.session ||
+    !current ||
+    entry.session.roomId !== current.roomId ||
+    entry.session.participantId !== current.participantId ||
+    entry.session.roomToken !== current.roomToken
+  )
+    return null;
+  return entry;
+}
+
+function invitedEntry(current: Current, call: InvitedCall) {
+  return current &&
+    call &&
+    call.roomId === current.roomId &&
+    call.participantId === current.participantId
+    ? roomEntry(current)
+    : null;
+}
+
+export function useRoomConsentEntry(target: ConsentTarget): RoomEntry | null {
+  const current = useSession((s) => s.current);
+  const call = useDemo((s) =>
+    s.current === null ? null : (s.invitedCall ?? s.roomEntry),
+  );
+  if (target === "room") return roomEntry(current);
+  if (!call) return null;
+  if ("roomId" in call) return invitedEntry(current, call);
+  return call.receiptId ? call : null;
+}
+
+export function callConsentEntry() {
+  const { current, invitedCall, roomEntry } = read();
+  if (current === null) return null;
+  return invitedCall
+    ? invitedEntry(useSession.getState().current, invitedCall)
+    : roomEntry;
+}
+
+// R029는 모든 동의 항목을 보내므로, 직전 작업이 끝난 뒤 최신 값으로 요청을 만든다.
+type Session = NonNullable<RoomEntry["session"]>;
+const changes = new WeakMap<Session, Promise<RoomEntry | null>>();
+
+export async function changeRoomConsent(
+  session: Session,
+  field: "voiceEnrollment" | "transcript",
+  save: (latest: Readonly<Consent>) => Promise<boolean>,
+) {
+  const previous = changes.get(session);
+  const change = async () => {
+    const entry = roomEntry(useSession.getState().current);
+    if (entry?.session !== session) return null;
+    const value = await save(entry.consent);
+    const current = useSession.getState().current;
+    const latest = roomEntry(current);
+    if (!current || latest?.session !== session) return null;
+    const updated = {
+      ...latest,
+      consent: { ...latest.consent, [field]: value },
+    };
+    useSession.setState({ current: { ...current, entry: updated } });
+    return updated;
+  };
+  // 선행 실패는 해당 호출자에게 전달하고 다음 항목은 최신 상태에서 다시 시작한다.
+  const result = (previous ?? Promise.resolve()).then(change, change);
+  changes.set(session, result);
+  try {
+    return await result;
+  } finally {
+    if (changes.get(session) === result) changes.delete(session);
+  }
+}

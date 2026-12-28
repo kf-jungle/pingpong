@@ -1,0 +1,151 @@
+.sc.v2 .sy-item.home-party-toggle {
+  anchor-name: --home-party;
+}
+.sc.v2 .home-party-arrow {
+  margin-left: auto;
+}
+.sc.v2 .home-party-toggle[aria-expanded="true"] .home-party-arrow {
+  transform: rotate(180deg);
+}
+.sc.v2 .sy-menu.home-party-menu {
+  position: fixed;
+  position-anchor: --home-party;
+  inset: 152px auto auto 12px;
+  top: calc(anchor(bottom) + 6px);
+  width: min(248px, 100vw - 24px);
+  max-height: calc(100dvh - 166px);
+  margin: 0;
+  border: none;
+  color: var(--tx);
+  background: white;
+  overflow: auto;
+}
+@media (max-width: 720px) {
+  .sc.v2 .sy-menu.home-party-menu {
+    top: 58px;
+    max-height: calc(100dvh - 70px);
+  }
+}
+.sc.v2 .home-party-menu > .sy-item {
+  min-height: 46px;
+  text-decoration: none;
+}
+.sc.v2 .home-party-menu > .sy-item:is(:hover, :focus-visible) {
+  background: var(--hv);
+}
+.sc.v2 .home-create-plus {
+  margin-left: auto;
+  color: var(--mu);
+}
+.sc.v2 .home-preview {
+  align-self: start;
+  color: var(--mu);
+  font-size: 14px;
+  padding-bottom: 16px;
+  text-underline-offset: 3px;
+}
+.sc.v2 .mk2.directory-intro.home-party {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.sc.v2 .home-party .entry-code {
+  flex: 0 1 470px;
+  min-width: 0;
+}
+.sc.v2 .home-party .inp {
+  flex: 1;
+  min-width: 0;
+  background: var(--m-bg);
+}
+.sc.v2 .home-party .inp input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  font: 500 16px/1.5 var(--f);
+  color: var(--m-st);
+}
+.sc.v2 .home-party .inp:focus-within {
+  outline: 2px solid #6600ff;
+}
+.sc.v2 .home-party .inp input:focus {
+  outline: none;
+}
+.sc.v2 .home-party .entry-code .btn {
+  flex: none;
+  color: var(--m-bg);
+  background: var(--m-st);
+  padding: 0 24px;
+}
+.sc.v2[data-screen="home"] .pg {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.sc.v2[data-screen="home"] .pg-b:has(.rev-games) {
+  min-height: 300px;
+}
+.sc.v2[data-screen="home"] .pg > .fb {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+.sc.v2[data-screen="home"] .pg > .fb button {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 1050px) {
+  #big > .sc[data-screen="home"] {
+    min-width: 0;
+  }
+  .sc.v2[data-screen="home"] .server-games.x-cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}
+@media (max-width: 720px) {
+  #big > .sc[data-screen="party-confirm"] {
+    zoom: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  #big > .sc[data-screen="party-confirm"] .scrim {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  #big > .sc[data-screen="party-confirm"] .dlg {
+    padding: 16px;
+    gap: 12px;
+    max-height: calc(100% - 24px);
+  }
+  #big > .sc[data-screen="party-confirm"] :is(.pa-fields, .pa-voice) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #big > .sc[data-screen="home"] {
+    zoom: 1;
+    min-height: 0;
+  }
+  #big > .sc[data-screen="home"] .gd {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: 58px minmax(0, 1fr) !important;
+    grid-template-areas: "s" "m" !important;
+  }
+  .sc.v2[data-screen="home"] .sy-icon[data-ui="fold"],
+  .sc.v2[data-screen="home"] .sy-side > :not(.sy-tree),
+  .sc.v2[data-screen="home"] .sy-tree h3 {
+    display: none;
+  }
+  #big > .sc.v2[data-screen="home"] .rg[data-k="ch.hub"] {
+    visibility: visible;
+    border-bottom: 1px solid var(--ln);
+  }
+  .sc.v2[data-screen="home"] .sy-tree {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+  .sc.v2[data-screen="home"] .sy-tree > button {
+    width: auto;
+    flex: none;
+  }
+  .sc.v2 .home-party .entry-code .btn {
+    padding: 0 14px;
+  }
+}

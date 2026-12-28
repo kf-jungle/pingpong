@@ -1,0 +1,10 @@
+{
+  "task_type": "Base",
+  "input": "Let's move together.",
+  "language": "English",
+  "ref_audio": "https://example-bucket.s3.ap-northeast-2.amazonaws.com/voice-staging/vs_123?X-Amz-Signature=example",
+  "x_vector_only_mode": true,
+  "max_new_tokens": 375,
+  "response_format": "pcm",
+  "stream_format": "audio"
+}

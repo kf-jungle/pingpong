@@ -1,0 +1,13 @@
+{
+  "request_id": "00000000-0000-4000-8000-000000000001",
+  "name": "듀오 연습",
+  "game": "pubg",
+  "capacity": 2,
+  "visibility": "private",
+  "nickname": "방장",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
+  "consents": { "ai_processing": true, "voice_sample": false, "transcript": false }
+}

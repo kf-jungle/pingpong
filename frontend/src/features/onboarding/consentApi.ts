@@ -1,7 +1,9 @@
+import { submitRoomEntry } from "../room/roomApi";
 import { sessionFetch } from "../../shared/api/session";
 import { z } from "zod";
 import { createApi, ApiError } from "../../shared/api/client";
 import { missingConsent, type Consent, type RoomEntry } from "./consent";
+import { entryNoticeBody } from "./roomEntryNotice";
 
 const response = z.object({
   ai_processing: z.boolean(),
@@ -26,6 +28,7 @@ export function joinBody(entry: RoomEntry, voiceSampleId?: string) {
     nickname: entry.nickname,
     speak_lang: entry.speakLang,
     listen_lang: entry.listenLang,
+    ...entryNoticeBody(entry),
     consents: consentBody(entry.consent),
     ...(entry.consent.voiceEnrollment && voiceSampleId
       ? { voice_sample_id: voiceSampleId }
@@ -33,28 +36,12 @@ export function joinBody(entry: RoomEntry, voiceSampleId?: string) {
   };
 }
 
-const joined = z.object({
-  room_id: z.string().trim().min(1),
-  participant_id: z.string().trim().min(1),
-  room_token: z.string().trim().min(1),
-  livekit_token: z.string().trim().min(1),
-});
 export async function joinByInvite(
   code: string,
   entry: RoomEntry,
   signal: AbortSignal,
 ) {
-  const data = await createApi(sessionFetch)("R026", joined, {
-    params: { code },
-    body: joinBody(entry),
-    signal,
-  });
-  return {
-    roomId: data.room_id,
-    participantId: data.participant_id,
-    roomToken: data.room_token,
-    livekitToken: data.livekit_token,
-  };
+  return submitRoomEntry(joinBody(entry), code, signal);
 }
 type RoomSession = Pick<
   NonNullable<RoomEntry["session"]>,

@@ -1,0 +1,62 @@
+.sc .gt.voice-enrollment {
+  overflow: auto;
+  align-content: safe center;
+  padding: 24px 12px;
+}
+.sc .gt.voice-enrollment > .gt-r {
+  max-width: 100%;
+}
+.voice-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.voice-lines li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ln);
+}
+.voice-lines audio {
+  display: block;
+  max-width: 100%;
+  height: 32px;
+  margin-top: 8px;
+}
+.sc .gt.voice-enrollment label.row {
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+}
+.sc .gt.voice-enrollment label.row > span,
+.sc .gt.voice-enrollment label.row > span .sm {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.voice-enrollment input[type="checkbox"] {
+  appearance: auto;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 700px) {
+  .sc .gt.voice-enrollment {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc .gt.voice-enrollment > .gt-l {
+    display: none;
+  }
+  .sc .gt.voice-enrollment > .gt-r {
+    padding: 18px;
+  }
+  .voice-lines li,
+  .voice-enrollment .gt-f {
+    flex-wrap: wrap;
+  }
+  .voice-lines .grow {
+    flex-basis: 85%;
+    min-width: 0;
+  }
+}

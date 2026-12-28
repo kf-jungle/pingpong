@@ -4,6 +4,8 @@
 
 P0 API 24개다.
 
+> 2026-12-28 PP-14 구현 보충 · 아래 원본 사본의 방 생성과 초대 입장 요청에는 현재 필수인 최상위 `terms_accepted`와 `notice_version`이 빠져 있다. 실제 호출에는 [생성 예시](../../../contracts/room/create.request.json)와 [입장 예시](../../../contracts/room/invite-join.request.json)를 사용한다. [오류 및 구버전 처리](../../room-entry.md#최초-입장-동의-이력)도 참고한다.
+
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
 | POST | `/rooms` | 파티방 생성, 초대 링크 발급 | 201 | 있음 |

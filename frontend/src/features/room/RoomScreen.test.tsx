@@ -1,0 +1,404 @@
+import detailFixture from "../../../../contracts/room/detail.response.json";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import { useInvitation } from "../onboarding/invitation";
+import { RoomScreen } from "./RoomScreen";
+import { useSession } from "./session";
+
+const current = {
+  roomId: "r_active",
+  participantId: "p_active",
+  roomToken: "<room_token>",
+  livekitToken: "<livekit_token>",
+};
+
+const preview = {
+  name: "다른 방",
+  game: "valorant",
+  map: null,
+  capacity: 2,
+  participants: 1,
+  langs: ["ko" as const],
+};
+
+function openRoom(path: string, reactStrictMode = false) {
+  const client = new QueryClient();
+  useInvitation.setState({ pending: { code: "012345", preview } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
+          <Route
+            path="/screens/home"
+            element={<Link to="/rooms/current">방으로 돌아가기</Link>}
+          />
+          <Route path="*" element={<RoomScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+    { reactStrictMode },
+  );
+  return client;
+}
+
+afterEach(() => {
+  cleanup();
+  useSession.setState({ current: null });
+  useInvitation.setState({ pending: null });
+  vi.unstubAllGlobals();
+});
+
+function details(code?: string) {
+  return Response.json({
+    ...detailFixture,
+    invite: code
+      ? { invite_url: "https://example.test/i/test-link", room_code: code }
+      : undefined,
+    room: {
+      ...detailFixture.room,
+      name: "현재 방",
+      game: "pubg",
+      map: null,
+      capacity: 2,
+      visibility: "private",
+      host_participant_id: current.participantId,
+    },
+    my_participant_id: current.participantId,
+    participants: [
+      {
+        participant_id: current.participantId,
+        number: 1,
+        nickname: "나",
+        speak_lang: "ko",
+      },
+    ],
+    my_settings: {
+      ...detailFixture.my_settings,
+      speak_lang: "ko",
+      listen_lang: "ko",
+    },
+  });
+}
+
+function delayedResponse() {
+  let resolve!: (response: Response) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Response>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+test("방장 화면의 주소가 달라도 서버가 반환한 초대 링크를 그대로 표시하고 복사한다", async () => {
+  useSession.setState({ current });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(details("012345")));
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  const link = "https://example.test/i/test-link";
+  expect(screen.getByDisplayValue(link)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
+  await screen.findByText("초대 링크를 복사했어요.");
+  expect(writeText).toHaveBeenCalledWith(link);
+});
+
+test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에서만 초대한다", async () => {
+  useSession.setState({ current: { ...current } });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  const center = { name: "참여자 초대" };
+  const top = { name: "초대" };
+  const button = await screen.findByRole("button", center);
+  expect(button.closest(".cr-empty")).not.toBeNull();
+  expect(screen.queryByRole("button", top)).toBeNull();
+  for (const name of [
+    "기기 점검 후 통화하기",
+    "마이크 점검",
+    "스피커 점검",
+    "통화 시작 (시연)",
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+  }
+  expect(screen.queryByRole("button", center)).toBeNull();
+  const invite = screen.getByRole("button", top);
+  expect(invite.closest("header")).not.toBeNull();
+  fireEvent.click(invite);
+  expect(screen.getByRole("dialog", center)).toBeTruthy();
+});
+
+test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
+  "홈에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
+  async (order) => {
+    useSession.setState({ current });
+    const issue = delayedResponse();
+    const stale = delayedResponse();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const post = vi
+      .fn()
+      .mockReturnValueOnce(issue.promise)
+      .mockResolvedValueOnce(Response.json({ room_code: "034567" }));
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(details("012345"))
+      .mockReturnValueOnce(stale.promise)
+      .mockImplementation(async () => details("023456"));
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) =>
+      init.method === "POST" ? post() : get(),
+    );
+    const client = openRoom("/rooms/current");
+    const button = { name: "코드 재발급" };
+    const copy = { name: "초대 코드 복사" };
+    const invite = { name: "참여자 초대" };
+    fireEvent.click(await screen.findByRole("button", invite));
+    fireEvent.click(await screen.findByRole("button", button));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("link", { name: "PingPong 홈" }));
+    const back = await screen.findByRole("link", { name: "방으로 돌아가기" });
+    await waitFor(() =>
+      expect(client.getQueryCache().getAll()).toHaveLength(0),
+    );
+    fireEvent.click(back);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    if (order === "조회 먼저") {
+      stale.resolve(details("012345"));
+      fireEvent.click(await screen.findByRole("button", invite));
+      const pending = await screen.findByRole("button", button);
+      expect(pending.hasAttribute("disabled")).toBe(true);
+      expect(screen.queryByRole("button", copy)).toBeNull();
+      expect(screen.queryByText("012345")).toBeNull();
+      fireEvent.click(pending);
+      expect(post).toHaveBeenCalledTimes(1);
+    }
+    if (order === "발급 응답 유실") {
+      issue.reject(new TypeError("네트워크 오류"));
+    } else {
+      issue.resolve(Response.json({ room_code: "023456" }));
+    }
+    if (order !== "조회 먼저") {
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+      stale.resolve(details("012345"));
+      fireEvent.click(await screen.findByRole("button", invite));
+    }
+    await screen.findByText("023456");
+    fireEvent.click(screen.getByRole("button", copy));
+    expect(writeText).toHaveBeenCalledWith("023456");
+    fireEvent.click(screen.getByRole("button", button));
+    await screen.findByText("034567");
+    expect(post).toHaveBeenCalledTimes(2);
+  },
+);
+
+test("StrictMode에서 첫 방 상세 조회를 한 번만 전송한다", async () => {
+  useSession.setState({ current });
+  const request = vi.fn().mockImplementation(async () => details());
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current", true);
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    "/api/v1/rooms/r_active",
+    expect.objectContaining({ method: "GET" }),
+  );
+});
+
+function mockCurrentRoom() {
+  const request = vi.fn().mockImplementation(async () => details("045678"));
+  vi.stubGlobal("fetch", request);
+  return request;
+}
+
+function expectDetailsOnly(request: ReturnType<typeof vi.fn>) {
+  expect(request).toHaveBeenCalled();
+  for (const [path, options] of request.mock.calls) {
+    expect(path).toBe("/api/v1/rooms/r_active");
+    expect(options.method).toBe("GET");
+  }
+}
+
+test.each(["/rooms/new", "/rooms/join", "/i/other-link"])(
+  "참여 중에 %s로 이동하면 새 입장 요청 없이 기존 방으로 돌아갈 수 있다",
+  async (path) => {
+    useSession.setState({ current });
+    const request = mockCurrentRoom();
+    openRoom(path);
+    await screen.findByRole("dialog", { name: "이미 참여 중인 방이 있어요" });
+    expect(screen.getByText(/한 번에 한 방/)).toBeTruthy();
+    expect(screen.queryByLabelText("닉네임")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(path === "/rooms/new" ? 0 : 1);
+    fireEvent.click(screen.getByRole("link", { name: "현재 방으로 돌아가기" }));
+    await screen.findByRole("heading", { name: "현재 방" });
+    expectDetailsOnly(request);
+    expect(useSession.getState().current).toBe(current);
+  },
+);
+
+test("다른 방 초대를 확인한 뒤 5초가 지나도 제한창과 복귀 링크의 포커스를 유지한다", async () => {
+  vi.useFakeTimers();
+  try {
+    useSession.setState({ current });
+    const first = delayedResponse();
+    const next = delayedResponse();
+    const request = mockCurrentRoom()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise);
+    openRoom("/i/other-link");
+    expect(screen.getByRole("status").textContent).toContain("참여 중인 방");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    first.resolve(details("045678"));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    const dialog = screen.getByRole("dialog", {
+      name: "이미 참여 중인 방이 있어요",
+    });
+    const back = screen.getByRole("link", { name: "현재 방으로 돌아가기" });
+    back.focus();
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(document.activeElement).toBe(back);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(back);
+    next.resolve(details("045678"));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByRole("heading", { name: "현재 방" })).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+    expectDetailsOnly(request);
+    expect(useSession.getState().current).toBe(current);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(["test-link", "045678", "guest-link"])(
+  "현재 방의 초대 %s는 경고와 재입장 없이 연결한다",
+  async (code) => {
+    const session = { ...current, entryCode: "guest-link" };
+    useSession.setState({ current: session });
+    const request = mockCurrentRoom();
+    openRoom("/i/" + code);
+    await screen.findByRole("heading", { name: "현재 방" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expectDetailsOnly(request);
+    expect(useSession.getState().current).toBe(session);
+  },
+);
+
+test("미리보기의 방 종료와 참여자 퇴장은 기존 세션을 바꾸지 않는다", () => {
+  useSession.setState({ current });
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/preview");
+  for (const name of [
+    "방 종료",
+    "방 종료 후 퇴장 (시연)",
+    "시연에서 돌아가기",
+    "참여자로 보기",
+    "퇴장",
+    "퇴장 (시연)",
+    "시연에서 돌아가기",
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(useSession.getState().current).toBe(current);
+  }
+  expect(request).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["/rooms/new", "설정 확인"],
+  ["/rooms/join", "임시방 입장"],
+  ["/i/test-link", "임시방 입장"],
+])("참여 중인 방이 없으면 %s에서 %s을 제공한다", async (path, name) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(preview)));
+  openRoom(path);
+  if (path === "/rooms/new") {
+    const temporary = screen.getByRole("checkbox", {
+      name: "임시방으로 만들기",
+      checked: false,
+    });
+    const server = screen.getByRole("button", { name: "서버 파티 설정" });
+    expect(server.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(temporary);
+    fireEvent.change(screen.getByLabelText("방 이름"), {
+      target: { value: "듀오 연습" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  }
+  await screen.findByRole("button", { name });
+  expect(screen.getByLabelText("닉네임")).toBeTruthy();
+});
+
+async function failDetails(status: number, code: string) {
+  useSession.setState({ current });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ code }, { status }));
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  await screen.findByRole("alert");
+  expect(useSession.getState().current).toBe(current);
+  return request;
+}
+
+test.each([
+  [401, "ROOM_TOKEN_INVALID"],
+  [403, "FORBIDDEN"],
+  [404, "NOT_FOUND"],
+] as const)(
+  "%i %s 뒤 초대 코드 입력을 선택해야만 세션을 해제한다",
+  async (status, code) => {
+    await failDetails(status, code);
+    fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+    await screen.findByRole("heading", { name: "코드 입력 화면" });
+    expect(useSession.getState().current).toBeNull();
+  },
+);
+
+test("일시적 서버 오류는 현재 세션을 유지하고 재조회할 수 있다", async () => {
+  const request = await failDetails(503, "INTERNAL_ERROR");
+  expect(screen.queryByRole("button", { name: "초대 코드 입력" })).toBeNull();
+  request.mockResolvedValueOnce(details());
+  fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(useSession.getState().current).toBe(current);
+});
+
+test("권한 오류를 다시 확인하는 동안 이전 오류로 세션을 해제하지 않는다", async () => {
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  let complete!: (value: Response) => void;
+  request.mockReturnValueOnce(
+    new Promise<Response>((done) => (complete = done)),
+  );
+  const reenter = screen.getByRole("button", { name: "초대 코드 입력" });
+  fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+  fireEvent.click(reenter);
+  complete(details());
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(useSession.getState().current).toBe(current);
+});
+
+test("같은 참여자의 갱신된 세션을 이전 권한 오류로 해제하지 않는다", async () => {
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  const reenter = screen.getByRole("button", { name: "초대 코드 입력" });
+  request.mockResolvedValueOnce(details());
+  const renewed = { ...current, roomToken: "<renewed_token>" };
+  act(() => useSession.setState({ current: renewed }));
+  fireEvent.click(reenter);
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(useSession.getState().current).toBe(renewed);
+  expect(screen.queryByRole("heading", { name: "코드 입력 화면" })).toBeNull();
+});

@@ -1,0 +1,5 @@
+{
+  "voice_sample_id": "vs_123",
+  "upload_url": "https://example-bucket.s3.ap-northeast-2.amazonaws.com/voice-staging/vs_123",
+  "expires_at": "2026-12-28T12:05:00Z"
+}

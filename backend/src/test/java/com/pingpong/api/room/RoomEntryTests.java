@@ -1,0 +1,897 @@
+package com.pingpong.api.room;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "room.web-origin=https://web.example.test/")
+class RoomEntryTests {
+    @LocalServerPort int port;
+    @Autowired JsonMapper json;
+    @Autowired JdbcTemplate db;
+    @Autowired TransactionTemplate transactions;
+    @Autowired PartyRoomService rooms;
+    @Autowired RoomParticipation participation;
+    @Autowired RoomRepository repository;
+    @Autowired RoomTokenService tokens;
+    @Autowired StringRedisTemplate redis;
+
+    private final HttpClient host = browser();
+    private final HttpClient guest = browser();
+    private final Set<String> createdRooms = new HashSet<>();
+    private final Set<String> createdUsers = new HashSet<>();
+
+    private static HttpClient browser() {
+        return HttpClient.newBuilder()
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                .build();
+    }
+
+    @AfterEach
+    void closeBrowsers() {
+        host.close();
+        guest.close();
+        for (var createdRoomId : createdRooms) {
+            db.update("DELETE FROM consent_history WHERE room_id = ?", createdRoomId);
+            db.update("DELETE FROM room_invites WHERE room_id = ?", createdRoomId);
+            db.update("DELETE FROM participants WHERE room_id = ?", createdRoomId);
+            db.update("DELETE FROM rooms WHERE room_id = ?", createdRoomId);
+        }
+        for (var userId : createdUsers) {
+            db.update("DELETE FROM users WHERE user_id = ?", userId);
+        }
+    }
+
+    private String example(String name) throws Exception {
+        return Files.readString(Path.of("../contracts/room/" + name + ".request.json"));
+    }
+
+    private HttpResponse<String> send(
+            HttpClient client, String path, String body, String token, String... headers)
+            throws Exception {
+        var request =
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
+                        .timeout(Duration.ofSeconds(10));
+        if (body != null) {
+            request.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+        }
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (headers.length > 0) request.headers(headers);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode expect(HttpResponse<String> response, int status) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        return json.readTree(response.body());
+    }
+
+    private void error(HttpResponse<String> response, int status, String code) {
+        var body = expect(response, status);
+        assertThat(body.required("code").asString()).isEqualTo(code);
+        assertThat(body.has("room_token") || body.has("livekit_token")).isFalse();
+    }
+
+    private record Entry(String id, String participant, String token, String invite) {
+        String path() {
+            return "/rooms/" + id;
+        }
+    }
+
+    private Entry create() throws Exception {
+        return create(host);
+    }
+
+    private Entry independentRoom() throws Exception {
+        try (var owner = browser()) {
+            return create(owner);
+        }
+    }
+
+    private Entry create(HttpClient owner) throws Exception {
+        var data = expect(send(owner, "/rooms", example("create"), null), 201);
+        createdRooms.add(data.required("room_id").asString());
+        var path = URI.create(data.required("invite_url").asString()).getPath();
+        assertThat(path.startsWith("/i/")).isTrue();
+        var room =
+                new Entry(
+                        data.required("room_id").asString(),
+                        data.required("participant_id").asString(),
+                        data.required("room_token").asString(),
+                        "/invites/" + path.substring(3));
+        assertThat(participation.isActive(room.id(), room.participant())).isTrue();
+        assertThat(tokens.find(room.token()))
+                .contains(new RoomParticipant(room.id(), room.participant()));
+        assertThat(data.required("livekit_token").asString().isBlank()).isFalse();
+        return room;
+    }
+
+    private String issueCode(Entry room) throws Exception {
+        var response = send(host, room.path() + "/invite-code", "", room.token());
+        var code = expect(response, 200).required("room_code");
+        assertThat(code.isString() && code.asString().matches("[0-9]{6}")).isTrue();
+        return code.asString();
+    }
+
+    @Test
+    @DisplayName("없는 초대와 만료된 초대는 세션을 만들지 않고 유효한 초대 조회만 게스트 쿠키를 준다")
+    void startsSessionOnlyForValidPreview() throws Exception {
+        var room = create();
+        var expired = "/invites/" + issueCode(room);
+        issueCode(room);
+        var cookies = ((CookieManager) guest.cookieHandler().orElseThrow()).getCookieStore();
+        error(send(guest, "/invites/unknown", null, null), 404, "INVITE_NOT_FOUND");
+        assertThat(cookies.getCookies().isEmpty()).isTrue();
+        error(send(guest, expired, null, null), 410, "INVITE_EXPIRED");
+        assertThat(cookies.getCookies().isEmpty()).isTrue();
+        expect(send(guest, room.invite(), null, null), 200);
+        assertThat(cookies.getCookies().isEmpty()).isFalse();
+    }
+
+    @Test
+    @DisplayName("제거된 개발용 경로로 게스트 쿠키를 받을 수 없다")
+    void rejectsRemovedMockSession() throws Exception {
+        var response = send(guest, "/dev/guest-session", "", null);
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().allValues("Set-Cookie").isEmpty()).isTrue();
+        var cookies = ((CookieManager) guest.cookieHandler().orElseThrow()).getCookieStore();
+        assertThat(cookies.getCookies().isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("게스트는 방 생성 응답을 잃어도 사전 발급한 세션과 같은 요청으로 방과 참여자를 복구한다")
+    void recoversRoomWithPreparedGuestSession() throws Exception {
+        assertThat(send(guest, "/guest-sessions", "", null).statusCode()).isEqualTo(204);
+        var body = keyed(true).toString();
+        var firstResponse = send(guest, "/rooms", body, null);
+        assertThat(firstResponse.headers().allValues("Set-Cookie")).isEmpty();
+        var first = success(firstResponse);
+        assertThat(send(guest, "/guest-sessions", "", null).statusCode()).isEqualTo(204);
+        var retry = success(send(guest, "/rooms", body, null));
+        sameEntry(first, retry, true);
+        assertEntryHistory(
+                retry.required("room_id").asString(),
+                retry.required("participant_id").asString(),
+                1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("방 이름은 26자, 생성·초대 입장 닉네임은 20자까지 양끝 공백을 빼고 UTF-16 단위로 검사한다")
+    void validatesEntryNames(boolean creating) throws Exception {
+        var path = creating ? "/rooms" : create().invite() + "/join";
+        var request = keyed(creating);
+        var name = "방".repeat(24) + "🎮";
+        var nickname = "닉".repeat(18) + "🎮";
+        if (creating) {
+            request.put("name", name + "방");
+            error(send(guest, path, request.toString(), null), 422, "INVALID_REQUEST");
+            request.put("name", " " + name + "\u00a0");
+        }
+        for (var invalid : List.of(nickname + "닉", " \u00a0\ufeff", "닉\0")) {
+            request.put("nickname", invalid);
+            error(send(guest, path, request.toString(), null), 422, "INVALID_REQUEST");
+        }
+        request.put("nickname", "\ufeff" + nickname + " ");
+        var data = success(send(guest, path, request.toString(), null));
+        var roomId = data.required("room_id").asString();
+        var participantId = data.required("participant_id").asString();
+        if (creating) {
+            assertThat(
+                            db.queryForObject(
+                                    "SELECT name FROM rooms WHERE room_id = ?",
+                                    String.class,
+                                    roomId))
+                    .isEqualTo(name);
+        }
+        assertThat(
+                        db.queryForObject(
+                                "SELECT nickname FROM participants WHERE participant_id = ?",
+                                String.class,
+                                participantId))
+                .isEqualTo(nickname);
+    }
+
+    private CurrentUser member() {
+        var id = "u_" + UUID.randomUUID();
+        db.update("INSERT INTO users (user_id, nickname, tag) VALUES (?, ?, '0001')", id, id);
+        createdUsers.add(id);
+        return new CurrentUser(CurrentUser.Type.MEMBER, id, null);
+    }
+
+    private RoomParticipant addParticipation(CurrentUser user, String prefix, int offsetSeconds)
+            throws Exception {
+        var room = independentRoom();
+        var participantId = prefix + UUID.randomUUID();
+        db.update(
+                """
+                INSERT INTO participants (
+                    participant_id, room_id, user_id, guest_id, number, nickname, is_host,
+                    joined_at, speak_lang, listen_lang, interpretation_on, voice_clone_on,
+                    transcript_consent, ai_processing_consent, voice_sample_consent)
+                VALUES (?, ?, ?, ?, 2, '동명이인', false,
+                    TIMESTAMPTZ '2026-01-01 00:00:00+00' + ? * INTERVAL '1 second',
+                    'ko', 'en', false, false, false, true, false)
+                """,
+                participantId,
+                room.id(),
+                user.userId(),
+                user.guestId(),
+                offsetSeconds);
+        return new RoomParticipant(room.id(), participantId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("회원과 게스트는 ID가 같아도 본인의 활성 참여만 입장 시각과 참여자 ID 순서로 모두 조회한다")
+    void listsOnlyOwnActiveParticipations(boolean asMember) throws Exception {
+        var account = member();
+        var anonymous = new CurrentUser(CurrentUser.Type.GUEST, null, account.userId());
+        var user = asMember ? account : anonymous;
+        var other = asMember ? anonymous : account;
+        var isolated = addParticipation(other, "p0_", 0);
+        assertThat(repository.activeParticipations(user)).isEmpty();
+
+        var later = addParticipation(user, "p1_", 1);
+        assertThat(repository.activeParticipations(user)).containsExactly(later);
+        var second = addParticipation(user, "p3_", 0);
+        var first = addParticipation(user, "p2_", 0);
+        assertThat(repository.activeParticipations(user)).containsExactly(first, second, later);
+
+        db.update(
+                "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = ?",
+                second.participantId());
+        assertThat(repository.activeParticipations(user)).containsExactly(first, later);
+        assertThat(repository.activeParticipations(other)).containsExactly(isolated);
+    }
+
+    private Callable<JoinRoomResponse> entryAttempt(CurrentUser user, boolean creating)
+            throws Exception {
+        if (creating) {
+            var request = json.treeToValue(keyed(true), CreateRoomRequest.class);
+            return () -> {
+                var result = rooms.create(request, () -> user, "/i/");
+                return new JoinRoomResponse(
+                        result.roomId(),
+                        result.participantId(),
+                        result.roomToken(),
+                        result.livekitToken());
+            };
+        }
+        var code = independentRoom().invite().substring("/invites/".length());
+        var request = json.treeToValue(keyed(false), JoinByInviteRequest.class);
+        return () -> rooms.join(code, request, () -> user);
+    }
+
+    private Optional<JoinRoomResponse> raceEntry(
+            CyclicBarrier start, Callable<JoinRoomResponse> attempt) throws Exception {
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            return Optional.of(attempt.call());
+        } catch (ApiException error) {
+            assertThat(error.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+            return Optional.empty();
+        }
+    }
+
+    @ParameterizedTest(name = "{0} · {1}와 {2}")
+    @CsvSource({
+        "회원, 생성, 생성", "회원, 생성, 입장", "회원, 입장, 입장",
+        "게스트, 생성, 생성", "게스트, 생성, 입장", "게스트, 입장, 입장"
+    })
+    @DisplayName("같은 사용자가 동시에 서로 다른 방에 참여하면 한 건만 성공하고 퇴장 확정 뒤 나머지를 허용한다")
+    void serializesAcrossRooms(String identity, String first, String second) throws Exception {
+        var user =
+                identity.equals("회원")
+                        ? member()
+                        : new CurrentUser(CurrentUser.Type.GUEST, null, "g_" + UUID.randomUUID());
+        var one = entryAttempt(user, first.equals("생성"));
+        var two = entryAttempt(user, second.equals("생성"));
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(() -> raceEntry(start, one));
+            var b = pool.submit(() -> raceEntry(start, two));
+            var left = a.get(15, TimeUnit.SECONDS);
+            var right = b.get(15, TimeUnit.SECONDS);
+            left.ifPresent(result -> createdRooms.add(result.roomId()));
+            right.ifPresent(result -> createdRooms.add(result.roomId()));
+            assertThat(left.isPresent()).isNotEqualTo(right.isPresent());
+            var winner = left.orElseGet(right::orElseThrow);
+            var active = new RoomParticipant(winner.roomId(), winner.participantId());
+            assertThat(repository.activeParticipations(user)).containsExactly(active);
+            assertThat(tokens.find(winner.roomToken())).contains(active);
+
+            db.update(
+                    "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = ?",
+                    winner.participantId());
+            var next = (left.isPresent() ? two : one).call();
+            createdRooms.add(next.roomId());
+            assertThat(next.roomId()).isNotEqualTo(winner.roomId());
+            assertThat(repository.activeParticipations(user))
+                    .containsExactly(new RoomParticipant(next.roomId(), next.participantId()));
+        }
+    }
+
+    @Test
+    @DisplayName("다른 방 생성과 입장을 거절해도 기존 토큰과 상대 방의 마지막 자리는 유지한다")
+    void protectsCurrentRoomAndOtherSeat() throws Exception {
+        var current = create();
+        var other = independentRoom();
+        var create = keyed(true);
+        var join = keyed(false);
+        error(send(host, "/rooms", create.toString(), null), 403, "FORBIDDEN");
+        error(send(host, other.invite() + "/join", join.toString(), null), 403, "FORBIDDEN");
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM room_entry_requests WHERE request_id IN (?, ?)",
+                                Integer.class,
+                                UUID.fromString(create.required("request_id").asString()),
+                                UUID.fromString(join.required("request_id").asString())))
+                .isZero();
+        var detail = expect(send(host, current.path(), null, current.token()), 200);
+        assertThat(detail.required("participants").size()).isOne();
+        assertThat(
+                        expect(send(guest, other.invite(), null, null), 200)
+                                .required("participants")
+                                .asInt())
+                .isOne();
+        expect(send(guest, other.invite() + "/join", example("invite-join"), null), 201);
+    }
+
+    @Test
+    @DisplayName("생성·재시도·방 조회의 초대 링크는 전달 헤더가 바뀌어도 설정한 웹 주소를 쓴다")
+    void usesConfiguredWebOriginForInviteLinks() throws Exception {
+        var body = keyed(true).toString();
+        var first = success(send(host, "/rooms", body, null));
+        var roomId = first.required("room_id").asString();
+        var code = repository.activeCode(roomId, true).orElseThrow();
+        var expected = "https://web.example.test/i/" + code;
+        var retry =
+                success(send(host, "/rooms", body, null, "X-Forwarded-Host", "proxy.example.test"));
+        var detail =
+                expect(
+                        send(
+                                host,
+                                "/rooms/" + roomId,
+                                null,
+                                retry.required("room_token").asString(),
+                                "Forwarded",
+                                "host=api.example.test;proto=http"),
+                        200);
+        assertThat(expected.equals(first.required("invite_url").asString())).isTrue();
+        assertThat(expected.equals(retry.required("invite_url").asString())).isTrue();
+        assertThat(expected.equals(detail.required("invite").required("invite_url").asString()))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("회원은 본인의 방 생성과 입장만 복구하며 다른 회원의 요청 키로는 복구하지 못한다")
+    void recoversOnlyOwnMemberEntry() throws Exception {
+        var owner = member();
+        var visitor = member();
+        var create = json.treeToValue(keyed(true), CreateRoomRequest.class);
+        var first = rooms.create(create, () -> owner, "/i/");
+        createdRooms.add(first.roomId());
+        var code = first.inviteUrl().substring("/i/".length());
+        var join = json.treeToValue(keyed(false), JoinByInviteRequest.class);
+        var joined = rooms.join(code, join, () -> visitor);
+
+        var restored = rooms.create(create, () -> owner, "/i/");
+        sameEntry(json.valueToTree(first), json.valueToTree(restored), true);
+        var rejoined = rooms.join(code, join, () -> visitor);
+        sameEntry(json.valueToTree(joined), json.valueToTree(rejoined), false);
+        assertEntryHistory(first.roomId(), first.participantId(), 30);
+        assertEntryHistory(first.roomId(), joined.participantId(), 30);
+
+        var otherCreate =
+                assertThrows(ApiException.class, () -> rooms.create(create, () -> visitor, "/i/"));
+        var otherJoin = assertThrows(ApiException.class, () -> rooms.join(code, join, () -> owner));
+        assertThat(otherCreate.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(otherJoin.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(tokens.find(first.roomToken())).isEmpty();
+        assertThat(tokens.find(joined.roomToken())).isEmpty();
+        assertThat(tokens.find(restored.roomToken()))
+                .contains(new RoomParticipant(first.roomId(), first.participantId()));
+        assertThat(tokens.find(rejoined.roomToken()))
+                .contains(new RoomParticipant(first.roomId(), joined.participantId()));
+    }
+
+    private void assertEntryHistory(String roomId, String participant, int days) {
+        // queryForMap은 이력이 없거나 중복이어도 실패한다.
+        var row =
+                db.queryForMap(
+                        """
+                        SELECT action, notice_version, terms_accepted, terms_checked, ai_checked,
+                               ai_processing, voice_sample, transcript,
+                               round(extract(epoch FROM expires_at - recorded_at))::int AS seconds
+                        FROM consent_history WHERE room_id = ? AND actor_id = ?
+                        """,
+                        roomId,
+                        participant);
+        assertThat(row)
+                .containsEntry("action", "SPEAK")
+                .containsEntry("notice_version", "room-entry-v1")
+                .containsEntry("terms_accepted", true)
+                .containsEntry("terms_checked", null)
+                .containsEntry("ai_checked", null)
+                .containsEntry("ai_processing", true)
+                .containsEntry("voice_sample", false)
+                .containsEntry("transcript", false)
+                .containsEntry("seconds", days * 86400);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("안내 버전 오류와 약관 거절은 생성·입장 전에 거절한다")
+    void rejectsInvalidNotice(boolean creating) throws Exception {
+        var path = creating ? "/rooms" : create().invite() + "/join";
+        var invalid = keyed(creating).put("notice_version", "guest-v6");
+        error(send(guest, path, invalid.toString(), null), 422, "INVALID_REQUEST");
+        var declined = keyed(creating).put("terms_accepted", false);
+        error(send(guest, path, declined.toString(), null), 422, "CONSENT_REQUIRED");
+        var cookies = ((CookieManager) guest.cookieHandler().orElseThrow()).getCookieStore();
+        assertThat(cookies.getCookies()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("생성·초대 입장에서 약관 동의나 안내 버전이 누락되거나 null이면 최초 동의를 기록하지 않는다")
+    void requiresCompleteNotice(boolean creating) throws Exception {
+        var path = creating ? "/rooms" : create().invite() + "/join";
+        var request = keyed(creating);
+        request.withObjectProperty("consents").put("voice_sample", true).put("transcript", true);
+        for (String field : List.of("terms_accepted", "notice_version")) {
+            var missing = request.deepCopy();
+            missing.remove(field);
+            error(send(guest, path, missing.toString(), null), 422, "INVALID_REQUEST");
+            missing.putNull(field);
+            error(send(guest, path, missing.toString(), null), 422, "INVALID_REQUEST");
+        }
+        var legacy = request.deepCopy();
+        legacy.remove("terms_accepted");
+        legacy.remove("notice_version");
+        error(send(guest, path, legacy.toString(), null), 422, "INVALID_REQUEST");
+        assertThat(
+                        ((CookieManager) guest.cookieHandler().orElseThrow())
+                                .getCookieStore()
+                                .getCookies())
+                .isEmpty();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM room_entry_requests WHERE request_id = ?",
+                                Integer.class,
+                                UUID.fromString(request.required("request_id").asString())))
+                .isZero();
+
+        // 누락된 값을 보완한 동일 요청은 한 번만 저장하고 선택 동의도 유지한다.
+        var joined = success(send(guest, path, request.toString(), null));
+        sameEntry(joined, success(send(guest, path, request.toString(), null)), creating);
+        var participant = joined.required("participant_id").asString();
+        assertThat(
+                        db.queryForMap(
+                                """
+                                SELECT notice_version, terms_accepted, voice_sample, transcript
+                                FROM consent_history WHERE room_id = ? AND actor_id = ?
+                                """,
+                                joined.required("room_id").asString(),
+                                participant))
+                .containsEntry("notice_version", "room-entry-v1")
+                .containsEntry("terms_accepted", true)
+                .containsEntry("voice_sample", true)
+                .containsEntry("transcript", true);
+        request.remove("terms_accepted");
+        error(send(guest, path, request.toString(), null), 422, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("방장은 확정된 새 입장만 한 번 수신하며 빈 번호를 채워도 실제 인원수를 받는다")
+    void publishesOnlyCommittedJoins() throws Exception {
+        var room = create();
+        db.update("UPDATE rooms SET capacity = 3 WHERE room_id = ?", room.id());
+        var code = repository.activeCode(room.id(), true).orElseThrow();
+        var existing = member();
+        var result =
+                rooms.join(
+                        code,
+                        json.treeToValue(keyed(false), JoinByInviteRequest.class),
+                        () -> existing);
+        db.update(
+                "UPDATE participants SET number = 3 WHERE participant_id = ?",
+                result.participantId());
+
+        var messages = new LinkedBlockingQueue<String>();
+        var socket =
+                host.newWebSocketBuilder()
+                        .connectTimeout(Duration.ofSeconds(5))
+                        .buildAsync(
+                                URI.create("ws://localhost:" + port + "/ws/rooms/" + room.id()),
+                                new WebSocket.Listener() {
+                                    private final StringBuilder buffer = new StringBuilder();
+
+                                    @Override
+                                    public CompletionStage<?> onText(
+                                            WebSocket ws, CharSequence text, boolean last) {
+                                        buffer.append(text);
+                                        if (last) {
+                                            messages.add(buffer.toString());
+                                            buffer.setLength(0);
+                                        }
+                                        ws.request(1);
+                                        return null;
+                                    }
+                                })
+                        .join();
+        try {
+            socket.sendText(
+                            "{\"type\":\"auth\",\"data\":{\"room_token\":\""
+                                    + room.token()
+                                    + "\"}}",
+                            true)
+                    .join();
+            assertThat(
+                            json.readTree(messages.poll(5, TimeUnit.SECONDS))
+                                    .required("type")
+                                    .asString())
+                    .isEqualTo("auth.ok");
+
+            var visitor = member();
+            var rolledBack = json.treeToValue(keyed(false), JoinByInviteRequest.class);
+            transactions.executeWithoutResult(status -> {
+                rooms.join(code, rolledBack, () -> visitor);
+                status.setRollbackOnly();
+            });
+
+            var body = keyed(false).toString();
+            var path = room.invite() + "/join";
+            var joined = success(send(guest, path, body, null));
+            sameEntry(joined, success(send(guest, path, body, null)), false);
+            var event = json.readTree(messages.poll(5, TimeUnit.SECONDS));
+            assertThat(event.required("type").asString()).isEqualTo("participant.joined");
+            var data = event.required("data");
+            assertThat(data.required("count").asInt()).isEqualTo(3);
+            var profile = data.required("participant");
+            assertThat(profile.required("participant_id"))
+                    .isEqualTo(joined.required("participant_id"));
+            assertThat(profile.required("number").asInt()).isEqualTo(2);
+            assertThat(messages.poll(250, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            socket.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("참여자 저장 뒤 생성 트랜잭션을 되돌리면 최초 동의 이력도 남지 않는다")
+    void rollsBackEntryHistory() throws Exception {
+        var request = json.treeToValue(keyed(true), CreateRoomRequest.class);
+        var owner = member();
+        var roomId =
+                transactions.execute(status -> {
+                    var result = rooms.create(request, () -> owner, "/i/");
+                    assertEntryHistory(result.roomId(), result.participantId(), 30);
+                    status.setRollbackOnly();
+                    return result.roomId();
+                });
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE room_id = ?",
+                                Integer.class,
+                                roomId))
+                .isZero();
+    }
+
+    private ObjectNode keyed(boolean creating) throws Exception {
+        var data = (ObjectNode) json.readTree(example(creating ? "create" : "invite-join"));
+        return data.put("request_id", UUID.randomUUID().toString());
+    }
+
+    private JsonNode success(HttpResponse<String> response) {
+        var data = expect(response, 201);
+        createdRooms.add(data.required("room_id").asString());
+        return data;
+    }
+
+    private void sameEntry(JsonNode first, JsonNode retry, boolean creating) {
+        assertThat(retry.required("room_id")).isEqualTo(first.required("room_id"));
+        assertThat(retry.required("participant_id")).isEqualTo(first.required("participant_id"));
+        if (creating) {
+            assertThat(retry.required("invite_url").equals(first.required("invite_url"))).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("생성과 만석 입장 재시도는 같은 참여자의 방 토큰만 교체하고 기존 초대와 상태를 유지한다")
+    void recoversSameEntry(boolean creating) throws Exception {
+        var seed = create();
+        expect(send(guest, seed.invite(), null, null), 200);
+        var path = creating ? "/rooms" : seed.invite() + "/join";
+        var body = keyed(creating).toString();
+        var first = success(send(guest, path, body, null));
+        var roomId = first.required("room_id").asString();
+        var participant = first.required("participant_id").asString();
+        var key = "room:" + roomId + ":state";
+        var before = redis.opsForValue().get(key);
+        assertThat(before != null).isTrue();
+        var retry = success(send(guest, path, body, null));
+        sameEntry(first, retry, creating);
+        assertEntryHistory(roomId, participant, 1);
+        assertThat(before.equals(redis.opsForValue().get(key))).isTrue();
+        var old = first.required("room_token").asString();
+        var current = retry.required("room_token").asString();
+        error(send(guest, "/rooms/" + roomId, null, old), 401, "ROOM_TOKEN_INVALID");
+        var detail = expect(send(guest, "/rooms/" + roomId, null, current), 200);
+        assertThat(detail.required("participants").size()).isEqualTo(creating ? 1 : 2);
+        assertThat(tokens.find(current)).contains(new RoomParticipant(roomId, participant));
+        var jwt = retry.required("livekit_token").asString().split("\\.");
+        assertThat(jwt.length).isEqualTo(3);
+        var claims = json.readTree(Base64.getUrlDecoder().decode(jwt[1]));
+        assertThat(claims.required("sub").asString()).isEqualTo(participant);
+        assertThat(claims.required("video").required("room").asString()).isEqualTo(roomId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("요청 키가 같아도 다른 세션과 바뀐 입력, 퇴장한 참여자에게는 토큰을 주지 않는다")
+    void rejectsUnrelatedRetries(boolean creating) throws Exception {
+        var seed = create();
+        expect(send(guest, seed.invite(), null, null), 200);
+        var path = creating ? "/rooms" : seed.invite() + "/join";
+        var request = keyed(creating);
+        var body = request.toString();
+        var invalid = request.deepCopy().put("request_id", "00000000-0000-1000-8000-000000000000");
+        error(send(guest, path, invalid.toString(), null), 422, "INVALID_REQUEST");
+        var first = success(send(guest, path, body, null));
+        var participant = first.required("participant_id").asString();
+        var roomId = first.required("room_id").asString();
+        var token = first.required("room_token").asString();
+        error(send(host, path, body, null), 403, "FORBIDDEN");
+        var changed = request.deepCopy().put("nickname", "변경된 이름");
+        error(send(guest, path, changed.toString(), null), 422, "INVALID_REQUEST");
+        var consent = request.deepCopy();
+        consent.withObjectProperty("consents").put("ai_processing", false);
+        error(send(guest, path, consent.toString(), null), 422, "CONSENT_REQUIRED");
+        if (!creating) {
+            error(
+                    send(guest, "/invites/" + issueCode(seed) + "/join", body, null),
+                    422,
+                    "INVALID_REQUEST");
+            error(send(guest, path, keyed(false).toString(), null), 409, "ROOM_FULL");
+            error(send(guest, path, example("invite-join"), null), 409, "ROOM_FULL");
+        }
+        assertThat(tokens.find(token)).contains(new RoomParticipant(roomId, participant));
+        db.update(
+                "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = ?",
+                participant);
+        tokens.revoke(roomId, participant);
+        error(send(guest, path, body, null), 403, "FORBIDDEN");
+        assertThat(participation.isActive(roomId, participant)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("동일 키로 동시에 생성하거나 입장해도 한 참여자와 한 개의 유효한 방 토큰만 남는다")
+    void serializesSameRequest(boolean creating) throws Exception {
+        var seed = create();
+        expect(send(guest, seed.invite(), null, null), 200);
+        var path = creating ? "/rooms" : seed.invite() + "/join";
+        var body = keyed(creating).toString();
+        var start = new CyclicBarrier(2);
+        Callable<HttpResponse<String>> submit =
+                () -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return send(guest, path, body, null);
+                };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(submit);
+            var b = pool.submit(submit);
+            var left = a.get();
+            var right = b.get();
+            var first = success(left.statusCode() == 201 ? left : right);
+            var other = left.statusCode() == 201 ? right : left;
+            // 첫 트랜잭션이 아직 처리 중이면 거절되고, 이미 확정됐다면 같은 참여자가 복구된다.
+            if (other.statusCode() == 429) {
+                error(other, 429, "TOO_MANY_REQUESTS");
+                assertThat(tokens.find(first.required("room_token").asString())).isPresent();
+            } else {
+                var second = success(other);
+                sameEntry(first, second, creating);
+                assertThat(tokens.find(first.required("room_token").asString()).isPresent())
+                        .isNotEqualTo(
+                                tokens.find(second.required("room_token").asString()).isPresent());
+            }
+            var roomId = first.required("room_id").asString();
+            assertEntryHistory(roomId, first.required("participant_id").asString(), 1);
+            int expected = creating ? 1 : 2;
+            assertThat(
+                            db.queryForObject(
+                                    "SELECT count(*) FROM participants WHERE room_id = ?",
+                                    Integer.class,
+                                    roomId))
+                    .isEqualTo(expected);
+            var state = json.readTree(redis.opsForValue().get("room:" + roomId + ":state"));
+            assertThat(state.required("version").intValue()).isEqualTo(expected);
+            assertThat(state.required("participants").size()).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    @DisplayName("앞자리 0도 포함한 여섯 자리 코드를 재발급해도 링크는 유지되고 방장만 코드를 본다")
+    void rotatesOnlyTheNumericCode() throws Exception {
+        var room = create();
+        var initial = expect(send(host, room.path(), null, room.token()), 200);
+        assertThat(initial.required("invite").required("room_code").isNull()).isTrue();
+        issueCode(room);
+        // 무작위 발급 결과에 의존하지 않고 첫 자리가 0인 코드의 조회와 만료를 확인한다.
+        assertThat(
+                        db.update(
+                                "UPDATE room_invites SET code = '012345' WHERE room_id = ? AND NOT"
+                                        + " is_link",
+                                room.id()))
+                .isOne();
+        var preview = expect(send(guest, "/invites/012345", null, null), 200);
+        assertThat(preview.required("participants").asInt()).isOne();
+        assertThat(preview.required("game").asString()).isEqualTo("pubg");
+        assertThat(preview.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "name", "game", "map", "capacity", "participants", "langs");
+        var code = issueCode(room);
+        error(send(guest, "/invites/012345", null, null), 410, "INVITE_EXPIRED");
+        error(
+                send(guest, "/invites/012345/join", example("invite-join"), null),
+                410,
+                "INVITE_EXPIRED");
+        assertThat(expect(send(guest, room.invite(), null, null), 200)).isEqualTo(preview);
+        var joined =
+                expect(
+                        send(guest, "/invites/" + code + "/join", example("invite-join"), null),
+                        201);
+        var token = joined.required("room_token").asString();
+        var participant = joined.required("participant_id").asString();
+        assertThat(joined.required("room_id").asString()).isEqualTo(room.id());
+        assertThat(participation.isActive(room.id(), participant)).isTrue();
+        assertThat(tokens.find(token)).contains(new RoomParticipant(room.id(), participant));
+        expect(send(guest, room.path() + "/livekit-token", "", token), 200);
+        var detail = expect(send(guest, room.path(), null, token), 200);
+        assertThat(detail.has("invite")).isFalse();
+        assertThat(detail.required("participants").size()).isEqualTo(2);
+        assertThat(detail.required("room")).isEqualTo(initial.required("room"));
+        assertThat(detail.required("my_settings").required("speak_lang").asString())
+                .isEqualTo("en");
+        error(send(guest, room.path() + "/invite-code", "", token), 403, "FORBIDDEN");
+        var current = expect(send(host, room.path(), null, room.token()), 200).required("invite");
+        assertThat(current.required("room_code").asString().equals(code)).isTrue();
+        assertThat(
+                        current.required("invite_url")
+                                .equals(initial.required("invite").required("invite_url")))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 게스트의 중복 입장을 거절해도 기존 방 토큰과 마지막 자리는 유지한다")
+    void keepsExistingParticipation() throws Exception {
+        var room = create();
+        error(send(host, room.invite() + "/join", example("invite-join"), null), 403, "FORBIDDEN");
+        var detail = expect(send(host, room.path(), null, room.token()), 200);
+        assertThat(detail.required("participants").size()).isOne();
+        expect(send(guest, room.invite() + "/join", example("invite-join"), null), 201);
+    }
+
+    @Test
+    @DisplayName("같은 방의 마지막 자리에 링크와 숫자 코드 입장이 겹치면 한 명에게만 토큰을 준다")
+    void serializesLastSeat() throws Exception {
+        var room = create();
+        var numeric = "/invites/" + issueCode(room);
+        var start = new CyclicBarrier(2);
+        var body = example("invite-join");
+        try (var second = browser();
+                var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first =
+                    pool.submit(() -> {
+                        start.await(5, TimeUnit.SECONDS);
+                        return send(guest, room.invite() + "/join", body, null);
+                    });
+            var other =
+                    pool.submit(() -> {
+                        start.await(5, TimeUnit.SECONDS);
+                        return send(second, numeric + "/join", body, null);
+                    });
+            var responses = List.of(first.get(), other.get());
+            assertThat(responses.stream().map(HttpResponse::statusCode))
+                    .containsExactlyInAnyOrder(201, 409);
+            for (var response : responses) {
+                if (response.statusCode() == 409) error(response, 409, "ROOM_FULL");
+                else
+                    assertThat(tokens.find(expect(response, 201).required("room_token").asString()))
+                            .isPresent();
+            }
+        }
+        assertThat(
+                        expect(send(guest, room.invite(), null, null), 200)
+                                .required("participants")
+                                .asInt())
+                .isEqualTo(2);
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM participants WHERE room_id = ? AND left_at IS"
+                                        + " NULL",
+                                Integer.class,
+                                room.id()))
+                .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("필수 동의를 거절했거나 초대가 잘못됐거나 방이 종료되면 토큰을 발급하지 않는다")
+    void rejectsInvalidInvitesAndMissingConsent() throws Exception {
+        var body = example("invite-join");
+        var denied = (ObjectNode) json.readTree(body);
+        denied.withObjectProperty("consents").put("ai_processing", false);
+        var invalid = json.writeValueAsString(denied);
+        var tooSmall = (ObjectNode) json.readTree(example("create"));
+        tooSmall.put("capacity", 1);
+        error(send(guest, "/invites/unknown", null, null), 404, "INVITE_NOT_FOUND");
+        error(send(guest, "/invites/unknown/join", body, null), 404, "INVITE_NOT_FOUND");
+        error(
+                send(host, "/rooms", json.writeValueAsString(tooSmall), null),
+                422,
+                "INVALID_REQUEST");
+        var room = create();
+        error(send(guest, room.invite() + "/join", invalid, null), 422, "CONSENT_REQUIRED");
+        error(send(guest, room.path(), null, null), 401, "ROOM_TOKEN_INVALID");
+        assertThat(
+                        expect(send(guest, room.invite(), null, null), 200)
+                                .required("participants")
+                                .asInt())
+                .isOne();
+        db.update(
+                "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE room_id = ?", room.id());
+        error(send(guest, room.invite(), null, null), 410, "INVITE_EXPIRED");
+        error(send(guest, room.invite() + "/join", body, null), 410, "INVITE_EXPIRED");
+    }
+}

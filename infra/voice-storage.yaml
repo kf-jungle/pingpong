@@ -1,0 +1,61 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: PingPong temporary voice uploads in ap-northeast-2
+Parameters:
+  WebOrigin:
+    Type: String
+    AllowedPattern: 'https://[a-zA-Z0-9.-]+(:[0-9]+)?'
+    Description: Exact HTTPS origin of the web client without trailing slash
+  BackendRoleName:
+    Type: String
+    AllowedPattern: '[a-zA-Z0-9+=,.@_-]{1,64}'
+    Description: Existing IAM role used by server A
+Resources:
+  VoiceBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref WebOrigin]
+            AllowedMethods: [PUT]
+            AllowedHeaders: [Content-Type, If-None-Match]
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireAbandonedUploads
+            Prefix: voice-staging/
+            Status: Enabled
+            ExpirationInDays: 1
+  VoiceParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /pingpong/dev/backend/VOICE_SAMPLE_BUCKET
+      Type: String
+      Value: !Ref VoiceBucket
+  VoiceAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-uploads'
+      Roles: [!Ref BackendRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject']
+            Resource: !Sub '${VoiceBucket.Arn}/voice-staging/*'
+          - Effect: Allow
+            Action: 'ssm:GetParameters'
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pingpong/dev/backend/VOICE_SAMPLE_BUCKET'
