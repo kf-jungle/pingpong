@@ -1,3 +1,4 @@
+import { RoomRecovery } from "./RoomRecovery";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
@@ -227,9 +228,11 @@ const entryKey = ["room", "entry"];
 export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
   const [review, setReview] = useState<FormData | null>(null);
-  const [step, setStep] = useState<"server" | "settings" | "profile">("server");
+  const [step, setStep] = useState<"server" | "settings" | "profile">(
+    import.meta.env.DEV ? "server" : "settings",
+  );
   const [server, setServer] = useState("");
-  const serverParty = !invite && step === "server";
+  const serverParty = import.meta.env.DEV && !invite && step === "server";
   const settings = !invite && step === "settings";
   const profile = !invite && step === "profile" && !review;
   const submitting = useRef(false);
@@ -258,6 +261,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       if (useInvitation.getState().pending?.code === code) {
         useInvitation.setState({ pending: null });
       }
+      if (!import.meta.env.DEV) return;
       const input = read().code;
       if (input === code || input === "/i/" + code) update({ code: "" });
     },
@@ -308,7 +312,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         event.preventDefault();
         if (submitting.current || busy || full || invalid || uncertain) return;
         if (useSession.getState().current) return;
-        if (serverParty) {
+        if (import.meta.env.DEV && serverParty) {
           if (!servers.includes(server)) return;
           switchServer(server);
           void navigate("/screens/party-confirm");
@@ -334,7 +338,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         needsConfirmation(action) && (
           <p role="status">{entryWarning[action]}</p>
         )}
-      {(serverParty || settings) && (
+      {import.meta.env.DEV && (serverParty || settings) && (
         <div>
           <label className="room-type">
             <input
@@ -361,7 +365,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           {settings ? "방 설정" : profile ? "내 프로필" : "설정 확인"}
         </div>
       )}
-      {serverParty && (
+      {import.meta.env.DEV && serverParty && (
         <fieldset className="room-fields" disabled={busy}>
           <label className="room-wide">
             서버 선택
@@ -382,6 +386,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           </label>
         </fieldset>
       )}
+      {invite &&
+        !invalid &&
+        !uncertain &&
+        !confirmation &&
+        !needsConfirmation("join") && (
+          <RoomRecovery key={invite.code} code={invite.code} disabled={busy} />
+        )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>

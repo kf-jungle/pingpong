@@ -1,6 +1,7 @@
 package com.pingpong.api.glossary;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.ItemsResponse;
 import com.pingpong.api.websocket.GlossaryAction;
 import com.pingpong.api.websocket.RoomEventPublisher;
@@ -8,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -71,8 +73,9 @@ class RoomGlossaryController {
     ResponseEntity<TermResponse> register(
             @PathVariable("room_id") String roomId,
             @AuthenticationPrincipal RoomParticipant me,
-            @Valid @RequestBody RegisterTermRequest request) {
-        var registered = roomTerms.register(me, request);
+            @Valid @RequestBody RegisterTermRequest request,
+            HttpServletRequest httpRequest) {
+        var registered = roomTerms.register(me, request, RoomTokenService.bearer(httpRequest));
         // register 가 저장을 확정하고 돌아온 뒤에 보낸다. 먼저 보내면 취소된 용어가 화면에 남을 수 있다.
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.UPSERT, registered.term());
         return ResponseEntity.status(registered.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
@@ -120,8 +123,9 @@ class RoomGlossaryController {
     void delete(
             @PathVariable("room_id") String roomId,
             @AuthenticationPrincipal RoomParticipant me,
-            @PathVariable("term_id") String termId) {
-        var deleted = roomTerms.delete(me, termId);
+            @PathVariable("term_id") String termId,
+            HttpServletRequest httpRequest) {
+        var deleted = roomTerms.delete(me, termId, RoomTokenService.bearer(httpRequest));
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.DELETE, deleted);
     }
 

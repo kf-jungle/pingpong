@@ -1,3 +1,4 @@
+import { RoomRecovery } from "../room/RoomRecovery";
 import { ActiveRoomHome } from "../room/CurrentRoom";
 import { Link, useMatch } from "react-router";
 import { useSession } from "../room/session";
@@ -81,7 +82,12 @@ export function HomeScreen() {
                 </div>
                 <PartyAccountTools />
               </header>
-              {onHome && current && <ActiveRoomHome session={current} />}
+              {onHome &&
+                (current ? (
+                  <ActiveRoomHome session={current} />
+                ) : (
+                  <RoomRecovery />
+                ))}
               <div className="mk2 directory-intro home-party">
                 <div>
                   <h2>게임 서버</h2>

@@ -55,7 +55,7 @@
 | P0 | S→C | `participant.joined` | 참여자 입장 | `participant`, `count` | 방 전체 |
 | P0 | S→C | `participant.left` | 참여자 퇴장, 내보내기 | `participant_id`, `count`, `reason` | 방 전체 (내보낸 사람 포함) |
 | P0 | S→C | `participant.updated` | 참여자 정보 변경 | `participant`, `count` | 방 전체 |
-| P0 | S→C | `room.updated` | 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
+| P0 | S→C | `room.updated` | 방장 승계, 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
 | P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
 | P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
 | P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
@@ -98,7 +98,7 @@
 | `count` | integer | O | 퇴장 후 인원수 | 명세 |
 | `reason` | string | O | `left`(스스로 나감, 연결 끊김), `removed`(방장이 내보냄) | 명세 |
 
-**방 정보 변경**. `room`은 `GET /rooms/{room_id}` 응답의 `room`과 같은 형식. 초대 코드는 넣지 않음.
+**방 정보 변경**. `room`은 `GET /rooms/{room_id}` 응답의 `room`과 같은 형식. 초대 코드는 넣지 않음. 임시방 방장이 나가면 `participant.left`에 이어 [방장 변경 예시](../../contracts/websocket/room.updated.json)처럼 알린다. 새 방장은 방을 다시 조회해 초대 정보를 받는다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
@@ -493,12 +493,12 @@
 
 이 제어 메시지의 필드 표는 **AI 인터페이스 명세서** 5장에 있다.
 
+**임시방 연결 관리**
+
+첫 메시지로 방 토큰을 인증한다. 서버는 기본 15초마다 Ping을 보내고, 현재 토큰으로 응답하던 마지막 소켓이 닫히면 바로 통화 접속을 확인한다. 종료를 확인하지 못하면 기본 45초간 응답을 기다린다. 소켓과 LiveKit 통화가 모두 끊긴 상태에서만 기본 60초 유예를 시작하고 만료 후 두 연결을 재확인한다. [복귀와 통화 이동](p0/room-friend-dm-file.md#임시방-복귀)으로 토큰이 교체되면 기존 소켓은 4401로 종료한다.
+
 **미결정 사항**
 
-- **WebSocket 인증 방법**: 브라우저의 WebSocket은 `Authorization` 헤더를 붙일 수 없어 `room_token`을 다른 방법으로 전달해야 함 (예: 연결 직후 첫 메시지, 짧게 쓰는 일회용 티켓)
-- 연결 확인(ping) 주기와 재연결 간격
-- 일시적 끊김을 퇴장으로 보기까지의 시간
-- 같은 사용자가 여러 탭을 열었을 때의 처리
 - 입장 전 완료된 복제 상태는 첫 방 조회로 동기화하는 방안을 검증한다. 늦은 이벤트와 조회 결과의 순서 처리 기준은 협의한다.
 - 재생 시각의 기기별 측정 지점, 시계 보정 검증 방식, 누락 판정 시간은 통합 시험에서 정한다.
 

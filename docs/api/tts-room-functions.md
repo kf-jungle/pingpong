@@ -24,7 +24,7 @@
 | [`currentUser`](#61-currentuser) | 요청한 사람을 확인한다 | 지호 | 입장 API(영민, 지호, 상철) | `backend/` (Java) | 추측 |
 | [`issueTokens`](#62-issuetokens) | 입장에 필요한 토큰을 발급한다 | 지호 | 입장 처리(영민) | `backend/` (Java) | 추측 |
 | [`isActive`](#63-isactive) | 지금 방에 있는 참여자인지 확인한다 | 영민 | `RoomTokenService.find`(지호) | `backend/` (Java) | 제안 |
-| [`handlePresence`](#64-handlepresence) | LiveKit의 입장·퇴장 알림을 반영한다 | 영민 | 웹훅 처리(지호) | `backend/` (Java) | 추측 |
+| [`onDisconnected`](#64-ondisconnected) | 끊긴 참여자의 연결 상태를 다시 확인한다 | 영민 | 웹훅 처리(지호), 방 WebSocket 종료 처리(영민) | `backend/` (Java) | 제안 |
 | [`disconnect`](#65-disconnect) | 참여자의 연결을 끊는다 | 지호 | 퇴장·내보내기 처리(영민) | `backend/` (Java) | 제안 |
 | [`RoomTokenService.find`](#66-room_token으로-참여자-찾기) | `room_token`으로 참여자를 찾는다 | 지호 | REST 인증 필터(지호), WebSocket 연결 처리(소희) | `backend/` (Java) | 제안 |
 | [`joinRoom`](#67-joinroom) | 참여자를 저장하고 입장 응답을 만든다 | 영민 | 입장 API(영민, 지호, 상철) | `backend/` (Java) | 제안 |
@@ -39,7 +39,7 @@
 | 입장: 1:1 통화, 음성 채널 | 입장 요청 → 입력 확인(API 담당) → `currentUser`(지호) → 권한 확인(API 담당) → `joinRoom`(영민). DM 참여자, 통화 수신자, 서버 멤버인지 확인하려면 요청한 사람을 먼저 알아야 한다 |
 | `joinRoom` 안 | 참여자와 방 상태 저장(영민) → `issueTokens`(지호) → 워커와 방 전체에 `participant.joined` 알림(영민) → 입장 응답(영민) |
 | 토큰 재발급 | 재발급 요청 → `room_token` 확인(지호) → `isActive`(영민) → LiveKit 토큰 발급(지호) |
-| 연결 끊김 | LiveKit 웹훅 → 서명 확인과 중복 거르기(지호) → `handlePresence`(영민) |
+| 연결 끊김 | LiveKit 퇴장 웹훅의 서명 확인과 워커 거르기(지호), 또는 방 WebSocket 종료(영민) → `onDisconnected`(영민) → 통화와 방 WebSocket이 모두 끊겼으면 재접속 기한 60초를 DB에 저장(영민) → 기한이 지나면 다시 확인하고 퇴장 저장(영민) → `disconnect`(지호) |
 | 퇴장·내보내기 | 퇴장 요청 → `room_token` 확인(지호) → `isActive`(영민) → 참여자 상태 변경과 DB 커밋(영민) → `disconnect`(지호) |
 
 ## 4. TTS 함수
@@ -352,45 +352,30 @@
 { "active": true }
 ```
 
-### 6.4 `handlePresence`
+### 6.4 `onDisconnected`
+
+`RoomPresenceScanner.onDisconnected(RoomParticipant)`을 부른다. 퇴장을 바로 저장하지 않고 연결 상태를 다시 확인하라고 알리기만 한다. 퇴장 시점은 [복귀 규칙](p0/room-friend-dm-file.md#임시방-복귀)을 따른다.
 
 입력
 
 | 필드 | 타입 | 필수 | 뜻 |
 |---|---|:-:|---|
 | `room_id` | string | O | 방 ID |
-| `participant_id` | string | O | 들어오거나 나간 참여자 ID |
-| `event` | string | O | `JOINED`(입장), `LEFT`(퇴장) |
-| `occurred_at` | string | O | 일이 일어난 시각. UTC ISO 8601 |
+| `participant_id` | string | O | 연결이 끊긴 참여자 ID |
 
-출력
-
-| 필드 | 타입 | 필수 | 뜻 |
-|---|---|:-:|---|
-| `changed` | boolean | O | 참여자 상태가 바뀌었으면 `true` |
+출력은 없다.
 
 | 번호 | 규칙 |
 |---|---|
-| R7 | 이미 나간 사람이면 아무것도 바꾸지 않고 `false`를 돌려준다 |
-| R8 | 서명을 확인하고 같은 `id`의 웹훅을 거르는 일은 부르기 전에 지호 쪽에서 끝낸다 |
+| R7 | 이미 나간 사람이면 아무것도 바꾸지 않는다 |
+| R8 | 웹훅의 서명은 부르기 전에 지호 쪽에서 확인한다. 같은 웹훅이 여러 번 와도 재접속 기한이 밀리지 않으므로 중복은 거르지 않는다 |
 | R9 | 통역 워커의 입장·퇴장은 지호 쪽에서 거르고 넘기지 않는다 |
 | R10 | 퇴장 API와 웹훅이 함께 와도 인원은 한 번만 바뀐다 |
 
 입력 예시
 
 ```json
-{
-  "room_id": "r_7",
-  "participant_id": "p_1",
-  "event": "LEFT",
-  "occurred_at": "2026-12-30T12:00:00Z"
-}
-```
-
-출력 예시
-
-```json
-{ "changed": true }
+{ "room_id": "r_7", "participant_id": "p_1" }
 ```
 
 ### 6.5 `disconnect`
@@ -516,15 +501,17 @@
 | X3 | TTS 입력의 `voice_sample_id`는 방 상태의 `participants[].voice_sample_id`에서 온다. `voice_clone_on`이 `false`면 워커가 `null`로 바꿔 보낸다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X5 | 입장 API 5개(방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신과 수락)는 `currentUser`와 `joinRoom`으로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다. 1:1 통화와 음성 채널의 방을 만드는 함수는 아직 없다 (U12) | [`rest.md`](rest.md) 13장 "입장", [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
-| X6 | LiveKit 웹훅 요청의 값으로 `handlePresence`의 입력을 모두 채울 수 있다 | [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
+| X6 | LiveKit 웹훅 요청의 값으로 `onDisconnected`의 입력을 모두 채울 수 있다 | [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
 | X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 화면은 로그인 화면이 아니라 초대 코드 재입장으로 안내한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md), [`p0/README.md`](p0/README.md), [`overview.md`](overview.md) 5장 |
 | X8 | T8은 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항과 다르다. 08항은 발화 시작 순번을 매기고, 우선순위가 같으면 먼저 말한 순서를 지킨다고 적었다. 기능 목록은 순서를 지킨다고만 적어 어느 쪽인지 정하지 않았다. 영민, 소희와 합의한 뒤 한쪽을 고쳐야 한다 | 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항, "전체 기능 목록"의 "재생 순서 관리" |
 
 ## 8. 미정
 
+U1과 U17은 임시방에서 아래와 같이 구현했다. 다른 방 유형은 별도로 정한다.
+
 | 번호 | 항목 | 지금의 안 | 정하는 시점 |
 |---|---|---|---|
-| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 웹훅은 바로 넘기고 재접속을 기다리는 일은 `handlePresence`가 맡는다 (추측). 입장만 하고 LiveKit에 연결하지 않은 사람은 퇴장 웹훅이 오지 않으므로, 이런 사람을 퇴장으로 보는 시간도 함께 정한다 | 12/28 테스트 전 |
+| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 현재 방 소켓과 LiveKit 통화가 모두 끊긴 뒤 기본 60초간 자리를 유지하고 만료 후 두 연결을 재확인한다. 조회 실패는 퇴장으로 확정하지 않는다. |
 | U2 | TTS의 제한 시간 | 복제 음성 합성과 T3의 재합성이 제한 시간 하나를 함께 쓴다. 값은 환경 변수로 둔다 (추측) | 실제 모델의 지연을 측정한 뒤 |
 | U4 | TTS 합성 함수의 이름과 Python 타입 | 없음 | 정해지지 않음 |
 | U5 | 입장 함수가 실패했을 때 내는 예외 | 없음 | 정해지지 않음 |
@@ -534,6 +521,6 @@
 | U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1). 듣는 사람을 정하는 필드와 이 답변의 `sequence`를 매기는 방법을 상철, 영민, 지호가 함께 정한다 | 음성 명령을 구현하기 전 |
 | U15 | 긴급한 말이 왔을 때 재생 중인 일반 말을 끊는지 | 재생 중인 말은 끊지 않고, 끝나면 바로 긴급한 말을 재생한다 | 긴급 지시 우선 재생을 구현하기 전 |
 | U16 | 앞 번호를 기다리지 않고 넘어가 재생하지 못한 음성(T12, T13)을 워커에 알리는 방법 | 재생기가 건너뛴 사람과 번호를 로그로 남기고, 원음으로는 바꾸지 않는다 (추측). 합성은 성공했으므로 워커는 정상으로 본다(T11). 출력의 `error_code`는 목표 언어마다 하나라서 한 사람만 놓친 경우를 나타낼 수 없다 | U8의 값을 정할 때 |
-| U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 같은 방에 `user_id`나 `guest_id`가 같은 참여자가 있으면 새로 만들지 않고 그 `participant_id`로 토큰만 다시 발급한다. 정원은 확인하지 않고 `participant.joined`도 보내지 않는다 (추측). 정하지 않으면 새로고침한 사람이 둘이 되거나, 정원이 찬 방에서 본인이 `ROOM_FULL`로 막힌다 | `joinRoom`을 구현하기 전 |
+| U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 일반 입장과 기존 참여 복귀를 분리한다. 같은 세션의 기존 참여자는 [R136·R137](p0/room-friend-dm-file.md#임시방-복귀)로 같은 참여자 ID와 번호를 유지한다. |
 
 U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6, U14는 R20으로 옮겼다.

@@ -40,7 +40,7 @@ class Settings:
     livekit_api_secret: str
     redis_url: str
     api_base_url: str
-    stage_timeout_seconds: float
+    interpretation_limit_seconds: float
     original_delay_limit_seconds: float
     stt: SttConfig = SttConfig()
     translation: TranslationConfig = TranslationConfig()
@@ -72,20 +72,22 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         ) from None
     settings = Settings(
         **{field: env[name] for field, name in names.items()},
-        # 임시값이다. 실제 모델의 지연을 잰 뒤 정한다.
-        stage_timeout_seconds=float(env.get("STAGE_TIMEOUT_SECONDS") or 3),
-        # 임시값이다. 통합 테스트에서 들어 보고 정한다. 말끝 판단(0.5초)에 STT와 번역의 제한 시간을
-        # 더한 것보다 길어야, 번역이 시간 초과된 말도 원음으로 들려줄 수 있다.
-        original_delay_limit_seconds=float(env.get("ORIGINAL_DELAY_LIMIT_SECONDS") or 3),
+        # 임시값이다. 실제 모델의 지연을 잰 뒤 정한다. 말이 끝난 때부터 말끝 판단, 인식, 번역,
+        # 합성을 모두 합쳐 이 시간을 넘기면 통역을 포기하고 원음을 들려준다.
+        interpretation_limit_seconds=float(env.get("INTERPRETATION_LIMIT_SECONDS") or 3),
+        # 임시값이다. 대신 들려줄 원음이 앞 음성을 기다리다 말이 끝난 때부터 이만큼 늦으면 버린다.
+        original_delay_limit_seconds=float(env.get("ORIGINAL_DELAY_LIMIT_SECONDS") or 10),
         stt=SttConfig(
             **_load_model(env, "STT", SttConfig),
             send_terms=_bool(env, "STT_SEND_TERMS", SttConfig.send_terms),
         ),
         translation=TranslationConfig(**_load_model(env, "TRANSLATION", TranslationConfig)),
     )
-    if not (settings.stage_timeout_seconds > 0 and settings.original_delay_limit_seconds >= 0):
+    # 원음 한도가 더 짧으면 시간을 다 쓰고 실패한 말은 원음으로도 들리지 않는다.
+    if not 0 < settings.interpretation_limit_seconds < settings.original_delay_limit_seconds:
         raise RuntimeError(
-            "STAGE_TIMEOUT_SECONDS는 0보다 크고 ORIGINAL_DELAY_LIMIT_SECONDS는 0 이상이어야 합니다"
+            "INTERPRETATION_LIMIT_SECONDS는 0보다 크고"
+            " ORIGINAL_DELAY_LIMIT_SECONDS보다 작아야 합니다"
         )
     return settings
 

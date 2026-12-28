@@ -99,6 +99,7 @@
   background: #9c172d;
 }
 .cr-ui .cr-danger,
+.cr-ui .cr-leave,
 .cr-ui [role="alert"] {
   color: #b22235;
 }
@@ -280,6 +281,7 @@
   flex: none;
 }
 .cr-rail .cr-list .av {
+  font-size: 12px;
   width: 22px;
   height: 22px;
 }
@@ -306,6 +308,7 @@
   padding-inline: 6px 0;
 }
 .cr-dock .cr-actions .av {
+  font-size: 13px;
   width: 26px;
   height: 26px;
   margin-inline: 4px;
@@ -332,6 +335,9 @@
   gap: 5px;
   grid-template-columns: repeat(4, 1fr);
   margin: 8px 0;
+}
+.cr-controls button:only-child {
+  grid-column: 1 / -1;
 }
 .cr-controls button,
 .cr-controls button[aria-pressed="true"]:not(:disabled) {
@@ -377,6 +383,10 @@
   margin-left: auto;
   gap: 6px;
 }
+/* 배포본에서는 아직 연결하지 않은 메뉴를 숨기고, 활성화되면 바로 노출한다. */
+.cr-tools[data-live="true"] button:disabled {
+  display: none;
+}
 .cr-tools button[aria-pressed="true"] {
   background: #e9ebef;
   color: #111318;
@@ -421,6 +431,7 @@
   color: var(--cr-accent);
 }
 .cr-main:has(.cr-tools [aria-pressed="false"]) .cr-members .av {
+  font-size: var(--cr-expanded-initial, 30px);
   width: var(--cr-expanded-face, 80px);
   height: var(--cr-expanded-face, 80px);
 }
@@ -634,6 +645,7 @@
   }
   .cr-main .cr-members {
     --cr-expanded-face: 44px;
+    --cr-expanded-initial: 17px;
     padding: 14px 4px;
     gap: 8px;
     flex-wrap: nowrap;

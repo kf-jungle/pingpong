@@ -1,8 +1,11 @@
 package com.pingpong.api.websocket;
 
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.room.RoomPresence;
+import com.pingpong.api.room.RoomPresenceScanner;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -16,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
@@ -52,6 +56,8 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private final RoomParticipation roomParticipation;
     private final RoomSessionRegistry registry;
     private final JsonMapper json;
+    private final RoomPresence presence;
+    private final RoomPresenceScanner scanner;
     private final Duration authTimeout;
     private final ScheduledExecutorService scheduler;
     private final ConcurrentHashMap<String, ScheduledFuture<?>> authTimers =
@@ -62,7 +68,11 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             RoomParticipation roomParticipation,
             RoomSessionRegistry registry,
             JsonMapper json,
-            @Value("${pingpong.websocket.auth-timeout:5s}") Duration authTimeout) {
+            @Value("${pingpong.websocket.auth-timeout:5s}") Duration authTimeout,
+            RoomPresence presence,
+            RoomPresenceScanner scanner) {
+        this.scanner = scanner;
+        this.presence = presence;
         this.roomTokenService = roomTokenService;
         this.roomParticipation = roomParticipation;
         this.registry = registry;
@@ -179,11 +189,14 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                 }
                 // 응답 직후 발행되는 이벤트를 놓치지 않도록 먼저 등록한다.
                 // 방 이벤트도 같은 세션 잠금에서 전송하므로 auth.ok보다 앞서지 않는다.
+                session.getAttributes()
+                        .put(RoomSessionRegistry.AUTH_HASH, RoomTokenService.hash(token));
                 registry.register(participant, session);
                 try {
                     // 첫 참여 조회 후 퇴장 이벤트가 발행됐을 수 있다. 등록한 뒤 같은 세션 잠금에서
                     // 다시 확인하면, 이전 퇴장은 거절되고 이후 퇴장은 등록된 세션을 종료할 수 있다.
-                    if (!roomParticipation.isActive(pathRoomId, participant.participantId())) {
+                    if (!roomParticipation.isActive(pathRoomId, participant.participantId())
+                            || roomTokenService.find(token).filter(participant::equals).isEmpty()) {
                         reject(session, ErrorCode.ROOM_TOKEN_INVALID, CLOSE_UNAUTHORIZED);
                         return;
                     }
@@ -191,6 +204,7 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                         return;
                     }
                     session.getAttributes().put(ATTR_AUTHENTICATED, Boolean.TRUE);
+                    registry.ping(session);
                 } catch (RuntimeException ex) {
                     // 바깥의 오류 응답 처리 전 잠금이 풀려도 미인증 세션에는 이벤트를 보내지 않는다.
                     registry.unregister(session);
@@ -203,6 +217,21 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                     session.getId(),
                     ex.getClass().getSimpleName());
             reject(session, ErrorCode.INTERNAL_ERROR, CloseStatus.SERVER_ERROR);
+        }
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+        if (!isAuthenticated(session)) return;
+        var me = registry.answer(session, message.getPayload());
+        if (me == null) return;
+        try {
+            var hash = (String) session.getAttributes().get(RoomSessionRegistry.AUTH_HASH);
+            presence.pong(me, hash, session.getId());
+            if (!session.isOpen()) markClosed(session, me);
+        } catch (RuntimeException ex) {
+            // DB·Redis 장애로 연결을 끊지 않고 다음 응답에서 다시 확인한다.
+            log.warn("방 화면 응답 기록 실패: {}", ex.getClass().getSimpleName());
         }
     }
 
@@ -240,8 +269,17 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private void cleanup(WebSocketSession session) {
         synchronized (session) {
             cancelAuthTimer(session);
+            var me = registry.owner(session);
             registry.unregister(session);
+            if (me != null && isAuthenticated(session)) {
+                markClosed(session, me);
+            }
         }
+    }
+
+    private void markClosed(WebSocketSession session, RoomParticipant me) {
+        var hash = (String) session.getAttributes().get(RoomSessionRegistry.AUTH_HASH);
+        if (presence.closed(me, hash, session.getId())) scanner.onDisconnected(me);
     }
 
     private boolean cancelAuthTimer(WebSocketSession session) {

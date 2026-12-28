@@ -68,7 +68,16 @@ npm ci
 npm run dev
 ```
 
-**4. 워커** (기본은 [STT·번역·합성](docs/room-contracts.md)이 모두 가짜 응답이라, 통역음 대신 언어마다 높이가 다른 신호음이 난다. `STT_PROVIDER`와 `TRANSLATION_PROVIDER`를 `vllm`으로 바꾸면 STT와 번역은 모델 서버를 부른다)
+**4. 워커** (기본은 [STT와 번역](docs/room-contracts.md)이 가짜 응답이다. `STT_PROVIDER`와 `TRANSLATION_PROVIDER`를 `vllm`으로 바꾸면 모델 서버를 부른다)
+
+GPU가 없으면 합성 서버를 대신할 신호음 서버를 먼저 켠다. 통역음 대신 언어마다 높이가 다른 신호음이 난다. 켜지 않으면 통역이 모두 실패해 원음만 들린다.
+
+```
+cd ai-worker
+uv run python scripts/fake_speech_server.py
+```
+
+다른 터미널에서 워커를 켠다.
 
 ```
 cd ai-worker
@@ -84,7 +93,7 @@ cd ai-worker
 uv run --env-file ../.env python scripts/dev_room.py ko en
 ```
 
-같은 컴퓨터에서 열면 소리가 되돌아 들어가므로 이어폰을 쓴다. 워커를 끄면 원음이, 다시 켜면 통역음이 들린다. `ko en ja`로 만들면 가짜 응답이 없는 일본어만 실패해, 통역이 안 되는 사람만 원음으로 바뀌는 것을 볼 수 있다.
+같은 컴퓨터에서 열면 소리가 되돌아 들어가므로 이어폰을 쓴다. 워커를 끄면 원음이, 다시 켜면 통역음이 들린다. `ko en ja`로 만들면 가짜 응답이 없는 일본어만 실패해, 통역이 안 되는 사람만 원음으로 바뀌는 것을 볼 수 있다. 통화 중에 http://localhost:8002/mode/fail 을 열면 합성이 실패해 원음으로 바뀌고, http://localhost:8002/mode/ok 를 열면 다시 신호음이 들린다.
 
 끄려면 `docker compose down`, DB까지 비우려면 `docker compose down -v`를 쓴다.
 

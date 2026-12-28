@@ -1,4 +1,4 @@
-import { roomAvatarId } from "./roomAvatar";
+import { RoomAvatar } from "./RoomAvatar";
 import { useState, type ReactNode } from "react";
 import {
   Bot,
@@ -39,10 +39,6 @@ type Controls = {
   change: (update: Partial<DemoState>) => void;
 };
 
-export function RoomAvatar({ room, id }: { room: Room; id: string }) {
-  return <Avatar id={roomAvatarId(room.hostId, id)} />;
-}
-
 export function CallDock({
   room,
   call,
@@ -50,7 +46,7 @@ export function CallDock({
   exit,
 }: Controls & { room: Room; exit: ReactNode }) {
   const me = room.participants.find((p) => p.id === room.myId);
-  const [speaker] = call.speaking;
+  const speaker = room.participants.find((p) => p.id === call.speaking[0]);
   const controls = [
     { key: "mic", label: "마이크", Icon: call.mic ? Mic : MicOff },
     {
@@ -64,7 +60,7 @@ export function CallDock({
     <section className="cr-dock" aria-label="통화 제어">
       <div className="cr-actions">
         {speaker ? (
-          <RoomAvatar room={room} id={speaker} />
+          <RoomAvatar nickname={speaker.nickname} />
         ) : (
           <AudioLines size={21} aria-hidden="true" />
         )}
@@ -77,6 +73,7 @@ export function CallDock({
       <div className="cr-controls">
         {controls.map(({ key, label, Icon }) => {
           const ready = call.demo || key === "mic";
+          if (!import.meta.env.DEV && !ready) return null;
           return (
             <button
               key={key}
@@ -97,27 +94,36 @@ export function CallDock({
             </button>
           );
         })}
-        <button
-          type="button"
-          disabled
-          aria-label="화면 공유"
-          title="화면 공유 준비 중"
-        >
-          <MonitorUp size={19} aria-hidden="true" />
-        </button>
+        {import.meta.env.DEV && (
+          <button
+            type="button"
+            disabled
+            aria-label="화면 공유"
+            title="화면 공유 준비 중"
+          >
+            <MonitorUp size={19} aria-hidden="true" />
+          </button>
+        )}
       </div>
       {me && (
         <div className="cr-profile">
-          <RoomAvatar room={room} id={me.id} />
+          <RoomAvatar nickname={me.nickname} />
           <div>
             <b>{me.nickname}</b>
             <small>
               {gameName(room.game)} · {languages[room.speakLang]}
             </small>
           </div>
-          <button type="button" disabled aria-label="설정" title="설정 준비 중">
-            <Settings size={19} aria-hidden="true" />
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              disabled
+              aria-label="설정"
+              title="설정 준비 중"
+            >
+              <Settings size={19} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </section>

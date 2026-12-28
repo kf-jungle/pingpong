@@ -2,6 +2,7 @@ import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { connectionLabels } from "../call/callLabels";
 import {
+  awaitingCallRestore,
   leaveRoomCall,
   setRoomMicrophone,
   startRoomSound,
@@ -18,10 +19,24 @@ export function RoomCallBar() {
   return <CallBar />;
 }
 
+export function CallStatusRetry() {
+  const retry = useRoomCall((s) => s.retryStatus);
+  if (!retry) return null;
+  return (
+    <div className="cr-actions">
+      <p role="alert">통화 상태를 서버에 알리지 못했어요. 다시 보내 주세요.</p>
+      <button type="button" onClick={retry}>
+        상태 다시 보내기
+      </button>
+    </div>
+  );
+}
+
 export function CallBar() {
-  const { call, error } = useRoomCall();
+  const restoring = useRoomCall(awaitingCallRestore);
+  const { call, error, retryStatus } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
-  if (!call && !error) return null;
+  if (!call && !error && !retryStatus) return null;
   const status = call && "음성 " + connectionLabels[call.connection];
   const Icon = call?.micOn ? Mic : MicOff;
   return (
@@ -54,12 +69,13 @@ export function CallBar() {
             className="cr-danger"
             aria-label="통화 나가기"
             title="통화 나가기"
+            disabled={restoring}
             onClick={leaveRoomCall}
           >
             <PhoneOff size={18} aria-hidden="true" />
           </button>
         </>
-      ) : (
+      ) : restoring ? null : (
         <button
           type="button"
           aria-label="안내 닫기"
@@ -70,6 +86,7 @@ export function CallBar() {
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      <CallStatusRetry />
     </aside>
   );
 }

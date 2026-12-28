@@ -7,10 +7,14 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.consent.Consents;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -25,7 +29,18 @@ class RoomRepository {
     record Member(
             RoomParticipantResponse profile,
             boolean host,
-            InterpretationSettingsResponse settings) {}
+            InterpretationSettingsResponse settings,
+            Consents consents,
+            long version) {}
+
+    record Recovery(
+            @Nullable UUID owner,
+            long version,
+            @Nullable String sid,
+            @Nullable Instant deadline,
+            boolean expired,
+            boolean reserved,
+            boolean consented) {}
 
     private final JdbcClient db;
 
@@ -64,23 +79,69 @@ class RoomRepository {
     }
 
     // 방을 먼저 잠근 뒤 퇴장·강퇴가 토큰 재발급과 교차하지 않게 해당 참여자만 잠근다.
-    void lockActiveOwner(RoomParticipant previous, CurrentUser user, boolean host) {
+    // 생성 재시도만 방장 권한이 필요하다. 초대 입장 응답을 받기 전에 방장을 승계할 수도 있다.
+    void lockActiveOwner(RoomParticipant previous, CurrentUser user, boolean requireHost) {
         db.sql(
                         """
                         SELECT participant_id FROM participants
-                        WHERE room_id = ? AND participant_id = ? AND is_host = ?
+                        WHERE room_id = ? AND participant_id = ? AND (NOT ? OR is_host)
                           AND left_at IS NULL AND (user_id = ? OR guest_id = ?)
+                          AND owner_session_ref IS NOT DISTINCT FROM ?
                         FOR UPDATE
                         """)
                 .params(
                         previous.roomId(),
                         previous.participantId(),
-                        host,
+                        requireHost,
                         user.userId(),
-                        user.guestId())
+                        user.guestId(),
+                        user.ownerSessionRef())
                 .query(String.class)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    }
+
+    Optional<Recovery> recovery(RoomParticipant me, boolean lock) {
+        return db.sql(
+                        """
+                        SELECT owner_session_ref, session_version, livekit_sid, reconnect_deadline_at,
+                               reconnect_deadline_at <= clock_timestamp() AS expired,
+                               resume_until > clock_timestamp() AS reserved, ai_processing_consent
+                        FROM participants WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
+                        """
+                                + (lock ? " FOR UPDATE" : ""))
+                .params(me.roomId(), me.participantId())
+                .query((rs, n) -> {
+                    var deadline = rs.getTimestamp("reconnect_deadline_at");
+                    return new Recovery(
+                            rs.getObject("owner_session_ref", UUID.class),
+                            rs.getLong("session_version"),
+                            rs.getString("livekit_sid"),
+                            deadline == null ? null : deadline.toInstant(),
+                            rs.getBoolean("expired"),
+                            rs.getBoolean("reserved"),
+                            rs.getBoolean("ai_processing_consent"));
+                })
+                .optional();
+    }
+
+    Instant reserve(RoomParticipant me, long version) {
+        return db.sql(
+                        """
+                        UPDATE participants
+                        SET session_version = session_version + 1,
+                            resume_until = clock_timestamp() + interval '10 seconds'
+                        WHERE participant_id = ? AND room_id = ? AND left_at IS NULL
+                          AND session_version = ? AND ai_processing_consent
+                          AND (resume_until IS NULL OR resume_until <= clock_timestamp())
+                          AND (reconnect_deadline_at IS NULL OR reconnect_deadline_at > clock_timestamp())
+                        RETURNING resume_until
+                        """)
+                .params(me.participantId(), me.roomId(), version)
+                .query(OffsetDateTime.class)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.ROOM_SESSION_CHANGED))
+                .toInstant();
     }
 
     void saveEntry(@Nullable EntryRequest request, String participantId) {
@@ -135,6 +196,59 @@ class RoomRepository {
                 .orElse(false);
     }
 
+    boolean markLeft(RoomParticipant caller) {
+        return db.sql(
+                        """
+                        UPDATE participants SET left_at = GREATEST(clock_timestamp(), joined_at),
+                            reconnect_deadline_at = NULL, resume_until = NULL, livekit_sid = NULL,
+                            session_version = session_version + 1
+                        WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
+                        RETURNING is_host
+                        """)
+                .params(caller.roomId(), caller.participantId())
+                .query(Boolean.class)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    }
+
+    int activeCount(String roomId) {
+        return db.sql("SELECT count(*) FROM participants WHERE room_id = ? AND left_at IS NULL")
+                .param(roomId)
+                .query(Integer.class)
+                .single();
+    }
+
+    String promotePartyHost(String roomId) {
+        return db.sql(
+                        """
+                        UPDATE participants SET is_host = true
+                        WHERE participant_id = (
+                            SELECT participant_id FROM participants
+                            WHERE room_id = ? AND left_at IS NULL
+                            ORDER BY user_id IS NULL, joined_at, participant_id
+                            LIMIT 1
+                        )
+                        RETURNING participant_id
+                        """)
+                .param(roomId)
+                .query(String.class)
+                .single();
+    }
+
+    void deleteEmptyParty(String roomId) {
+        // 초대는 방 삭제 후에도 만료 여부를 구분하고, 용어는 작성자와 방을 모두 참조한다.
+        db.sql(
+                        """
+                        UPDATE room_invites SET revoked_at = clock_timestamp()
+                        WHERE room_id = ? AND revoked_at IS NULL
+                        """)
+                .param(roomId)
+                .update();
+        db.sql("DELETE FROM room_terms WHERE room_id = ?").param(roomId).update();
+        db.sql("DELETE FROM participants WHERE room_id = ?").param(roomId).update();
+        db.sql("DELETE FROM rooms WHERE room_id = ?").param(roomId).update();
+    }
+
     void lockEntry(CurrentUser user) {
         String id = user.type() == CurrentUser.Type.MEMBER ? user.userId() : user.guestId();
         // 요청별 단일 키 잠금과 구분하고, 같은 사용자의 방 생성과 입장만 직렬화한다.
@@ -163,7 +277,8 @@ class RoomRepository {
         return db.sql(
                         """
                         SELECT participant_id, number, nickname, is_host, speak_lang, listen_lang,
-                               interpretation_on, voice_clone_on
+                               interpretation_on, voice_clone_on, session_version,
+                               ai_processing_consent, voice_sample_consent, transcript_consent
                         FROM participants WHERE room_id = ? AND left_at IS NULL ORDER BY number
                         """)
                 .param(roomId)
@@ -183,7 +298,17 @@ class RoomRepository {
                                             rs.getString("listen_lang").toUpperCase(Locale.ROOT)),
                                     rs.getBoolean("interpretation_on"),
                                     rs.getBoolean("voice_clone_on"));
-                    return new Member(profile, rs.getBoolean("is_host"), settings);
+                    var consents =
+                            new Consents(
+                                    rs.getBoolean("ai_processing_consent"),
+                                    rs.getBoolean("voice_sample_consent"),
+                                    rs.getBoolean("transcript_consent"));
+                    return new Member(
+                            profile,
+                            rs.getBoolean("is_host"),
+                            settings,
+                            consents,
+                            rs.getLong("session_version"));
                 })
                 .list();
     }
@@ -200,8 +325,8 @@ class RoomRepository {
                         """
                         INSERT INTO participants (participant_id, room_id, user_id, guest_id, number,
                             nickname, is_host, speak_lang, listen_lang, interpretation_on, voice_clone_on,
-                            transcript_consent, ai_processing_consent, voice_sample_consent)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, true, false, ?, ?, ?)
+                            transcript_consent, ai_processing_consent, voice_sample_consent, owner_session_ref)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, true, false, ?, ?, ?, ?)
                         """)
                 .params(
                         participantId,
@@ -215,7 +340,8 @@ class RoomRepository {
                         request.listenLang().name().toLowerCase(Locale.ROOT),
                         request.consents().transcript(),
                         request.consents().aiProcessing(),
-                        request.consents().voiceSample())
+                        request.consents().voiceSample(),
+                        user.ownerSessionRef())
                 .update();
     }
 

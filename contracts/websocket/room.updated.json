@@ -1,0 +1,17 @@
+{
+  "type": "room.updated",
+  "data": {
+    "room": {
+      "name": "에란겔 스쿼드",
+      "game": "pubg",
+      "map": "erangel",
+      "capacity": 4,
+      "visibility": "private",
+      "permissions": {
+        "room_code_view": "host",
+        "glossary_edit": "all"
+      },
+      "host_participant_id": "p_2"
+    }
+  }
+}

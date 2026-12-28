@@ -1,10 +1,13 @@
 package com.pingpong.api.consent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -380,14 +383,49 @@ class RoomConsentTests {
     }
 
     @Test
+    @DisplayName("인증 후 방 토큰이 교체되면 이전 탭의 동의 변경과 이력·재시도를 모두 취소한다")
+    void rollsBackConsentAfterTransfer() throws Exception {
+        seedSnapshot();
+        var before = redis.opsForValue().get(KEY);
+        var old = tokens.issueTokens("r1", "p1").roomToken();
+        var participant = tokens.find(old).orElseThrow();
+        var current = tokens.issueTokens("r1", "p1").roomToken();
+        var request = new Consents(true, false, true);
+        var denied =
+                assertThrows(ApiException.class, () -> service.update(participant, request, old));
+        assertThat(denied.errorCode()).isEqualTo(ErrorCode.ROOM_TOKEN_INVALID);
+        assertThat(denied.errorCode().status().value()).isEqualTo(401);
+        assertThat(tokens.find(current)).contains(participant);
+        assertThat(
+                        jdbc.queryForObject(
+                                """
+                                SELECT ai_processing_consent AND voice_sample_consent AND NOT transcript_consent
+                                    AND voice_clone_on AND voice_sample_id = 'vs1' AND consent_sync_at IS NULL
+                                FROM participants WHERE participant_id = 'p1'
+                                """,
+                                Boolean.class))
+                .isTrue();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM consent_history WHERE actor_id='p1' AND room_id='r1' AND action='ROOM_UPDATE'",
+                                Integer.class))
+                .isZero();
+        sync.retry();
+        assertThat(redis.opsForValue().get(KEY)).isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("동의 트랜잭션이 취소되면 알림과 재시도 모두 남지 않는다")
     void skipsRollback() throws Exception {
         seedSnapshot();
         var before = redis.opsForValue().get(KEY);
+        var token = tokens.issueTokens("r1", "p1").roomToken();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(status -> {
                     service.update(
-                            new RoomParticipant("r1", "p1"), new Consents(true, false, true));
+                            new RoomParticipant("r1", "p1"),
+                            new Consents(true, false, true),
+                            token);
                     status.setRollbackOnly();
                 });
         sync.retry();

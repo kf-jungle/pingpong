@@ -14,6 +14,7 @@ export type CallParticipant = {
   interpretationOn: boolean;
 };
 export type CallState = {
+  participantSid?: string;
   connection: `${ConnectionState}`;
   micOn: boolean;
   /** 언어가 다른 상대의 말을 통역음으로 듣는지. 통역할 상대가 없거나 내가 통역을 끄면 off다. */
@@ -84,6 +85,7 @@ export function createLiveCall(
     }
     onChange({
       connection: room.state,
+      participantSid: room.localParticipant.sid,
       micOn: room.localParticipant.isMicrophoneEnabled,
       interpretation,
       soundBlocked: !room.canPlaybackAudio,
