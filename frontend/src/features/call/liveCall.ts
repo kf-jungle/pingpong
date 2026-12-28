@@ -17,7 +17,7 @@ export type CallState = {
   connection: `${ConnectionState}`;
   micOn: boolean;
   /** 언어가 다른 상대의 말을 통역음으로 듣는지. 통역할 상대가 없거나 내가 통역을 끄면 off다. */
-  interpretation: "ok" | "failed" | "off";
+  interpretation: "ok" | "preparing" | "failed" | "off";
   /** 브라우저가 자동 재생을 막아 소리가 안 나는지 */
   soundBlocked: boolean;
   speaking: string[];
@@ -35,6 +35,8 @@ type Reception = {
 const CHECK_MS = 1000;
 // 워커가 살아 있으면 무음이어도 최대 0.5초 간격으로 패킷이 왔다(실측). 점검 시각이 조금 밀려도 세 번째에 걸리도록 3초보다 짧게 둔다.
 const STALL_MS = 2500;
+// 워커가 방에 들어와 통역음을 보내기까지 로컬에서 7초쯤 걸렸다. 그동안은 고장이라고 알리지 않는다.
+const PREPARE_MS = 15000;
 
 export function createLiveCall(
   me: Omit<CallParticipant, "nickname" | "speakLang">,
@@ -47,6 +49,7 @@ export function createLiveCall(
   const receptions = new Map<RemoteTrack, Reception>();
   let volumes: CallState["volumes"] = {};
   let timer: ReturnType<typeof setInterval> | undefined;
+  let preparingUntil = 0;
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
   function isInterpreted(speakerId: string) {
@@ -61,6 +64,7 @@ export function createLiveCall(
 
   function update() {
     let interpretation: CallState["interpretation"] = "off";
+    const missing = performance.now() < preparingUntil ? "preparing" : "failed";
     const previous = volumes;
     volumes = {};
     for (const participant of room.remoteParticipants.values()) {
@@ -70,7 +74,7 @@ export function createLiveCall(
       const foreign = speakLang !== undefined && speakLang !== me.listenLang;
       const interpreted = foreign && isInterpreted(participant.identity);
       if (foreign && me.interpretationOn && interpretation !== "failed")
-        interpretation = interpreted ? "ok" : "failed";
+        interpretation = interpreted ? "ok" : missing;
       // 말하는 도중에 들어온 통역은 다음 말부터 적용되므로, 하던 말은 끝까지 원음으로 들려준다.
       const replaced =
         interpreted &&
@@ -103,6 +107,8 @@ export function createLiveCall(
       if (packets !== undefined && packets > reception.packets) {
         // 서버가 끊긴 트랙을 거두기 직전에 무음 패킷을 잠깐 보내므로, 두 번 잇달아 늘어야 받는 중으로 본다.
         reception.live ||= sinceGrowth < STALL_MS;
+        // 한 번 들린 뒤에 끊기면 준비 중이 아니라 고장이다.
+        if (reception.live) preparingUntil = 0;
         reception.grewAt = performance.now();
       } else if (sinceGrowth > STALL_MS) {
         reception.live = false;
@@ -115,6 +121,7 @@ export function createLiveCall(
 
   room
     .on(RoomEvent.Connected, () => {
+      preparingUntil = performance.now() + PREPARE_MS;
       timer = setInterval(() => void checkReception(), CHECK_MS);
     })
     .on(RoomEvent.Disconnected, () => clearInterval(timer))

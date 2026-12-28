@@ -8,6 +8,7 @@ import {
   roomError,
   type RoomSession,
 } from "./roomApi";
+import { useRoomSession } from "./roomSession";
 import { useSession } from "./session";
 import type { Room } from "./useRoom";
 
@@ -80,8 +81,9 @@ export async function joinRoomCall(session: RoomSession, room: Room) {
         connecting: false,
         error: recovered ? "" : error,
       });
-      if (Object.keys(call.volumes).some((id) => !mine.known.has(id)))
-        void loadParticipants(mine);
+      const ids = Object.keys(call.volumes);
+      if (ids.some((id) => !mine.known.has(id)))
+        void loadParticipants(mine, ids);
     };
     mine.live = createLiveCall(
       {
@@ -107,7 +109,14 @@ export async function joinRoomCall(session: RoomSession, room: Room) {
 }
 
 /** 방 화면이 닫혀 있어도 새로 들어온 사람의 언어를 알아야 하므로 화면의 조회에 기대지 않는다. */
-async function loadParticipants(mine: Active) {
+async function loadParticipants(mine: Active, ids: string[]) {
+  // 방 실시간 알림으로 모두의 언어를 이미 받았으면 조회하지 않는다.
+  const joined = useRoomSession.getState().participants;
+  if (ids.every((id) => joined[id])) {
+    mine.known = new Set(Object.keys(joined));
+    mine.live?.setParticipants(Object.values(joined));
+    return;
+  }
   const session = useSession.getState().current;
   if (!session || performance.now() - mine.loadedAt < PARTICIPANTS_RETRY_MS)
     return;

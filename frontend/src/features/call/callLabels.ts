@@ -11,6 +11,7 @@ export const connectionLabels: Record<CallState["connection"], string> = {
 export const interpretationLabels: Record<CallState["interpretation"], string> =
   {
     ok: "통역음을 듣고 있어요.",
+    preparing: "통역을 준비하고 있어요. 그동안 원음이 들려요.",
     failed: "통역이 안 돼서 원음을 들려주고 있어요. 통화는 이어져요.",
     off: "원음을 듣고 있어요.",
   };

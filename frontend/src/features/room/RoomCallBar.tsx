@@ -1,7 +1,12 @@
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { connectionLabels } from "../call/callLabels";
-import { leaveRoomCall, setRoomMicrophone, useRoomCall } from "./roomCall";
+import {
+  leaveRoomCall,
+  setRoomMicrophone,
+  startRoomSound,
+  useRoomCall,
+} from "./roomCall";
 import "./currentRoom.css";
 
 /** 통화 제어가 없는 화면에서도 마이크를 끄고 통화를 나갈 수 있게 한다. */
@@ -30,6 +35,11 @@ export function CallBar() {
       )}
       {call ? (
         <>
+          {call.soundBlocked && (
+            <button type="button" onClick={startRoomSound}>
+              소리 켜기
+            </button>
+          )}
           <button
             type="button"
             aria-label="마이크"

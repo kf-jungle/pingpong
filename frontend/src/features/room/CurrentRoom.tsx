@@ -36,6 +36,7 @@ import {
 import "./currentRoom.css";
 
 import type { RoomDetail } from "./roomSchemas";
+import { reconnectRoomSession, useRoomSession } from "./roomSession";
 import { useRoom, roomKey, type Room } from "./useRoom";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { CallBar } from "./RoomCallBar";
@@ -246,7 +247,12 @@ function ConnectedRoom({
               type="button"
               className="cr-primary"
               disabled={query.isFetching}
-              onClick={() => void query.refetch()}
+              onClick={() => {
+                // 같은 조회가 방 실시간 연결에서도 실패했으면 그 안내까지 함께 복구한다.
+                if (useRoomSession.getState().syncErrorCode)
+                  reconnectRoomSession();
+                void query.refetch();
+              }}
             >
               다시 확인
             </button>
@@ -403,9 +409,11 @@ function RoomVoice({ call, error }: { call: CallState; error: string }) {
       <p role="status">
         {reconnecting
           ? "연결될 때까지 목소리가 들리지 않을 수 있어요."
-          : alone
-            ? "다른 참여자가 통화에 연결하면 목소리가 들려요."
-            : interpretationLabels[call.interpretation]}
+          : call.soundBlocked
+            ? "브라우저가 소리를 막고 있어요. ‘소리 켜기’를 눌러 주세요."
+            : alone
+              ? "다른 참여자가 통화에 연결하면 목소리가 들려요."
+              : interpretationLabels[call.interpretation]}
       </p>
       {error && <p role="alert">{error}</p>}
       <div className="cr-actions">
@@ -617,6 +625,11 @@ function RoomView({
             : "다른 방에 가려면 먼저 퇴장해 주세요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
+        {!preview && voice?.soundBlocked && (
+          <button type="button" className="cr-dark" onClick={startRoomSound}>
+            소리 켜기
+          </button>
+        )}
         <div className="cr-card">
           <span className="cr-tag">{host ? "방장" : "참여자"}</span>
           <h3>{room.name}</h3>
