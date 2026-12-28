@@ -85,7 +85,7 @@ def _pattern(word: str | None, lang: str) -> re.Pattern[str] | None:
     # STT가 띄어쓰기를 다르게 적어도 찾는다.
     body = r"\s*".join(map(re.escape, letters))
     if lang == "ko" and len(letters) == 1:
-        return re.compile(rf"(?<!\w){body}(?={_PARTICLES}(?!\w))")
+        return re.compile(rf"(?<!\w){body}(?={_PARTICLES}(?!\w))", re.IGNORECASE)
     if lang == "en":
         return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
     return re.compile(body, re.IGNORECASE)
