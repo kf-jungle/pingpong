@@ -3,23 +3,13 @@ import { ArrowRight, Plus } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useInvitation } from "../onboarding/invitation";
 import { entryWarning, needsConfirmation } from "./entryWarning";
-import { invitePath, roomCode } from "./roomSchemas";
+import { invitePath, normalizeInviteInput, roomCode } from "./roomSchemas";
 import "./roomHome.css";
-
-function inviteCode(value: string) {
-  const input = value.trim();
-  const digits = input.replace(/[-\s]/g, "");
-  if (roomCode.safeParse(digits).success) return digits;
-  // 붙여 넣은 주소로 이동하지 않고 이 사이트의 초대 경로만 읽는다.
-  const path = input.startsWith(location.origin + "/")
-    ? input.slice(location.origin.length)
-    : input;
-  return invitePath.exec(path.split(/[?#]/, 1)[0])?.[1];
-}
 
 export function RoomHome() {
   const navigate = useNavigate();
   const { state, key } = useLocation();
+  const [input, setInput] = useState("");
   const [invalid, setInvalid] = useState(false);
   return (
     <main className="room-page room-home">
@@ -40,11 +30,12 @@ export function RoomHome() {
           <Plus size={19} aria-hidden="true" /> 게스트로 방 만들기
         </Link>
         <form
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            const code = inviteCode(
-              String(new FormData(event.currentTarget).get("invite")),
-            );
+            const code = roomCode.safeParse(input).success
+              ? input
+              : invitePath.exec(input)?.[1];
             if (!code) {
               setInvalid(true);
               return;
@@ -62,12 +53,21 @@ export function RoomHome() {
             <input
               id="room-invite"
               name="invite"
+              inputMode="numeric"
               placeholder="숫자 6자리 또는 초대 링크"
+              value={input}
               required
               autoComplete="off"
               aria-invalid={invalid}
               aria-describedby={invalid ? "invite-error" : undefined}
-              onChange={() => setInvalid(false)}
+              onChange={(event) => {
+                setInput(normalizeInviteInput(event.target.value, input));
+                setInvalid(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && event.nativeEvent.isComposing)
+                  event.preventDefault();
+              }}
             />
             <button type="submit">
               초대 확인 <ArrowRight size={16} aria-hidden="true" />

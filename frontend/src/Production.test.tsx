@@ -65,8 +65,16 @@ test("방을 만들 때 서버 모집이나 예시 채널 없이 바로 방 이�
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test.each(["7K2-M9Q", "demo-party-invite", "https://other.example/i/example"])(
-  "시연 코드와 다른 사이트의 초대는 받지 않는다 (%s)",
+test.each([
+  "7K2-M9Q",
+  "demo-party-invite",
+  "https://other.example/i/example",
+  "https://other.example/i/012345",
+  "가나다",
+  "12345",
+  "0123456",
+])(
+  "유효하지 않은 코드와 다른 사이트의 초대는 조회하지 않는다 (%s)",
   async (input) => {
     open("/");
     fireEvent.change(await screen.findByLabelText("초대 코드 또는 링크"), {
@@ -78,9 +86,33 @@ test.each(["7K2-M9Q", "demo-party-invite", "https://other.example/i/example"])(
   },
 );
 
+test("초대 코드는 입력 중에도 숫자 여섯 자리까지만 남기고 앞자리 0을 유지한다", async () => {
+  open("/");
+  const input =
+    await screen.findByLabelText<HTMLInputElement>("초대 코드 또는 링크");
+  expect(input.inputMode).toBe("numeric");
+  for (const [value, expected] of [
+    ["한글abc", ""],
+    ["0한1글2", "012"],
+    ["012-3 45", "012345"],
+    ["0123456", "012345"],
+  ]) {
+    fireEvent.change(input, { target: { value } });
+    expect(input.value).toBe(expected);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "초대 확인" }));
+  await screen.findByLabelText("닉네임");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/v1/invites/012345",
+    expect.anything(),
+  );
+});
+
 test.each([
   ["012-345", "012345"],
   [location.origin + "/i/test-link", "test-link"],
+  [location.origin + "/i/link-123_abc?from=chat#join", "link-123_abc"],
 ])("배포 홈에서 초대를 확인하고 동의 화면을 연다 (%s)", async (input, code) => {
   open("/");
   fireEvent.change(await screen.findByLabelText("초대 코드 또는 링크"), {
@@ -139,6 +171,16 @@ test("이전 초대 화면에서 다른 방의 코드를 조회하거나 입장�
   render(<App />);
   await screen.findByText(/입장 정보가 없어요/);
   expect(screen.queryByLabelText("닉네임")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("방에서 새로고침하면 코드 재입력 대신 기존 탭을 안내한다", async () => {
+  open("/rooms/current");
+  await screen.findByText(/참여 기록이 남아/);
+  expect(screen.getByRole("status").textContent).toContain("해당 탭");
+  expect(screen.queryByText(/초대 코드를 다시 입력해 주세요/)).toBeNull();
+  fireEvent.click(screen.getByRole("link", { name: "홈으로 돌아가기" }));
+  await screen.findByLabelText("초대 코드 또는 링크");
   expect(fetch).not.toHaveBeenCalled();
 });
 

@@ -177,14 +177,19 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         <Invite key={link} code={link} />
       ) : pathname === "/rooms/join" && invite ? (
         <Invite key={invite.code} {...invite} />
+      ) : !import.meta.env.DEV && pathname === "/rooms/current" ? (
+        <>
+          <p role="status">
+            이 탭에는 입장 정보가 없어요. 새로고침 후에도 참여 기록이 남아 같은
+            코드로 다시 들어가지 못할 수 있어요. 방을 열어 둔 탭이 있다면 해당
+            탭으로 돌아가세요.
+          </p>
+          <Link to="/screens/home" replace>
+            홈으로 돌아가기
+          </Link>
+        </>
       ) : (
         <>
-          {!import.meta.env.DEV && pathname === "/rooms/current" && (
-            <p role="status">
-              새로고침하거나 다른 탭에서 열면 이전 방으로 자동 복귀할 수 없어요.
-              참여 중인 탭이 남아 있다면 그 탭으로 돌아가세요.
-            </p>
-          )}
           {needsConfirmation("join") && (
             <p role="status">{entryWarning.join}</p>
           )}
