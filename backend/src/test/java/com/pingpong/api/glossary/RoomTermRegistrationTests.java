@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -283,6 +284,29 @@ class RoomTermRegistrationTests {
     void rejectsInvalidInput(String body) throws Exception {
         assertThat(send("POST", body).statusCode()).isEqualTo(422);
         assertThat(savedTerms()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "100, 200, 100, 201",
+        "101, 200, 100, 422",
+        "100, 201, 100, 422",
+        "100, 200, 101, 422"
+    })
+    @DisplayName("통역이 느려지지 않게 원래 표현과 번역은 100자, 뜻은 200자까지만 받는다")
+    void limitsTermLength(int sourceText, int meaning, int translation, int status)
+            throws Exception {
+        var body =
+                """
+                {"source_text": "%s", "source_lang": "ko", "meaning": "%s", "translations": {"en": "%s"}}
+                """
+                        .formatted(
+                                "가".repeat(sourceText),
+                                "나".repeat(meaning),
+                                "a".repeat(translation));
+
+        assertThat(send("POST", body).statusCode()).isEqualTo(status);
+        assertThat(savedTerms()).isEqualTo(status == 201 ? 1 : 0);
     }
 
     @Test

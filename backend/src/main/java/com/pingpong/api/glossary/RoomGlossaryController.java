@@ -66,7 +66,7 @@ class RoomGlossaryController {
             description = "`TERM_CONFLICT`: `old_translations`가 현재 값과 다름")
     @ApiResponse(
             responseCode = "422",
-            description = "`INVALID_REQUEST`: 원래 표현이나 번역이 비었거나, 원래 언어의 번역을 보냄")
+            description = "`INVALID_REQUEST`: 원래 표현이나 번역이 비었거나 너무 김, 원래 언어의 번역을 보냄")
     @PostMapping("/rooms/{room_id}/glossary")
     ResponseEntity<TermResponse> register(
             @PathVariable("room_id") String roomId,
