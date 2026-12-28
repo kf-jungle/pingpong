@@ -59,23 +59,36 @@ export function callConsentEntry() {
 // R029는 모든 동의 항목을 보내므로, 직전 작업이 끝난 뒤 최신 값으로 요청을 만든다.
 type Session = NonNullable<RoomEntry["session"]>;
 const changes = new WeakMap<Session, Promise<RoomEntry | null>>();
+const unconfirmedVoice = new WeakMap<Session, () => Promise<boolean>>();
 
 export async function changeRoomConsent(
   session: Session,
   field: "voiceEnrollment" | "transcript",
   save: (latest: Readonly<Consent>) => Promise<boolean>,
+  recheckVoice?: () => Promise<boolean>,
 ) {
   const previous = changes.get(session);
   const change = async () => {
     const entry = roomEntry(useSession.getState().current);
     if (entry?.session !== session) return null;
-    const value = await save(entry.consent);
+    // PUT 응답을 잃은 경우에는 목소리 동의를 확인하기 전까지 전체 동의를 보내지 않는다.
+    const confirm = unconfirmedVoice.get(session);
+    let consent = entry.consent;
+    if (field === "transcript" && confirm) {
+      const voiceEnrollment = await confirm();
+      if (roomEntry(useSession.getState().current)?.session !== session)
+        return null;
+      consent = { ...consent, voiceEnrollment };
+    }
+    if (recheckVoice) unconfirmedVoice.set(session, recheckVoice);
+    const value = await save(consent);
+    unconfirmedVoice.delete(session);
     const current = useSession.getState().current;
     const latest = roomEntry(current);
     if (!current || latest?.session !== session) return null;
     const updated = {
       ...latest,
-      consent: { ...latest.consent, [field]: value },
+      consent: { ...consent, [field]: value },
     };
     useSession.setState({ current: { ...current, entry: updated } });
     return updated;

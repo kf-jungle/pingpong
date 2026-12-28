@@ -26,37 +26,55 @@ const status = z
     transcript: s.transcript_consent,
   }));
 
-async function selection(
+type VoiceChange = { id: string | null; enabled: boolean; grant: boolean };
+
+async function requestVoice(
+  session: RoomSession,
+  change?: VoiceChange,
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(10000);
+  const path =
+    "/api/v1/rooms/" +
+    encodeURIComponent(session.roomId) +
+    "/participants/me/voice-sample";
+  const response = await voiceFetch(path, {
+    method: change ? "PUT" : "GET",
+    headers: {
+      Authorization: "Bearer " + session.roomToken,
+      "Content-Type": "application/json",
+    },
+    body: change
+      ? JSON.stringify({
+          voice_sample_id: change.id,
+          voice_clone_on: change.enabled,
+          grant_voice_consent: change.grant,
+        })
+      : undefined,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
+  const result = status.parse(await response.json());
+  signal?.throwIfAborted();
+  return result;
+}
+
+function selection(
   session: RoomSession,
   signal: AbortSignal,
-  change?: { id: string | null; enabled: boolean; grant: boolean },
+  change?: VoiceChange,
 ) {
-  return readOrChangeVoice(session, async () => {
+  // 화면이 닫혀도 이미 요청한 저장은 세션의 동의 큐에서 끝까지 처리한다.
+  if (change)
+    return readOrChangeVoice(
+      session,
+      () => requestVoice(session, change),
+      () => requestVoice(session),
+    );
+  return readOrChangeVoice(session, () => {
     signal.throwIfAborted();
-    const path =
-      "/api/v1/rooms/" +
-      encodeURIComponent(session.roomId) +
-      "/participants/me/voice-sample";
-    const response = await voiceFetch(path, {
-      method: change ? "PUT" : "GET",
-      headers: {
-        Authorization: "Bearer " + session.roomToken,
-        "Content-Type": "application/json",
-      },
-      body: change
-        ? JSON.stringify({
-            voice_sample_id: change.id,
-            voice_clone_on: change.enabled,
-            grant_voice_consent: change.grant,
-          })
-        : undefined,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      cache: "no-store",
-    });
-    if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
-    const result = status.parse(await response.json());
-    signal.throwIfAborted();
-    return result;
+    return requestVoice(session, undefined, signal);
   });
 }
 

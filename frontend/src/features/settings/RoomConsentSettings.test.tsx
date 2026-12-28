@@ -18,6 +18,8 @@ import {
 import { emptyConsent } from "../onboarding/consent";
 import { needsTranscriptConsent } from "../records/consent";
 import { changeRoomConsent, useSession } from "../room/session";
+import { RoomVoice } from "../voice/RoomVoice";
+import { markReady, saveSample } from "../voice/sample";
 import { RoomConsentSettings } from "./RoomConsentSettings";
 
 function join() {
@@ -144,4 +146,84 @@ test("숫자 초대 후 시연으로 이동하면 시연 영수증만 바꾸고 
   );
   expect(useSession.getState().current).toBe(current);
   expect(current?.entry?.consent.transcript).toBe(false);
+});
+
+test.each(["지연", "유실"])(
+  "목소리 저장 응답 %s 중 탭을 바꾸고 기록 동의를 변경해도 복제 동의를 보존한다",
+  async (outcome) => {
+    join();
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    saveSample("vs_first");
+    markReady("vs_first");
+    let committed = false;
+    let body: unknown = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init) => {
+        if (url.endsWith("/consents")) {
+          body = JSON.parse(init.body);
+          return Response.json(body);
+        }
+        if (init.method === "PUT") {
+          committed = JSON.parse(init.body).grant_voice_consent;
+          await response;
+          init.signal.throwIfAborted();
+          if (outcome === "유실") throw new TypeError("offline");
+        }
+        return Response.json({
+          voice_sample_id: committed ? "vs_first" : null,
+          voice_clone_on: committed,
+          voice_sample_consent: committed,
+          ai_processing_consent: true,
+          transcript_consent: false,
+          state: committed ? "ready" : "none",
+        });
+      }),
+    );
+    try {
+      const view = render(<RoomVoice ready={true} />);
+      fireEvent.click(await screen.findByRole("switch", { name: /복제 켜기/ }));
+      await waitFor(() => expect(committed).toBe(true));
+      view.rerender(<RoomConsentSettings />);
+      fireEvent.click(
+        await screen.findByRole("switch", { name: "현재 방 대화 기록 동의" }),
+      );
+      release();
+      await waitFor(() => expect(body).not.toBeNull());
+      expect(body).toMatchObject({ voice_sample: true, transcript: true });
+    } finally {
+      saveSample(null);
+      release();
+    }
+  },
+);
+
+test("복제 동의 저장과 재확인이 모두 실패하면 이전 값을 보내지 않고 다음 요청에서 다시 확인한다", async () => {
+  const session = join();
+  const confirm = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(true);
+  const change = changeRoomConsent(
+    session,
+    "voiceEnrollment",
+    async () => {
+      throw new Error("timeout");
+    },
+    confirm,
+  );
+  await expect(change).rejects.toThrow("timeout");
+  const save = vi.fn(async () => true);
+  await expect(changeRoomConsent(session, "transcript", save)).rejects.toThrow(
+    "offline",
+  );
+  expect(save).not.toHaveBeenCalled();
+  await changeRoomConsent(session, "transcript", save);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ voiceEnrollment: true }),
+  );
+  expect(confirm).toHaveBeenCalledTimes(2);
 });
