@@ -1,6 +1,8 @@
 package com.pingpong.api.websocket;
 
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.call.DisconnectWatcher;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
 import jakarta.annotation.PreDestroy;
@@ -47,10 +49,12 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private static final UriTemplate ROOM_PATH = new UriTemplate("/ws/rooms/{room_id}");
     private static final String ATTR_ROOM_ID = "roomId";
     private static final String ATTR_AUTHENTICATED = "authenticated";
+    private static final String ATTR_PARTICIPANT = "participant";
 
     private final RoomTokenService roomTokenService;
     private final RoomParticipation roomParticipation;
     private final RoomSessionRegistry registry;
+    private final DisconnectWatcher disconnects;
     private final JsonMapper json;
     private final Duration authTimeout;
     private final ScheduledExecutorService scheduler;
@@ -61,11 +65,13 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             RoomTokenService roomTokenService,
             RoomParticipation roomParticipation,
             RoomSessionRegistry registry,
+            DisconnectWatcher disconnects,
             JsonMapper json,
             @Value("${pingpong.websocket.auth-timeout:5s}") Duration authTimeout) {
         this.roomTokenService = roomTokenService;
         this.roomParticipation = roomParticipation;
         this.registry = registry;
+        this.disconnects = disconnects;
         this.json = json;
         this.authTimeout = authTimeout;
         this.scheduler =
@@ -122,6 +128,10 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         cleanup(session);
+        // 통화에 연결하지 않은 참여자는 LiveKit 퇴장 알림이 오지 않으므로 여기서도 알린다.
+        if (session.getAttributes().get(ATTR_PARTICIPANT) instanceof RoomParticipant participant) {
+            disconnects.onDisconnected(participant);
+        }
     }
 
     private void handleAuthMessage(WebSocketSession session, String payload) {
@@ -180,6 +190,7 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                 // 응답 직후 발행되는 이벤트를 놓치지 않도록 먼저 등록한다.
                 // 방 이벤트도 같은 세션 잠금에서 전송하므로 auth.ok보다 앞서지 않는다.
                 registry.register(participant, session);
+                session.getAttributes().put(ATTR_PARTICIPANT, participant);
                 try {
                     // 첫 참여 조회 후 퇴장 이벤트가 발행됐을 수 있다. 등록한 뒤 같은 세션 잠금에서
                     // 다시 확인하면, 이전 퇴장은 거절되고 이후 퇴장은 등록된 세션을 종료할 수 있다.

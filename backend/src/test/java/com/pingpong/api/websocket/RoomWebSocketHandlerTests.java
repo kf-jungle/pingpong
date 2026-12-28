@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.call.DisconnectWatcher;
 import com.pingpong.api.room.RoomParticipation;
 import java.io.IOException;
 import java.net.URI;
@@ -41,6 +42,7 @@ class RoomWebSocketHandlerTests {
                     tokens,
                     participation,
                     registry,
+                    mock(DisconnectWatcher.class),
                     JsonMapper.builder().build(),
                     Duration.ofSeconds(5));
     private final TextMessage auth =

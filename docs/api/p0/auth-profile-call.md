@@ -482,19 +482,16 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `id` | string | O | 이벤트 ID. 중복 처리 방지에 사용 | 제안 |
-| `event` | string | O | 이벤트 이름. `participant_joined`, `participant_left`를 처리 | 제안 |
-| `createdAt` | integer | O | 이벤트 발생 시각. UNIX 시각(초) | 제안 |
+| `event` | string | O | 이벤트 이름. `participant_left`만 처리 | 제안 |
 | `room` | object | X | LiveKit 방 정보. 방과 관련된 이벤트에만 포함 | 제안 |
 | `room.name` | string | O | LiveKit 방 이름. PingPong의 `room_id`와 연결 | 제안 |
 | `participant` | object | X | LiveKit 참여자 정보. 참여자 이벤트에만 포함 | 제안 |
 | `participant.identity` | string | O | LiveKit 참여자 식별자. PingPong의 `participant_id`와 연결 | 제안 |
+| `participant.kind` | string | X | 참여자 종류. 사람이면 생략되고, 통역 워커(`AGENT`)는 처리하지 않음 | 제안 |
 
 ```json
 {
-  "id": "<이벤트 UUID>",
-  "event": "participant_joined",
-  "createdAt": 1798632000,
+  "event": "participant_left",
   "room": {
     "name": "r_7"
   },
@@ -513,8 +510,9 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 **참고**
 
 - 요청 형식은 LiveKit이 정하므로 `snake_case`를 쓰지 않는다. 표에는 사용할 필드만 적었다.
+- 통화 퇴장을 바로 방 퇴장으로 처리하지 않는다. 60초 뒤에 통화와 방 WebSocket이 모두 끊겨 있을 때만 퇴장시킨다.
 - `Content-Type`은 `application/webhook+json`이다. `Authorization` 헤더의 JWT에 본문의 SHA-256 해시가 들어 있으므로, 본문을 변환하기 전의 원문으로 검증한다.
-- LiveKit은 전송에 실패하면 여러 번 재시도하지만 도착을 보장하지 않는다. 같은 `id`는 한 번만 처리하고, 처리하지 않는 이벤트에도 204를 반환한다. 오류를 반환하면 재시도가 끝날 때까지 다음 이벤트가 늦어진다. [LiveKit 웹훅 문서](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
+- LiveKit은 전송에 실패하면 여러 번 재시도하지만 도착을 보장하지 않는다. 같은 이벤트가 여러 번 와도 결과가 같고, 처리하지 않는 이벤트에도 204를 반환한다. 오류를 반환하면 재시도가 끝날 때까지 다음 이벤트가 늦어진다. [LiveKit 웹훅 문서](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)
 
 ## 1:1 통화
 

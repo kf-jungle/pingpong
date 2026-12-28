@@ -12,8 +12,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import retrofit2.Response;
 
-/** 방에서 나간 참여자의 통화 연결을 끊는다. */
+/** 참여자의 통화 연결을 확인하고 끊는다. */
 @Service
 public class CallConnectionService {
 
@@ -60,6 +61,24 @@ public class CallConnectionService {
         schedule(roomId, participantId, revoked, 1, 0);
     }
 
+    /** 지금 통화에 연결돼 있는지 LiveKit 에 묻는다. 알 수 없으면 예외를 던지므로 끊긴 것으로 보지 않는다. */
+    boolean isConnected(String roomId, String participantId) throws IOException {
+        var response = livekit.getParticipant(roomId, participantId).execute();
+        if (response.isSuccessful()) {
+            return true;
+        }
+        if (isNotFound(response)) {
+            return false;
+        }
+        throw new IOException("HTTP " + response.code());
+    }
+
+    /** 이미 나간 참여자나 닫힌 방이면 not_found 다. 주소가 틀려도 404 가 오므로 본문까지 본다. */
+    private static boolean isNotFound(Response<?> response) throws IOException {
+        var error = response.errorBody();
+        return error != null && error.string().contains("\"not_found\"");
+    }
+
     private void schedule(
             String roomId, String participantId, boolean revoked, int attempt, long delaySeconds) {
         removals.schedule(
@@ -83,9 +102,7 @@ public class CallConnectionService {
             if (response.isSuccessful()) {
                 return;
             }
-            // 이미 나간 참여자나 닫힌 방이면 not_found 다. 주소가 틀려도 404 가 오므로 본문까지 본다.
-            var error = response.errorBody();
-            if (error != null && error.string().contains("\"not_found\"")) {
+            if (isNotFound(response)) {
                 return;
             }
             failure = "HTTP " + response.code();
