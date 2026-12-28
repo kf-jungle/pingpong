@@ -27,6 +27,7 @@ import org.springframework.web.socket.WebSocketSession;
 public class RoomSessionRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(RoomSessionRegistry.class);
+    private static final String ATTR_AWAITING_PONG = "awaitingPong";
 
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, Set<WebSocketSession>>>
             rooms = new ConcurrentHashMap<>();
@@ -115,13 +116,23 @@ public class RoomSessionRegistry {
     }
 
     // 방 이벤트가 없어도 Nginx의 읽기 제한(120초) 전에 제어 프레임을 보낸다.
-    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:45s}")
+    // 인터넷이 끊기면 종료 신호가 오지 않으므로, 지난 ping에 답이 없는 연결은 끊긴 것으로 본다.
+    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:20s}")
     void pingRegisteredSessions() {
         for (var roomId : rooms.keySet()) {
             for (var session : sessionsInRoom(roomId)) {
-                sendRegistered(session, new PingMessage());
+                if (session.getAttributes().put(ATTR_AWAITING_PONG, Boolean.TRUE) == null) {
+                    sendRegistered(session, new PingMessage());
+                } else {
+                    unregister(session);
+                    closeQuietly(session, CloseStatus.SESSION_NOT_RELIABLE);
+                }
             }
         }
+    }
+
+    void pongReceived(WebSocketSession session) {
+        session.getAttributes().remove(ATTR_AWAITING_PONG);
     }
 
     public boolean sendRegisteredText(WebSocketSession session, String payload) {
