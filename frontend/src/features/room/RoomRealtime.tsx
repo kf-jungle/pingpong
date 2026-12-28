@@ -90,10 +90,13 @@ export function RoomRealtime() {
         ? "방장이 회원님을 내보냈어요."
         : "방에서 퇴장했어요."
       : undefined;
-    void navigate("/screens/code", {
-      replace: true,
-      state: { roomAccessLost: !left, leftMessage },
-    });
+    void navigate(
+      left && !state.removedByHost ? "/screens/login" : "/screens/code",
+      {
+        replace: true,
+        state: { roomAccessLost: !left, leftMessage },
+      },
+    );
     if (import.meta.env.DEV && leftMessage) notify(leftMessage);
   }, [ended, left, roomToken, navigate]);
   return null;

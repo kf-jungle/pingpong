@@ -110,9 +110,7 @@ export function CallDock({
           <RoomAvatar nickname={me.nickname} />
           <div>
             <b>{me.nickname}</b>
-            <small>
-              {gameName(room.game)} · {languages[room.speakLang]}
-            </small>
+            <small>게스트 · {gameName(room.game)}</small>
           </div>
           {import.meta.env.DEV && (
             <button

@@ -59,7 +59,7 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
 
 function BlockedEntry() {
   const navigate = useNavigate();
-  const close = () => void navigate("/screens/home", { replace: true });
+  const close = () => void navigate("/rooms/current", { replace: true });
   return (
     <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
       <p>
@@ -112,7 +112,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
     if (pathname.startsWith("/rooms/") || pathname.startsWith("/i/"))
-      document.title = "파티방 · PingPong";
+      document.title = "임시방 · PingPong";
   }, [pathname]);
   if (pathname === "/rooms/current") {
     if (current) {
@@ -134,7 +134,8 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
     !pathname.startsWith("/i/")
   )
     return <Navigate to="/" replace />;
-  const backdrop = import.meta.env.DEV ? home : <WebScreen backdrop />;
+  const backdrop =
+    import.meta.env.DEV && !state?.guest ? home : <WebScreen backdrop />;
   const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
@@ -184,7 +185,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   return (
     <main className="room-page">
       <nav>
-        <Link to="/screens/home">
+        <Link to="/screens/login">
           <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
         </Link>
         <Link

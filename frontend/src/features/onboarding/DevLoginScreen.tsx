@@ -7,7 +7,9 @@ export function DevLoginScreen() {
     <LoginScreen>
       <>
         <div className="room-links">
-          <Link to="/rooms/new">게스트로 방 만들기</Link>
+          <Link to="/rooms/new" state={{ guest: true }}>
+            게스트로 방 만들기
+          </Link>
         </div>
         <p className="mut">가입 없이 서버에 입장할 수 있어요.</p>
         <div className="fld">

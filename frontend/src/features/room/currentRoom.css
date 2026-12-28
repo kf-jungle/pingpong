@@ -225,11 +225,15 @@
 }
 .cr-rail header,
 .cr-main header {
+  flex: none;
   min-height: 76px;
   flex-wrap: wrap;
   padding: 12px 16px 12px 20px;
 }
 .cr-ui .cr-rail header .cr-brand {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
   margin: 0;
   font-size: 16px;
   color: inherit;
@@ -256,8 +260,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #e9ebef;
-  padding: 5px 12px;
+  background: #eceef3;
+  padding: 8px 12px;
   border-radius: 9px;
 }
 .cr-rail p {
@@ -267,17 +271,27 @@
 }
 .cr-rail .cr-list {
   display: grid;
-  gap: 6px;
-  padding-inline: 12px;
+  gap: 10px;
+  padding: 12px 12px 6px 40px;
   font-size: 14px;
+}
+.cr-ui .cr-host {
+  color: #ac6500;
+  vertical-align: text-bottom;
+  margin-inline-start: 5px;
 }
 .cr-list small,
 .cr-channel small {
   font-size: 13px;
 }
+.cr-channel b {
+  flex: 1;
+}
+.cr-list li > small {
+  margin-left: auto;
+}
 .cr-list li > small,
 .cr-channel small {
-  margin-left: auto;
   flex: none;
 }
 .cr-rail .cr-list .av {
@@ -367,6 +381,19 @@
   padding-inline: 0;
   gap: 16px;
 }
+.cr-room-heading,
+.cr-room-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cr-room-heading {
+  flex: 1;
+  min-width: 0;
+}
+.cr-room-heading small {
+  flex: none;
+}
 .cr-main header small,
 .cr-tools,
 .cr-captions .cr-actions span {
@@ -383,7 +410,7 @@
   margin-left: auto;
   gap: 6px;
 }
-/* 배포본에서는 아직 연결하지 않은 메뉴를 숨기고, 활성화되면 바로 노출한다. */
+/* 실제 방에서는 아직 연결하지 않은 메뉴를 숨긴다. */
 .cr-tools[data-live="true"] button:disabled {
   display: none;
 }
@@ -399,14 +426,24 @@
 }
 .cr-main .cr-members {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px 44px;
-  padding: 25px 12px;
+  flex: none;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  gap: 20px;
+  padding-block: 10px;
 }
 .cr-members li {
-  width: min(228px, 100%);
+  flex: 0 1 252px;
+  min-width: 180px;
+  padding: 12px;
+  border-radius: 12px;
   gap: 14px;
-  font-size: 17px;
+  scroll-snap-align: start;
+}
+.cr-members .cr-speaking {
+  background: #f7f5ff;
 }
 .cr-main .cr-members .av {
   width: 44px;
@@ -423,17 +460,42 @@
   margin-left: 8px;
   padding-left: 8px;
 }
-.cr-members .lucide {
+.cr-members li > .lucide {
   margin-left: auto;
   color: var(--cr-muted);
 }
-.cr-members .cr-speaking .lucide {
+.cr-members .cr-speaking > .lucide {
   color: var(--cr-accent);
 }
-.cr-main:has(.cr-tools [aria-pressed="false"]) .cr-members .av {
-  font-size: var(--cr-expanded-initial, 30px);
-  width: var(--cr-expanded-face, 80px);
-  height: var(--cr-expanded-face, 80px);
+.cr-main .cr-leave {
+  border-color: transparent;
+  padding-inline: 10px;
+}
+.cr-interpretation,
+.cr-interpretation span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr-interpretation {
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cr-line);
+}
+.cr-interpretation h2 svg {
+  color: var(--cr-accent);
+}
+.cr-interpretation small {
+  padding: 4px 10px;
+  background: var(--cr-soft);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 20px;
+}
+.cr-interpretation span {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--cr-muted);
 }
 .cr-empty {
   display: grid;
@@ -592,46 +654,84 @@
   margin-left: -6px;
 }
 @media (min-width: 721px) {
-  .cr-rail:has([hidden]) {
+  .cr-rail:has(aside[hidden]) {
     width: 68px;
   }
-  .cr-rail:has([hidden]) header {
+  .cr-rail:has(aside[hidden]) header {
     padding: 12px;
     justify-content: center;
   }
-  .cr-rail:has([hidden]) header :is(.cr-brand span, button[aria-label]) {
+  .cr-rail:has(aside[hidden]) header :is(.cr-brand span, button[aria-label]) {
     margin: 0;
   }
-  .cr-rail:has([hidden])
+  .cr-rail:has(aside[hidden])
     :is(.cr-brand span, .cr-profile, .cr-dock .cr-actions > :not(button)) {
     display: none;
   }
-  .cr-rail:has([hidden]) .cr-dock {
+  .cr-rail:has(aside[hidden]) .cr-dock {
     width: 100%;
   }
-  .cr-rail:has([hidden]) .cr-actions {
+  .cr-rail:has(aside[hidden]) .cr-actions {
     padding: 0;
     justify-content: center;
   }
-  .cr-rail:has([hidden]) .cr-danger {
+  .cr-rail:has(aside[hidden]) .cr-danger {
     margin: 0;
   }
-  .cr-rail:has([hidden]) .cr-controls {
+  .cr-rail:has(aside[hidden]) .cr-controls {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1160px) {
+  .cr-main header .cr-game {
+    display: none;
+  }
+  .cr-main header {
+    gap: 8px;
+  }
+  .cr-main {
+    padding-inline: 20px;
+  }
+  .cr-main .cr-members {
+    gap: 8px;
+  }
+}
+@media (max-width: 980px) {
+  .cr-main header {
+    gap: 4px;
+  }
+  .cr-room-heading,
+  .cr-room-actions {
+    flex-basis: 100%;
+    gap: 8px;
+  }
+  .cr-main .cr-tools {
+    margin: 0 auto 0 0;
+    gap: 4px;
+  }
+  .cr-ui .cr-tools button[aria-label] {
+    margin: 0;
   }
 }
 @media (max-width: 720px) {
   .cr-ui.cr-lobby:not(.cr-feedback) {
-    display: block;
+    flex-direction: column;
     overflow: auto;
   }
-  .cr-rail,
-  .cr-main {
-    overflow: visible;
-    border: 0;
+  .cr-rail {
+    display: contents;
+  }
+  .cr-rail header,
+  .cr-rail aside {
+    background: var(--cr-soft);
+    flex: none;
+  }
+  .cr-dock {
+    order: 1;
   }
   .cr-main {
     padding-inline: 16px;
+    min-height: 280px;
   }
   .cr-rail header,
   .cr-main header {
@@ -643,7 +743,7 @@
   .cr-dock {
     width: 100%;
   }
-  .cr-rail:has([hidden]) .cr-profile {
+  .cr-rail:has(aside[hidden]) .cr-profile {
     display: none;
   }
   .cr-main header h1 {
@@ -653,33 +753,42 @@
     font-size: 13px;
     gap: 5px;
   }
-  .cr-main .cr-tools {
-    margin: 0;
-    flex-basis: 50%;
+  .cr-room-actions {
     gap: 4px;
   }
-  .cr-main .cr-dark {
-    margin-left: auto;
+  .cr-ui .cr-tools button[aria-label] {
+    padding-inline: 6px;
+  }
+  .cr-tools button span {
+    display: none;
+  }
+  .cr-room-actions :is(.cr-dark, .cr-leave) {
+    padding-inline: 9px;
+    font-size: 14px;
   }
   .cr-main .cr-members {
-    --cr-expanded-face: 44px;
-    --cr-expanded-initial: 17px;
-    padding: 14px 4px;
-    gap: 8px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scroll-snap-type: x proximity;
+    padding: 6px 0;
   }
   .cr-members li {
-    width: auto;
-    flex: 0 0 max(171px, min(210px, 50% - 4px));
-    font-size: 15px;
+    flex: 0 0 min(210px, 50% - 4px);
+    min-width: 0;
+    font-size: 14px;
     gap: 8px;
-    scroll-snap-align: start;
+    padding: 7px 5px;
   }
-  .cr-members .cr-state {
-    white-space: nowrap;
+  .cr-members:has(li:nth-child(3)) li {
+    flex-basis: clamp(128px, 43%, 195px);
+  }
+  .cr-members small {
+    font-size: 12px;
+  }
+  .cr-state span {
+    margin-left: 4px;
+    padding-left: 4px;
+  }
+  .cr-interpretation,
+  .cr-interpretation span {
+    gap: 6px;
   }
   .cr-main .cr-members .av {
     width: 34px;
@@ -723,6 +832,20 @@
   }
   .cr-captions p {
     font-size: 17px;
+  }
+}
+
+@media (max-width: 380px) {
+  .cr-room-actions :is(.cr-dark, .cr-leave) svg {
+    display: none;
+  }
+  .cr-members li {
+    gap: 5px;
+  }
+  .cr-main .cr-members .av {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
   }
 }
 

@@ -73,10 +73,11 @@ function openRoom(path: string, reactStrictMode = false) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <RoomRealtime />
+        <Link to="/screens/set-account">테스트 화면 이동</Link>
         <Routes>
           <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
           <Route
-            path="/screens/home"
+            path="/screens/set-account"
             element={<Link to="/rooms/current">방으로 돌아가기</Link>}
           />
           <Route
@@ -206,10 +207,25 @@ test("배포 첫 화면에서 기존 방으로 복귀하면 홈을 거치지 않
     .mockResolvedValueOnce(details("012345", resumeFixture.session_version));
   vi.stubGlobal("fetch", request);
   openRoom("/");
+  fireEvent.click(screen.getByRole("button", { name: "입장 도움말" }));
   fireEvent.click(screen.getByRole("button", { name: "기존 방으로 돌아가기" }));
   await screen.findByRole("button", { name: "통화 연결" });
   expect(screen.queryByRole("link", { name: "방으로 돌아가기" })).toBeNull();
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("참여 중인 게스트는 홈 주소를 열어도 하나의 음성 채널이 있는 현재 방으로 돌아온다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const request = mockCurrentRoom();
+  openRoom("/screens/home");
+  await screen.findByRole("heading", { name: "현재 방" });
+  const rail = screen.getByLabelText("임시방 정보");
+  expect(rail.querySelectorAll(".cr-channel")).toHaveLength(1);
+  expect(rail.textContent).not.toContain("내 언어");
+  expect(screen.queryByRole("button", { name: /홈/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /홈/ })).toBeNull();
+  expectDetailsOnly(request);
 });
 
 test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화만 끊으면 방에 남는다", async () => {
@@ -273,7 +289,7 @@ test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대
 });
 
 test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
-  "홈에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
+  "다른 화면에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
   async (order) => {
     useSession.setState({ current });
     const issue = delayedResponse();
@@ -300,7 +316,7 @@ test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
     fireEvent.click(await screen.findByRole("button", button));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
-    fireEvent.click(screen.getByRole("link", { name: "PingPong 홈" }));
+    fireEvent.click(screen.getByRole("link", { name: "테스트 화면 이동" }));
     const back = await screen.findByRole("link", { name: "방으로 돌아가기" });
     await waitFor(() =>
       expect(client.getQueryCache().getAll()).toHaveLength(0),
@@ -578,8 +594,9 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
 });
 
 test.each(["left", "removed"])(
-  "본인의 %s 이벤트를 받으면 초대 화면으로 이동하고 실제 세션을 정리한다",
+  "본인의 %s 이벤트를 받으면 퇴장 사유에 따라 이동하고 실제 세션을 정리한다",
   async (reason) => {
+    vi.stubEnv("DEV", false);
     useSession.setState({ current });
     const request = mockCurrentRoom();
     openRoom("/rooms/current");
@@ -593,7 +610,9 @@ test.each(["left", "removed"])(
         data: { participant_id: current.participantId, count: 0, reason },
       }),
     );
-    await screen.findByRole("heading", { name: "코드 입력 화면" });
+    await screen.findByRole("heading", {
+      name: reason === "left" ? "로그인" : "코드 입력 화면",
+    });
     expect(useSession.getState().current).toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
   },
@@ -655,7 +674,8 @@ test("배포 방에서 퇴장을 취소하면 자리를 유지하고 확인한 �
   request.mockResolvedValueOnce(new Response(null, { status: 204 }));
   fireEvent.click(leave);
   fireEvent.click(screen.getByRole("button", { name: "나가기" }));
-  await screen.findByRole("heading", { name: "코드 입력 화면" });
+  await screen.findByRole("heading", { name: "로그인" });
+  await screen.findByText("방에서 퇴장했어요.");
   expect(request).toHaveBeenCalledTimes(2);
   expect(request).toHaveBeenLastCalledWith(
     "/api/v1/rooms/r_active/participants/me",

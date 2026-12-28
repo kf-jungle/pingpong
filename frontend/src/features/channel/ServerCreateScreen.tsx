@@ -133,7 +133,7 @@ export function ServerCreateScreen({ children }: { children?: ReactNode }) {
                   취소
                 </button>
               ) : (
-                <Link className="btn qui" to="/screens/home">
+                <Link className="btn qui" to="/screens/login">
                   취소
                 </Link>
               )}
