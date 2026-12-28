@@ -62,8 +62,10 @@ class SecurityConfig {
         return common(http)
                 // 방 초안은 방에 들어가기 전에 만들어서 room_token 이 없다.
                 .securityMatcher(allOf(pathPattern(ROOM), not(pathPattern("/api/v1/rooms/draft"))))
-                .sessionManagement(
-                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                                // 기본값은 요청마다 로그인 세션의 ID 를 바꿔서, 겹친 요청이 500 이 되거나 게스트가 바뀐다.
+                                .sessionFixation(fixation -> fixation.none()))
                 .addFilterBefore(
                         new RoomTokenFilter(roomTokens), AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(requests ->
