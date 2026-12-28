@@ -1,0 +1,14 @@
+{
+  "type": "glossary.updated",
+  "data": {
+    "action": "delete",
+    "term": {
+      "term_id": "t_1",
+      "source_text": "확킬",
+      "source_lang": "ko",
+      "meaning": null,
+      "translations": { "en": "finish him" },
+      "created_by": "p_1"
+    }
+  }
+}

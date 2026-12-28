@@ -42,6 +42,8 @@ export type RoomSessionState = {
   listeningMode: ListeningMode;
   participantVolumes: Record<string, number>;
   savedAudioBeforeFallback: SavedAudioSettings | null;
+  /** 방 용어집을 다시 읽어야 할 때마다 1씩 커진다. */
+  glossaryChanges: number;
 };
 
 const initialSessionState: RoomSessionState = {
@@ -61,6 +63,7 @@ const initialSessionState: RoomSessionState = {
   listeningMode: "translated",
   participantVolumes: {},
   savedAudioBeforeFallback: null,
+  glossaryChanges: 0,
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -282,6 +285,12 @@ function applyRoomEvent(
   }
 }
 
+function markGlossaryChanged() {
+  useRoomSession.setState(({ glossaryChanges }) => ({
+    glossaryChanges: glossaryChanges + 1,
+  }));
+}
+
 export type ConnectRoomSessionOptions = {
   roomId: string;
   roomToken: string;
@@ -440,6 +449,8 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         endSession("FORBIDDEN");
         return;
       }
+      // 끊긴 동안 바뀐 용어는 알림을 받지 못했으므로 다시 읽게 한다.
+      if (authenticated) markGlossaryChanged();
       authenticated = true;
       useRoomSession.setState({
         myParticipantId: auth.participantId,
@@ -450,7 +461,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     },
     onEvent(event) {
       if (generation !== sessionGeneration) return;
-      if (event.type === "glossary.updated") return;
+      if (event.type === "glossary.updated") {
+        markGlossaryChanged();
+        return;
+      }
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
       if (

@@ -29,6 +29,21 @@ public class RoomParticipation {
                 .single();
     }
 
+    /** 지금 참여 중인 방장인지 확인한다. */
+    public boolean isHost(String roomId, String participantId) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM participants
+                            WHERE room_id = ? AND participant_id = ? AND is_host AND left_at IS NULL
+                        )
+                        """)
+                .param(roomId)
+                .param(participantId)
+                .query(Boolean.class)
+                .single();
+    }
+
     // 퇴장과 동의 변경이 겹쳐도 이미 나간 참여자의 상태를 바꾸지 않으며, 게스트 여부를 함께 반환한다.
     public Optional<Boolean> updateConsents(RoomParticipant participant, Consents consents) {
         return jdbc.sql(
