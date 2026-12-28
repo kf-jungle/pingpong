@@ -10,7 +10,11 @@ import java.util.Map;
 record RegisterTermRequest(
         @NotNull @Size(max = 100) @Schema(description = "원래 표현", example = "개피") String sourceText,
         @NotNull @Schema(description = "원래 표현의 언어") Lang sourceLang,
-        @Size(max = 200) @Schema(description = "모국어로 쓴 뜻", example = "체력이 거의 없음") String meaning,
+        @Size(max = 200)
+                @Schema(
+                        description = "모국어로 쓴 뜻. 보내지 않으면 전에 쓴 뜻을 남기고, 빈 글자면 지운다",
+                        example = "체력이 거의 없음")
+                String meaning,
         @NotNull @Schema(description = "언어 코드별 번역 표현")
                 Map<Lang, @Size(max = 100) String> translations,
         @Schema(description = "화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용")

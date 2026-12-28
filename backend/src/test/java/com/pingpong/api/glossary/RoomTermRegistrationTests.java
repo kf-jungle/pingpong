@@ -288,6 +288,27 @@ class RoomTermRegistrationTests {
     }
 
     @Test
+    @DisplayName("뜻을 빈 글자로 보내면 지우고, 처음부터 비어 있으면 뜻이 없는 용어로 저장한다")
+    void clearsMeaningWhenBlank() throws Exception {
+        for (var meaning : new String[] {"", "기절시킴", " "}) {
+            var response =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": "눕혔다", "source_lang": "ko", "meaning": "%s",
+                             "translations": {"en": "knocked"}}
+                            """
+                                    .formatted(meaning));
+            var saved = json.readTree(response.body()).required("meaning");
+            if (meaning.isBlank()) {
+                assertThat(saved.isNull()).isTrue();
+            } else {
+                assertThat(saved.stringValue()).isEqualTo(meaning);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("대소문자나 띄어쓰기만 다르면 같은 용어로 보고 번역을 하나만 남긴다")
     void treatsSameWordAsWorkerDoes() throws Exception {
         send(

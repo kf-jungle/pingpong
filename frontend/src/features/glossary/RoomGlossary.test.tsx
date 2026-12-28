@@ -19,7 +19,7 @@ const term = (en: string) => ({
   term_id: "t_1",
   source_text: "확킬",
   source_lang: "ko",
-  meaning: null,
+  meaning: null as string | null,
   translations: { en },
   created_by: "p_1",
 });
@@ -220,11 +220,15 @@ async function writeMeaning(word: string, meaning: string) {
   fireEvent.change(field("한국어 용어"), { target: { value: word } });
   fireEvent.change(field("뜻"), { target: { value: meaning } });
 }
-const previewed = (en: string, old: Record<string, string>) =>
+const previewed = (
+  en: string,
+  old: Record<string, string>,
+  oldMeaning: string | null = null,
+) =>
   Response.json({
     translations: { en },
     old_translations: old,
-    old_meaning: null,
+    old_meaning: oldMeaning,
   });
 
 test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지금 번역과 비교한다", async () => {
@@ -333,6 +337,123 @@ test("고치던 용어에서 AI가 만든 번역이 지워져도 취소할 수 �
   expect(screen.getByText("지금 번역: camping")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(field("한국어 용어").readOnly).toBe(false);
+});
+
+test("뜻만 바꾸면 번역은 그대로라고 저장하기 전에 알린다", async () => {
+  items = [{ ...term("killed"), meaning: "처치했다" }];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  const unchanged = () => screen.queryByText(/영어 번역은 그대로예요/);
+  expect(screen.getByText("지금 뜻: 처치했다")).toBeTruthy();
+  expect(unchanged()).toBeNull();
+
+  fireEvent.change(field("뜻"), { target: { value: "기절시켰다" } });
+  expect(unchanged()).toBeTruthy();
+  fireEvent.change(field("영어 번역"), { target: { value: "knocked" } });
+  expect(unchanged()).toBeNull();
+
+  // AI가 새 뜻을 보고 같은 번역을 골랐으면 다시 만들라고 하지 않는다.
+  fireEvent.change(field("영어 번역"), { target: { value: "killed" } });
+  expect(unchanged()).toBeTruthy();
+  onPreview = () =>
+    Promise.resolve(previewed("killed", { en: "killed" }, "처치했다"));
+  makePreview();
+  await screen.findByText(/번역을 만들었어요/);
+  expect(unchanged()).toBeNull();
+  expect(screen.getByText("지금 뜻: 처치했다")).toBeTruthy();
+});
+
+test("고치기에서 뜻을 바꾸지 않았으면 보내지 않아, 그사이 다른 사람이 쓴 뜻을 남긴다", async () => {
+  items = [term("killed")];
+  onSave = () => Promise.resolve(Response.json(term("knocked")));
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  fireEvent.change(field("영어 번역"), { target: { value: "knocked" } });
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).not.toHaveProperty("meaning");
+});
+
+test("충돌 뒤 다시 저장해도 손대지 않은 뜻은 보내지 않고, 그사이 지워진 용어면 뜻까지 새로 등록한다", async () => {
+  const conflict = () =>
+    Promise.resolve(Response.json({ code: "TERM_CONFLICT" }, { status: 409 }));
+  items = [term("killed")];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+  items = [{ ...term("knocked"), meaning: "기절시켰다" }];
+  onSave = conflict;
+  submit();
+  await screen.findByText("지금 뜻: 기절시켰다");
+  onSave = () => Promise.resolve(Response.json(term("finish him")));
+  submit();
+  await screen.findByText(/저장했어요/);
+  expect(saves()[1]).not.toHaveProperty("meaning");
+
+  fireEvent.click(screen.getByRole("button", { name: "확킬 고치기" }));
+  items = [];
+  onSave = conflict;
+  submit();
+  await waitFor(() => expect(field("한국어 용어").readOnly).toBe(false));
+  onSave = () => Promise.resolve(Response.json(term("knocked")));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(4));
+  expect(saves()[3]).toMatchObject({ meaning: "기절시켰다" });
+});
+
+test("고치기에서 뜻을 지우면 지운다고 보내고, 새로 적을 때 비운 뜻은 보내지 않는다", async () => {
+  items = [{ ...term("killed"), meaning: "처치했다" }];
+  onSave = () => Promise.resolve(Response.json(term("killed")));
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  fireEvent.change(field("뜻"), { target: { value: " " } });
+  expect(screen.getByText(/영어 번역은 그대로예요/)).toBeTruthy();
+  submit();
+  await screen.findByText(/저장했어요/);
+  expect(saves()[0]).toMatchObject({ meaning: "" });
+
+  // 새로 적는 칸은 처음부터 비어 있다. 지운 것으로 보내면 다른 사람이 쓴 뜻이 사라진다.
+  writeDirectly();
+  fireEvent.change(field("한국어 용어"), { target: { value: "확킬" } });
+  expect(screen.getByText("지금 뜻: 처치했다")).toBeTruthy();
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]).not.toHaveProperty("meaning");
+});
+
+test("번역을 만든 뒤 목록에서 그 용어를 지워도, 다른 사람이 고쳤다고 하지 않고 저장한다", async () => {
+  items = [term("camping")];
+  reopen();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  fireEvent.change(field("한국어 용어"), { target: { value: " 확 킬 " } });
+  fireEvent.change(field("뜻"), { target: { value: "마무리" } });
+  let finish: (response: Response) => void = () => {};
+  onPreview = () => new Promise((resolve) => (finish = resolve));
+  makePreview();
+  await screen.findByRole("button", { name: "번역 만드는 중" });
+  // 먼저 지우면, 지우기 전에 읽은 번역이 뒤늦게 와서 다시 비교하게 된다.
+  expect(screen.getByRole("button", { name: "확킬 삭제" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  finish(previewed("finish him", { en: "camping" }));
+  await screen.findByLabelText("영어 번역");
+
+  onDelete = () => {
+    items = [];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  fireEvent.click(screen.getByRole("button", { name: "확킬 삭제" }));
+  await screen.findByText(/지웠어요/);
+  expect(screen.queryByText(/지금 번역/)).toBeNull();
+  expect(field("영어 번역").value).toBe("finish him");
+
+  onSave = () =>
+    Promise.resolve(Response.json(term("finish him"), { status: 201 }));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({ old_translations: {} });
 });
 
 test("기다리는 동안 직접 적은 번역은 늦게 온 번역으로 덮지 않는다", async () => {

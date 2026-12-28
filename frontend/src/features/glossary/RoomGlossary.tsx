@@ -19,15 +19,17 @@ import "./roomGlossary.css";
 
 const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
 type Language = Term["sourceLang"];
+/** 화면에서 본 지금 번역과 뜻 */
+type Seen = Pick<Term, "translations" | "meaning">;
 type Draft = {
   sourceText: string;
   sourceLang: Language;
   translation: string;
   meaning: string;
-  /** 화면에 보여 준 지금 번역. 저장할 때 서버의 값과 비교한다. */
-  seen?: Term["translations"];
-  /** 목록에서 골라 고치는 중이면 용어를 바꾸지 못하게 한다. */
-  editing?: boolean;
+  /** 화면에 보여 준 지금 값. 번역은 저장할 때 서버의 값과 비교한다. */
+  seen?: Seen;
+  /** 목록에서 골라 고치는 용어. 있으면 용어를 바꾸지 못하게 한다. */
+  editing?: Term;
   /** 상대 언어를 모르면 번역을 적을 수 없다. 번역이 생겼거나 직접 적겠다고 할 때만 칸을 보여 준다. */
   showTranslation?: boolean;
   /** AI가 만든 번역을 손대지 않은 상태 */
@@ -101,8 +103,8 @@ export function RoomGlossary({
       if (!(error instanceof ApiError) || error.code !== "TERM_CONFLICT")
         return;
       // 입력한 번역은 남기고, 비교할 기준만 지금 번역으로 바꾼다. 지워진 용어면 새로 적는 상태로 돌린다.
-      const seen = find(data, term)?.translations;
-      setDraft((now) => ({ ...now, seen, editing: now.editing && !!seen }));
+      const seen = find(data, term);
+      setDraft((now) => ({ ...now, seen, editing: seen && now.editing }));
     },
   });
 
@@ -125,7 +127,7 @@ export function RoomGlossary({
           : {
               ...now,
               translation: made.translations[targetOf(asked.sourceLang)] ?? "",
-              seen: made.oldTranslations,
+              seen: made.old,
               showTranslation: true,
               fromAi: true,
             },
@@ -136,13 +138,13 @@ export function RoomGlossary({
     networkMode: "always",
     mutationFn: (term: Term) => deleteRoomTerm(session, term.termId),
     onSuccess: (_, term) =>
-      setDraft((now) =>
-        now.editing &&
-        now.sourceText === term.sourceText &&
-        now.sourceLang === term.sourceLang
+      setDraft((now) => {
+        if (!find([term], now)) return now;
+        // 새로 적던 용어면 입력은 남기고, 지워진 번역과 비교하지 않게 한다.
+        return now.editing
           ? emptyDraft(now.sourceLang)
-          : now,
-      ),
+          : { ...now, seen: undefined };
+      }),
     // 실패해도 이미 지워졌을 수 있어 목록을 다시 읽는다.
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
@@ -161,7 +163,7 @@ export function RoomGlossary({
       ...(draft.fromAi && {
         translation: "",
         fromAi: false,
-        showTranslation: draft.editing,
+        showTranslation: !!draft.editing,
       }),
       ...change,
     });
@@ -174,14 +176,18 @@ export function RoomGlossary({
       sourceLang: term.sourceLang,
       translation: term.translations[targetOf(term.sourceLang)] ?? "",
       meaning: term.meaning ?? "",
-      seen: term.translations,
-      editing: true,
+      seen: term,
+      editing: term,
       showTranslation: true,
     });
   }
 
-  // 직접 적은 용어가 목록에 있으면 그 번역을 보여 주고, 저장할 때 서버의 값과 비교한다.
-  const shown = draft.seen ?? find(terms.data, draft)?.translations;
+  // 직접 적은 용어가 목록에 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
+  const shown = draft.seen ?? find(terms.data, draft);
+  const current = shown?.translations[target];
+  const meaning = draft.meaning.trim();
+  // 저장이 거절된 뒤에는 지금 뜻이 바뀌어 있을 수 있다. 처음 연 값과 비교해야 사용자가 바꾼 것만 안다.
+  const meaningEdited = meaning !== (draft.editing?.meaning ?? "");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -191,15 +197,21 @@ export function RoomGlossary({
     const term: RoomTermInput = {
       sourceText: draft.sourceText.trim(),
       sourceLang: draft.sourceLang,
-      meaning: draft.meaning.trim() || undefined,
+      // 바꾸지 않은 뜻은 보내지 않아 다른 사람이 쓴 뜻을 남긴다. AI 번역은 이 뜻으로 만들었으므로 뜻도 함께 저장한다.
+      meaning: meaningEdited || draft.fromAi ? meaning : undefined,
       translations: { [target]: draft.translation.trim() },
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
-      oldTranslations: shown ?? {},
+      oldTranslations: shown?.translations ?? {},
     };
     save.mutate(term);
   }
 
-  const current = shown?.[target];
+  // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
+  const onlyMeaningChanged =
+    meaningEdited &&
+    meaning !== (shown?.meaning ?? "") &&
+    !draft.fromAi &&
+    draft.translation.trim() === current;
   const made = preview.data?.translations[target];
   return (
     <div className="room-terms">
@@ -232,7 +244,7 @@ export function RoomGlossary({
               draft.sourceLang === "en" ? "예: one shot" : "예: 확킬"
             }
             value={draft.sourceText}
-            readOnly={draft.editing || save.isPending}
+            readOnly={!!draft.editing || save.isPending}
             onChange={(e) =>
               changeSource({
                 sourceText: e.target.value,
@@ -297,13 +309,20 @@ export function RoomGlossary({
                   translation: e.target.value,
                   fromAi: false,
                   // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
-                  seen: shown ?? {},
+                  seen: shown ?? { translations: {}, meaning: null },
                 })
               }
             />
           </label>
         )}
+        {shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
         {current && <p>지금 번역: {current}</p>}
+        {onlyMeaningChanged && (
+          <p role="status">
+            {languages[target]} 번역은 그대로예요. 바꾸려면 다시 만들거나 직접
+            고쳐 주세요.
+          </p>
+        )}
         {draft.showTranslation ? (
           <div className="room-terms-actions">
             <button
@@ -375,7 +394,8 @@ export function RoomGlossary({
               <button
                 type="button"
                 aria-label={term.sourceText + " 삭제"}
-                disabled={changing}
+                // 번역을 만드는 동안 지우면, 지우기 전 번역이 뒤늦게 와서 저장이 거절된다.
+                disabled={changing || preview.isPending}
                 onClick={() => {
                   resetResults();
                   remove.mutate(term);

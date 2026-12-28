@@ -257,7 +257,7 @@ P0 API 19개다.
 |---|---|---|---|---|
 | `source_text` | string | O | 원래 표현 | 명세 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
-| `meaning` | string | X | 모국어로 쓴 뜻 | 명세 |
+| `meaning` | string | X | 모국어로 쓴 뜻. 보내지 않으면 전에 쓴 뜻을 남기고, 빈 글자면 지운다 | 명세 |
 | `translations` | object(언어 코드별 string) | O | 언어 코드별 번역 표현 | 명세 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
 

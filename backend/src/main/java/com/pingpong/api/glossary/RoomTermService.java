@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -141,7 +140,7 @@ class RoomTermService {
                         me.participantId(),
                         existing.map(RoomTerm::sourceText).orElse(sourceText),
                         sourceLang,
-                        blankToNull(request.meaning()),
+                        request.meaning() == null ? null : request.meaning().strip(),
                         translations);
         var merged = merge(defaults, roomTerms.findAll(me.roomId()));
         snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
@@ -250,10 +249,6 @@ class RoomTermService {
         translations.forEach(
                 (lang, text) -> codes.put(code(lang), text == null ? "" : text.strip()));
         return codes;
-    }
-
-    private static @Nullable String blankToNull(@Nullable String text) {
-        return text == null || text.isBlank() ? null : text.strip();
     }
 
     private static String code(Lang lang) {

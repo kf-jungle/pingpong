@@ -8,6 +8,7 @@ export type RoomTermSession = { roomId: string; roomToken: string };
 export type RoomTermInput = {
   sourceText: string;
   sourceLang: string;
+  /** 보내지 않으면 서버에 있던 뜻을 남기고, 빈 글자를 보내면 지운다. */
   meaning?: string;
   translations: Record<string, string>;
   /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
@@ -48,17 +49,21 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
   });
 }
 
-/** 뜻에 맞는 번역과 지금 쓰는 번역을 받는다. 서버에 저장하지는 않는다. */
+/** 뜻에 맞는 번역과 지금 쓰는 번역, 뜻을 받는다. 서버에 저장하지는 않는다. */
 export function previewRoomTerm(
   session: RoomTermSession,
   term: { sourceText: string; sourceLang: string; meaning: string },
 ) {
   const translations = z.record(z.string(), z.string());
   const schema = z
-    .object({ translations, old_translations: translations })
+    .object({
+      translations,
+      old_translations: translations,
+      old_meaning: z.string().nullable(),
+    })
     .transform((data) => ({
       translations: data.translations,
-      oldTranslations: data.old_translations,
+      old: { translations: data.old_translations, meaning: data.old_meaning },
     }));
   return request("R044", schema, {
     ...inRoom(session),
