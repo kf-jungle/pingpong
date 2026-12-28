@@ -83,12 +83,13 @@ test("저장이 끝난 뒤에만 성공을 알리고 목록을 새로 읽는다"
     "저장했어요",
   );
   await screen.findByText("finish him");
-  // 기본 용어의 지금 번역은 모르므로 비교할 값을 보내지 않는다.
+  // 목록에 없던 용어라 본 번역이 없다고 알린다.
   expect(saves()).toEqual([
     {
       source_text: "확킬",
       source_lang: "ko",
       translations: { en: "finish him" },
+      old_translations: {},
     },
   ]);
   const [url, init] = server.mock.calls[0];
@@ -143,6 +144,17 @@ test("다른 사람이 먼저 고쳤으면 지금 번역을 보여 주고, 다�
     { old_translations: { en: "confirm" } },
     { old_translations: { en: "secure the kill" } },
   ]);
+});
+
+test("같은 새 용어를 다른 사람이 먼저 등록했으면, 덮어쓰지 않고 그 번역을 보여 준다", async () => {
+  await write("확킬", "finish him");
+  items = [term("secure the kill")];
+  onSave = () =>
+    Promise.resolve(Response.json({ code: "TERM_CONFLICT" }, { status: 409 }));
+  submit();
+  await screen.findByText("지금 번역: secure the kill");
+  expect(saves()[0]).toMatchObject({ old_translations: {} });
+  expect(field("영어 번역").value).toBe("finish him");
 });
 
 test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어가 목록에 나온다", async () => {
@@ -370,6 +382,7 @@ test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 �
     source_text: "one shot",
     source_lang: "en",
     translations: { ko: "딸피" },
+    old_translations: {},
   });
 });
 

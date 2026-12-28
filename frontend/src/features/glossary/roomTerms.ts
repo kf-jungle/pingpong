@@ -11,7 +11,7 @@ export type RoomTermInput = {
   meaning?: string;
   translations: Record<string, string>;
   /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
-  oldTranslations?: Record<string, string>;
+  oldTranslations: Record<string, string>;
 };
 
 export const roomTermsKey = (roomId: string) => ["room-terms", roomId];

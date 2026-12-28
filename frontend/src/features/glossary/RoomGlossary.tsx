@@ -161,9 +161,9 @@ export function RoomGlossary({
       sourceLang: draft.sourceLang,
       meaning: draft.meaning.trim() || undefined,
       translations: { [target]: draft.translation.trim() },
+      // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
+      oldTranslations: shown ?? {},
     };
-    // 번역을 직접 적었으면 기본 용어의 지금 번역을 모른다. 그 용어를 처음 고칠 때는 비교 없이 저장한다.
-    term.oldTranslations = shown;
     save.mutate(term);
   }
 
