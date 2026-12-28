@@ -2,7 +2,10 @@ import { RoomVoice } from "./RoomVoice";
 import { ClonePreview } from "./ClonePreview";
 import { useSample, markReady } from "./sample";
 
-export function VoiceSummary({ autoId }: { autoId?: string } = {}) {
+export function VoiceSummary({
+  autoId,
+  onDelete,
+}: { autoId?: string; onDelete?: () => void } = {}) {
   const sample = useSample();
   return (
     <div className="set">
@@ -23,7 +26,12 @@ export function VoiceSummary({ autoId }: { autoId?: string } = {}) {
         )}
       </div>
       {sample ? (
-        <button type="button" className="btn qui dg" data-pp="delvoice">
+        <button
+          type="button"
+          className="btn qui dg"
+          data-pp="delvoice"
+          onClick={onDelete}
+        >
           샘플 삭제
         </button>
       ) : (

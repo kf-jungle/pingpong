@@ -2,6 +2,7 @@ import { useLayoutEffect } from "react";
 import { cancelInvitePreview, checkInvite } from "./invitation";
 import { update, useDemo } from "../../app/store";
 import { useGo } from "../../app/navigation";
+import { normalizeInviteInput } from "../room/roomSchemas";
 export function CodeInput({
   locked,
   placeholder = "_ _ _ - _ _ _",
@@ -12,6 +13,7 @@ export function CodeInput({
   invalid?: boolean;
 }) {
   const code = useDemo((s) => s.code);
+  const serverCode = useDemo((s) => s.inviteCode.replace("-", ""));
   const go = useGo();
   useLayoutEffect(() => cancelInvitePreview, []);
   const value = code || (locked ? "7K2M9Q" : "");
@@ -35,14 +37,21 @@ export function CodeInput({
           update({ code: "demo-party-invite" });
           return;
         }
-        const link = value.match(/\/i\/([a-zA-Z0-9_-]+)(?:[?#].*)?$/);
-        const raw = value.split("/").pop()?.replace(/[-\s]/g, "") ?? "";
+        // 개발 화면의 서버 초대 예시는 파티방과 달리 영문도 사용한다.
+        const candidate = value.startsWith("pingpong.example/s/")
+          ? value.slice(value.lastIndexOf("/") + 1)
+          : value;
+        const raw = candidate.replace(/[-\s]/g, "").toUpperCase();
         update({
-          code: link ? "/i/" + link[1] : raw.toUpperCase(),
+          code:
+            "7K2M9Q".startsWith(raw) || serverCode.startsWith(raw)
+              ? raw
+              : normalizeInviteInput(value, code),
         });
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !locked && code) void checkInvite(go);
+        if (e.key === "Enter" && !e.nativeEvent.isComposing && !locked && code)
+          void checkInvite(go);
       }}
       aria-invalid={invalid}
       aria-describedby={invalid ? "invite-error" : undefined}

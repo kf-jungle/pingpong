@@ -60,3 +60,67 @@
     min-width: 0;
   }
 }
+
+/* 배포 화면에는 시안용 고정 폭과 축소 비율을 적용하지 않는다. */
+#root:has(> .voice-page) {
+  display: flex;
+  flex-direction: column;
+}
+#big.voice-page {
+  min-height: 0;
+  flex: 1;
+}
+#big.voice-page > .sc {
+  min-width: 0;
+  min-height: 0;
+  zoom: 1;
+}
+.voice-page .sc.v2 .gt-c.voice-enrollment {
+  grid-template-columns: minmax(0, 784px);
+  align-content: safe center;
+}
+.voice-page .sc.v2 .voice-enrollment > .gt-r {
+  width: 100%;
+  padding: clamp(16px, 4vw, 38px);
+}
+.voice-page .voice-enrollment .set {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.voice-page .voice-enrollment .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.voice-page .voice-enrollment .set > .grow {
+  flex-basis: 300px;
+}
+.voice-page .sc.v2 .pa-screen .pa-sheet {
+  padding: clamp(16px, 4vw, 26px);
+  overflow: auto;
+}
+.voice-page .pa-sheet .dlg-h h2 {
+  white-space: normal;
+}
+.voice-page ~ .cr-callbar {
+  position: static;
+  order: -1;
+  flex: none;
+  align-self: center;
+  translate: none;
+  margin: 8px;
+  max-height: 40%;
+  overflow: auto;
+}
+/* 가운데 784px 카드 양옆에 로고를 놓을 공간이 있을 때만 표시한다. */
+@media (max-width: 1200px) {
+  .voice-page .sc.v2 .voice-enrollment > .gt-l {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .voice-page .voice-enrollment .gt-f .btn {
+    white-space: normal;
+    height: auto;
+    min-height: 40px;
+  }
+}

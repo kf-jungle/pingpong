@@ -54,6 +54,16 @@ export function RoomRealtime() {
       disconnectRoomSession();
     };
   }, [roomId, participantId, roomToken]);
+  // 새로고침하면 기존 연결이 끊기고 서버에서 참여 상태를 다시 확인해야 한다.
+  useEffect(() => {
+    if (import.meta.env.DEV || !roomToken || ended) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [roomToken, ended]);
   useEffect(() => {
     if (!ended) return;
     const current = useSession.getState().current;
@@ -66,25 +76,25 @@ export function RoomRealtime() {
       current.roomId !== state.roomId
     )
       return;
-    const call = read().invitedCall;
+    const call = import.meta.env.DEV ? read().invitedCall : null;
     const invited =
       call?.roomId === current.roomId &&
       call.participantId === current.participantId;
     // 새 방 화면의 숫자 초대는 시연용 통화 정보를 만들지 않는다.
     if (!left && !invited && !roomCode.safeParse(current.entryCode).success)
       return;
-    if (invited) move(null);
+    if (import.meta.env.DEV && invited) move(null);
     useSession.setState({ current: null });
+    const leftMessage = left
+      ? state.removedByHost
+        ? "방장이 회원님을 내보냈어요."
+        : "방에서 퇴장했어요."
+      : undefined;
     void navigate("/screens/code", {
       replace: true,
-      state: { roomAccessLost: !left },
+      state: { roomAccessLost: !left, leftMessage },
     });
-    if (!left) return;
-    notify(
-      state.removedByHost
-        ? "방장이 회원님을 내보냈어요."
-        : "방에서 퇴장했어요.",
-    );
+    if (import.meta.env.DEV && leftMessage) notify(leftMessage);
   }, [ended, left, roomToken, navigate]);
   return null;
 }

@@ -73,8 +73,9 @@ const rooms: Room[] = [
 export function recruiting(r: Room) {
   return r.listed && r.members.length < r.capacity;
 }
+const defaultServer = "배틀그라운드";
 export const servers = [
-  "배틀그라운드",
+  defaultServer,
   "오버워치 2",
   "발로란트",
   "리그 오브 레전드",
@@ -213,7 +214,7 @@ export const initial: State = {
   glossaryOrigin: "party-call",
   stageRequest: false,
   stageDecision: "pending",
-  server: servers[0],
+  server: defaultServer,
   rooms,
   current: 4,
   preview: 5,
@@ -258,7 +259,10 @@ export const initial: State = {
   ],
   editing: "",
 };
-export const useDemo = create<State>(() => initial);
+// 시안 분기가 제거된 배포 코드에서는 저장소를 만들거나 속성을 읽지 않는다.
+export const useDemo = /* @__PURE__ */ create<State>(() => initial);
+export const read = () => useDemo.getState();
+export const update = /* @__PURE__ */ (() => useDemo.setState)();
 
 export function useRoomPeople() {
   const entry = useDemo((s) => s.invitedCall ?? s.roomEntry);
@@ -266,8 +270,6 @@ export function useRoomPeople() {
   if (!entry) return people;
   return { ...people, me: [entry.nickname, speakLang.toUpperCase()] as const };
 }
-export const update = useDemo.setState;
-export const read = useDemo.getState;
 export function serverRooms(s: State) {
   return s.rooms.filter((r) => (r.server ?? servers[0]) === s.server);
 }
