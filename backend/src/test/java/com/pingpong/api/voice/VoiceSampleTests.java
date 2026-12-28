@@ -414,6 +414,45 @@ class VoiceSampleTests {
     }
 
     @Test
+    @DisplayName("복제를 켜는 순간 다른 설정이 바뀌면 최신 방 상태에 바로 다시 반영한다")
+    void concurrentRoomUpdate(
+            @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc,
+            @Autowired org.springframework.transaction.support.TransactionTemplate transactions)
+            throws Exception {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        db.update("UPDATE voice_uploads SET clone_ready=true");
+        String key = "room:voice_test:state";
+        String previous =
+                """
+                {"room_id":"voice_test","version":1,"participants":[{"participant_id":"p_1","voice_clone_on":false}]}
+                """;
+        // 첫 조회와 조건부 저장 사이에 다른 설정이 먼저 반영된 상황을 만든다.
+        var latest = (tools.jackson.databind.node.ObjectNode) json.readTree(previous);
+        latest.put("version", 2).put("glossary_version", 7);
+        redis.opsForValue()
+                .set(key, json.writeValueAsString(latest), java.time.Duration.ofMinutes(3));
+        var racing = spy(redis);
+        var stale = spy(redis.opsForValue());
+        doReturn(previous).when(stale).get(key);
+        doReturn(stale, redis.opsForValue()).when(racing).opsForValue();
+
+        new RoomVoiceSync(jdbc, racing, json, transactions).send("p_1");
+
+        var state = json.readTree(redis.opsForValue().get(key));
+        assertThat(state.at("/participants/0/voice_clone_on").asBoolean()).isTrue();
+        assertThat(state.at("/participants/0/voice_sample_id").asString()).isEqualTo(id);
+        assertThat(state.path("glossary_version").asInt()).isEqualTo(7);
+        assertThat(state.path("version").asInt()).isEqualTo(3);
+        assertThat(redis.getExpire(key)).isPositive();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM voice_room_updates WHERE participant_id='p_1'",
+                                Integer.class))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("업로드만으로는 준비되지 않고 동의한 소유자의 미리 듣기 성공 후에만 해당 화자에게 합성한다")
     void cloneContract() throws Exception {
         var browser =

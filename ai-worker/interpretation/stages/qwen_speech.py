@@ -1,7 +1,7 @@
 """워커에서 Qwen Base와 CustomVoice의 사설 주소로 직접 요청한다."""
 
 import struct
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 
 import aiohttp
@@ -99,7 +99,14 @@ class QwenSpeech:
         except aiohttp.ClientError as exc:
             raise OSError("기본음 서버 통신 실패") from exc
 
-    async def clone(self, text: str, lang: str, reference: str) -> AsyncIterator[bytes]:
+    async def clone(
+        self,
+        text: str,
+        lang: str,
+        reference: str,
+        *,
+        on_stream_open: Callable[[], None] | None = None,
+    ) -> AsyncIterator[bytes]:
         if not self._urls.clone or lang not in LANGUAGES or not text.strip() or len(text) > 512:
             raise ValueError("복제 요청을 확인할 수 없습니다.")
         body = {
@@ -113,11 +120,16 @@ class QwenSpeech:
             "response_format": "pcm",
             "stream_format": "audio",
         }
-        async with aclosing(self._stream(self._urls.clone, body)) as stream:
+        async with aclosing(self._stream(self._urls.clone, body, on_stream_open)) as stream:
             async for pcm in stream:
                 yield pcm
 
-    async def _stream(self, url: str, body: dict[str, object]) -> AsyncIterator[bytes]:
+    async def _stream(
+        self,
+        url: str,
+        body: dict[str, object],
+        on_stream_open: Callable[[], None] | None = None,
+    ) -> AsyncIterator[bytes]:
         async with self._session.post(
             url,
             json=body,
@@ -128,6 +140,8 @@ class QwenSpeech:
             _check(response, {"audio/pcm", "application/octet-stream"}, MAX_PCM)
             if response.content_length is not None and response.content_length % 2:
                 raise ValueError("잘린 PCM입니다.")
+            if on_stream_open is not None:
+                on_stream_open()
             pending = bytearray()
             total = 0
             started = False

@@ -520,10 +520,11 @@ class Interpreter:
             self._log_failure("tts", request.utterance_id, result.error_code)
         else:
             logger.info(
-                "통역: utterance_id=%s sequence=%d target_lang=%s",
+                "통역: utterance_id=%s sequence=%d target_lang=%s voice=%s",
                 request.utterance_id,
                 request.sequence,
                 request.target_lang,
+                "clone" if request.voice_sample_id else "default",
             )
         self._record(
             request.participant_id,

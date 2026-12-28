@@ -328,21 +328,26 @@ public class VoiceSampleService {
     }
 
     long requireReady(VoiceCloneController.Speaker speaker) {
-        requireActive(speaker);
+        // 음성 조각마다 호출되므로 재실과 샘플 권한을 한 번에 같은 시점의 값으로 확인한다.
         return db.sql(
                         """
-                        SELECT v.size_bytes FROM voice_uploads v JOIN participants p ON p.voice_sample_id=v.sample_id
-                        WHERE p.room_id=? AND p.participant_id=? AND v.sample_id=?
-                          AND p.left_at IS NULL AND p.voice_clone_on AND p.voice_sample_consent AND p.ai_processing_consent
+                        SELECT v.size_bytes FROM participants p
+                        LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id AND v.sample_id=?
+                          AND p.voice_clone_on AND p.voice_sample_consent
                           AND %s AND voice_sample_available(v)
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                             OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
+                        WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL AND p.ai_processing_consent
                         """
                                 .formatted(profiles.readyCondition()))
-                .params(speaker.roomId(), speaker.participantId(), speaker.voiceSampleId())
-                .query(Long.class)
+                .params(speaker.voiceSampleId(), speaker.roomId(), speaker.participantId())
+                .query((rs, n) -> {
+                    var size = rs.getObject(1, Long.class);
+                    if (size == null) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
+                    return size;
+                })
                 .optional()
-                .orElseThrow(() -> new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }
 
     java.util.Map<String, String> reference(VoiceCloneController.Speaker speaker) {
