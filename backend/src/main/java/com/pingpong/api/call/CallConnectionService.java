@@ -61,16 +61,24 @@ public class CallConnectionService {
         schedule(roomId, participantId, revoked, 1, 0);
     }
 
-    /** 지금 통화에 연결돼 있는지 LiveKit 에 묻는다. 알 수 없으면 예외를 던지므로 끊긴 것으로 보지 않는다. */
-    boolean isConnected(String roomId, String participantId) throws IOException {
-        var response = livekit.getParticipant(roomId, participantId).execute();
-        if (response.isSuccessful()) {
-            return true;
+    /** 지금 통화에 연결돼 있는지 LiveKit 에 묻는다. 확인하지 못하면 끊긴 것으로 본다. */
+    boolean isConnected(String roomId, String participantId) {
+        String failure;
+        try {
+            var response = livekit.getParticipant(roomId, participantId).execute();
+            if (response.isSuccessful()) {
+                return true;
+            }
+            if (isNotFound(response)) {
+                return false;
+            }
+            failure = "HTTP " + response.code();
+        } catch (IOException | RuntimeException e) {
+            failure = e.getClass().getSimpleName();
         }
-        if (isNotFound(response)) {
-            return false;
-        }
-        throw new IOException("HTTP " + response.code());
+        log.warn(
+                "통화 연결을 확인하지 못해 끊긴 것으로 봅니다. (방 {}, 참여자 {}, 원인 {})", roomId, participantId, failure);
+        return false;
     }
 
     /** 이미 나간 참여자나 닫힌 방이면 not_found 다. 주소가 틀려도 404 가 오므로 본문까지 본다. */

@@ -3,7 +3,6 @@ package com.pingpong.api.call;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.websocket.RoomSessionRegistry;
 import jakarta.annotation.PreDestroy;
-import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -73,14 +72,8 @@ public class DisconnectWatcher {
             if (exit.leave(roomId, participantId)) {
                 log.info("연결이 끊긴 참여자를 퇴장시켰습니다. (방 {}, 참여자 {})", roomId, participantId);
             }
-        } catch (IOException | RuntimeException e) {
-            // 연결 여부를 모르면 퇴장시키지 않고 다시 기다린다.
-            log.warn(
-                    "끊긴 참여자를 확인하지 못했습니다. (방 {}, 참여자 {}, 원인 {})",
-                    roomId,
-                    participantId,
-                    e.getClass().getSimpleName());
-            onDisconnected(participant);
+        } catch (RuntimeException e) {
+            log.error("끊긴 참여자의 퇴장을 저장하지 못했습니다. (방 {}, 참여자 {})", roomId, participantId, e);
         }
     }
 
