@@ -100,7 +100,7 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
           <input
             required
             pattern=".*\S.*"
-            maxLength={40}
+            maxLength={100}
             placeholder="예: 확킬"
             value={draft.sourceText}
             readOnly={!!draft.seen}
@@ -112,7 +112,7 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
           <input
             required
             pattern=".*\S.*"
-            maxLength={160}
+            maxLength={100}
             placeholder="예: finish him"
             value={draft.translation}
             onChange={(e) =>
@@ -124,7 +124,7 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
         <label>
           뜻 (선택)
           <input
-            maxLength={160}
+            maxLength={200}
             placeholder="예: 기절한 적을 완전히 처치함"
             value={draft.meaning}
             onChange={(e) => setDraft({ ...draft, meaning: e.target.value })}
