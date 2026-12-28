@@ -1,10 +1,10 @@
 # P0 요청·응답: 방·초대·친구·DM·파일 (영민, 24개)
 
-> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 16:54. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+> 팀 노션 문서(2026-12-24 16:54 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
 P0 API 24개다.
 
-> 2026-12-28 PP-14 구현 보충 · 아래 원본 사본의 방 생성과 초대 입장 요청에는 현재 필수인 최상위 `terms_accepted`와 `notice_version`이 빠져 있다. 실제 호출에는 [생성 예시](../../../contracts/room/create.request.json)와 [입장 예시](../../../contracts/room/invite-join.request.json)를 사용한다. [오류 및 구버전 처리](../../room-entry.md#최초-입장-동의-이력)도 참고한다.
+> 방 생성과 초대 입장의 약관 확인(`notice_version`, `terms_accepted`)은 2026-12-28 PP-14에서 추가했다. 오류와 구버전 처리는 [최초 입장 동의 이력](../../room-entry.md#최초-입장-동의-이력)을 참고한다.
 
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
@@ -55,11 +55,13 @@ P0 API 24개다.
 | `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
-| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 지금은 생략한다. 입장한 뒤 [목소리 연결 요청](../voice-sample.md)으로 연결한다 | 명세 |
 
 ```json
 {
@@ -71,12 +73,13 @@ P0 API 24개다.
   "nickname": "민수",
   "speak_lang": "ko",
   "listen_lang": "ko",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
   "consents": {
     "ai_processing": true,
     "voice_sample": true,
     "transcript": true
-  },
-  "voice_sample_id": "vs_123"
+  }
 }
 ```
 
@@ -105,7 +108,7 @@ P0 API 24개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
-| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 422 | `INVALID_REQUEST` | 없는 게임·맵, 정원 범위 초과 |
 
 **참고**
@@ -248,7 +251,8 @@ P0 API 24개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 퇴장했거나 내보내진 참여자 |
+| 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
+| 403 | `FORBIDDEN` | 토큰은 남아 있지만 이미 퇴장했거나 내보내진 참여자 |
 | 404 | `NOT_FOUND` | 방이 없음 |
 
 **참고**
@@ -389,17 +393,21 @@ P0 API 24개다.
 | `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
-| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 지금은 생략한다. 입장한 뒤 [목소리 연결 요청](../voice-sample.md)으로 연결한다 | 명세 |
 
 ```json
 {
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
   "consents": {
     "ai_processing": true,
     "voice_sample": false,
@@ -434,7 +442,7 @@ P0 API 24개다.
 | 410 | `INVITE_EXPIRED` | 만료된 초대, 종료된 방 |
 | 409 | `ROOM_FULL` | 정원이 참 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
-| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 403 | `FORBIDDEN` | 방장이 내보낸 회원의 재입장 |
 | 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 너무 많이 시도함 |
 

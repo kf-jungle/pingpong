@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
                         version = "0.10",
                         description =
                                 """
-                                - **상태:** 팀 검토 전 초안. 기준은 팀 노션이다.
+                                - **상태:** 팀 검토 전 초안. 기준은 저장소의 `docs/api/`다.
                                 - **우선순위:** 제목에 `[P1]`, `[P2]`가 없으면 P0다. P1과 P2는 설계 후보라 대부분 경로만 있고 필드는 미정이다.
                                 - **필드 설명 끝의 표시:** `(제안)`은 명세서에 없어 초안에서 추가한 필드, `(검토 중)`은 명세서에 제안으로 적힌 필드다. 필드 타입, 필수 여부, API별 상태 코드도 모두 제안이다.
                                 - **실패 응답:** 모두 `code`와 `message`를 담는다. 화면은 `code`로 분기한다. API마다 특별히 처리할 오류만 적었고, 나머지는 `default`의 공통 오류를 따른다.
@@ -73,12 +73,13 @@ class OpenApiConfig {
             """
             여러 API에서 공통으로 발생하는 오류
 
-            - 401 `LOGIN_REQUIRED`: 로그인 세션 또는 `room_token`이 없거나 유효하지 않음
-            - 403 `FORBIDDEN`: 권한이 없음
+            - 401 `LOGIN_REQUIRED`: 로그인 세션이 없거나 만료됨
+            - 401 `ROOM_TOKEN_INVALID`: 방 안 API의 `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐)
+            - 403 `FORBIDDEN`: 권한이 없거나 다른 방의 `room_token`을 사용함
             - 404 `NOT_FOUND`: 대상이 없음
             - 422 `INVALID_REQUEST`: 필수 필드 누락, 형식 오류
             - 429 `TOO_MANY_REQUESTS`: 요청 횟수 초과
-            - 500 `INTERNAL_ERROR`: 서버 내부 오류. 명세서에 없는 코드로, 추가를 제안\
+            - 500 `INTERNAL_ERROR`: 서버 내부 오류\
             """;
 
     /** springdoc 은 자체 매퍼를 써서 필드 이름을 camelCase 로 적는다. 실제 응답과 같은 매퍼를 넘긴다. */

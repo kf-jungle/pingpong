@@ -1,6 +1,6 @@
 # 주고받는 형식 예시
 
-API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 원본은 노션 API 명세서다.
+API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준은 [`docs/api/`](../docs/api/README.md)의 API 명세다.
 
 - 파일 하나에 예시 하나를 둔다. 이벤트는 `participant.joined.json`처럼 `type`을 이름으로 쓴다.
 - 워커 안의 통역 단계(음성 인식, 번역 등)가 주고받는 예시는 `stages/`에 둔다.

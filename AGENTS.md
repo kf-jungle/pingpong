@@ -6,7 +6,7 @@ Run and check commands are in `README.md`.
 ## Decisions and mockups
 
 - Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
-- Team Notion is the source of truth for product requirements, APIs, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs. `docs/api/` is a dated copy of the API specs for reading; if it disagrees with Notion, Notion wins.
+- `docs/api/` is the source of truth for API specs. The Notion API pages are frozen, so change `docs/api/` in the same PR as the code. Team Notion is the source of truth for product requirements, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
 ## Architecture rules
@@ -61,7 +61,7 @@ Run and check commands are in `README.md`.
 - `/api/v1/rooms/{room_id}/**` needs a `room_token`, except `/rooms/draft`. All `/internal/**` requests need the worker Bearer token (`VOICE_CLONE_WORKER_TOKEN`). Everything else needs a login session unless `auth/SecurityConfig` lists it as public. Add new public paths there.
 - A missing or invalid `room_token` returns 401 `ROOM_TOKEN_INVALID`, and a missing login session returns 401 `LOGIN_REQUIRED`. The screen sends the first to re-entry by invite code and the second to login.
 - In room controllers take `@AuthenticationPrincipal RoomParticipant`. The token is already checked against the path's room. Check host or member permissions in the feature.
-- Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the Notion API spec together.
+- Reject requests with `throw new ApiException(ErrorCode.ROOM_FULL)`. Add new codes to `ErrorCode` and the error code table in `docs/api/overview.md` together.
 - Before entry (creating a room, joining by invite, voice samples) take `CurrentUser.of(request)`. It creates the guest session on first use, so call it after validating the input.
 - After saving a participant call `RoomTokenService.issueTokens`. On leave or kick, commit the change first and then call `CallConnectionService.disconnect`. Do not call it on a dropped connection, or the participant cannot reconnect.
 - `/ws/rooms/{room_id}` accepts any handshake. The handler must check `RoomTokenService.find(token)` and compare its `roomId` with the path before sending anything.
@@ -101,7 +101,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. Tag affected owners with the GitHub IDs listed there.
 - Leave the author checklist unticked until the author confirms each item.
 - Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them under "위험 변경" in the PR. Changes to auth, the DB or API and event formats also need the affected owners' approval.
-- When an API or event format changes, update its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
+- When an API or event format changes, update its spec in `docs/api/`, its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
 
 ## Before saying it is done
 
