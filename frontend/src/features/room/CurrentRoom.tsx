@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Ref } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   useIsMutating,
@@ -433,7 +433,9 @@ function RoomVoice({
   call,
   error,
   interpretationOn,
+  volumeRef,
 }: {
+  volumeRef: Ref<HTMLInputElement>;
   call: CallState;
   error: string;
   interpretationOn: boolean;
@@ -466,6 +468,7 @@ function RoomVoice({
             step={5}
             value={volume}
             id="interpretation-volume"
+            ref={volumeRef}
             aria-valuetext={volume + "%"}
             onChange={(event) =>
               setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
@@ -496,6 +499,7 @@ function RoomVoice({
 }
 
 type Panel =
+  | "settings"
   | "glossary"
   | "voice"
   | "consent"
@@ -518,6 +522,8 @@ function RoomView({
   preview?: { toggleRole: () => void; toggleHome: () => void };
 }) {
   const preview = import.meta.env.DEV ? previewControls : undefined;
+  const volumeRef = useRef<HTMLInputElement>(null);
+  const online = useRoomSession((s) => s.connectionState === "connected");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
     () => !window.matchMedia?.("(max-width: 720px)").matches,
@@ -546,7 +552,7 @@ function RoomView({
         demo: false,
         live: !!voice,
         mic: !!voice?.micOn,
-        listen: true,
+        listen: !voice?.soundBlocked,
         translate: room.interpretationOn,
         original: false,
         captions: false,
@@ -639,7 +645,28 @@ function RoomView({
     </div>
   );
   const modal =
-    panel === "glossary" ? (
+    panel === "settings" ? (
+      <RoomDialog title="방 설정" close={close}>
+        {canEditConsent && (
+          <>
+            <button type="button" onClick={() => setPanel("voice")}>
+              <Speech size={19} aria-hidden="true" />내 목소리
+            </button>
+            <button type="button" onClick={() => setPanel("consent")}>
+              <CircleDot size={19} aria-hidden="true" />
+              대화 기록 동의 설정
+            </button>
+          </>
+        )}
+        <button type="button" onClick={() => setPanel("glossary")}>
+          <BookOpen size={19} aria-hidden="true" />방 용어집
+        </button>
+        <small>
+          듣기는 브라우저가 소리를 막았을 때만 켤 수 있어요. 화면 공유는 아직
+          지원하지 않아요.
+        </small>
+      </RoomDialog>
+    ) : panel === "glossary" ? (
       session && (
         <RoomDialog title="방 용어집" close={close}>
           <RoomGlossary session={session} speakLang={room.speakLang} />
@@ -717,7 +744,22 @@ function RoomView({
         preview={!!preview}
       />
     ) : null;
-  const dock = <CallDock room={room} call={call} change={change} exit={exit} />;
+  const dock = (
+    <CallDock
+      room={room}
+      call={call}
+      change={change}
+      exit={exit}
+      online={!!preview || online}
+      openSettings={session ? () => setPanel("settings") : undefined}
+      restoreSound={voice?.soundBlocked ? startRoomSound : undefined}
+      adjustVolume={
+        !home && voice && room.interpretationOn
+          ? () => volumeRef.current?.focus()
+          : undefined
+      }
+    />
+  );
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const findDock = useCallback(() => {
     setSlot(document.getElementById("temporary-room-dock"));
@@ -1011,6 +1053,7 @@ function RoomView({
             {voice ? (
               <RoomVoice
                 call={voice}
+                volumeRef={volumeRef}
                 error={voiceError}
                 interpretationOn={room.interpretationOn}
               />

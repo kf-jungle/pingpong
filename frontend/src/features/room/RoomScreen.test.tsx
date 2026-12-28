@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -228,6 +229,39 @@ test("참여 중인 게스트는 홈 주소를 열어도 하나의 음성 채널
   expectDetailsOnly(request);
 });
 
+test("배포 방의 통화 제어에서 내 프로필과 현재 방의 동의 설정을 연다", async () => {
+  vi.stubEnv("DEV", false);
+  const consent = {
+    aiProcessing: true,
+    voiceEnrollment: false,
+    transcript: false,
+  };
+  useSession.setState({
+    current: { ...current, entry: { session: current, consent } },
+  });
+  const request = mockCurrentRoom();
+  openRoom("/rooms/current");
+  const dock = within(await screen.findByRole("region", { name: "통화 제어" }));
+  const profile = dock.getByRole("button", { name: "내 프로필" });
+  expect(profile.textContent).toContain("게스트 · 배틀그라운드");
+  fireEvent.click(profile);
+  const info = screen.getByRole("dialog", { name: "내 프로필" });
+  expect(info.textContent).toContain("방장 · 음성 연결 대기");
+  expect(info.textContent).toContain("배틀그라운드 · 현재 방");
+  expect(info.textContent).toContain("말하기 · 한국어");
+  expect(info.textContent).toContain("듣기 · 한국어");
+  fireEvent.click(within(info).getByRole("button", { name: "닫기" }));
+  expect(profile.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(dock.getByRole("button", { name: "설정" }));
+  const settings = within(screen.getByRole("dialog", { name: "방 설정" }));
+  expect(settings.getByRole("button", { name: "내 목소리" })).toBeDefined();
+  expect(settings.getByRole("button", { name: "방 용어집" })).toBeDefined();
+  const name = "대화 기록 동의 설정";
+  fireEvent.click(settings.getByRole("button", { name }));
+  expect(screen.getByRole("dialog", { name })).toBeDefined();
+  expectDetailsOnly(request);
+});
+
 test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화만 끊으면 방에 남는다", async () => {
   vi.stubEnv("DEV", false);
   useSession.setState({ current: { ...current } });
@@ -238,6 +272,14 @@ test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화�
   expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
   expect(screen.queryByRole("button", { name: "통화 나가기" })).toBeNull();
   expect(screen.queryByText(/시연|Alex|도윤/)).toBeNull();
+  const dock = within(screen.getByRole("region", { name: "통화 제어" }));
+  const button = (name: string) =>
+    dock.getByRole<HTMLButtonElement>("button", { name });
+  expect(dock.getByText("음성 연결 대기")).toBeDefined();
+  expect(dock.getByText("현재 방")).toBeDefined();
+  for (const name of ["마이크", "듣기", "통역", "화면 공유"]) {
+    expect(button(name).disabled).toBe(true);
+  }
   act(() =>
     useRoomCall.setState({
       call: {
@@ -251,7 +293,13 @@ test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화�
     }),
   );
   expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "통화 나가기" }));
+  expect(dock.getByText("음성 연결됨")).toBeDefined();
+  expect(button("마이크").disabled).toBe(false);
+  expect(button("마이크").getAttribute("aria-pressed")).toBe("false");
+  expect(button("듣기").disabled).toBe(true);
+  expect(button("화면 공유").disabled).toBe(true);
+  fireEvent.click(button("통화 나가기"));
+  expect(dock.getByText("음성 연결 대기")).toBeDefined();
   expect(useRoomCall.getState().call).toBeNull();
   expect(useSession.getState().current?.roomId).toBe(current.roomId);
 });
@@ -718,7 +766,10 @@ test("배포 통화 화면에서 통역 음량을 기본값보다 높게 조절�
       },
     }),
   );
+  const dock = within(screen.getByRole("region", { name: "통화 제어" }));
+  fireEvent.click(dock.getByRole("button", { name: "통역" }));
   const slider = screen.getByRole("slider", { name: "통역 음량" });
+  expect(document.activeElement).toBe(slider);
   expect(slider.getAttribute("aria-valuetext")).toBe("100%");
   fireEvent.change(slider, { target: { value: "150" } });
   expect(useRoomCall.getState().interpretationVolume).toBe(150);

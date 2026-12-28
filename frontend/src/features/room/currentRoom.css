@@ -309,27 +309,38 @@
   color: var(--cr-accent);
 }
 .cr-dock {
+  flex: none;
   margin-top: auto;
-  padding-block: 9px 0;
+  padding-block: 8px 0;
   background: white;
   border-top: 1px solid var(--cr-line);
-  font-size: 15px;
+  font-size: 14px;
 }
-.cr-dock .cr-actions,
-.cr-profile {
+.cr-dock .cr-actions {
   flex-wrap: nowrap;
-  gap: 12px;
-  padding-inline: 6px 0;
+  gap: 18px;
+  padding-left: 14px;
 }
 .cr-dock .cr-actions .av {
   font-size: 13px;
   width: 26px;
   height: 26px;
-  margin-inline: 4px;
+  margin-inline: -4px;
+}
+.cr-dock .cr-actions > div,
+.cr-profile-info > span {
+  min-width: 0;
+}
+.cr-dock small,
+.cr-profile-info b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cr-dock small {
-  display: block;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
 }
 .cr-dock button {
   flex: none;
@@ -350,13 +361,8 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 8px 0;
 }
-.cr-controls button:only-child {
-  grid-column: 1 / -1;
-}
-.cr-controls button,
-.cr-controls button[aria-pressed="true"]:not(:disabled) {
+.cr-controls button {
   background: var(--cr-soft);
-  color: inherit;
 }
 .cr-controls button[aria-pressed="false"]:not(:disabled) {
   color: #a42e42;
@@ -364,14 +370,45 @@
 }
 .cr-profile {
   border-top: 1px solid var(--cr-line);
-  padding-block: 9px;
+  padding-block: 8px;
+  gap: 4px;
+  color: var(--cr-muted);
 }
-.cr-ui .cr-profile .av {
+.cr-profile .cr-profile-info {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 3px 6px;
+  gap: 10px;
+  color: #111318;
+}
+.cr-profile-info svg {
+  margin-left: auto;
+  color: var(--cr-muted);
+}
+.cr-presence {
+  position: relative;
+  flex: none;
+}
+.cr-profile .cr-avatar {
   width: 34px;
   height: 34px;
 }
-.cr-profile button {
-  margin-left: auto;
+.cr-presence::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  background: var(--cr-muted);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+.cr-presence[data-online="true"]::after {
+  background: #28a66e;
 }
 .cr-main {
   flex: 1;
@@ -516,6 +553,10 @@
   min-height: 32px;
   accent-color: var(--cr-accent);
   cursor: pointer;
+}
+.cr-volume input:focus {
+  outline: 2px solid var(--cr-accent);
+  outline-offset: 2px;
 }
 .cr-volume output {
   min-width: 5ch;
@@ -665,7 +706,11 @@
     margin: 0;
   }
   .cr-rail:has(aside[hidden])
-    :is(.cr-brand span, .cr-profile, .cr-dock .cr-actions > :not(button)) {
+    :is(
+      .cr-brand span,
+      .cr-profile-info > :not(.cr-presence),
+      .cr-dock .cr-actions > :not(button)
+    ) {
     display: none;
   }
   .cr-rail:has(aside[hidden]) .cr-dock {
@@ -677,6 +722,12 @@
   }
   .cr-rail:has(aside[hidden]) .cr-danger {
     margin: 0;
+  }
+  .cr-rail:has(aside[hidden]) .cr-profile {
+    flex-direction: column;
+  }
+  .cr-rail:has(aside[hidden]) .cr-profile-info {
+    padding: 4px;
   }
   .cr-rail:has(aside[hidden]) .cr-controls {
     grid-template-columns: 1fr;
@@ -742,9 +793,6 @@
   .cr-rail aside,
   .cr-dock {
     width: 100%;
-  }
-  .cr-rail:has(aside[hidden]) .cr-profile {
-    display: none;
   }
   .cr-main header h1 {
     font-size: 21px;

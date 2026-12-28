@@ -2,6 +2,7 @@ import { RoomAvatar } from "./RoomAvatar";
 import { useState, type ReactNode } from "react";
 import {
   Bot,
+  ChevronDown,
   Headphones,
   HeadphoneOff,
   Mic,
@@ -44,17 +45,41 @@ export function CallDock({
   call,
   change,
   exit,
-}: Controls & { room: Room; exit: ReactNode }) {
+  online,
+  openSettings,
+  restoreSound,
+  adjustVolume,
+}: Controls & {
+  room: Room;
+  exit: ReactNode;
+  online: boolean;
+  openSettings?: () => void;
+  restoreSound?: () => void;
+  adjustVolume?: () => void;
+}) {
   const me = room.participants.find((p) => p.id === room.myId);
   const speaker = room.participants.find((p) => p.id === call.speaking[0]);
+  const [profileOpen, setProfileOpen] = useState(false);
   const controls = [
     { key: "mic", label: "마이크", Icon: call.mic ? Mic : MicOff },
     {
       key: "listen",
       label: "듣기",
       Icon: call.listen ? Headphones : HeadphoneOff,
+      action: restoreSound,
+      hint: restoreSound
+        ? "브라우저가 차단한 소리 켜기"
+        : "듣기 켜기·끄기는 아직 지원하지 않아요.",
     },
-    { key: "translate", label: "통역", Icon: Languages },
+    {
+      key: "translate",
+      label: "통역",
+      Icon: Languages,
+      action: adjustVolume,
+      hint: adjustVolume
+        ? "통역 음량 조절"
+        : "통역을 사용하는 통화방에서 음량을 조절할 수 있어요.",
+    },
   ] as const;
   return (
     <section className="cr-dock" aria-label="통화 제어">
@@ -62,65 +87,99 @@ export function CallDock({
         {speaker ? (
           <RoomAvatar nickname={speaker.nickname} />
         ) : (
-          <AudioLines size={21} aria-hidden="true" />
+          <AudioLines size={18} aria-hidden="true" />
         )}
         <div>
           <b>{call.status}</b>
-          <small>{room.name}</small>
+          <small title={room.name}>{room.name}</small>
         </div>
         {exit}
       </div>
       <div className="cr-controls">
-        {controls.map(({ key, label, Icon }) => {
-          const ready = call.demo || key === "mic";
-          if (!import.meta.env.DEV && !ready) return null;
+        {controls.map((control) => {
+          const { key, label, Icon } = control;
+          // 실제 음성 연결은 마이크만 토글한다. 듣기와 통역은 지원하는 동작만 연결한다.
+          const toggle = call.demo || control.key === "mic";
+          const action = toggle
+            ? () => change({ [key]: !call[key] })
+            : control.action;
+          const hint = !toggle
+            ? control.hint
+            : call.live
+              ? label + (call[key] ? " 끄기" : " 켜기")
+              : "통화 시작 후 " + label + " 조절";
           return (
             <button
               key={key}
               type="button"
-              disabled={!call.live || !ready}
+              disabled={!call.live || !action}
               aria-label={label}
-              title={
-                !ready
-                  ? label + " 조절 준비 중"
-                  : call.live
-                    ? label + (call[key] ? " 끄기" : " 켜기")
-                    : "통화 시작 후 " + label + " 조절"
-              }
-              aria-pressed={call[key]}
-              onClick={() => change({ [key]: !call[key] })}
+              title={hint}
+              aria-description={hint}
+              aria-pressed={toggle ? call[key] : undefined}
+              onClick={action}
             >
               <Icon size={19} aria-hidden="true" />
             </button>
           );
         })}
-        {import.meta.env.DEV && (
-          <button
-            type="button"
-            disabled
-            aria-label="화면 공유"
-            title="화면 공유 준비 중"
-          >
-            <MonitorUp size={19} aria-hidden="true" />
-          </button>
-        )}
+        <button
+          type="button"
+          disabled
+          aria-label="화면 공유"
+          title="화면 공유는 아직 지원하지 않아요."
+        >
+          <MonitorUp size={19} aria-hidden="true" />
+        </button>
       </div>
       {me && (
         <div className="cr-profile">
-          <RoomAvatar nickname={me.nickname} />
-          <div>
-            <b>{me.nickname}</b>
-            <small>게스트 · {gameName(room.game)}</small>
-          </div>
-          {import.meta.env.DEV && (
-            <button
-              type="button"
-              disabled
-              aria-label="설정"
-              title="설정 준비 중"
-            >
-              <Settings size={19} aria-hidden="true" />
-            </button>
+          <button
+            type="button"
+            className="cr-profile-info"
+            aria-label="내 프로필"
+            title="내 프로필"
+            aria-haspopup="dialog"
+            aria-expanded={profileOpen}
+            onClick={() => setProfileOpen(true)}
+          >
+            <span className="cr-presence" data-online={online}>
+              <RoomAvatar nickname={me.nickname} />
+            </span>
+            <span>
+              <b>{me.nickname}</b>
+              <small>게스트 · {gameName(room.game)}</small>
+            </span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            disabled={!openSettings}
+            aria-label="설정"
+            title={openSettings ? "방 설정" : "실제 방에서 설정할 수 있어요."}
+            aria-haspopup="dialog"
+            onClick={openSettings}
+          >
+            <Settings size={19} aria-hidden="true" />
+          </button>
+          {profileOpen && (
+            <RoomDialog title="내 프로필" close={() => setProfileOpen(false)}>
+              <div className="cr-actions">
+                <RoomAvatar nickname={me.nickname} />
+                <b>{me.nickname}</b>
+                <small>
+                  {room.hostId === me.id ? "방장" : "참여자"} · {call.status}
+                </small>
+              </div>
+              <p>
+                {gameName(room.game)} · {room.name}
+              </p>
+              <p>
+                말하기 · {languages[room.speakLang]}
+                <br />
+                듣기 · {languages[room.listenLang]}
+              </p>
+            </RoomDialog>
           )}
         </div>
       )}
