@@ -1,0 +1,85 @@
+package com.pingpong.api.glossary;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 방 용어를 DB 에 넣고 꺼낸다. */
+@Repository
+class RoomTerms {
+
+    record Room(String game, @Nullable String map) {}
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+
+    RoomTerms(JdbcClient jdbc, JsonMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    /**
+     * 트랜잭션이 끝날 때까지 이 방의 용어 변경을 한 번에 하나씩만 하게 한다.
+     *
+     * <p>NO KEY 로 잠가 그동안에도 참여자는 입장할 수 있다.
+     */
+    Optional<Room> lockRoom(String roomId) {
+        return jdbc.sql("SELECT game, map FROM rooms WHERE room_id = ? FOR NO KEY UPDATE")
+                .param(roomId)
+                .query((row, index) -> new Room(row.getString("game"), row.getString("map")))
+                .optional();
+    }
+
+    List<RoomTerm> findAll(String roomId) {
+        return jdbc.sql("SELECT * FROM room_terms WHERE room_id = ? ORDER BY created_at, term_id")
+                .param(roomId)
+                .query(this::toRoomTerm)
+                .list();
+    }
+
+    /** 이미 있는 용어면 보낸 언어의 번역만 덮어쓴다. 뜻을 보내지 않으면 전에 쓴 뜻을 남기고, 등록자는 바꾸지 않는다. */
+    RoomTerm save(
+            String roomId,
+            String participantId,
+            String sourceText,
+            String sourceLang,
+            @Nullable String meaning,
+            Map<String, String> translations) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO room_terms
+                            (room_id, created_by, source_text, source_lang, meaning, translations)
+                        VALUES (:room, :participant, :text, :lang, :meaning, CAST(:translations AS jsonb))
+                        ON CONFLICT (room_id, source_lang, source_text) DO UPDATE SET
+                            meaning = coalesce(EXCLUDED.meaning, room_terms.meaning),
+                            translations = room_terms.translations || EXCLUDED.translations
+                        RETURNING *
+                        """)
+                .param("room", roomId)
+                .param("participant", participantId)
+                .param("text", sourceText)
+                .param("lang", sourceLang)
+                .param("meaning", meaning)
+                .param("translations", json.writeValueAsString(translations))
+                .query(this::toRoomTerm)
+                .single();
+    }
+
+    private RoomTerm toRoomTerm(ResultSet row, int index) throws SQLException {
+        return new RoomTerm(
+                row.getString("term_id"),
+                row.getString("source_text"),
+                row.getString("source_lang"),
+                row.getString("meaning"),
+                json.readValue(
+                        row.getString("translations"), new TypeReference<Map<String, String>>() {}),
+                row.getString("created_by"));
+    }
+}

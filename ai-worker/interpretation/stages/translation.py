@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import aiohttp
 
 from interpretation.config import TranslationConfig
-from interpretation.stages.glossary import SimilarTerm, Term, find_terms
+from interpretation.stages.glossary import SimilarTerm, Term, find_terms, terms_between
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +157,8 @@ def _messages(request: TranslationRequest) -> list[dict[str, str]]:
     source, target = request.source_lang, request.target_lang
     if source not in _LANGUAGE_NAMES or target not in _LANGUAGE_NAMES:
         raise ValueError("번역할 수 없는 언어입니다.")
-    usable = tuple(t for t in request.terms if t.word_in(source) and t.word_in(target))
-    exact, similar = find_terms(request.text, usable, source)
+    terms = terms_between(request.terms, source, target)
+    exact, similar = find_terms(request.text, terms, source)
     lines = [
         "You translate live voice chat between teammates in an online game "
         f"from {_LANGUAGE_NAMES[source]} to {_LANGUAGE_NAMES[target]}. "
