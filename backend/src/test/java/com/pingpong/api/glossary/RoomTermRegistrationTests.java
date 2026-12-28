@@ -394,6 +394,12 @@ class RoomTermRegistrationTests {
             assertThat(event.required("type").stringValue()).isEqualTo("glossary.updated");
             assertThat(event.at("/data/action").stringValue()).isEqualTo("delete");
             assertThat(event.at("/data/term/term_id").stringValue()).isEqualTo(termId);
+            var example =
+                    json.readTree(
+                            Files.readString(
+                                    Path.of("../contracts/websocket/glossary.updated.json")));
+            assertThat(event.at("/data/term").propertyNames())
+                    .containsExactlyInAnyOrderElementsOf(example.at("/data/term").propertyNames());
         } finally {
             sessions.unregister(screen);
         }

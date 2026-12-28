@@ -467,7 +467,7 @@ function RoomView({
     panel === "glossary" ? (
       session && (
         <RoomDialog title="방 용어집" close={close}>
-          <RoomGlossary session={session} />
+          <RoomGlossary session={session} speakLang={room.speakLang} />
         </RoomDialog>
       )
     ) : panel === "consent" ? (

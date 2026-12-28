@@ -30,6 +30,7 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { buildRoomWsUrl, type WebSocketLike } from "./roomSocket";
+import { RoomGlossary } from "../glossary/RoomGlossary";
 
 function loadContract(relativePath: string): string {
   return readFileSync(
@@ -103,6 +104,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "participant.joined.json",
     "participant.left.json",
     "participant.updated.json",
+    "glossary.updated.json",
     "interpretation.status.json",
     "voice_clone.status.json",
   ]) {
@@ -774,3 +776,66 @@ async function failReconnect(status: number, code: string) {
   expect(screen.getByRole("alert")).toBeTruthy();
   return { client, session, socket: sockets[1] };
 }
+
+test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 열어 둔 용어집을 다시 읽는다", async () => {
+  const sockets: FakeWebSocket[] = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    },
+  );
+  const detail = loadContract("room/detail.response.json");
+  const request = vi.fn((url: string) =>
+    Promise.resolve(
+      url.endsWith("/glossary")
+        ? Response.json({ items: [] })
+        : new Response(detail),
+    ),
+  );
+  vi.stubGlobal("fetch", request);
+  const reads = () =>
+    request.mock.calls.filter(([url]) => url.endsWith("/glossary")).length;
+  const client = new QueryClient();
+  const session = {
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test-token",
+    livekitToken: "test-livekit",
+  };
+  useSession.setState({ current: session });
+  function Root() {
+    useRoomConnection(client);
+    return <RoomGlossary session={session} speakLang="ko" />;
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <Root />
+    </QueryClientProvider>,
+  );
+  const auth = loadContract("websocket/auth.ok.json");
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(auth);
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(1);
+
+  await act(async () => {
+    sockets[0].emitMessage(loadContract("websocket/glossary.updated.json"));
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(2);
+
+  await act(async () => {
+    sockets[0].emitClose(1006);
+    await vi.advanceTimersByTimeAsync(1000);
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(auth);
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(3);
+});

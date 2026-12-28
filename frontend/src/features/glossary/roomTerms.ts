@@ -14,6 +14,8 @@ export type RoomTermInput = {
   oldTranslations?: Record<string, string>;
 };
 
+export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
+
 const request = createApi(sessionFetch);
 const inRoom = ({ roomId, roomToken }: RoomTermSession) => ({
   params: { room_id: roomId },
@@ -105,7 +107,7 @@ export function deleteErrorMessage(error: unknown): string {
 export function saveErrorMessage(error: unknown): string {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "TERM_CONFLICT":
-      return "다른 사람이 먼저 고쳤어요. 지금 번역을 확인하고 다시 저장해 주세요.";
+      return "다른 사람이 먼저 고치거나 지웠어요. 지금 번역을 확인하고 다시 저장해 주세요.";
     case "INVALID_REQUEST":
       return "용어와 번역을 다시 확인해 주세요.";
     case "ROOM_TOKEN_INVALID":

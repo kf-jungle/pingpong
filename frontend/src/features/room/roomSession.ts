@@ -218,6 +218,7 @@ export type ConnectRoomSessionOptions = {
   wsBaseUrl?: string;
   fetchRoomDetail?: FetchRoomDetail;
   onParticipantJoined?: (participant: RoomParticipant) => void;
+  onGlossaryUpdated?: () => void;
   createWebSocket?: WebSocketFactory;
   reconnectDelaysMs?: readonly number[];
 };
@@ -319,7 +320,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     },
     onEvent(event) {
       if (generation !== sessionGeneration) return;
-      if (event.type === "glossary.updated") return;
+      if (event.type === "glossary.updated") {
+        options.onGlossaryUpdated?.();
+        return;
+      }
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
       if (event.type === "participant.joined")

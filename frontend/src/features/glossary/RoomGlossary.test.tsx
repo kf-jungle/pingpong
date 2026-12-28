@@ -41,7 +41,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", server);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+      <RoomGlossary
+        session={{ roomId: "r_7", roomToken: "token" }}
+        speakLang="ko"
+      />
     </QueryClientProvider>,
   );
 });
@@ -125,7 +128,7 @@ test("다른 사람이 먼저 고쳤으면 지금 번역을 보여 주고, 다�
   submit();
   await screen.findByText("지금 번역: secure the kill");
   expect(screen.getByRole("alert").textContent).toContain(
-    "다른 사람이 먼저 고쳤어요",
+    "다른 사람이 먼저 고치거나 지웠어요",
   );
   expect(field("영어 번역").value).toBe("finish him");
 
@@ -146,7 +149,10 @@ test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+      <RoomGlossary
+        session={{ roomId: "r_7", roomToken: "token" }}
+        speakLang="ko"
+      />
     </QueryClientProvider>,
   );
   const retry = await screen.findByRole("button", { name: "다시 불러오기" });
@@ -241,7 +247,10 @@ test("용어를 지우면 목록에서 사라지고, 고치던 내용도 비운�
   cleanup();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+      <RoomGlossary
+        session={{ roomId: "r_7", roomToken: "token" }}
+        speakLang="ko"
+      />
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
@@ -265,7 +274,10 @@ test("지울 권한이 없으면 이유를 알리고 용어를 남긴다", async
   cleanup();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+      <RoomGlossary
+        session={{ roomId: "r_7", roomToken: "token" }}
+        speakLang="ko"
+      />
     </QueryClientProvider>,
   );
   onDelete = () =>
@@ -275,4 +287,84 @@ test("지울 권한이 없으면 이유를 알리고 용어를 남긴다", async
     "등록한 사람이나 방장만",
   );
   expect(screen.getByRole("button", { name: "확킬 고치기" })).toBeTruthy();
+});
+
+function reopen(speakLang: "ko" | "en" = "ko") {
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RoomGlossary
+        session={{ roomId: "r_7", roomToken: "token" }}
+        speakLang={speakLang}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+test("이미 고친 용어를 다시 적으면 지금 번역을 보여 주고 그 값과 비교한다", async () => {
+  items = [term("camping")];
+  reopen();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  fireEvent.change(field("한국어 용어"), { target: { value: " 확킬 " } });
+  expect(screen.getByText("지금 번역: camping")).toBeTruthy();
+
+  onSave = () => Promise.resolve(Response.json(term("holding")));
+  fireEvent.change(field("영어 번역"), { target: { value: "holding" } });
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({ old_translations: { en: "camping" } });
+});
+
+test("고치는 사이 다른 사람이 지운 용어는 새로 적는 상태로 돌아간다", async () => {
+  items = [term("camping")];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  expect(field("한국어 용어").readOnly).toBe(true);
+
+  items = [];
+  onSave = () =>
+    Promise.resolve(Response.json({ code: "TERM_CONFLICT" }, { status: 409 }));
+  submit();
+  await screen.findByText("아직 고친 용어가 없어요.");
+  await waitFor(() => expect(field("한국어 용어").readOnly).toBe(false));
+  expect(screen.getByRole("alert").textContent).toContain("지웠어요");
+  expect(field("영어 번역").value).toBe("camping");
+});
+
+test("저장 결과를 받지 못하면 목록을 다시 읽어 저장됐는지 보여 준다", async () => {
+  onSave = () => {
+    items = [term("finish him")];
+    return Promise.reject(new TypeError("Failed to fetch"));
+  };
+  await write("확킬", "finish him");
+  submit();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  expect(screen.getByRole("alert").textContent).toContain(
+    "저장됐는지 확인하지 못했어요",
+  );
+});
+
+test("저장하는 동안에는 입력을 바꿀 수 없어, 새로 쓴 내용이 지워지지 않는다", async () => {
+  onSave = () => new Promise(() => {});
+  await write("확킬", "finish him");
+  submit();
+  await screen.findByRole("button", { name: "저장 중" });
+  for (const name of ["한국어 용어", "뜻 (선택)", "영어 번역"])
+    expect(field(name).readOnly).toBe(true);
+});
+
+test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 등록한다", async () => {
+  reopen("en");
+  await screen.findByText("아직 고친 용어가 없어요.");
+  onSave = () =>
+    Promise.resolve(Response.json(term("finish him"), { status: 201 }));
+  fireEvent.change(field("영어 용어"), { target: { value: "one shot" } });
+  fireEvent.change(field("한국어 번역"), { target: { value: "딸피" } });
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toEqual({
+    source_text: "one shot",
+    source_lang: "en",
+    translations: { ko: "딸피" },
+  });
 });

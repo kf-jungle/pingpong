@@ -5,6 +5,7 @@ import { roomDetails, type RoomSession } from "./roomApi";
 import { useSession } from "./session";
 import { connectRoomSession, disconnectRoomSession } from "./roomSession";
 import type { RoomDetail } from "./roomSchemas";
+import { roomTermsKey } from "../glossary/roomTerms";
 
 function roomView({
   room,
@@ -79,12 +80,16 @@ export function useRoomConnection(client: QueryClient) {
       return;
     const queryKey = roomKey(session);
     let firstSync = true;
+    const refreshTerms = () =>
+      void client.invalidateQueries({ queryKey: roomTermsKey(roomId) });
     connectRoomSession({
       roomId,
       roomToken,
       fetchRoomDetail() {
         // 최초 인증은 화면의 진행 중인 조회 또는 방금 받은 응답을 공유하고, 재연결 시에는 다시 조회한다.
         const staleTime = firstSync ? 1000 : 0;
+        // 끊긴 동안 바뀐 용어는 알림을 받지 못했으므로 다시 읽는다.
+        if (!firstSync) refreshTerms();
         firstSync = false;
         return client.fetchQuery({
           queryKey,
@@ -94,6 +99,7 @@ export function useRoomConnection(client: QueryClient) {
           retry: false,
         });
       },
+      onGlossaryUpdated: refreshTerms,
       onParticipantJoined(participant) {
         const query = client.getQueryCache().find({ queryKey, exact: true });
         if (!query) return;
