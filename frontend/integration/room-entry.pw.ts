@@ -715,8 +715,12 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
   await page.getByRole("button", { name: "다시 확인" }).click();
   await page.getByRole("button", { name: "참여자 초대" }).click();
   const issue = page.getByRole("button", { name: "코드 발급", exact: true });
+  const verified = waitForDetail(page);
   await issue.click();
-  await expect(page.getByRole("alert")).toContainText("만료");
+  expect((await verified).status()).toBe(200);
+  await expect(page.getByRole("alert")).toContainText(
+    "코드를 발급하지 못했어요",
+  );
   await page.unroute("**/api/v1/rooms/*/invite-code");
   await issue.click();
   await expect(page.locator("[data-room-code]")).toHaveText(/^\d{6}$/);
@@ -843,13 +847,45 @@ test("코드 재발급에 실패해도 마지막으로 발급한 유효한 코�
       }),
     { times: 1 },
   );
+  const verified = waitForDetail(page);
   await reissue.click();
-  await expect(page.getByRole("alert")).toContainText("만료");
+  expect((await verified).status()).toBe(200);
+  await expect(page.getByRole("alert")).toContainText(
+    "코드를 발급하지 못했어요",
+  );
   // 재발급 거절 뒤에도 이미 취소된 코드를 보여 주면 안 된다.
   expect((await code.innerText()) === old).toBe(false);
   await expect
     .poll(async () => (await code.innerText()) === current, { timeout: 3000 })
     .toBe(true);
+});
+
+test("코드 재발급과 방 조회가 모두 거절되면 명단과 초대를 숨기고 재입장을 안내한다", async ({
+  page,
+}) => {
+  await createRoom(page);
+  await page.getByRole("button", { name: "코드 발급", exact: true }).click();
+  const code = page.locator("[data-room-code]");
+  await expect(code).toHaveText(/^\d{6}$/);
+  const methods: string[] = [];
+  for (const path of ["*/invite-code", "*"]) {
+    await page.route("**/api/v1/rooms/" + path, (route) => {
+      methods.push(route.request().method());
+      return route.continue({
+        headers: { ...route.request().headers(), authorization: undefined },
+      });
+    });
+  }
+  const verified = waitForDetail(page);
+  await page.getByRole("button", { name: "코드 재발급" }).click();
+  expect((await verified).status()).toBe(401);
+  await expect(
+    page.getByRole("button", { name: "초대 코드 입력" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("초대 링크", { exact: true })).toHaveCount(0);
+  await expect(code).toHaveCount(0);
+  await expect(page.locator(".cr-members li")).toHaveCount(0);
+  expect(methods).toEqual(["POST", "GET"]);
 });
 
 test("같은 탭에서 새 방은 차단하고 기존 링크는 재입장 없이 현재 방으로 연결한다", async ({

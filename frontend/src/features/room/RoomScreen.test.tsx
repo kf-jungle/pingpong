@@ -175,6 +175,38 @@ test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에�
   expect(screen.getByRole("dialog", center)).toBeTruthy();
 });
 
+test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대 정보는 사라진다", async () => {
+  useSession.setState({ current });
+  const next = await details().json();
+  next.room.host_participant_id = "p_new";
+  next.participants.push({
+    participant_id: "p_new",
+    number: 2,
+    nickname: "새 방장",
+    speak_lang: "ko",
+  });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(details("012345"))
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    )
+    .mockResolvedValueOnce(Response.json(next));
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  fireEvent.click(screen.getByRole("button", { name: "코드 재발급" }));
+  await screen.findAllByText("새 방장");
+  expect(screen.queryByText("012345")).toBeNull();
+  expect(screen.queryByLabelText("초대 링크")).toBeNull();
+  expect(screen.queryByRole("button", { name: "초대 코드 입력" })).toBeNull();
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "POST",
+    "GET",
+  ]);
+});
+
 test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
   "홈에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
   async (order) => {

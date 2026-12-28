@@ -106,7 +106,7 @@ function cancelSync() {
   activeSync = null;
 }
 
-function accessError(error: unknown) {
+export function roomAccessError(error: unknown) {
   if (!(error instanceof ApiError)) return null;
   // 프록시가 응답 본문을 바꿔도 만료된 방 정보를 계속 표시하지 않는다.
   if (error.status === 401 || error.code === "ROOM_TOKEN_INVALID")
@@ -126,7 +126,8 @@ function isTemporaryFailure(error: unknown) {
     );
   return (
     error instanceof TypeError ||
-    (error instanceof DOMException && error.name === "TimeoutError")
+    (error instanceof DOMException &&
+      (error.name === "TimeoutError" || error.name === "AbortError"))
   );
 }
 
@@ -360,7 +361,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         return;
       }
       // 권한 만료 후 수동으로 다시 확인했다면 방 조회가 성공해야 재입장 안내를 해제한다.
-      const rejection = accessError(error) ?? denied;
+      const rejection = roomAccessError(error) ?? denied;
       if (rejection) {
         endSession(rejection);
         return;

@@ -69,3 +69,18 @@ test("스키마와 다른 응답은 화면 상태에 넣지 않는다", async ()
     request("R025", invitePreview, { params: { code: "123456" } }),
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
+
+test.each([401, 403, 404])(
+  "HTTP %i 응답 본문이 끊겨도 거절 상태를 보존한다",
+  async (status) => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError("terminated"));
+      },
+    });
+    const request = createApi(async () => new Response(stream, { status }));
+    await expect(
+      request("R025", invitePreview, { params: { code: "123456" } }),
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE", status });
+  },
+);

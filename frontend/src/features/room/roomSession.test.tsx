@@ -20,7 +20,7 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../shared/api/client";
 import { RoomStatusBanner } from "../call/RoomStatusBanner";
-import { createRoomApi, defaultRoomApi } from "./roomApi";
+import { createRoomApi, defaultRoomApi, type FetchRoomDetail } from "./roomApi";
 import {
   parseRoomWsEvent,
   roomDetailSchema,
@@ -789,7 +789,9 @@ async function failReconnect(status: number, code: string) {
   return { client, session, socket: sockets[1] };
 }
 
-function startEntry(fetchRoomDetail = vi.fn(async () => loadRoomDetail())) {
+function startEntry(
+  fetchRoomDetail: FetchRoomDetail = vi.fn(async () => loadRoomDetail()),
+) {
   const sockets: FakeWebSocket[] = [];
   connectRoomSession({
     roomId: "r_7",
@@ -804,6 +806,49 @@ function startEntry(fetchRoomDetail = vi.fn(async () => loadRoomDetail())) {
   });
   return { sockets, fetchRoomDetail };
 }
+
+test.each([
+  ["본문 전송 중단", new TypeError("terminated")],
+  ["본문 수신 시간 초과", new DOMException("timeout", "TimeoutError")],
+  ["본문 수신 중단", new DOMException("aborted", "AbortError")],
+] as const)("200 응답의 %s 후 5초 뒤 방을 다시 조회한다", async (_, error) => {
+  const broken = new ReadableStream({
+    start(controller) {
+      controller.error(error);
+    },
+  });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(broken))
+    .mockResolvedValueOnce(
+      new Response(loadContract("room/detail.response.json")),
+    );
+  vi.stubGlobal("fetch", request);
+  const { sockets } = startEntry(defaultRoomApi.fetchRoomDetail);
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(useRoomSession.getState().syncErrorCode).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(useRoomSession.getState().room).not.toBeNull();
+  expect(useRoomSession.getState().syncErrorCode).toBeNull();
+});
+
+test.each(["{", "{}"])(
+  "수신을 마친 잘못된 JSON이나 방 형식은 재시도하지 않는다 (%s)",
+  async (body) => {
+    const request = vi.fn(async () => new Response(body));
+    vi.stubGlobal("fetch", request);
+    const { sockets } = startEntry(defaultRoomApi.fetchRoomDetail);
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(useRoomSession.getState().syncErrorCode).toBe("INVALID_RESPONSE");
+  },
+);
 
 test.each(["입장", "재연결"])(
   "%s 직후 방 조회가 실패하면 마지막 명단을 유지하고 복구될 때까지만 5초마다 조회한다",

@@ -52,7 +52,13 @@ export function createApi(transport: Transport) {
     const data: unknown =
       response.status === 204
         ? undefined
-        : await response.json().catch(() => {
+        : await response.json().catch((error: unknown) => {
+            // 성공 헤더 뒤 본문 수신이 끊기면 네트워크 오류를 전달한다. 거절 응답은 HTTP 상태를 보존한다.
+            if (
+              response.ok &&
+              (error instanceof TypeError || error instanceof DOMException)
+            )
+              throw error;
             throw new ApiError("INVALID_RESPONSE", response.status);
           });
     if (!response.ok) {

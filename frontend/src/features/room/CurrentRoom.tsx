@@ -39,6 +39,7 @@ import "./currentRoom.css";
 import {
   connectRoomSession,
   refreshRoomSession,
+  roomAccessError,
   updateRoomCode,
   useRoomSession,
 } from "./roomSession";
@@ -104,6 +105,8 @@ function HostInvite({
         current.participantId !== session.participantId
       )
         return;
+      // 발급 권한과 방 참여 권한은 다르다. 발급을 반복하지 않고 방 정보만 확인한다.
+      if (roomAccessError(error)) return refreshRoomSession();
       if (
         error instanceof ApiError &&
         (error.status === 0 ||
@@ -192,7 +195,13 @@ function HostInvite({
         )}
       </div>
       {notice && <small role="status">{notice}</small>}
-      {issue.isError && <p role="alert">{roomError(issue.error)}</p>}
+      {issue.isError && (
+        <p role="alert">
+          {roomAccessError(issue.error)
+            ? "초대 코드를 발급하지 못했어요. 다시 시도해 주세요."
+            : roomError(issue.error)}
+        </p>
+      )}
       <small>
         재발급하면 이전 숫자 코드만 만료돼요. 초대 링크는 그대로 쓸 수 있어요.
       </small>
