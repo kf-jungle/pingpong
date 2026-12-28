@@ -2,6 +2,8 @@ import {
   ConnectionState,
   Room,
   RoomEvent,
+  isAudioTrack,
+  type RemoteAudioTrack,
   type RemoteParticipant,
   type RemoteTrack,
 } from "livekit-client";
@@ -44,10 +46,12 @@ export function createLiveCall(
   participants: Speaker[],
   onChange: (state: CallState) => void,
 ) {
-  const room = new Room();
+  // HTML 오디오 요소의 음량 상한은 100%다. 통역 트랙만 더 키울 수 있게 한다.
+  const room = new Room({ webAudioMix: true });
+  let interpretationGain = 1;
   let speakLangs = byParticipant(participants);
   // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
-  const receptions = new Map<RemoteTrack, Reception>();
+  const receptions = new Map<RemoteAudioTrack, Reception>();
   let volumes: CallState["volumes"] = {};
   let timer: ReturnType<typeof setInterval> | undefined;
   let preparingUntil = 0;
@@ -128,9 +132,11 @@ export function createLiveCall(
     })
     .on(RoomEvent.Disconnected, () => clearInterval(timer))
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (!isAudio(track) || receptions.has(track)) return;
       if (participant.isAgent) {
         const mine = `interpretation:${me.participantId}`;
         if (!me.interpretationOn || publication.trackName !== mine) return;
+        track.setVolume(interpretationGain);
         receptions.set(track, {
           worker: participant,
           packets: 0,
@@ -143,7 +149,7 @@ export function createLiveCall(
       update();
     })
     .on(RoomEvent.TrackUnsubscribed, (track) => {
-      receptions.delete(track);
+      if (isAudio(track)) receptions.delete(track);
       track.detach();
       update();
     });
@@ -167,6 +173,11 @@ export function createLiveCall(
       speakLangs = byParticipant(participants);
       update();
     },
+    setInterpretationVolume(percent: number) {
+      interpretationGain = percent / 100;
+      for (const track of receptions.keys())
+        track.setVolume(interpretationGain);
+    },
     async setMicrophone(on: boolean) {
       const { sid } = room.localParticipant;
       try {
@@ -183,6 +194,10 @@ export function createLiveCall(
     /** 마이크와 받던 트랙, 점검 타이머까지 정리한다. */
     leave: () => room.disconnect(),
   };
+}
+
+function isAudio(track: RemoteTrack): track is RemoteAudioTrack {
+  return isAudioTrack(track);
 }
 
 function byParticipant(participants: Speaker[]) {

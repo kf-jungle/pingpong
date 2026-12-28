@@ -767,6 +767,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiohttp" },
+    { name = "av" },
     { name = "livekit-agents" },
     { name = "rapidfuzz" },
     { name = "redis" },
@@ -781,6 +782,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14,<4" },
+    { name = "av", specifier = ">=19.1,<20" },
     { name = "livekit-agents", specifier = ">=1.9.7,<2" },
     { name = "rapidfuzz", specifier = ">=3.14,<4" },
     { name = "redis", specifier = ">=7,<9" },

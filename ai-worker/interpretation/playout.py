@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Mapping
 
+import av
 from livekit import rtc
 
 from interpretation.stages.tts import TtsRequest
@@ -10,6 +11,34 @@ from interpretation.stages.tts import TtsRequest
 SAMPLE_RATE_HZ = 24_000
 _FRAME_SAMPLES = SAMPLE_RATE_HZ // 50
 _FRAME_BYTES = _FRAME_SAMPLES * 2
+
+
+def speed_up_speech(pcm: bytes) -> bytes:
+    """밀린 통역 한 문장을 음높이는 그대로 두고 1.15배속으로 재생한다."""
+    try:
+        frame = av.AudioFrame(format="s16", layout="mono", samples=len(pcm) // 2)
+        frame.sample_rate = SAMPLE_RATE_HZ
+        frame.planes[0].update(pcm)
+        graph = av.filter.Graph()
+        graph.link_nodes(
+            graph.add_abuffer(sample_rate=SAMPLE_RATE_HZ, format="s16", layout="mono"),
+            graph.add("atempo", "1.15"),
+            graph.add("abuffersink"),
+        )
+        graph.configure()
+        graph.push(frame)
+        graph.push(None)
+        chunks = []
+        while True:
+            try:
+                part = graph.pull()
+            except av.error.EOFError:
+                return b"".join(chunks) or pcm
+            # FFmpeg이 정렬을 위해 덧붙인 여백은 송출하지 않는다.
+            chunks.append(bytes(part.planes[0])[: part.samples * 2])
+    except (av.error.FFmpegError, ValueError):
+        # 속도 변환을 지원하지 않는 환경에서도 합성한 문장은 그대로 들려준다.
+        return pcm
 
 
 class LiveKitOutput:

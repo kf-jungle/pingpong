@@ -248,10 +248,13 @@ class Interpreter:
                     fetch_wav=self._clones.speech.fetch_wav,
                     default_voice_id_for_number=default_voice_id_for_number,
                     timeout_ms=limit_ms,
-                    # 앞말의 결과는 늦어도 이 시간 안에 나온다.
-                    max_wait_ms=limit_ms,
+                    # 빠진 순번 하나가 뒤의 발화까지 재생 기한을 넘기지 않게 한다.
+                    max_wait_ms=min(limit_ms, 1000),
                     next_sequence=next_sequence,
                     on_synthesized=self._on_synthesized,
+                    on_expired=lambda req: self._log_latency(
+                        req.sequence, req.target_lang, "skipped"
+                    ),
                 )
             await self._tracks.withdraw(self._tracks.sources.keys() - listener_ids)
 

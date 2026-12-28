@@ -8,12 +8,15 @@ from time import monotonic
 from typing import Protocol
 from weakref import WeakKeyDictionary
 
-from interpretation.playout import SAMPLE_RATE_HZ
+from interpretation.playout import SAMPLE_RATE_HZ, speed_up_speech
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult, build_tts_request
 
 _MAX_SKIP_MARKERS = 512
+# 앞 번호 누락을 기다리는 시간과 달리 이미 재생 중인 음성 뒤에서 보낸 시간도 포함한다.
+_MAX_QUEUE_SECONDS = 3.0
+_CATCH_UP_SECONDS = 0.5
 
 
 class Synthesizer(Protocol):
@@ -31,6 +34,7 @@ class ReadyIds(Protocol):
 
 
 type Sink = Callable[[str, TtsRequest, bytes], Awaitable[None]]
+type Expiration = Callable[[TtsRequest], None]
 type Completion = Callable[[TtsRequest, TtsResult], None]
 
 
@@ -77,18 +81,25 @@ class _Clip:
     pcm: bytes = field(repr=False)
     original: OriginalAudio | None = None
     fallback: OriginalAudio | None = None
-    ready_at: float = field(default_factory=monotonic)
+    ready_at: float = field(default_factory=lambda: monotonic())
 
 
 class _Listener:
     def __init__(
-        self, listener_id: str, language: str, next_sequence: int, sink: Sink, wait_ms: int
+        self,
+        listener_id: str,
+        language: str,
+        next_sequence: int,
+        sink: Sink,
+        wait_ms: int,
+        on_expired: Expiration | None,
     ) -> None:
         self.listener_id = listener_id
         self.languages: dict[int, str | None] = {next_sequence: language}
         self.skipped_through = next_sequence - 1
         self.next_sequence = next_sequence
         self.sink = sink
+        self.on_expired = on_expired
         self.wait_seconds = wait_ms / 1000
         self.pending: dict[int, _Clip] = {}
         self.reserved: set[int] = set()
@@ -192,7 +203,11 @@ class _Listener:
             self._advance_skips()
             if not self.pending:
                 return
-            if self.next_sequence not in self.pending:
+            # 재생 중인 말은 자르지 않고, 준비된 긴급 지시끼리는 번호순으로 보낸다.
+            urgent = min(
+                (n for n, item in self.pending.items() if item.request.is_urgent), default=None
+            )
+            if urgent is None and self.next_sequence not in self.pending:
                 # 먼저 준비된 음성의 대기 기한을 뒤의 결과나 skip으로 늘리지 않는다.
                 oldest = min(clip.ready_at for clip in self.pending.values())
                 remaining = oldest + self.wait_seconds - monotonic()
@@ -207,8 +222,21 @@ class _Listener:
                         continue
                 self.next_sequence = min(self.pending)
                 self.skipped = {n for n in self.skipped if n > self.next_sequence}
-            clip = self.pending.pop(self.next_sequence)
-            self.next_sequence += 1
+            if urgent is not None and urgent != self.next_sequence:
+                clip = self.pending.pop(urgent)
+                self.put(urgent, None)  # 앞 번호로 돌아갔다가 같은 지시를 다시 보내지 않는다.
+            else:
+                clip = self.pending.pop(self.next_sequence)
+                self.next_sequence += 1
+            # 원음은 자체 마감을 따른다. 긴급 지시와 취소는 늦더라도 전달한다.
+            if clip.original is None and not clip.request.is_urgent and not clip.request.is_cancel:
+                waited = monotonic() - clip.ready_at
+                if self.pending and _CATCH_UP_SECONDS <= waited < _MAX_QUEUE_SECONDS:
+                    clip = replace(clip, pcm=speed_up_speech(clip.pcm))
+                if monotonic() - clip.ready_at >= _MAX_QUEUE_SECONDS:
+                    if self.on_expired:
+                        self.on_expired(clip.request)
+                    continue
             self.current = clip = replace(clip, fallback=None)
             try:
                 if clip.original is None:
@@ -280,6 +308,7 @@ class RoomPlayback:
         max_wait_ms: int,
         next_sequence: int = 1,
         on_synthesized: Completion | None = None,
+        on_expired: Expiration | None = None,
         default_voice_for_number: Callable[[int], str] | None = None,
         ready_ids: ReadyIds | None = None,
     ) -> None:
@@ -291,6 +320,7 @@ class RoomPlayback:
         self._timeout_ms = timeout_ms
         self._max_wait_ms = max_wait_ms
         self._on_synthesized = on_synthesized
+        self._on_expired = on_expired
         self._default_voice_for_number = default_voice_for_number
         self._ready_ids = ready_ids
         self._sessions = {
@@ -308,7 +338,12 @@ class RoomPlayback:
         for key, person in snapshot.participants.items():
             if key not in self._listeners and person["interpretation_on"] is True:
                 self._listeners[key] = _Listener(
-                    key, person["listen_lang"], next_sequence, self._sink, self._max_wait_ms
+                    key,
+                    person["listen_lang"],
+                    next_sequence,
+                    self._sink,
+                    self._max_wait_ms,
+                    self._on_expired,
                 )
 
     def _check_room(self, snapshot: RoomSnapshot) -> None:

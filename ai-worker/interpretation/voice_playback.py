@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable, Set
 from functools import partial
 from typing import Protocol
 
-from interpretation.playback import Completion, RoomPlayback, Sink, Synthesizer
+from interpretation.playback import Completion, Expiration, RoomPlayback, Sink, Synthesizer
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.tts import TtsRequest, TtsResult
 
@@ -49,6 +49,7 @@ def create_voice_playback(
     max_wait_ms: int,
     next_sequence: int = 1,
     on_synthesized: Completion | None = None,
+    on_expired: Expiration | None = None,
 ) -> RoomPlayback:
     """clones는 해당 방의 인스턴스다. 기본음도 재실·동의 확인을 거쳐야 한다."""
 
@@ -69,5 +70,6 @@ def create_voice_playback(
         max_wait_ms=max_wait_ms,
         next_sequence=next_sequence,
         on_synthesized=on_synthesized,
+        on_expired=on_expired,
     )
     return player

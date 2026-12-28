@@ -672,3 +672,28 @@ test("배포 방에 참여 중일 때만 문서를 닫기 전에 확인한다", 
   act(() => useSession.setState({ current: null }));
   expect(leaving()).toBe(false);
 });
+
+test("배포 통화 화면에서 통역 음량을 기본값보다 높게 조절한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: "ok",
+        soundBlocked: false,
+        speaking: [],
+        volumes: { p_guest: 0 },
+      },
+    }),
+  );
+  const slider = screen.getByRole("slider", { name: "통역 음량" });
+  expect(slider.getAttribute("aria-valuetext")).toBe("100%");
+  fireEvent.change(slider, { target: { value: "150" } });
+  expect(useRoomCall.getState().interpretationVolume).toBe(150);
+  expect(slider.getAttribute("aria-valuetext")).toBe("150%");
+});
