@@ -12,7 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.websocket.RoomSessionRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -40,6 +43,8 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -57,6 +62,7 @@ class RoomTermRegistrationTests {
     @Autowired RoomTokenService tokens;
     @Autowired RoomGlossarySnapshots snapshots;
     @Autowired DefaultTerms defaultTerms;
+    @Autowired RoomSessionRegistry sessions;
     @LocalServerPort int port;
 
     private String token;
@@ -105,7 +111,7 @@ class RoomTermRegistrationTests {
                         .header("Content-Type", "application/json")
                         .method(method, HttpRequest.BodyPublishers.ofString(body))
                         .build();
-        // 기본값(HTTP/2)으로 본문을 보내면 100번 중 24번 응답이 멈췄고, HTTP/1.1 은 한 번도 멈추지 않았다.
+        // 기본값(HTTP/2)은 첫 요청에 Upgrade 헤더를 붙인다. 이 헤더 뒤의 본문을 버리는 보안 프로그램이 있어 HTTP/1.1 로 고정한다.
         try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
             return client.send(request, HttpResponse.BodyHandlers.ofString());
         }
@@ -183,6 +189,41 @@ class RoomTermRegistrationTests {
                                     """));
         } finally {
             listener.destroy();
+        }
+    }
+
+    @Test
+    @DisplayName("저장에 성공한 용어만 방 화면에 알린다")
+    void notifiesRoomOnlyAfterSaving() throws Exception {
+        var screen = mock(WebSocketSession.class);
+        when(screen.getId()).thenReturn("s_23");
+        when(screen.isOpen()).thenReturn(true);
+        sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
+        try {
+            var saved =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                            """);
+            var rejected =
+                    send(
+                            "POST",
+                            """
+                            {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "killed"},
+                             "old_translations": {"en": "downed"}}
+                            """);
+
+            assertThat(rejected.statusCode()).isEqualTo(409);
+            var sent = ArgumentCaptor.forClass(TextMessage.class);
+            verify(screen, times(1)).sendMessage(sent.capture());
+            var event = json.readTree(sent.getValue().getPayload());
+            assertThat(event.required("type").stringValue()).isEqualTo("glossary.updated");
+            assertThat(event.required("data").required("action").stringValue()).isEqualTo("upsert");
+            assertThat(event.required("data").required("term"))
+                    .isEqualTo(json.readTree(saved.body()));
+        } finally {
+            sessions.unregister(screen);
         }
     }
 

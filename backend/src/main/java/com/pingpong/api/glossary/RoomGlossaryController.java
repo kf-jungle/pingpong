@@ -2,6 +2,8 @@ package com.pingpong.api.glossary;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.ItemsResponse;
+import com.pingpong.api.websocket.GlossaryAction;
+import com.pingpong.api.websocket.RoomEventPublisher;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,9 +27,11 @@ import org.springframework.web.server.ResponseStatusException;
 class RoomGlossaryController {
 
     private final RoomTermService roomTerms;
+    private final RoomEventPublisher events;
 
-    RoomGlossaryController(RoomTermService roomTerms) {
+    RoomGlossaryController(RoomTermService roomTerms, RoomEventPublisher events) {
         this.roomTerms = roomTerms;
+        this.events = events;
     }
 
     @Operation(summary = "방 용어 목록", description = "**우선순위:** P0 · **인증:** Participant")
@@ -69,6 +73,8 @@ class RoomGlossaryController {
             @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody RegisterTermRequest request) {
         var registered = roomTerms.register(me, request);
+        // register 가 저장을 확정하고 돌아온 뒤에 보낸다. 먼저 보내면 취소된 용어가 화면에 남을 수 있다.
+        events.publishGlossaryUpdated(me.roomId(), GlossaryAction.UPSERT, registered.term());
         return ResponseEntity.status(registered.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(registered.term());
     }
