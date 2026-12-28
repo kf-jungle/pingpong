@@ -90,7 +90,9 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 - `main` is protected. Changes land only through a pull request with one human approval, all review threads resolved, and a squash merge. A new push clears earlier approvals.
 - Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
-- When starting work, reuse the branch if one already exists for it; otherwise branch from the latest `main`. If the branch is not on the remote yet, run `git push -u origin HEAD` before writing code, without an empty commit or placeholder code. The team tracks progress in Jira, so make sure the issue is `진행 중`; if you cannot change it, tell the author.
+- When starting work, reuse the branch if one already exists for it; otherwise branch from the latest `main`. If the branch is not on the remote yet, run `git push -u origin HEAD` before writing code, without an empty commit or placeholder code.
+- The team tracks progress in Jira. Keep the issue status current through the Jira MCP: `진행 중` when work starts, `리뷰 중` when the PR opens, `완료` when it merges. If you cannot change it, tell the author.
+- The GitHub–Jira automation is off until 2027-01-23. Until then, right after creating a GitHub issue, create the matching Jira issue through the Jira MCP and add its PP key to the start of the GitHub issue title, like `[PP-147] [기능] …`. Search Jira for an existing one first. This is a temporary exception to `CONTRIBUTING.md` sections 1 and 6.
 - End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
 - Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
