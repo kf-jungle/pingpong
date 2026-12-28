@@ -119,9 +119,7 @@ class RoomController {
     @ApiResponse(
             responseCode = "401",
             description = "`ROOM_TOKEN_INVALID`: `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐)")
-    @ApiResponse(
-            responseCode = "403",
-            description = "`FORBIDDEN`: 토큰은 남아 있지만 이미 퇴장했거나 내보내진 참여자")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 토큰은 남아 있지만 이미 퇴장했거나 내보내진 참여자")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방이 없음")
     @GetMapping("/rooms/{room_id}")
     RoomDetailResponse get(
