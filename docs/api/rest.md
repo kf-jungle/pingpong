@@ -112,7 +112,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | GET | `/rooms/{room_id}/utterances/{utterance_id}/back-translation` | 내 발화가 전달된 뜻을 모국어 역번역으로 확인 (`lang`) | 화자 |
 | P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청' 신고. 화자에게 `utterance.reported` 전송 | Participant |
 | P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
-| P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀 | 등록자 / Host |
+| P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
 | P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
 | P1 | POST | `/glossary-sets` | 방 용어를 용어집으로 저장 | User |
 | P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 적용 | Host |
@@ -440,7 +440,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-- `source_text`와 `source_lang`이 같으면 같은 용어. 다시 등록하면 보낸 언어의 표현만 덮어씀
+- `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어. 다시 등록하면 보낸 언어의 표현만 덮어씀
+- `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
 - '통역 확인 요청'으로 시작한 교정이면 `utterance_id`도 전송 (P1)
@@ -455,7 +456,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능.
+응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능. MVP에서는 한 언어로만 만들며, 한국어 원문이면 영어, 그 밖의 원문이면 한국어다.
 
 ```json
 {
@@ -632,9 +633,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **용어집**
 
-- 동시 수정 충돌 처리 (`TERM_CONFLICT`)
-- 용어 삭제가 P1임. 참여자 누구나 등록할 수 있어 P0로 앞당길지 검토
-- 12/30 MVP에서 모국어 뜻 변환(`preview`)까지 넣을지, 언어별 표현을 직접 입력하는 방식으로 시작할지
 - 용어를 등록한 뒤 새 언어를 쓰는 사람이 들어왔을 때 그 언어의 표현을 채우는 시점
 
 **서버 · 채널**
