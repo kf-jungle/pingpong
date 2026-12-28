@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { Term } from "../room/roomSchemas";
+import { useRoomSession } from "../room/roomSession";
 import {
   deleteErrorMessage,
   deleteRoomTerm,
@@ -56,6 +57,16 @@ export function RoomGlossary({
     networkMode: "always",
     retry: false,
   });
+  // 다른 사람이 용어를 바꾸거나 방 연결이 돌아오면 다시 읽는다. 창을 닫아 둔 동안의 변경은 열 때 읽는다.
+  const { roomId } = session;
+  useEffect(
+    () =>
+      useRoomSession.subscribe((now, before) => {
+        if (now.glossaryChanges > before.glossaryChanges)
+          void client.invalidateQueries({ queryKey: roomTermsKey(roomId) });
+      }),
+    [client, roomId],
+  );
   // MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
   const [draft, setDraft] = useState(() =>
     emptyDraft(speakLang === "en" ? "en" : "ko"),

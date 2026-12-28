@@ -1,14 +1,13 @@
 import { RoomVoice } from "./RoomVoice";
 import { ClonePreview } from "./ClonePreview";
-import { useSample, useReadySample, markReady } from "./sample";
+import { useSample, markReady } from "./sample";
 
 export function VoiceSummary({ autoId }: { autoId?: string } = {}) {
   const sample = useSample();
-  const ready = useReadySample();
   return (
     <div className="set">
       <div className="grow">
-        <RoomVoice ready={!!sample && sample === ready} />
+        <RoomVoice />
         <p className="mut sm">
           {sample
             ? "방에 연결하지 않은 샘플은 1시간 뒤 삭제돼요. 통화 중에는 복제를 꺼도 샘플이 유지돼요."

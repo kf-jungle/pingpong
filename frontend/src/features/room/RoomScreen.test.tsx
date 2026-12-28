@@ -11,6 +11,8 @@ import {
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { useInvitation } from "../onboarding/invitation";
+import { RoomRealtime } from "./RoomRealtime";
+import { reconnectRoomSession } from "./roomSession";
 import { RoomScreen } from "./RoomScreen";
 import { useRoomCall } from "./roomCall";
 import { useSession } from "./session";
@@ -31,12 +33,41 @@ const preview = {
   langs: ["ko" as const],
 };
 
+let sendRoomEvent: (event: object) => void;
 function openRoom(path: string, reactStrictMode = false) {
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      onmessage?: (event: MessageEvent) => void;
+      onopen?: () => void;
+      constructor() {
+        sendRoomEvent = (event) =>
+          this.onmessage?.(
+            new MessageEvent("message", { data: JSON.stringify(event) }),
+          );
+        queueMicrotask(() => this.onopen?.());
+      }
+      send() {
+        const data = {
+          type: "auth.ok",
+          data: {
+            room_id: current.roomId,
+            participant_id: current.participantId,
+          },
+        };
+        this.onmessage?.(
+          new MessageEvent("message", { data: JSON.stringify(data) }),
+        );
+      }
+      close = vi.fn();
+    },
+  );
   const client = new QueryClient();
   useInvitation.setState({ pending: { code: "012345", preview } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
+        <RoomRealtime />
         <Routes>
           <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
           <Route
@@ -144,6 +175,38 @@ test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에�
   expect(screen.getByRole("dialog", center)).toBeTruthy();
 });
 
+test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대 정보는 사라진다", async () => {
+  useSession.setState({ current });
+  const next = await details().json();
+  next.room.host_participant_id = "p_new";
+  next.participants.push({
+    participant_id: "p_new",
+    number: 2,
+    nickname: "새 방장",
+    speak_lang: "ko",
+  });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(details("012345"))
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    )
+    .mockResolvedValueOnce(Response.json(next));
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  fireEvent.click(screen.getByRole("button", { name: "코드 재발급" }));
+  await screen.findAllByText("새 방장");
+  expect(screen.queryByText("012345")).toBeNull();
+  expect(screen.queryByLabelText("초대 링크")).toBeNull();
+  expect(screen.queryByRole("button", { name: "초대 코드 입력" })).toBeNull();
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "POST",
+    "GET",
+  ]);
+});
+
 test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
   "홈에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
   async (order) => {
@@ -177,6 +240,8 @@ test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
     await waitFor(() =>
       expect(client.getQueryCache().getAll()).toHaveLength(0),
     );
+    expect(get).toHaveBeenCalledTimes(1);
+    act(() => reconnectRoomSession());
     fireEvent.click(back);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     if (order === "조회 먼저") {
@@ -244,7 +309,7 @@ test.each(["/rooms/new", "/rooms/join", "/i/other-link"])(
     await screen.findByRole("dialog", { name: "이미 참여 중인 방이 있어요" });
     expect(screen.getByText(/한 번에 한 방/)).toBeTruthy();
     expect(screen.queryByLabelText("닉네임")).toBeNull();
-    expect(request).toHaveBeenCalledTimes(path === "/rooms/new" ? 0 : 1);
+    expect(request).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("link", { name: "현재 방으로 돌아가기" }));
     await screen.findByRole("heading", { name: "현재 방" });
     expectDetailsOnly(request);
@@ -257,10 +322,8 @@ test("다른 방 초대를 확인한 뒤 5초가 지나도 제한창과 복귀 �
   try {
     useSession.setState({ current });
     const first = delayedResponse();
-    const next = delayedResponse();
-    const request = mockCurrentRoom()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(next.promise);
+
+    const request = mockCurrentRoom().mockReturnValueOnce(first.promise);
     openRoom("/i/other-link");
     expect(screen.getByRole("status").textContent).toContain("참여 중인 방");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -278,10 +341,10 @@ test("다른 방 초대를 확인한 뒤 5초가 지나도 제한창과 복귀 �
     expect(request).toHaveBeenCalledTimes(1);
 
     fireEvent.click(back);
-    next.resolve(details("045678"));
+
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(screen.getByRole("heading", { name: "현재 방" })).toBeTruthy();
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
     expectDetailsOnly(request);
     expect(useSession.getState().current).toBe(current);
   } finally {
@@ -373,6 +436,23 @@ test.each([
   },
 );
 
+test("권한 만료 후 수동 확인이 500으로 실패해도 초대 코드 입력을 유지하고 조회를 멈춘다", async () => {
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  request.mockResolvedValueOnce(
+    Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+  );
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    expect(request).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+    expect(useSession.getState().current).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("일시적 서버 오류는 현재 세션을 유지하고 재조회할 수 있다", async () => {
   const request = await failDetails(503, "INTERNAL_ERROR");
   expect(screen.queryByRole("button", { name: "초대 코드 입력" })).toBeNull();
@@ -431,3 +511,25 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
     "Bearer " + current.roomToken,
   );
 });
+
+test.each(["left", "removed"])(
+  "본인의 %s 이벤트를 받으면 초대 화면으로 이동하고 실제 세션을 정리한다",
+  async (reason) => {
+    useSession.setState({ current });
+    const request = mockCurrentRoom();
+    openRoom("/rooms/current");
+    await screen.findByRole("heading", { name: "현재 방" });
+    act(() =>
+      useSession.setState({ current: { ...current, entryCode: "other" } }),
+    );
+    act(() =>
+      sendRoomEvent({
+        type: "participant.left",
+        data: { participant_id: current.participantId, count: 0, reason },
+      }),
+    );
+    await screen.findByRole("heading", { name: "코드 입력 화면" });
+    expect(useSession.getState().current).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);

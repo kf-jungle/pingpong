@@ -34,12 +34,11 @@ import {
 import { useScreen } from "../../app/navigation";
 import { hidesDemoCall, useRoomCall } from "../room/roomCall";
 import { Avatar, Wave } from "../../shared/Avatar";
-function useRoom() {
-  return useDemo((s) => s.rooms.find((r) => r.id === s.current));
-}
-/** 실제 통화 중에 시연용 마이크를 함께 보여 주면 음소거한 줄 잘못 알 수 있어 숨긴다. */
+import { useCallRoom } from "./useCallRoom";
+
+/** 실제 통화 중에는 시연용 마이크를 숨긴다. */
 function useDemoCall() {
-  const room = useRoom();
+  const room = useCallRoom();
   return useRoomCall(hidesDemoCall) ? undefined : room;
 }
 function Keys({ mini = false }: { mini?: boolean }) {
@@ -127,8 +126,8 @@ export function CallCorner() {
         <>
           <div className="corner-session">
             <button className="corner-room" data-go="party-call">
-              <span className={room.members[0] !== "me" ? "speaking" : ""}>
-                <Avatar id={room.members[0]} />
+              <span className={room.members[0]?.speaking ? "speaking" : ""}>
+                <Avatar id={room.members[0]?.avatar ?? "me"} />
               </span>
               <span>
                 <b>음성 연결됨</b>
@@ -198,7 +197,7 @@ export function MiniBar() {
   );
 }
 export function CallHeader() {
-  const room = useRoom(),
+  const room = useCallRoom(),
     screen = useScreen(),
     { record } = useDemo(),
     server = useDemo(activeGame);
@@ -279,22 +278,22 @@ export function CallHeader() {
 export function Participants() {
   const mic = useDemo((s) => s.mic);
   const hidden = useRoomCall(hidesDemoCall);
-  const people = useRoomPeople();
-  const room = useRoom();
+  const room = useCallRoom();
   return (
     <div className="sy-people" role="group" aria-label="통화 참여자">
-      {room?.members.map((id, i) => {
-        const [name, lang] = people[id],
-          say = id !== "me" && !i;
+      {room?.members.map(({ key, id, avatar, name, lang, speaking: say }) => {
+        const Item = id ? "button" : "div";
         return (
-          <div className="quick-slot quick-guest" data-user={id} key={id}>
-            <button
+          <div className="quick-slot quick-guest" data-user={id} key={key}>
+            <Item
               className={"sy-person" + (say ? " say" : "")}
               data-person={id}
-              data-go={id === "me" ? "status-menu" : "call-member"}
+              data-go={
+                id ? (id === "me" ? "status-menu" : "call-member") : undefined
+              }
               title={name + " · " + lang}
             >
-              <Avatar id={id} size={40} />
+              <Avatar id={avatar} size={40} />
               <span>
                 <b>
                   {name}
@@ -302,17 +301,17 @@ export function Participants() {
                 </b>
                 <span className="sy-sub">
                   <span>{lang}</span>
-                  {say ? "말하는 중" : "듣는 중"}
+                  {id && (say ? "말하는 중" : "듣는 중")}
                 </span>
               </span>
               {say ? (
                 <Wave />
               ) : id === "me" && hidden ? null : id === "me" && !mic ? (
                 <MicOff className="ic" aria-label="음소거" />
-              ) : (
+              ) : id ? (
                 <Mic className="ic" />
-              )}
-            </button>
+              ) : null}
+            </Item>
           </div>
         );
       })}

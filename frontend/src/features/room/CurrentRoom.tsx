@@ -12,6 +12,7 @@ import {
   BookOpen,
   Captions,
   CircleDot,
+  Speech,
   MessageSquare,
   Mic,
   MicOff,
@@ -35,9 +36,15 @@ import {
 } from "./roomApi";
 import "./currentRoom.css";
 
-import type { RoomDetail } from "./roomSchemas";
-import { reconnectRoomSession, useRoomSession } from "./roomSession";
-import { useRoom, roomKey, type Room } from "./useRoom";
+import {
+  connectRoomSession,
+  refreshRoomSession,
+  roomAccessError,
+  updateRoomCode,
+  useRoomSession,
+} from "./roomSession";
+import { useRoom, type Room } from "./useRoom";
+import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { CallBar } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
@@ -74,9 +81,14 @@ function HostInvite({
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const client = useQueryClient();
-  const queryKey = roomKey(session);
+
   // 홈을 거쳐 돌아와도 같은 참여자의 발급 요청이 끝날 때까지 기다린다.
-  const mutationKey = [...queryKey, "issue-code"];
+  const mutationKey = [
+    "room",
+    session.roomId,
+    session.participantId,
+    "issue-code",
+  ];
   const issuing = useIsMutating({ mutationKey }) > 0;
   const issue = useMutation({
     mutationKey,
@@ -86,26 +98,23 @@ function HostInvite({
       requireRoomConnection();
       return issueCode(session);
     },
-    onSettled: async (code, error) => {
-      if (error instanceof ApiError && error.status === 0) return;
-      // 발급 전에 시작한 조회가 새 코드를 덮어쓰지 않도록 한다.
-      await client.cancelQueries({ queryKey });
-      // 응답 유실이나 408 이후에는 재조회가 보류돼도 만료됐을 수 있는 코드를 숨긴다.
-      const rejected =
+    onSettled: (code, error) => {
+      const current = useSession.getState().current;
+      if (
+        current?.roomToken !== session.roomToken ||
+        current.roomId !== session.roomId ||
+        current.participantId !== session.participantId
+      )
+        return;
+      // 발급 권한과 방 참여 권한은 다르다. 발급을 반복하지 않고 방 정보만 확인한다.
+      if (roomAccessError(error)) return refreshRoomSession();
+      if (
         error instanceof ApiError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408;
-      if (!rejected) {
-        client.setQueryData<RoomDetail>(queryKey, (room) =>
-          room?.invite
-            ? { ...room, invite: { ...room.invite, roomCode: code ?? null } }
-            : room,
-        );
-      }
-      if (code === undefined || !client.getQueryData(queryKey)) {
-        await client.invalidateQueries({ queryKey });
-      }
+        (error.status === 0 ||
+          (error.status >= 400 && error.status < 500 && error.status !== 408))
+      )
+        return;
+      updateRoomCode(code ?? null);
     },
     gcTime: 0,
   });
@@ -187,7 +196,13 @@ function HostInvite({
         )}
       </div>
       {notice && <small role="status">{notice}</small>}
-      {issue.isError && <p role="alert">{roomError(issue.error)}</p>}
+      {issue.isError && (
+        <p role="alert">
+          {roomAccessError(issue.error)
+            ? "초대 코드를 발급하지 못했어요. 다시 시도해 주세요."
+            : roomError(issue.error)}
+        </p>
+      )}
       <small>
         재발급하면 이전 숫자 코드만 만료돼요. 초대 링크는 그대로 쓸 수 있어요.
       </small>
@@ -202,32 +217,21 @@ function ConnectedRoom({
   session: RoomSession;
   home: boolean;
 }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const { query } = useRoom(session);
-  const error = query.error;
-  const accessLost =
-    error instanceof ApiError &&
-    ((error.status === 401 && error.code === "ROOM_TOKEN_INVALID") ||
-      (error.status === 403 && error.code === "FORBIDDEN") ||
-      (error.status === 404 && error.code === "NOT_FOUND"));
-
+  const room = useRoom(session);
+  const { connectionState, authErrorCode, removedByHost, syncErrorCode } =
+    useRoomSession();
+  const accessLost = connectionState === "disconnected" && !!authErrorCode;
   function reenter() {
-    // 재조회가 시작됐거나 같은 참여자의 세션이 갱신됐다면 이전 실패를 적용하지 않는다.
-    const latest = client.getQueryState(roomKey(session));
-    const current = useSession.getState().current;
     if (
-      latest?.fetchStatus !== "idle" ||
-      latest.error !== error ||
-      current?.roomId !== session.roomId ||
-      current.participantId !== session.participantId ||
-      current.roomToken !== session.roomToken
+      useSession.getState().current !== session ||
+      useRoomSession.getState().connectionState !== "disconnected"
     )
       return;
     useSession.setState({ current: null });
     void navigate("/screens/code", { replace: true });
   }
-  if (query.isPending || query.isError)
+  if (!room)
     return (
       <section
         className={home ? "cr-ui cr-feedback" : "cr-ui cr-lobby cr-feedback"}
@@ -235,48 +239,55 @@ function ConnectedRoom({
       >
         {/* 방 정보를 받지 못해도 통화는 이어지므로 마이크를 끌 수 있어야 한다. */}
         <CallBar />
-        {query.isPending ? (
-          <p role="status">참여자를 확인하고 있어요.</p>
-        ) : (
+        {accessLost || syncErrorCode ? (
           <>
             <p role="alert">
-              {accessLost
-                ? "방이 종료됐거나 입장 권한이 만료됐어요. 다시 확인하거나 새 초대 코드를 입력해 주세요."
-                : roomError(error)}
+              {removedByHost
+                ? "방장이 회원님을 내보냈어요."
+                : accessLost
+                  ? "방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해 주세요."
+                  : "방 정보를 불러오지 못했어요."}
             </p>
-            <button
-              type="button"
-              className="cr-primary"
-              disabled={query.isFetching}
-              onClick={() => {
-                // 같은 조회가 방 실시간 연결에서도 실패했으면 그 안내까지 함께 복구한다.
-                if (useRoomSession.getState().syncErrorCode)
-                  reconnectRoomSession();
-                void query.refetch();
-              }}
-            >
-              다시 확인
-            </button>
-            {accessLost && (
+            {!removedByHost && (
               <button
                 type="button"
-                disabled={query.fetchStatus !== "idle"}
-                onClick={reenter}
+                className="cr-primary"
+                onClick={() => {
+                  if (useSession.getState().current !== session) return;
+                  if (accessLost)
+                    connectRoomSession({
+                      ...session,
+                      previousAccessError: authErrorCode,
+                    });
+                  else void refreshRoomSession();
+                }}
               >
+                다시 확인
+              </button>
+            )}
+            {accessLost && (
+              <button type="button" onClick={reenter}>
                 초대 코드 입력
               </button>
             )}
           </>
+        ) : connectionState === "reconnecting" ? (
+          <RoomStatusBanner />
+        ) : (
+          <p role="status">참여자를 확인하고 있어요.</p>
         )}
       </section>
     );
   return (
-    <RoomView
-      key={session.roomId + ":" + session.participantId}
-      room={query.data}
-      session={session}
-      home={home}
-    />
+    <>
+      {home && <RoomStatusBanner />}
+      <RoomView
+        key={session.roomId + ":" + session.participantId}
+        room={room}
+        session={session}
+        home={home}
+      />
+    </>
   );
 }
 
@@ -440,6 +451,7 @@ function RoomVoice({ call, error }: { call: CallState; error: string }) {
 
 type Panel =
   | "glossary"
+  | "voice"
   | "consent"
   | "invite"
   | "devices"
@@ -560,6 +572,13 @@ function RoomView({
       session && (
         <RoomDialog title="방 용어집" close={close}>
           <RoomGlossary session={session} speakLang={room.speakLang} />
+        </RoomDialog>
+      )
+    ) : panel === "voice" ? (
+      canEditConsent && (
+        <RoomDialog title="내 목소리" close={close}>
+          <RoomVoiceSettings />
+          <Link to="/screens/set-myvoice">목소리 등록 및 샘플 관리</Link>
         </RoomDialog>
       )
     ) : panel === "consent" ? (
@@ -818,6 +837,16 @@ function RoomView({
             {gameName(room.game)}
           </small>
           <div className="cr-tools">
+            {canEditConsent && (
+              <button
+                type="button"
+                aria-label="내 목소리"
+                title="내 목소리"
+                onClick={() => setPanel("voice")}
+              >
+                <Speech size={20} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               disabled={!canEditConsent}

@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
-import { useDemo } from "../../app/store";
+import type { RoomSession } from "../room/roomApi";
+import { useRoomConsentEntry } from "../room/session";
+import { useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { voiceFetch } from "./voiceApi";
-import { useSample } from "./sample";
-import { entrySchema, syncConsent, type Entry } from "./roomVoiceSession";
+import { useReadySample, useSample } from "./sample";
+import { readOrChangeVoice } from "./roomVoiceSession";
 
 const status = z
   .object({
@@ -23,13 +25,15 @@ const status = z
     aiConsent: s.ai_processing_consent,
     transcript: s.transcript_consent,
   }));
-type Session = Entry["session"];
 
-async function selection(
-  session: Session,
-  signal: AbortSignal,
-  change?: { id: string | null; enabled: boolean; grant: boolean },
+type VoiceChange = { id: string | null; enabled: boolean; grant: boolean };
+
+async function requestVoice(
+  session: RoomSession,
+  change?: VoiceChange,
+  signal?: AbortSignal,
 ) {
+  const timeout = AbortSignal.timeout(10000);
   const path =
     "/api/v1/rooms/" +
     encodeURIComponent(session.roomId) +
@@ -47,51 +51,80 @@ async function selection(
           grant_voice_consent: change.grant,
         })
       : undefined,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     cache: "no-store",
   });
   if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
-  return status.parse(await response.json());
+  const result = status.parse(await response.json());
+  signal?.throwIfAborted();
+  return result;
 }
 
-// PP-13 입장 세션이 없는 미리 보기 화면은 참여자 설정을 바꾸지 않는다.
-export function RoomVoice({ ready }: { ready: boolean }) {
+function selection(
+  session: RoomSession,
+  signal: AbortSignal,
+  change?: VoiceChange,
+) {
+  // 화면이 닫혀도 이미 요청한 저장은 세션의 동의 큐에서 끝까지 처리한다.
+  if (change)
+    return readOrChangeVoice(
+      session,
+      () => requestVoice(session, change),
+      () => requestVoice(session),
+    );
+  return readOrChangeVoice(session, () => {
+    signal.throwIfAborted();
+    return requestVoice(session, undefined, signal);
+  });
+}
+
+export function RoomVoice() {
   const sample = useSample();
-  const raw = useDemo((s) => ("roomEntry" in s ? s.roomEntry : null));
-  const entry = entrySchema.safeParse(raw);
-  if (!entry.success) return <p className="h2">기본 목소리 사용 중</p>;
+  const ready = useReadySample();
+  const entry = useRoomConsentEntry("room");
+  if (!entry?.session) return <p className="h2">기본 목소리 사용 중</p>;
   return (
     <RoomControls
-      entry={entry.data}
-      ready={ready}
-      key={JSON.stringify([entry.data.session.roomToken, sample])}
+      session={entry.session}
+      consented={entry.consent.voiceEnrollment}
+      ready={!!sample && sample === ready}
+      key={JSON.stringify([entry.session.roomToken, sample])}
     />
   );
 }
 
-function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
+function RoomControls({
+  session,
+  consented,
+  ready,
+}: {
+  session: RoomSession;
+  consented: boolean;
+  ready: boolean;
+}) {
   const sample = useSample();
-  const { roomId, roomToken } = entry.session;
+  const clone = useRoomSession((s) =>
+    s.roomId === session.roomId && s.myParticipantId === session.participantId
+      ? s.voiceCloneStatus
+      : null,
+  );
   const pending = useRef<AbortController | null>(null);
   const [current, setCurrent] = useState<z.infer<typeof status>>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   // 다른 탭에서 동의를 철회한 뒤에는 이전 방 설정을 사용하지 않는다.
-  const revoked = Boolean(
-    current?.voiceConsent && !entry.consent.voiceEnrollment,
-  );
+  const revoked = Boolean(current?.voiceConsent && !consented);
 
   useEffect(() => {
     const controller = new AbortController();
 
     pending.current = controller;
-    selection({ roomId, roomToken }, controller.signal)
+    selection(session, controller.signal)
       .then((s) => {
         if (!controller.signal.aborted) {
           setError("");
           setCurrent(s);
-          syncConsent(roomToken, s);
         }
       })
       .catch((e) => {
@@ -107,14 +140,16 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
       controller.abort();
       pending.current?.abort();
     };
-  }, [roomId, roomToken, sample, revoked, retry]);
+  }, [session, sample, revoked, retry]);
 
+  const cloneState =
+    clone && clone.voiceSampleId === current?.id ? clone.state : current?.state;
   const selectedId =
     sample ??
-    (current?.state === "ready" && current.voiceConsent ? current.id : null);
+    (cloneState === "ready" && current?.voiceConsent ? current.id : null);
   const canEnable =
     current?.aiConsent &&
-    (ready || (current.state === "ready" && current.id === selectedId));
+    (ready || (cloneState === "ready" && current.id === selectedId));
 
   async function toggle() {
     if (!current || busy || revoked) return;
@@ -125,26 +160,24 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const result = await selection(entry.session, controller.signal, {
+      const result = await selection(session, controller.signal, {
         id: enabled ? selectedId : current.id,
         enabled,
         grant: enabled && !current.voiceConsent,
       });
       if (!controller.signal.aborted) {
         setCurrent(result);
-        syncConsent(roomToken, result);
       }
     } catch (e) {
       if (controller.signal.aborted) return;
       // 응답 유실이나 타 탭의 동의 변경 후에는 서버의 현재 상태로 버튼을 복구한다.
       if (!(e instanceof ApiError && e.status === 401)) {
-        const latest = await selection(entry.session, controller.signal).catch(
+        const latest = await selection(session, controller.signal).catch(
           () => null,
         );
         if (controller.signal.aborted) return;
         if (latest) {
           setCurrent(latest);
-          syncConsent(roomToken, latest);
         }
       }
       setError(

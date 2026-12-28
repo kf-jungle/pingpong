@@ -34,6 +34,11 @@ import tools.jackson.databind.json.JsonMapper;
         properties = "VOICE_CLONE_WORKER_TOKEN=local-only-clone-contract-test-token")
 class VoiceSampleTests {
     @Autowired VoiceSampleService samples;
+    @Autowired VoiceNotifications notifications;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.pingpong.api.websocket.RoomEventPublisher publisher;
+
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper json;
     @MockitoBean VoiceStorage storage;
@@ -363,6 +368,32 @@ class VoiceSampleTests {
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build();
         return HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    @Test
+    @DisplayName("목소리 알림과 방 재조회는 같은 방의 동의한 본인에게만 현재 복제 시도를 보여준다")
+    void visibleOnlyToOwner() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        db.update(
+                "UPDATE voice_uploads SET clone_ready=true,ready_attempt=3 WHERE sample_id=?", id);
+        var status = notifications.current(me);
+        assertThat(status).isNotNull();
+        assertThat(status.attempt()).isEqualTo(3);
+        assertThat(status.voiceSampleId()).isEqualTo(id);
+        notifications.notifyOwners(id);
+        verify(publisher).publishVoiceCloneStatus("voice_test", "p_1", status);
+        assertThat(notifications.current(new com.pingpong.api.auth.RoomParticipant("other", "p_1")))
+                .isNull();
+        db.update("UPDATE participants SET guest_id='g_other' WHERE participant_id='p_1'");
+        assertThat(notifications.current(me)).isNull();
+        notifications.notifyOwners(id);
+        db.update(
+                "UPDATE participants SET guest_id='g_test',voice_sample_consent=false,voice_clone_on=false WHERE participant_id='p_1'");
+        assertThat(notifications.current(me)).isNull();
+        notifications.notifyOwners(id);
+        verifyNoMoreInteractions(publisher);
     }
 
     private void join(String id) {
@@ -846,5 +877,23 @@ class VoiceSampleTests {
                     .isEqualTo(422);
             verifyNoInteractions(storage, transcriber, model);
         }
+    }
+
+    @Test
+    @DisplayName("등록 모드 전환 후 방 상세의 복제 준비 상태가 설정 조회와 일치한다")
+    void agreesOnReadinessAfterProfileSwitch() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", id);
+        when(profiles.enabled()).thenReturn(true);
+        assertThatThrownBy(() ->
+                        samples.select(me, new RoomVoiceController.Selection(id, true, false)))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        var status = notifications.current(me);
+        assertThat(status.state()).isEqualTo(com.pingpong.api.call.VoiceCloneState.COLLECTING);
+        assertThat(samples.status(me).state()).isEqualTo("collecting");
+        notifications.notifyOwners(id);
+        verify(publisher).publishVoiceCloneStatus("voice_test", "p_1", status);
     }
 }

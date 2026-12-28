@@ -3,11 +3,12 @@ package com.pingpong.api.room;
 import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
-import com.pingpong.api.call.InterpretationStatus;
+import com.pingpong.api.call.InterpretationStatuses;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.room.RoomRepository.Member;
+import com.pingpong.api.voice.VoiceNotifications;
 import com.pingpong.api.websocket.RoomEventPublisher;
 import java.security.SecureRandom;
 import java.util.List;
@@ -57,6 +58,8 @@ class PartyRoomService {
     private final RoomStateService state;
     private final ConsentHistory history;
     private final RoomEventPublisher events;
+    private final InterpretationStatuses interpretation;
+    private final VoiceNotifications voices;
 
     PartyRoomService(
             RoomRepository rooms,
@@ -64,7 +67,11 @@ class PartyRoomService {
             RoomTokenService tokens,
             RoomStateService state,
             ConsentHistory history,
-            RoomEventPublisher events) {
+            RoomEventPublisher events,
+            InterpretationStatuses interpretation,
+            VoiceNotifications voices) {
+        this.interpretation = interpretation;
+        this.voices = voices;
         this.rooms = rooms;
         this.participation = participation;
         this.tokens = tokens;
@@ -338,8 +345,8 @@ class PartyRoomService {
                 invite,
                 members.stream().map(Member::profile).toList(),
                 me.settings(),
-                InterpretationStatus.ok(),
-                null);
+                interpretation.current(caller),
+                voices.current(caller));
     }
 
     private static Member member(RoomParticipant caller, List<Member> members) {
