@@ -2,6 +2,7 @@ package com.pingpong.api.glossary;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -27,7 +28,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -233,6 +236,8 @@ class RoomTermRegistrationTests {
         var screen = mock(WebSocketSession.class);
         when(screen.getId()).thenReturn("s_23");
         when(screen.isOpen()).thenReturn(true);
+        when(screen.getAttributes())
+                .thenReturn(Map.of("roomTokenHash", RoomTokenService.hash(token)));
         sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
         try {
             var saved =
@@ -449,6 +454,57 @@ class RoomTermRegistrationTests {
         assertThat(savedTerms()).isEqualTo(status == 201 ? 1 : 0);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "DELETE"})
+    @DisplayName("인증 후 방 잠금을 기다리던 이전 탭은 복귀한 탭의 용어집을 변경하거나 발행하지 못한다")
+    void rejectsReplacedTokenWhileWaitingForRoom(
+            String method, @Autowired javax.sql.DataSource source) throws Exception {
+        boolean deleting = method.equals("DELETE");
+        var path = deleting ? "/" + registerTerm("눕혔다", "knocked") : "";
+        var body =
+                deleting
+                        ? ""
+                        : """
+                        {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                        """;
+        var before = state();
+        int nextVersion = before.required("glossary_version").intValue() + 1;
+        var me = tokens.find(token).orElseThrow();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+                var conn = source.getConnection();
+                var query =
+                        conn.prepareStatement(
+                                "SELECT pg_backend_pid() FROM rooms WHERE room_id = ? FOR UPDATE")) {
+            conn.setAutoCommit(false);
+            query.setString(1, ROOM);
+            var lock = query.executeQuery();
+            assertThat(lock.next()).isTrue();
+            int blocker = lock.getInt(1);
+            var request = pool.submit(() -> send(method, path, body));
+            // HTTP 인증을 통과해 방 잠금까지 도달한 뒤에만 새 탭으로 교체한다.
+            await().atMost(10, TimeUnit.SECONDS)
+                    .until(() ->
+                            db.queryForObject(
+                                    "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))",
+                                    Boolean.class,
+                                    blocker));
+            var renewed = tokens.replace(me, tokens.currentHash(me), null);
+            conn.commit();
+
+            var response = request.get(10, TimeUnit.SECONDS);
+            assertThat(response.statusCode()).isEqualTo(401);
+            assertThat(json.readTree(response.body()).required("code").stringValue())
+                    .isEqualTo("ROOM_TOKEN_INVALID");
+            assertThat(savedTerms()).isEqualTo(deleting ? 1 : 0);
+            assertThat(state()).isEqualTo(before);
+            assertThat(redis.hasKey("room:r_23:glossary:v" + nextVersion)).isFalse();
+            token = renewed.roomToken();
+            assertThat(send(method, path, body).statusCode()).isEqualTo(deleting ? 204 : 201);
+            assertThat(savedTerms()).isEqualTo(deleting ? 0 : 1);
+            assertThat(state().required("glossary_version").intValue()).isEqualTo(nextVersion);
+        }
+    }
+
     @Test
     @DisplayName("토큰이 남아 있어도 이미 나간 참여자는 용어를 보거나 바꾸지 못한다")
     void rejectsParticipantWhoLeft() throws Exception {
@@ -491,6 +547,8 @@ class RoomTermRegistrationTests {
         var screen = mock(WebSocketSession.class);
         when(screen.getId()).thenReturn("s_23");
         when(screen.isOpen()).thenReturn(true);
+        when(screen.getAttributes())
+                .thenReturn(Map.of("roomTokenHash", RoomTokenService.hash(token)));
         sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
         try {
             assertThat(send("DELETE", "/" + termId, "").statusCode()).isEqualTo(204);

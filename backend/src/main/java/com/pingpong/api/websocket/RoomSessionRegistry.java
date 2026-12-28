@@ -1,15 +1,20 @@
 package com.pingpong.api.websocket;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.auth.RoomTokenService;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -32,6 +37,14 @@ public class RoomSessionRegistry {
             rooms = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, RoomParticipant> sessionOwners =
             new ConcurrentHashMap<>();
+
+    private final ConcurrentHashMap<String, UUID> challenges = new ConcurrentHashMap<>();
+    private final RoomTokenService tokens;
+    static final String AUTH_HASH = "roomTokenHash";
+
+    public RoomSessionRegistry(RoomTokenService tokens) {
+        this.tokens = tokens;
+    }
 
     public void register(RoomParticipant participant, WebSocketSession session) {
         // unregister가 빈 방 맵을 제거하는 시점과 겹쳐도 고아 맵에 등록되지 않도록 compute로 묶는다.
@@ -56,6 +69,7 @@ public class RoomSessionRegistry {
     }
 
     public void unregister(WebSocketSession session) {
+        challenges.remove(session.getId());
         var owner = sessionOwners.remove(session.getId());
         if (owner == null) {
             return;
@@ -115,27 +129,75 @@ public class RoomSessionRegistry {
     }
 
     // 방 이벤트가 없어도 Nginx의 읽기 제한(120초) 전에 제어 프레임을 보낸다.
-    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:45s}")
+    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:15s}")
     void pingRegisteredSessions() {
         for (var roomId : rooms.keySet()) {
             for (var session : sessionsInRoom(roomId)) {
-                sendRegistered(session, new PingMessage());
+                ping(session);
             }
         }
+    }
+
+    void ping(WebSocketSession session) {
+        synchronized (session) {
+            if (!sessionOwners.containsKey(session.getId())) return;
+            var nonce = UUID.randomUUID();
+            challenges.put(session.getId(), nonce);
+            send(
+                    session,
+                    new PingMessage(
+                            ByteBuffer.allocate(16)
+                                    .putLong(nonce.getMostSignificantBits())
+                                    .putLong(nonce.getLeastSignificantBits())
+                                    .flip()));
+        }
+    }
+
+    @Nullable RoomParticipant answer(WebSocketSession session, ByteBuffer payload) {
+        if (payload.remaining() != 16) return null;
+        var challenge = new UUID(payload.getLong(), payload.getLong());
+        if (!challenges.remove(session.getId(), challenge)) return null;
+        return sessionOwners.get(session.getId());
+    }
+
+    @Nullable RoomParticipant owner(WebSocketSession session) {
+        return sessionOwners.get(session.getId());
     }
 
     public boolean sendRegisteredText(WebSocketSession session, String payload) {
-        return sendRegistered(session, new TextMessage(payload));
+        return sendRegisteredText(session, payload, null);
     }
 
-    private boolean sendRegistered(WebSocketSession session, WebSocketMessage<?> message) {
+    boolean sendRegisteredText(
+            WebSocketSession session, String payload, @Nullable String departing) {
         synchronized (session) {
-            // 발행 시 확보한 세션 목록이라도 인증 거절 또는 퇴장으로 등록이 해제되면 보내지 않는다.
-            if (!sessionOwners.containsKey(session.getId())) {
-                return false;
-            }
-            return send(session, message);
+            var me = owner(session);
+            if (me == null) return false;
+            // 실제 퇴장은 이미 토큰을 회수했다. 본인의 마지막 퇴장 알림만 허용한다.
+            if (!me.participantId().equals(departing) && !current(session, me)) return false;
+            return send(session, new TextMessage(payload));
         }
+    }
+
+    public void closeReplacedSessions(RoomParticipant me) {
+        for (var session : sessionsForParticipant(me.roomId(), me.participantId())) {
+            synchronized (session) {
+                if (me.equals(owner(session))) current(session, me);
+            }
+        }
+    }
+
+    private boolean current(WebSocketSession session, RoomParticipant me) {
+        var hash = session.getAttributes().get(AUTH_HASH);
+        try {
+            if (hash != null && hash.equals(tokens.currentHash(me))) return true;
+        } catch (DataAccessException ex) {
+            log.warn("방 소켓 권한 확인 실패: {}", ex.getClass().getSimpleName());
+            return false;
+        }
+        unregister(session);
+        closeQuietly(session, RoomWebSocketHandler.CLOSE_UNAUTHORIZED);
+        return false;
     }
 
     public boolean sendText(WebSocketSession session, String payload) {

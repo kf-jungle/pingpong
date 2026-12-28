@@ -1,0 +1,5 @@
+{
+  "target": "call",
+  "expected_session_version": 8,
+  "participant_sid": "sid_example"
+}

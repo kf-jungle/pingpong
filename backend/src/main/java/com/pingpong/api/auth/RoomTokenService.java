@@ -7,16 +7,21 @@ import io.livekit.server.CanPublishData;
 import io.livekit.server.CanPublishSources;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,6 +40,22 @@ public class RoomTokenService {
     /** 연결할 때만 확인하므로 짧게 둔다. 연결된 동안에는 LiveKit 이 새 토큰을 보내 준다. */
     private static final Duration LIVEKIT_TOKEN_TTL = Duration.ofMinutes(10);
 
+    // 요청 검증 후 다른 탭이 토큰을 바꿨거나 예약이 끝났으면 기존 토큰을 보존한다.
+    private static final RedisScript<Long> REPLACE =
+            RedisScript.of(
+                    """
+                    if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+                    if ARGV[2] ~= '' then
+                        local t = redis.call('TIME')
+                        if tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) >= tonumber(ARGV[2]) then
+                            return 0
+                        end
+                    end
+                    redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4])
+                    return 1
+                    """,
+                    Long.class);
+
     private final SecureRandom random = new SecureRandom();
     private final StringRedisTemplate redis;
     private final String livekitApiKey;
@@ -52,15 +73,46 @@ public class RoomTokenService {
     /** 참여자를 저장한 뒤 입장 응답을 만들 때 부른다. */
     public RoomTokens issueTokens(String roomId, String participantId) {
         var participant = new RoomParticipant(roomId, participantId);
+        var issued = prepare(participant);
+        redis.opsForValue().set(key(participant), hash(issued.roomToken()), ROOM_TOKEN_TTL);
+        return issued;
+    }
+
+    public @Nullable String currentHash(RoomParticipant participant) {
+        return redis.opsForValue().get(key(participant));
+    }
+
+    public RoomTokens replace(
+            RoomParticipant participant, @Nullable String expectedHash, @Nullable Instant until) {
+        var issued = prepare(participant);
+        if (!Long.valueOf(1)
+                .equals(
+                        redis.execute(
+                                REPLACE,
+                                List.of(key(participant)),
+                                expectedHash == null ? "" : expectedHash,
+                                until == null ? "" : Long.toString(until.toEpochMilli()),
+                                hash(issued.roomToken()),
+                                Long.toString(ROOM_TOKEN_TTL.toSeconds())))) {
+            throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
+        }
+        return issued;
+    }
+
+    private RoomTokens prepare(RoomParticipant participant) {
         var secret = new byte[32];
         random.nextBytes(secret);
-        var token = roomId + "." + participantId + "." + HexFormat.of().formatHex(secret);
-        redis.opsForValue().set(key(participant), hash(token), ROOM_TOKEN_TTL);
-        return new RoomTokens(token, issueLiveKitToken(participant));
+        var token =
+                participant.roomId()
+                        + "."
+                        + participant.participantId()
+                        + "."
+                        + HexFormat.of().formatHex(secret);
+        return new RoomTokens(token, signLiveKitToken(participant));
     }
 
     /** 마이크 소리만 내보낼 수 있다. 화면 공유와 카메라를 만들 때 소스를 추가한다. */
-    public String issueLiveKitToken(RoomParticipant participant) {
+    private String signLiveKitToken(RoomParticipant participant) {
         var token = new AccessToken(livekitApiKey, livekitApiSecret);
         token.setIdentity(participant.participantId());
         token.setTtl(LIVEKIT_TOKEN_TTL.toMillis());
@@ -69,12 +121,26 @@ public class RoomTokenService {
                 new RoomName(participant.roomId()),
                 new CanPublishSources(List.of("microphone")),
                 new CanPublishData(false));
-        var jwt = token.toJwt();
+        return token.toJwt();
+    }
+
+    public String issueLiveKitToken(RoomParticipant participant) {
+        var jwt = signLiveKitToken(participant);
         // 인증 필터를 지난 뒤에 퇴장했을 수 있다. 그 사이에 나간 사람에게 새 토큰을 주지 않는다.
         if (!Boolean.TRUE.equals(redis.hasKey(key(participant)))) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
         return jwt;
+    }
+
+    /** 인증 필터를 통과한 뒤 방 잠금을 기다리는 요청은 변경 직전 같은 토큰인지 다시 비교한다. */
+    public static String bearer(HttpServletRequest request) {
+        var header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        var bearer = "Bearer ";
+        if (header == null || !header.regionMatches(true, 0, bearer, 0, bearer.length())) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
+        return header.substring(bearer.length());
     }
 
     /** 유효한 토큰이면 참여자를 돌려준다. 요청한 방과 같은 방인지는 부르는 쪽이 확인한다. */
@@ -94,12 +160,12 @@ public class RoomTokenService {
         redis.delete(key(new RoomParticipant(roomId, participantId)));
     }
 
-    private static String key(RoomParticipant participant) {
+    public static String key(RoomParticipant participant) {
         return "room_token:" + participant.roomId() + ":" + participant.participantId();
     }
 
     /** Redis 내용이 새어 나가도 토큰으로 쓸 수 없게 해시만 저장한다. */
-    private static String hash(String token) {
+    public static String hash(String token) {
         try {
             var sha256 = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(sha256.digest(token.getBytes(StandardCharsets.UTF_8)));

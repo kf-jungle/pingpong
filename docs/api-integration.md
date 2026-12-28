@@ -14,8 +14,8 @@
 | [지호](#지호) | 17 | 8 | 3 | 28 |
 | [상철](#상철) | 19 | 15 | 6 | 40 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
-| [영민](#영민) | 24 | 10 | 10 | 44 |
-| REST 전체 | 72 | 41 | 22 | 135 |
+| [영민](#영민) | 27 | 10 | 10 | 47 |
+| REST 전체 | 75 | 41 | 22 | 138 |
 
 ## 함께 확인할 흐름
 
@@ -44,7 +44,7 @@
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
 | X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·사진·상태 수정 | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
-| X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | — |
+| X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
@@ -145,10 +145,13 @@
 | O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
 | O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
-| X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | — |
+| X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
 | X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
 | X | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `call-member` | 참여자 내보내기·재입장 제한 | — |
+| O | R136 | P0 | `GET /room-sessions/current` | `call-reconnect` | 현재 참여 중인 방 조회 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 게스트 참여·활성 탭 조회, 세션이 없을 때 새 입장 없이 안내 |
+| O | R137 | P0 | `POST /room-sessions/resume` | `call-reconnect` | 기존 참여자로 복귀 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 새로고침과 만석 초대에서 동일 참여자 복귀, 이전 통화 이동 취소와 상태 변경 시 409 재확인 |
+| O | R138 | P0 | `PUT /rooms/{room_id}/participants/me/call` | `channel-voice` | 통화 연결 또는 방 대기 전환 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) LiveKit 연결과 방 대기 전환, 같은 변경 번호의 뒤늦은 요청 409 후 재조회·갱신, 첫 연결 보고 503 모의 후 대기 전환·65초 뒤 자리 유지 |
 | X | R089 | P0 | `POST /files` | `upload` | 파일 메타데이터 등록, S3 업로드 URL 발급 | — |
 | X | R090 | P0 | `GET /files/{file_id}` | `upload` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | — |
 | X | R098 | P0 | `POST /friend-requests` | `friend-requests` | 친구 요청 (닉네임 + 식별번호) | — |
@@ -192,9 +195,9 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
 | O | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | [12/28 로컬](room-entry.md) 신규 입장 시 방장 목록 갱신, 응답 유실 후 재시도 시 중복 알림 없음 |
-| X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | — |
+| X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | 12/28 자진 퇴장 후 다른 브라우저에서 명단 갱신 확인. 내보내기 미검증 |
 | X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
-| X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 공개 범위 변경 | — |
+| X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. 공개 범위 변경 미검증 |
 | X | W05 | P0 | 상철 | 방 | S→C `glossary.updated` | 방 용어 등록·교정·삭제 | — |
 | X | W06 | P0 | 지호 | 방 | S→C `interpretation.status` | 통역 장애·복구 | — |
 | X | W07 | P0 | 소희 | 방 | S→C `voice_clone.status` | 목소리 복제 상태 변경 | — |

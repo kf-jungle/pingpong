@@ -389,6 +389,7 @@ LiveKit 토큰 재발급. 인증: Participant
 |---|---|---|
 | 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
 | 404 | `NOT_FOUND` | 방이 없음 |
+| 422 | `CONSENT_REQUIRED` | AI 처리에 동의하지 않은 참여자의 통화 토큰 재발급 |
 
 **참고**
 
@@ -537,6 +538,7 @@ LiveKit 입장·퇴장 이벤트 수신. 인증: Service
 
 **참고**
 
+- PP-20 연동 시 서명을 검증한 사람 참여자의 `participant_left`는 PP-24의 `RoomPresenceScanner.onDisconnected(RoomParticipant)`에 즉시 전달한다. 별도 타이머나 직접 퇴장 처리 없이 방 소켓 종료와 같은 [복귀 규칙](room-friend-dm-file.md#임시방-복귀)을 적용한다.
 - 요청 형식은 LiveKit이 정하므로 `snake_case`를 쓰지 않는다. 표에는 사용할 필드만 적었다.
 - `Content-Type`은 `application/webhook+json`이다. `Authorization` 헤더의 JWT에 본문의 SHA-256 해시가 들어 있으므로, 본문을 변환하기 전의 원문으로 검증한다.
 - LiveKit은 전송에 실패하면 여러 번 재시도하지만 도착을 보장하지 않는다. 같은 `id`는 한 번만 처리하고, 처리하지 않는 이벤트에도 204를 반환한다. 오류를 반환하면 재시도가 끝날 때까지 다음 이벤트가 늦어진다. [LiveKit 웹훅 문서](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/)

@@ -1,0 +1,7 @@
+{
+  "state": "confirm_transfer",
+  "room_id": "r_7",
+  "participant_id": "p_1",
+  "session_version": 7,
+  "reconnect_deadline_at": null
+}

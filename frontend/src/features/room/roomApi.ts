@@ -103,7 +103,7 @@ const api = createApi(sessionFetch);
 export function requireRoomConnection() {
   if (navigator.onLine === false) throw new ApiError("CLIENT_OFFLINE", 0);
 }
-// 방 토큰으로 인증하는 상세 조회와 코드 발급에는 로그인 쿠키를 섞지 않는다.
+// 방 토큰으로 인증하는 요청에는 로그인 쿠키를 섞지 않는다.
 function roomTransport(path: string, init: RequestInit) {
   return fetch(apiOrigin() + path, { ...init, credentials: "omit" });
 }
@@ -245,6 +245,13 @@ export async function roomDetails(session: RoomSession, signal: AbortSignal) {
     throw new ApiError("INVALID_RESPONSE", 0);
   return data;
 }
+export function leaveRoom(session: RoomSession) {
+  requireRoomConnection();
+  return roomRequest("R028", z.undefined(), {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+  });
+}
 export function issueCode(session: RoomSession) {
   return roomRequest(
     "R032",
@@ -287,6 +294,10 @@ export function roomError(error: unknown) {
       "세션을 준비하지 못해 방을 만들지 않았어요. 다시 시도해 주세요.",
     CLIENT_OFFLINE:
       "오프라인 상태라 요청을 보내지 않았어요. 인터넷에 연결한 뒤 다시 시도해 주세요.",
+    ROOM_SESSION_CHANGED:
+      "참여 상태가 바뀌었거나 다른 방의 초대예요. 현재 방을 다시 확인해 주세요.",
+    ROOM_SESSION_UNAVAILABLE:
+      "연결 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
     ROOM_FULL: "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.",
     INVITE_EXPIRED: "만료된 초대입니다. 방장에게 새 초대 링크를 요청해 주세요.",
     INVITE_NOT_FOUND: "초대 코드나 링크를 다시 확인해 주세요.",
@@ -302,5 +313,101 @@ export function roomError(error: unknown) {
       Object.hasOwn(messages, error.code) &&
       messages[error.code]) ||
     "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+const currentRoom = z.union([
+  z.object({ state: z.enum(["none", "no_session"]) }),
+  z
+    .object({
+      state: z.enum(["ready", "reconnecting", "confirm_transfer", "pending"]),
+      room_id: id,
+      participant_id: id,
+      session_version: z.int().nonnegative(),
+      reconnect_deadline_at: z.iso.datetime().nullable(),
+    })
+    .transform((v) => ({
+      state: v.state,
+      roomId: v.room_id,
+      participantId: v.participant_id,
+      sessionVersion: v.session_version,
+      reconnectDeadlineAt: v.reconnect_deadline_at,
+    })),
+]);
+export type ActiveRoom = Extract<
+  z.infer<typeof currentRoom>,
+  { roomId: string }
+>;
+
+export function currentRoomSession(signal: AbortSignal) {
+  requireRoomConnection();
+  return api("R136", currentRoom, { signal });
+}
+
+export async function resumeRoom(
+  previous: ActiveRoom,
+  signal: AbortSignal,
+  inviteCode?: string,
+) {
+  requireRoomConnection();
+  if (entering) throw new ApiError("ENTRY_PENDING", 0);
+  if (previous.state === "pending")
+    throw new ApiError("ROOM_SESSION_CHANGED", 409);
+  entering = true;
+  try {
+    const next = await api(
+      "R137",
+      session
+        .extend({
+          session_version: z.int().nonnegative(),
+          resume_target: z.enum(["room", "call"]),
+        })
+        .transform((v) => ({
+          ...toSession(v),
+          sessionVersion: v.session_version,
+          resumeTarget: v.resume_target,
+        })),
+      {
+        signal,
+        body: {
+          expected_participant_id: previous.participantId,
+          expected_session_version: previous.sessionVersion,
+          confirm_transfer: previous.state === "confirm_transfer",
+          ...(inviteCode ? { code: inviteCode } : {}),
+        },
+      },
+    );
+    if (
+      next.roomId !== previous.roomId ||
+      next.participantId !== previous.participantId ||
+      next.sessionVersion <= previous.sessionVersion
+    )
+      throw new ApiError("INVALID_RESPONSE", 200);
+    return next;
+  } finally {
+    entering = false;
+  }
+}
+
+export function updateCallState(
+  session: RoomSession,
+  target: "room" | "call",
+  sid: string,
+  version: number,
+) {
+  requireRoomConnection();
+  return roomRequest(
+    "R138",
+    z
+      .object({
+        target: z.literal(target),
+        session_version: z.int().min(version),
+      })
+      .transform((v) => v.session_version),
+    {
+      params: { room_id: session.roomId },
+      headers: { Authorization: "Bearer " + session.roomToken },
+      body: { target, participant_sid: sid, expected_session_version: version },
+    },
   );
 }

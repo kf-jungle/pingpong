@@ -156,6 +156,7 @@ class SecurityConfig {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/auth/google/**",
+                                        "/api/v1/room-sessions/current",
                                         "/api/v1/invites/{code}",
                                         "/api/v1/server-invites/{code}",
                                         "/api/v1/games",
@@ -164,6 +165,7 @@ class SecurityConfig {
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/v1/auth/email/code",
+                                        "/api/v1/room-sessions/resume",
                                         "/api/v1/auth/signup",
                                         "/api/v1/auth/password/login",
                                         "/api/v1/auth/password/reset",
