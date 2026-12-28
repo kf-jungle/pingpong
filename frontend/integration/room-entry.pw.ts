@@ -1495,3 +1495,51 @@ test("방 실시간 · 단절 중 놓친 입장은 재인증 뒤 상세 조회�
   await expect(participant.first()).toBeVisible();
   await guest.close();
 });
+
+test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 조회하고 복제 켜기를 표시한다", async ({
+  page: host,
+  browser,
+}) => {
+  await createRoom(host);
+  await host.getByRole("button", { name: "코드 발급", exact: true }).click();
+  const digits = host.locator("[data-room-code]");
+  await expect(digits).toHaveText(/^\d{6}$/);
+  const guest = await browser.newPage();
+  // 실제 입장 절차를 거치고, 녹음을 마친 탭의 샘플 준비 상태만 재현한다.
+  await guest.addInitScript((id) => {
+    sessionStorage.setItem(
+      "pingpong.voiceUpload",
+      JSON.stringify({ id, ready: true, expiresAt: Date.now() + 600000 }),
+    );
+  }, "vs_ready");
+  await guest.goto("/screens/code");
+  await guest.getByLabel("초대 코드").fill(await digits.innerText());
+  const button = (name: string) =>
+    guest.getByRole("button", { name, exact: true });
+  await button("초대 확인").click();
+  await guest.getByLabel("닉네임").fill("손님");
+  const [joined] = await Promise.all([
+    guest.waitForResponse("**/invites/*/join"),
+    guest.getByRole("button", { name: /필수 항목 모두/ }).click(),
+  ]);
+  expect(joined.status()).toBe(201);
+  const { room_id, room_token } = await joined.json();
+  await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
+  const path = "/api/v1/rooms/" + room_id + "/participants/me/voice-sample";
+  await guest.locator('[data-ui="settings"]').first().click();
+  const [read] = await Promise.all([
+    guest.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === path &&
+        response.request().method() === "GET",
+    ),
+    button("내 목소리").click(),
+  ]);
+  expect(read.status()).toBe(200);
+  await expectRoomTokenOnly(read.request(), room_token);
+  const toggle = guest.getByRole("switch", { name: /복제 켜기/ });
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await guest.close();
+});

@@ -1,3 +1,4 @@
+import detail from "../../contracts/room/detail.response.json" with { type: "json" };
 import preview from "../../contracts/voice/preview.request.json" with { type: "json" };
 import { test, expect, type Page } from "@playwright/test";
 
@@ -326,20 +327,46 @@ test("마이크 준비를 취소한 뒤 늦게 허용된 트랙을 즉시 해제
 });
 
 async function enterVoiceRoom(page: Page) {
-  await page.evaluate(async () => {
-    const source = "/src/app/store.ts";
-    const { useDemo } = await import(/* @vite-ignore */ source);
-    useDemo.setState({
-      roomEntry: {
-        session: { roomId: "test", roomToken: "test_token" },
-        consent: {
-          voiceEnrollment: true,
-          aiProcessing: true,
-          transcript: false,
+  await page.route("**/api/v1/rooms/test", (route) =>
+    route.fulfill({ json: detail }),
+  );
+  await page.routeWebSocket("**/ws/rooms/test", (socket) =>
+    socket.onMessage(() =>
+      socket.send(
+        JSON.stringify({
+          type: "auth.ok",
+          data: { room_id: "test", participant_id: detail.my_participant_id },
+        }),
+      ),
+    ),
+  );
+  await page.evaluate(async (participantId) => {
+    const source = "/src/features/room/session.ts";
+    const { useSession } = await import(/* @vite-ignore */ source);
+    const session = {
+      roomId: "test",
+      participantId,
+      roomToken: "test_token",
+      livekitToken: "test_livekit",
+    };
+    useSession.setState({
+      current: {
+        ...session,
+        entry: {
+          session,
+          nickname: "게스트",
+          termsAccepted: true,
+          speakLang: "ko",
+          listenLang: "en",
+          consent: {
+            voiceEnrollment: true,
+            aiProcessing: true,
+            transcript: false,
+          },
         },
       },
     });
-  });
+  }, detail.my_participant_id);
 }
 
 test("이 탭에 녹음이 없어도 방에 이미 연결된 목소리를 껐다가 다시 켠다", async ({

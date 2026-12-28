@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
-import { useDemo } from "../../app/store";
+import type { RoomSession } from "../room/roomApi";
 import { useRoomConsentEntry } from "../room/session";
 import { useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { voiceFetch } from "./voiceApi";
 import { useSample } from "./sample";
-import { entrySchema, readOrChangeVoice, type Entry } from "./roomVoiceSession";
+import { readOrChangeVoice } from "./roomVoiceSession";
 
 const status = z
   .object({
@@ -25,14 +25,13 @@ const status = z
     aiConsent: s.ai_processing_consent,
     transcript: s.transcript_consent,
   }));
-type Session = Entry["session"];
 
 async function selection(
-  session: Session,
+  session: RoomSession,
   signal: AbortSignal,
   change?: { id: string | null; enabled: boolean; grant: boolean },
 ) {
-  return readOrChangeVoice(session.roomToken, async () => {
+  return readOrChangeVoice(session, async () => {
     signal.throwIfAborted();
     const path =
       "/api/v1/rooms/" +
@@ -61,27 +60,34 @@ async function selection(
   });
 }
 
-// PP-13 입장 세션이 없는 미리 보기 화면은 참여자 설정을 바꾸지 않는다.
 export function RoomVoice({ ready }: { ready: boolean }) {
   const sample = useSample();
-  const raw = useDemo((s) => ("roomEntry" in s ? s.roomEntry : null));
-  const room = useRoomConsentEntry("room");
-  const entry = entrySchema.safeParse(room ?? raw);
-  if (!entry.success) return <p className="h2">기본 목소리 사용 중</p>;
+  const entry = useRoomConsentEntry("room");
+  if (!entry?.session) return <p className="h2">기본 목소리 사용 중</p>;
   return (
     <RoomControls
-      entry={entry.data}
+      session={entry.session}
+      consented={entry.consent.voiceEnrollment}
       ready={ready}
-      key={JSON.stringify([entry.data.session.roomToken, sample])}
+      key={JSON.stringify([entry.session.roomToken, sample])}
     />
   );
 }
 
-function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
+function RoomControls({
+  session,
+  consented,
+  ready,
+}: {
+  session: RoomSession;
+  consented: boolean;
+  ready: boolean;
+}) {
   const sample = useSample();
-  const { roomId, roomToken } = entry.session;
   const clone = useRoomSession((s) =>
-    s.roomId === roomId ? s.voiceCloneStatus : null,
+    s.roomId === session.roomId && s.myParticipantId === session.participantId
+      ? s.voiceCloneStatus
+      : null,
   );
   const pending = useRef<AbortController | null>(null);
   const [current, setCurrent] = useState<z.infer<typeof status>>();
@@ -89,15 +95,13 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   // 다른 탭에서 동의를 철회한 뒤에는 이전 방 설정을 사용하지 않는다.
-  const revoked = Boolean(
-    current?.voiceConsent && !entry.consent.voiceEnrollment,
-  );
+  const revoked = Boolean(current?.voiceConsent && !consented);
 
   useEffect(() => {
     const controller = new AbortController();
 
     pending.current = controller;
-    selection({ roomId, roomToken }, controller.signal)
+    selection(session, controller.signal)
       .then((s) => {
         if (!controller.signal.aborted) {
           setError("");
@@ -117,7 +121,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
       controller.abort();
       pending.current?.abort();
     };
-  }, [roomId, roomToken, sample, revoked, retry]);
+  }, [session, sample, revoked, retry]);
 
   const cloneState =
     clone && clone.voiceSampleId === current?.id ? clone.state : current?.state;
@@ -137,7 +141,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const result = await selection(entry.session, controller.signal, {
+      const result = await selection(session, controller.signal, {
         id: enabled ? selectedId : current.id,
         enabled,
         grant: enabled && !current.voiceConsent,
@@ -149,7 +153,7 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
       if (controller.signal.aborted) return;
       // 응답 유실이나 타 탭의 동의 변경 후에는 서버의 현재 상태로 버튼을 복구한다.
       if (!(e instanceof ApiError && e.status === 401)) {
-        const latest = await selection(entry.session, controller.signal).catch(
+        const latest = await selection(session, controller.signal).catch(
           () => null,
         );
         if (controller.signal.aborted) return;
