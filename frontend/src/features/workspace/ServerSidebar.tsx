@@ -1,3 +1,5 @@
+import { useSession } from "../room/session";
+import { Link } from "react-router";
 import { useState } from "react";
 import {
   AudioLines,
@@ -191,6 +193,7 @@ function VoiceRoom({ room: r }: { room: Room }) {
   );
 }
 export function ServerSidebar() {
+  const inRoom = useSession((s) => !!s.current);
   const s = useDemo(),
     screen = useScreen();
   const show = s.menu || screen === "server-menu";
@@ -208,6 +211,17 @@ export function ServerSidebar() {
       </div>
       {show && <ServerMenu />}
       <nav className="sy-tree rev-nav" aria-label="서버 채널">
+        <section aria-label="일회성 파티">
+          <h3>일회성 파티</h3>
+          <div className="room-links">
+            {inRoom ? (
+              <Link to="/rooms/current">참여 중인 파티로 돌아가기</Link>
+            ) : (
+              <Link to="/rooms/new">게스트로 방 만들기</Link>
+            )}
+            <Link to="/screens/code">코드로 입장</Link>
+          </div>
+        </section>
         <Summary />
         <h3>
           음성 채널

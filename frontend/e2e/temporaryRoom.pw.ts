@@ -1,0 +1,525 @@
+import { expect, test } from "@playwright/test";
+
+const preview = {
+  name: "연습 파티",
+  game: "pubg",
+  map: null,
+  langs: ["ko"],
+  participants: 1,
+  capacity: 2,
+};
+
+test("초대 확인 중 파티 만들기를 열고 취소하면 이전 조회를 중단하고 홈에 남는다", async ({
+  page,
+}) => {
+  const url = "**/api/v1/invites/012345";
+  const gate = Promise.withResolvers<void>();
+  await page.route(url, async (route) => {
+    await gate.promise;
+    await route.fulfill({ json: preview });
+  });
+  await page.goto("/screens/home");
+  await page.getByLabel("초대 코드").fill("012345");
+  const started = page.waitForRequest(url);
+  await page.getByRole("button", { name: "초대 확인" }).click();
+  const request = await started;
+  const aborted = page.waitForEvent("requestfailed", (r) => r === request);
+  await page.getByRole("button", { name: "파티", exact: true }).click();
+  await page.getByRole("link", { name: "파티 만들기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  // 주소가 먼저 바뀌므로 생성 창 뒤에 있던 홈이 사라질 때까지 기다린다.
+  await expect(page.locator("dialog")).toHaveCount(0);
+  const input = page.getByLabel("초대 코드");
+  await expect(input).toHaveValue("012-345");
+  gate.resolve();
+  await aborted;
+  await expect(page).toHaveURL(/screens\/home$/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await input.click();
+  await expect(input).toBeFocused();
+  const retried = page.waitForRequest(url);
+  await input.press("Enter");
+  await retried;
+  await expect(page.locator(".room-banner")).toContainText(preview.name);
+});
+
+for (const [status, code, message] of [
+  [429, "TOO_MANY_REQUESTS", /요청이 너무 많아요.*잠시 후/],
+  [503, "SERVICE_UNAVAILABLE", /잠시 후 다시 시도/],
+  [410, "INVITE_EXPIRED", /만료.*방장에게 새 초대 링크/],
+] as const) {
+  test(`초대 링크 조회가 ${status}이면 입장을 막고 직접 확인한 초대만 표시한다`, async ({
+    page,
+  }) => {
+    let retry = false;
+    const requests: string[] = [];
+    const path = "/api/v1/invites/test-link";
+    await page.route("**/api/v1/**", (route) => {
+      const request = route.request();
+      requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
+      if (request.method() !== "GET") return route.abort();
+      // 최초 화면이 다시 마운트돼도 직접 재확인하기 전까지는 같은 오류를 유지한다.
+      if (!retry) return route.fulfill({ status, json: { code } });
+      return route.fulfill({ json: preview });
+    });
+    await page.goto("/i/test-link");
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(page.getByLabel("닉네임")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "임시방 입장" })).toHaveCount(
+      0,
+    );
+    expect(new Set(requests)).toEqual(new Set([`GET ${path}`]));
+    const initial = requests.length;
+
+    if (status === 410) {
+      await page.getByRole("link", { name: "다른 초대 코드 입력" }).click();
+      await page.getByLabel("초대 코드").fill("012345");
+      retry = true;
+      await page.getByRole("button", { name: "초대 확인" }).click();
+    } else {
+      retry = true;
+      await page.getByRole("button", { name: "다시 확인" }).click();
+    }
+    await expect(page.locator(".room-banner")).toContainText(preview.name);
+    await expect(page.getByLabel("닉네임")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(requests.slice(initial)).toEqual([
+      status === 410 ? "GET /api/v1/invites/012345" : `GET ${path}`,
+    ]);
+  });
+}
+
+test("임시방 이름과 닉네임은 앞뒤 공백을 뺀 뒤 제한을 적용하고 원문을 자르지 않는다", async ({
+  page,
+}) => {
+  await page.goto("/rooms/new");
+  await page.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
+  const room = page.getByLabel("방 이름");
+  const name = "가".repeat(25) + "끝";
+  const next = page.getByRole("button", { name: "다음", exact: true });
+  await room.fill(name + "초");
+  await next.click();
+  await expect(room).toHaveValue(name + "초");
+  await expect(room).toHaveJSProperty(
+    "validationMessage",
+    "앞뒤 공백을 제외하고 26자 이내로 입력해 주세요.",
+  );
+  await room.fill(" " + name + " ");
+  await next.click();
+  const nickname = page.getByLabel("닉네임");
+  const nick = "나".repeat(19) + "끝";
+  await nickname.fill(nick + "초");
+  await page.locator('[name="terms_accepted"]').check();
+  await page.locator('[name="ai_processing"]').check();
+  const review = page.getByRole("button", { name: "설정 확인" });
+  await review.click();
+  await expect(nickname).toHaveValue(nick + "초");
+  await expect(nickname).toHaveJSProperty(
+    "validationMessage",
+    "앞뒤 공백을 제외하고 20자 이내로 입력해 주세요.",
+  );
+  await nickname.fill(" " + nick + " ");
+  await review.click();
+  await expect(page.locator("dl")).toContainText(name);
+  await expect(page.locator("dl")).toContainText(nick);
+});
+
+test("숫자 코드 입장에서도 닉네임을 자르지 않고 공백 제거 후 20자까지 보낸다", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/invites/004211", (route) =>
+    route.fulfill({ json: preview }),
+  );
+  await page.route("**/api/v1/invites/004211/join", (route) =>
+    route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } }),
+  );
+  await page.goto("/screens/code");
+  await page.locator("[data-code]").fill("004211");
+  await page.locator('[data-go="code-ok"]').click();
+  const nickname = page.getByLabel("닉네임");
+  const nick = "손".repeat(19) + "끝";
+  const submit = page.getByRole("button", { name: /필수 항목 모두/ });
+  await nickname.fill(nick + "초");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("20자 이내");
+  await expect(nickname).toHaveValue(nick + "초");
+  await nickname.fill(" " + nick + " ");
+  const join = page.waitForRequest("**/invites/004211/join");
+  await submit.click();
+  expect((await join).postDataJSON().nickname).toBe(nick);
+});
+
+for (const action of ["방 만들기", "임시방 입장"]) {
+  test(`${action} 응답이 유실되면 수정 후에도 재전송을 확인해야 한 번 더 보낸다`, async ({
+    page,
+  }) => {
+    const create = action === "방 만들기";
+    await page.setViewportSize({ width: 390, height: 844 });
+    let posts = 0;
+    let sessions = 0;
+    await page.route("**/api/v1/**", (route) => {
+      if (route.request().method() === "GET")
+        return route.fulfill({ json: preview });
+      if (route.request().url().endsWith("/api/v1/guest-sessions")) {
+        sessions++;
+        return route.fulfill({ status: 204 });
+      }
+      posts++;
+      if (posts === 2)
+        return route.fulfill({
+          status: 400,
+          json: { code: "INVALID_REQUEST" },
+        });
+      return route.abort("connectionreset");
+    });
+    await page.goto(create ? "/rooms/new" : "/i/test-link");
+    if (create) {
+      await page.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
+      await page.getByLabel("방 이름").fill(preview.name);
+      await page.getByRole("button", { name: "다음", exact: true }).click();
+    }
+    await page.getByLabel("닉네임").fill("손님");
+    await page.locator('[name="terms_accepted"]').check();
+    await page.locator('[name="ai_processing"]').check();
+    if (create) await page.getByRole("button", { name: "설정 확인" }).click();
+    const submit = page.getByRole("button", { name: action, exact: true });
+    await submit.click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("결과를 확인할 수 없어요");
+    await expect(submit).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "입력 내용 다시 보기" }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(submit).toBeEnabled();
+    await expect(page.locator('[name="nickname"]')).toHaveValue("손님");
+    expect(posts).toBe(1);
+
+    if (create) await page.getByRole("button", { name: "수정" }).click();
+    await page.getByLabel("닉네임").fill("수정한 손님");
+    if (create) await page.getByRole("button", { name: "설정 확인" }).click();
+    // 직전 제출 버튼의 위쪽을 연속 클릭해도 다음 확인 버튼이 눌리면 안 된다.
+    await submit.dblclick({ position: { x: 55, y: 2 } });
+    const confirm = page.getByRole("button", {
+      name: create ? "그래도 방 만들기" : "그래도 입장하기",
+    });
+    await expect(confirm).toBeVisible();
+    await page.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(submit).toBeEnabled();
+    await submit.press("Enter");
+    await expect(confirm).toBeVisible();
+    expect(posts).toBe(1);
+
+    await confirm.click();
+    await expect(alert).toContainText("입력 내용을 확인해 주세요");
+    expect(posts).toBe(2);
+    expect(sessions).toBe(create ? 2 : 0);
+    // 재시도 거절은 최초 요청의 결과를 알려 주지 않는다.
+    await page.reload();
+    await expect(
+      page.getByText(/이전 .*결과를 확인할 수 없어요/),
+    ).toBeVisible();
+    expect(posts).toBe(2);
+  });
+}
+
+test("임시방 시연에서 기기 점검과 자막 전환, 개인 퇴장과 전원 종료를 서버 요청 없이 구분한다", async ({
+  page,
+}) => {
+  let requests = 0;
+  page.on("request", (request) => {
+    if (["fetch", "xhr"].includes(request.resourceType())) requests++;
+  });
+  await page.goto("/rooms/preview");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("기기 점검 후 통화하기").click();
+  const start = button("통화 시작 (시연)");
+  await expect(start).toBeDisabled();
+  await button("마이크 점검").click();
+  await expect(start).toBeDisabled();
+  await button("스피커 점검").click();
+  await start.click();
+  await expect(page.getByText("음성 연결됨 · 시연")).toBeVisible();
+  await expect(page.getByText("대화 기록 꺼짐")).toBeVisible();
+  const captions = button("자막 표시");
+  await expect(captions).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("EN → KO")).toHaveCount(2);
+  await captions.click();
+  await expect(captions).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("EN → KO")).toHaveCount(0);
+  await expect(button("통역")).toHaveAttribute("aria-pressed", "true");
+  await captions.click();
+  await expect(captions).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("EN → KO")).toHaveCount(2);
+  await button("원문").click();
+  await expect(button("원문")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("EN → KO")).toHaveCount(0);
+  await button("번역문").click();
+  await expect(page.getByText("EN → KO")).toHaveCount(2);
+  await button("사이드바 접기").click();
+  await expect(button("사이드바 열기")).toBeVisible();
+  const controls = page.getByRole("region", { name: "통화 제어" });
+  const end = controls.getByRole("button", { name: "방 종료", exact: true });
+  await expect(controls).toBeVisible();
+  await expect(end).toBeVisible();
+  await expect(end).toBeEnabled();
+  await expect(button("마이크")).toBeEnabled();
+  await expect(button("듣기")).toBeEnabled();
+  const me = page
+    .getByRole("list", { name: "참여자" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText("나", { exact: true }) });
+  const muted = me.getByRole("img", { name: "마이크 꺼짐" });
+  const unmuted = me.getByRole("img", { name: "마이크 켜짐" });
+  await expect(me).toContainText("듣는 중");
+  await expect(muted).toBeVisible();
+  await button("듣기").click();
+  await expect(me).toContainText("듣기 꺼짐");
+  await expect(muted).toBeVisible();
+  await button("마이크").click();
+  await expect(unmuted).toBeVisible();
+  await expect(me).toContainText("듣기 꺼짐");
+  await button("듣기").click();
+  await expect(me).toContainText("듣는 중");
+  await expect(unmuted).toBeVisible();
+  await button("마이크").click();
+  await expect(muted).toBeVisible();
+  await button("통역").click();
+  await expect(button("통역")).toHaveAttribute("aria-pressed", "false");
+  await expect(button("번역문")).toBeDisabled();
+  await expect(page.getByText(/원음만 듣기/)).toBeVisible();
+  await button("사이드바 열기").click();
+  await button("홈으로 이동").click();
+  await expect(page.getByText(/홈에서도 모의 통화/)).toBeVisible();
+  await button("방으로 돌아가기").click();
+  await expect(button("통역")).toHaveAttribute("aria-pressed", "false");
+  await button("방 종료").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("모든 참여자");
+  await button("취소").click();
+  await expect(page.getByText("음성 연결됨 · 시연")).toBeVisible();
+  await button("방 종료").click();
+  await button("방 종료 후 퇴장 (시연)").click();
+  await expect(dialog).toContainText("방을 종료하고 퇴장했어요");
+  await button("시연에서 돌아가기").click();
+  await button("참여자로 보기").click();
+  await button("퇴장").click();
+  await expect(dialog).toContainText("내 통화만 종료");
+  await button("퇴장 (시연)").click();
+  await expect(dialog).toContainText("방에서 퇴장했어요");
+  await button("시연에서 돌아가기").click();
+  await button("방 종료 안내 시연").click();
+  await expect(dialog).toContainText("방장이 방을 종료했어요");
+  await expect(dialog).toContainText("이전 초대 링크와 코드는 만료");
+  await dialog.getByRole("link", { name: "다른 초대 코드 입력" }).click();
+  await expect(page).toHaveURL(/screens\/code$/);
+  expect(requests).toBe(0);
+});
+
+for (const [role, action, destination] of [
+  ["방장", "새 방 만들기 시연", "주말 스쿼드"],
+  ["참여자", "다른 방 입장 시연", "새벽 듀오"],
+]) {
+  test(`${role}의 ${action}에서 취소하거나 이동에 실패해도 기존 통화와 자막 설정을 유지한다`, async ({
+    page,
+  }) => {
+    let requests = 0;
+    await page.route("**/api/v1/**", (route) => {
+      requests++;
+      return route.abort();
+    });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const dialog = page.getByRole("dialog");
+    const guest = role === "참여자";
+    if (guest) await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/rooms/preview");
+    if (guest) await button("참여자로 보기").click();
+    await button("기기 점검 후 통화하기").click();
+    await button("마이크 점검").click();
+    await button("스피커 점검").click();
+    await button("통화 시작 (시연)").click();
+    await button("자막 표시").click();
+
+    for (const choice of ["취소", "Escape", "닫기", "이동하기"]) {
+      if (guest && choice === "이동하기") {
+        await button("홈으로 이동").click();
+        await expect(page.getByText(/홈에서도 모의 통화/)).toBeVisible();
+      }
+      await button(action).click();
+      await expect(dialog).toHaveAccessibleName("방 이동 확인");
+      await expect(dialog).toContainText("저녁 스쿼드");
+      await expect(dialog).toContainText(destination);
+      await expect(button("이동하기")).toBeInViewport({ ratio: 1 });
+      if (choice === "Escape") await page.keyboard.press(choice);
+      else await button(choice).click();
+      if (choice === "이동하기") {
+        await expect(dialog).toHaveAccessibleName("방 이동 실패");
+        await expect(dialog.getByRole("alert")).toContainText(destination);
+        await expect(button("현재 방으로 돌아가기")).toBeInViewport({
+          ratio: 1,
+        });
+        await button("현재 방으로 돌아가기").click();
+      }
+      await expect(dialog).toHaveCount(0);
+      await expect(
+        page.getByRole("heading", { name: "저녁 스쿼드", level: 1 }),
+      ).toBeVisible();
+      await expect(page.getByText("음성 연결됨 · 시연")).toBeVisible();
+      await expect(button("자막 표시")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await expect(button(guest ? "퇴장" : "방 종료")).toBeEnabled();
+    }
+    expect(requests).toBe(0);
+  });
+}
+
+test("홈의 파티 메뉴를 접고 펼쳐 파티를 찾거나 파티 만들기를 연다", async ({
+  page,
+}) => {
+  await page.goto("/screens/home");
+  const toggle = page.getByRole("button", { name: "파티", exact: true });
+  const create = page.getByRole("link", { name: "파티 만들기", exact: true });
+  const find = page.getByRole("button", { name: "파티 찾기", exact: true });
+  const title = page.getByRole("heading", { name: "파티 찾기", level: 1 });
+
+  async function expectClosed() {
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(create).toBeHidden();
+    await expect(find).toBeHidden();
+  }
+
+  async function expand() {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(create).toHaveCount(1);
+    await expect(create).toBeVisible();
+    await expect(find).toBeVisible();
+  }
+
+  await expectClosed();
+  await expand();
+  await expect(create).toHaveAttribute("href", "/rooms/new");
+  await expect(create.getByRole("button")).toHaveCount(0);
+  const plus = create.locator("svg").last();
+  await expect(plus).toBeVisible();
+  await expect(plus).toHaveAttribute("aria-hidden", "true");
+  await expect(plus).toHaveCSS("width", "16px");
+  await expect(plus).toHaveCSS("height", "16px");
+  await title.hover();
+  await expect(find).toHaveCSS(
+    "background-color",
+    await create.evaluate((link) => getComputedStyle(link).backgroundColor),
+  );
+  await toggle.click();
+  await expectClosed();
+  await expand();
+  await page.keyboard.press("Escape");
+  await expectClosed();
+  await expand();
+  await title.click();
+  await expectClosed();
+  await expand();
+  await find.click();
+  await expectClosed();
+  await expect(page).toHaveURL(/screens\/home$/);
+  await expect(title).toBeVisible();
+  await expand();
+  await create.click();
+  await expect(page).toHaveURL(/rooms\/new$/);
+  await expect(
+    page.getByRole("dialog", { name: "파티 만들기", exact: true }),
+  ).toBeVisible();
+});
+
+test("데스크톱에서 사이드바를 접어도 모바일에서 파티 메뉴로 임시 방을 만들 수 있다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/screens/home");
+  const toggle = page.getByRole("button", { name: "파티", exact: true });
+  await expect(toggle).toBeVisible();
+  await page.getByRole("button", { name: "사이드바 접기" }).click();
+  await expect(toggle).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("link", { name: "파티 만들기", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "파티 만들기", exact: true }),
+  ).toBeVisible();
+});
+
+test("임시방 선택을 복원하면 입력값이 유지되고 서버 파티 설정 전환은 생성 요청을 보내지 않는다", async ({
+  page,
+}) => {
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
+  });
+  await page.goto("/rooms/new");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("파티 만들기");
+  const temporary = dialog.getByRole("checkbox", { name: "임시방으로 만들기" });
+  const server = dialog.getByRole("combobox", { name: "서버 선택" });
+  const next = dialog.getByRole("button", { name: "서버 파티 설정" });
+  const room = dialog.getByLabel("방 이름");
+  const nickname = dialog.getByLabel("닉네임");
+  const terms = dialog.locator('[name="terms_accepted"]');
+  const consent = dialog.locator('[name="ai_processing"]');
+  const profile = dialog.getByRole("button", { name: "다음", exact: true });
+  const back = dialog.getByRole("button", { name: "이전", exact: true });
+  await expect(temporary).not.toBeChecked();
+  await expect(server).toBeVisible();
+  await expect(server).toHaveValue("");
+  await expect(next).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "취소" })).toBeVisible();
+  await expect(room).toBeHidden();
+  await temporary.check();
+  await expect(server).toBeHidden();
+  await expect(nickname).toBeHidden();
+  await room.fill("듀오 연습");
+  await dialog.locator('[name="game"]').selectOption("valorant");
+  await dialog.locator('[name="capacity"]').selectOption("2");
+  await dialog.locator('[name="visibility"]').selectOption("public");
+  await profile.click();
+  await expect(room).toBeHidden();
+  await nickname.fill("방장");
+  await terms.check();
+  await consent.check();
+  await back.click();
+  await temporary.uncheck();
+  await expect(server).toBeVisible();
+  await expect(next).toBeVisible();
+  await expect(room).toBeHidden();
+  await temporary.check();
+  await expect(server).toBeHidden();
+  await expect(next).toBeHidden();
+  await expect(room).toHaveValue("듀오 연습");
+  await expect(dialog.locator('[name="game"]')).toHaveValue("valorant");
+  await expect(dialog.locator('[name="capacity"]')).toHaveValue("2");
+  await expect(dialog.locator('[name="visibility"]')).toHaveValue("public");
+  await profile.click();
+  await expect(nickname).toHaveValue("방장");
+  await expect(terms).toBeChecked();
+  await expect(consent).toBeChecked();
+  await back.click();
+  await temporary.uncheck();
+  const selected = "오버워치 2";
+  await server.selectOption({ label: selected });
+  await next.click();
+  await expect(page).toHaveURL(/screens\/party-confirm$/);
+  await expect(dialog).toContainText(selected);
+  await expect(dialog.getByLabel("파티 이름")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const create = dialog.getByRole("button", {
+    name: "파티 만들기",
+    exact: true,
+  });
+  await expect(create).toBeVisible();
+  await expect(create).toBeInViewport({ ratio: 1 });
+  expect(posts).toBe(0);
+});

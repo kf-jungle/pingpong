@@ -100,6 +100,93 @@ test("오른쪽 아래 AI에서 바꾼 음량이 팀원 설정에 반영된다",
   await page.getByRole("menuitem", { name: /음량/ }).click();
   await expect(page.locator(".member-card output")).toHaveText("70%");
 });
+test("오류가 난 파티 코드를 다시 입력한 후 게스트 프로필과 동의를 확인한다", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/invites/*", (route) =>
+    route.request().url().endsWith("/012345")
+      ? route.fulfill({
+          json: {
+            name: "스쿼드 1",
+            game: "pubg",
+            map: null,
+            langs: ["ko"],
+            participants: 3,
+            capacity: 4,
+          },
+        })
+      : route.fulfill({ status: 404, json: { code: "INVITE_NOT_FOUND" } }),
+  );
+  await page.goto("/screens/home");
+  await page.locator("[data-code]").fill("123456");
+  await page.getByRole("button", { name: "초대 확인" }).click();
+  await expect(page).toHaveURL(/code-error$/);
+  await expect(page.getByRole("alert")).toContainText("다시 확인");
+  await page.locator("[data-code]").fill("012345");
+  await expect(page.getByRole("alert")).toBeHidden();
+  await page.getByRole("button", { name: "초대 확인" }).click();
+  await expect(page.locator(".room-banner")).toContainText("3/4");
+  await page.getByLabel("닉네임").fill("손님");
+  await page.getByRole("button", { name: "임시방 입장" }).click();
+  await expect(page.locator("[name=ai_processing]:invalid")).toBeVisible();
+  await expect(page.locator("[name=terms_accepted]:invalid")).toBeVisible();
+  await page.locator("[name=ai_processing]").check();
+  await page.getByRole("button", { name: "임시방 입장" }).click();
+  await expect(page.locator("[name=terms_accepted]:invalid")).toBeVisible();
+});
+test("홈에서 만석인 파티를 조회하고 빈자리가 나면 프로필을 한 번만 입력한다", async ({
+  page,
+}) => {
+  let participants = 2;
+  await page.route("**/api/v1/invites/012345", (route) =>
+    route.fulfill({
+      json: {
+        name: "연습 파티",
+        game: "pubg",
+        map: null,
+        langs: ["ko"],
+        participants,
+        capacity: 2,
+      },
+    }),
+  );
+  await page.goto("/screens/home");
+  await page.getByLabel("초대 코드").fill("012-345");
+  await page.getByRole("button", { name: "초대 확인" }).click();
+  await expect(page.getByRole("alert")).toContainText("가득");
+  await expect(page.getByLabel("닉네임")).toBeHidden();
+  participants = 1;
+  await page.getByRole("button", { name: "빈자리 다시 확인" }).click();
+  await expect(page.locator(".room-banner")).toContainText("1/2");
+  await expect(page.getByLabel("닉네임")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(4);
+});
+test("서버 예시와 게스트 기기 점검은 파티 코드와 별개로 동작한다", async ({
+  page,
+}) => {
+  await page.goto("/screens/code");
+  await page.locator("[data-code]").fill("7K2-M9Q");
+  await page.getByRole("button", { name: "초대 확인" }).click();
+  await mockGuestReceipts(page);
+  await page.getByLabel("닉네임").fill("손님");
+  await page.getByRole("button", { name: /필수 항목 모두/ }).click();
+  await expect(page).toHaveURL(/guest-board$/);
+  await page.locator('[data-listing="5"].server-party .join-voice').click();
+  await expect(page).toHaveURL(/guest-check$/);
+  await page.getByRole("button", { name: /필수 항목 모두/ }).click();
+  await expect(page.locator(".sy-head")).toContainText("스쿼드 1");
+  await page.locator('[data-ui="settings"]').first().click();
+  await page.getByRole("button", { name: "개인정보와 차단" }).click();
+  const transcript = page.getByRole("switch", {
+    name: "현재 방 대화 기록 동의",
+  });
+  await expect(transcript).not.toBeChecked();
+  await transcript.click();
+  await expect(transcript).toBeChecked();
+  await transcript.click();
+  await expect(transcript).not.toBeChecked();
+});
+
 test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 거쳐 입장한다", async ({
   page,
 }) => {
@@ -109,10 +196,10 @@ test("오류가 난 파티 코드를 다시 입력한 후 게스트 점검을 �
     route.fulfill({ status: 404, json: { code: "INVITE_NOT_FOUND" } }),
   );
   await page.locator("[data-code]").fill("123456");
-  await page.getByRole("button", { name: "서버 입장" }).click();
+  await page.getByRole("button", { name: "초대 확인" }).click();
   await expect(page).toHaveURL(/code-error$/);
-  await page.locator("[data-code]").fill("012345");
-  await page.getByRole("button", { name: "서버 입장" }).click();
+  await page.locator("[data-code]").fill("/demo-party-invite");
+  await page.getByRole("button", { name: "초대 확인" }).click();
   await expect(page.locator(".x-gp")).toContainText("3/4");
   const terms = page.getByRole("checkbox", { name: /게스트 이용약관/ });
   const ai = page.getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ });
@@ -483,11 +570,15 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   await expect(page.getByRole("alert")).toContainText("준비 중");
   await submit.click();
   await expect(page.getByRole("alert")).toContainText("정원");
+  await page.getByRole("button", { name: "빈자리 다시 확인" }).click();
   const join = page.waitForRequest("**/invites/004211/join");
   await submit.click();
   const request = await join;
   expect(request.method()).toBe("POST");
   expect(request.postDataJSON()).toEqual({
+    request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    notice_version: "room-entry-v1",
+    terms_accepted: true,
     nickname: "테스트",
     speak_lang: "ja",
     listen_lang: "en",

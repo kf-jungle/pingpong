@@ -1,5 +1,6 @@
 import {
   requestConsent,
+  needsTranscriptConsent,
   stopRecording,
   grantConsent,
   addListener,
@@ -273,6 +274,10 @@ function confirm(id: ScreenId, button: HTMLElement, go: Go) {
     notify("이 화면에 연결된 동작이 없어요.");
     return;
   }
+  if (destination === "rec-wait" && needsTranscriptConsent()) {
+    go("set-privacy");
+    return;
+  }
   if (destination === "rec-wait") requestConsent();
   else if (
     id.startsWith("rec-") &&
@@ -514,7 +519,7 @@ export function action(button: HTMLElement, id: ScreenId, go: Go) {
     return;
   }
   if (p === "records") {
-    if (s.roomEntry && !s.roomEntry.consent.transcript) {
+    if (needsTranscriptConsent()) {
       notify(
         "기록을 시작하려면 개인정보 설정에서 이 방의 대화 기록에 동의해 주세요.",
       );

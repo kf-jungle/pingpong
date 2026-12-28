@@ -1,43 +1,81 @@
 import notice from "../../../../contracts/examples/guest-consent-v6.json";
 import { saveGuestTranscript } from "../onboarding/guestConsentApi";
 import { useState } from "react";
-import { notify, read, update, useDemo } from "../../app/store";
+import {
+  type ConsentTarget,
+  callConsentEntry,
+  changeRoomConsent,
+  useRoomConsentEntry,
+  useSession,
+} from "../room/session";
+import { notify, read, update } from "../../app/store";
+import type { RoomEntry } from "../onboarding/consent";
 import { updateConsents } from "../onboarding/consentApi";
 import { ApiError } from "../../shared/api/client";
 import { stopRecording } from "../records/consent";
 
-export function RoomConsentSettings() {
-  const entry = useDemo((s) => s.roomEntry);
-  const [saving, setSaving] = useState(false);
+export function RoomConsentSettings({
+  target = "call",
+}: {
+  target?: ConsentTarget;
+}) {
+  const entry = useRoomConsentEntry(target);
+  const [failure, setFailure] = useState<{
+    entry: RoomEntry;
+    message: string;
+  } | null>(null);
+  const [pending, setPending] = useState<RoomEntry | null>(null);
   if (!entry) return null;
-  const { consent, session, receiptId } = entry;
-  const toggle = async () => {
-    if (saving) return;
-    setSaving(true);
-    const next = { ...consent, transcript: !consent.transcript };
+  const saving =
+    pending === entry ||
+    (!!entry.session && pending?.session === entry.session);
+  const { consent, receiptId, session } = entry;
+  const isCurrent = () =>
+    (target === "call"
+      ? callConsentEntry()
+      : useSession.getState().current?.entry) === entry;
+  const toggle = async (button: HTMLButtonElement) => {
+    if (saving || !isCurrent()) return;
+    setFailure(null);
+    setPending(entry);
+    const transcript = !consent.transcript;
     try {
-      let saved = next;
-      if (session) saved = await updateConsents(session, next);
-      else if (receiptId) await saveGuestTranscript(receiptId, next.transcript);
-      else throw new ApiError("ROOM_TOKEN_INVALID", 401);
-      if (read().roomEntry !== entry) return;
-      update({ roomEntry: { ...entry, consent: saved } });
-      if (!saved.transcript) stopRecording();
+      if (session) {
+        const updated = await changeRoomConsent(
+          session,
+          "transcript",
+          async (latest) =>
+            (await updateConsents(session, { ...latest, transcript }))
+              .transcript,
+        );
+        if (!updated) return;
+        if (callConsentEntry() === updated && !transcript) stopRecording();
+        if (target === "call" && callConsentEntry() !== updated) return;
+      } else if (receiptId) {
+        await saveGuestTranscript(receiptId, transcript);
+        const demo = read().roomEntry;
+        if (!demo || demo !== entry || !isCurrent()) return;
+        update({ roomEntry: { ...demo, consent: { ...consent, transcript } } });
+        if (!transcript) stopRecording();
+      } else throw new ApiError("ROOM_TOKEN_INVALID", 401);
+      if (!button.isConnected) return;
       notify(
         session ? "동의를 변경했어요." : "이 방의 모의 동의를 변경했어요.",
       );
     } catch (error) {
-      if (read().roomEntry !== entry) return;
+      if (!isCurrent()) return;
       const code = error instanceof ApiError ? error.code : "";
-      notify(
-        code === "CONSENT_REQUIRED"
-          ? "서버의 필수 동의 조건을 확인해 주세요."
-          : code === "ROOM_TOKEN_INVALID" || code === "NOT_FOUND"
-            ? "입장 정보가 만료됐어요. 초대로 다시 입장해 주세요."
-            : "동의를 저장하지 못했어요. 다시 시도해 주세요.",
-      );
+      setFailure({
+        entry,
+        message:
+          code === "CONSENT_REQUIRED"
+            ? "서버의 필수 동의 조건을 확인해 주세요."
+            : code === "ROOM_TOKEN_INVALID" || code === "NOT_FOUND"
+              ? "입장 정보가 만료됐어요. 초대로 다시 입장해 주세요."
+              : "동의를 저장하지 못했어요. 다시 시도해 주세요.",
+      });
     } finally {
-      setSaving(false);
+      setPending((previous) => (previous === entry ? null : previous));
     }
   };
   return (
@@ -47,6 +85,7 @@ export function RoomConsentSettings() {
         <p className="mut">
           {session ? "동의를 철회하면 기록을 중지해요." : notice.transcript}
         </p>
+        {failure?.entry === entry && <p role="alert">{failure.message}</p>}
         {!session && (
           <details className="guest-history">
             <summary>동의 이력 보관 안내 · 24시간</summary>
@@ -63,7 +102,7 @@ export function RoomConsentSettings() {
         disabled={saving}
         onClick={(e) => {
           e.stopPropagation();
-          void toggle();
+          void toggle(e.currentTarget);
         }}
       >
         {saving ? "저장 중" : consent.transcript ? "동의함" : "동의 안 함"}
