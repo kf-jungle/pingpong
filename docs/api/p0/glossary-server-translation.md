@@ -298,14 +298,14 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 409 | `TERM_CONFLICT` | `old_translations`가 현재 값과 다름 |
+| 409 | `TERM_CONFLICT` | `old_translations`에 넣은 번역이 지금과 다르거나, 거기에 없는 언어를 그사이 다른 사람이 방에서 등록함 |
 | 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄 |
 | 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
 
 **참고**
 
 - 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다. `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어다.
-- `old_translations`를 보내지 않으면 비교하지 않고 덮어쓴다.
+- `old_translations`를 보내지 않으면 비교하지 않고 덮어쓴다. 용어집 목록은 방에서 넣은 번역만 주므로, 거기에 없는 기본 번역이 있어도 거절하지 않는다.
 - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
 
 ### DELETE /rooms/{room_id}/glossary/{term_id}

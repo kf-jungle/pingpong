@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,20 +119,22 @@ class RoomTermService {
         var defaults = defaultTerms.find(room.game(), room.map());
         var before = roomTerms.findAll(me.roomId());
 
-        if (request.oldTranslations() != null) {
-            var current = merge(defaults, before).get(key);
-            var currentTranslations =
-                    current == null ? Map.<String, String>of() : current.translations();
-            if (!currentTranslations.equals(toCodes(request.oldTranslations()))) {
-                throw new ApiException(ErrorCode.TERM_CONFLICT);
-            }
-        }
-
         // 방을 잠갔으므로 확인하고 저장하는 사이에 같은 용어가 새로 생기지 않는다.
         var existing =
                 before.stream()
                         .filter(term -> Key.of(term.sourceLang(), term.sourceText()).equals(key))
                         .findFirst();
+
+        if (request.oldTranslations() != null) {
+            var seen = toCodes(request.oldTranslations());
+            var current = merge(defaults, before).get(key);
+            Map<String, String> applied = current == null ? Map.of() : current.translations();
+            Map<String, String> inRoom = existing.map(RoomTerm::translations).orElse(Map.of());
+            if (changedSince(seen, translations.keySet(), applied, inRoom)) {
+                throw new ApiException(ErrorCode.TERM_CONFLICT);
+            }
+        }
+
         var saved =
                 roomTerms.save(
                         me.roomId(),
@@ -181,6 +184,22 @@ class RoomTermService {
         if (!participation.isActive(me.roomId(), me.participantId())) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
+    }
+
+    /**
+     * 화면이 본 번역이 바뀌었거나, 고치려는 언어의 번역을 그사이 방에서 넣었는지 본다.
+     *
+     * <p>목록은 방에서 넣은 번역만 준다. 화면이 보지 못한 기본 번역은 그사이 바뀐 것이 아니므로 다르다고 거절하지 않는다.
+     */
+    private static boolean changedSince(
+            Map<String, String> seen,
+            Set<String> editing,
+            Map<String, String> applied,
+            Map<String, String> inRoom) {
+        return seen.entrySet().stream()
+                        .anyMatch(old -> !old.getValue().equals(applied.get(old.getKey())))
+                || editing.stream()
+                        .anyMatch(lang -> !seen.containsKey(lang) && inRoom.containsKey(lang));
     }
 
     /** 방 용어가 기본 용어를 이긴다. 방에서 고치지 않은 언어는 기본 용어의 번역을 그대로 쓴다. */

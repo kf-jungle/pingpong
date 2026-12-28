@@ -63,9 +63,7 @@ class RoomGlossaryController {
     @ApiResponse(
             responseCode = "403",
             description = "`FORBIDDEN`: 기존 용어를 수정할 `glossary_edit` 권한이 없음")
-    @ApiResponse(
-            responseCode = "409",
-            description = "`TERM_CONFLICT`: `old_translations`가 현재 값과 다름")
+    @ApiResponse(responseCode = "409", description = "`TERM_CONFLICT`: 화면에서 본 번역이 그사이 바뀜")
     @ApiResponse(
             responseCode = "422",
             description = "`INVALID_REQUEST`: 원래 표현이나 번역이 비었거나 너무 김, 원래 언어의 번역을 보냄")

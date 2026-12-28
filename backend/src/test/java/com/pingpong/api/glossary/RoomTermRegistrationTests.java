@@ -352,6 +352,44 @@ class RoomTermRegistrationTests {
         assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("목록에서 본 번역으로 다시 고칠 수 있고, 그사이 방에 들어온 번역은 덮어쓰지 않는다")
+    void comparesOnlyTranslationsTheScreenCouldSee() throws Exception {
+        send(
+                "POST",
+                """
+                {"source_text": "확킬", "source_lang": "ko", "translations": {"ja": "確キル"}}
+                """);
+        var seen = json.readTree(send("GET", "").body()).at("/items/0/translations").toString();
+        assertThat(seen).as("기본 번역 en은 목록에 없다").isEqualTo("{\"ja\":\"確キル\"}");
+
+        var sameLanguage =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "확킬", "source_lang": "ko", "translations": {"ja": "とどめ"},
+                         "old_translations": %s}
+                        """
+                                .formatted(seen));
+        assertThat(sameLanguage.statusCode()).isEqualTo(200);
+
+        var english =
+                """
+                {"source_text": "확킬", "source_lang": "ko", "translations": {"en": "%s"},
+                 "old_translations": {"ja": "とどめ"}}
+                """;
+        assertThat(send("POST", english.formatted("finish")).statusCode())
+                .as("보지 못한 기본 번역을 처음 고친다")
+                .isEqualTo(200);
+        assertThat(send("POST", english.formatted("thirst")).statusCode())
+                .as("그사이 방에서 en을 넣었다")
+                .isEqualTo(409);
+
+        assertThat(termInVersion(4, "확킬").required("translations"))
+                .isEqualTo(json.readTree("{\"en\": \"finish\", \"ja\": \"とどめ\"}"));
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(4);
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
