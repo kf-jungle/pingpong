@@ -18,7 +18,7 @@ P0 API 17개다.
 | PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
 | PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역, 목소리 복제 설정 변경 | 200 | 있음 |
-| GET | `/rooms/{room_id}/metrics` | 이번 판의 통역 지연 조회 | 200 | 있음 |
+| GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | 200 | 있음 |
 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | 204 | 없음 |
 | POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | 201 | 있음 |
 | POST | `/calls/{room_id}/accept` | 1:1 통화 수락 | 201 | 있음 |
@@ -444,7 +444,7 @@ LiveKit 토큰 재발급. 인증: Participant
 
 ### GET /rooms/{room_id}/metrics
 
-이번 판의 통역 지연 조회. 인증: Participant
+이 방의 통역 지연 조회. 인증: Participant
 
 **성공**
 

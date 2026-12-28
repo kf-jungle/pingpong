@@ -266,7 +266,7 @@ sequenceDiagram
 
 | 우선순위 | Method | Path | 설명 | 성공 | 실패 |
 |---|---|---|---|---|---|
-| P0 | POST | `/internal/ai-events` | 통역 상태, 목소리 복제 상태, 품질 기록 전달 (여러 건) | 204 | 같은 `event_id`로 재전송 |
+| P0 | POST | `/internal/ai-events` | 통역 상태, 목소리 복제 상태, 품질 기록 전달 (여러 건) | 204 | 같은 `event_id`로 재전송. 422와 501은 아래 규칙을 따름 |
 | P0 | POST | `/internal/voice-commands` | 음성 명령과 확인 응답 전달 | 200 | 응답의 `state`, `code` |
 
 ### `POST /internal/ai-events`
@@ -330,7 +330,7 @@ sequenceDiagram
 | `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 음성 인식 시간. 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 번역 시간. 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 음성 합성 시간. 실행하지 않았으면 `null` | 제안 |
-| `quality.recorded` | `total_ms` | integer 또는 null | O | 말끝 추정 시각부터 워커가 첫 소리를 내보낸 때까지의 시간(밀리초). 내보내지 않았으면 `null`. 청자 기기까지의 전송과 재생은 빠져 있음 | 제안 |
+| `quality.recorded` | `total_ms` | integer 또는 null | O | 말끝 추정 시각부터 워커가 첫 소리를 내보낸 때까지의 시간(밀리초). 내보내지 않았으면 `null`. `result`가 `interpreted`면 필수. 청자 기기까지의 전송과 재생은 빠져 있음 | 제안 |
 | `quality.recorded` | `result` | string | O | 청자가 들은 것. `interpreted`(통역음), `original`(늦게 대신 들려준 원음), `live`(실시간 원음), `skipped`(내보내지 않음) | 제안 |
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
 
@@ -344,9 +344,12 @@ sequenceDiagram
 | `state` | string | O | `started`(시작), `cancelled`(취소) | 제안 |
 
 - 상태는 바로 보내고 품질 기록은 `POST /internal/ai-events`의 `events`에 모아 비동기로 전송한다. 응답 유실 시 같은 `event_id`로 재시도한다.
-- **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 보정이 안 된 표본은 집계에서 분리하고 공통 시계로 기록한 시험 음성과 대조한다. 청자별 실제 재생은 WebSocket §5, 목표와 집계는 ADR §05를 따른다.
+- **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 보정이 안 된 표본은 집계에서 분리하고 공통 시계로 기록한 시험 음성과 대조한다(보정 여부를 나타내는 필드가 아직 없어 지금은 분리하지 못한다). 청자별 실제 재생은 WebSocket §5, 목표와 집계는 ADR §05를 따른다.
 - **자막 없는 재생 연결 제안**　워커가 자막 표시 여부와 무관하게 LiveKit DataChannel로 `utterance_id`, `track_sid`, `segment_seq`와 시작·취소 구분을 해당 청자에게 보낸다. 앱은 트랙의 발화 구간에 ID를 연결하고 실제 오디오 재생이 시작될 때만 보고한다. 제어 메시지 수신 시각은 재생 시각으로 쓰지 않는다. 음성과 제어 정보의 순서가 엇갈리면 임의로 매칭하지 않고 미확인으로 분리한다. 구간 경계 식별과 취소 신호의 도착 순서는 통합 시험에서 확인한다.
 - 이미 처리한 `event_id`는 건너뜀
+- 묶음에 형식이 틀린 이벤트가 하나라도 있으면 422, 아직 지원하지 않는 종류가 있으면 501을 반환하고 하나도 처리하지 않음. 이때는 이벤트를 하나씩 나눠 다시 보내고, 그래도 422나 501인 것만 버림
+- **청자가 여럿일 때(제안)**　같은 언어로 듣는 청자끼리도 앞 음성을 기다리는 시간이 달라 `total_ms`와 `result`가 다를 수 있다. 가장 먼저 소리를 내보낸 청자의 값을 언어마다 하나만 보낸다. 아무에게도 내보내지 않았으면 한 명이라도 실시간 원음을 들었을 때 `live`, 아니면 `skipped`로 보낸다.
+- `endpoint_detected_at`과 `speech_ended_at`의 차이가 100ms 미만이면 너무 길어 중간에 끊은 발화로 보고 지연 계산에서 뺀다.
 - Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
 - `quality.recorded`에 음성과 대화 내용은 넣지 않음
 - `utterance.finalized`는 대화 기록에 동의한 참여자의 발화만 전송

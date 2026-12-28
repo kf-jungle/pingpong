@@ -76,7 +76,7 @@ class RoomCallController {
     }
 
     @Operation(
-            summary = "이번 판의 통역 지연 조회",
+            summary = "이 방의 통역 지연 조회",
             description =
                     """
                     **우선순위:** P0 · **인증:** Participant

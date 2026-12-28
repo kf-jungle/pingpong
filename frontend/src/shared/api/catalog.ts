@@ -338,7 +338,7 @@ export const endpoints = {
     path: "/rooms/{room_id}/metrics",
     priority: "P0",
     owner: "지호",
-    detail: "이번 판의 통역 지연 조회",
+    detail: "이 방의 통역 지연 조회",
     screen: "round-report",
     auth: "Participant",
   },
