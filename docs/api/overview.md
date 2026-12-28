@@ -142,15 +142,17 @@ sequenceDiagram
 |---|---|---|
 | **공통** |  |  |
 | `INVALID_REQUEST` | 422 | 필수 값 누락, 형식·범위 오류 |
-| `LOGIN_REQUIRED` | 401 | 로그인이 필요한 기능 |
-| `FORBIDDEN` | 403 | 권한 없음, 내보낸 회원의 같은 방 재입장 |
+| `LOGIN_REQUIRED` | 401 | 로그인 세션이 없거나 만료됨. 로그인 화면으로 안내 |
+| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 내보낸 회원의 같은 방 재입장 |
 | `NOT_FOUND` | 404 | 대상이 없거나 삭제됨 |
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
+| `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | **계정** |  |  |
 | `LOGIN_FAILED` | 401 | Google 로그인 실패, 이메일·비밀번호 불일치 |
 | `CODE_INVALID` | 422 | 인증번호 불일치 또는 만료 |
 | `EMAIL_TAKEN` | 409 | 이미 가입한 이메일. Google 가입자는 Google 로그인으로 안내 |
 | **방 · 통화** |  |  |
+| `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내하며, 내보낸 회원은 그 입장에서 `FORBIDDEN`으로 거절 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
 | `INVITE_EXPIRED` | 410 | 초대 만료, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |

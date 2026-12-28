@@ -55,12 +55,13 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 401 | `LOGIN_REQUIRED` | 로그인 세션 또는 `room_token`이 없거나 유효하지 않음 |
-| 403 | `FORBIDDEN` | 권한이 없음 |
+| 401 | `LOGIN_REQUIRED` | 로그인 세션이 없거나 만료됨 |
+| 401 | `ROOM_TOKEN_INVALID` | 방 안 API의 `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
+| 403 | `FORBIDDEN` | 권한이 없거나 다른 방의 `room_token`을 사용함 |
 | 404 | `NOT_FOUND` | 대상이 없음 |
 | 422 | `INVALID_REQUEST` | 필수 필드 누락, 형식 오류 |
 | 429 | `TOO_MANY_REQUESTS` | 요청 횟수 초과 |
-| 500 | `INTERNAL_ERROR` | 서버 내부 오류. 명세서에 없는 코드로, 추가를 제안 |
+| 500 | `INTERNAL_ERROR` | 서버 내부 오류 |
 
 ### 1.3 형식
 

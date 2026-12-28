@@ -387,7 +387,7 @@ LiveKit 토큰 재발급. 인증: Participant
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 퇴장했거나 내보내진 참여자 |
+| 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
 | 404 | `NOT_FOUND` | 방이 없음 |
 
 **참고**

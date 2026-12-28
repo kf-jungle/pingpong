@@ -61,7 +61,7 @@ P0 API 24개다.
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
-| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 지금은 생략한다. 입장한 뒤 [목소리 연결 요청](../voice-sample.md)으로 연결한다 | 명세 |
 
 ```json
 {
@@ -79,8 +79,7 @@ P0 API 24개다.
     "ai_processing": true,
     "voice_sample": true,
     "transcript": true
-  },
-  "voice_sample_id": "vs_123"
+  }
 }
 ```
 
@@ -109,7 +108,7 @@ P0 API 24개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
-| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 422 | `INVALID_REQUEST` | 없는 게임·맵, 정원 범위 초과 |
 
 **참고**
@@ -252,7 +251,7 @@ P0 API 24개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 퇴장했거나 내보내진 참여자 |
+| 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
 | 404 | `NOT_FOUND` | 방이 없음 |
 
 **참고**
@@ -399,7 +398,7 @@ P0 API 24개다.
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
 | `consents.transcript` | boolean | O | 대화 기록 저장 동의 | 명세 |
-| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 생략하거나 샘플 사용에 동의하지 않으면 기본 음성 사용 | 명세 |
+| `voice_sample_id` | string | X | 등록한 목소리 샘플 ID. 지금은 생략한다. 입장한 뒤 [목소리 연결 요청](../voice-sample.md)으로 연결한다 | 명세 |
 
 ```json
 {
@@ -442,7 +441,7 @@ P0 API 24개다.
 | 410 | `INVITE_EXPIRED` | 만료된 초대, 종료된 방 |
 | 409 | `ROOM_FULL` | 정원이 참 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
-| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
+| 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 403 | `FORBIDDEN` | 방장이 내보낸 회원의 재입장 |
 | 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 너무 많이 시도함 |
 
