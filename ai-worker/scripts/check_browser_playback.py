@@ -16,7 +16,7 @@ from livekit import rtc
 
 from interpretation.playback import Completion, OriginalAudio, RoomPlayback, Sink
 from interpretation.playback_report import PlaybackReport
-from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput
+from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput, SpeechAudio
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
@@ -209,11 +209,13 @@ async def check(model: str, fallback: bool = False) -> None:
     output = LiveKitOutput({LISTENER: source})
     sent: dict[str, bytes] = {}
 
-    async def send(listener_id: str, request: TtsRequest, pcm: bytes) -> None:
+    async def send(listener_id: str, request: TtsRequest, pcm: bytes | SpeechAudio) -> None:
         if request.utterance_id in sent:
             raise RuntimeError("같은 발화가 두 번 송출됐습니다.")
-        sent[request.utterance_id] = pcm
+        sent[request.utterance_id] = b""
         await output(listener_id, request, pcm)
+        # 만드는 중에 받은 음성은 송출이 끝나야 문장 전체가 된다.
+        sent[request.utterance_id] = pcm if isinstance(pcm, bytes) else bytes(pcm.pcm)
 
     def done(request: TtsRequest, result: TtsResult) -> None:
         reports[request.utterance_id].synthesized(request, result)

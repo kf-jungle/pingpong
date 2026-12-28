@@ -230,17 +230,19 @@ def test_sound_starts_and_latency_is_logged_before_synthesis_ends(
 ) -> None:
     """합성이 끝나기 전에 송출을 시작하고, 그때 남기는 기록에 첫 소리까지 걸린 시간이 있다."""
 
+    buffered = Settings.tts_start_buffer_ms // 20  # 시작 버퍼를 채우는 20ms 프레임 수
+
     async def run() -> None:
         captured, resume = asyncio.Event(), asyncio.Event()
 
         async def capture(_: object) -> None:
-            if source.capture_frame.await_count == 4:
+            if source.capture_frame.await_count == buffered:
                 captured.set()
 
         async def streaming(
             request: TtsRequest, play: Callable[[bytes], None], **options: object
         ) -> TtsResult:
-            play(PCM * 4)
+            play(PCM * buffered)
             await resume.wait()
             return await _voice(request, play, **options)
 
@@ -254,7 +256,7 @@ def test_sound_starts_and_latency_is_logged_before_synthesis_ends(
             resume.set()
             await asyncio.gather(*app._interpreting)
             await app._player.drain()
-            assert source.capture_frame.await_count == 5
+            assert source.capture_frame.await_count == buffered + 1
 
     with caplog.at_level("INFO", "interpretation.latency"):
         asyncio.run(run())

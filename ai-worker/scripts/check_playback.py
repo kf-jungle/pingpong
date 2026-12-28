@@ -20,7 +20,7 @@ from livekit import api, rtc
 
 from interpretation.playback import RoomPlayback
 from interpretation.playback_report import PlaybackReport
-from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput
+from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput, SpeechAudio
 from interpretation.room_snapshot import RoomSnapshot, read_room_snapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
@@ -170,10 +170,10 @@ async def check() -> None:
     output = LiveKitOutput({LISTENER: source})
     sent = b""
 
-    async def send(listener_id: str, request: TtsRequest, pcm: bytes) -> None:
+    async def send(listener_id: str, request: TtsRequest, pcm: bytes | SpeechAudio) -> None:
         nonlocal sent
-        sent = pcm
         await output(listener_id, request, pcm)
+        sent = pcm if isinstance(pcm, bytes) else bytes(pcm.pcm)
 
     player = RoomPlayback(
         snapshot,

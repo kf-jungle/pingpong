@@ -600,3 +600,38 @@ def test_첫_조각이_제한_안에_나오면_합성이_제한보다_길어도_
             assert result.duration_ms < 300  # 첫 조각까지 걸린 시간이다.
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("voice", ["복제", "기본"])
+def test_마지막_조각_뒤에_동의가_거부되면_성공으로_끝내지_않는다(voice: str) -> None:
+    async def scenario() -> None:
+        async with aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, "http://localhost", TOKEN)
+
+            async def speak(emit: Callable[[bytes], None]) -> None:
+                emit(b"last")
+                await asyncio.sleep(0.01)
+                # 같은 화자의 다른 언어 합성이 먼저 403을 받았다.
+                with pytest.raises(InactiveSpeaker):
+                    client._access["p_1"].deny()
+
+            async def clone(req: TtsRequest, sample: str, emit: Callable[[bytes], None]) -> None:
+                await speak(emit)
+
+            async def default(
+                req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+            ) -> TtsResult:
+                await speak(emit)
+                return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+            client._clone = clone
+            client._active = AsyncMock(return_value=True)
+            result = await client.synthesize(
+                REQUEST if voice == "복제" else replace(REQUEST, voice_sample_id=None),
+                lambda _: None,
+                default=default,
+                timeout_ms=1000,
+            )
+            assert result.error_code == "TTS_FAILED" and result.sample_rate_hz is None
+
+    asyncio.run(scenario())

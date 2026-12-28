@@ -292,6 +292,35 @@ def test_만드는_도중_복제를_끄면_듣던_청자는_멈추고_기다리�
     asyncio.run(run())
 
 
+def test_복제음을_다_만든_순간에_복제를_꺼도_합성_성공은_한번_알린다() -> None:
+    async def run() -> None:
+        updates, done = [], Mock()
+
+        def revoke(request: TtsRequest, _: int) -> None:
+            # 합성은 끝났지만 submit이 아직 깨어나지 않은 틈에 방 상태가 바뀐다.
+            if request.voice_sample_id:
+                updates.append(asyncio.create_task(player.update(room(), next_sequence=2)))
+
+        state = cloned(room())
+        async with playing(state, start_buffer_ms=60000, on_ready=revoke, on_synthesized=done) as (
+            player,
+            voice,
+            ears,
+        ):
+            voice.send(1, FRAME * 2, None, sample="sample")
+            voice.send(1, FRAME * 3, None)
+            result = await player.submit(
+                translation(1), state, sequence=1, ready_voice_sample_ids={"sample"}
+            )
+            await asyncio.gather(*updates)
+            await player.drain()
+            assert updates and ears.pcm("p_2") == {1: FRAME * 3}
+            assert result and not result.error_code
+            done.assert_called_once()
+
+    asyncio.run(run())
+
+
 def test_만들던_복제음을_바꾼_기본음도_취소하면_들려주지_않는다() -> None:
     async def run() -> None:
         state = cloned(room())

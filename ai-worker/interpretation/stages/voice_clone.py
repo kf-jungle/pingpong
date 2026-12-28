@@ -312,11 +312,14 @@ class VoiceClones:
         first_ms = None
         error = None
 
-        def emit(pcm: bytes) -> None:
-            nonlocal first_ms
+        def check_revoked() -> None:
             # 같은 화자의 다른 언어 합성에서 먼저 403을 받았을 수도 있다.
             if access.denied or access.revocations != revocations:
                 raise InactiveSpeaker
+
+        def emit(pcm: bytes) -> None:
+            nonlocal first_ms
+            check_revoked()
             if first_ms is None:
                 if elapsed() >= timeout_ms or limit.expired():
                     raise TimeoutError
@@ -367,6 +370,7 @@ class VoiceClones:
                         if result.error_code:
                             return replace(result, duration_ms=elapsed())
                         await output.release()
+                check_revoked()  # 마지막 조각을 넘긴 뒤 거부됐으면 다음 emit이 없다.
         except TimeoutError:
             error = "TTS_TIMEOUT" if first_ms is None else "TTS_FAILED"
         except (InactiveSpeaker, aiohttp.ClientError, OSError, ValueError):

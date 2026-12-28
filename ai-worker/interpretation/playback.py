@@ -442,7 +442,8 @@ class RoomPlayback:
         withdrawn = [
             job
             for job in self._jobs.values()
-            if job.listeners and not _allowed(job.request, snapshot)
+            # 이미 끝난 합성은 submit이 결과를 알리도록 두고, 대기 중인 음성만 아래에서 바꾼다.
+            if job.listeners and not job.task.done() and not _allowed(job.request, snapshot)
         ]
         for job in withdrawn:
             # 이전 합성기가 취소를 무시해도 그 결과는 더 이상 기다리지 않는다.
