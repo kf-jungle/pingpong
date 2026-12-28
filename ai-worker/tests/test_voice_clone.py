@@ -200,8 +200,13 @@ def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> No
             client.ready_ids = AsyncMock(return_value={"vs_123"})
 
             async def emit_clone(
-                req: TtsRequest, sample: str, emit: Callable[[bytes], None]
+                req: TtsRequest,
+                sample: str,
+                emit: Callable[[bytes], None],
+                *,
+                on_stream_open: Callable[[], None],
             ) -> None:
+                on_stream_open()
                 emit(b"pcm")
 
             client._clone = AsyncMock(side_effect=emit_clone)
@@ -513,5 +518,55 @@ def test_화자_조회_중_철회되면_늦은_응답으로_GPU에_번역문을_
             default.assert_not_called()
             assert not played and result.error_code == "TTS_FAILED"
             assert not client.guard_original("p_1", lambda _: True)("p_2")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["complete", "revoked", "stalled"])
+def test_복제_스트림이_열리면_발화_마감까지_첫_음성을_기다린다(mode: str) -> None:
+    async def scenario() -> None:
+        checks = []
+
+        async def handle(req: web.Request) -> web.Response:
+            if req.path.endswith("/reference"):
+                return web.json_response(json.loads((ROOT / "reference.response.json").read_text()))
+            checks.append(await req.json())
+            return web.Response(status=403 if mode == "revoked" else 204)
+
+        async def gpu(req: web.Request) -> web.StreamResponse:
+            res = web.StreamResponse(headers={"Content-Type": "audio/pcm"})
+            await res.prepare(req)
+            # 첫 음성은 기존 기본음 전환 시점(600ms) 뒤, 전체 마감(900ms) 전에 도착한다.
+            await asyncio.sleep(1.1 if mode == "stalled" else 0.72)
+            if req.transport and not req.transport.is_closing():
+                await res.write(wav_bytes()[44:])
+            return res
+
+        app = web.Application()
+        app.router.add_post("/gpu", gpu)
+        app.router.add_post("/internal/voice-clones/{action}", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones(
+                "r_123",
+                session,
+                str(server.make_url("/")),
+                TOKEN,
+                speech=QwenSpeech(session, SpeechEndpoints(str(server.make_url("/gpu")), "")),
+            )
+            default = AsyncMock(
+                return_value=TtsResult("u1", "p_1", "en", None, True, False, 1, "TTS_TIMEOUT")
+            )
+            played = []
+            result = await client.synthesize(
+                REQUEST, played.append, default=default, timeout_ms=900
+            )
+            default.assert_not_called()
+            if mode == "complete":
+                assert checks == [SPEAKER]
+                assert result.error_code is None and played == [wav_bytes()[44:]]
+            else:
+                assert not played
+                assert result.error_code == ("TTS_TIMEOUT" if mode == "stalled" else "TTS_FAILED")
+                assert checks == ([] if mode == "stalled" else [SPEAKER])
 
     asyncio.run(scenario())
