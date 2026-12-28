@@ -19,7 +19,14 @@ const DevRoutes = import.meta.env.DEV
 function Routes() {
   const { pathname } = useLocation();
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;
-  if (pathname === "/screens/set-myvoice")
+  if (
+    [
+      "/screens/set-myvoice",
+      "/screens/voice-ready",
+      "/screens/error-voice",
+      "/screens/error-quality",
+    ].includes(pathname)
+  )
     return <Navigate to="/screens/voice-enroll" replace />;
   if (
     pathname === "/screens/voice-enroll" ||

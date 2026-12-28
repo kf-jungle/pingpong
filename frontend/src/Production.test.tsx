@@ -218,3 +218,55 @@ test("오프라인에서 초대 조회를 중단하고 직접 다시 확인할 �
     online.mockRestore();
   }
 });
+
+test("배포 로그인은 예시 계정이나 인증 요청 없이 홈을 둘러볼 수 있다", async () => {
+  open("/screens/login");
+  await screen.findByRole("heading", { name: "로그인" });
+  const email = screen.getByLabelText<HTMLInputElement>("이메일");
+  expect(email.value).toBe("");
+  expect(email.disabled).toBe(true);
+  for (const name of ["Google로 계속하기", "인증번호 받기"]) {
+    const button = screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+  }
+  fireEvent.click(screen.getByRole("link", { name: "홈 둘러보기" }));
+  await screen.findByRole("heading", { name: "파티 찾기" });
+  expect(location.pathname).toBe("/screens/home");
+  expect(document.body.textContent).not.toMatch(
+    /도윤|Alex|게임 중|모집 중인 파티|음성 연결됨/,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});
+test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴다", async () => {
+  open("/screens/home");
+  fireEvent.click(await screen.findByRole("button", { name: "발로란트" }));
+  expect(
+    screen.queryByRole("link", { name: "배틀그라운드 방 만들기" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("link", { name: "발로란트 방 만들기" }));
+  expect(
+    (await screen.findByRole<HTMLSelectElement>("combobox", { name: "게임" }))
+      .value,
+  ).toBe("valorant");
+  expect(fetch).not.toHaveBeenCalled();
+});
+test.each([
+  ["friends", "친구"],
+  ["dm", "개인 메시지"],
+  ["server-create", "새 서버 만들기"],
+  ["set-account", "계정과 로그인"],
+  ["set-voice", "마이크와 스피커"],
+  ["channel-text", "텍스트 채널"],
+  ["login-code", "이메일 인증번호"],
+])(
+  "배포 화면 %s 에서 목업 데이터와 가짜 성공 상태를 제외한다",
+  async (path, title) => {
+    open("/screens/" + path);
+    await screen.findByRole("heading", { name: title });
+    expect(document.body.textContent).not.toMatch(
+      /도윤|Alex|시연용|482913|doyun@|음성 연결됨|주말 스쿼드/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);

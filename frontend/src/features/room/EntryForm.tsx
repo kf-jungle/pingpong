@@ -1,6 +1,6 @@
 import { RoomRecovery } from "./RoomRecovery";
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
 import { read, servers, switchServer, update } from "../../app/store";
@@ -40,6 +40,11 @@ function options(list: Record<string, string>) {
 const glossaryNotice = "게임에 연결된 기본 용어가 있으면 적용해요.";
 
 function RoomSettings() {
+  const { state } = useLocation();
+  const game =
+    typeof state?.game === "string" && Object.hasOwn(games, state.game)
+      ? state.game
+      : "pubg";
   return (
     <fieldset className="room-fields room-settings">
       <legend>방 설정</legend>
@@ -60,7 +65,7 @@ function RoomSettings() {
       </label>
       <label>
         게임
-        <select name="game" defaultValue="pubg">
+        <select name="game" defaultValue={game}>
           {options(games)}
         </select>
       </label>

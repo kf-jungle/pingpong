@@ -5,6 +5,6 @@ export { ChannelNoticeScreen } from "./ChannelNoticeScreen";
 export { ChannelSettingsScreen } from "./ChannelSettingsScreen";
 export { ChannelStageScreen } from "./ChannelStageScreen";
 export { GlossaryScreen } from "./GlossaryScreen";
-export { ServerCreateScreen } from "./ServerCreateScreen";
+export { DevServerCreateScreen as ServerCreateScreen } from "./DevServerCreateScreen";
 export { ServerInvitesScreen } from "./ServerInvitesScreen";
 export { ServerOptionsScreen } from "./ServerOptionsScreen";
