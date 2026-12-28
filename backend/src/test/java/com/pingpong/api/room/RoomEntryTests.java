@@ -2,6 +2,8 @@ package com.pingpong.api.room;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.CurrentUser;
@@ -9,6 +11,7 @@ import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.websocket.RoomEventPublisher;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -43,6 +46,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -62,6 +66,7 @@ class RoomEntryTests {
     @Autowired RoomRepository repository;
     @Autowired RoomTokenService tokens;
     @Autowired StringRedisTemplate redis;
+    @MockitoSpyBean RoomEventPublisher events;
 
     private final HttpClient host = browser();
     private final HttpClient guest = browser();
@@ -151,6 +156,60 @@ class RoomEntryTests {
                 .contains(new RoomParticipant(room.id(), room.participant()));
         assertThat(data.required("livekit_token").asString().isBlank()).isFalse();
         return room;
+    }
+
+    @Test
+    @DisplayName("방 재조회에서 복제 시도와 초대 정보는 소유자에게만 보이고 동의를 철회하면 사라진다")
+    void restoresOnlyMyVoice() throws Exception {
+        var room = create();
+        expect(send(guest, room.invite(), null, null), 200);
+        var joined = success(send(guest, room.invite() + "/join", keyed(false).toString(), null));
+        String sample = "vs_" + UUID.randomUUID();
+        // 녹음 파일 없이 이미 등록된 샘플의 상태만 준비한다.
+        db.update(
+                """
+                INSERT INTO voice_uploads(sample_id,owner_type,owner_id,content_type,size_bytes,expires_at,purge_at,preview_attempts)
+                SELECT ?, 'GUEST', guest_id, 'audio/wav', 100, now()+interval '1 hour', now()+interval '1 hour', 2
+                FROM participants WHERE participant_id=?
+                """,
+                sample,
+                room.participant());
+        try {
+            db.update(
+                    "UPDATE participants SET voice_sample_consent=true,voice_sample_id=? WHERE participant_id=?",
+                    sample,
+                    room.participant());
+            var own = expect(send(host, room.path(), null, room.token()), 200);
+            var copy = own.required("voice_clone_status");
+            assertThat(copy.required("voice_sample_id").asString()).isEqualTo(sample);
+            assertThat(copy.required("attempt").intValue()).isEqualTo(2);
+            assertThat(copy.required("state").asString()).isEqualTo("failed");
+            assertThat(own.has("invite")).isTrue();
+            var other =
+                    expect(
+                            send(
+                                    guest,
+                                    room.path(),
+                                    null,
+                                    joined.required("room_token").asString()),
+                            200);
+            assertThat(other.required("voice_clone_status").isNull()).isTrue();
+            assertThat(other.has("invite")).isFalse();
+            assertThat(other.toString().contains(sample)).isFalse();
+            db.update(
+                    "UPDATE participants SET voice_sample_consent=false, voice_sample_id=null WHERE participant_id=?",
+                    room.participant());
+            assertThat(
+                            expect(send(host, room.path(), null, room.token()), 200)
+                                    .required("voice_clone_status")
+                                    .isNull())
+                    .isTrue();
+        } finally {
+            db.update(
+                    "UPDATE participants SET voice_sample_id=null WHERE participant_id=?",
+                    room.participant());
+            db.update("DELETE FROM voice_uploads WHERE sample_id=?", sample);
+        }
     }
 
     private String issueCode(Entry room) throws Exception {
@@ -615,9 +674,11 @@ class RoomEntryTests {
                 transactions.execute(status -> {
                     var result = rooms.create(request, () -> owner, "/i/");
                     assertEntryHistory(result.roomId(), result.participantId(), 30);
+                    verify(events, never()).publishParticipantJoined(anyString(), any(), anyInt());
                     status.setRollbackOnly();
                     return result.roomId();
                 });
+        verify(events, never()).publishParticipantJoined(eq(roomId), any(), anyInt());
         assertThat(
                         db.queryForObject(
                                 "SELECT count(*) FROM consent_history WHERE room_id = ?",
@@ -661,6 +722,11 @@ class RoomEntryTests {
         assertThat(before != null).isTrue();
         var retry = success(send(guest, path, body, null));
         sameEntry(first, retry, creating);
+        verify(events, times(1))
+                .publishParticipantJoined(
+                        eq(roomId),
+                        argThat(profile -> profile.participantId().equals(participant)),
+                        eq(creating ? 1 : 2));
         assertEntryHistory(roomId, participant, 1);
         assertThat(before.equals(redis.opsForValue().get(key))).isTrue();
         var old = first.required("room_token").asString();

@@ -5,6 +5,7 @@ import {
   type Page,
   type Request,
   type Response,
+  type Route,
 } from "@playwright/test";
 
 function isEntryPost(request: Request) {
@@ -21,15 +22,15 @@ async function openRoomCreation(page: Page) {
   await page.getByRole("link", { name: "파티 만들기", exact: true }).click();
 }
 
-async function fillRoom(host: Page) {
+async function fillRoom(host: Page, capacity = "2") {
   await host.goto("/rooms/new");
-  await configureRoom(host);
+  await configureRoom(host, capacity);
 }
 
-async function configureRoom(host: Page) {
+async function configureRoom(host: Page, capacity = "2") {
   await host.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
   await host.locator('[name="room"]').fill("듀오 연습");
-  await host.locator('[name="capacity"]').selectOption("2");
+  await host.locator('[name="capacity"]').selectOption(capacity);
   await host.locator('[name="game"]').selectOption("valorant");
   await host.getByRole("button", { name: "다음", exact: true }).click();
   await host.locator('[name="nickname"]').fill("방장");
@@ -38,8 +39,8 @@ async function configureRoom(host: Page) {
   await host.getByRole("button", { name: "설정 확인" }).click();
 }
 
-async function createRoom(host: Page) {
-  await fillRoom(host);
+async function createRoom(host: Page, capacity = "2") {
+  await fillRoom(host, capacity);
   const created = host.waitForResponse((r) => isEntryPost(r.request()));
   await host.getByRole("button", { name: "방 만들기", exact: true }).click();
   await host.getByRole("button", { name: "참여자 초대" }).click();
@@ -150,7 +151,7 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   await page.getByRole("button", { name: "방 만들기", exact: true }).click();
   const room = page.getByRole("heading", { name: "최종 이름", exact: true });
   await expect(room).toBeVisible();
-  // 5초 주기 갱신과 홈 복귀 조회가 시작되기 전에 최초 요청만 확인한다.
+  // 입장 직후 인증을 마치면 방 상세를 한 번 읽는다.
   expect(creates).toBe(1);
   expect(details).toBe(1);
   const link = page.getByLabel("초대 링크", { exact: true });
@@ -703,11 +704,23 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
   await submit.click();
   await expect(page.getByRole("alert")).toContainText("만료");
   await page.unroute("**/api/v1/rooms/*");
+  // 만료를 수동으로 확인하다가 서버가 잠시 실패해도 다른 코드로 입장할 수 있다.
+  await page.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const unavailable = waitForDetail(page);
+  await page.getByRole("button", { name: "다시 확인" }).click();
+  expect((await unavailable).status()).toBe(500);
+  await expect(
+    page.getByRole("button", { name: "초대 코드 입력" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "다시 확인" }).click();
   await page.getByRole("button", { name: "참여자 초대" }).click();
   const issue = page.getByRole("button", { name: "코드 발급", exact: true });
+  const verified = waitForDetail(page);
   await issue.click();
-  await expect(page.getByRole("alert")).toContainText("만료");
+  expect((await verified).status()).toBe(200);
+  await expect(page.getByRole("alert")).toContainText(
+    "코드를 발급하지 못했어요",
+  );
   await page.unroute("**/api/v1/rooms/*/invite-code");
   await issue.click();
   await expect(page.locator("[data-room-code]")).toHaveText(/^\d{6}$/);
@@ -834,13 +847,45 @@ test("코드 재발급에 실패해도 마지막으로 발급한 유효한 코�
       }),
     { times: 1 },
   );
+  const verified = waitForDetail(page);
   await reissue.click();
-  await expect(page.getByRole("alert")).toContainText("만료");
-  // 주기 조회에 의해 뒤늦게 복구되더라도 오류 직후 취소된 코드를 보여 주면 안 된다.
+  expect((await verified).status()).toBe(200);
+  await expect(page.getByRole("alert")).toContainText(
+    "코드를 발급하지 못했어요",
+  );
+  // 재발급 거절 뒤에도 이미 취소된 코드를 보여 주면 안 된다.
   expect((await code.innerText()) === old).toBe(false);
   await expect
     .poll(async () => (await code.innerText()) === current, { timeout: 3000 })
     .toBe(true);
+});
+
+test("코드 재발급과 방 조회가 모두 거절되면 명단과 초대를 숨기고 재입장을 안내한다", async ({
+  page,
+}) => {
+  await createRoom(page);
+  await page.getByRole("button", { name: "코드 발급", exact: true }).click();
+  const code = page.locator("[data-room-code]");
+  await expect(code).toHaveText(/^\d{6}$/);
+  const methods: string[] = [];
+  for (const path of ["*/invite-code", "*"]) {
+    await page.route("**/api/v1/rooms/" + path, (route) => {
+      methods.push(route.request().method());
+      return route.continue({
+        headers: { ...route.request().headers(), authorization: undefined },
+      });
+    });
+  }
+  const verified = waitForDetail(page);
+  await page.getByRole("button", { name: "코드 재발급" }).click();
+  expect((await verified).status()).toBe(401);
+  await expect(
+    page.getByRole("button", { name: "초대 코드 입력" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("초대 링크", { exact: true })).toHaveCount(0);
+  await expect(code).toHaveCount(0);
+  await expect(page.locator(".cr-members li")).toHaveCount(0);
+  expect(methods).toEqual(["POST", "GET"]);
 });
 
 test("같은 탭에서 새 방은 차단하고 기존 링크는 재입장 없이 현재 방으로 연결한다", async ({
@@ -880,14 +925,14 @@ test("같은 탭에서 새 방은 차단하고 기존 링크는 재입장 없이
   await expect(home).toBeVisible();
   await expect(page.getByRole("button", { name: "참여자 초대" })).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  expect(details).toBeLessThanOrEqual(1);
+  expect(details).toBe(0);
   expect(posts).toBe(0);
 
   await home.click();
   await expect(
     active.getByRole("heading", { name: "듀오 연습" }),
   ).toBeVisible();
-  // 상세 조회 캐시의 유효 시간(1초)이 지난 뒤에도 복귀 시 한 번만 조회한다.
+  // 이전 캐시의 유효 시간(1초)이 지나도 소켓 연결 중에는 복귀만으로 조회하지 않는다.
   await page.waitForTimeout(1500);
   details = 0;
   await page.getByLabel("초대 코드").fill(link);
@@ -895,7 +940,7 @@ test("같은 탭에서 새 방은 차단하고 기존 링크는 재입장 없이
   await expect(page).toHaveURL(/rooms\/current$/);
   await expect(page.getByRole("button", { name: "참여자 초대" })).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  expect(details).toBe(1);
+  expect(details).toBe(0);
   expect(posts).toBe(0);
 });
 
@@ -908,6 +953,10 @@ function isDetail(response: Response) {
 
 function waitForDetail(tab: Page) {
   return tab.waitForResponse(isDetail, { timeout: 10000 });
+}
+
+function failDetailOnce(route: Route) {
+  return route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } });
 }
 
 async function sessionCookie(page: Page) {
@@ -925,20 +974,20 @@ test("로그인 화면 숫자 초대는 만석이 된 뒤에도 같은 게스트
   page,
   browser,
 }) => {
-  const [created] = await Promise.all([
+  const [created, detail] = await Promise.all([
     page.waitForResponse("**/api/v1/rooms"),
+    waitForDetail(page),
     createRoom(page),
   ]);
   const { room_token } = await created.json();
   const session = await sessionCookie(page);
   expect(Boolean(session)).toBe(true);
-  const [issued, detail] = await Promise.all([
+  const [issued] = await Promise.all([
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
         response.url().endsWith("/invite-code"),
     ),
-    waitForDetail(page),
     page.getByRole("button", { name: "코드 발급", exact: true }).click(),
   ]);
   for (const result of [issued, detail]) {
@@ -1205,6 +1254,7 @@ test("같은 게스트가 두 탭에서 서로 다른 방에 동시에 입장하
     const tabs = [await context.newPage(), await context.newPage()];
     // 첫 초대 조회에서 발급된 세션을 두 번째 탭도 사용하게 한다.
     for (const [index, tab] of tabs.entries()) {
+      await enableRoomDisconnect(tab);
       await tab.goto(links[index]);
       await fillGuest(tab);
     }
@@ -1279,7 +1329,10 @@ test("같은 게스트가 두 탭에서 서로 다른 방에 동시에 입장하
         await expect.poll(() => success.details.length).toBeGreaterThan(0);
         await checkDetail(success.details[0]);
       });
-      await test.step("정기 조회에서도 기존 참여와 거절된 방의 빈자리를 유지한다", async () => {
+      await test.step("재접속 후에도 기존 참여와 거절된 방의 빈자리를 유지한다", async () => {
+        await success.tab.evaluate(() =>
+          window.dispatchEvent(new Event("drop-room-socket")),
+        );
         await expect
           .poll(() => success.details.length, { timeout: 10000 })
           .toBeGreaterThan(1);
@@ -1299,4 +1352,362 @@ test("같은 게스트가 두 탭에서 서로 다른 방에 동시에 입장하
     await context.close();
     await otherHost.close();
   }
+});
+
+for (const method of ["숫자 코드", "링크"]) {
+  test(`방 실시간 · ${method} 입장, 홈 왕복과 재접속으로 명단을 복원한다`, async ({
+    page: host,
+    browser,
+  }) => {
+    const guest = await browser.newPage();
+    let sockets = 0;
+    let reads = 0;
+    let joined = 0;
+    let privateFields = false;
+    host.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        /^\/api\/v1\/rooms\/[^/]+$/.test(new URL(request.url()).pathname)
+      )
+        reads++;
+    });
+    host.on("websocket", (socket) => {
+      if (!socket.url().includes("/ws/rooms/")) return;
+      sockets++;
+      socket.on("framereceived", ({ payload }) => {
+        const frame = JSON.parse(payload.toString());
+        if (frame.type === "participant.joined") {
+          joined++;
+          privateFields ||=
+            Object.keys(frame.data.participant).sort().join(",") !==
+              "nickname,number,participant_id,speak_lang" ||
+            frame.data.count !== 2;
+        }
+      });
+    });
+    await enableRoomDisconnect(host);
+    const link = await createRoom(host);
+    if (method === "숫자 코드") {
+      await host
+        .getByRole("button", { name: "코드 발급", exact: true })
+        .click();
+      const digits = host.locator("[data-room-code]");
+      await expect(digits).toHaveText(/^\d{6}$/);
+      await guest.goto("/screens/home");
+      await guest.locator("[data-code]").fill(await digits.innerText());
+      await guest.getByRole("button", { name: "초대 확인" }).click();
+    } else await guest.goto(link);
+    await host.getByRole("button", { name: "닫기", exact: true }).click();
+    await host.getByRole("link", { name: "PingPong 홈" }).click();
+    const home = host.getByRole("region", { name: "참여 중인 임시방" });
+    await expect(home).toBeVisible();
+    await join(guest);
+    await expect(home.getByTitle("두번째 사용자", { exact: true })).toHaveCount(
+      1,
+    );
+    await home.getByRole("link", { name: "방으로 돌아가기" }).click();
+    await expect(
+      host.getByRole("heading", { name: "듀오 연습", exact: true }),
+    ).toBeVisible();
+    // 기존 5초 폴링 주기를 넘긴 뒤에도 새 조회와 소켓이 없어야 한다.
+    await host.waitForTimeout(5200);
+    expect({ reads, sockets, joined, privateFields }).toEqual({
+      reads: 1,
+      sockets: 1,
+      joined: 1,
+      privateFields: false,
+    });
+    await host.evaluate(() =>
+      window.dispatchEvent(new Event("drop-room-socket")),
+    );
+    await expect.poll(() => reads).toBe(2);
+    await expect(
+      host.getByText("두번째 사용자", { exact: true }).first(),
+    ).toBeVisible();
+    expect(sockets).toBe(2);
+    expect(joined).toBe(1);
+    await guest.close();
+  });
+}
+
+async function enableRoomDisconnect(host: Page) {
+  // 방 소켓만 닫아 브라우저의 다른 통신은 유지한다.
+  await host.addInitScript(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (String(url).includes("/ws/rooms/")) {
+          window.addEventListener("drop-room-socket", () => this.close(), {
+            once: true,
+          });
+        }
+      }
+    };
+  });
+}
+
+// 테스트 전용 토큰은 Node에서만 읽고, 로컬 API 외부로 보내지 않는다.
+const workerToken = process.env.PP17_LOCAL_WORKER_TOKEN;
+if (workerToken) {
+  test("방 실시간 · 통역 장애 중 재접속해도 영향받는 청자에게만 안내하고 복구한다", async ({
+    page: host,
+    browser,
+    request,
+  }) => {
+    const guest = await browser.newPage();
+    await enableRoomDisconnect(host);
+    const created = host.waitForResponse((response) =>
+      isEntryPost(response.request()),
+    );
+    const link = await createRoom(host);
+    const { room_id, participant_id } = await (await created).json();
+    await host.getByRole("button", { name: "닫기", exact: true }).click();
+    let leaked = false;
+    guest.on("websocket", (socket) => {
+      socket.on("framereceived", ({ payload }) => {
+        if (payload.toString().includes("interpretation.status")) leaked = true;
+      });
+    });
+    await guest.goto(link);
+    await join(guest);
+    async function change(state: "failed" | "recovered") {
+      const res = await request.post(
+        "http://127.0.0.1:8080/internal/ai-events",
+        {
+          headers: { Authorization: "Bearer " + workerToken },
+          data: {
+            events: [
+              {
+                event_id: crypto.randomUUID(),
+                room_id,
+                type: "interpretation.status",
+                at: new Date().toISOString(),
+                data: {
+                  participant_ids: [participant_id],
+                  state,
+                  stage: state === "failed" ? "translation" : null,
+                },
+              },
+            ],
+          },
+        },
+      );
+      expect(res.status()).toBe(204);
+    }
+    await change("failed");
+    const banner = host.getByText(/통역이 잠시 멈췄어요/);
+    await expect(banner).toBeVisible();
+    await expect(guest.getByText(/통역이 잠시 멈췄어요/)).toHaveCount(0);
+    const restored = host.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/rooms/" + room_id,
+    );
+    await host.evaluate(() =>
+      window.dispatchEvent(new Event("drop-room-socket")),
+    );
+    const snapshot = await (await restored).json();
+    expect(snapshot.interpretation_status).toEqual({
+      state: "failed",
+      stage: "translation",
+    });
+    await expect(banner).toBeVisible();
+    await change("recovered");
+    await expect(banner).toHaveCount(0);
+    expect(leaked).toBe(false);
+    await guest.close();
+  });
+}
+
+test("방 실시간 · 입장 직후 첫 조회가 실패해도 직접 누르지 않고 복구한다", async ({
+  page,
+}) => {
+  await fillRoom(page);
+  await page.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const failed = waitForDetail(page);
+  await page.getByRole("button", { name: "방 만들기", exact: true }).click();
+  expect((await failed).status()).toBe(500);
+  const recovered = waitForDetail(page);
+  await expect(page.getByRole("alert")).toContainText(
+    "방 정보를 불러오지 못했어요",
+  );
+  await expect(page.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  expect((await recovered).status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("방 실시간 · 재인증 뒤 조회가 한 번 실패해도 명단을 유지하고 놓친 입장을 자동으로 복원한다", async ({
+  page: host,
+  browser,
+}) => {
+  await enableRoomDisconnect(host);
+  const link = await createRoom(host);
+  await host.getByRole("button", { name: "닫기", exact: true }).click();
+  const guest = await browser.newPage();
+  await guest.goto(link);
+  const reconnect = Promise.withResolvers<void>();
+  await host.routeWebSocket("**/ws/rooms/*", async (route) => {
+    await reconnect.promise;
+    route.connectToServer();
+  });
+  await host.evaluate(() =>
+    window.dispatchEvent(new Event("drop-room-socket")),
+  );
+  await expect(
+    host.getByRole("button", { name: "직접 다시 연결" }),
+  ).toBeVisible();
+  await join(guest);
+  const participant = host.getByText("두번째 사용자", { exact: true });
+  await expect(participant).toHaveCount(0);
+  await host.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const failed = waitForDetail(host);
+  reconnect.resolve();
+  expect((await failed).status()).toBe(500);
+  const next = waitForDetail(host);
+  await expect(host.getByRole("alert")).toContainText("최신 방 정보");
+  await expect(host.locator(".cr-members li")).toHaveCount(1);
+  await expect(host.locator(".cr-members")).toContainText("방장");
+  const restored = await (await next).json();
+  expect(restored.participants.length).toBe(2);
+  await expect(participant.first()).toBeVisible();
+  await expect(host.getByRole("alert")).toHaveCount(0);
+  await guest.close();
+});
+
+async function joinByNumericCode(host: Page, guest: Page) {
+  const link = await createRoom(host, "3");
+  await host.getByRole("button", { name: "코드 발급", exact: true }).click();
+  const digits = host.locator("[data-room-code]");
+  await expect(digits).toHaveText(/^\d{6}$/);
+  await guest.goto("/screens/code");
+  await guest.getByLabel("초대 코드").fill(await digits.innerText());
+  await guest.getByRole("button", { name: "초대 확인", exact: true }).click();
+  await guest.getByLabel("닉네임").fill("손님");
+  const [joined] = await Promise.all([
+    guest.waitForResponse("**/invites/*/join"),
+    guest.getByRole("button", { name: /필수 항목 모두/ }).click(),
+  ]);
+  expect(joined.status()).toBe(201);
+  const { room_id, room_token } = await joined.json();
+  await expect(guest).toHaveURL(/rooms\/current$/);
+  await expect(
+    guest.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
+  return { link, room_id, room_token };
+}
+
+test("통화 중 방 권한이 만료되면 새 참여자가 통화에 들어와도 방을 다시 조회하지 않는다", async ({
+  page: host,
+  browser,
+}) => {
+  await enableRoomDisconnect(host);
+  const link = await createRoom(host);
+  await host.getByRole("button", { name: "닫기", exact: true }).click();
+  await host.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(host.getByText("음성 연결됨", { exact: true })).toBeVisible();
+  const guest = await browser.newPage();
+  await guest.goto(link);
+  let reads = 0;
+  await host.route("**/api/v1/rooms/*", (route) => {
+    reads++;
+    return route.continue({
+      headers: { ...route.request().headers(), authorization: undefined },
+    });
+  });
+  const denied = waitForDetail(host);
+  await host.evaluate(() =>
+    window.dispatchEvent(new Event("drop-room-socket")),
+  );
+  expect((await denied).status()).toBe(401);
+  const reenter = host.getByRole("button", { name: "초대 코드 입력" });
+  await expect(reenter).toBeVisible();
+  await join(guest);
+  await guest.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(guest.getByText("음성 연결됨", { exact: true })).toBeVisible();
+  // 통화 참여자 보충 조회 주기를 넘겨도 처음 거절된 요청만 남아야 한다.
+  await host.waitForTimeout(5200);
+  expect(reads).toBe(1);
+  await expect(reenter).toBeVisible();
+  await expect(host.locator(".cr-members li")).toHaveCount(0);
+  await guest.close();
+});
+
+test("숫자 초대 통화 재접속 중 404를 받으면 종료 안내와 초대 코드 입력란을 표시한다", async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  await enableRoomDisconnect(guest);
+  const { room_id } = await joinByNumericCode(host, guest);
+  const members = guest.locator(".cr-members li");
+  await expect(members).toHaveCount(2);
+  await guest.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(guest.getByText("음성 연결됨", { exact: true })).toBeVisible();
+  await guest.route("**/api/v1/rooms/" + room_id, (route) =>
+    route.fulfill({ status: 404, json: { code: "NOT_FOUND" } }),
+  );
+  const denied = waitForDetail(guest);
+  await guest.evaluate(() =>
+    window.dispatchEvent(new Event("drop-room-socket")),
+  );
+  expect((await denied).status()).toBe(404);
+  await expect(guest).toHaveURL(/\/screens\/code$/);
+  await expect(guest.getByRole("alert")).toContainText("새 초대 코드");
+  await expect(guest.getByLabel("초대 코드")).toBeEditable();
+  await expect(members).toHaveCount(0);
+  await expect(
+    guest.getByRole("complementary", { name: "음성 통화" }),
+  ).toHaveCount(0);
+  await guest.close();
+});
+
+test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 조회하고 복제 켜기를 표시한다", async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  // 실제 입장 절차를 거치고, 녹음을 마친 탭의 샘플 준비 상태만 재현한다.
+  await guest.addInitScript((id) => {
+    sessionStorage.setItem(
+      "pingpong.voiceUpload",
+      JSON.stringify({ id, ready: true, expiresAt: Date.now() + 600000 }),
+    );
+  }, "vs_ready");
+  const { link, room_id, room_token } = await joinByNumericCode(host, guest);
+  const members = guest.locator(".cr-members");
+  const sidebar = guest.locator(".cr-list");
+  await expect(members.locator("li")).toHaveCount(2);
+  await expect(members).toContainText("방장");
+  await expect(sidebar.locator("li")).toHaveCount(2);
+  const next = await browser.newPage();
+  await next.goto(link);
+  await join(next);
+  await expect(members.locator("li")).toHaveCount(3);
+  await expect(members.getByText("두번째 사용자", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(sidebar.locator("li")).toHaveCount(3);
+  await expect(sidebar.getByText("두번째 사용자", { exact: true })).toHaveCount(
+    1,
+  );
+  await next.close();
+  const path = "/api/v1/rooms/" + room_id + "/participants/me/voice-sample";
+
+  const [read] = await Promise.all([
+    guest.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === path &&
+        response.request().method() === "GET",
+    ),
+    guest.getByRole("button", { name: "내 목소리", exact: true }).click(),
+  ]);
+  expect(read.status()).toBe(200);
+  await expectRoomTokenOnly(read.request(), room_token);
+  const toggle = guest.getByRole("switch", { name: /복제 켜기/ });
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await guest.close();
 });

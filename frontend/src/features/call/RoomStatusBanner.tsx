@@ -77,7 +77,7 @@ export function RoomStatusBanner() {
         <span className="grow">
           최신 방 정보를 불러오지 못했습니다.
           {interpretationStatus.state === "failed" && (
-            <> 통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.</>
+            <> 통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.</>
           )}
         </span>
         <button
@@ -95,7 +95,7 @@ export function RoomStatusBanner() {
     return (
       <div className="ban" role="alert">
         <span className="grow">
-          통역이 멈춰 원음을 들려주고 있습니다. 통화는 이어집니다.
+          통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.
         </span>
       </div>
     );

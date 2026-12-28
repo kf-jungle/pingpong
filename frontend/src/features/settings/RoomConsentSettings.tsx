@@ -14,6 +14,11 @@ import { updateConsents } from "../onboarding/consentApi";
 import { ApiError } from "../../shared/api/client";
 import { stopRecording } from "../records/consent";
 
+// 같은 방의 목소리 동의가 갱신돼도 입장 세션은 유지된다.
+function sameEntry(a: RoomEntry | null | undefined, b: RoomEntry) {
+  return a === b || (!!b.session && a?.session === b.session);
+}
+
 export function RoomConsentSettings({
   target = "call",
 }: {
@@ -26,14 +31,15 @@ export function RoomConsentSettings({
   } | null>(null);
   const [pending, setPending] = useState<RoomEntry | null>(null);
   if (!entry) return null;
-  const saving =
-    pending === entry ||
-    (!!entry.session && pending?.session === entry.session);
+  const saving = sameEntry(pending, entry);
   const { consent, receiptId, session } = entry;
   const isCurrent = () =>
-    (target === "call"
-      ? callConsentEntry()
-      : useSession.getState().current?.entry) === entry;
+    sameEntry(
+      target === "call"
+        ? callConsentEntry()
+        : useSession.getState().current?.entry,
+      entry,
+    );
   const toggle = async (button: HTMLButtonElement) => {
     if (saving || !isCurrent()) return;
     setFailure(null);
@@ -85,7 +91,9 @@ export function RoomConsentSettings({
         <p className="mut">
           {session ? "동의를 철회하면 기록을 중지해요." : notice.transcript}
         </p>
-        {failure?.entry === entry && <p role="alert">{failure.message}</p>}
+        {failure && sameEntry(failure.entry, entry) && (
+          <p role="alert">{failure.message}</p>
+        )}
         {!session && (
           <details className="guest-history">
             <summary>동의 이력 보관 안내 · 24시간</summary>
