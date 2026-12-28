@@ -185,6 +185,9 @@
   display: flex;
   font-size: 16px;
 }
+.cr-ui.cr-lobby.cr-feedback {
+  display: grid;
+}
 .cr-feedback {
   place-content: center;
   justify-items: center;
@@ -703,7 +706,38 @@
   display: block;
 }
 @media (min-width: 721px) {
-  .sc:not(.sy-fold):has(#temporary-room-dock .cr-dock) .cr-card .cr-danger {
+  .sc:not(.sy-fold):has(#temporary-room-dock .cr-dock)
+    .cr-card
+    :is(.cr-danger, .cr-mic) {
     display: none;
+  }
+}
+
+.cr-callbar {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  translate: -50%;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 16px;
+  border: 1px solid var(--cr-line);
+  border-radius: 12px;
+  box-shadow: 0 8px 30px #171f3626;
+}
+.cr-callbar button {
+  margin-left: 0;
+  padding: 8px;
+}
+@media (max-width: 720px) {
+  .cr-callbar {
+    top: auto;
+    bottom: 72px;
+    left: 8px;
+    translate: none;
   }
 }
