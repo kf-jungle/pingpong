@@ -1,10 +1,10 @@
 # P0 요청·응답: 방·초대·친구·DM·파일 (영민, 24개)
 
-> 팀 노션 문서를 옮긴 사본이다. 노션 마지막 수정: 2026-12-24 16:54. 내용은 노션에서 고친 뒤 이 파일에 반영한다.
+> 팀 노션 문서(2026-12-24 16:54 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
 P0 API 24개다.
 
-> 2026-12-28 PP-14 구현 보충 · 아래 원본 사본의 방 생성과 초대 입장 요청에는 현재 필수인 최상위 `terms_accepted`와 `notice_version`이 빠져 있다. 실제 호출에는 [생성 예시](../../../contracts/room/create.request.json)와 [입장 예시](../../../contracts/room/invite-join.request.json)를 사용한다. [오류 및 구버전 처리](../../room-entry.md#최초-입장-동의-이력)도 참고한다.
+> 방 생성과 초대 입장의 약관 확인(`notice_version`, `terms_accepted`)은 2026-12-28 PP-14에서 추가했다. 오류와 구버전 처리는 [최초 입장 동의 이력](../../room-entry.md#최초-입장-동의-이력)을 참고한다.
 
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
@@ -55,6 +55,8 @@ P0 API 24개다.
 | `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
@@ -71,6 +73,8 @@ P0 API 24개다.
   "nickname": "민수",
   "speak_lang": "ko",
   "listen_lang": "ko",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
   "consents": {
     "ai_processing": true,
     "voice_sample": true,
@@ -389,6 +393,8 @@ P0 API 24개다.
 | `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
 | `consents.voice_sample` | boolean | O | 목소리 샘플 사용 동의. 값은 필수이며 `false`면 기본 음성으로 입장 | 명세 |
@@ -400,6 +406,8 @@ P0 API 24개다.
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
+  "notice_version": "room-entry-v1",
+  "terms_accepted": true,
   "consents": {
     "ai_processing": true,
     "voice_sample": false,

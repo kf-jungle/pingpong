@@ -242,14 +242,11 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 
 ## 팀 문서
 
-동기화 시각은 한국 시간이며, 새 명세와 담당 변경은 원본을 먼저 확인한다.
+담당 변경은 노션의 역할 문서를, API 형식은 저장소의 명세를 먼저 확인한다. 동기화 시각은 한국 시간이다.
 
 - [역할 분담](https://app.notion.com/p/43d8179eb51f80cea243d1250e5b129c) · 2026-12-24 19:45:25 KST
 - [지호 역할](https://app.notion.com/p/4408179eb51f80bda567c123925a1072) · 2026-12-24 19:45:49 KST
 - [상철 역할](https://app.notion.com/p/4408179eb51f8052b9b0d5e2547103c5) · 2026-12-24 19:45:55 KST
 - [소희 역할](https://app.notion.com/p/4408179eb51f80d7b04cef0b73e18bba) · 2026-12-24 19:45:52 KST
 - [영민 역할](https://app.notion.com/p/4408179eb51f80c19251ffc9bb4c6683) · 2026-12-24 19:45:28 KST
-- [API 명세서](https://app.notion.com/p/43e8179eb51f80cdbf47ee64aa804471) · 2026-12-24 19:35:21 KST
-- [REST API 명세서](https://app.notion.com/p/43e8179eb51f80f5bab9e822c489a0ad) · 2026-12-24 19:36:22 KST
-- [WebSocket 이벤트 명세서](https://app.notion.com/p/4408179eb51f81af92eefd2bab065de8) · 2026-12-24 19:37:23 KST
-- [AI 인터페이스 명세서](https://app.notion.com/p/43e8179eb51f8003aa78f7a8982f080d) · 2026-12-24 19:38:22 KST
+- API 명세: [메인](api/overview.md) · [REST](api/rest.md) · [WebSocket 이벤트](api/websocket.md) · [AI 인터페이스](api/ai-interface.md)
