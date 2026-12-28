@@ -382,6 +382,7 @@ class RoomTermRegistrationTests {
     void returnsToDefaultTermAfterDelete() throws Exception {
         var termId = registerTerm("확킬", "secure the kill");
         var screen = mock(WebSocketSession.class);
+        when(screen.getId()).thenReturn("s_23");
         when(screen.isOpen()).thenReturn(true);
         sessions.register(new RoomParticipant(ROOM, "p_23"), screen);
         try {

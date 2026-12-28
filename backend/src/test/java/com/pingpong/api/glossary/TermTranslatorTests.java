@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.regions.Region;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -189,5 +190,26 @@ class TermTranslatorTests {
                                 .translate("확킬", Lang.KO, "마무리", Lang.EN, "pubg"))
                 .satisfies(ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.AI_FAILED));
         assertThat(path.get()).isNull();
+    }
+
+    @Test
+    @DisplayName("AWS 권한이 없어도 서버는 켜지고 미리보기만 실패한다")
+    void startsWithoutAwsCredentials() {
+        var translator =
+                new TermTranslator(
+                        MODEL,
+                        TermTranslator.client(
+                                BedrockBackend.builder()
+                                        .awsCredentialsProvider(() -> {
+                                            throw SdkClientException.create("권한 없음");
+                                        })
+                                        .region(Region.AP_NORTHEAST_2)
+                                        .build(),
+                                Duration.ofSeconds(1)),
+                        json);
+
+        assertThatExceptionOfType(ApiException.class)
+                .isThrownBy(() -> translator.translate("확킬", Lang.KO, "마무리", Lang.EN, "pubg"))
+                .satisfies(ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.AI_FAILED));
     }
 }
