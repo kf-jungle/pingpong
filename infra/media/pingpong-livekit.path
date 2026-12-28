@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for the PingPong LiveKit runtime credentials
+After=docker.service
+
+[Path]
+PathExists=/run/pingpong-livekit/livekit.keys
+Unit=pingpong-livekit.service
+
+[Install]
+WantedBy=multi-user.target

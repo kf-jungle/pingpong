@@ -94,3 +94,24 @@
 | --- | --- |
 | 목표 언어별로 기본 목소리 ID에 연결할 모델 음색 | TTS 모델 선정 후 |
 | TTS 제한 시간 | 실제 모델 지연 측정 후 |
+
+## 6. PP-17 로컬 합성 확인
+
+검증 후보는 Qwen3-TTS 1.7B CustomVoice다. 한국어·영어·일본어·중국어에서 같은 참여자에게 같은 음색을 쓴다. [모델별 매핑](../../ai-worker/interpretation/stages/qwen_voice.py)의 순서는 `default_01`부터 Ryan, Vivian, Aiden, Serena다. 일본어 예문에서 Ono Anna가 문장 뒤에 다른 말을 덧붙인 사례가 있어 네 번째 음색을 Serena로 바꿨다.
+
+Apple Silicon에서 아래 두 명령을 별도 터미널의 `ai-worker/`에서 실행한다. 모델 서버와 가중치는 워커 배포 이미지에 포함하지 않는다. 검증한 [모델 리비전](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit/tree/41d3337e8b7f2843a75841595fc14e4b9a7a4b96)을 내려받았다면 두 번째 명령의 모델 이름 대신 해당 디렉터리의 절대 경로를 지정해도 된다.
+
+```sh
+uvx --python 3.12 --from 'mlx-audio[server]==0.6.13' mlx_audio.server --host 127.0.0.1 --port 18717 --tts-max-batch-size 1 --allowed-origins http://127.0.0.1:18717
+```
+
+```sh
+output=$(mktemp -d)
+uv run --frozen python -m scripts.check_default_voices --model mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit --output "$output"
+echo "$output"
+```
+
+- [검증 스크립트](../../ai-worker/scripts/check_default_voices.py)는 방 상태와 번역 계약 예시에서 요청을 만들고 로컬 서버에 고정 문장·목표 언어·모델 음색을 보낸다. 녹음이나 실제 대화는 사용하지 않는다.
+- 출력은 언어, 기본 목소리 ID, 음색, 합성 요청부터 PCM 준비까지 걸린 시간(ms), PCM 바이트 수, 체크섬 앞 12자리 순이다. 전체 WAV를 받은 뒤 재생하므로 이 시간에는 네트워크 수신과 음량 보정이 포함된다. 통화 지연이나 스트리밍 첫 조각 시간은 따로 측정한다.
+- WAV 16개가 모두 나오는지 확인하고 각 언어의 네 파일을 직접 듣는다. 자동 검사는 무음, 형식 오류, 같은 언어에서 완전히 동일한 출력, 예문 길이 이상을 잡는다. 발음과 추가 발화는 청취로 확인한다. 0.4~4초 길이 검사는 이 네 예문에만 적용한다.
+- `synthesize_default`는 지정한 제한 시간 안에 24 kHz 모노 PCM16을 재생 콜백에 넘긴다. 복제 모델과 실제 통화 워커에 붙이는 작업은 별도다. 기존 `stages/tts.py`의 모의 함수는 그대로 유지한다.
