@@ -103,10 +103,10 @@ class _Reader:
                 self._gap_from = self._heard_at(source)
             return None
         if self._gap_from is not None:
-            # 송출 버퍼에 남은 소리로 메운 만큼은 끊기지 않은 것이다.
+            # 송출 버퍼에 남은 소리로 메운 만큼과 한 프레임보다 짧은 틈은 끊김으로 세지 않는다.
             gap = self._heard_at(source) - self._gap_from
             self._gap_from = None
-            if gap > 0:
+            if gap * SAMPLE_RATE_HZ >= _FRAME_SAMPLES:
                 self.gaps += 1
                 self.gap_seconds += gap
         self._position += len(frame)

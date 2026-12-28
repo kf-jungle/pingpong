@@ -369,7 +369,7 @@ def test_조각이_늦으면_낱말_중간을_채우지_않고_이어서_보내�
         task = asyncio.create_task(LiveKitOutput({"p_2": source})("p_2", request, audio))
         await settle()
         assert _frames(source) == [FRAME]
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.05)
         audio.append(FRAME[100:])
         await settle()
         assert _frames(source) == [FRAME, FRAME]

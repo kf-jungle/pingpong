@@ -44,7 +44,7 @@ class Settings:
     original_delay_limit_seconds: float
     stt: SttConfig = SttConfig()
     translation: TranslationConfig = TranslationConfig()
-    tts_start_buffer_ms: int = 80
+    tts_start_buffer_ms: int = 200
 
 
 _REQUIRED = ("livekit_url", "livekit_api_key", "livekit_api_secret", "redis_url", "api_base_url")
@@ -83,8 +83,9 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             send_terms=_bool(env, "STT_SEND_TERMS", SttConfig.send_terms),
         ),
         translation=TranslationConfig(**_load_model(env, "TRANSLATION", TranslationConfig)),
-        # 임시값이다. 통역 목소리가 이만큼 만들어지면 나머지를 기다리지 않고 재생한다. 30초인 최대
-        # 문장보다 길게(예: 60000) 잡으면 모두 만든 뒤 재생한다. 실제 서버에서 끊김을 재고 정한다.
+        # 임시값이다. 통역 목소리가 이만큼 만들어지면 나머지를 기다리지 않고 재생한다. L4에서 잰
+        # 조각 도착 시각으로는 40~200ms의 시작 시각이 같고 200ms가 가장 덜 끊겼다. 실제 서버에서
+        # 다시 재고 정한다. 30초인 최대 문장보다 길게(예: 60000) 잡으면 모두 만든 뒤 재생한다.
         tts_start_buffer_ms=_positive_int(env, "TTS_START_BUFFER_MS", Settings.tts_start_buffer_ms),
     )
     # 원음 한도가 더 짧으면 시간을 다 쓰고 실패한 말은 원음으로도 들리지 않는다.

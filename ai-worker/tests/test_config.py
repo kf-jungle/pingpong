@@ -77,6 +77,6 @@ def test_두_서버의_주소가_모두_없으면_이름을_모두_알려준다(
         load_settings(env)
 
 
-@pytest.mark.parametrize(("value", "expected"), [("", 80), ("120", 120), ("60000", 60000)])
+@pytest.mark.parametrize(("value", "expected"), [("", 200), ("120", 120), ("60000", 60000)])
 def test_재생_시작_버퍼는_선택_값이고_비어_있으면_기본값을_쓴다(value: str, expected: int) -> None:
     assert load_settings({**ENV, "TTS_START_BUFFER_MS": value}).tts_start_buffer_ms == expected
