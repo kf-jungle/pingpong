@@ -41,6 +41,27 @@ _DIGIT_SOUNDS = str.maketrans("0123456789", "영일이삼사오육칠팔구")
 _PARTICLES = "(?:이|가|은|는|을|를|에|에서|로|도|만|랑)?"
 
 
+def terms_between(terms: tuple[Term, ...], source_lang: str, target_lang: str) -> tuple[Term, ...]:
+    """이 방향으로 번역할 때 쓸 용어만 남긴다.
+
+    용어는 반대 방향으로도 쓰여서, 방에서 고친 말이 기본 용어의 번역과 겹칠 수 있다.
+    같은 말이면 방에서 고친 것만, 그중에서도 말한 언어로 적은 것을 먼저 쓴다.
+    """
+
+    def rank(term: Term) -> int:
+        return 0 if term.layer != "ROOM" else 1 if term.source_lang != source_lang else 2
+
+    usable = [
+        ("".join(word.split()).casefold(), term)
+        for term in terms
+        if (word := term.word_in(source_lang)) and term.word_in(target_lang)
+    ]
+    best: dict[str, int] = {}
+    for word, term in usable:
+        best[word] = max(best.get(word, 0), rank(term))
+    return tuple(term for word, term in usable if rank(term) == best[word])
+
+
 def find_terms(
     text: str, terms: tuple[Term, ...], source_lang: str
 ) -> tuple[list[Term], list[SimilarTerm]]:
