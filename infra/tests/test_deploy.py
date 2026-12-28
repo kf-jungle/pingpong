@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from infra.parameters import PARAMETERS
+
 ROOT = Path(__file__).resolve().parents[1]
 DIGEST = "sha256:" + "a" * 64
 PREVIOUS = "ghcr.io/kf-jungle/pingpong-backend@sha256:" + "b" * 64
@@ -63,9 +65,6 @@ case "$*" in
   'ssm get-command-invocation '*) echo "${STATUS:-Success}" ;;
   *'ssm get-parameters'*)
     [ -z "${MISSING:-}" ] || { echo '{"Parameters":[]}'; exit 0; }
-    if [[ -n "${FAIL_SECOND_LOOKUP:-}" && $(grep -c 'ssm get-parameters' "$LOG") -gt 1 ]]; then
-      exit 1
-    fi
     printf '{"Parameters":['
     sep=
     # 실제 AWS에 접근하지 않고 백엔드가 요청한 경로만 응답한다.
@@ -209,13 +208,25 @@ esac
         self.assertNotIn("image=" + CANDIDATE, calls)
         self.assertFalse(self.known_good.exists())
 
+    def assert_backend_parameters_read_once(self, calls):
+        expected = [f"/pingpong/dev/backend/{key}" for key in PARAMETERS["backend"]]
+        requests = [line for line in calls.splitlines() if "ssm get-parameters" in line]
+        # GetParameters는 최대 10개씩 조회한다. 복구할 때도 같은 설정을 재사용해야 한다.
+        self.assertEqual(len(requests), (len(expected) + 9) // 10)
+        names = []
+        for request in requests:
+            self.assertIn("--with-decryption", request.split())
+            batch = [arg for arg in request.split() if arg.startswith("/")]
+            self.assertTrue(1 <= len(batch) <= 10)
+            names.extend(batch)
+        self.assertCountEqual(names, expected)
+
     def test_설정을_한_번만_조회하고_동일_설정으로_복구한다(self):
         code, calls = self.invoke(
-            "deploy-backend.sh", DIGEST, START_EXIT="1", RESTORE_EXIT="0", FAIL_SECOND_LOOKUP="1"
+            "deploy-backend.sh", DIGEST, START_EXIT="1", RESTORE_EXIT="0"
         )
         self.assertEqual(code, 1, calls)
-        self.assertEqual(calls.count("ssm get-parameters"), 1)
-        self.assertIn("--with-decryption", calls)
+        self.assert_backend_parameters_read_once(calls)
         self.assertEqual(calls.count(" up -d "), 2)
         self.assertTrue(calls.rstrip().endswith("image=" + PREVIOUS))
         self.assertEqual(self.known_good.read_text(), PREVIOUS + "\n")
@@ -241,7 +252,7 @@ esac
         code, calls = self.invoke("deploy-backend.sh", DIGEST, PREVIOUS="")
         self.assertEqual(code, 0, calls)
         self.assertEqual(self.known_good.read_text(), CANDIDATE + "\n")
-        self.assertEqual(calls.count("ssm get-parameters"), 1)
+        self.assert_backend_parameters_read_once(calls)
         self.assertEqual(calls.count(" up -d "), 1)
 
     def test_이미지_다운로드_실패는_기존_서비스를_유지한다(self):

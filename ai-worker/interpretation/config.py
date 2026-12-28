@@ -6,6 +6,11 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 
+def voice_clone_token(env: Mapping[str, str] = os.environ) -> str:
+    """설정하지 않은 환경은 기존 기본음 경로만 쓴다."""
+    return env.get("VOICE_CLONE_WORKER_TOKEN", "")
+
+
 @dataclass(frozen=True)
 class SttConfig:
     """기본값이면 모델 서버 없이 가짜 응답을 쓴다."""
@@ -116,3 +121,13 @@ def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     if not raw.isdecimal() or int(raw) == 0:
         raise RuntimeError(f"{name}는 1 이상의 정수여야 합니다.")
     return int(raw)
+
+
+@dataclass(frozen=True)
+class SpeechEndpoints:
+    clone: str
+    default: str
+
+
+def speech_endpoints(env: Mapping[str, str] = os.environ) -> SpeechEndpoints:
+    return SpeechEndpoints(env.get("VOICE_CLONE_URL", ""), env.get("VOICE_DEFAULT_URL", ""))
