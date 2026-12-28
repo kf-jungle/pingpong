@@ -432,7 +432,8 @@ class Interpreter:
             del self._clones.deadlines[key]
         if tts:
             latency.tts = tts.duration_ms
-        else:  # 그사이 취소했거나 들을 사람이 모두 나갔다.
+        # 그사이 취소했거나 들을 사람이 모두 나갔거나, 동의가 없어 원음도 보내지 않는 말이다.
+        if not tts or (tts.error_code and not utterance.original_allowed(speaker.participant_id)):
             self._log_latency(sequence, target_lang, "skipped")
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
@@ -464,6 +465,8 @@ class Interpreter:
         heard = target_lang in utterance.original_langs & self._original_langs(speaker_id)
         if heard:
             self._log_latency(sequence, target_lang, "live")
+        elif time.monotonic() >= utterance.ended_at + self._original_delay_limit_seconds:
+            self._log_latency(sequence, target_lang, "skipped")  # 앞 음성을 기다리다 늦었다.
         return heard
 
     def _log_latency(self, sequence: int, target_lang: str, outcome: Outcome) -> None:
