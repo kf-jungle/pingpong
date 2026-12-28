@@ -24,6 +24,7 @@ function roomView({
     myId: myParticipantId,
     speakLang: mySettings.speakLang,
     listenLang: mySettings.listenLang,
+    interpretationOn: mySettings.interpretationOn,
     invite: invite ? { url: invite.inviteUrl, code: invite.roomCode } : null,
     participants: participants.map((p) => ({
       id: p.participantId,

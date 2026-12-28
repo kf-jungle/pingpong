@@ -24,8 +24,17 @@ export type DemoState = {
   original: boolean;
   captions: boolean;
 };
+/** 시연과 실제 통화를 같은 목록과 제어 버튼으로 보여 준다. */
+export type CallView = DemoState & {
+  demo: boolean;
+  /** 통화 제어 위에 보여 줄 연결 상태 */
+  status: string;
+  speaking: string[];
+  /** 통화에 연결된 참여자 */
+  present: string[];
+};
 type Controls = {
-  call: DemoState;
+  call: CallView;
   change: (update: Partial<DemoState>) => void;
 };
 
@@ -58,8 +67,7 @@ export function CallDock({
   exit,
 }: Controls & { room: Room; exit: ReactNode }) {
   const me = room.participants.find((p) => p.id === room.myId);
-  const speaker =
-    call.live && room.participants.find((p) => p.id !== room.myId);
+  const [speaker] = call.speaking;
   const controls = [
     { key: "mic", label: "마이크", Icon: call.mic ? Mic : MicOff },
     {
@@ -73,34 +81,39 @@ export function CallDock({
     <section className="cr-dock" aria-label="통화 제어">
       <div className="cr-actions">
         {speaker ? (
-          <RoomAvatar room={room} id={speaker.id} />
+          <RoomAvatar room={room} id={speaker} />
         ) : (
           <AudioLines size={21} aria-hidden="true" />
         )}
         <div>
-          <b>{call.live ? "음성 연결됨 · 시연" : "음성 연결 대기"}</b>
+          <b>{call.status}</b>
           <small>{room.name}</small>
         </div>
         {exit}
       </div>
       <div className="cr-controls">
-        {controls.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            type="button"
-            disabled={!call.live}
-            aria-label={label}
-            title={
-              call.live
-                ? label + (call[key] ? " 끄기" : " 켜기")
-                : "통화 시작 후 " + label + " 조절"
-            }
-            aria-pressed={call[key]}
-            onClick={() => change({ [key]: !call[key] })}
-          >
-            <Icon size={19} aria-hidden="true" />
-          </button>
-        ))}
+        {controls.map(({ key, label, Icon }) => {
+          const ready = call.demo || key === "mic";
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={!call.live || !ready}
+              aria-label={label}
+              title={
+                !ready
+                  ? label + " 조절 준비 중"
+                  : call.live
+                    ? label + (call[key] ? " 끄기" : " 켜기")
+                    : "통화 시작 후 " + label + " 조절"
+              }
+              aria-pressed={call[key]}
+              onClick={() => change({ [key]: !call[key] })}
+            >
+              <Icon size={19} aria-hidden="true" />
+            </button>
+          );
+        })}
         <button
           type="button"
           disabled
