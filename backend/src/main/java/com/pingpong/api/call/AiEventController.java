@@ -16,9 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class AiEventController {
     private final InterpretationStatuses statuses;
+    private final InterpretationQuality quality;
 
-    AiEventController(InterpretationStatuses statuses) {
+    AiEventController(InterpretationStatuses statuses, InterpretationQuality quality) {
         this.statuses = statuses;
+        this.quality = quality;
     }
 
     @Operation(
@@ -38,10 +40,12 @@ class AiEventController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void receive(@Valid @RequestBody ReceiveAiEventsRequest request) {
         // 지원하지 않는 종류가 섞여 있으면 일부만 처리하고 성공을 돌려주지 않는다.
-        if (request.events().stream()
-                .anyMatch(event -> !(event instanceof InterpretationStatusEvent))) {
+        if (request.events().stream().anyMatch(VoiceCloneStatusEvent.class::isInstance)) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
         }
-        for (var event : request.events()) statuses.receive((InterpretationStatusEvent) event);
+        for (var event : request.events()) {
+            if (event instanceof InterpretationStatusEvent status) statuses.receive(status);
+            else if (event instanceof QualityRecordedEvent recorded) quality.save(recorded);
+        }
     }
 }
