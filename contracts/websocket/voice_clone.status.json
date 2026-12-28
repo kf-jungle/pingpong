@@ -1,0 +1,9 @@
+{
+  "type": "voice_clone.status",
+  "data": {
+    "voice_sample_id": "vs_123",
+    "state": "collecting",
+    "attempt": 2,
+    "reason": "TOO_NOISY"
+  }
+}

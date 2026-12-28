@@ -1,0 +1,8 @@
+{
+  "type": "participant.left",
+  "data": {
+    "participant_id": "p_2",
+    "count": 1,
+    "reason": "left"
+  }
+}
