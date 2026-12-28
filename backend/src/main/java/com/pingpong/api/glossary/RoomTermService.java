@@ -20,7 +20,17 @@ class RoomTermService {
 
     record Registered(TermResponse term, boolean isNew) {}
 
-    private record Key(String sourceLang, String sourceText) {}
+    /**
+     * 같은 용어인지 가르는 기준. 워커({@code terms_between})처럼 띄어쓰기와 대소문자를 무시한다.
+     *
+     * <p>기준이 다르면 {@code Push}와 {@code push}가 따로 저장되고, 두 번역이 모두 AI에 전달된다.
+     */
+    private record Key(String sourceLang, String word) {
+        static Key of(String sourceLang, String sourceText) {
+            var word = sourceText.replaceAll("(?U)\\s+", "");
+            return new Key(sourceLang, word.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT));
+        }
+    }
 
     private final RoomTerms roomTerms;
     private final DefaultTerms defaultTerms;
@@ -38,8 +48,9 @@ class RoomTermService {
         this.participation = participation;
     }
 
-    List<TermResponse> list(String roomId) {
-        return roomTerms.findAll(roomId).stream().map(RoomTermService::toResponse).toList();
+    List<TermResponse> list(RoomParticipant me) {
+        requireActive(me);
+        return roomTerms.findAll(me.roomId()).stream().map(RoomTermService::toResponse).toList();
     }
 
     /**
@@ -50,11 +61,13 @@ class RoomTermService {
      */
     @Transactional
     Registered register(RoomParticipant me, RegisterTermRequest request) {
-        var key = new Key(code(request.sourceLang()), request.sourceText().strip());
+        var sourceLang = code(request.sourceLang());
+        var sourceText = request.sourceText().strip();
+        var key = Key.of(sourceLang, sourceText);
         var translations = toCodes(request.translations());
-        if (key.sourceText().isEmpty()
+        if (sourceText.isEmpty()
                 || translations.isEmpty()
-                || translations.containsKey(key.sourceLang())
+                || translations.containsKey(sourceLang)
                 || translations.containsValue("")) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
@@ -63,10 +76,7 @@ class RoomTermService {
                 roomTerms
                         .lockRoom(me.roomId())
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        // 퇴장할 때 토큰을 바로 지우지 못했을 수 있다. 이미 나간 사람은 용어를 바꾸지 못하게 한다.
-        if (!participation.isActive(me.roomId(), me.participantId())) {
-            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
-        }
+        requireActive(me);
         var defaults = defaultTerms.find(room.game(), room.map());
         var before = roomTerms.findAll(me.roomId());
 
@@ -79,19 +89,30 @@ class RoomTermService {
             }
         }
 
+        // 방을 잠갔으므로 확인하고 저장하는 사이에 같은 용어가 새로 생기지 않는다.
+        var existing =
+                before.stream()
+                        .filter(term -> Key.of(term.sourceLang(), term.sourceText()).equals(key))
+                        .findFirst();
         var saved =
                 roomTerms.save(
                         me.roomId(),
                         me.participantId(),
-                        key.sourceText(),
-                        key.sourceLang(),
+                        existing.map(RoomTerm::sourceText).orElse(sourceText),
+                        sourceLang,
                         blankToNull(request.meaning()),
                         translations);
         var merged = merge(defaults, roomTerms.findAll(me.roomId()));
         snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
 
-        var isNew = before.stream().noneMatch(term -> term.termId().equals(saved.termId()));
-        return new Registered(toResponse(saved), isNew);
+        return new Registered(toResponse(saved), existing.isEmpty());
+    }
+
+    /** 퇴장할 때 토큰을 바로 지우지 못했을 수 있다. 이미 나간 사람은 용어를 보거나 바꾸지 못하게 한다. */
+    private void requireActive(RoomParticipant me) {
+        if (!participation.isActive(me.roomId(), me.participantId())) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
     }
 
     /** 방 용어가 기본 용어를 이긴다. 방에서 고치지 않은 언어는 기본 용어의 번역을 그대로 쓴다. */
@@ -99,10 +120,10 @@ class RoomTermService {
             List<SnapshotTerm> defaults, List<RoomTerm> roomTerms) {
         var merged = new LinkedHashMap<Key, SnapshotTerm>();
         for (var term : defaults) {
-            merged.put(new Key(term.sourceLang(), term.sourceText()), term);
+            merged.put(Key.of(term.sourceLang(), term.sourceText()), term);
         }
         for (var term : roomTerms) {
-            var key = new Key(term.sourceLang(), term.sourceText());
+            var key = Key.of(term.sourceLang(), term.sourceText());
             var translations = new HashMap<String, String>();
             if (merged.containsKey(key)) {
                 translations.putAll(merged.get(key).translations());

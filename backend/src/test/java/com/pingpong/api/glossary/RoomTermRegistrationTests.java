@@ -254,6 +254,53 @@ class RoomTermRegistrationTests {
     }
 
     @Test
+    @DisplayName("대소문자나 띄어쓰기만 다르면 같은 용어로 보고 번역을 하나만 남긴다")
+    void treatsSameWordAsWorkerDoes() throws Exception {
+        send(
+                "POST",
+                """
+                {"source_text": "Push now", "source_lang": "en", "translations": {"ko": "진입"}}
+                """);
+        var stale =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "pushnow", "source_lang": "en", "translations": {"ko": "대기"},
+                         "old_translations": {}}
+                        """);
+        assertThat(stale.statusCode()).as("이미 등록된 용어임을 알린다").isEqualTo(409);
+
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "PUSH  NOW", "source_lang": "en", "translations": {"ko": "대기"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(savedTerms()).isEqualTo(1);
+        var term = json.readTree(response.body());
+        assertThat(term.required("source_text").stringValue()).isEqualTo("Push now");
+        assertThat(termInVersion(3, "Push now").at("/translations/ko").stringValue())
+                .isEqualTo("대기");
+        assertThat(termInVersion(3, "PUSH  NOW")).isNull();
+    }
+
+    @Test
+    @DisplayName("기본 용어를 띄어쓰기만 다르게 고쳐도 기본 용어 대신 쓴다")
+    void replacesDefaultTermWithDifferentSpacing() throws Exception {
+        send(
+                "POST",
+                """
+                {"source_text": "확 킬", "source_lang": "ko", "translations": {"ja": "確キル"}}
+                """);
+
+        assertThat(termInVersion(2, "확킬")).isNull();
+        assertThat(termInVersion(2, "확 킬").required("translations"))
+                .isEqualTo(json.readTree("{\"en\": \"confirm the kill\", \"ja\": \"確キル\"}"));
+    }
+
+    @Test
     @DisplayName("화면에서 본 번역이 그사이 바뀌었으면 거절하고 용어집 번호를 유지한다")
     void rejectsStaleCorrection() throws Exception {
         var response =
@@ -310,7 +357,7 @@ class RoomTermRegistrationTests {
     }
 
     @Test
-    @DisplayName("토큰이 남아 있어도 이미 나간 참여자는 용어를 바꾸지 못한다")
+    @DisplayName("토큰이 남아 있어도 이미 나간 참여자는 용어를 보거나 바꾸지 못한다")
     void rejectsParticipantWhoLeft() throws Exception {
         db.update(
                 "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = 'p_23'");
@@ -323,6 +370,7 @@ class RoomTermRegistrationTests {
                         """);
 
         assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(send("GET", "").statusCode()).isEqualTo(401);
         assertThat(savedTerms()).isZero();
         assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
     }
