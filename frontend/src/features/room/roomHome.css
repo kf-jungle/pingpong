@@ -1,0 +1,74 @@
+.room-home {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at top, #eee8ff, transparent 65%), #f7f8fa;
+}
+.room-home > .room-card {
+  width: min(100%, 490px);
+  padding: clamp(22px, 5vw, 40px);
+  gap: 24px;
+  box-shadow: 0 12px 48px #3620720c;
+}
+.room-home > .room-card > img {
+  justify-self: center;
+  height: auto;
+}
+.room-home header p {
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.room-home a.room-new,
+.room-home form button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: white;
+  background: #6600ff;
+  height: 48px;
+  width: auto;
+  border: 0;
+  text-decoration: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.room-home a.room-new {
+  justify-self: stretch;
+}
+.room-home a.room-new:hover {
+  background: #5800db;
+}
+.room-home form {
+  border-top: 1px solid #e4e7ed;
+  padding-top: 24px;
+  display: grid;
+  gap: 10px;
+}
+.room-home form .room-fields:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.room-home form input {
+  height: 48px;
+  font-size: 16px;
+}
+.room-home form button {
+  background: #191b22;
+}
+.room-home form button:hover {
+  background: #343743;
+}
+.room-home .cr-home {
+  max-width: 620px;
+  width: 100%;
+  border-radius: 16px;
+}
+@media (max-width: 480px) {
+  .room-home form .room-fields:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

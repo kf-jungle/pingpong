@@ -89,6 +89,7 @@ afterEach(() => {
   useRoomCall.setState({ call: null });
   useInvitation.setState({ pending: null });
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function details(code?: string) {
@@ -173,6 +174,31 @@ test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에�
   expect(invite.closest("header")).not.toBeNull();
   fireEvent.click(invite);
   expect(screen.getByRole("dialog", center)).toBeTruthy();
+});
+
+test("배포 방에서 시연용 종료 버튼 없이 통화에 연결하면 통화 나가기만 보인다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current: { ...current } });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  expect(screen.queryByRole("button", { name: /방 종료|퇴장/ })).toBeNull();
+  expect(screen.queryByText(/시연|Alex|도윤/)).toBeNull();
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: "off",
+        soundBlocked: false,
+        speaking: [],
+        volumes: {},
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "통화 나가기" }));
+  expect(useRoomCall.getState().call).toBeNull();
+  expect(useSession.getState().current?.roomId).toBe(current.roomId);
 });
 
 test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대 정보는 사라진다", async () => {

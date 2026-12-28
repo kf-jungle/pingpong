@@ -333,6 +333,9 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 8px 0;
 }
+.cr-controls button:only-child {
+  grid-column: 1 / -1;
+}
 .cr-controls button,
 .cr-controls button[aria-pressed="true"]:not(:disabled) {
   background: var(--cr-soft);
@@ -376,6 +379,10 @@
 .cr-tools {
   margin-left: auto;
   gap: 6px;
+}
+/* 배포본에서는 아직 연결하지 않은 메뉴를 숨기고, 활성화되면 바로 노출한다. */
+.cr-tools[data-live="true"] button:disabled {
+  display: none;
 }
 .cr-tools button[aria-pressed="true"] {
   background: #e9ebef;

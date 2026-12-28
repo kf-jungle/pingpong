@@ -77,6 +77,7 @@ export function CallDock({
       <div className="cr-controls">
         {controls.map(({ key, label, Icon }) => {
           const ready = call.demo || key === "mic";
+          if (!import.meta.env.DEV && !ready) return null;
           return (
             <button
               key={key}
@@ -97,14 +98,16 @@ export function CallDock({
             </button>
           );
         })}
-        <button
-          type="button"
-          disabled
-          aria-label="화면 공유"
-          title="화면 공유 준비 중"
-        >
-          <MonitorUp size={19} aria-hidden="true" />
-        </button>
+        {import.meta.env.DEV && (
+          <button
+            type="button"
+            disabled
+            aria-label="화면 공유"
+            title="화면 공유 준비 중"
+          >
+            <MonitorUp size={19} aria-hidden="true" />
+          </button>
+        )}
       </div>
       {me && (
         <div className="cr-profile">
@@ -115,9 +118,16 @@ export function CallDock({
               {gameName(room.game)} · {languages[room.speakLang]}
             </small>
           </div>
-          <button type="button" disabled aria-label="설정" title="설정 준비 중">
-            <Settings size={19} aria-hidden="true" />
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              disabled
+              aria-label="설정"
+              title="설정 준비 중"
+            >
+              <Settings size={19} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </section>

@@ -227,7 +227,9 @@ const entryKey = ["room", "entry"];
 export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
   const [review, setReview] = useState<FormData | null>(null);
-  const [step, setStep] = useState<"server" | "settings" | "profile">("server");
+  const [step, setStep] = useState<"server" | "settings" | "profile">(
+    import.meta.env.DEV ? "server" : "settings",
+  );
   const [server, setServer] = useState("");
   const serverParty = !invite && step === "server";
   const settings = !invite && step === "settings";
@@ -334,7 +336,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         needsConfirmation(action) && (
           <p role="status">{entryWarning[action]}</p>
         )}
-      {(serverParty || settings) && (
+      {import.meta.env.DEV && (serverParty || settings) && (
         <div>
           <label className="room-type">
             <input

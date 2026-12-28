@@ -533,7 +533,7 @@ function RoomView({
         <PhoneOff size={18} aria-hidden="true" />
         <span>통화 나가기</span>
       </button>
-    ) : (
+    ) : import.meta.env.DEV ? (
       <button
         type="button"
         className="cr-danger"
@@ -544,7 +544,7 @@ function RoomView({
         <PhoneOff size={18} aria-hidden="true" />
         <span>{host ? "방 종료" : "퇴장"}</span>
       </button>
-    );
+    ) : null;
   const demoBar = preview && (
     <div className="cr-preview">
       <strong>임시방 시연</strong>
@@ -641,7 +641,7 @@ function RoomView({
                 : "통화에 다시 연결하고 있어요."}{" "}
           {preview
             ? "방 이동 시연 중에도 현재 방에 계속 참여해요."
-            : "다른 방에 가려면 먼저 퇴장해 주세요."}
+            : "방으로 돌아가면 참여자와 통화 상태를 확인할 수 있어요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
         {!preview && voice?.soundBlocked && (
@@ -828,7 +828,7 @@ function RoomView({
             <Gamepad2 size={18} aria-hidden="true" />
             {gameName(room.game)}
           </small>
-          <div className="cr-tools">
+          <div className="cr-tools" data-live={!import.meta.env.DEV}>
             {canEditConsent && (
               <button
                 type="button"

@@ -1,5 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-import { BrowserRouter, useLocation, useNavigate } from "react-router";
+import {
+  BrowserRouter,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { action, control, dismiss } from "./app/actions";
 import { ChatOverlay, type ChatTool } from "./features/chat/ChatOverlay";
@@ -55,7 +60,7 @@ function Screen() {
         F10: "listen",
         F11: "share",
       };
-      if (keys[e.key]) {
+      if (import.meta.env.DEV && keys[e.key]) {
         e.preventDefault();
         // 임시방 홈이나 실제 통화 중에는 통화 시안의 단축키가 다른 통화를 제어하지 않게 한다.
         if (
@@ -230,6 +235,17 @@ const RoomScreen = lazy(async () => ({
 }));
 function Routes() {
   const { pathname } = useLocation();
+  if (!import.meta.env.DEV) {
+    // 새 시안이 추가되어도 배포 웹에서는 실제 방과 목소리 관리 화면만 연다.
+    if (pathname === "/screens/set-myvoice")
+      return <Navigate to="/screens/voice-enroll" replace />;
+    if (
+      pathname === "/screens/voice-enroll" ||
+      pathname === "/screens/voice-delete"
+    )
+      return <Screen key={pathname} />;
+    return <RoomScreen key={pathname} />;
+  }
   if (import.meta.env.DEV && pathname === "/dev/speech") return <SpeechDemo />;
   if (import.meta.env.DEV && pathname === "/dev/call") return <CallDevPage />;
   if (import.meta.env.DEV && pathname.startsWith("/dev/"))

@@ -83,7 +83,15 @@ export function VoiceEnrollScreen() {
 
   return (
     <div className="gt gt-c wide stp voice-enrollment">
-      <OnboardingGtL />
+      {import.meta.env.DEV ? (
+        <OnboardingGtL />
+      ) : (
+        <section className="gt-l t-b">
+          <p className="brand">
+            <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
+          </p>
+        </section>
+      )}
       <section className="gt-r t-m">
         <div className="gt-in">
           <header>

@@ -2,10 +2,11 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useInvitation } from "../onboarding/invitation";
+import { RoomHome } from "./RoomHome";
 import { RoomDialog } from "./RoomDialog";
 import { useRoomSession } from "./roomSession";
 import { useRoom } from "./useRoom";
-import { CurrentRoom, RoomPreview } from "./CurrentRoom";
+import { ActiveRoomHome, CurrentRoom, RoomPreview } from "./CurrentRoom";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
@@ -103,7 +104,26 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   }, []);
   if (pathname === "/rooms/current" && current)
     return <CurrentRoom session={current} />;
-  if (pathname === "/rooms/preview") return <RoomPreview />;
+  if (import.meta.env.DEV && pathname === "/rooms/preview")
+    return <RoomPreview />;
+  if (!import.meta.env.DEV) {
+    if (["/", "/screens/home", "/screens/code"].includes(pathname)) {
+      if (!current) return <RoomHome />;
+      if (pathname !== "/screens/home")
+        return <Navigate to="/screens/home" replace />;
+      return (
+        <main className="room-home">
+          <ActiveRoomHome session={current} />
+        </main>
+      );
+    }
+    if (
+      !["/rooms/new", "/rooms/join", "/rooms/current"].includes(pathname) &&
+      !pathname.startsWith("/i/")
+    )
+      return <Navigate to="/" replace />;
+  }
+  const backdrop = import.meta.env.DEV ? home : <RoomHome />;
   const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
@@ -111,7 +131,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
       return <Navigate to="/rooms/current" replace />;
     return (
       <>
-        {home}
+        {backdrop}
         {code ? (
           <CheckRoom
             key={`${current.roomId}:${current.participantId}:${code}`}
@@ -127,7 +147,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   if (pathname === "/rooms/new")
     return (
       <>
-        {home}
+        {backdrop}
         <EntryForm />
       </>
     );
