@@ -7,7 +7,10 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "용어. `source_text`와 `source_lang`이 모두 같으면 같은 용어로 본다.")
+@Schema(
+        description =
+                "용어. `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어로 본다. 응답의"
+                        + " `source_text`는 먼저 등록된 표현이라 보낸 글자와 다를 수 있으니, 목록에서는 `term_id`로 찾는다.")
 public record TermResponse(
         @NotNull @Schema(description = "용어 ID", example = "t_1") String termId,
         @NotNull @Schema(description = "원래 표현", example = "개피") String sourceText,
