@@ -1,5 +1,9 @@
 import { it, expect, vi } from "vitest";
-import { syncConsent, clearBoundConsent } from "./roomVoiceSession";
+import {
+  readOrChangeVoice,
+  syncConsent,
+  clearBoundConsent,
+} from "./roomVoiceSession";
 const sessionState = vi.hoisted(() => ({
   roomEntry: {
     session: { roomId: "room", roomToken: "token" },
@@ -86,5 +90,48 @@ it("삭제가 확인되지 않은 404는 이 탭의 임시 ID만 지운다", asy
     );
   } finally {
     write.mockRestore();
+  }
+});
+
+it("실제 파티방의 샘플 동의를 바꿔도 기록 동의와 별개 시연 방은 그대로 유지한다", async () => {
+  const { useSession } = await import("../room/session");
+  const session = {
+    roomId: "r_live",
+    participantId: "p_live",
+    roomToken: "live",
+    livekitToken: "media",
+  };
+  const entry = {
+    session,
+    receiptId: undefined,
+    termsAccepted: true as const,
+    nickname: "참여자",
+    speakLang: "ko" as const,
+    listenLang: "en" as const,
+    consent: { aiProcessing: true, voiceEnrollment: false, transcript: true },
+  };
+  const demo = sessionState.roomEntry;
+  try {
+    useSession.setState({ current: { ...session, entry } });
+    await readOrChangeVoice("live", async () => ({
+      id: "live-id",
+      voiceConsent: true,
+    }));
+    expect(useSession.getState().current?.entry?.consent).toEqual({
+      ...entry.consent,
+      voiceEnrollment: true,
+    });
+    clearBoundConsent("live-id");
+    await vi.waitFor(() =>
+      expect(
+        useSession.getState().current?.entry?.consent.voiceEnrollment,
+      ).toBe(false),
+    );
+    expect(useSession.getState().current?.entry?.consent).toEqual(
+      entry.consent,
+    );
+    expect(sessionState.roomEntry).toBe(demo);
+  } finally {
+    useSession.setState({ current: null });
   }
 });

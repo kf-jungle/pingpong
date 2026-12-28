@@ -2,7 +2,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { CurrentRoom } from "./CurrentRoom";
-import { roomKey, useRoom, useRoomConnection } from "./useRoom";
+import { useRoom } from "./useRoom";
+import { RoomRealtime } from "./RoomRealtime";
 import { useSession } from "./session";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -210,7 +211,7 @@ test("첫 메시지 인증 후 참여자·통역 장애·복구·목소리 복�
   });
   expect(useRoomSession.getState().listeningMode).toBe("original");
   expect(screen.getByRole("alert").textContent).toContain(
-    "통역이 멈춰 원음을 들려주고 있습니다",
+    "통역이 잠시 멈췄어요",
   );
 
   // 복구되면 장애 전에 저장한 청취 방식과 음량(20%)으로 돌아온다.
@@ -601,7 +602,7 @@ test("통역 장애와 방 조회 실패가 겹쳐도 원음 안내와 재연결
   });
   expect(screen.getByRole("alert").textContent).toContain("최신 방 정보");
   expect(screen.getByRole("alert").textContent).toContain(
-    "원음을 들려주고 있습니다",
+    "원음 통화는 계속할 수 있어요",
   );
   expect(useRoomSession.getState().listeningMode).toBe("original");
   fireEvent.click(screen.getByRole("button", { name: "다시 연결" }));
@@ -613,7 +614,7 @@ test("통역 장애와 방 조회 실패가 겹쳐도 원음 안내와 재연결
   expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
   expect(useRoomSession.getState().syncErrorCode).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain(
-    "원음을 들려주고 있습니다",
+    "원음 통화는 계속할 수 있어요",
   );
   expect(screen.queryByRole("button", { name: "다시 연결" })).toBeNull();
 });
@@ -663,19 +664,22 @@ test("인증과 방 화면이 첫 조회를 공유하고 조회 중 수신한 �
   };
   useSession.setState({ current: session });
   function View() {
-    const { query } = useRoom(session);
-    return <span>{query.data?.participants.map((p) => p.id).join(",")}</span>;
+    const room = useRoom(session);
+    return <span>{room?.participants.map((p) => p.id).join(",")}</span>;
   }
   function Root({ show }: { show: boolean }) {
-    useRoomConnection(client);
     return (
       <QueryClientProvider client={client}>
-        {show && <View />}
+        <MemoryRouter>
+          <RoomRealtime />
+          {show && <View />}
+        </MemoryRouter>
       </QueryClientProvider>
     );
   }
   const { rerender } = render(<Root show />);
   const joined = loadContract("websocket/participant.joined.json");
+  await Promise.resolve();
   await act(async () => {
     sockets[0].emitOpen();
     sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
@@ -712,12 +716,17 @@ test.each([
 );
 
 test("방 조회 실패 후 지연된 참여자 입장이 이전 방의 초대 정보를 다시 표시하지 않는다", async () => {
-  const { client, session, socket } = await failReconnect(404, "NOT_FOUND");
+  const { socket } = await failReconnect(404, "NOT_FOUND");
   act(() =>
     socket.emitMessage(loadContract("websocket/participant.joined.json")),
   );
   await act(() => vi.advanceTimersByTimeAsync(5));
-  expect(client.getQueryState(roomKey(session))?.status).toBe("error");
+  expect(useRoomSession.getState()).toMatchObject({
+    authErrorCode: "NOT_FOUND",
+    room: null,
+    invite: null,
+    participants: {},
+  });
   expect(screen.getByRole("alert")).toBeTruthy();
 });
 
@@ -748,18 +757,19 @@ async function failReconnect(status: number, code: string) {
   };
   useSession.setState({ current: session });
   function Root() {
-    useRoomConnection(client);
     const current = useSession((s) => s.current);
     return current && <CurrentRoom session={current} />;
   }
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
+        <RoomRealtime />
         <Root />
       </MemoryRouter>
     </QueryClientProvider>,
   );
   const auth = loadContract("websocket/auth.ok.json");
+  await Promise.resolve();
   await act(async () => {
     sockets[0].emitOpen();
     sockets[0].emitMessage(auth);
@@ -774,3 +784,94 @@ async function failReconnect(status: number, code: string) {
   expect(screen.getByRole("alert")).toBeTruthy();
   return { client, session, socket: sockets[1] };
 }
+
+function startEntry(fetchRoomDetail = vi.fn(async () => loadRoomDetail())) {
+  const sockets: FakeWebSocket[] = [];
+  connectRoomSession({
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test",
+    fetchRoomDetail,
+    createWebSocket: (url) => {
+      const ws = new FakeWebSocket(url);
+      sockets.push(ws);
+      return ws;
+    },
+  });
+  return { sockets, fetchRoomDetail };
+}
+
+test("첫 연결에 실패해도 기본 화면은 한 번만 열고 인증이 되면 최신 상태를 다시 읽는다", async () => {
+  const { sockets, fetchRoomDetail } = startEntry();
+  sockets[0].emitClose(1006);
+  await Promise.resolve();
+  expect(useRoomSession.getState().room).not.toBeNull();
+  vi.advanceTimersByTime(1000);
+  sockets[1].emitClose(1006);
+  vi.advanceTimersByTime(2000);
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
+  sockets[2].emitOpen();
+  sockets[2].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+  expect(useRoomSession.getState().connectionState).toBe("connected");
+});
+
+test.each(["소켓", "상세 조회"])(
+  "입장한 참여자와 %s 결과가 다르면 세션을 닫고 설정과 초대를 지운다",
+  async (target) => {
+    const { sockets, fetchRoomDetail } = startEntry(
+      vi.fn(async () => ({ ...loadRoomDetail(), myParticipantId: "p_2" })),
+    );
+    sockets[0].emitOpen();
+    const auth = loadContract("websocket/auth.ok.json");
+    sockets[0].emitMessage(
+      target === "소켓" ? auth.replace("p_1", "p_2") : auth,
+    );
+    await Promise.resolve();
+    vi.advanceTimersByTime(30000);
+    expect(fetchRoomDetail).toHaveBeenCalledTimes(target === "소켓" ? 0 : 1);
+    expect(sockets).toHaveLength(1);
+    expect(useRoomSession.getState()).toMatchObject({
+      connectionState: "disconnected",
+      room: null,
+      invite: null,
+      mySettings: null,
+      authErrorCode: "FORBIDDEN",
+    });
+  },
+);
+
+test("중복 입장은 한 명으로 유지하고 인원수가 맞지 않으면 재조회 한 번으로 누락을 복원한다", async () => {
+  const { sockets, fetchRoomDetail } = startEntry();
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  const joined = loadContract("websocket/participant.joined.json");
+  sockets[0].emitMessage(joined);
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
+  expect(Object.keys(useRoomSession.getState().participants)).toHaveLength(2);
+  const missing = JSON.parse(joined);
+  missing.data.count = 3;
+  sockets[0].emitMessage(JSON.stringify(missing));
+  await Promise.resolve();
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+});
+
+test("교체된 참여자 번호로 늦은 퇴장이 와도 새 참여자의 상태를 유지한다", async () => {
+  const { sockets } = startEntry();
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  const joined = JSON.parse(loadContract("websocket/participant.joined.json"));
+  joined.data.participant.participant_id = "p_new";
+  joined.data.count = 3;
+  sockets[0].emitMessage(JSON.stringify(joined));
+  const left = JSON.parse(loadContract("websocket/participant.left.json"));
+  left.data.count = 2;
+  sockets[0].emitMessage(JSON.stringify(left));
+  expect(Object.keys(useRoomSession.getState().participants)).toEqual([
+    "p_1",
+    "p_new",
+  ]);
+});

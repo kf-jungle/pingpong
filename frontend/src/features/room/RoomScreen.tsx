@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomDialog } from "./RoomDialog";
+import { useRoomSession } from "./roomSession";
 import { useRoom } from "./useRoom";
 import { CurrentRoom, RoomPreview } from "./CurrentRoom";
 import { entryWarning, needsConfirmation } from "./entryWarning";
@@ -71,11 +72,14 @@ function BlockedEntry() {
 
 function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
   const [blocked, setBlocked] = useState(false);
-  const { query } = useRoom(session, { enabled: !blocked });
+  const room = useRoom(session);
+  const failed = useRoomSession(
+    (s) => s.connectionState === "disconnected" || !!s.syncErrorCode,
+  );
   if (!blocked) {
-    if (query.isPending || query.isFetching)
+    if (!room && !failed)
       return <p role="status">참여 중인 방을 확인하고 있어요.</p>;
-    const invite = query.isSuccess ? query.data.invite : null;
+    const invite = room?.invite;
     if (
       invite &&
       (new URL(invite.url).pathname === "/i/" + code || invite.code === code)

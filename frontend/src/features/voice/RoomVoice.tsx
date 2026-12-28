@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
 import { useDemo } from "../../app/store";
+import { useRoomConsentEntry } from "../room/session";
+import { useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { voiceFetch } from "./voiceApi";
 import { useSample } from "./sample";
-import { entrySchema, syncConsent, type Entry } from "./roomVoiceSession";
+import { entrySchema, readOrChangeVoice, type Entry } from "./roomVoiceSession";
 
 const status = z
   .object({
@@ -30,35 +32,41 @@ async function selection(
   signal: AbortSignal,
   change?: { id: string | null; enabled: boolean; grant: boolean },
 ) {
-  const path =
-    "/api/v1/rooms/" +
-    encodeURIComponent(session.roomId) +
-    "/participants/me/voice-sample";
-  const response = await voiceFetch(path, {
-    method: change ? "PUT" : "GET",
-    headers: {
-      Authorization: "Bearer " + session.roomToken,
-      "Content-Type": "application/json",
-    },
-    body: change
-      ? JSON.stringify({
-          voice_sample_id: change.id,
-          voice_clone_on: change.enabled,
-          grant_voice_consent: change.grant,
-        })
-      : undefined,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-    cache: "no-store",
+  return readOrChangeVoice(session.roomToken, async () => {
+    signal.throwIfAborted();
+    const path =
+      "/api/v1/rooms/" +
+      encodeURIComponent(session.roomId) +
+      "/participants/me/voice-sample";
+    const response = await voiceFetch(path, {
+      method: change ? "PUT" : "GET",
+      headers: {
+        Authorization: "Bearer " + session.roomToken,
+        "Content-Type": "application/json",
+      },
+      body: change
+        ? JSON.stringify({
+            voice_sample_id: change.id,
+            voice_clone_on: change.enabled,
+            grant_voice_consent: change.grant,
+          })
+        : undefined,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
+    const result = status.parse(await response.json());
+    signal.throwIfAborted();
+    return result;
   });
-  if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
-  return status.parse(await response.json());
 }
 
 // PP-13 입장 세션이 없는 미리 보기 화면은 참여자 설정을 바꾸지 않는다.
 export function RoomVoice({ ready }: { ready: boolean }) {
   const sample = useSample();
   const raw = useDemo((s) => ("roomEntry" in s ? s.roomEntry : null));
-  const entry = entrySchema.safeParse(raw);
+  const room = useRoomConsentEntry("room");
+  const entry = entrySchema.safeParse(room ?? raw);
   if (!entry.success) return <p className="h2">기본 목소리 사용 중</p>;
   return (
     <RoomControls
@@ -72,6 +80,9 @@ export function RoomVoice({ ready }: { ready: boolean }) {
 function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
   const sample = useSample();
   const { roomId, roomToken } = entry.session;
+  const clone = useRoomSession((s) =>
+    s.roomId === roomId ? s.voiceCloneStatus : null,
+  );
   const pending = useRef<AbortController | null>(null);
   const [current, setCurrent] = useState<z.infer<typeof status>>();
   const [error, setError] = useState("");
@@ -91,7 +102,6 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
         if (!controller.signal.aborted) {
           setError("");
           setCurrent(s);
-          syncConsent(roomToken, s);
         }
       })
       .catch((e) => {
@@ -109,12 +119,14 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
     };
   }, [roomId, roomToken, sample, revoked, retry]);
 
+  const cloneState =
+    clone && clone.voiceSampleId === current?.id ? clone.state : current?.state;
   const selectedId =
     sample ??
-    (current?.state === "ready" && current.voiceConsent ? current.id : null);
+    (cloneState === "ready" && current?.voiceConsent ? current.id : null);
   const canEnable =
     current?.aiConsent &&
-    (ready || (current.state === "ready" && current.id === selectedId));
+    (ready || (cloneState === "ready" && current.id === selectedId));
 
   async function toggle() {
     if (!current || busy || revoked) return;
@@ -132,7 +144,6 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
       });
       if (!controller.signal.aborted) {
         setCurrent(result);
-        syncConsent(roomToken, result);
       }
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -144,7 +155,6 @@ function RoomControls({ entry, ready }: { entry: Entry; ready: boolean }) {
         if (controller.signal.aborted) return;
         if (latest) {
           setCurrent(latest);
-          syncConsent(roomToken, latest);
         }
       }
       setError(

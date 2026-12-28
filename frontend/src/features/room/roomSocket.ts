@@ -126,13 +126,14 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
 
     let authenticatedParticipantId: string | null = null;
     let pendingAuthErrorCode: string | null = null;
-    onStateChange(hasConnectedOnce ? "reconnecting" : "connecting");
+    const retrying = hasConnectedOnce || reconnectAttempt > 0;
+    onStateChange(retrying ? "reconnecting" : "connecting");
     const current = createWebSocket(buildRoomWsUrl(roomId, wsBaseUrl));
     socket = current;
 
     current.onopen = () => {
       if (socket !== current || closedByClient) return;
-      onStateChange("authenticating");
+      if (!retrying) onStateChange("authenticating");
       current.send(
         JSON.stringify({
           type: "auth",

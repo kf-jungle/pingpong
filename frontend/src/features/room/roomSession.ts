@@ -31,6 +31,7 @@ export type RoomSessionState = {
   connectionState: RoomSocketConnectionState;
   authErrorCode: string | null;
   removedByHost: boolean;
+  left: boolean;
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
@@ -49,6 +50,7 @@ const initialSessionState: RoomSessionState = {
   connectionState: "idle",
   authErrorCode: null,
   removedByHost: false,
+  left: false,
   syncErrorCode: null,
   room: null,
   invite: null,
@@ -69,6 +71,31 @@ let activeSocket: RoomSocketHandle | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
+let refresh: (() => Promise<void>) | null = null;
+
+export function refreshRoomSession() {
+  return refresh?.();
+}
+
+// 코드 발급 이전에 시작된 상세 조회가 늦게 끝나도 이전 코드가 다시 노출되지 않게 한다.
+export function updateRoomCode(code: string | null) {
+  useRoomSession.setState(({ invite }) => ({
+    invite: invite && { ...invite, roomCode: code },
+  }));
+  if (!activeSync && code !== null) return;
+  if (navigator.onLine !== false) {
+    void refreshRoomSession();
+    return;
+  }
+  // 재발급 요청까지 다시 보내면 유효한 코드가 또 바뀐다. 네트워크 복귀 후 조회만 한다.
+  cancelSync();
+  const controller = new AbortController();
+  activeSync = { controller, events: [] };
+  window.addEventListener("online", () => void refreshRoomSession(), {
+    once: true,
+    signal: controller.signal,
+  });
+}
 
 function cancelSync() {
   activeSync?.controller.abort();
@@ -215,9 +242,9 @@ function applyRoomEvent(
 export type ConnectRoomSessionOptions = {
   roomId: string;
   roomToken: string;
+  participantId?: string;
   wsBaseUrl?: string;
   fetchRoomDetail?: FetchRoomDetail;
-  onParticipantJoined?: (participant: RoomParticipant) => void;
   createWebSocket?: WebSocketFactory;
   reconnectDelaysMs?: readonly number[];
 };
@@ -228,13 +255,30 @@ export type ConnectRoomSessionOptions = {
 export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   disconnectRoomSession();
   const generation = ++sessionGeneration;
+  let authenticated = false;
+  let initialReadStarted = false;
   const fetchDetail = options.fetchRoomDetail ?? defaultRoomApi.fetchRoomDetail;
 
   useRoomSession.setState({
     ...initialSessionState,
     roomId: options.roomId,
+    myParticipantId: options.participantId ?? null,
     connectionState: "connecting",
   });
+
+  function endSession(code: string, departure?: "left" | "removed") {
+    cancelSync();
+    refresh = null;
+    activeSocket?.disconnect();
+    useRoomSession.setState({
+      ...initialSessionState,
+      roomId: options.roomId,
+      connectionState: "disconnected",
+      removedByHost: departure === "removed",
+      left: !!departure,
+      authErrorCode: code,
+    });
+  }
 
   async function syncRoomState() {
     cancelSync();
@@ -258,7 +302,8 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       if (
         detail.myParticipantId !== useRoomSession.getState().myParticipantId
       ) {
-        useRoomSession.setState({ syncErrorCode: "SYNC_FAILED" });
+        if (options.participantId) endSession("FORBIDDEN");
+        else useRoomSession.setState({ syncErrorCode: "SYNC_FAILED" });
         return;
       }
       // 조회 중 받은 변경을 다시 적용해 오래된 응답이 화면을 되돌리지 않게 한다.
@@ -269,16 +314,27 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         }
         return next;
       });
+      // 조회 중 마지막으로 받은 인원수와도 다르면 누락된 명단을 한 번 더 확인한다.
+      const last = events.findLast((event) => "count" in event.data);
+      if (
+        last &&
+        "count" in last.data &&
+        last.data.count !==
+          Object.keys(useRoomSession.getState().participants).length
+      ) {
+        void syncRoomState();
+      }
     } catch (error) {
       if (generation !== sessionGeneration || controller.signal.aborted) {
         return;
       }
       if (
         error instanceof ApiError &&
-        (error.code === "ROOM_TOKEN_INVALID" || error.code === "FORBIDDEN")
+        (error.code === "ROOM_TOKEN_INVALID" ||
+          error.code === "FORBIDDEN" ||
+          (error.status === 404 && error.code === "NOT_FOUND"))
       ) {
-        useRoomSession.setState({ authErrorCode: error.code });
-        activeSocket?.disconnect();
+        endSession(error.code);
         return;
       }
       const code = error instanceof ApiError ? error.code : "SYNC_FAILED";
@@ -288,6 +344,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     }
   }
 
+  refresh = syncRoomState;
   activeSocket = createRoomSocket({
     roomId: options.roomId,
     roomToken: options.roomToken,
@@ -297,10 +354,31 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     onStateChange(connectionState) {
       if (generation !== sessionGeneration) return;
       if (
-        connectionState === "reconnecting" ||
+        (connectionState === "reconnecting" && authenticated) ||
         connectionState === "disconnected"
       ) {
         cancelSync();
+      }
+      // 최초 연결 자체가 실패한 경우에만 입장 정보로 기본 화면을 한 번 연다.
+      if (
+        connectionState === "reconnecting" &&
+        !authenticated &&
+        !initialReadStarted &&
+        options.participantId
+      ) {
+        initialReadStarted = true;
+        void syncRoomState();
+      }
+      const state = useRoomSession.getState();
+      if (connectionState === "disconnected" && state.authErrorCode) {
+        refresh = null;
+        useRoomSession.setState({
+          ...initialSessionState,
+          roomId: options.roomId,
+          connectionState,
+          authErrorCode: state.authErrorCode,
+        });
+        return;
       }
       useRoomSession.setState({
         connectionState,
@@ -309,6 +387,14 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
     },
     onAuthenticated(auth) {
       if (generation !== sessionGeneration) return;
+      if (
+        options.participantId &&
+        auth.participantId !== options.participantId
+      ) {
+        endSession("FORBIDDEN");
+        return;
+      }
+      authenticated = true;
       useRoomSession.setState({
         myParticipantId: auth.participantId,
         authErrorCode: null,
@@ -322,13 +408,22 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       if (event.type === "glossary.updated") return;
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
-      if (event.type === "participant.joined")
-        options.onParticipantJoined?.(event.data.participant);
       if (
         event.type === "participant.left" &&
         event.data.participantId === useRoomSession.getState().myParticipantId
       ) {
-        cancelSync();
+        endSession("ROOM_TOKEN_INVALID", event.data.reason);
+        return;
+      }
+      if (
+        !activeSync &&
+        (event.type === "participant.joined" ||
+          event.type === "participant.left" ||
+          event.type === "participant.updated") &&
+        Object.keys(useRoomSession.getState().participants).length !==
+          event.data.count
+      ) {
+        void syncRoomState();
       }
     },
     onAuthError(code) {
@@ -361,6 +456,7 @@ export function reconnectRoomSession(): void {
 }
 
 export function disconnectRoomSession(): void {
+  refresh = null;
   sessionGeneration += 1;
   cancelSync();
   if (activeSocket) {

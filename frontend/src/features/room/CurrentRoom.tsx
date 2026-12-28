@@ -35,8 +35,14 @@ import {
 } from "./roomApi";
 import "./currentRoom.css";
 
-import type { RoomDetail } from "./roomSchemas";
-import { useRoom, roomKey, type Room } from "./useRoom";
+import { RoomStatusBanner } from "../call/RoomStatusBanner";
+import {
+  connectRoomSession,
+  refreshRoomSession,
+  updateRoomCode,
+  useRoomSession,
+} from "./roomSession";
+import { useRoom, type Room } from "./useRoom";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomDialog } from "./RoomDialog";
 import { RoomMovePreview } from "./RoomMovePreview";
@@ -60,9 +66,14 @@ function HostInvite({
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const client = useQueryClient();
-  const queryKey = roomKey(session);
+
   // 홈을 거쳐 돌아와도 같은 참여자의 발급 요청이 끝날 때까지 기다린다.
-  const mutationKey = [...queryKey, "issue-code"];
+  const mutationKey = [
+    "room",
+    session.roomId,
+    session.participantId,
+    "issue-code",
+  ];
   const issuing = useIsMutating({ mutationKey }) > 0;
   const issue = useMutation({
     mutationKey,
@@ -72,26 +83,21 @@ function HostInvite({
       requireRoomConnection();
       return issueCode(session);
     },
-    onSettled: async (code, error) => {
-      if (error instanceof ApiError && error.status === 0) return;
-      // 발급 전에 시작한 조회가 새 코드를 덮어쓰지 않도록 한다.
-      await client.cancelQueries({ queryKey });
-      // 응답 유실이나 408 이후에는 재조회가 보류돼도 만료됐을 수 있는 코드를 숨긴다.
-      const rejected =
+    onSettled: (code, error) => {
+      const current = useSession.getState().current;
+      if (
+        current?.roomToken !== session.roomToken ||
+        current.roomId !== session.roomId ||
+        current.participantId !== session.participantId
+      )
+        return;
+      if (
         error instanceof ApiError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408;
-      if (!rejected) {
-        client.setQueryData<RoomDetail>(queryKey, (room) =>
-          room?.invite
-            ? { ...room, invite: { ...room.invite, roomCode: code ?? null } }
-            : room,
-        );
-      }
-      if (code === undefined || !client.getQueryData(queryKey)) {
-        await client.invalidateQueries({ queryKey });
-      }
+        (error.status === 0 ||
+          (error.status >= 400 && error.status < 500 && error.status !== 408))
+      )
+        return;
+      updateRoomCode(code ?? null);
     },
     gcTime: 0,
   });
@@ -188,73 +194,70 @@ function ConnectedRoom({
   session: RoomSession;
   home: boolean;
 }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
-  const { query } = useRoom(session);
-  const error = query.error;
-  const accessLost =
-    error instanceof ApiError &&
-    ((error.status === 401 && error.code === "ROOM_TOKEN_INVALID") ||
-      (error.status === 403 && error.code === "FORBIDDEN") ||
-      (error.status === 404 && error.code === "NOT_FOUND"));
-
+  const room = useRoom(session);
+  const { connectionState, authErrorCode, removedByHost, syncErrorCode } =
+    useRoomSession();
+  const accessLost = connectionState === "disconnected" && !!authErrorCode;
   function reenter() {
-    // 재조회가 시작됐거나 같은 참여자의 세션이 갱신됐다면 이전 실패를 적용하지 않는다.
-    const latest = client.getQueryState(roomKey(session));
-    const current = useSession.getState().current;
     if (
-      latest?.fetchStatus !== "idle" ||
-      latest.error !== error ||
-      current?.roomId !== session.roomId ||
-      current.participantId !== session.participantId ||
-      current.roomToken !== session.roomToken
+      useSession.getState().current !== session ||
+      useRoomSession.getState().connectionState !== "disconnected"
     )
       return;
     useSession.setState({ current: null });
     void navigate("/screens/code", { replace: true });
   }
-  if (query.isPending || query.isError)
+  if (!room)
     return (
       <section
         className={home ? "cr-ui cr-feedback" : "cr-ui cr-lobby cr-feedback"}
       >
-        {query.isPending ? (
-          <p role="status">참여자를 확인하고 있어요.</p>
-        ) : (
+        {accessLost || syncErrorCode ? (
           <>
             <p role="alert">
-              {accessLost
-                ? "방이 종료됐거나 입장 권한이 만료됐어요. 다시 확인하거나 새 초대 코드를 입력해 주세요."
-                : roomError(error)}
+              {removedByHost
+                ? "방장이 회원님을 내보냈어요."
+                : accessLost
+                  ? "방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해 주세요."
+                  : "방 정보를 불러오지 못했어요."}
             </p>
-            <button
-              type="button"
-              className="cr-primary"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              다시 확인
-            </button>
-            {accessLost && (
+            {!removedByHost && (
               <button
                 type="button"
-                disabled={query.fetchStatus !== "idle"}
-                onClick={reenter}
+                className="cr-primary"
+                onClick={() => {
+                  if (useSession.getState().current !== session) return;
+                  if (accessLost) connectRoomSession(session);
+                  else void refreshRoomSession();
+                }}
               >
+                다시 확인
+              </button>
+            )}
+            {accessLost && (
+              <button type="button" onClick={reenter}>
                 초대 코드 입력
               </button>
             )}
           </>
+        ) : connectionState === "reconnecting" ? (
+          <RoomStatusBanner />
+        ) : (
+          <p role="status">참여자를 확인하고 있어요.</p>
         )}
       </section>
     );
   return (
-    <RoomView
-      key={session.roomId + ":" + session.participantId}
-      room={query.data}
-      session={session}
-      home={home}
-    />
+    <>
+      <RoomStatusBanner />
+      <RoomView
+        key={session.roomId + ":" + session.participantId}
+        room={room}
+        session={session}
+        home={home}
+      />
+    </>
   );
 }
 
