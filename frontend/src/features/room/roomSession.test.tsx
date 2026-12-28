@@ -1,6 +1,8 @@
 /// <reference types="node" />
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+import { enterInvitedRoom, useDemo, read } from "../../app/store";
+import { CallHeader, Participants } from "../call/Controls";
 import { CurrentRoom } from "./CurrentRoom";
 import { useRoom } from "./useRoom";
 import { RoomRealtime } from "./RoomRealtime";
@@ -874,4 +876,121 @@ test("교체된 참여자 번호로 늦은 퇴장이 와도 새 참여자의 상
     "p_1",
     "p_new",
   ]);
+});
+
+function enterWithToken() {
+  const session = {
+    roomId: "r_7",
+    participantId: "p_2",
+    roomToken: "test",
+    livekitToken: "media",
+  };
+  const entry = {
+    session,
+    receiptId: undefined,
+    termsAccepted: true as const,
+    nickname: "Emma",
+    speakLang: "en" as const,
+    listenLang: "ko" as const,
+    consent: { aiProcessing: true, voiceEnrollment: false, transcript: false },
+  };
+  useSession.setState({ current: { ...session, entry, entryCode: "123456" } });
+  return entry;
+}
+
+test("로그인 화면 숫자 코드 입장 후 통화 인원과 명단에 초기 조회와 새 입장을 반영한다", async () => {
+  const previous = read();
+  try {
+    const entry = enterWithToken();
+    const detail = {
+      ...loadRoomDetail(),
+      myParticipantId: "p_2",
+      invite: null,
+    };
+    const route = enterInvitedRoom(entry, {
+      name: detail.room.name,
+      capacity: 4,
+      participants: 1,
+      code: "123456",
+    });
+    const ws = new FakeWebSocket("test");
+    connectRoomSession({
+      ...entry.session,
+      createWebSocket: () => ws,
+      fetchRoomDetail: async () => detail,
+    });
+    ws.emitOpen();
+    ws.emitMessage(
+      JSON.stringify({
+        type: "auth.ok",
+        data: { room_id: "r_7", participant_id: "p_2" },
+      }),
+    );
+    await Promise.resolve();
+    const view = render(
+      <MemoryRouter initialEntries={["/screens/" + route]}>
+        <CallHeader />
+        <Participants />
+      </MemoryRouter>,
+    );
+    expect(view.container.querySelector("h1")?.textContent).toBe(
+      detail.room.name,
+    );
+    expect(Object.keys(useRoomSession.getState().participants)).toHaveLength(2);
+    expect
+      .soft(view.container.querySelector(".sy-total")?.textContent)
+      .toEqual("2");
+    expect
+      .soft(view.container.querySelector(".sy-people")?.textContent)
+      .toContain("민수");
+    act(() =>
+      ws.emitMessage(
+        JSON.stringify({
+          type: "participant.joined",
+          data: {
+            participant: {
+              participant_id: "p_3",
+              number: 3,
+              nickname: "Bob",
+              speak_lang: "en",
+            },
+            count: 3,
+          },
+        }),
+      ),
+    );
+    expect(Object.keys(useRoomSession.getState().participants)).toHaveLength(3);
+    expect
+      .soft(view.container.querySelector(".sy-total")?.textContent)
+      .toEqual("3");
+    expect
+      .soft(view.container.querySelector(".sy-people")?.textContent)
+      .toContain("Bob");
+  } finally {
+    useDemo.setState(previous, true);
+  }
+});
+
+test("첫 인증 응답과 연결 종료 통지가 모두 지연되면 방 상세를 조회한다", async () => {
+  const { sockets, fetchRoomDetail } = startEntry();
+  sockets[0].emitOpen();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
+  expect(sockets[0].closedWith?.reason).toBe("auth_timeout");
+  await vi.advanceTimersByTimeAsync(1000);
+  sockets[1].emitOpen();
+  sockets[1].emitMessage(loadContract("websocket/auth.ok.json"));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+  expect(sockets).toHaveLength(2);
+  expect(useRoomSession.getState().connectionState).toBe("connected");
+});
+
+test("인증 대기 중 방을 떠나면 시간 초과로 조회하거나 다시 연결하지 않는다", async () => {
+  const { sockets, fetchRoomDetail } = startEntry();
+  disconnectRoomSession();
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(fetchRoomDetail).not.toHaveBeenCalled();
+  expect(sockets).toHaveLength(1);
+  expect(useRoomSession.getState().connectionState).toBe("idle");
 });

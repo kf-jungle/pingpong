@@ -14,16 +14,18 @@ export type Room = Pick<
   participants: { id: string; nickname: string; speakLang: Lang }[];
 };
 
-export function useRoom(session: RoomSession): Room | null {
-  const { roomId, room, myParticipantId, mySettings, invite, participants } =
-    useRoomSession();
-  if (
-    !room ||
-    !mySettings ||
-    roomId !== session.roomId ||
-    myParticipantId !== session.participantId
-  )
-    return null;
+export function useRoom(
+  session: Pick<RoomSession, "roomId" | "participantId"> | null,
+): Room | null {
+  const state = useRoomSession((s) =>
+    session &&
+    s.roomId === session.roomId &&
+    s.myParticipantId === session.participantId
+      ? s
+      : null,
+  );
+  if (!state?.room || !state.mySettings || !state.myParticipantId) return null;
+  const { room, myParticipantId, mySettings, invite, participants } = state;
   return {
     ...room,
     hostId: room.hostParticipantId,

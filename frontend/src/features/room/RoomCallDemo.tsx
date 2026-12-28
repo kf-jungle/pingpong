@@ -1,3 +1,4 @@
+import { roomAvatarId } from "./roomAvatar";
 import { useState, type ReactNode } from "react";
 import {
   Bot,
@@ -29,26 +30,8 @@ type Controls = {
   change: (update: Partial<DemoState>) => void;
 };
 
-// 서버가 아바타를 제공하기 전까지 참여자 ID에 따라 같은 아이콘을 유지한다.
-const faces = [
-  "yu",
-  "haru",
-  "alex",
-  "mia",
-  "ken",
-  "seo",
-  "min",
-  "zoe",
-] as const;
 export function RoomAvatar({ room, id }: { room: Room; id: string }) {
-  const face =
-    id === room.hostId
-      ? "me"
-      : faces[
-          Array.from(id).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
-            faces.length
-        ];
-  return <Avatar id={face} />;
+  return <Avatar id={roomAvatarId(room.hostId, id)} />;
 }
 
 export function CallDock({

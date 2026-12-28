@@ -20,7 +20,6 @@ import {
 import { Avatar, Wave } from "../../shared/Avatar";
 import { useGo, useScreen } from "../../app/navigation";
 import {
-  useRoomPeople,
   update,
   useDemo,
   recruiting,
@@ -28,6 +27,7 @@ import {
   move,
   type Room,
 } from "../../app/store";
+import { useCallRoom } from "../call/useCallRoom";
 import { CallCorner } from "../call/Controls";
 import { ServerMenu } from "./ServerMenu";
 
@@ -111,8 +111,8 @@ function Summary() {
     </section>
   );
 }
-function VoiceRoom({ room: r }: { room: Room }) {
-  const people = useRoomPeople();
+function VoiceRoom({ room }: { room: Room }) {
+  const r = useCallRoom(room);
   const { current, cc } = useDemo();
   const joined = current === r.id;
   const screen = useScreen();
@@ -150,7 +150,7 @@ function VoiceRoom({ room: r }: { room: Room }) {
             <small className="stage-kind">스테이지</small>
           ) : r.temporary ? (
             <small className="pa-temp">임시</small>
-          ) : recruiting(r) ? (
+          ) : recruiting(room) ? (
             <small>모집 중</small>
           ) : null}
           <span className="sy-num">
@@ -167,25 +167,27 @@ function VoiceRoom({ room: r }: { room: Room }) {
           <UserPlus className="ic" />
         </button>
       </div>
-      {r.members.map((id, index) => {
-        const [name, lang] = people[id],
-          speaking = joined && !index && id !== "me";
+      {r.members.map(({ key, id, avatar, name, lang, speaking }) => {
+        const Item = id ? "button" : "div";
         return (
-          <div key={id} className="quick-slot" data-user={id}>
-            <button
+          <div key={key} className="quick-slot" data-user={id}>
+            <Item
               className={"rev-presence" + (speaking ? " speaking" : "")}
-              title={[name, lang, speaking ? "말하는 중" : "듣는 중"].join(
-                " · ",
-              )}
+              title={
+                id &&
+                [name, lang, speaking ? "말하는 중" : "듣는 중"].join(" · ")
+              }
               data-person={id}
-              data-go={id === "me" ? "status-menu" : "call-member"}
+              data-go={
+                id ? (id === "me" ? "status-menu" : "call-member") : undefined
+              }
             >
-              <Avatar id={id} />
+              <Avatar id={avatar} />
               <span>{name}</span>
               {speaking && <Wave />}
               <small>{lang}</small>
-            </button>
-            <More />
+            </Item>
+            {id && <More />}
           </div>
         );
       })}

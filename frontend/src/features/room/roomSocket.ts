@@ -22,6 +22,8 @@ export type WebSocketLike = {
 
 export type WebSocketFactory = (url: string) => WebSocketLike;
 
+// 서버의 기본 인증 제한(5초) 뒤에도 연결·인증 결과나 종료 통지가 없으면 클라이언트가 복구한다.
+const AUTH_TIMEOUT_MS = 10000;
 const DEFAULT_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000] as const;
 const TERMINAL_CLOSE_CODES = new Map([
   [4400, "INVALID_REQUEST"],
@@ -79,6 +81,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
 
   let socket: WebSocketLike | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let authTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempt = 0;
   let hasConnectedOnce = false;
   let closedByClient = false;
@@ -91,8 +94,14 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
     }
   }
 
+  function clearAuthTimer() {
+    if (authTimer !== null) clearTimeout(authTimer);
+    authTimer = null;
+  }
+
   function detachSocket(target: WebSocketLike | null) {
     if (!target) return;
+    clearAuthTimer();
     target.onopen = null;
     target.onmessage = null;
     target.onerror = null;
@@ -130,6 +139,12 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
     onStateChange(retrying ? "reconnecting" : "connecting");
     const current = createWebSocket(buildRoomWsUrl(roomId, wsBaseUrl));
     socket = current;
+    authTimer = setTimeout(() => {
+      if (socket !== current) return;
+      // 브라우저가 close 이벤트를 기다리는 동안에도 재시도와 최초 조회를 시작한다.
+      handleClose(1006, "auth_timeout");
+      current.close(4000, "auth_timeout");
+    }, AUTH_TIMEOUT_MS);
 
     current.onopen = () => {
       if (socket !== current || closedByClient) return;
@@ -155,6 +170,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
           current.close(4403, "FORBIDDEN");
           return;
         }
+        clearAuthTimer();
         const isReconnect = hasConnectedOnce;
         hasConnectedOnce = true;
         reconnectAttempt = 0;
@@ -190,7 +206,9 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       // 브라우저는 오류 뒤 곧바로 onclose를 호출하므로 재연결 판단은 onclose 한곳에서 처리한다.
     };
 
-    current.onclose = (closeEvent) => {
+    current.onclose = (event) => handleClose(event.code, event.reason);
+
+    function handleClose(code: number, reason: string) {
       if (socket !== current) return;
       socket = null;
       detachSocket(current);
@@ -201,10 +219,10 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       }
 
       // 4408(인증 시간 초과)은 일시적 지연일 수 있어 재연결을 허용하고, 그 외 거부 코드는 중단한다.
-      const isTimeoutClose = closeEvent.code === 4408;
-      const closeError = TERMINAL_CLOSE_CODES.get(closeEvent.code);
+      const isTimeoutClose = code === 4408;
+      const closeError = TERMINAL_CLOSE_CODES.get(code);
       if (!terminalRejection && pendingAuthErrorCode === null && closeError) {
-        onAuthError(closeError, closeEvent.reason);
+        onAuthError(closeError, reason);
       }
       if (
         !isTimeoutClose &&
@@ -221,7 +239,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       }
 
       scheduleReconnect();
-    };
+    }
   }
 
   return {

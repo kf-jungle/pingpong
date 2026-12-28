@@ -21,15 +21,15 @@ async function openRoomCreation(page: Page) {
   await page.getByRole("link", { name: "파티 만들기", exact: true }).click();
 }
 
-async function fillRoom(host: Page) {
+async function fillRoom(host: Page, capacity = "2") {
   await host.goto("/rooms/new");
-  await configureRoom(host);
+  await configureRoom(host, capacity);
 }
 
-async function configureRoom(host: Page) {
+async function configureRoom(host: Page, capacity = "2") {
   await host.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
   await host.locator('[name="room"]').fill("듀오 연습");
-  await host.locator('[name="capacity"]').selectOption("2");
+  await host.locator('[name="capacity"]').selectOption(capacity);
   await host.locator('[name="game"]').selectOption("valorant");
   await host.getByRole("button", { name: "다음", exact: true }).click();
   await host.locator('[name="nickname"]').fill("방장");
@@ -38,8 +38,8 @@ async function configureRoom(host: Page) {
   await host.getByRole("button", { name: "설정 확인" }).click();
 }
 
-async function createRoom(host: Page) {
-  await fillRoom(host);
+async function createRoom(host: Page, capacity = "2") {
+  await fillRoom(host, capacity);
   const created = host.waitForResponse((r) => isEntryPost(r.request()));
   await host.getByRole("button", { name: "방 만들기", exact: true }).click();
   await host.getByRole("button", { name: "참여자 초대" }).click();
@@ -1500,7 +1500,7 @@ test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 �
   page: host,
   browser,
 }) => {
-  await createRoom(host);
+  const link = await createRoom(host, "3");
   await host.getByRole("button", { name: "코드 발급", exact: true }).click();
   const digits = host.locator("[data-room-code]");
   await expect(digits).toHaveText(/^\d{6}$/);
@@ -1525,6 +1525,25 @@ test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 �
   expect(joined.status()).toBe(201);
   const { room_id, room_token } = await joined.json();
   await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
+  // 로그인 화면의 숫자 초대는 임시방과 다른 통화 화면을 연다.
+  const count = guest.locator(".sy-head .sy-total");
+  const members = guest.getByRole("group", { name: "통화 참여자" });
+  const sidebar = guest.locator(".rev-room").filter({ hasText: "듀오 연습" });
+  await expect(count).toHaveText("2");
+  await expect(members).toContainText("방장");
+  await expect(sidebar.locator(".sy-num")).toHaveText("2/3");
+  const next = await browser.newPage();
+  await next.goto(link);
+  await join(next);
+  await expect(count).toHaveText("3");
+  await expect(members.getByText("두번째 사용자", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(sidebar.locator(".sy-num")).toHaveText("3/3");
+  await expect(sidebar.getByText("두번째 사용자", { exact: true })).toHaveCount(
+    1,
+  );
+  await next.close();
   const path = "/api/v1/rooms/" + room_id + "/participants/me/voice-sample";
   await guest.locator('[data-ui="settings"]').first().click();
   const [read] = await Promise.all([
