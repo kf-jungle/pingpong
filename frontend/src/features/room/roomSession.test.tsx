@@ -1,4 +1,9 @@
 /// <reference types="node" />
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { CurrentRoom } from "./CurrentRoom";
+import { roomKey, useRoom, useRoomConnection } from "./useRoom";
+import { useSession } from "./session";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -84,6 +89,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useSession.setState({ current: null });
   disconnectRoomSession();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -626,3 +632,145 @@ test("인증 시간 초과로 4408이 오면 만료 안내를 지우고 재시�
   await Promise.resolve();
   expect(useRoomSession.getState().connectionState).toBe("connected");
 });
+
+test("인증과 방 화면이 첫 조회를 공유하고 조회 중 수신한 입장 이벤트를 즉시 한 번만 표시한다", async () => {
+  vi.useRealTimers();
+  const sockets: FakeWebSocket[] = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    },
+  );
+  const response = JSON.parse(loadContract("room/detail.response.json"));
+  response.participants = response.participants.slice(0, 1);
+  let finish!: (value: Response) => void;
+  const request = vi.fn().mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  const client = new QueryClient();
+  const session = {
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test-token",
+    livekitToken: "test-livekit",
+  };
+  useSession.setState({ current: session });
+  function View() {
+    const { query } = useRoom(session);
+    return <span>{query.data?.participants.map((p) => p.id).join(",")}</span>;
+  }
+  function Root({ show }: { show: boolean }) {
+    useRoomConnection(client);
+    return (
+      <QueryClientProvider client={client}>
+        {show && <View />}
+      </QueryClientProvider>
+    );
+  }
+  const { rerender } = render(<Root show />);
+  const joined = loadContract("websocket/participant.joined.json");
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    sockets[0].emitMessage(joined);
+    await Promise.resolve();
+    finish(Response.json(response));
+  });
+  await screen.findByText("p_1,p_2");
+  act(() => sockets[0].emitMessage(joined));
+  expect(Object.keys(useRoomSession.getState().participants)).toHaveLength(2);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][1].credentials).toBe("omit");
+  expect(screen.getByText("p_1,p_2")).toBeDefined();
+  act(() => useSession.setState({ current: { ...session } }));
+  rerender(<Root show={false} />);
+  expect(sockets).toHaveLength(1);
+  expect(sockets[0].closedWith).toBeNull();
+  act(() => useSession.setState({ current: null }));
+  expect(sockets[0].closedWith?.code).toBe(1000);
+});
+
+test.each([
+  [401, "ROOM_TOKEN_INVALID"],
+  [403, "FORBIDDEN"],
+  [404, "NOT_FOUND"],
+] as const)(
+  "재연결 후 %i 오류가 나면 초대 코드로 다시 입장할 수 있다",
+  async (status, code) => {
+    const { session } = await failReconnect(status, code);
+    act(() => useSession.setState({ current: { ...session } }));
+    fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+    expect(useSession.getState().current).toBeNull();
+  },
+);
+
+test("방 조회 실패 후 지연된 참여자 입장이 이전 방의 초대 정보를 다시 표시하지 않는다", async () => {
+  const { client, session, socket } = await failReconnect(404, "NOT_FOUND");
+  act(() =>
+    socket.emitMessage(loadContract("websocket/participant.joined.json")),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(5));
+  expect(client.getQueryState(roomKey(session))?.status).toBe("error");
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+async function failReconnect(status: number, code: string) {
+  const sockets: FakeWebSocket[] = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    },
+  );
+  const detail = JSON.parse(loadContract("room/detail.response.json"));
+  detail.participants = detail.participants.slice(0, 1);
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(detail))
+    .mockResolvedValueOnce(Response.json({ code }, { status }));
+  vi.stubGlobal("fetch", request);
+  const client = new QueryClient();
+  const session = {
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test-token",
+    livekitToken: "test-livekit",
+  };
+  useSession.setState({ current: session });
+  function Root() {
+    useRoomConnection(client);
+    const current = useSession((s) => s.current);
+    return current && <CurrentRoom session={current} />;
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Root />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const auth = loadContract("websocket/auth.ok.json");
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(auth);
+    await vi.advanceTimersByTimeAsync(5);
+    sockets[0].emitClose(1006);
+    await vi.advanceTimersByTimeAsync(1000);
+    sockets[1].emitOpen();
+    sockets[1].emitMessage(auth);
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  return { client, session, socket: sockets[1] };
+}

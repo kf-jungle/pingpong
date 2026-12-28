@@ -4,6 +4,12 @@
 
 옮긴 시각: 2026-12-24 21:10. 모든 문서는 아직 팀 검토 전이다.
 
+## 방 생성과 초대 입장 (2026-12-28, PP-14 리뷰 반영)
+
+웹은 [방 생성 R022](../../contracts/room/create.request.json)과 [초대 입장 R026](../../contracts/room/invite-join.request.json)에서 최상위 필드 `notice_version: "room-entry-v1"`과 `terms_accepted: true`를 반드시 보낸다. 서버는 누락·null·다른 버전을 422 `INVALID_REQUEST`, 약관 거절을 422 `CONSENT_REQUIRED`로 처리한다. 기존 `consents` 세 항목과 입장 후 변경 R029는 그대로다. [최초 동의 이력](../room-entry.md#최초-입장-동의-이력)에 구버전 영향과 검증 방법을 정리했다.
+
+R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세션 확보는 [재시도 예시와 오류 처리](../room-entry.md)를 참고한다. 게스트는 방을 만들기 전에 `POST /guest-sessions`로 세션을 확보한다. 아래 원본 사본과 다른 최초 동의 규칙은 위의 날짜와 계약 예시를 기준으로 검증한다.
+
 ## 입장 동의 기준 보완 (2026-12-25, PR #155)
 
 12월 24일 REST·P0 사본에는 `voice_sample` 거절 시 입장이 제한된다고 적혀 있다. [PR #155에서 합의한 입장 기준](../room-contracts.md#회원방참여자-저장-구조)에 따라 세 동의 필드를 모두 보낸다. `ai_processing`은 반드시 `true`여야 하며, `voice_sample`과 `transcript`는 각각 동의 여부를 선택한다.

@@ -1,11 +1,25 @@
 import { z } from "zod";
 
+export const invitePath = /^\/i\/([A-Za-z0-9_-]+)$/;
+export const inviteLink = z.string().refine((url) => {
+  // URL 파서가 경로나 역슬래시를 보정하기 전에 서버 원문을 검사한다.
+  const parts = /^https?:\/\/([^/\\@?#\s]+)(\/.*)$/i.exec(url);
+  return (
+    !!parts &&
+    !/:0*$/.test(parts[1]) &&
+    invitePath.test(parts[2]) &&
+    URL.canParse(url)
+  );
+});
+export const roomCode = z.string().regex(/^\d{6}$/);
+export const roomIdSchema = z.string().regex(/^[a-zA-Z0-9_-]+$/);
+
 export const langSchema = z.enum(["ko", "en", "ja", "zh"]);
 export type Lang = z.infer<typeof langSchema>;
 
 export const roomParticipantSchema = z
   .object({
-    participant_id: z.string().min(1),
+    participant_id: roomIdSchema,
     number: z.number().int().positive(),
     nickname: z.string().min(1),
     speak_lang: langSchema,
@@ -23,13 +37,13 @@ export const roomInfoSchema = z
     name: z.string().min(1),
     game: z.string().min(1),
     map: z.string().nullable(),
-    capacity: z.number().int().positive(),
+    capacity: z.int().min(2).max(10),
     visibility: z.enum(["public", "private"]),
     permissions: z.object({
       room_code_view: z.enum(["host", "all"]),
       glossary_edit: z.enum(["host", "all"]),
     }),
-    host_participant_id: z.string().min(1),
+    host_participant_id: roomIdSchema,
   })
   .transform((v) => ({
     name: v.name,
@@ -47,8 +61,8 @@ export type RoomInfo = z.infer<typeof roomInfoSchema>;
 
 export const roomInviteSchema = z
   .object({
-    invite_url: z.string().min(1),
-    room_code: z.string().nullable(),
+    invite_url: inviteLink,
+    room_code: roomCode.nullable(),
   })
   .transform((v) => ({
     inviteUrl: v.invite_url,
@@ -95,7 +109,7 @@ export type VoiceCloneStatus = z.infer<typeof voiceCloneStatusSchema>;
 export const roomDetailSchema = z
   .object({
     room: roomInfoSchema,
-    my_participant_id: z.string().min(1),
+    my_participant_id: roomIdSchema,
     invite: roomInviteSchema.nullish(),
     participants: z.array(roomParticipantSchema),
     my_settings: roomSettingsSchema,
@@ -105,7 +119,10 @@ export const roomDetailSchema = z
   .transform((v) => ({
     room: v.room,
     myParticipantId: v.my_participant_id,
-    invite: v.invite ?? null,
+    invite:
+      v.room.hostParticipantId === v.my_participant_id
+        ? (v.invite ?? null)
+        : null,
     participants: v.participants,
     mySettings: v.my_settings,
     interpretationStatus: v.interpretation_status,
@@ -137,7 +154,7 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
     data: z
       .object({
         room_id: z.string().min(1),
-        participant_id: z.string().min(1),
+        participant_id: roomIdSchema,
       })
       .transform((v) => ({
         roomId: v.room_id,
@@ -169,7 +186,7 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
     type: z.literal("participant.left"),
     data: z
       .object({
-        participant_id: z.string().min(1),
+        participant_id: roomIdSchema,
         count: z.number().int().nonnegative(),
         reason: z.enum(["left", "removed"]),
       })

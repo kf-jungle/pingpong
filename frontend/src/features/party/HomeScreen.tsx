@@ -1,8 +1,15 @@
+import { ActiveRoomHome } from "../room/CurrentRoom";
+import { Link, useMatch } from "react-router";
+import { useSession } from "../room/session";
+import "./home.css";
 import { useDemo, recruiting, servers } from "../../app/store";
 import { Agent } from "../agent/Agent";
 import { CodeInput } from "../onboarding/CodeInput";
 import { PartyAccountTools, PartyRegion } from "../../shared/layouts";
 export function HomeScreen() {
+  // 생성 직후 모달 뒤의 홈까지 방 상세를 조회하지 않도록 한다.
+  const onHome = useMatch("/screens/home");
+  const current = useSession((s) => s.current);
   const rooms = useDemo((s) => s.rooms);
   const teamCount = (index: number) =>
     rooms.filter(
@@ -18,7 +25,7 @@ export function HomeScreen() {
           gridTemplateAreas: '"s m"',
         }}
       >
-        <PartyRegion />
+        <PartyRegion home inRoom={!!current} />
         <section
           className="rg t-m sqr"
           data-k="pg.main"
@@ -74,7 +81,8 @@ export function HomeScreen() {
                 </div>
                 <PartyAccountTools />
               </header>
-              <div className="mk2 directory-intro">
+              {onHome && current && <ActiveRoomHome session={current} />}
+              <div className="mk2 directory-intro home-party">
                 <div>
                   <h2>게임 서버</h2>
                   <p className="mut">
@@ -82,22 +90,14 @@ export function HomeScreen() {
                   </p>
                 </div>
                 <div className="entry-code">
-                  <div className="fld">
-                    <span className="lb">초대 코드</span>
-                    <label className="inp cdi foc">
-                      <span className="code-slots">
-                        <CodeInput locked={false} />
-                        <span aria-hidden="true" className="code-rest">
-                          ___-___
-                        </span>
-                      </span>
-                    </label>
-                  </div>
+                  <label className="inp">
+                    <CodeInput
+                      locked={false}
+                      placeholder="초대 코드 또는 링크"
+                    />
+                  </label>
                   <button className="btn" type="button" data-go="guest">
-                    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                      <use href="/artwork.svg#g84bed30459" />
-                    </svg>
-                    초대 링크로 입장
+                    초대 확인
                   </button>
                 </div>
               </div>
@@ -400,6 +400,9 @@ export function HomeScreen() {
                   </li>
                 </ul>
               </div>
+              <Link className="home-preview" to="/rooms/preview">
+                통화·퇴장 미리보기
+              </Link>
             </div>
           </div>
         </section>

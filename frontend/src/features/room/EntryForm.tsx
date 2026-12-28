@@ -1,0 +1,550 @@
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { RoomDialog } from "./RoomDialog";
+import { read, servers, switchServer, update } from "../../app/store";
+import { ApiError } from "../../shared/api/client";
+import { roomEntryNotice } from "../onboarding/roomEntryNotice";
+import { useInvitation } from "../onboarding/invitation";
+import {
+  enterRoom,
+  entryOutcomeUnknown,
+  gameName,
+  games,
+  languages,
+  nameLengthError,
+  nicknameLimit,
+  roomNameLimit,
+  requireRoomConnection,
+  roomEntryError,
+  roomError,
+  roomProfile,
+  type Preview,
+} from "./roomApi";
+import {
+  entryWarning,
+  canRetryInvite,
+  needsConfirmation,
+} from "./entryWarning";
+import { useSession } from "./session";
+
+function options(list: Record<string, string>) {
+  return Object.entries(list).map(([key, name]) => (
+    <option key={key} value={key}>
+      {name}
+    </option>
+  ));
+}
+
+const glossaryNotice = "게임에 연결된 기본 용어가 있으면 적용해요.";
+
+function RoomSettings() {
+  return (
+    <fieldset className="room-fields room-settings">
+      <legend>방 설정</legend>
+      <label className="room-wide">
+        방 이름
+        <input
+          name="room"
+          onChange={({ currentTarget }) =>
+            currentTarget.setCustomValidity(
+              nameLengthError(currentTarget.value, roomNameLimit),
+            )
+          }
+          placeholder="예) 듀오 연습"
+          required
+          pattern=".*\S.*"
+          title="공백 외의 문자를 입력해 주세요."
+        />
+      </label>
+      <label>
+        게임
+        <select name="game" defaultValue="pubg">
+          {options(games)}
+        </select>
+      </label>
+      <label>
+        정원
+        <select name="capacity" defaultValue="4">
+          {Array.from({ length: 9 }, (_, i) => (
+            <option key={i} value={i + 2}>
+              {i + 2}명
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="room-wide">
+        공개 범위
+        <select name="visibility">
+          <option value="private">비공개 · 초대만</option>
+          <option value="public">공개</option>
+        </select>
+      </label>
+      <p>{glossaryNotice}</p>
+    </fieldset>
+  );
+}
+
+function Profile({ guest }: { guest: boolean }) {
+  const [listen, setListen] = useState(languages.ko);
+  return (
+    <>
+      <fieldset className="room-fields">
+        <legend className={guest ? "sr-only" : undefined}>내 프로필</legend>
+        <label className="room-wide">
+          닉네임
+          <input
+            name="nickname"
+            onChange={({ currentTarget }) =>
+              currentTarget.setCustomValidity(
+                nameLengthError(currentTarget.value, nicknameLimit),
+              )
+            }
+            placeholder="이 방에서 쓸 이름"
+            required
+            pattern=".*\S.*"
+            title="공백 외의 문자를 입력해 주세요."
+          />
+        </label>
+        <label>
+          내가 말할 언어<select name="speak_lang">{options(languages)}</select>
+        </label>
+        <label>
+          통역을 들을 언어
+          <select
+            name="listen_lang"
+            onChange={(event) =>
+              setListen(event.target.selectedOptions[0].text)
+            }
+          >
+            {options(languages)}
+          </select>
+        </label>
+        <p>{listen}로 하는 말은 원음으로 들어요.</p>
+      </fieldset>
+      <fieldset className="room-consents">
+        <legend>통역 및 기록 동의</legend>
+        <label>
+          <input type="checkbox" name="terms_accepted" required />
+          <strong>필수</strong> 게스트 이용약관
+        </label>
+        <details>
+          <summary>게스트 이용약관 보기</summary>
+          <p>{roomEntryNotice.terms}</p>
+        </details>
+        <label>
+          <input type="checkbox" name="ai_processing" required />
+          <strong>필수</strong> 통화 중 음성 사용과 실시간 AI 통역 처리
+        </label>
+        <details>
+          <summary>음성 사용 및 AI 통역 처리 안내</summary>
+          <p>{roomEntryNotice.speech}</p>
+          <p>{roomEntryNotice.translation}</p>
+          <p>{roomEntryNotice.additional_transfer}</p>
+          <p>{roomEntryNotice.history}</p>
+          <p>동의문 버전 {roomEntryNotice.version}</p>
+        </details>
+        <label>
+          <input type="checkbox" name="voice_sample" />
+          <span>선택</span> 내 목소리 복제를 위한 음성 샘플 사용
+        </label>
+        <label>
+          <input type="checkbox" name="transcript" />
+          <span>선택</span> 이 방의 대화 기록 저장
+        </label>
+        <p>
+          모두가 동의해야 대화 기록을 저장해요. 등록한 목소리 샘플이 없으면 기본
+          음성을 사용해요.
+        </p>
+      </fieldset>
+    </>
+  );
+}
+
+function Summary({ data }: { data: FormData }) {
+  const text = (key: string) => String(data.get(key) ?? "").trim();
+  const language = (key: string) =>
+    Object.entries(languages).find(([id]) => id === text(key))?.[1];
+  return (
+    <dl className="room-summary">
+      <dt>방 이름</dt>
+      <dd>{text("room")}</dd>
+      <dt>게임</dt>
+      <dd>{gameName(text("game"))}</dd>
+      <dt>정원</dt>
+      <dd>{text("capacity")}명</dd>
+      <dt>공개 범위</dt>
+      <dd>{text("visibility") === "private" ? "비공개 · 초대만" : "공개"}</dd>
+      <dt>기본 용어집</dt>
+      <dd>{glossaryNotice}</dd>
+      <dt>닉네임</dt>
+      <dd>{text("nickname")}</dd>
+      <dt>내가 말할 언어</dt>
+      <dd>{language("speak_lang")}</dd>
+      <dt>통역을 들을 언어</dt>
+      <dd>{language("listen_lang")}</dd>
+      <dt>게스트 이용약관</dt>
+      <dd>동의</dd>
+      <dt>음성 사용과 AI 통역</dt>
+      <dd>동의</dd>
+      <dt>목소리 복제</dt>
+      <dd>{data.has("voice_sample") ? "동의" : "미동의"}</dd>
+      <dt>대화 기록 저장</dt>
+      <dd>{data.has("transcript") ? "동의" : "미동의"}</dd>
+    </dl>
+  );
+}
+
+function InviteBanner({ info }: { info: Preview }) {
+  return (
+    <header className="room-banner">
+      <p>임시방에 초대받았어요</p>
+      <h1>{info.name}</h1>
+      <p>
+        {[
+          gameName(info.game),
+          info.map,
+          `현재 ${info.participants}/${info.capacity}명`,
+          info.langs.map((lang) => languages[lang]).join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </header>
+  );
+}
+
+type Invitation = {
+  code: string;
+  preview: Preview;
+  checking: boolean;
+  refreshError: Error | null;
+  refresh: () => Promise<{ isSuccess: boolean }>;
+};
+
+const entryKey = ["room", "entry"];
+
+export function EntryForm({ invite }: { invite?: Invitation }) {
+  const navigate = useNavigate();
+  const [review, setReview] = useState<FormData | null>(null);
+  const [step, setStep] = useState<"server" | "settings" | "profile">("server");
+  const [server, setServer] = useState("");
+  const serverParty = !invite && step === "server";
+  const settings = !invite && step === "settings";
+  const profile = !invite && step === "profile" && !review;
+  const submitting = useRef(false);
+  const action = invite ? "join" : "create";
+  const [confirmation, setConfirmation] = useState<FormData | null>(null);
+
+  const entering = useIsMutating({ mutationKey: entryKey }) > 0;
+  const enter = useMutation({
+    mutationKey: entryKey,
+    networkMode: "always",
+    retry: false,
+    mutationFn: async ({ form, code }: { form: FormData; code?: string }) => {
+      requireRoomConnection();
+      return enterRoom(form, code);
+    },
+    // 요청 중 다른 화면으로 이동해도 서버에서 확정한 입장 정보는 보존한다.
+    onSuccess(current, { code, form }) {
+      useSession.setState({
+        current: {
+          ...current,
+          entryCode: code,
+          entry: { ...roomProfile(form), session: current },
+        },
+      });
+      if (!code) return;
+      if (useInvitation.getState().pending?.code === code) {
+        useInvitation.setState({ pending: null });
+      }
+      const input = read().code;
+      if (input === code || input === "/i/" + code) update({ code: "" });
+    },
+    gcTime: 0,
+  });
+  const errorCode = enter.error instanceof ApiError ? enter.error.code : null;
+  const uncertain = enter.isError && entryOutcomeUnknown(enter.error);
+  const [recovering, setRecovering] = useState(false);
+  const full =
+    invite &&
+    ((!recovering && invite.preview.participants >= invite.preview.capacity) ||
+      errorCode === "ROOM_FULL");
+  const recovery = useQuery({
+    queryKey: ["room", "retry", invite?.code],
+    queryFn: () => (invite ? canRetryInvite(invite.code) : false),
+    enabled: !!full && needsConfirmation("join"),
+    networkMode: "always",
+    gcTime: 0,
+    retry: false,
+  });
+  const invalid =
+    errorCode === "INVITE_EXPIRED" || errorCode === "INVITE_NOT_FOUND";
+  const busy = entering || enter.isPending || invite?.checking;
+  const hideProfile =
+    (!invite && !profile) || full || invalid || uncertain || !!confirmation;
+  const close = () => void navigate("/screens/home", { replace: true });
+  function submit(data: FormData) {
+    if (submitting.current || busy || full || invalid || uncertain) return;
+    if (useSession.getState().current) return;
+    submitting.current = true;
+    setConfirmation(null);
+    enter.mutate(
+      { form: data, code: invite?.code },
+      {
+        onError() {
+          submitting.current = false;
+        },
+        onSuccess() {
+          void navigate("/rooms/current", { replace: true });
+        },
+      },
+    );
+  }
+  const form = (
+    <form
+      className="room-card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (submitting.current || busy || full || invalid || uncertain) return;
+        if (useSession.getState().current) return;
+        if (serverParty) {
+          if (!servers.includes(server)) return;
+          switchServer(server);
+          void navigate("/screens/party-confirm");
+          return;
+        }
+        if (settings) {
+          setStep("profile");
+          return;
+        }
+        const data = review ?? new FormData(event.currentTarget);
+        if (!invite && !review) {
+          setReview(data);
+          return;
+        }
+        if (confirmation) return;
+        if (needsConfirmation(action)) setConfirmation(data);
+        else submit(data);
+      }}
+    >
+      {!entering &&
+        !uncertain &&
+        !confirmation &&
+        needsConfirmation(action) && (
+          <p role="status">{entryWarning[action]}</p>
+        )}
+      {(serverParty || settings) && (
+        <div>
+          <label className="room-type">
+            <input
+              type="checkbox"
+              aria-describedby="room-type-help"
+              checked={settings}
+              disabled={busy}
+              onChange={(event) =>
+                setStep(event.target.checked ? "settings" : "server")
+              }
+            />
+            임시방으로 만들기
+          </label>
+          <p id="room-type-help">
+            {settings
+              ? "서버 가입 없이 링크나 코드로 참여해요."
+              : "서버에서 파티원을 모집해요. 시연용으로만 동작해요."}
+          </p>
+        </div>
+      )}
+      {!invite && !serverParty && !uncertain && !confirmation && (
+        <div className="room-step" role="status">
+          <span>{settings ? 1 : profile ? 2 : 3} / 3</span>
+          {settings ? "방 설정" : profile ? "내 프로필" : "설정 확인"}
+        </div>
+      )}
+      {serverParty && (
+        <fieldset className="room-fields" disabled={busy}>
+          <label className="room-wide">
+            서버 선택
+            <select
+              required
+              value={server}
+              onChange={(event) => setServer(event.target.value)}
+            >
+              <option value="" disabled>
+                게임 서버를 선택하세요
+              </option>
+              {servers.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+      )}
+      {invite && !full && !invalid && !uncertain && !confirmation && (
+        <header>
+          <h2>이 방에서 쓸 프로필</h2>
+          <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>
+        </header>
+      )}
+      {entering && !enter.isPending && (
+        <p role="status">
+          이전 파티 입장 요청을 처리하고 있어요. 잠시 기다려 주세요.
+        </p>
+      )}
+      {!invite && (
+        // 검증을 마친 방 설정은 프로필 제출 시에도 FormData에 포함한다.
+        <fieldset
+          className="room-inputs"
+          hidden={!settings}
+          disabled={busy || (!settings && !profile)}
+        >
+          <RoomSettings />
+        </fieldset>
+      )}
+      <fieldset
+        className="room-inputs"
+        hidden={hideProfile}
+        disabled={busy || hideProfile}
+      >
+        <Profile guest={!!invite} />
+      </fieldset>
+      {/* 요약을 접어 직전 제출 버튼을 연속 클릭해도 확인 버튼과 겹치지 않게 한다. */}
+      {review && !uncertain && !confirmation && <Summary data={review} />}
+      {confirmation && !full && !invalid ? (
+        <>
+          <p role="alert">{entryWarning[action]}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.detail <= 1) submit(confirmation);
+            }}
+          >
+            {invite ? "그래도 입장하기" : "그래도 방 만들기"}
+          </button>
+          <div>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setConfirmation(null)}
+            >
+              취소
+            </button>
+          </div>
+        </>
+      ) : uncertain ? (
+        <>
+          <p role="alert">{entryWarning[action]}</p>
+          <button type="button" onClick={close}>
+            홈으로
+          </button>
+          <div>
+            <button type="button" onClick={() => enter.reset()}>
+              입력 내용 다시 보기
+            </button>
+          </div>
+        </>
+      ) : full && invite ? (
+        <>
+          <p role="alert">
+            {invite.refreshError
+              ? roomError(invite.refreshError)
+              : "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요."}
+          </p>
+          {recovery.data && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setRecovering(true);
+                enter.reset();
+              }}
+            >
+              이전 입장 다시 시도
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              const result = await invite.refresh();
+              if (result.isSuccess) enter.reset();
+            }}
+          >
+            {invite.checking ? "확인 중…" : "빈자리 다시 확인"}
+          </button>
+        </>
+      ) : (
+        <>
+          {enter.isError && <p role="alert">{roomEntryError(enter.error)}</p>}
+          {!invalid && (
+            <div className="room-actions">
+              {profile && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setStep("settings")}
+                >
+                  이전
+                </button>
+              )}
+              {(serverParty || settings) && (
+                <button type="button" onClick={close}>
+                  취소
+                </button>
+              )}
+              {review && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    enter.reset();
+                    setReview(null);
+                  }}
+                >
+                  수정
+                </button>
+              )}
+              <button
+                key={review ? "create" : step}
+                type="submit"
+                disabled={busy || (serverParty && !server)}
+              >
+                {enter.isPending
+                  ? "처리 중…"
+                  : invite
+                    ? "임시방 입장"
+                    : review
+                      ? "방 만들기"
+                      : serverParty
+                        ? "서버 파티 설정"
+                        : settings
+                          ? "다음"
+                          : "설정 확인"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </form>
+  );
+  if (invite)
+    return (
+      <>
+        <InviteBanner info={invite.preview} />
+        {form}
+      </>
+    );
+  return (
+    <RoomDialog
+      title={
+        review ? "임시방 설정 확인" : profile ? "임시방 만들기" : "파티 만들기"
+      }
+      close={close}
+    >
+      <div className="room-page room-create">{form}</div>
+    </RoomDialog>
+  );
+}

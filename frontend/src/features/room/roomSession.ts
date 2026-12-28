@@ -217,6 +217,7 @@ export type ConnectRoomSessionOptions = {
   roomToken: string;
   wsBaseUrl?: string;
   fetchRoomDetail?: FetchRoomDetail;
+  onParticipantJoined?: (participant: RoomParticipant) => void;
   createWebSocket?: WebSocketFactory;
   reconnectDelaysMs?: readonly number[];
 };
@@ -321,6 +322,8 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       if (event.type === "glossary.updated") return;
       activeSync?.events.push(event);
       useRoomSession.setState((current) => applyRoomEvent(current, event));
+      if (event.type === "participant.joined")
+        options.onParticipantJoined?.(event.data.participant);
       if (
         event.type === "participant.left" &&
         event.data.participantId === useRoomSession.getState().myParticipantId

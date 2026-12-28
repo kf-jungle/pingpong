@@ -1,10 +1,86 @@
-import type { CSSProperties } from "react";
+import { ChevronDown, Clock3, Gamepad2, Plus } from "lucide-react";
+import { Link } from "react-router";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import { CallCorner, MiniBar } from "../../features/call/Controls";
 import { ChatServerMenu } from "./chat";
 import { PartyBoard } from "../../features/party/PartyBoard";
 import { PartyBoardHeader } from "./server";
 import { ServerSidebar } from "../../features/workspace/ServerSidebar";
-export function PartyRegion() {
+
+function FindParty({ target }: { target?: string }) {
+  return (
+    <button
+      type="button"
+      className="sy-item"
+      data-go="home"
+      popoverTarget={target}
+      popoverTargetAction={target ? "hide" : undefined}
+    >
+      <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <use href="/artwork.svg#ge5c7a0ac8a" />
+      </svg>
+      파티 찾기
+    </button>
+  );
+}
+
+function PartyMenu() {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    // 브라우저가 팝오버를 닫을 때 홈의 Esc 뒤로 가기까지 실행되지 않게 한다.
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") event.stopPropagation();
+    }
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        className="sy-item home-party-toggle"
+        popoverTarget={id}
+        aria-controls={id}
+        aria-expanded={open}
+      >
+        <Gamepad2 className="ic" aria-hidden="true" />
+        파티
+        <ChevronDown
+          className="home-party-arrow"
+          size={18}
+          aria-hidden="true"
+        />
+      </button>
+      <div
+        className="sy-menu home-party-menu"
+        popover="auto"
+        id={id}
+        onBeforeToggle={(event) => setOpen(event.newState === "open")}
+      >
+        <Link
+          className="sy-item home-create"
+          to="/rooms/new"
+          aria-haspopup="dialog"
+        >
+          <Clock3 className="ic" aria-hidden="true" />
+          파티 만들기
+          <Plus className="home-create-plus" size={16} aria-hidden="true" />
+        </Link>
+        <FindParty target={id} />
+      </div>
+    </>
+  );
+}
+
+export function PartyRegion({
+  home = false,
+  inRoom = false,
+}: {
+  home?: boolean;
+  inRoom?: boolean;
+}) {
   return (
     <>
       <section
@@ -47,17 +123,12 @@ export function PartyRegion() {
             </div>
             <ChatServerMenu />
             <nav className="sy-tree" aria-label="홈">
+              {home ? <PartyMenu /> : <FindParty />}
               <button type="button" className="sy-item" data-go="search">
                 <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
                   <use href="/artwork.svg#g9209ec9a2a" />
                 </svg>
                 대화 찾기
-              </button>
-              <button type="button" className="sy-item" data-go="home">
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#ge5c7a0ac8a" />
-                </svg>
-                파티 찾기
               </button>
               <button type="button" className="sy-item" data-go="friends">
                 <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
@@ -142,7 +213,7 @@ export function PartyRegion() {
                 <span className="cnt">1</span>
               </button>
             </nav>
-            <CallCorner />
+            {inRoom ? <div id="temporary-room-dock" /> : <CallCorner />}
           </aside>
         </div>
       </section>

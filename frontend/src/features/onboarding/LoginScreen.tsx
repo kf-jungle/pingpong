@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { CodeInput } from "../onboarding/CodeInput";
 export function LoginScreen() {
   return (
@@ -67,6 +68,9 @@ export function LoginScreen() {
               </div>
               <section className="lgc">
                 <h2>초대 코드를 받았나요?</h2>
+                <div className="room-links">
+                  <Link to="/rooms/new">게스트로 방 만들기</Link>
+                </div>
                 <p className="mut">가입 없이 서버에 입장할 수 있어요.</p>
                 <div className="fld">
                   <span className="lb">초대 코드</span>
