@@ -7,11 +7,12 @@ import av
 import numpy as np
 from livekit import rtc
 
-from interpretation.stages.tts import TtsRequest
+from interpretation.stages.tts import SpeechStream, TtsRequest
 
 SAMPLE_RATE_HZ = 24_000
 _FRAME_SAMPLES = SAMPLE_RATE_HZ // 50
 _FRAME_BYTES = _FRAME_SAMPLES * 2
+_POLL_SECONDS = 0.01
 
 
 def speed_up_speech(pcm: bytes, speed: float) -> bytes:
@@ -52,11 +53,36 @@ def _mix_frame(parts: list[bytes]) -> rtc.AudioFrame:
     return rtc.AudioFrame(data, SAMPLE_RATE_HZ, 1, _FRAME_SAMPLES)
 
 
+class _Voice:
+    """한 청자가 통역음 하나를 어디까지 들었는지 기억한다."""
+
+    def __init__(self, speech: SpeechStream) -> None:
+        self._speech = speech
+        self._position = 0
+
+    @property
+    def finished(self) -> bool:
+        speech = self._speech
+        return speech.failed or (speech.ended and self._position >= len(speech.pcm))
+
+    @property
+    def waiting(self) -> bool:
+        """아직 합성 중이라 한 프레임을 채울 소리가 없다."""
+        return not self._speech.ended and (len(self._speech.pcm) - self._position < _FRAME_BYTES)
+
+    def read(self) -> bytes:
+        if self.waiting or self.finished:
+            return bytes(_FRAME_BYTES)
+        start = self._position
+        self._position += _FRAME_BYTES
+        return bytes(self._speech.pcm[start : self._position]).ljust(_FRAME_BYTES, b"\0")
+
+
 class _Mix:
     """청자별 송출 작업 하나만 LiveKit 버퍼에 쓰고 화자는 프레임 경계에서 합류한다."""
 
     def __init__(self) -> None:
-        self.streams: dict[asyncio.Future[None], memoryview] = {}
+        self.streams: dict[asyncio.Future[None], _Voice] = {}
 
     async def run(self, source: rtc.AudioSource, current: Callable[[], bool]) -> None:
         capture = None
@@ -64,16 +90,17 @@ class _Mix:
             while self.streams:
                 if not current():
                     raise RuntimeError("송출 중에 청자 트랙이 변경되었습니다.")
-                parts = []
-                finished = []
-                for done, pcm in self.streams.items():
-                    parts.append(bytes(pcm[:_FRAME_BYTES]).ljust(_FRAME_BYTES, b"\0"))
-                    self.streams[done] = pcm[_FRAME_BYTES:]
-                    if not self.streams[done]:
-                        finished.append(done)
-                capture = asyncio.ensure_future(source.capture_frame(_mix_frame(parts)))
-                await asyncio.shield(capture)
-                if not any(self.streams.values()):
+                waiting = [voice.waiting for voice in self.streams.values()]
+                # 뒷부분이 늦으면 버퍼가 빌 때까지 기다린다. 다른 화자의 말은 끊지 않는다.
+                if all(waiting) or (any(waiting) and source.queued_duration > _POLL_SECONDS * 2):
+                    await asyncio.sleep(_POLL_SECONDS)
+                    continue
+                parts = [voice.read() for voice in self.streams.values() if not voice.finished]
+                if parts:
+                    capture = asyncio.ensure_future(source.capture_frame(_mix_frame(parts)))
+                    await asyncio.shield(capture)
+                finished = [done for done, voice in self.streams.items() if voice.finished]
+                if len(finished) == len(self.streams):
                     await source.wait_for_playout()
                 for done in finished:
                     self.streams.pop(done, None)
@@ -101,13 +128,19 @@ class LiveKitOutput:
         self._sources = sources
         self._mixes: dict[rtc.AudioSource, tuple[_Mix, asyncio.Task[None]]] = {}
 
-    async def __call__(self, listener_id: str, request: TtsRequest, pcm: bytes) -> None:
+    async def __call__(
+        self, listener_id: str, request: TtsRequest, pcm: bytes | SpeechStream
+    ) -> None:
+        """합성 중인 통역음은 뒷부분을 이어 받으며 보낸다. 합성이 실패하면 거기서 멈춘다."""
         source = self._sources.get(listener_id)
         if source is None or listener_id == request.participant_id:
             raise ValueError("청자 전용 트랙이 없습니다.")
         if source.sample_rate != SAMPLE_RATE_HZ or source.num_channels != 1:
             raise ValueError("통역 트랙은 24kHz 모노여야 합니다.")
-        if not pcm or len(pcm) % 2:
+        speech = pcm if isinstance(pcm, SpeechStream) else SpeechStream(pcm)
+        if speech is not pcm:
+            speech.end()
+        if not speech.pcm or len(speech.pcm) % 2:
             raise ValueError("16비트 음성 데이터가 올바르지 않습니다.")
 
         # 재접속한 청자의 새 트랙에 이전 세션의 음성이 섞이지 않도록 소스별로 나눈다.
@@ -125,7 +158,7 @@ class LiveKitOutput:
             entry = self._mixes[source] = mix, task
         mix, task = entry
         done = asyncio.get_running_loop().create_future()
-        mix.streams[done] = memoryview(pcm)
+        mix.streams[done] = _Voice(speech)
         try:
             await done
         finally:

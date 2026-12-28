@@ -1,8 +1,12 @@
 """음성 합성 단계. 실제 오디오 없이 첫 음성 조각까지의 결과만 흉내 낸다."""
 
+import asyncio
 from dataclasses import dataclass
 
 from interpretation.stages.translation import TranslationResult
+
+# 합성 서버의 첫 조각은 아주 짧아 바로 재생하면 끊긴다. 24kHz 모노 PCM16 1초가 모이면 시작한다.
+PLAYABLE_BYTES = 48_000
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,27 @@ class TtsResult:
     is_cancel: bool
     duration_ms: int
     error_code: str | None
+
+
+class SpeechStream:
+    """앞부분을 재생하는 동안 뒷부분을 이어 받는 통역음. 읽는 위치는 청자마다 따로 둔다."""
+
+    def __init__(self, pcm: bytes = b"") -> None:
+        self.pcm = bytearray(pcm)
+        self.ended = False
+        # 합성이 도중에 실패했다. 받은 앞부분도 더 재생하지 않는다.
+        self.failed = False
+
+    def end(self, *, failed: bool = False) -> None:
+        self.ended = True
+        self.failed = failed
+
+
+def lift_limit(limit: asyncio.Timeout, until: float | None = None) -> None:
+    """소리가 나가기 시작하면 첫 소리까지의 제한을 푼다. 이미 지났으면 시간 초과로 끝낸다."""
+    if limit.expired():
+        raise TimeoutError
+    limit.reschedule(until)
 
 
 def build_tts_request(

@@ -30,7 +30,7 @@ from interpretation.room_state import Participant, RoomState, watch_room_state
 from interpretation.stages.qwen_voice import synthesize_default
 from interpretation.stages.stt import SttRequest, SttResult, transcribe
 from interpretation.stages.translation import TranslationRequest, TranslationResult, translate
-from interpretation.stages.tts import TtsRequest, TtsResult
+from interpretation.stages.tts import SpeechStream, TtsRequest, TtsResult
 from interpretation.stages.voice import default_voice_id_for_number
 from interpretation.stages.voice_clone import VoiceClones
 from interpretation.voice_playback import create_voice_playback
@@ -82,7 +82,7 @@ class Utterance:
 
 
 class DeadlineClones(VoiceClones):
-    """합성에는 말이 끝난 뒤 통역에 준 시간에서 인식과 번역이 쓰고 남은 만큼만 준다."""
+    """재생을 시작할 때까지, 통역에 준 시간에서 인식과 번역이 쓰고 남은 만큼만 준다."""
 
     def __init__(
         self, room_id: str, session: aiohttp.ClientSession, api_base_url: str, token: str
@@ -246,6 +246,7 @@ class Interpreter:
                     clones=self._clones,
                     synthesize_default=synthesize_default,
                     fetch_wav=self._clones.speech.fetch_wav,
+                    stream_pcm=self._clones.speech.stream_default,
                     default_voice_id_for_number=default_voice_id_for_number,
                     timeout_ms=limit_ms,
                     # 앞말의 결과는 늦어도 이 시간 안에 나온다.
@@ -256,7 +257,11 @@ class Interpreter:
             await self._tracks.withdraw(self._tracks.sources.keys() - listener_ids)
 
     async def _play(
-        self, outcome: Outcome, listener_id: str, request: TtsRequest, pcm: bytes
+        self,
+        outcome: Outcome,
+        listener_id: str,
+        request: TtsRequest,
+        pcm: bytes | SpeechStream,
     ) -> None:
         source = self._tracks.sources.get(listener_id)
         if not source:
@@ -499,15 +504,18 @@ class Interpreter:
                 translation, utterance.start, sequence=sequence, original=original
             )
         finally:
-            del self._clones.deadlines[key]
-        if tts:
-            latency.tts = tts.duration_ms
+            self._clones.deadlines.pop(key, None)
         # 그사이 취소했거나 들을 사람이 모두 나갔거나, 동의가 없어 원음도 보내지 않는 말이다.
         if not tts or (tts.error_code and not utterance.original_allowed(speaker.participant_id)):
             self._log_latency(sequence, target_lang, "skipped")
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
-        """합성이 끝날 때마다, 재생을 기다리던 복제음을 다시 만들다 실패했을 때도 불린다."""
+        """재생을 시작할 만큼 합성했을 때와, 그 전이나 재생 도중에 합성이 실패했을 때 불린다."""
+        key = request.sequence, request.target_lang
+        # 재생을 시작한 뒤 복제가 철회되어 기본음을 다시 만들 때는 처음부터 다시 잰다.
+        self._clones.deadlines.pop(key, None)
+        if latency := self._latencies.get(key):
+            latency.tts = result.duration_ms
         if result.error_code:
             self._log_failure("tts", request.utterance_id, result.error_code)
         else:
