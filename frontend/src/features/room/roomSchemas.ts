@@ -113,7 +113,7 @@ export const roomDetailSchema = z
   }));
 export type RoomDetail = z.infer<typeof roomDetailSchema>;
 
-const termSchema = z
+export const termSchema = z
   .object({
     term_id: z.string().min(1),
     source_text: z.string().min(1),
@@ -130,6 +130,7 @@ const termSchema = z
     translations: v.translations,
     createdBy: v.created_by,
   }));
+export type Term = z.infer<typeof termSchema>;
 
 export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({

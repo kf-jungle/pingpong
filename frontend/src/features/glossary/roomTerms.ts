@@ -1,0 +1,64 @@
+import { z } from "zod";
+import { ApiError, createApi } from "../../shared/api/client";
+import { sessionFetch } from "../../shared/api/session";
+import { termSchema } from "../room/roomSchemas";
+
+export type RoomTermSession = { roomId: string; roomToken: string };
+
+export type RoomTermInput = {
+  sourceText: string;
+  sourceLang: string;
+  meaning?: string;
+  translations: Record<string, string>;
+  /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
+  oldTranslations?: Record<string, string>;
+};
+
+const request = createApi(sessionFetch);
+const inRoom = ({ roomId, roomToken }: RoomTermSession) => ({
+  params: { room_id: roomId },
+  headers: { Authorization: "Bearer " + roomToken },
+});
+
+/** 이 방에서 등록하거나 고친 용어만 온다. 기본 용어는 들어 있지 않다. */
+export async function listRoomTerms(
+  session: RoomTermSession,
+  signal?: AbortSignal,
+) {
+  const schema = z.object({ items: z.array(termSchema) });
+  const { items } = await request("R042", schema, {
+    ...inRoom(session),
+    signal,
+  });
+  return items;
+}
+
+export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
+  return request("R043", termSchema, {
+    ...inRoom(session),
+    body: {
+      source_text: term.sourceText,
+      source_lang: term.sourceLang,
+      meaning: term.meaning,
+      translations: term.translations,
+      old_translations: term.oldTranslations,
+    },
+  });
+}
+
+export function saveErrorMessage(error: unknown): string {
+  switch (error instanceof ApiError ? error.code : undefined) {
+    case "TERM_CONFLICT":
+      return "다른 사람이 먼저 고쳤어요. 지금 번역을 확인하고 다시 저장해 주세요.";
+    case "INVALID_REQUEST":
+      return "용어와 번역을 다시 확인해 주세요.";
+    case "ROOM_TOKEN_INVALID":
+      return "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+    case "INTERNAL_ERROR":
+      // 서버는 워커가 읽는 용어집을 바꾸지 못하면 저장도 취소한다.
+      return "저장하지 못했어요. 번역은 바뀌지 않았어요. 다시 시도해 주세요.";
+    default:
+      // 응답을 받지 못했거나 읽지 못했으면 서버에는 저장됐을 수도 있다.
+      return "저장됐는지 확인하지 못했어요. 목록을 확인하고 다시 시도해 주세요.";
+  }
+}
