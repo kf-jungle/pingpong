@@ -28,6 +28,10 @@ type Draft = {
   seen?: Term["translations"];
   /** 목록에서 골라 고치는 중이면 용어를 바꾸지 못하게 한다. */
   editing?: boolean;
+  /** 상대 언어를 모르면 번역을 적을 수 없다. 번역이 생겼거나 직접 적겠다고 할 때만 칸을 보여 준다. */
+  showTranslation?: boolean;
+  /** AI가 만든 번역을 손대지 않은 상태 */
+  fromAi?: boolean;
 };
 // 서버와 워커는 띄어쓰기와 대소문자만 다르면 같은 용어로 본다.
 const sameWord = (text: string) => text.replace(/\s+/g, "").toLowerCase();
@@ -122,6 +126,8 @@ export function RoomGlossary({
               ...now,
               translation: made.translations[targetOf(asked.sourceLang)] ?? "",
               seen: made.oldTranslations,
+              showTranslation: true,
+              fromAi: true,
             },
       ),
   });
@@ -148,6 +154,19 @@ export function RoomGlossary({
     remove.reset();
   }
 
+  /** 용어, 뜻, 언어를 바꾼다. AI가 만든 번역은 더는 맞지 않으므로 지우고 다시 만들게 한다. */
+  function changeSource(change: Partial<Draft>) {
+    setDraft({
+      ...draft,
+      ...(draft.fromAi && {
+        translation: "",
+        fromAi: false,
+        showTranslation: draft.editing,
+      }),
+      ...change,
+    });
+  }
+
   function edit(term: Term) {
     resetResults();
     setDraft({
@@ -157,6 +176,7 @@ export function RoomGlossary({
       meaning: term.meaning ?? "",
       seen: term.translations,
       editing: true,
+      showTranslation: true,
     });
   }
 
@@ -165,7 +185,8 @@ export function RoomGlossary({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (changing || preview.isPending || !terms.data) return;
+    if (!draft.showTranslation || changing || preview.isPending || !terms.data)
+      return;
     resetResults();
     const term: RoomTermInput = {
       sourceText: draft.sourceText.trim(),
@@ -190,8 +211,7 @@ export function RoomGlossary({
               value={draft.sourceLang}
               disabled={changing}
               onChange={(e) =>
-                setDraft({
-                  ...draft,
+                changeSource({
                   sourceLang: e.target.value === "en" ? "en" : "ko",
                   seen: undefined,
                 })
@@ -214,8 +234,7 @@ export function RoomGlossary({
             value={draft.sourceText}
             readOnly={draft.editing || save.isPending}
             onChange={(e) =>
-              setDraft({
-                ...draft,
+              changeSource({
                 sourceText: e.target.value,
                 seen: undefined,
               })
@@ -223,17 +242,18 @@ export function RoomGlossary({
           />
         </label>
         <label>
-          뜻 (선택)
+          뜻
           <input
             maxLength={200}
             placeholder="예: 기절한 적을 완전히 처치함"
             value={draft.meaning}
             readOnly={save.isPending}
-            onChange={(e) => setDraft({ ...draft, meaning: e.target.value })}
+            onChange={(e) => changeSource({ meaning: e.target.value })}
           />
         </label>
         <button
           type="button"
+          className={draft.showTranslation ? undefined : "cr-primary"}
           disabled={
             changing ||
             preview.isPending ||
@@ -245,7 +265,11 @@ export function RoomGlossary({
             preview.mutate(draft);
           }}
         >
-          {preview.isPending ? "번역 만드는 중" : "뜻으로 번역 만들기"}
+          {preview.isPending
+            ? "번역 만드는 중"
+            : preview.isError
+              ? "다시 시도"
+              : "번역 만들기"}
         </button>
         {made && made === draft.translation && (
           <p role="status">
@@ -255,28 +279,33 @@ export function RoomGlossary({
         {preview.isError && (
           <p role="alert">{previewErrorMessage(preview.error)}</p>
         )}
-        <label>
-          {languages[target]} 번역
-          <input
-            required
-            pattern=".*\S.*"
-            maxLength={100}
-            placeholder={target === "en" ? "예: finish him" : "예: 딸피"}
-            value={draft.translation}
-            readOnly={save.isPending}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                translation: e.target.value,
-                // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
-                seen: shown ?? {},
-              })
-            }
-          />
-        </label>
+        {draft.showTranslation && (
+          <label>
+            {languages[target]} 번역
+            <input
+              required
+              pattern=".*\S.*"
+              maxLength={100}
+              placeholder={target === "en" ? "예: finish him" : "예: 딸피"}
+              value={draft.translation}
+              readOnly={save.isPending}
+              // 직접 적겠다고 누른 버튼은 사라지므로, 키보드로 이어서 적을 수 있게 옮겨 준다.
+              autoFocus={!draft.translation}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  translation: e.target.value,
+                  fromAi: false,
+                  // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
+                  seen: shown ?? {},
+                })
+              }
+            />
+          </label>
+        )}
         {current && <p>지금 번역: {current}</p>}
-        <div className="room-terms-actions">
-          {(draft.editing || draft.seen) && (
+        {draft.showTranslation ? (
+          <div className="room-terms-actions">
             <button
               type="button"
               disabled={changing}
@@ -287,15 +316,24 @@ export function RoomGlossary({
             >
               취소
             </button>
-          )}
+            <button
+              type="submit"
+              className="cr-primary"
+              disabled={changing || preview.isPending || !terms.data}
+            >
+              {save.isPending ? "저장 중" : "저장"}
+            </button>
+          </div>
+        ) : (
           <button
-            type="submit"
-            className="cr-primary"
-            disabled={changing || preview.isPending || !terms.data}
+            type="button"
+            className="room-terms-direct"
+            disabled={changing}
+            onClick={() => setDraft({ ...draft, showTranslation: true })}
           >
-            {save.isPending ? "저장 중" : "저장"}
+            번역을 알면 직접 적기
           </button>
-        </div>
+        )}
         {save.isSuccess && (
           <p role="status">저장했어요. 다음 말부터 이 번역을 써요.</p>
         )}

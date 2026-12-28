@@ -23,6 +23,14 @@
   background: #f7f8fa;
   color: #606777;
 }
+.room-terms .room-terms-direct {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #606777;
+  text-decoration: underline;
+}
 .room-terms-actions {
   display: flex;
   justify-content: flex-end;

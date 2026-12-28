@@ -59,8 +59,13 @@ afterEach(() => {
 });
 
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+const writeDirectly = () =>
+  fireEvent.click(
+    screen.getByRole("button", { name: "번역을 알면 직접 적기" }),
+  );
 async function write(word: string, translation: string) {
   await screen.findByText("아직 고친 용어가 없어요.");
+  writeDirectly();
   fireEvent.change(field("한국어 용어"), { target: { value: word } });
   fireEvent.change(field("영어 번역"), { target: { value: translation } });
 }
@@ -163,6 +168,7 @@ test("번역을 적는 사이 다른 사람이 고친 용어는, 목록이 먼�
   const client = reopen();
   await screen.findByRole("button", { name: "확킬 고치기" });
   fireEvent.change(field("한국어 용어"), { target: { value: "확킬" } });
+  writeDirectly();
   fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
 
   items = [term("secure the kill")];
@@ -188,6 +194,7 @@ test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어
     </QueryClientProvider>,
   );
   const retry = await screen.findByRole("button", { name: "다시 불러오기" });
+  writeDirectly();
   // 지금 번역을 모르는 채로 저장하면 다른 사람이 고친 용어를 덮어쓸 수 있다.
   expect(screen.getByRole("button", { name: "저장" })).toHaveProperty(
     "disabled",
@@ -199,17 +206,19 @@ test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어
     items = [term("finish him")];
     return Promise.resolve(Response.json(items[0], { status: 201 }));
   };
-  await write("확킬", "finish him");
+  await screen.findByText("아직 고친 용어가 없어요.");
+  fireEvent.change(field("한국어 용어"), { target: { value: "확킬" } });
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
   submit();
   await screen.findByRole("button", { name: "확킬 고치기" });
 });
 
 const makePreview = () =>
-  fireEvent.click(screen.getByRole("button", { name: "뜻으로 번역 만들기" }));
+  fireEvent.click(screen.getByRole("button", { name: "번역 만들기" }));
 async function writeMeaning(word: string, meaning: string) {
   await screen.findByText("아직 고친 용어가 없어요.");
   fireEvent.change(field("한국어 용어"), { target: { value: word } });
-  fireEvent.change(field("뜻 (선택)"), { target: { value: meaning } });
+  fireEvent.change(field("뜻"), { target: { value: meaning } });
 }
 const previewed = (en: string, old: Record<string, string>) =>
   Response.json({
@@ -226,6 +235,9 @@ test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지
   onSave = () =>
     Promise.resolve(Response.json(term("finish the knock"), { status: 201 }));
   await writeMeaning(" 확킬 ", "기절한 적을 마무리");
+  // 상대 언어를 몰라도 쓸 수 있게, 번역이 생기기 전에는 뜻만 적게 한다.
+  expect(screen.queryByLabelText("영어 번역")).toBeNull();
+  expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
   makePreview();
 
   await screen.findByText("지금 번역: confirm the kill");
@@ -244,21 +256,83 @@ test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지
   });
 });
 
-test("번역을 만들지 못하면 직접 적어 저장할 수 있다", async () => {
+test("번역을 만들지 못하면 적은 내용을 남기고 다시 시도하게 한다", async () => {
+  onPreview = () =>
+    Promise.resolve(Response.json({ code: "AI_FAILED" }, { status: 502 }));
+  await writeMeaning("확킬", "마무리");
+  makePreview();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "다시 시도해 주세요",
+  );
+  expect(field("한국어 용어").value).toBe("확킬");
+  expect(field("뜻").value).toBe("마무리");
+  expect(screen.queryByLabelText("영어 번역")).toBeNull();
+
+  onPreview = () => Promise.resolve(previewed("finish him", {}));
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  await waitFor(() => expect(field("영어 번역").value).toBe("finish him"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("번역을 만들지 못해도 번역을 아는 사람은 직접 적어 저장할 수 있다", async () => {
   onPreview = () =>
     Promise.resolve(Response.json({ code: "AI_FAILED" }, { status: 502 }));
   onSave = () =>
     Promise.resolve(Response.json(term("finish him"), { status: 201 }));
   await writeMeaning("확킬", "마무리");
   makePreview();
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    "직접 적어 저장해 주세요",
-  );
+  await screen.findByRole("alert");
 
+  writeDirectly();
+  expect(document.activeElement).toBe(field("영어 번역"));
   fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
   submit();
   await screen.findByText(/저장했어요/);
   expect(screen.queryByRole("alert")).toBeNull();
+  // 다음 용어도 다시 뜻부터 적는다.
+  expect(screen.queryByLabelText("영어 번역")).toBeNull();
+});
+
+test("AI가 만든 번역은 용어, 뜻, 언어를 바꾸면 지우고, 직접 적은 번역은 남긴다", async () => {
+  onPreview = () => Promise.resolve(previewed("finish him", {}));
+  await writeMeaning("확킬", "마무리");
+  const change = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  // 상대 언어를 모르면 남아 있는 번역이 바뀐 용어와 맞지 않는 것을 알 수 없다.
+  for (const [name, value] of [
+    ["한국어 용어", "딸피"],
+    ["뜻", "체력이 거의 없음"],
+    ["용어 언어", "en"],
+  ]) {
+    makePreview();
+    await screen.findByLabelText("영어 번역");
+    change(name, value);
+    expect(screen.queryByLabelText(/번역$/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+  }
+
+  change("용어 언어", "ko");
+  writeDirectly();
+  change("영어 번역", "one shot");
+  change("뜻", "한 대만 맞으면 죽음");
+  expect(field("영어 번역").value).toBe("one shot");
+});
+
+test("고치던 용어에서 AI가 만든 번역이 지워져도 취소할 수 있다", async () => {
+  items = [term("camping")];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  onPreview = () => Promise.resolve(previewed("finish him", { en: "camping" }));
+  fireEvent.change(field("뜻"), { target: { value: "마무리" } });
+  expect(field("영어 번역").value).toBe("camping");
+  makePreview();
+  await waitFor(() => expect(field("영어 번역").value).toBe("finish him"));
+
+  fireEvent.change(field("뜻"), { target: { value: "처치" } });
+  expect(field("영어 번역").value).toBe("");
+  expect(screen.getByText("지금 번역: camping")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(field("한국어 용어").readOnly).toBe(false);
 });
 
 test("기다리는 동안 직접 적은 번역은 늦게 온 번역으로 덮지 않는다", async () => {
@@ -267,9 +341,10 @@ test("기다리는 동안 직접 적은 번역은 늦게 온 번역으로 덮지
   await writeMeaning("확킬", "마무리");
   makePreview();
   await screen.findByRole("button", { name: "번역 만드는 중" });
+  writeDirectly();
   fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
   finish(previewed("finish the knock", {}));
-  await screen.findByRole("button", { name: "뜻으로 번역 만들기" });
+  await screen.findByRole("button", { name: "번역 만들기" });
   expect(field("영어 번역").value).toBe("finish him");
   expect(screen.queryByRole("status")).toBeNull();
 });
@@ -343,6 +418,7 @@ test("이미 고친 용어를 다시 적으면 지금 번역을 보여 주고 �
   expect(screen.getByText("지금 번역: camping")).toBeTruthy();
 
   onSave = () => Promise.resolve(Response.json(term("holding")));
+  writeDirectly();
   fireEvent.change(field("영어 번역"), { target: { value: "holding" } });
   submit();
   await waitFor(() => expect(saves()).toHaveLength(1));
@@ -383,7 +459,7 @@ test("저장하는 동안에는 입력을 바꿀 수 없어, 새로 쓴 내용�
   await write("확킬", "finish him");
   submit();
   await screen.findByRole("button", { name: "저장 중" });
-  for (const name of ["한국어 용어", "뜻 (선택)", "영어 번역"])
+  for (const name of ["한국어 용어", "뜻", "영어 번역"])
     expect(field(name).readOnly).toBe(true);
 });
 
@@ -393,6 +469,7 @@ test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 �
   onSave = () =>
     Promise.resolve(Response.json(term("finish him"), { status: 201 }));
   fireEvent.change(field("영어 용어"), { target: { value: "one shot" } });
+  writeDirectly();
   fireEvent.change(field("한국어 번역"), { target: { value: "딸피" } });
   submit();
   await waitFor(() => expect(saves()).toHaveLength(1));

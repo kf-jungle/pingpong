@@ -86,7 +86,7 @@ const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와
 export function previewErrorMessage(error: unknown): string {
   return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
     ? roomEnded
-    : "번역을 만들지 못했어요. 번역을 직접 적어 저장해 주세요.";
+    : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";
 }
 
 export function deleteErrorMessage(error: unknown): string {
