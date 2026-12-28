@@ -25,9 +25,11 @@ import org.springframework.web.server.ResponseStatusException;
 class RoomCallController {
 
     private final RoomTokenService roomTokens;
+    private final InterpretationQuality quality;
 
-    RoomCallController(RoomTokenService roomTokens) {
+    RoomCallController(RoomTokenService roomTokens, InterpretationQuality quality) {
         this.roomTokens = roomTokens;
+        this.quality = quality;
     }
 
     @Operation(
@@ -79,13 +81,15 @@ class RoomCallController {
                     """
                     **우선순위:** P0 · **인증:** Participant
 
+                    - 워커가 통역음을 내보낸 때까지만 잰다. 청자 기기까지의 전송과 재생은 빠져 있어 실제로 들은 시간보다 짧다.
+                    - 이 방에 쌓인 기록 전체를 집계한다. 판마다 나누지 않는다.
                     - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
     @GetMapping("/rooms/{room_id}/metrics")
     RoomMetricsResponse getMetrics(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return new RoomMetricsResponse(quality.summarize(roomId));
     }
 
     @Operation(

@@ -306,7 +306,7 @@ sequenceDiagram
 |---|---|---|---|
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
-| P0 | `quality.recorded` | 발화 ID, 단계별 처리 시간, 실패한 단계 | 같은 `event_id`는 한 번만 PostgreSQL에 저장 |
+| P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
 | P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 역번역용으로 Redis에 잠시 보관 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
@@ -322,13 +322,16 @@ sequenceDiagram
 | `voice_clone.status` | `state` | string | O | `collecting`, `ready`, `failed` | 명세 |
 | `voice_clone.status` | `attempt` | integer | O | 시도 횟수. 1~5 | 명세 |
 | `voice_clone.status` | `reason` | string 또는 null | O | 마지막 시도의 실패 사유. 없으면 `null`. `TOO_NOISY` 외의 값은 미정 | 명세 |
-| `quality.recorded` | `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
+| `quality.recorded` | `utterance_id` | string | O | 발화 ID. 수신 언어가 여러 개면 언어마다 이벤트를 따로 보냄 | 명세(검토 중) |
+| `quality.recorded` | `source_lang`, `target_lang` | string | O | 말한 언어와 통역한 언어 | 제안 |
 | `quality.recorded` | `speech_ended_at` | string(UTC 시각) | O | 실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각 | 명세(검토 중) |
 | `quality.recorded` | `endpoint_detected_at` | string(UTC 시각) | O | 발화 종료를 판정한 시각 | 명세(검토 중) |
-| `quality.recorded` | `stage_ms` | object | O | 단계별 처리 시간(밀리초). 수신 언어가 여러 개일 때의 기록 단위는 미정 | 제안 |
+| `quality.recorded` | `stage_ms` | object | O | 단계별 처리 시간(밀리초). 0 이상 | 제안 |
 | `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 음성 인식 시간. 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 번역 시간. 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 음성 합성 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `total_ms` | integer 또는 null | O | 말끝 추정 시각부터 워커가 첫 소리를 내보낸 때까지의 시간(밀리초). 내보내지 않았으면 `null`. 청자 기기까지의 전송과 재생은 빠져 있음 | 제안 |
+| `quality.recorded` | `result` | string | O | 청자가 들은 것. `interpreted`(통역음), `original`(늦게 대신 들려준 원음), `live`(실시간 원음), `skipped`(내보내지 않음) | 제안 |
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
 
 **재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
