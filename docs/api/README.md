@@ -28,6 +28,7 @@
 - [TTS·입장 함수 입출력 형식](tts-room-functions.md): 워커가 부르는 TTS 함수와 Spring Boot 안의 입장 함수가 주고받는 형식 (제안)
 - [TTS 기본 목소리 ID와 배정 규칙](tts-voice.md): 화자별 기본 목소리 ID(`default_01`~`default_04`) 배정과 합성 입력 규칙 (제안)
 - [WebSocket 인증 전달 방식과 거부 응답](websocket-auth.md): `/ws/rooms/{room_id}` 첫 메시지 인증, 거부 코드, 회원 세션과의 구분 (제안)
+- [통역음과 원음 전환 형식](livekit-audio.md): 통역 워커와 브라우저가 LiveKit으로 주고받는 형식 (제안)
 
 API를 구현할 때는 `p0/`에서 해당 경로의 요청·응답 필드를 보고, 공통 규칙은 메인 API 명세서를 따른다.
 
