@@ -58,7 +58,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function details(code?: string) {
+function details(code?: string, nickname = "나") {
   return Response.json({
     ...detailFixture,
     invite: code
@@ -78,7 +78,7 @@ function details(code?: string) {
       {
         participant_id: current.participantId,
         number: 1,
-        nickname: "나",
+        nickname,
         speak_lang: "ko",
       },
     ],
@@ -341,6 +341,82 @@ test.each([
   expect(screen.getByLabelText("닉네임")).toBeTruthy();
 });
 
+async function pollFailure(status: number, code: string) {
+  useSession.setState({ current });
+  const request = mockCurrentRoom()
+    .mockResolvedValueOnce(details("045678", "기존 참여자"))
+    .mockResolvedValueOnce(Response.json({ code }, { status }));
+  openRoom("/rooms/current");
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(screen.getAllByText("기존 참여자").length).toBeGreaterThan(0);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(request).toHaveBeenCalledTimes(2);
+  return request;
+}
+
+test("방 재조회가 한 번 실패해도 목록을 유지하고 5초 뒤 자동 갱신한다", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = await pollFailure(500, "INTERNAL_ERROR");
+    expect.soft(screen.queryAllByText("기존 참여자").length).toBeGreaterThan(0);
+    expect
+      .soft(screen.queryByRole("heading", { name: "현재 방" }))
+      .not.toBeNull();
+    request.mockResolvedValueOnce(details("045678", "변경된 이름"));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByText("변경된 이름").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("기존 참여자")).toHaveLength(0);
+    expectDetailsOnly(request);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([
+  [401, "ROOM_TOKEN_INVALID"],
+  [403, "FORBIDDEN"],
+  [404, "NOT_FOUND"],
+] as const)(
+  "방 재조회가 %i이면 이전 정보를 숨기고 자동 조회를 멈춘 뒤 코드 입력을 허용한다",
+  async (status, code) => {
+    vi.useFakeTimers();
+    try {
+      const request = await pollFailure(status, code);
+      expect(screen.queryAllByText("기존 참여자")).toHaveLength(0);
+      expect(screen.queryByRole("button", { name: "참여자 초대" })).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(30000));
+      expect(request).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(
+        screen.getByRole("heading", { name: "코드 입력 화면" }),
+      ).toBeTruthy();
+      expect(useSession.getState().current).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+test("방 권한 거절 뒤 수동 재조회도 실패하면 이전 방 정보를 다시 노출하지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = await pollFailure(401, "ROOM_TOKEN_INVALID");
+    request.mockResolvedValueOnce(
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryAllByText("기존 참여자")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "참여자 초대" })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 async function failDetails(status: number, code: string) {
   useSession.setState({ current });
   const request = vi
@@ -366,6 +442,27 @@ test.each([
     expect(useSession.getState().current).toBeNull();
   },
 );
+
+test("최초 401 뒤 수동 조회가 500이어도 초대 코드 입력을 유지하고 자동 조회를 멈춘다", async () => {
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  expect(screen.getByRole("button", { name: "초대 코드 입력" })).toBeTruthy();
+  vi.useFakeTimers();
+  try {
+    request.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    expect.soft(request).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "초대 코드 입력" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 test("일시적 서버 오류는 현재 세션을 유지하고 재조회할 수 있다", async () => {
   const request = await failDetails(503, "INTERNAL_ERROR");

@@ -36,7 +36,7 @@ import {
 import "./currentRoom.css";
 
 import type { RoomDetail } from "./roomSchemas";
-import { useRoom, roomKey, type Room } from "./useRoom";
+import { useRoom, roomKey, roomAccessLost, type Room } from "./useRoom";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomDialog } from "./RoomDialog";
 import { RoomMovePreview } from "./RoomMovePreview";
@@ -76,6 +76,7 @@ function HostInvite({
       if (error instanceof ApiError && error.status === 0) return;
       // 발급 전에 시작한 조회가 새 코드를 덮어쓰지 않도록 한다.
       await client.cancelQueries({ queryKey });
+      if (roomAccessLost(client.getQueryState(queryKey)?.error)) return;
       // 응답 유실이나 408 이후에는 재조회가 보류돼도 만료됐을 수 있는 코드를 숨긴다.
       const rejected =
         error instanceof ApiError &&
@@ -192,7 +193,7 @@ function ConnectedRoom({
   const navigate = useNavigate();
   const { query } = useRoom(session);
   const error = query.error;
-  const accessLost =
+  const canReenter =
     error instanceof ApiError &&
     ((error.status === 401 && error.code === "ROOM_TOKEN_INVALID") ||
       (error.status === 403 && error.code === "FORBIDDEN") ||
@@ -213,7 +214,7 @@ function ConnectedRoom({
     useSession.setState({ current: null });
     void navigate("/screens/code", { replace: true });
   }
-  if (query.isPending || query.isError)
+  if (!query.data || roomAccessLost(error))
     return (
       <section
         className={home ? "cr-ui cr-feedback" : "cr-ui cr-lobby cr-feedback"}
@@ -223,7 +224,7 @@ function ConnectedRoom({
         ) : (
           <>
             <p role="alert">
-              {accessLost
+              {canReenter
                 ? "방이 종료됐거나 입장 권한이 만료됐어요. 다시 확인하거나 새 초대 코드를 입력해 주세요."
                 : roomError(error)}
             </p>
@@ -235,7 +236,7 @@ function ConnectedRoom({
             >
               다시 확인
             </button>
-            {accessLost && (
+            {canReenter && (
               <button
                 type="button"
                 disabled={query.fetchStatus !== "idle"}
