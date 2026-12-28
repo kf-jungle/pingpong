@@ -5,12 +5,11 @@ import {
   type ParticipantId,
 } from "../../app/store";
 import { useRoom } from "../room/useRoom";
-import { roomAvatarId } from "../room/roomAvatar";
 
 type Member = {
   key: string;
   id?: ParticipantId;
-  avatar: ParticipantId;
+  avatar?: ParticipantId;
   name: string;
   lang: string;
   speaking: boolean;
@@ -36,7 +35,6 @@ export function useCallRoom(channel?: Room): CallRoom | undefined {
         key: p.id,
         // 실제 참여자에게 시연용 사용자 메뉴나 발화 표시를 연결하지 않는다.
         id: p.id === live.myId ? "me" : undefined,
-        avatar: roomAvatarId(live.hostId, p.id),
         name: p.nickname,
         lang: p.speakLang.toUpperCase(),
         speaking: false,

@@ -1,5 +1,4 @@
 import notice from "../../../../contracts/examples/guest-consent-v6.json";
-import { saveGuestTranscript } from "../onboarding/guestConsentApi";
 import { useState } from "react";
 import {
   type ConsentTarget,
@@ -29,6 +28,7 @@ export function RoomConsentSettings({
     entry: RoomEntry;
     message: string;
   } | null>(null);
+  const [saved, setSaved] = useState<RoomEntry | null>(null);
   const [pending, setPending] = useState<RoomEntry | null>(null);
   if (!entry) return null;
   const saving = sameEntry(pending, entry);
@@ -43,6 +43,7 @@ export function RoomConsentSettings({
   const toggle = async (button: HTMLButtonElement) => {
     if (saving || !isCurrent()) return;
     setFailure(null);
+    setSaved(null);
     setPending(entry);
     const transcript = !consent.transcript;
     try {
@@ -55,9 +56,16 @@ export function RoomConsentSettings({
               .transcript,
         );
         if (!updated) return;
-        if (callConsentEntry() === updated && !transcript) stopRecording();
+        if (
+          import.meta.env.DEV &&
+          callConsentEntry() === updated &&
+          !transcript
+        )
+          stopRecording();
         if (target === "call" && callConsentEntry() !== updated) return;
-      } else if (receiptId) {
+      } else if (import.meta.env.DEV && receiptId) {
+        const { saveGuestTranscript } =
+          await import("../onboarding/guestConsentApi");
         await saveGuestTranscript(receiptId, transcript);
         const demo = read().roomEntry;
         if (!demo || demo !== entry || !isCurrent()) return;
@@ -65,6 +73,10 @@ export function RoomConsentSettings({
         if (!transcript) stopRecording();
       } else throw new ApiError("ROOM_TOKEN_INVALID", 401);
       if (!button.isConnected) return;
+      if (!import.meta.env.DEV) {
+        setSaved(entry);
+        return;
+      }
       notify(
         session ? "동의를 변경했어요." : "이 방의 모의 동의를 변경했어요.",
       );
@@ -87,14 +99,21 @@ export function RoomConsentSettings({
   return (
     <div className="set">
       <div className="grow">
-        <p>현재 방 대화 기록 동의{!session && " (시연)"}</p>
+        <p>
+          현재 방 대화 기록 동의{import.meta.env.DEV && !session && " (시연)"}
+        </p>
         <p className="mut">
-          {session ? "동의를 철회하면 기록을 중지해요." : notice.transcript}
+          {import.meta.env.DEV && !session
+            ? notice.transcript
+            : "동의를 철회하면 기록을 중지해요."}
         </p>
         {failure && sameEntry(failure.entry, entry) && (
           <p role="alert">{failure.message}</p>
         )}
-        {!session && (
+        {saved && sameEntry(saved, entry) && (
+          <p role="status">동의를 변경했어요.</p>
+        )}
+        {import.meta.env.DEV && !session && (
           <details className="guest-history">
             <summary>동의 이력 보관 안내 · 24시간</summary>
             <p>{notice.history}</p>

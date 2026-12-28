@@ -280,6 +280,7 @@
   flex: none;
 }
 .cr-rail .cr-list .av {
+  font-size: 12px;
   width: 22px;
   height: 22px;
 }
@@ -306,6 +307,7 @@
   padding-inline: 6px 0;
 }
 .cr-dock .cr-actions .av {
+  font-size: 13px;
   width: 26px;
   height: 26px;
   margin-inline: 4px;
@@ -428,6 +430,7 @@
   color: var(--cr-accent);
 }
 .cr-main:has(.cr-tools [aria-pressed="false"]) .cr-members .av {
+  font-size: var(--cr-expanded-initial, 30px);
   width: var(--cr-expanded-face, 80px);
   height: var(--cr-expanded-face, 80px);
 }
@@ -641,6 +644,7 @@
   }
   .cr-main .cr-members {
     --cr-expanded-face: 44px;
+    --cr-expanded-initial: 17px;
     padding: 14px 4px;
     gap: 8px;
     flex-wrap: nowrap;

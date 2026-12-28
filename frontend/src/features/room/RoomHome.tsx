@@ -29,6 +29,7 @@ export function RoomHome() {
           <h1>파티방 시작하기</h1>
           <p>방을 만들거나 초대받은 방에 입장하세요.</p>
         </header>
+        {state?.leftMessage && <p role="status">{state.leftMessage}</p>}
         {state?.roomAccessLost && (
           <p role="alert">
             방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해

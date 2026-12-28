@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { App } from "./App";
 
-test("첫 화면에 서비스 이름이 보인다", () => {
+test("첫 화면에 서비스 이름이 보인다", async () => {
   render(<App />);
+  await act(() => vi.dynamicImportSettled());
 
-  expect(screen.getByRole("heading", { name: "PingPong" })).toBeDefined();
+  expect(
+    await screen.findByRole("heading", { name: "PingPong" }),
+  ).toBeDefined();
 });

@@ -231,7 +231,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     import.meta.env.DEV ? "server" : "settings",
   );
   const [server, setServer] = useState("");
-  const serverParty = !invite && step === "server";
+  const serverParty = import.meta.env.DEV && !invite && step === "server";
   const settings = !invite && step === "settings";
   const profile = !invite && step === "profile" && !review;
   const submitting = useRef(false);
@@ -260,6 +260,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       if (useInvitation.getState().pending?.code === code) {
         useInvitation.setState({ pending: null });
       }
+      if (!import.meta.env.DEV) return;
       const input = read().code;
       if (input === code || input === "/i/" + code) update({ code: "" });
     },
@@ -310,7 +311,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         event.preventDefault();
         if (submitting.current || busy || full || invalid || uncertain) return;
         if (useSession.getState().current) return;
-        if (serverParty) {
+        if (import.meta.env.DEV && serverParty) {
           if (!servers.includes(server)) return;
           switchServer(server);
           void navigate("/screens/party-confirm");
@@ -363,7 +364,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           {settings ? "방 설정" : profile ? "내 프로필" : "설정 확인"}
         </div>
       )}
-      {serverParty && (
+      {import.meta.env.DEV && serverParty && (
         <fieldset className="room-fields" disabled={busy}>
           <label className="room-wide">
             서버 선택

@@ -1,3 +1,4 @@
+import { RoomAvatar } from "../room/RoomAvatar";
 import { languages } from "../onboarding/consent";
 import {
   AudioLines,
@@ -127,7 +128,11 @@ export function CallCorner() {
           <div className="corner-session">
             <button className="corner-room" data-go="party-call">
               <span className={room.members[0]?.speaking ? "speaking" : ""}>
-                <Avatar id={room.members[0]?.avatar ?? "me"} />
+                {room.members[0] && !room.members[0].avatar ? (
+                  <RoomAvatar nickname={room.members[0].name} />
+                ) : (
+                  <Avatar id={room.members[0]?.avatar ?? "me"} />
+                )}
               </span>
               <span>
                 <b>음성 연결됨</b>
@@ -293,7 +298,11 @@ export function Participants() {
               }
               title={name + " · " + lang}
             >
-              <Avatar id={avatar} size={40} />
+              {avatar ? (
+                <Avatar id={avatar} size={40} />
+              ) : (
+                <RoomAvatar nickname={name} />
+              )}
               <span>
                 <b>
                   {name}

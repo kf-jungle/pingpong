@@ -1,4 +1,4 @@
-import { roomAvatarId } from "./roomAvatar";
+import { RoomAvatar } from "./RoomAvatar";
 import { useState, type ReactNode } from "react";
 import {
   Bot,
@@ -39,10 +39,6 @@ type Controls = {
   change: (update: Partial<DemoState>) => void;
 };
 
-export function RoomAvatar({ room, id }: { room: Room; id: string }) {
-  return <Avatar id={roomAvatarId(room.hostId, id)} />;
-}
-
 export function CallDock({
   room,
   call,
@@ -50,7 +46,7 @@ export function CallDock({
   exit,
 }: Controls & { room: Room; exit: ReactNode }) {
   const me = room.participants.find((p) => p.id === room.myId);
-  const [speaker] = call.speaking;
+  const speaker = room.participants.find((p) => p.id === call.speaking[0]);
   const controls = [
     { key: "mic", label: "마이크", Icon: call.mic ? Mic : MicOff },
     {
@@ -64,7 +60,7 @@ export function CallDock({
     <section className="cr-dock" aria-label="통화 제어">
       <div className="cr-actions">
         {speaker ? (
-          <RoomAvatar room={room} id={speaker} />
+          <RoomAvatar nickname={speaker.nickname} />
         ) : (
           <AudioLines size={21} aria-hidden="true" />
         )}
@@ -111,7 +107,7 @@ export function CallDock({
       </div>
       {me && (
         <div className="cr-profile">
-          <RoomAvatar room={room} id={me.id} />
+          <RoomAvatar nickname={me.nickname} />
           <div>
             <b>{me.nickname}</b>
             <small>

@@ -48,6 +48,7 @@ import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { CallBar } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomAvatar } from "./RoomAvatar";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
 import type { CallState } from "../call/liveCall";
@@ -61,7 +62,6 @@ import {
 } from "./roomCall";
 import {
   CallDemo,
-  RoomAvatar,
   CallDock,
   DeviceCheck,
   type CallView,
@@ -373,7 +373,7 @@ function Members({
         );
         return (
           <li key={person.id} className={talking ? "cr-speaking" : undefined}>
-            <RoomAvatar room={room} id={person.id} />
+            <RoomAvatar nickname={person.nickname} />
             <div>
               <b>{person.nickname}</b>
               {self && <small> 나</small>}
@@ -462,13 +462,14 @@ function RoomView({
   room,
   home,
   session,
-  preview,
+  preview: previewControls,
 }: {
   room: Room;
   home: boolean;
   session?: RoomSession;
   preview?: { toggleRole: () => void; toggleHome: () => void };
 }) {
+  const preview = import.meta.env.DEV ? previewControls : undefined;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
     () => !window.matchMedia?.("(max-width: 720px)").matches,
@@ -586,7 +587,7 @@ function RoomView({
         </p>
         <HostInvite session={session} invite={room.invite!} />
       </RoomDialog>
-    ) : panel === "devices" ? (
+    ) : !import.meta.env.DEV ? null : panel === "devices" ? (
       <DeviceCheck
         close={close}
         start={() => {
@@ -657,9 +658,7 @@ function RoomView({
           </p>
           <div className="cr-avatars">
             {room.participants.map((p) => (
-              <span key={p.id} className="cr-avatar" title={p.nickname}>
-                {Array.from(p.nickname)[0]}
-              </span>
+              <RoomAvatar key={p.id} nickname={p.nickname} standalone />
             ))}
           </div>
           <div className="cr-actions">

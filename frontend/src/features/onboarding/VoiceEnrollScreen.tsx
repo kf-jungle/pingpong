@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { OnboardingGtL } from "../../shared/layouts";
+import { lazy, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { SpeakerTest } from "../voice/SpeakerTest";
 import { VoiceSummary } from "../voice/VoiceSummary";
@@ -11,13 +10,25 @@ import { Recognition } from "../voice/Recognition";
 import { uploadSample, deleteSample } from "../voice/voiceApi";
 import "./voiceEnroll.css";
 
+const OnboardingGtL = import.meta.env.DEV
+  ? lazy(async () => ({
+      default: (await import("../../shared/layouts/onboarding")).OnboardingGtL,
+    }))
+  : null;
+
 const prompts = [
   "내가 먼저 들어갈게, 엄호해 줘.",
   "오른쪽 건물 뒤에서 만나자.",
   "준비되면 다 같이 출발하자.",
 ];
 
-export function VoiceEnrollScreen() {
+export function VoiceEnrollScreen({
+  onContinue,
+  onDelete,
+}: {
+  onContinue?: () => void;
+  onDelete?: () => void;
+}) {
   const mic = useRecording(prompts.length);
   const [consent, setConsent] = useState(false);
   const uploaded = useSample();
@@ -83,7 +94,7 @@ export function VoiceEnrollScreen() {
 
   return (
     <div className="gt gt-c wide stp voice-enrollment">
-      {import.meta.env.DEV ? (
+      {import.meta.env.DEV && OnboardingGtL ? (
         <OnboardingGtL />
       ) : (
         <section className="gt-l t-b">
@@ -121,7 +132,7 @@ export function VoiceEnrollScreen() {
               }}
             />
           ) : uploaded ? (
-            <VoiceSummary autoId={autoId} />
+            <VoiceSummary autoId={autoId} onDelete={onDelete} />
           ) : (
             <>
               <SpeakerTest
@@ -231,6 +242,7 @@ export function VoiceEnrollScreen() {
               className="btn qui"
               type="button"
               data-go="home"
+              onClick={onContinue}
               disabled={saving}
             >
               {uploaded ? "계속" : "기본 목소리로 계속"}

@@ -41,7 +41,7 @@ export function RoomRealtime() {
       current.roomId !== state.roomId
     )
       return;
-    const call = read().invitedCall;
+    const call = import.meta.env.DEV ? read().invitedCall : null;
     const invited =
       call?.roomId === current.roomId &&
       call.participantId === current.participantId;
@@ -52,18 +52,18 @@ export function RoomRealtime() {
       !roomCode.safeParse(current.entryCode).success
     )
       return;
-    if (invited) move(null);
+    if (import.meta.env.DEV && invited) move(null);
     useSession.setState({ current: null });
+    const leftMessage = state.left
+      ? state.removedByHost
+        ? "방장이 회원님을 내보냈어요."
+        : "방에서 퇴장했어요."
+      : undefined;
     void navigate("/screens/code", {
       replace: true,
-      state: { roomAccessLost: !state.left },
+      state: { roomAccessLost: !state.left, leftMessage },
     });
-    if (!state.left) return;
-    notify(
-      state.removedByHost
-        ? "방장이 회원님을 내보냈어요."
-        : "방에서 퇴장했어요.",
-    );
+    if (import.meta.env.DEV && leftMessage) notify(leftMessage);
   }, [ended, roomToken, navigate]);
   return null;
 }

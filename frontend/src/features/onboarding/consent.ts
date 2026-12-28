@@ -1,4 +1,4 @@
-import notice from "../../../../contracts/examples/guest-consent-v6.json";
+import { translation } from "../../../../contracts/examples/guest-consent-v6.json";
 
 export const languages = {
   ko: "한국어",
@@ -17,7 +17,7 @@ export type MicStatus =
   "idle" | "granted" | "denied" | "unavailable" | "busy" | "unsupported";
 
 export const consentOptions = [
-  ["aiProcessing", "음성 사용 및 AI 통역 처리", notice.translation, true],
+  ["aiProcessing", "음성 사용 및 AI 통역 처리", translation, true],
   [
     "voiceEnrollment",
     "내 목소리 등록 및 복제",

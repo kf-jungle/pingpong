@@ -37,11 +37,16 @@ function invitedEntry(current: Current, call: InvitedCall) {
     : null;
 }
 
-export function useRoomConsentEntry(target: ConsentTarget): RoomEntry | null {
-  const current = useSession((s) => s.current);
-  const call = useDemo((s) =>
+function useDemoEntry() {
+  return useDemo((s) =>
     s.current === null ? null : (s.invitedCall ?? s.roomEntry),
   );
+}
+const useCallEntry = import.meta.env.DEV ? useDemoEntry : () => null;
+
+export function useRoomConsentEntry(target: ConsentTarget): RoomEntry | null {
+  const current = useSession((s) => s.current);
+  const call = useCallEntry();
   if (target === "room") return roomEntry(current);
   if (!call) return null;
   if ("roomId" in call) return invitedEntry(current, call);
@@ -49,6 +54,7 @@ export function useRoomConsentEntry(target: ConsentTarget): RoomEntry | null {
 }
 
 export function callConsentEntry() {
+  if (!import.meta.env.DEV) return null;
   const { current, invitedCall, roomEntry } = read();
   if (current === null) return null;
   return invitedCall

@@ -536,3 +536,45 @@ test.each(["left", "removed"])(
     expect(request).toHaveBeenCalledTimes(1);
   },
 );
+
+test("배포 방의 명단, 내 프로필과 발화자 표시에 닉네임의 첫 글자를 표시한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const info = await details("012345").json();
+  info.participants[0].nickname = "가람";
+  info.participants.push({
+    participant_id: "p_guest",
+    number: 2,
+    nickname: "👩‍💻개발자",
+    speak_lang: "en",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(info)),
+  );
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  const initials = (selector: string) =>
+    Array.from(
+      document.querySelectorAll(selector + " .cr-avatar"),
+      (element) => element.textContent,
+    );
+  for (const list of [".cr-list", ".cr-members"]) {
+    expect(initials(list)).toEqual(["가", "👩‍💻"]);
+  }
+  expect(initials(".cr-profile")).toEqual(["가"]);
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: "off",
+        soundBlocked: false,
+        speaking: ["p_guest"],
+        volumes: { p_guest: 1 },
+      },
+    }),
+  );
+  expect(initials(".cr-dock .cr-actions")).toEqual(["👩‍💻"]);
+  expect(document.querySelector(".cr-avatar svg")).toBeNull();
+});
