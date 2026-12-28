@@ -30,7 +30,7 @@ class TranslationConfig:
     provider: str = "fake"
     url: str = ""
     model: str = "google/gemma-4-E4B-it"
-    timeout_ms: int = 1000
+    timeout_ms: int = 1500
 
 
 @dataclass(frozen=True)

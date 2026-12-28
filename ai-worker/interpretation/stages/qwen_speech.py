@@ -2,6 +2,7 @@
 
 import struct
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 import aiohttp
 
@@ -77,6 +78,27 @@ class QwenSpeech:
         except aiohttp.ClientError as exc:
             raise OSError("기본음 서버 통신 실패") from exc
 
+    async def stream_default(self, text: str, voice: str, language: str) -> AsyncIterator[bytes]:
+        """fetch_wav와 같은 기본음을 만들어지는 대로 돌려준다."""
+        if not self._urls.default or not text.strip() or len(text) > 512:
+            raise ValueError("기본음 요청을 확인할 수 없습니다.")
+        body = {
+            "task_type": "CustomVoice",
+            "input": text,
+            "voice": voice,
+            "language": language.capitalize(),
+            "max_new_tokens": 375,
+            "response_format": "pcm",
+            "stream": True,
+            "stream_format": "audio",
+        }
+        try:
+            async with aclosing(self._stream(self._urls.default, body)) as stream:
+                async for pcm in stream:
+                    yield pcm
+        except aiohttp.ClientError as exc:
+            raise OSError("기본음 서버 통신 실패") from exc
+
     async def clone(self, text: str, lang: str, reference: str) -> AsyncIterator[bytes]:
         if not self._urls.clone or lang not in LANGUAGES or not text.strip() or len(text) > 512:
             raise ValueError("복제 요청을 확인할 수 없습니다.")
@@ -91,8 +113,13 @@ class QwenSpeech:
             "response_format": "pcm",
             "stream_format": "audio",
         }
+        async with aclosing(self._stream(self._urls.clone, body)) as stream:
+            async for pcm in stream:
+                yield pcm
+
+    async def _stream(self, url: str, body: dict[str, object]) -> AsyncIterator[bytes]:
         async with self._session.post(
-            self._urls.clone,
+            url,
             json=body,
             headers={"Accept-Encoding": "identity"},
             allow_redirects=False,
@@ -110,7 +137,7 @@ class QwenSpeech:
             async for chunk in response.content.iter_chunked(8192):
                 total += len(chunk)
                 if total > MAX_PCM:
-                    raise ValueError("복제음 크기 초과")
+                    raise ValueError("합성음 크기 초과")
                 pending.extend(chunk)
                 while not started and len(pending) >= FRAME:
                     frame = pending[:FRAME]

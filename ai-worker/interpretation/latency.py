@@ -27,6 +27,7 @@ class Latency:
     endpoint: int
     stt: int | None = None
     translate: int | None = None
+    # 합성을 시작한 뒤 재생할 만큼 모일 때까지
     tts: int | None = None
 
     def log(self, outcome: Outcome) -> None:
