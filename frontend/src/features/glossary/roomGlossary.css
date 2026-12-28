@@ -41,10 +41,10 @@
   padding: 10px 0;
   border-top: 1px solid #e4e6ec;
 }
-.room-terms li div {
+.room-terms li > div:first-child {
   display: grid;
   min-width: 0;
 }
-.room-terms li button {
+.room-terms li .room-terms-actions {
   flex: none;
 }

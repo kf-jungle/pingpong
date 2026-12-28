@@ -46,6 +46,62 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
   });
 }
 
+/** 뜻에 맞는 번역과 지금 쓰는 번역을 받는다. 서버에 저장하지는 않는다. */
+export function previewRoomTerm(
+  session: RoomTermSession,
+  term: { sourceText: string; sourceLang: string; meaning: string },
+) {
+  const translations = z.record(z.string(), z.string());
+  const schema = z
+    .object({ translations, old_translations: translations })
+    .transform((data) => ({
+      translations: data.translations,
+      oldTranslations: data.old_translations,
+    }));
+  return request("R044", schema, {
+    ...inRoom(session),
+    body: {
+      source_text: term.sourceText,
+      source_lang: term.sourceLang,
+      meaning: term.meaning,
+    },
+  });
+}
+
+export function deleteRoomTerm(
+  { roomId, roomToken }: RoomTermSession,
+  termId: string,
+) {
+  const { headers } = inRoom({ roomId, roomToken });
+  return request("R048", z.undefined(), {
+    params: { room_id: roomId, term_id: termId },
+    headers,
+  });
+}
+
+const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+
+export function previewErrorMessage(error: unknown): string {
+  return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
+    ? roomEnded
+    : "번역을 만들지 못했어요. 번역을 직접 적어 저장해 주세요.";
+}
+
+export function deleteErrorMessage(error: unknown): string {
+  switch (error instanceof ApiError ? error.code : undefined) {
+    case "FORBIDDEN":
+      return "등록한 사람이나 방장만 지울 수 있어요.";
+    case "NOT_FOUND":
+      return "이미 지워진 용어예요.";
+    case "ROOM_TOKEN_INVALID":
+      return roomEnded;
+    case "INTERNAL_ERROR":
+      return "지우지 못했어요. 번역은 바뀌지 않았어요. 다시 시도해 주세요.";
+    default:
+      return "지워졌는지 확인하지 못했어요. 목록을 확인해 주세요.";
+  }
+}
+
 export function saveErrorMessage(error: unknown): string {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "TERM_CONFLICT":
@@ -53,7 +109,7 @@ export function saveErrorMessage(error: unknown): string {
     case "INVALID_REQUEST":
       return "용어와 번역을 다시 확인해 주세요.";
     case "ROOM_TOKEN_INVALID":
-      return "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+      return roomEnded;
     case "INTERNAL_ERROR":
       // 서버는 워커가 읽는 용어집을 바꾸지 못하면 저장도 취소한다.
       return "저장하지 못했어요. 번역은 바뀌지 않았어요. 다시 시도해 주세요.";

@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { Term } from "../room/roomSchemas";
 import {
+  deleteErrorMessage,
+  deleteRoomTerm,
   listRoomTerms,
+  previewErrorMessage,
+  previewRoomTerm,
   saveErrorMessage,
   saveRoomTerm,
   type RoomTermInput,
@@ -18,8 +22,10 @@ type Draft = {
   sourceLang: Language;
   translation: string;
   meaning: string;
-  /** 고치기 시작할 때 보이던 번역 */
+  /** 화면에 보여 준 지금 번역. 저장할 때 서버의 값과 비교한다. */
   seen?: Term["translations"];
+  /** 목록에서 골라 고치는 중이면 용어를 바꾸지 못하게 한다. */
+  editing?: boolean;
 };
 const empty: Draft = {
   sourceText: "",
@@ -66,32 +72,76 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
     },
   });
 
-  function edit(term: Term) {
+  const preview = useMutation({
+    networkMode: "always",
+    mutationFn: (asked: Draft) =>
+      previewRoomTerm(session, {
+        sourceText: asked.sourceText.trim(),
+        sourceLang: asked.sourceLang,
+        meaning: asked.meaning.trim(),
+      }),
+    onSuccess: (made, asked) =>
+      setDraft((now) =>
+        // 기다리는 동안 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
+        now.sourceText !== asked.sourceText ||
+        now.meaning !== asked.meaning ||
+        now.translation !== asked.translation
+          ? now
+          : {
+              ...now,
+              translation: made.translations[targetOf(asked.sourceLang)] ?? "",
+              seen: made.oldTranslations,
+            },
+      ),
+  });
+
+  const remove = useMutation({
+    networkMode: "always",
+    mutationFn: (term: Term) => deleteRoomTerm(session, term.termId),
+    onSuccess: (_, term) =>
+      setDraft((now) =>
+        now.editing && now.sourceText === term.sourceText ? empty : now,
+      ),
+    // 실패해도 이미 지워졌을 수 있어 목록을 다시 읽는다.
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+  const changing = save.isPending || remove.isPending;
+
+  function resetResults() {
     save.reset();
+    preview.reset();
+    remove.reset();
+  }
+
+  function edit(term: Term) {
+    resetResults();
     setDraft({
       sourceText: term.sourceText,
       sourceLang: term.sourceLang,
       translation: term.translations[targetOf(term.sourceLang)] ?? "",
       meaning: term.meaning ?? "",
       seen: term.translations,
+      editing: true,
     });
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (save.isPending || !terms.data) return;
+    if (changing || preview.isPending || !terms.data) return;
+    resetResults();
     const term: RoomTermInput = {
       sourceText: draft.sourceText.trim(),
       sourceLang: draft.sourceLang,
       meaning: draft.meaning.trim() || undefined,
       translations: { [target]: draft.translation.trim() },
     };
-    // 기본 용어의 지금 번역은 아직 받아올 곳이 없다. 그 용어를 처음 고칠 때는 비교 없이 저장한다.
+    // 번역을 직접 적었으면 기본 용어의 지금 번역을 모른다. 그 용어를 처음 고칠 때는 비교 없이 저장한다.
     term.oldTranslations = draft.seen ?? find(terms.data, term)?.translations;
     save.mutate(term);
   }
 
   const current = draft.seen?.[target];
+  const made = preview.data?.translations[target];
   return (
     <div className="room-terms">
       <form onSubmit={submit}>
@@ -103,10 +153,48 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
             maxLength={100}
             placeholder="예: 확킬"
             value={draft.sourceText}
-            readOnly={!!draft.seen}
-            onChange={(e) => setDraft({ ...draft, sourceText: e.target.value })}
+            readOnly={draft.editing}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                sourceText: e.target.value,
+                seen: undefined,
+              })
+            }
           />
         </label>
+        <label>
+          뜻 (선택)
+          <input
+            maxLength={200}
+            placeholder="예: 기절한 적을 완전히 처치함"
+            value={draft.meaning}
+            onChange={(e) => setDraft({ ...draft, meaning: e.target.value })}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={
+            changing ||
+            preview.isPending ||
+            !draft.sourceText.trim() ||
+            !draft.meaning.trim()
+          }
+          onClick={() => {
+            resetResults();
+            preview.mutate(draft);
+          }}
+        >
+          {preview.isPending ? "번역 만드는 중" : "뜻으로 번역 만들기"}
+        </button>
+        {made && made === draft.translation && (
+          <p role="status">
+            번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요.
+          </p>
+        )}
+        {preview.isError && (
+          <p role="alert">{previewErrorMessage(preview.error)}</p>
+        )}
         <label>
           {languages[target]} 번역
           <input
@@ -121,22 +209,13 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
           />
         </label>
         {current && <p>지금 번역: {current}</p>}
-        <label>
-          뜻 (선택)
-          <input
-            maxLength={200}
-            placeholder="예: 기절한 적을 완전히 처치함"
-            value={draft.meaning}
-            onChange={(e) => setDraft({ ...draft, meaning: e.target.value })}
-          />
-        </label>
         <div className="room-terms-actions">
           {draft.seen && (
             <button
               type="button"
-              disabled={save.isPending}
+              disabled={changing}
               onClick={() => {
-                save.reset();
+                resetResults();
                 setDraft(empty);
               }}
             >
@@ -146,7 +225,7 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
           <button
             type="submit"
             className="cr-primary"
-            disabled={save.isPending || !terms.data}
+            disabled={changing || preview.isPending || !terms.data}
           >
             {save.isPending ? "저장 중" : "저장"}
           </button>
@@ -167,6 +246,10 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
           </button>
         </p>
       )}
+      {remove.isSuccess && (
+        <p role="status">지웠어요. 다음 말부터 고치기 전 번역을 써요.</p>
+      )}
+      {remove.isError && <p role="alert">{deleteErrorMessage(remove.error)}</p>}
       {terms.data?.length === 0 && <p>아직 고친 용어가 없어요.</p>}
       <ul>
         {terms.data?.map((term) => (
@@ -176,14 +259,27 @@ export function RoomGlossary({ session }: { session: RoomTermSession }) {
               <span>{Object.values(term.translations).join(" · ")}</span>
               {term.meaning && <small>{term.meaning}</small>}
             </div>
-            <button
-              type="button"
-              aria-label={term.sourceText + " 고치기"}
-              disabled={save.isPending}
-              onClick={() => edit(term)}
-            >
-              고치기
-            </button>
+            <div className="room-terms-actions">
+              <button
+                type="button"
+                aria-label={term.sourceText + " 고치기"}
+                disabled={changing}
+                onClick={() => edit(term)}
+              >
+                고치기
+              </button>
+              <button
+                type="button"
+                aria-label={term.sourceText + " 삭제"}
+                disabled={changing}
+                onClick={() => {
+                  resetResults();
+                  remove.mutate(term);
+                }}
+              >
+                삭제
+              </button>
+            </div>
           </li>
         ))}
       </ul>

@@ -21,13 +21,19 @@ const term = (en: string) => ({
 // 서버가 들고 있는 목록과, 저장 요청에 돌려줄 응답
 let items: ReturnType<typeof term>[];
 let onSave: () => Promise<Response>;
-const server = vi.fn((_path: string, init: RequestInit) =>
-  init.method === "POST" ? onSave() : Promise.resolve(Response.json({ items })),
-);
-const saves = () =>
+let onPreview: () => Promise<Response>;
+let onDelete: () => Promise<Response>;
+const server = vi.fn((url: string, init: RequestInit) => {
+  if (init.method === "DELETE") return onDelete();
+  if (init.method !== "POST") return Promise.resolve(Response.json({ items }));
+  return url === path ? onSave() : onPreview();
+});
+const posts = (url: string) =>
   server.mock.calls
-    .filter(([, init]) => init.method === "POST")
+    .filter(([sent, init]) => sent === url && init.method === "POST")
     .map(([, init]) => JSON.parse(String(init.body)) as unknown);
+
+const saves = () => posts(path);
 
 beforeEach(() => {
   items = [];
@@ -158,4 +164,115 @@ test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어
   await write("확킬", "finish him");
   submit();
   await screen.findByRole("button", { name: "확킬 고치기" });
+});
+
+const makePreview = () =>
+  fireEvent.click(screen.getByRole("button", { name: "뜻으로 번역 만들기" }));
+async function writeMeaning(word: string, meaning: string) {
+  await screen.findByText("아직 고친 용어가 없어요.");
+  fireEvent.change(field("한국어 용어"), { target: { value: word } });
+  fireEvent.change(field("뜻 (선택)"), { target: { value: meaning } });
+}
+const previewed = (en: string, old: Record<string, string>) =>
+  Response.json({
+    translations: { en },
+    old_translations: old,
+    old_meaning: null,
+  });
+
+test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지금 번역과 비교한다", async () => {
+  onPreview = () =>
+    Promise.resolve(
+      previewed("finish the knock", { en: "confirm the kill", ja: "確キル" }),
+    );
+  onSave = () =>
+    Promise.resolve(Response.json(term("finish the knock"), { status: 201 }));
+  await writeMeaning(" 확킬 ", "기절한 적을 마무리");
+  makePreview();
+
+  await screen.findByText("지금 번역: confirm the kill");
+  expect(field("영어 번역").value).toBe("finish the knock");
+  expect(posts(path + "/preview")).toEqual([
+    { source_text: "확킬", source_lang: "ko", meaning: "기절한 적을 마무리" },
+  ]);
+  expect(saves()).toEqual([]);
+
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  // 화면에 보이지 않는 언어까지 서버가 준 그대로 돌려보내야 충돌로 오해하지 않는다.
+  expect(saves()[0]).toMatchObject({
+    translations: { en: "finish the knock" },
+    old_translations: { en: "confirm the kill", ja: "確キル" },
+  });
+});
+
+test("번역을 만들지 못하면 직접 적어 저장할 수 있다", async () => {
+  onPreview = () =>
+    Promise.resolve(Response.json({ code: "AI_FAILED" }, { status: 502 }));
+  onSave = () =>
+    Promise.resolve(Response.json(term("finish him"), { status: 201 }));
+  await writeMeaning("확킬", "마무리");
+  makePreview();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "직접 적어 저장해 주세요",
+  );
+
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+  submit();
+  await screen.findByText(/저장했어요/);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("기다리는 동안 직접 적은 번역은 늦게 온 번역으로 덮지 않는다", async () => {
+  let finish: (response: Response) => void = () => {};
+  onPreview = () => new Promise((resolve) => (finish = resolve));
+  await writeMeaning("확킬", "마무리");
+  makePreview();
+  await screen.findByRole("button", { name: "번역 만드는 중" });
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+  finish(previewed("finish the knock", {}));
+  await screen.findByRole("button", { name: "뜻으로 번역 만들기" });
+  expect(field("영어 번역").value).toBe("finish him");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("용어를 지우면 목록에서 사라지고, 고치던 내용도 비운다", async () => {
+  items = [term("finish him")];
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  onDelete = () => {
+    items = [];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  fireEvent.click(screen.getByRole("button", { name: "확킬 삭제" }));
+  await screen.findByText("아직 고친 용어가 없어요.");
+  expect(screen.getByRole("status").textContent).toContain("지웠어요");
+  expect(field("한국어 용어").value).toBe("");
+  const [url, init] = server.mock.calls.find(
+    ([, sent]) => sent.method === "DELETE",
+  )!;
+  expect(url).toBe(path + "/t_1");
+  expect(new Headers(init.headers).get("Authorization")).toBe("Bearer token");
+});
+
+test("지울 권한이 없으면 이유를 알리고 용어를 남긴다", async () => {
+  items = [term("finish him")];
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+    </QueryClientProvider>,
+  );
+  onDelete = () =>
+    Promise.resolve(Response.json({ code: "FORBIDDEN" }, { status: 403 }));
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 삭제" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "등록한 사람이나 방장만",
+  );
+  expect(screen.getByRole("button", { name: "확킬 고치기" })).toBeTruthy();
 });
