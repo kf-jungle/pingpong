@@ -4,6 +4,7 @@ import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.RoomParticipation;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +25,17 @@ class RoomTermService {
     private final RoomTerms roomTerms;
     private final DefaultTerms defaultTerms;
     private final RoomGlossarySnapshots snapshots;
+    private final RoomParticipation participation;
 
     RoomTermService(
-            RoomTerms roomTerms, DefaultTerms defaultTerms, RoomGlossarySnapshots snapshots) {
+            RoomTerms roomTerms,
+            DefaultTerms defaultTerms,
+            RoomGlossarySnapshots snapshots,
+            RoomParticipation participation) {
         this.roomTerms = roomTerms;
         this.defaultTerms = defaultTerms;
         this.snapshots = snapshots;
+        this.participation = participation;
     }
 
     List<TermResponse> list(String roomId) {
@@ -57,6 +63,10 @@ class RoomTermService {
                 roomTerms
                         .lockRoom(me.roomId())
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        // 퇴장할 때 토큰을 바로 지우지 못했을 수 있다. 이미 나간 사람은 용어를 바꾸지 못하게 한다.
+        if (!participation.isActive(me.roomId(), me.participantId())) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
         var defaults = defaultTerms.find(room.game(), room.map());
         var before = roomTerms.findAll(me.roomId());
 

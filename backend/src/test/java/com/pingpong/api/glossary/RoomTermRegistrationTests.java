@@ -286,6 +286,24 @@ class RoomTermRegistrationTests {
     }
 
     @Test
+    @DisplayName("토큰이 남아 있어도 이미 나간 참여자는 용어를 바꾸지 못한다")
+    void rejectsParticipantWhoLeft() throws Exception {
+        db.update(
+                "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE participant_id = 'p_23'");
+
+        var response =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "translations": {"en": "knocked"}}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(savedTerms()).isZero();
+        assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("워커가 읽는 용어집을 바꾸지 못하면 DB 저장도 취소하고 실패로 알린다")
     void cancelsWhenGlossaryCannotBePublished() throws Exception {
         redis.delete(STATE);
