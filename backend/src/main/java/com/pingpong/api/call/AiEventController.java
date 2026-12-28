@@ -15,6 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Tag(name = "내부 API (통역 워커)")
 @RestController
 class AiEventController {
+    private final InterpretationStatuses statuses;
+
+    AiEventController(InterpretationStatuses statuses) {
+        this.statuses = statuses;
+    }
 
     @Operation(
             summary = "통역 상태, 목소리 복제 상태, 품질 기록 전달 (여러 건)",
@@ -32,6 +37,11 @@ class AiEventController {
     @PostMapping("/internal/ai-events")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void receive(@Valid @RequestBody ReceiveAiEventsRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        // 지원하지 않는 종류가 섞여 있으면 일부만 처리하고 성공을 돌려주지 않는다.
+        if (request.events().stream()
+                .anyMatch(event -> !(event instanceof InterpretationStatusEvent))) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        }
+        for (var event : request.events()) statuses.receive((InterpretationStatusEvent) event);
     }
 }

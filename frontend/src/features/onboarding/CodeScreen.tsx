@@ -1,10 +1,11 @@
 import { entryWarning, needsConfirmation } from "../room/entryWarning";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useDemo } from "../../app/store";
 import { useInvitation } from "./invitation";
 import { CodeInput } from "./CodeInput";
 
 export function CodeScreen({ showError = false }: { showError?: boolean }) {
+  const { state } = useLocation();
   const code = useDemo((s) => s.code);
   const failure = useInvitation((s) => s.failure);
   const invalid = showError && (failure ? failure.code === code : !code);
@@ -24,6 +25,12 @@ export function CodeScreen({ showError = false }: { showError?: boolean }) {
                 서버 또는 파티방 초대 코드나 링크를 입력해 주세요.
               </p>
             </header>
+            {state?.roomAccessLost && (
+              <p role="alert">
+                방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해
+                주세요.
+              </p>
+            )}
             {needsConfirmation("join") && (
               <p role="status">
                 {entryWarning.join} 초대 코드를 다시 입력해 주세요.

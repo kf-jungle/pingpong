@@ -18,6 +18,8 @@ import {
 import { emptyConsent } from "../onboarding/consent";
 import { needsTranscriptConsent } from "../records/consent";
 import { changeRoomConsent, useSession } from "../room/session";
+import { RoomVoice } from "../voice/RoomVoice";
+import { markReady, saveSample } from "../voice/sample";
 import { RoomConsentSettings } from "./RoomConsentSettings";
 
 function join() {
@@ -144,4 +146,120 @@ test("숫자 초대 후 시연으로 이동하면 시연 영수증만 바꾸고 
   );
   expect(useSession.getState().current).toBe(current);
   expect(current?.entry?.consent.transcript).toBe(false);
+});
+
+test.each([
+  "응답 지연",
+  "응답 유실",
+  "다른 탭에서 샘플 삭제",
+  "기록 동의 저장 거절",
+])(
+  "목소리 저장 직후 개인정보 설정으로 이동해 기록 동의를 변경한다 · %s",
+  async (outcome) => {
+    join();
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    saveSample("vs_first");
+    markReady("vs_first");
+    let committed = false;
+    let revoked = false;
+    let body: unknown = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, init) => {
+        if (url.endsWith("/consents")) {
+          body = JSON.parse(init.body);
+          return outcome === "기록 동의 저장 거절"
+            ? Response.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 })
+            : Response.json(body);
+        }
+        if (init.method === "PUT")
+          committed = JSON.parse(init.body).grant_voice_consent;
+        // PUT 응답은 삭제 이전의 값이고, 이후 조회는 서버의 최신 값을 반환한다.
+        const active = committed && !revoked;
+        if (init.method === "PUT") {
+          await response;
+          init.signal.throwIfAborted();
+          if (outcome === "응답 유실") throw new TypeError("offline");
+        }
+        return Response.json({
+          voice_sample_id: active ? "vs_first" : null,
+          voice_clone_on: active,
+          voice_sample_consent: active,
+          ai_processing_consent: true,
+          transcript_consent: false,
+          state: active ? "ready" : "none",
+        });
+      }),
+    );
+    try {
+      const view = render(<RoomVoice />);
+      fireEvent.click(await screen.findByRole("switch", { name: /복제 켜기/ }));
+      await waitFor(() => expect(committed).toBe(true));
+      view.rerender(<RoomConsentSettings />);
+      const toggle = screen.getByRole("switch", {
+        name: "현재 방 대화 기록 동의",
+      });
+      if (outcome === "다른 탭에서 샘플 삭제") {
+        revoked = true;
+        act(() => {
+          window.dispatchEvent(
+            new StorageEvent("storage", {
+              key: "pingpong.deletedVoice",
+              newValue: "vs_first",
+            }),
+          );
+        });
+      }
+      fireEvent.click(toggle);
+      release();
+      await waitFor(() => expect(body).not.toBeNull());
+      await waitFor(() => expect(toggle.hasAttribute("disabled")).toBe(false));
+      expect(body).toMatchObject({ voice_sample: !revoked, transcript: true });
+      if (outcome === "기록 동의 저장 거절") {
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
+        expect(screen.getByRole("alert").textContent).toContain(
+          "동의를 저장하지 못했어요",
+        );
+        act(() => {
+          join();
+        });
+        expect(screen.queryByRole("alert")).toBeNull();
+      } else {
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+      }
+    } finally {
+      saveSample(null);
+      release();
+    }
+  },
+);
+
+test("복제 동의 저장과 재확인이 모두 실패하면 이전 값을 보내지 않고 다음 요청에서 다시 확인한다", async () => {
+  const session = join();
+  const confirm = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(true);
+  const change = changeRoomConsent(
+    session,
+    "voiceEnrollment",
+    async () => {
+      throw new Error("timeout");
+    },
+    confirm,
+  );
+  await expect(change).rejects.toThrow("timeout");
+  const save = vi.fn(async () => true);
+  await expect(changeRoomConsent(session, "transcript", save)).rejects.toThrow(
+    "offline",
+  );
+  expect(save).not.toHaveBeenCalled();
+  await changeRoomConsent(session, "transcript", save);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ voiceEnrollment: true }),
+  );
+  expect(confirm).toHaveBeenCalledTimes(2);
 });
