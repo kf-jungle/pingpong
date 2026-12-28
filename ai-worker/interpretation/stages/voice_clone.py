@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import time
 from collections import defaultdict
@@ -17,6 +18,8 @@ from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
+
+logger = logging.getLogger(__name__)
 
 
 class SpeakerRequestBuilder(Protocol):
@@ -118,6 +121,8 @@ class VoiceClones:
             raise InactiveSpeaker
         if status == 204:
             access.denied = False
+        elif sample_id is not None:
+            logger.warning("복제 권한 확인 실패: status=%s", status or "unavailable")
         return not access.denied and (sample_id is None or status == 204)
 
     async def ready_ids(
@@ -179,7 +184,12 @@ class VoiceClones:
         return url
 
     async def _clone(
-        self, request: TtsRequest, sample_id: str, emit: Callable[[bytes], None]
+        self,
+        request: TtsRequest,
+        sample_id: str,
+        emit: Callable[[bytes], None],
+        *,
+        on_stream_open: Callable[[], None],
     ) -> None:
         access = self._access[request.participant_id]
         revocations = access.revocations
@@ -192,7 +202,9 @@ class VoiceClones:
         if access.denied or access.revocations != revocations:
             raise InactiveSpeaker
         async with aclosing(
-            self.speech.clone(request.text, request.target_lang, reference)
+            self.speech.clone(
+                request.text, request.target_lang, reference, on_stream_open=on_stream_open
+            )
         ) as stream:
             async for chunk in stream:
                 if access.revocations != revocations:
@@ -285,18 +297,26 @@ class VoiceClones:
                 if sample and len(self._token) >= 32:
                     reserve_ms = min(500, timeout_ms // 3) if timeout_ms >= 150 else 0
                     try:
-                        # 첫 조각까지만 기본음 시간을 남긴다. 송출 후에는 전체 기한을 쓴다.
-                        async with asyncio.timeout((timeout_ms - reserve_ms) / 1000) as first:
-
-                            def forward(pcm: bytes) -> None:
-                                if not sent:
-                                    first.reschedule(None)
-                                emit(pcm)
-
-                            await self._clone(request, sample, forward)
-                    except (TimeoutError, aiohttp.ClientError, ValueError):
+                        # 모델은 음성 생성 전에 PCM 응답을 연다. 정상 응답이 시작되면
+                        # 기본음에 남긴 시간까지 써서 첫 음성을 기다리되 발화 마감은 지킨다.
+                        async with asyncio.timeout((timeout_ms - reserve_ms) / 1000) as opening:
+                            await self._clone(
+                                request,
+                                sample,
+                                emit,
+                                on_stream_open=lambda: opening.reschedule(None),
+                            )
+                    except (TimeoutError, aiohttp.ClientError, ValueError) as failure:
                         if sent:
                             raise
+                        # 예외 문구에는 서명 주소나 모델 입력이 포함될 수 있다.
+                        logger.warning(
+                            "복제음 대체 시도: sequence=%d reason=%s elapsed_ms=%d budget_ms=%d",
+                            request.sequence,
+                            type(failure).__name__,
+                            elapsed(),
+                            timeout_ms,
+                        )
                 if not sent:
                     # 이전 발화의 대체 요청으로 철회 이후의 권한을 다시 열지 않는다.
                     if access.revocations != revocations or not await self._active(

@@ -104,7 +104,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   const current = useSession((s) => s.current);
   // 퇴장 시 세션이 먼저 지워지고 화면이 바뀐다. 이 사이에 자동 복귀를 시작하지 않는다.
   const [showedRoom, setShowedRoom] = useState(!!current);
-  // EntryForm이 세션을 저장한 뒤 성공 콜백에서 방으로 이동할 때까지 폼을 유지한다.
+  // 입장 요청이 끝날 때까지 폼을 유지한다.
   const entering = useIsMutating({ mutationKey: ["room", "entry"] }) > 0;
   // 입장 성공으로 초대가 지워져도 화면 이동이 끝날 때까지 현재 폼을 유지한다.
   const [pending] = useState(() => useInvitation.getState().pending);
@@ -138,6 +138,25 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
+    // 새로 입장한 화면에서만 등록을 안내한다. 초대 링크를 다시 열거나 복귀할 때는 방으로 간다.
+    if (
+      !showedRoom &&
+      current.entry &&
+      "termsAccepted" in current.entry &&
+      current.entryCode === code &&
+      (code || pathname === "/rooms/new")
+    ) {
+      return (
+        <Navigate
+          to={
+            current.entry.consent.voiceEnrollment
+              ? "/screens/voice-enroll"
+              : "/rooms/current"
+          }
+          replace
+        />
+      );
+    }
     if (code && code === current.entryCode)
       return <Navigate to="/rooms/current" replace />;
     return (

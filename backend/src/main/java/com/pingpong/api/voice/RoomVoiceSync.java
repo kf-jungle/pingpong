@@ -95,48 +95,52 @@ class RoomVoiceSync {
     private boolean publish(String id, Pending row) {
         String channel = "room:" + row.room();
         String key = channel + ":state";
-        String raw = redis.opsForValue().get(key);
-        if (raw == null) return row.left();
-        if (!(json.readTree(raw) instanceof ObjectNode state)
-                || !row.room().equals(state.path("room_id").asString())
-                || !state.path("participants").isArray()
-                || !state.path("version").isIntegralNumber()) return false;
-        ObjectNode target = null;
-        for (var part : state.path("participants")) {
-            if (part instanceof ObjectNode obj
-                    && id.equals(obj.path("participant_id").asString())) {
-                if (target != null) return false;
-                target = obj;
+        // 입장이나 다른 설정이 먼저 저장되면 다음 정리 주기까지 기본음이 나가지 않게 한다.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            String raw = redis.opsForValue().get(key);
+            if (raw == null) return row.left();
+            if (!(json.readTree(raw) instanceof ObjectNode state)
+                    || !row.room().equals(state.path("room_id").asString())
+                    || !state.path("participants").isArray()
+                    || !state.path("version").isIntegralNumber()) return false;
+            ObjectNode target = null;
+            for (var part : state.path("participants")) {
+                if (part instanceof ObjectNode obj
+                        && id.equals(obj.path("participant_id").asString())) {
+                    if (target != null) return false;
+                    target = obj;
+                }
             }
+            if (target == null && row.deleted().isEmpty()) return row.left();
+            if (target != null && row.deleted().isEmpty()) {
+                var before = target.deepCopy();
+                target.put("voice_clone_on", row.enabled());
+                target.put("voice_sample_id", row.sample());
+                if (before.equals(target)) return true;
+            }
+            long version = state.path("version").longValue() + 1;
+            state.put("version", version);
+            var event = json.createObjectNode().put("version", version);
+            if (row.deleted().isEmpty()) {
+                event.put("type", "settings.updated")
+                        .putObject("data")
+                        .put("participant_id", id)
+                        .put("voice_clone_on", row.enabled());
+            } else {
+                event.put("type", "voice_sample.deleted")
+                        .putObject("data")
+                        .put("voice_sample_id", row.deleted());
+            }
+            if (Long.valueOf(1)
+                    .equals(
+                            redis.execute(
+                                    SAVE,
+                                    List.of(key),
+                                    raw,
+                                    json.writeValueAsString(state),
+                                    channel,
+                                    json.writeValueAsString(event)))) return true;
         }
-        if (target == null && row.deleted().isEmpty()) return row.left();
-        if (target != null && row.deleted().isEmpty()) {
-            var before = target.deepCopy();
-            target.put("voice_clone_on", row.enabled());
-            target.put("voice_sample_id", row.sample());
-            if (before.equals(target)) return true;
-        }
-        long version = state.path("version").longValue() + 1;
-        state.put("version", version);
-        var event = json.createObjectNode().put("version", version);
-        if (row.deleted().isEmpty()) {
-            event.put("type", "settings.updated")
-                    .putObject("data")
-                    .put("participant_id", id)
-                    .put("voice_clone_on", row.enabled());
-        } else {
-            event.put("type", "voice_sample.deleted")
-                    .putObject("data")
-                    .put("voice_sample_id", row.deleted());
-        }
-        return Long.valueOf(1)
-                .equals(
-                        redis.execute(
-                                SAVE,
-                                List.of(key),
-                                raw,
-                                json.writeValueAsString(state),
-                                channel,
-                                json.writeValueAsString(event)));
+        return false;
     }
 }
