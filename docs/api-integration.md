@@ -46,7 +46,7 @@
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | — |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
-| X | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | — |
+| O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이번 판의 통역 지연 조회 | — |
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
@@ -144,7 +144,7 @@
 | X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
 | O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
 | O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
-| O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 음성 연결은 미검증 |
+| O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | — |
 | X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
@@ -242,14 +242,11 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 
 ## 팀 문서
 
-동기화 시각은 한국 시간이며, 새 명세와 담당 변경은 원본을 먼저 확인한다.
+담당 변경은 노션의 역할 문서를, API 형식은 저장소의 명세를 먼저 확인한다. 동기화 시각은 한국 시간이다.
 
 - [역할 분담](https://app.notion.com/p/43d8179eb51f80cea243d1250e5b129c) · 2026-12-24 19:45:25 KST
 - [지호 역할](https://app.notion.com/p/4408179eb51f80bda567c123925a1072) · 2026-12-24 19:45:49 KST
 - [상철 역할](https://app.notion.com/p/4408179eb51f8052b9b0d5e2547103c5) · 2026-12-24 19:45:55 KST
 - [소희 역할](https://app.notion.com/p/4408179eb51f80d7b04cef0b73e18bba) · 2026-12-24 19:45:52 KST
 - [영민 역할](https://app.notion.com/p/4408179eb51f80c19251ffc9bb4c6683) · 2026-12-24 19:45:28 KST
-- [API 명세서](https://app.notion.com/p/43e8179eb51f80cdbf47ee64aa804471) · 2026-12-24 19:35:21 KST
-- [REST API 명세서](https://app.notion.com/p/43e8179eb51f80f5bab9e822c489a0ad) · 2026-12-24 19:36:22 KST
-- [WebSocket 이벤트 명세서](https://app.notion.com/p/4408179eb51f81af92eefd2bab065de8) · 2026-12-24 19:37:23 KST
-- [AI 인터페이스 명세서](https://app.notion.com/p/43e8179eb51f8003aa78f7a8982f080d) · 2026-12-24 19:38:22 KST
+- API 명세: [메인](api/overview.md) · [REST](api/rest.md) · [WebSocket 이벤트](api/websocket.md) · [AI 인터페이스](api/ai-interface.md)

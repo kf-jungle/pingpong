@@ -1,22 +1,22 @@
 # API 문서
 
-팀 노션의 API 문서를 마크다운으로 옮긴 사본이다. **기준은 팀 노션이다.** 사본과 다르면 노션을 따른다.
+**API 명세의 기준은 이 폴더다.** 2026-12-24 21:10에 팀 노션에서 옮겼고, 노션의 API 문서는 더 고치지 않는다. 둘이 다르면 이 폴더를 따른다.
 
-옮긴 시각: 2026-12-24 21:10. 모든 문서는 아직 팀 검토 전이다.
+아직 팀 검토 전인 항목이 많다. 구현하면서 정한 내용은 담당자가 이 폴더에 반영한다.
 
 ## 방 생성과 초대 입장 (2026-12-28, PP-14 리뷰 반영)
 
 웹은 [방 생성 R022](../../contracts/room/create.request.json)과 [초대 입장 R026](../../contracts/room/invite-join.request.json)에서 최상위 필드 `notice_version: "room-entry-v1"`과 `terms_accepted: true`를 반드시 보낸다. 서버는 누락·null·다른 버전을 422 `INVALID_REQUEST`, 약관 거절을 422 `CONSENT_REQUIRED`로 처리한다. 기존 `consents` 세 항목과 입장 후 변경 R029는 그대로다. [최초 동의 이력](../room-entry.md#최초-입장-동의-이력)에 구버전 영향과 검증 방법을 정리했다.
 
-R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세션 확보는 [재시도 예시와 오류 처리](../room-entry.md)를 참고한다. 게스트는 방을 만들기 전에 `POST /guest-sessions`로 세션을 확보한다. 아래 원본 사본과 다른 최초 동의 규칙은 위의 날짜와 계약 예시를 기준으로 검증한다.
+R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세션 확보는 [재시도 예시와 오류 처리](../room-entry.md)를 참고한다. 게스트는 방을 만들기 전에 `POST /guest-sessions`로 세션을 확보한다.
 
 ## 입장 동의 기준 보완 (2026-12-25, PR #155)
 
-12월 24일 REST·P0 사본에는 `voice_sample` 거절 시 입장이 제한된다고 적혀 있다. [PR #155에서 합의한 입장 기준](../room-contracts.md#회원방참여자-저장-구조)에 따라 세 동의 필드를 모두 보낸다. `ai_processing`은 반드시 `true`여야 하며, `voice_sample`과 `transcript`는 각각 동의 여부를 선택한다.
+12월 24일 노션 명세에는 `voice_sample` 거절 시 입장이 제한된다고 적혀 있었다. 이 폴더의 명세는 고쳤다. [PR #155에서 합의한 입장 기준](../room-contracts.md#회원방참여자-저장-구조)에 따라 세 동의 필드를 모두 보낸다. `ai_processing`은 반드시 `true`여야 하며, `voice_sample`과 `transcript`는 각각 동의 여부를 선택한다.
 
 ## 읽는 순서
 
-| 문서 | 내용 | 노션 마지막 수정 |
+| 문서 | 내용 | 옮긴 노션 문서의 수정 시각 |
 |---|---|---|
 | [메인 API 명세서](overview.md) | 공통 규칙, 오류 코드, 인증 | 2026-12-24 16:28 |
 | [REST API 명세서](rest.md) | 브라우저와 Spring Boot가 주고받는 HTTP API 목록 | 2026-12-24 17:01 |
@@ -28,7 +28,7 @@ R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세�
 | [P0 요청·응답: 동의·목소리 샘플·메시지 (소희, 12개)](p0/consent-voice-message.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:55 |
 | [P0 요청·응답: 용어집·서버·채널·번역 (상철, 19개)](p0/glossary-server-translation.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:56 |
 
-노션 사본이 아닌 문서도 있다.
+처음부터 저장소에서 쓴 문서도 있다.
 
 - [STT·번역 입출력 형식](stt-translation.md): 워커 안의 STT·번역 함수가 주고받는 형식 (팀 확인 중)
 - [TTS·입장 함수 입출력 형식](tts-room-functions.md): 워커가 부르는 TTS 함수와 Spring Boot 안의 입장 함수가 주고받는 형식 (제안)
@@ -57,7 +57,6 @@ REST API를 Controller와 요청·응답 DTO로 옮겨 두었다. API 서버를 
 
 ## 고칠 때
 
-1. 팀 노션의 원본을 먼저 고친다.
-2. 같은 내용을 이 폴더에 반영하고, 문서 위쪽과 이 표의 날짜를 바꾼다.
-3. REST API가 바뀌면 Controller와 DTO도 함께 고친다. Swagger는 코드를 따라 바뀐다.
-4. JSON 예시가 바뀌면 `contracts/`의 예시와 테스트도 함께 고친다.
+1. API를 바꾸는 PR에서 이 폴더의 명세를 함께 고친다. 노션은 고치지 않는다.
+2. REST API가 바뀌면 Controller와 DTO도 함께 고친다. Swagger는 코드를 따라 바뀐다.
+3. JSON 예시가 바뀌면 `contracts/`의 예시와 테스트도 함께 고친다.

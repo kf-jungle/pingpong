@@ -6,7 +6,7 @@
 
 | 근거 | 뜻 |
 |---|---|
-| 명세 | `docs/api/`의 팀 명세 사본에 있는 값 |
+| 명세 | `docs/api/`의 팀 명세에 있는 값 |
 | 제안 | 담당자가 제안하는 값. 확정 전 |
 | 추측 | 근거 문서 없이 채운 값. 확정된 사실이 아니다 |
 | 미정 | 값이 없다. [8장](#8-미정)에 모았다 |
@@ -517,7 +517,7 @@
 | X4 | `participants[].default_voice_id`를 더해도 방 상태의 기존 필드는 이름과 뜻이 바뀌지 않는다 | [`ai-interface.md`](ai-interface.md) 4장 |
 | X5 | 입장 API 5개(방 생성, 초대 입장, 음성 채널 입장, 1:1 통화 발신과 수락)는 `currentUser`와 `joinRoom`으로, 퇴장과 내보내기 API는 6.6절의 참여자 확인과 `disconnect`로 만들 수 있다. 1:1 통화와 음성 채널의 방을 만드는 함수는 아직 없다 (U12) | [`rest.md`](rest.md) 13장 "입장", [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md) |
 | X6 | LiveKit 웹훅 요청의 값으로 `handlePresence`의 입력을 모두 채울 수 있다 | [`p0/auth-profile-call.md`](p0/auth-profile-call.md) |
-| X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 명세의 방 조회와 토큰 재발급에는 403 `FORBIDDEN`으로, 공통 오류 표에는 유효하지 않은 `room_token`이 401 `LOGIN_REQUIRED`로 적혀 있다. 에러 코드 표에는 `ROOM_TOKEN_INVALID`가 없다. 그대로 만들면 화면이 로그인 화면으로 보낼 수 있어 노션 명세를 고쳐야 한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md), [`p0/README.md`](p0/README.md), [`overview.md`](overview.md) 5장 |
+| X7 | 퇴장했거나 내보낸 사람의 요청은 6.6절에 따라 401 `ROOM_TOKEN_INVALID`가 된다. 화면은 로그인 화면이 아니라 초대 코드 재입장으로 안내한다 | [`p0/room-friend-dm-file.md`](p0/room-friend-dm-file.md), [`p0/auth-profile-call.md`](p0/auth-profile-call.md), [`p0/README.md`](p0/README.md), [`overview.md`](overview.md) 5장 |
 | X8 | T8은 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항과 다르다. 08항은 발화 시작 순번을 매기고, 우선순위가 같으면 먼저 말한 순서를 지킨다고 적었다. 기능 목록은 순서를 지킨다고만 적어 어느 쪽인지 정하지 않았다. 영민, 소희와 합의한 뒤 한쪽을 고쳐야 한다 | 팀 노션 "실시간 음성 통역 AI 상세 아키텍처" 08항, "전체 기능 목록"의 "재생 순서 관리" |
 
 ## 8. 미정
