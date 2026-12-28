@@ -1,6 +1,9 @@
 package com.pingpong.api.glossary;
 
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.ItemsResponse;
+import com.pingpong.api.websocket.GlossaryAction;
+import com.pingpong.api.websocket.RoomEventPublisher;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -8,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +26,14 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class RoomGlossaryController {
 
+    private final RoomTermService roomTerms;
+    private final RoomEventPublisher events;
+
+    RoomGlossaryController(RoomTermService roomTerms, RoomEventPublisher events) {
+        this.roomTerms = roomTerms;
+        this.events = events;
+    }
+
     @Operation(summary = "방 용어 목록", description = "**우선순위:** P0 · **인증:** Participant")
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(
@@ -29,8 +41,9 @@ class RoomGlossaryController {
             description = "조회 성공. 이 방에서 등록·교정한 용어 (제안)",
             useReturnTypeSchema = true)
     @GetMapping("/rooms/{room_id}/glossary")
-    ItemsResponse<TermResponse> list(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ItemsResponse<TermResponse> list(
+            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
+        return new ItemsResponse<>(roomTerms.list(me));
     }
 
     @Operation(
@@ -52,11 +65,19 @@ class RoomGlossaryController {
     @ApiResponse(
             responseCode = "409",
             description = "`TERM_CONFLICT`: `old_translations`가 현재 값과 다름")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`INVALID_REQUEST`: 원래 표현이나 번역이 비었거나 너무 김, 원래 언어의 번역을 보냄")
     @PostMapping("/rooms/{room_id}/glossary")
     ResponseEntity<TermResponse> register(
             @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody RegisterTermRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        var registered = roomTerms.register(me, request);
+        // register 가 저장을 확정하고 돌아온 뒤에 보낸다. 먼저 보내면 취소된 용어가 화면에 남을 수 있다.
+        events.publishGlossaryUpdated(me.roomId(), GlossaryAction.UPSERT, registered.term());
+        return ResponseEntity.status(registered.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(registered.term());
     }
 
     @Operation(

@@ -127,6 +127,42 @@ def test_목표_언어_뜻이_없는_용어는_보내지_않는다() -> None:
     assert "연막" not in body["messages"][0]["content"]
 
 
+CONFIRM = Term("d_1", "MECHANIC", "확킬", "ko", {"en": "confirm the kill"})
+
+
+def glossary_lines(source: str, target: str, text: str, *terms: Term) -> list[str]:
+    """지시문에 확정 용어로 들어간 줄만 돌려준다."""
+    request = replace(REQUEST, source_lang=source, target_lang=target, text=text, terms=terms)
+    _, [body] = call(says("마무리해" if target == "ko" else "Confirm it."), request)
+    system = body["messages"][0]["content"]
+    return [line for line in system.splitlines() if line.startswith("- ")]
+
+
+def test_방에서_고친_번역이_있으면_반대_방향의_기본_번역은_보내지_않는다() -> None:
+    # 용어를 찾을 때처럼 대소문자와 띄어쓰기는 구분하지 않는다.
+    fixed = Term("t_1", "ROOM", "Confirm  the kill", "en", {"ko": "마무리"})
+
+    assert glossary_lines("en", "ko", "confirm the kill", CONFIRM, fixed) == [
+        "- Confirm the kill = 마무리"
+    ]
+    assert glossary_lines("ko", "en", "확킬해", CONFIRM, fixed) == ["- 확킬 = confirm the kill"]
+
+
+def test_방에서_양쪽_방향을_고쳤으면_말한_언어로_고친_번역을_쓴다() -> None:
+    to_en = Term("t_1", "ROOM", "확킬", "ko", {"en": "finish him"})
+    to_ko = Term("t_2", "ROOM", "finish him", "en", {"ko": "마무리"})
+
+    assert glossary_lines("en", "ko", "finish him", to_en, to_ko) == ["- finish him = 마무리"]
+
+
+def test_고친_번역이_목표_언어가_아니면_기본_번역을_쓴다() -> None:
+    to_ja = Term("t_1", "ROOM", "confirm the kill", "en", {"ja": "とどめ"})
+
+    assert glossary_lines("en", "ko", "confirm the kill", CONFIRM, to_ja) == [
+        "- confirm the kill = 확킬"
+    ]
+
+
 def test_언어가_다르면_끊고_틀린_답을_보여_주며_다시_묻는다() -> None:
     result, received = call(says("거기 들어가지 마세요. 위험합니다.", "Don't go in there."))
 
