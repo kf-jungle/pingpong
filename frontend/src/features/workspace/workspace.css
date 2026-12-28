@@ -7,6 +7,9 @@
   text-decoration: none;
   color: inherit;
 }
+.web .web-grid a.cr-primary {
+  color: white;
+}
 .web .web-grid .web-logo,
 .web .web-account,
 .web .web-account a {
