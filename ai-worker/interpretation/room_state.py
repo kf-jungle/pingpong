@@ -30,6 +30,8 @@ class Participant:
 
 @dataclass(frozen=True)
 class RoomState:
+    version: int
+    glossary_version: int
     game: str
     participants: dict[str, Participant]
     terms: tuple[Term, ...]
@@ -48,6 +50,8 @@ async def read_room_state(
         room_id, redis.get, last_terms, lambda items: on_participants(_participants(items))
     )
     return RoomState(
+        version=snapshot.version,
+        glossary_version=snapshot.glossary_version,
         game=snapshot.game,
         participants=_participants(snapshot.participants),
         terms=snapshot.terms,
