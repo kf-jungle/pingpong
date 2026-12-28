@@ -117,7 +117,7 @@ def test_같은_언어와_동의_철회_및_번역_실패에는_합성하지_않
     asyncio.run(run())
 
 
-def test_동의하고_준비된_샘플만_넘기고_철회되면_대기중_복제음을_지운다() -> None:
+def test_동의하고_준비된_샘플만_넘기고_철회되면_대기중_복제음을_기본음으로_바꾼다() -> None:
     async def run() -> None:
         snapshot = room()
         snapshot.participants["p_1"].update(voice_clone_on=True, voice_sample_id="vs_123")
@@ -130,9 +130,13 @@ def test_동의하고_준비된_샘플만_넘기고_철회되면_대기중_복�
         await player.update(room(), next_sequence=4)
         player.skip(1, "en")
         await player.drain()
-        sink.assert_awaited_once()
-        assert sink.await_args.args[1].sequence == 3
-        assert sink.await_args.args[1].default_voice_id == "default_01"
+        assert render.await_count == 3
+        assert render.await_args.args[0].sequence == 2
+        assert render.await_args.args[0].voice_sample_id is None
+        requests = [call.args[1] for call in sink.await_args_list]
+        assert [request.sequence for request in requests] == [2, 3]
+        assert all(request.voice_sample_id is None for request in requests)
+        assert all(request.default_voice_id == "default_01" for request in requests)
         await player.close()
 
     asyncio.run(run())

@@ -76,6 +76,7 @@ class _Clip:
     request: TtsRequest
     pcm: bytes = field(repr=False)
     original: OriginalAudio | None = None
+    fallback: OriginalAudio | None = None
     ready_at: float = field(default_factory=monotonic)
 
 
@@ -95,7 +96,7 @@ class _Listener:
         self.skipped: set[int] = set()
         self.failed = False
         self.changed = asyncio.Event()
-        self.current: TtsRequest | None = None
+        self.current: _Clip | None = None
         self.task: asyncio.Task[None] | None = None
 
     def set_language(self, sequence: int, language: str | None) -> None:
@@ -167,9 +168,9 @@ class _Listener:
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._run())
 
-    def cancel(self, matches: Callable[[TtsRequest], bool]) -> None:
+    def cancel(self, matches: Callable[[_Clip], bool]) -> None:
         for number, clip in list(self.pending.items()):
-            if matches(clip.request):
+            if matches(clip):
                 del self.pending[number]
                 self.put(number, None)
         if self.current and matches(self.current) and self.task:
@@ -208,7 +209,7 @@ class _Listener:
                 self.skipped = {n for n in self.skipped if n > self.next_sequence}
             clip = self.pending.pop(self.next_sequence)
             self.next_sequence += 1
-            self.current = clip.request
+            self.current = clip = replace(clip, fallback=None)
             try:
                 if clip.original is None:
                     await self.sink(self.listener_id, clip.request, clip.pcm)
@@ -296,6 +297,7 @@ class RoomPlayback:
             key: _Session(next_sequence, snapshot.version) for key in snapshot.participants
         }
         self._retired: set[asyncio.Task] = set()
+        self._replacements: set[asyncio.Task[TtsResult | None]] = set()
         self._listeners: dict[str, _Listener] = {}
         self._jobs: dict[tuple[int, str], _Job] = {}
         self._closed = False
@@ -350,13 +352,10 @@ class RoomPlayback:
                 language = person["listen_lang"] if person["interpretation_on"] is True else None
                 listener.set_language(next_sequence, language)
         self._cancel(
-            lambda request: (
-                request.participant_id in reconnected
-                or not _available(snapshot.participants.get(request.participant_id))
-            )
+            lambda request: not _available(snapshot.participants.get(request.participant_id)),
+            reconnected=reconnected,
         )
-        for listener in self._listeners.values():
-            listener.cancel(lambda request: not _allowed(request, snapshot))
+        self._replace_queued_clones(snapshot, reconnected)
         for job in self._jobs.values():
             if job.listeners and not _allowed(job.request, snapshot):
                 # 복제만 철회되면 원래의 기한 안에서 기본음으로 전환한다.
@@ -369,20 +368,64 @@ class RoomPlayback:
         if stopped:
             await asyncio.gather(*stopped, return_exceptions=True)
 
+    def _replace_queued_clones(self, snapshot: RoomSnapshot, reconnected: Set[str]) -> None:
+        # 청자마다 재생 위치가 다르다. 아직 재생하지 않은 청자끼리만 기본음을 공유한다.
+        replacements: dict[
+            tuple[int, str], tuple[TtsRequest, OriginalAudio | None, list[_Listener]]
+        ] = {}
+        for listener in self._listeners.values():
+            for sequence, clip in list(listener.pending.items()):
+                request = clip.request
+                if request.participant_id in reconnected and clip.fallback:
+                    listener.pending[sequence] = clip = replace(clip, fallback=None)
+                if _allowed(request, snapshot):
+                    continue
+                del listener.pending[sequence]
+                listener.changed.set()
+                key = (sequence, request.target_lang)
+                if key not in replacements:
+                    replacements[key] = (replace(request, voice_sample_id=None), clip.fallback, [])
+                replacements[key][2].append(listener)
+            # 이미 시작한 복제음은 중단하되 같은 문장을 처음부터 반복하지 않는다.
+            listener.cancel(lambda clip: not _allowed(clip.request, snapshot))
+
+        for request, original, listeners in replacements.values():
+            job = self._start(request, listeners)
+            task = asyncio.create_task(self._finish(job, original, replacement=True))
+            self._replacements.add(task)
+            task.add_done_callback(self._replacement_done)
+
+    def _replacement_done(self, task: asyncio.Task[TtsResult | None]) -> None:
+        self._replacements.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            self._output_failed = True
+
     def _retire(self, job: _Job) -> None:
         self._retired.add(job.task)
         job.task.add_done_callback(self._retired.discard)
         job.task.cancel()
         job.done.set()
 
-    def _cancel(self, matches: Callable[[TtsRequest], bool]) -> None:
+    def _cancel(
+        self, matches: Callable[[TtsRequest], bool], *, reconnected: Set[str] = frozenset()
+    ) -> None:
         for listener in self._listeners.values():
-            listener.cancel(matches)
+            # 재접속한 화자의 완성된 합성음은 유지하지만 이전 세션의 원음은 버린다.
+            listener.cancel(
+                lambda clip: (
+                    matches(clip.request)
+                    or (clip.original is not None and clip.request.participant_id in reconnected)
+                )
+            )
         for job in self._jobs.values():
             job.listeners = [
                 item for item in job.listeners if self._listeners.get(item.listener_id) is item
             ]
-            if not job.listeners or matches(job.request):
+            if (
+                not job.listeners
+                or matches(job.request)
+                or job.request.participant_id in reconnected
+            ):
                 for item in job.listeners:
                     item.put(job.request.sequence, None)
                 job.listeners.clear()
@@ -539,12 +582,23 @@ class RoomPlayback:
         if not _allowed(request, self._snapshot):
             request = replace(request, voice_sample_id=None)
 
+        return await self._finish(self._start(request, listeners), original)
+
+    def _start(self, request: TtsRequest, listeners: list[_Listener]) -> _Job:
+        key = (request.sequence, request.target_lang)
         for listener in listeners:
-            listener.reserved.add(sequence)
+            listener.reserved.add(request.sequence)
         started = monotonic()
         job = _Job(request, listeners, asyncio.create_task(self._render(request, started)), started)
         self._jobs[key] = job
         job.task.add_done_callback(lambda _: job.done.set())
+        return job
+
+    async def _finish(
+        self, job: _Job, original: OriginalAudio | None, *, replacement: bool = False
+    ) -> TtsResult | None:
+        sequence = job.request.sequence
+        key = (sequence, job.request.target_lang)
         try:
             while job.listeners and not job.task.done():
                 await job.done.wait()
@@ -552,13 +606,14 @@ class RoomPlayback:
             if not job.listeners:
                 return None
             request, result, pcm = job.task.result()
-            clip = _Clip(request, pcm) if not result.error_code else None
+            fallback = original if request.voice_sample_id is not None else None
+            clip = _Clip(request, pcm, fallback=fallback) if not result.error_code else None
             for listener in job.listeners:
                 if result.error_code and original:
                     self._put_original(listener, request, original)
                 else:
                     listener.put(sequence, clip)
-            if self._on_synthesized:
+            if self._on_synthesized and (not replacement or result.error_code):
                 self._on_synthesized(request, result)
             return result
         except asyncio.CancelledError:
@@ -675,6 +730,16 @@ class RoomPlayback:
 
     async def drain(self) -> None:
         """모든 submit이 반환된 후 남은 출력을 기다린다. 기기 재생 확인과는 별개다."""
+        while True:
+            if self._replacements:
+                await asyncio.wait(self._replacements)
+            await self._drain_outputs()
+            if not self._replacements and not any(
+                item.task and not item.task.done() for item in self._listeners.values()
+            ):
+                return
+
+    async def _drain_outputs(self) -> None:
         outputs = [(item, item.task) for item in self._listeners.values() if item.task]
         results = await asyncio.gather(*(task for _, task in outputs), return_exceptions=True)
         for (item, _), result in zip(outputs, results, strict=True):
@@ -696,6 +761,7 @@ class RoomPlayback:
     async def close(self) -> None:
         self._closed = True
         tasks = [job.task for job in self._jobs.values()]
+        tasks.extend(self._replacements)
         for task in self._retired:
             task.cancel()
             tasks.append(task)
