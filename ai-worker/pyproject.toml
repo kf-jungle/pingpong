@@ -7,6 +7,7 @@ dependencies = [
     "aiohttp>=3.14,<4",
     "livekit-agents>=1.9.7,<2",
     "rapidfuzz>=3.14,<4",
+    "redis>=7,<9",
 ]
 
 [dependency-groups]

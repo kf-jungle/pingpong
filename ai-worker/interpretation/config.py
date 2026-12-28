@@ -3,6 +3,7 @@
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 
 def voice_clone_token(env: Mapping[str, str] = os.environ) -> str:
@@ -39,6 +40,8 @@ class Settings:
     livekit_api_secret: str
     redis_url: str
     api_base_url: str
+    stage_timeout_seconds: float
+    original_delay_limit_seconds: float
     stt: SttConfig = SttConfig()
     translation: TranslationConfig = TranslationConfig()
 
@@ -56,14 +59,35 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             missing.append(f"{stage}_URL")
     if missing:
         raise RuntimeError(f"환경 변수가 없습니다: {', '.join(missing)}")
-    return Settings(
+    try:
+        url = urlparse(env["REDIS_URL"])
+        _ = url.port
+        # 비밀번호에 / ? # 이 그대로 있으면 주소가 거기서 잘리고 뒤쪽에 @가 남는다.
+        if "@" in url.path + url.query + url.fragment:
+            raise ValueError
+    except ValueError:
+        # 그대로 연결하면 비밀번호 일부가 들어 있는 오류 문구가 로그에 남는다.
+        raise RuntimeError(
+            "REDIS_URL 형식이 잘못됐습니다. 비밀번호의 특수문자는 퍼센트 인코딩하세요"
+        ) from None
+    settings = Settings(
         **{field: env[name] for field, name in names.items()},
+        # 임시값이다. 실제 모델의 지연을 잰 뒤 정한다.
+        stage_timeout_seconds=float(env.get("STAGE_TIMEOUT_SECONDS") or 3),
+        # 임시값이다. 통합 테스트에서 들어 보고 정한다. 말끝 판단(0.5초)에 STT와 번역의 제한 시간을
+        # 더한 것보다 길어야, 번역이 시간 초과된 말도 원음으로 들려줄 수 있다.
+        original_delay_limit_seconds=float(env.get("ORIGINAL_DELAY_LIMIT_SECONDS") or 3),
         stt=SttConfig(
             **_load_model(env, "STT", SttConfig),
             send_terms=_bool(env, "STT_SEND_TERMS", SttConfig.send_terms),
         ),
         translation=TranslationConfig(**_load_model(env, "TRANSLATION", TranslationConfig)),
     )
+    if not (settings.stage_timeout_seconds > 0 and settings.original_delay_limit_seconds >= 0):
+        raise RuntimeError(
+            "STAGE_TIMEOUT_SECONDS는 0보다 크고 ORIGINAL_DELAY_LIMIT_SECONDS는 0 이상이어야 합니다"
+        )
+    return settings
 
 
 def _load_model(
