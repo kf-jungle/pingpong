@@ -12,6 +12,22 @@ export const inviteLink = z.string().refine((url) => {
   );
 });
 export const roomCode = z.string().regex(/^\d{6}$/);
+
+// 외부 주소에 들어 있는 숫자가 다른 방의 입장 코드로 바뀌지 않게 링크부터 구분한다.
+export function normalizeInviteInput(value: string, previous: string) {
+  const input = value.trim();
+  if (/[/:\\.?#]/.test(input)) {
+    const path = input.startsWith(location.origin + "/")
+      ? input.slice(location.origin.length)
+      : input;
+    const route = path.split(/[?#]/, 1)[0];
+    return invitePath.test(route) ? route : "";
+  }
+  const digits = input.replace(/\D/g, "");
+  // 긴 번호를 임의로 잘라 다른 방을 조회하지 않는다.
+  return digits.length > 6 ? previous : digits;
+}
+
 export const roomIdSchema = z.string().regex(/^[a-zA-Z0-9_-]+$/);
 
 export const langSchema = z.enum(["ko", "en", "ja", "zh"]);

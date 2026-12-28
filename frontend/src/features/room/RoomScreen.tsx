@@ -3,14 +3,16 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useInvitation } from "../onboarding/invitation";
+import { RoomHome } from "./RoomHome";
 import { RoomDialog } from "./RoomDialog";
 import { useRoomSession } from "./roomSession";
 import { useRoom } from "./useRoom";
-import { CurrentRoom, RoomPreview } from "./CurrentRoom";
+import { ActiveRoomHome, CurrentRoom, RoomPreview } from "./CurrentRoom";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
   previewInvite,
+  requireRoomConnection,
   roomError,
   type Preview,
   type RoomSession,
@@ -21,7 +23,12 @@ import "./room.css";
 function Invite({ code, preview }: { code: string; preview?: Preview }) {
   const query = useQuery({
     queryKey: ["invite", code],
-    queryFn: ({ signal }) => previewInvite(code, signal),
+    // 오프라인에서도 대기 화면에 머물지 않고 재시도 방법을 보여 준다.
+    networkMode: "always",
+    queryFn: ({ signal }) => {
+      requireRoomConnection();
+      return previewInvite(code, signal);
+    },
     // 숫자 코드는 입력 화면에서 확인한 정보를 그대로 보여 준다.
     initialData: preview,
     refetchOnMount: false,
@@ -56,8 +63,8 @@ function BlockedEntry() {
   return (
     <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
       <p>
-        한 번에 한 방에만 참여할 수 있어요. 먼저 현재 방에서 퇴장한 뒤 새 방을
-        만들거나 다른 방에 입장해 주세요.
+        한 번에 한 방에만 참여할 수 있어요. 현재 방에서 ‘방 나가기’를 누른 뒤 새
+        방을 만들거나 다른 방에 입장해 주세요.
       </p>
       <footer className="cr-actions">
         <button type="button" onClick={close}>
@@ -93,18 +100,45 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
 }
 
 export function RoomScreen({ home }: { home?: ReactNode }) {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const current = useSession((s) => s.current);
+  // 퇴장 시 세션이 먼저 지워지고 화면이 바뀐다. 이 사이에 자동 복귀를 시작하지 않는다.
+  const [showedRoom, setShowedRoom] = useState(!!current);
   // EntryForm이 세션을 저장한 뒤 성공 콜백에서 방으로 이동할 때까지 폼을 유지한다.
   const entering = useIsMutating({ mutationKey: ["room", "entry"] }) > 0;
   // 입장 성공으로 초대가 지워져도 화면 이동이 끝날 때까지 현재 폼을 유지한다.
-  const [invite] = useState(() => useInvitation.getState().pending);
+  const [pending] = useState(() => useInvitation.getState().pending);
+  // 뒤로 가기로 연 과거 화면에서 나중에 입력한 초대를 사용하지 않는다.
+  const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
     document.title = "파티방 · PingPong";
   }, []);
-  if (pathname === "/rooms/current" && current)
-    return <CurrentRoom session={current} />;
-  if (pathname === "/rooms/preview") return <RoomPreview />;
+  if (pathname === "/rooms/current") {
+    if (current) {
+      if (!showedRoom) setShowedRoom(true);
+      return <CurrentRoom session={current} />;
+    }
+    if (showedRoom) return null;
+  }
+  if (import.meta.env.DEV && pathname === "/rooms/preview")
+    return <RoomPreview />;
+  if (!import.meta.env.DEV) {
+    if (["/", "/screens/home", "/screens/code"].includes(pathname)) {
+      if (!current) return <RoomHome />;
+      // 복귀 직후 다른 홈 주소로 이동하면 복귀 요청의 방 화면 이동을 덮어쓴다.
+      return (
+        <main className="room-home">
+          <ActiveRoomHome session={current} />
+        </main>
+      );
+    }
+    if (
+      !["/rooms/new", "/rooms/join", "/rooms/current"].includes(pathname) &&
+      !pathname.startsWith("/i/")
+    )
+      return <Navigate to="/" replace />;
+  }
+  const backdrop = import.meta.env.DEV ? home : <RoomHome />;
   const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
@@ -112,7 +146,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
       return <Navigate to="/rooms/current" replace />;
     return (
       <>
-        {home}
+        {backdrop}
         {code ? (
           <CheckRoom
             key={`${current.roomId}:${current.participantId}:${code}`}
@@ -128,7 +162,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   if (pathname === "/rooms/new")
     return (
       <>
-        {home}
+        {backdrop}
         <EntryForm />
       </>
     );

@@ -9,6 +9,23 @@ const preview = {
   capacity: 2,
 };
 
+test("초대 코드에서 한글을 걸러 내고 앞자리 0을 포함한 여섯 자리로 조회한다", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/invites/012345", (route) =>
+    route.fulfill({ json: preview }),
+  );
+  await page.goto("/screens/home");
+  const input = page.getByLabel("초대 코드");
+  await input.fill("한글abc");
+  await expect(input).toHaveValue("");
+  await input.fill("한0글12-3 45");
+  await input.press("6");
+  await expect(input).toHaveValue("012-345");
+  await input.press("Enter");
+  await expect(page.locator(".room-banner")).toContainText(preview.name);
+});
+
 test("초대 확인 중 파티 만들기를 열고 취소하면 이전 조회를 중단하고 홈에 남는다", async ({
   page,
 }) => {

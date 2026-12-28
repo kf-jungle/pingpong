@@ -1,3 +1,4 @@
+import { RoomAvatar } from "../room/RoomAvatar";
 import { useSession } from "../room/session";
 import { Link } from "react-router";
 import { useState } from "react";
@@ -182,7 +183,7 @@ function VoiceRoom({ room }: { room: Room }) {
                 id ? (id === "me" ? "status-menu" : "call-member") : undefined
               }
             >
-              <Avatar id={avatar} />
+              {avatar ? <Avatar id={avatar} /> : <RoomAvatar nickname={name} />}
               <span>{name}</span>
               {speaking && <Wave />}
               <small>{lang}</small>

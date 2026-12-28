@@ -47,6 +47,7 @@ import {
 import { useRoom, type Room } from "./useRoom";
 import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
+import { RoomAvatar } from "./RoomAvatar";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGlossary } from "../glossary/RoomGlossary";
@@ -64,7 +65,6 @@ import {
 } from "./roomCall";
 import {
   CallDemo,
-  RoomAvatar,
   CallDock,
   DeviceCheck,
   type CallView,
@@ -378,7 +378,7 @@ function Members({
         );
         return (
           <li key={person.id} className={talking ? "cr-speaking" : undefined}>
-            <RoomAvatar room={room} id={person.id} />
+            <RoomAvatar nickname={person.nickname} />
             <div>
               <b>{person.nickname}</b>
               {self && <small> 나</small>}
@@ -468,13 +468,14 @@ function RoomView({
   room,
   home,
   session,
-  preview,
+  preview: previewControls,
 }: {
   room: Room;
   home: boolean;
   session?: RoomSession;
   preview?: { toggleRole: () => void; toggleHome: () => void };
 }) {
+  const preview = import.meta.env.DEV ? previewControls : undefined;
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
     () => !window.matchMedia?.("(max-width: 720px)").matches,
@@ -613,26 +614,6 @@ function RoomView({
         </p>
         <HostInvite session={session} invite={room.invite!} />
       </RoomDialog>
-    ) : panel === "devices" ? (
-      <DeviceCheck
-        close={close}
-        start={() => {
-          change({ live: true });
-          close();
-        }}
-      />
-    ) : panel === "create" || panel === "join" ? (
-      preview && (
-        <RoomMovePreview
-          currentRoom={room.name}
-          action={panel}
-          close={close}
-          returnToRoom={() => {
-            close();
-            if (home) preview.toggleHome();
-          }}
-        />
-      )
     ) : panel === "exit" && session ? (
       <RoomDialog title="이 방에서 나갈까요?" close={close}>
         <p>
@@ -655,6 +636,26 @@ function RoomView({
           </button>
         </footer>
       </RoomDialog>
+    ) : !import.meta.env.DEV ? null : panel === "devices" ? (
+      <DeviceCheck
+        close={close}
+        start={() => {
+          change({ live: true });
+          close();
+        }}
+      />
+    ) : panel === "create" || panel === "join" ? (
+      preview && (
+        <RoomMovePreview
+          currentRoom={room.name}
+          action={panel}
+          close={close}
+          returnToRoom={() => {
+            close();
+            if (home) preview.toggleHome();
+          }}
+        />
+      )
     ) : panel && panel !== "invite" ? (
       <ExitDialog
         panel={panel}
@@ -690,7 +691,7 @@ function RoomView({
                 : "통화에 다시 연결하고 있어요."}{" "}
           {preview
             ? "방 이동 시연 중에도 현재 방에 계속 참여해요."
-            : "다른 방에 가려면 먼저 퇴장해 주세요."}
+            : "방으로 돌아가면 참여자와 통화 상태를 확인할 수 있어요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
         {!preview && <CallStatusRetry />}
@@ -707,9 +708,7 @@ function RoomView({
           </p>
           <div className="cr-avatars">
             {room.participants.map((p) => (
-              <span key={p.id} className="cr-avatar" title={p.nickname}>
-                {Array.from(p.nickname)[0]}
-              </span>
+              <RoomAvatar key={p.id} nickname={p.nickname} standalone />
             ))}
           </div>
           <div className="cr-actions">
@@ -879,7 +878,7 @@ function RoomView({
             <Gamepad2 size={18} aria-hidden="true" />
             {gameName(room.game)}
           </small>
-          <div className="cr-tools">
+          <div className="cr-tools" data-live={!import.meta.env.DEV}>
             {canEditConsent && (
               <button
                 type="button"
