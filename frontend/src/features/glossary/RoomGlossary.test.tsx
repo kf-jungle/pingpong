@@ -131,3 +131,31 @@ test("다른 사람이 먼저 고쳤으면 지금 번역을 보여 주고, 다�
     { old_translations: { en: "secure the kill" } },
   ]);
 });
+
+test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어가 목록에 나온다", async () => {
+  await screen.findByText("아직 고친 용어가 없어요.");
+  cleanup();
+  server.mockImplementationOnce(() =>
+    Promise.resolve(Response.json({ code: "INTERNAL_ERROR" }, { status: 500 })),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RoomGlossary session={{ roomId: "r_7", roomToken: "token" }} />
+    </QueryClientProvider>,
+  );
+  const retry = await screen.findByRole("button", { name: "다시 불러오기" });
+  // 지금 번역을 모르는 채로 저장하면 다른 사람이 고친 용어를 덮어쓸 수 있다.
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.click(retry);
+
+  onSave = () => {
+    items = [term("finish him")];
+    return Promise.resolve(Response.json(items[0], { status: 201 }));
+  };
+  await write("확킬", "finish him");
+  submit();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+});
