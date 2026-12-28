@@ -97,7 +97,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | Participant |
 | P0 | POST | `/voice-samples` | 녹음 메타데이터 등록, S3 업로드 URL 발급 | User / Guest |
 | P0 | DELETE | `/voice-samples/{voice_sample_id}` | 녹음·특징값 삭제 | 본인 |
-| P0 | GET | `/rooms/{room_id}/metrics` | 이번 판의 통역 지연 조회 | Participant |
+| P0 | GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | Participant |
 | P1 | GET | `/admin/usage` | 통역 처리량·AI 비용 조회 | Admin |
 
 ## 5. 용어집
