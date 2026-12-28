@@ -530,6 +530,17 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   await page.route("**/api/v1/rooms/r_7/participants/me/consents", (route) =>
     route.fulfill({ json: route.request().postDataJSON() }),
   );
+  // 입장과 상세 조회에 사용한 가상 참여자로 같은 방 소켓도 인증한다.
+  await page.routeWebSocket("**/ws/rooms/r_7", (socket) =>
+    socket.onMessage(() =>
+      socket.send(
+        JSON.stringify({
+          type: "auth.ok",
+          data: { room_id: "r_7", participant_id: "p_2" },
+        }),
+      ),
+    ),
+  );
   await page.route("**/api/v1/rooms/r_7", (route) =>
     route.fulfill({
       json: {

@@ -59,26 +59,45 @@ export function callConsentEntry() {
 // R029는 모든 동의 항목을 보내므로, 직전 작업이 끝난 뒤 최신 값으로 요청을 만든다.
 type Session = NonNullable<RoomEntry["session"]>;
 const changes = new WeakMap<Session, Promise<RoomEntry | null>>();
+const unconfirmedVoice = new WeakMap<Session, () => Promise<boolean>>();
+
+// 저장을 기다리는 동안 다른 탭에서 철회된 항목을 이전 값으로 덮어쓰지 않는다.
+export function setRoomConsent(
+  session: Session,
+  field: "voiceEnrollment" | "transcript",
+  value: boolean,
+) {
+  const current = useSession.getState().current;
+  const entry = roomEntry(current);
+  if (!current || entry?.session !== session) return null;
+  const updated = {
+    ...entry,
+    consent: { ...entry.consent, [field]: value },
+  };
+  useSession.setState({ current: { ...current, entry: updated } });
+  return updated;
+}
 
 export async function changeRoomConsent(
   session: Session,
   field: "voiceEnrollment" | "transcript",
   save: (latest: Readonly<Consent>) => Promise<boolean>,
+  recheckVoice?: () => Promise<boolean>,
 ) {
   const previous = changes.get(session);
   const change = async () => {
-    const entry = roomEntry(useSession.getState().current);
+    let entry = roomEntry(useSession.getState().current);
     if (entry?.session !== session) return null;
+    // PUT 응답을 잃은 경우에는 목소리 동의를 확인하기 전까지 전체 동의를 보내지 않는다.
+    const confirm = unconfirmedVoice.get(session);
+    if (field === "transcript" && confirm) {
+      entry = setRoomConsent(session, "voiceEnrollment", await confirm());
+      if (!entry) return null;
+    }
+    if (recheckVoice) unconfirmedVoice.set(session, recheckVoice);
     const value = await save(entry.consent);
-    const current = useSession.getState().current;
-    const latest = roomEntry(current);
-    if (!current || latest?.session !== session) return null;
-    const updated = {
-      ...latest,
-      consent: { ...latest.consent, [field]: value },
-    };
-    useSession.setState({ current: { ...current, entry: updated } });
-    return updated;
+    unconfirmedVoice.delete(session);
+    return setRoomConsent(session, field, value);
   };
   // 선행 실패는 해당 호출자에게 전달하고 다음 항목은 최신 상태에서 다시 시작한다.
   const result = (previous ?? Promise.resolve()).then(change, change);

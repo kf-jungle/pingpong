@@ -9,7 +9,7 @@ import { useGo, useScreen } from "./app/navigation";
 import { byId } from "./app/screens";
 import { views } from "./app/views";
 import { createParty, notify, read, update, useDemo } from "./app/store";
-import { useRoomConnection } from "./features/room/useRoom";
+import { RoomRealtime } from "./features/room/RoomRealtime";
 import { hidesDemoCall, useRoomCall } from "./features/room/roomCall";
 import { useSession } from "./features/room/session";
 import { CallDevPage } from "./features/call/CallDevPage";
@@ -240,10 +240,10 @@ function Routes() {
 }
 const client = new QueryClient();
 export function App() {
-  useRoomConnection(client);
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
+        <RoomRealtime />
         <Suspense
           fallback={
             <span className="sr-only" role="status">

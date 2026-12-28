@@ -2,13 +2,8 @@ import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
 import { livekitUrl } from "../../shared/api/session";
 import type { CallState, createLiveCall } from "../call/liveCall";
-import {
-  issueLiveKitToken,
-  roomDetails,
-  roomError,
-  type RoomSession,
-} from "./roomApi";
-import { useRoomSession } from "./roomSession";
+import { issueLiveKitToken, roomError, type RoomSession } from "./roomApi";
+import { refreshRoomForCall, useRoomSession } from "./roomSession";
 import { useSession } from "./session";
 import type { Room } from "./useRoom";
 
@@ -108,30 +103,35 @@ export async function joinRoomCall(session: RoomSession, room: Room) {
   }
 }
 
-/** 방 화면이 닫혀 있어도 새로 들어온 사람의 언어를 알아야 하므로 화면의 조회에 기대지 않는다. */
+// 실시간 알림을 놓쳤을 때만 방 세션을 통해 명단을 보충한다.
 async function loadParticipants(mine: Active, ids: string[]) {
-  // 방 실시간 알림으로 모두의 언어를 이미 받았으면 조회하지 않는다.
-  const joined = useRoomSession.getState().participants;
-  if (ids.every((id) => joined[id])) {
-    mine.known = new Set(Object.keys(joined));
-    mine.live?.setParticipants(Object.values(joined));
-    return;
-  }
   const session = useSession.getState().current;
-  if (!session || performance.now() - mine.loadedAt < PARTICIPANTS_RETRY_MS)
-    return;
-  mine.loadedAt = performance.now();
-  try {
-    const { participants } = await roomDetails(
-      session,
-      AbortSignal.timeout(10000),
-    );
-    if (active !== mine) return;
-    mine.known = new Set(participants.map((p) => p.participantId));
-    mine.live?.setParticipants(participants);
-  } catch {
-    // 통화 상태가 1초마다 갱신되므로 다시 조회한다. 그동안 이 사람은 원음으로 들린다.
+  if (!session) return;
+  let state = useRoomSession.getState();
+  if (ids.some((id) => !state.participants[id])) {
+    if (performance.now() - mine.loadedAt < PARTICIPANTS_RETRY_MS) return;
+    const pending = refreshRoomForCall();
+    if (!pending) return;
+    mine.loadedAt = performance.now();
+    await pending;
+    // 재접속·권한 변경 중 취소된 응답 대신 현재 방 세션의 명단만 사용한다.
+    if (
+      active !== mine ||
+      useSession.getState().current?.roomToken !== session.roomToken
+    )
+      return;
+    state = useRoomSession.getState();
+    if (state.syncErrorCode) return;
   }
+  if (
+    !state.room ||
+    state.authErrorCode ||
+    state.roomId !== session.roomId ||
+    state.myParticipantId !== session.participantId
+  )
+    return;
+  mine.known = new Set(Object.keys(state.participants));
+  mine.live?.setParticipants(Object.values(state.participants));
 }
 
 export async function setRoomMicrophone(on: boolean) {
