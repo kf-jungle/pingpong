@@ -5,10 +5,10 @@ import json
 import re
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, replace
-from typing import Never, Protocol
+from typing import Never, Protocol, Self
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -38,6 +38,47 @@ class DefaultSynthesizer(Protocol):
 
 class InactiveSpeaker(Exception):
     """퇴장했거나 AI 처리에 동의하지 않은 화자다."""
+
+
+class _HeldUntilConfirmed:
+    """합성하는 사이 나갔거나 동의를 거뒀는지 첫 소리 직전에 확인하고 그때까지 조각을 모아 둔다."""
+
+    def __init__(
+        self, confirm: Callable[[], Awaitable[bool]], emit: Callable[[bytes], None]
+    ) -> None:
+        self._confirm = confirm
+        self._emit = emit
+        self._held: list[bytes] = []
+        self._opening: asyncio.Task[None] | None = None
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        if self._opening:
+            self._opening.cancel()
+            await asyncio.gather(self._opening, return_exceptions=True)
+
+    def append(self, pcm: bytes) -> None:
+        if self._opening and self._opening.done():
+            self._opening.result()  # 확인에 실패했으면 합성도 멈춘다.
+            self._emit(pcm)
+            return
+        self._held.append(pcm)
+        if self._opening is None:
+            self._opening = asyncio.create_task(self._open())
+
+    async def _open(self) -> None:
+        if not await self._confirm():
+            raise InactiveSpeaker
+        for pcm in self._held:
+            self._emit(pcm)
+
+    async def release(self) -> None:
+        """합성이 확인보다 먼저 끝났으면 남은 조각이 나갈 때까지 기다린다."""
+        if self._opening is None:
+            raise ValueError("기본음이 비어 있습니다.")
+        await self._opening
 
 
 @dataclass
@@ -256,7 +297,10 @@ class VoiceClones:
         default: DefaultSynthesizer,
         timeout_ms: int,
     ) -> TtsResult:
-        """PP-17과 같은 재생 콜백을 쓴다. 재생을 시작한 뒤에는 절대 재시도하지 않는다."""
+        """PP-17과 같은 재생 콜백을 쓴다. 재생을 시작한 뒤에는 절대 재시도하지 않는다.
+
+        제한 시간은 첫 조각까지만 잰다. 그 뒤에 조각이 멈췄는지는 재생기가 판단한다.
+        """
         start = time.monotonic()
 
         def elapsed() -> int:
@@ -265,39 +309,41 @@ class VoiceClones:
         sample = request.voice_sample_id
         access = self._access[request.participant_id]
         revocations = access.revocations
-        sent = False
+        first_ms = None
         error = None
 
         def emit(pcm: bytes) -> None:
-            nonlocal sent
+            nonlocal first_ms
             # 같은 화자의 다른 언어 합성에서 먼저 403을 받았을 수도 있다.
             if access.denied or access.revocations != revocations:
                 raise InactiveSpeaker
-            if elapsed() >= timeout_ms:
-                raise TimeoutError
-            sent = True
+            if first_ms is None:
+                if elapsed() >= timeout_ms or limit.expired():
+                    raise TimeoutError
+                first_ms = elapsed()
+                limit.reschedule(None)
             play(pcm)
 
         try:
-            async with asyncio.timeout(timeout_ms / 1000):
+            async with asyncio.timeout(timeout_ms / 1000) as limit:
                 if timeout_ms <= 0:
                     raise TimeoutError
                 if sample and len(self._token) >= 32:
                     reserve_ms = min(500, timeout_ms // 3) if timeout_ms >= 150 else 0
                     try:
-                        # 첫 조각까지만 기본음 시간을 남긴다. 송출 후에는 전체 기한을 쓴다.
+                        # 첫 조각까지만 기본음 시간을 남긴다.
                         async with asyncio.timeout((timeout_ms - reserve_ms) / 1000) as first:
 
                             def forward(pcm: bytes) -> None:
-                                if not sent:
+                                if first_ms is None:
                                     first.reschedule(None)
                                 emit(pcm)
 
                             await self._clone(request, sample, forward)
                     except (TimeoutError, aiohttp.ClientError, ValueError):
-                        if sent:
+                        if first_ms is not None:
                             raise
-                if not sent:
+                if first_ms is None:
                     # 이전 발화의 대체 요청으로 철회 이후의 권한을 다시 열지 않는다.
                     if access.revocations != revocations or not await self._active(
                         request.participant_id, (timeout_ms - elapsed()) // 4
@@ -306,21 +352,23 @@ class VoiceClones:
                     remaining = timeout_ms - elapsed()
                     if remaining <= 0:
                         raise TimeoutError
-                    output: list[bytes] = []
-                    result = await default(
-                        replace(request, voice_sample_id=None), output.append, timeout_ms=remaining
-                    )
-                    if result.error_code:
-                        return replace(result, duration_ms=elapsed())
-                    if access.revocations != revocations or not await self._active(
-                        request.participant_id, (timeout_ms - elapsed()) // 2
-                    ):
-                        raise InactiveSpeaker
-                    if not any(output):
-                        raise ValueError("기본음이 비어 있습니다.")
-                    emit(b"".join(output))
+
+                    async def confirm() -> bool:
+                        return access.revocations == revocations and await self._active(
+                            request.participant_id, (timeout_ms - elapsed()) // 2
+                        )
+
+                    async with _HeldUntilConfirmed(confirm, emit) as output:
+                        result = await default(
+                            replace(request, voice_sample_id=None),
+                            output.append,
+                            timeout_ms=remaining,
+                        )
+                        if result.error_code:
+                            return replace(result, duration_ms=elapsed())
+                        await output.release()
         except TimeoutError:
-            error = "TTS_TIMEOUT"
+            error = "TTS_TIMEOUT" if first_ms is None else "TTS_FAILED"
         except (InactiveSpeaker, aiohttp.ClientError, OSError, ValueError):
             error = "TTS_FAILED"
         return TtsResult(
@@ -330,6 +378,6 @@ class VoiceClones:
             24000 if not error else None,
             request.is_urgent,
             request.is_cancel,
-            elapsed(),
+            elapsed() if error else first_ms,
             error,
         )

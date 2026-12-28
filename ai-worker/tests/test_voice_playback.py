@@ -12,7 +12,7 @@ from test_playback import PCM, room, synthesize, translation
 from interpretation.playback import OriginalAudio, RoomPlayback, Synthesizer
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.tts import TtsRequest, TtsResult
-from interpretation.voice_playback import FetchWav, create_voice_playback
+from interpretation.voice_playback import create_voice_playback
 
 
 def clone_room() -> RoomSnapshot:
@@ -24,11 +24,11 @@ def clone_room() -> RoomSnapshot:
 
 
 async def default_voice(
-    request: TtsRequest, play: Callable[[bytes], None], *, fetch_wav: FetchWav, timeout_ms: int
+    request: TtsRequest, play: Callable[[bytes], None], *, stream_pcm: Callable, timeout_ms: int
 ) -> TtsResult:
     assert request.voice_sample_id is None
     assert request.default_voice_id == "speaker"
-    await fetch_wav(request.text, request.default_voice_id, request.target_lang)
+    await stream_pcm(request.text, request.default_voice_id, request.target_lang)
     return await synthesize(request, play, timeout_ms=timeout_ms)
 
 
@@ -63,7 +63,7 @@ def test_준비_조회부터_합성까지_하나의_제한시간과_권한_경�
             sink,
             clones=clones,
             synthesize_default=default_voice,
-            fetch_wav=fetch,
+            stream_pcm=fetch,
             default_voice_id_for_number=lambda _: "speaker",
             timeout_ms=400,
             max_wait_ms=100,
@@ -110,7 +110,7 @@ def test_권한_확인_실패시_재생기가_기본음을_직접_재시도하�
             sink,
             clones=clones,
             synthesize_default=default_voice,
-            fetch_wav=fetch,
+            stream_pcm=fetch,
             default_voice_id_for_number=lambda _: "speaker",
             timeout_ms=400,
             max_wait_ms=100,
@@ -152,7 +152,7 @@ def test_조회중_중복을_무시하고_복제만_철회하면_기본음으로
             sink,
             clones=clones,
             synthesize_default=default_voice,
-            fetch_wav=AsyncMock(),
+            stream_pcm=AsyncMock(),
             default_voice_id_for_number=lambda _: "speaker",
             timeout_ms=1000,
             max_wait_ms=100,

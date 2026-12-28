@@ -247,7 +247,7 @@ def test_복제_실패로_기본음_전환_후_복제를_꺼도_한번만_합성
             await release.wait()
             return PCM
 
-        fetch_wav = AsyncMock(side_effect=fetch)
+        stream_pcm = AsyncMock(side_effect=fetch)
         clones = Mock(
             ready_ids=AsyncMock(return_value={"sample"}), synthesize=AsyncMock(side_effect=fallback)
         )
@@ -256,7 +256,7 @@ def test_복제_실패로_기본음_전환_후_복제를_꺼도_한번만_합성
             sink,
             clones=clones,
             synthesize_default=default_voice,
-            fetch_wav=fetch_wav,
+            stream_pcm=stream_pcm,
             default_voice_id_for_number=lambda _: "speaker",
             timeout_ms=2000,
             max_wait_ms=2000,
@@ -277,7 +277,7 @@ def test_복제_실패로_기본음_전환_후_복제를_꺼도_한번만_합성
             await task
             player.skip(1, "en")
             await player.drain()
-            fetch_wav.assert_awaited_once()
+            stream_pcm.assert_awaited_once()
             sink.assert_awaited_once()
             assert sink.await_args.args[2] == PCM
         finally:

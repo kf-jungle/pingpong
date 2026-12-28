@@ -1,18 +1,27 @@
-"""로컬 MLX Audio 서버에서 실제 기본 목소리를 합성한다. 실행 방법은 docs/api/tts-voice.md."""
+"""실제 모델로 기본 목소리를 합성하고 음색별 배율을 잰다. 실행 방법은 docs/api/tts-voice.md."""
 
 import argparse
 import asyncio
 import hashlib
 import json
+import math
 import wave
+from collections import defaultdict
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+import aiohttp
+import numpy as np
+
+from interpretation.config import SpeechEndpoints
 from interpretation.room_snapshot import read_room_snapshot
+from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.qwen_voice import SAMPLE_RATE_HZ, SPEAKERS, synthesize_default
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.voice import build_speaker_tts_request, default_voice_id_for_number
+from scripts.check_playback import read_wav
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 TEXTS = {
@@ -52,10 +61,23 @@ def fetch_local(port: int, model: str, timeout: float, text: str, voice: str, la
         conn.close()
 
 
+def print_gains(raw: dict[str, bytearray]) -> None:
+    """네 언어의 예문을 이어 붙인 원본의 평균 크기로 `qwen_voice.GAINS`에 적을 값을 구한다."""
+    for voice, pcm in raw.items():
+        samples = np.frombuffer(bytes(pcm), dtype="<i2").astype(float)
+        rms = math.sqrt(np.mean(samples**2))
+        # 목표는 -20 dBFS, 증폭은 약 12 dB까지다.
+        gain = round(min(32768 * 0.1 / rms, 4.0), 2)
+        clipped = np.mean(np.abs(samples * gain) > 32768 * 0.95) * 100
+        print(f"{voice} {20 * math.log10(rms / 32768):.1f}dBFS gain={gain} clipped={clipped:.3f}%")
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=18717)
-    parser.add_argument("--model", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--model", help="로컬 MLX Audio 서버의 모델")
+    source.add_argument("--url", help="vLLM-Omni CustomVoice의 /v1/audio/speech 주소")
+    parser.add_argument("--port", type=int, default=18717, help="MLX Audio 서버의 포트")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout-ms", type=int, default=60000)
     args = parser.parse_args()
@@ -64,10 +86,21 @@ async def main() -> None:
         parser.error("저장소 바깥에 출력 폴더를 지정하세요.")
     output.mkdir(parents=True, exist_ok=True)
 
-    async def fetch(text: str, voice: str, lang: str) -> bytes:
-        return await asyncio.to_thread(
-            fetch_local, args.port, args.model, args.timeout_ms / 1000, text, voice, lang
-        )
+    raw: defaultdict[str, bytearray] = defaultdict(bytearray)
+
+    async def stream(text: str, voice: str, lang: str) -> AsyncIterator[bytes]:
+        if args.model:
+            wav = await asyncio.to_thread(
+                fetch_local, args.port, args.model, args.timeout_ms / 1000, text, voice, lang
+            )
+            raw[voice] += (pcm := read_wav(wav))
+            yield pcm
+            return
+        async with aiohttp.ClientSession() as session:
+            speech = QwenSpeech(session, SpeechEndpoints("", args.url))
+            async for chunk in speech.default_voice(text, voice, lang):
+                raw[voice] += chunk
+                yield chunk
 
     async def get(key: str) -> bytes:
         return (
@@ -102,7 +135,7 @@ async def main() -> None:
             result = await synthesize_default(
                 request,
                 chunks.append,
-                fetch_wav=fetch,
+                stream_pcm=stream,
                 timeout_ms=args.timeout_ms,
             )
             voice_id = request.default_voice_id
@@ -128,6 +161,7 @@ async def main() -> None:
                 digest[:12],
                 flush=True,
             )
+    print_gains(raw)
 
 
 if __name__ == "__main__":

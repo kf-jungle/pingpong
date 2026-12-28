@@ -399,25 +399,27 @@ def test_다른_언어에서_403을_받으면_같은_발화의_기본음도_버�
     asyncio.run(scenario())
 
 
-def test_기본음은_등록_자료_없이_CustomVoice에서_WAV를_받는다() -> None:
+def test_기본음은_등록_자료_없이_CustomVoice에서_조각으로_받는다() -> None:
     async def scenario() -> None:
         bodies = []
+        pcm = wav_bytes()[44:]
 
         async def handle(req: web.Request) -> web.Response:
             bodies.append(await req.json())
             assert "Authorization" not in req.headers
-            return web.Response(
-                body=wav_bytes() if len(bodies) == 1 else b"error", content_type="audio/wav"
-            )
+            body = bytes(960 * 10) + pcm if len(bodies) == 1 else wav_bytes()
+            return web.Response(body=body, content_type="audio/pcm")
 
         app = web.Application()
         app.router.add_post("/gpu", handle)
         async with TestServer(app) as server, aiohttp.ClientSession() as session:
             speech = QwenSpeech(session, SpeechEndpoints("", str(server.make_url("/gpu"))))
-            assert await speech.fetch_wav(REQUEST.text, "vivian", "english") == wav_bytes()
+            received = [c async for c in speech.default_voice(REQUEST.text, "vivian", "english")]
+            # 앞 무음 200ms 중 말 직전의 100ms만 남긴다.
+            assert b"".join(received) == bytes(960 * 5) + pcm
             assert bodies == [json.loads((ROOT / "default.request.json").read_text())]
             with pytest.raises(ValueError):
-                await speech.fetch_wav(REQUEST.text, "vivian", "english")
+                [c async for c in speech.default_voice(REQUEST.text, "vivian", "english")]
 
     asyncio.run(scenario())
 
@@ -513,5 +515,88 @@ def test_화자_조회_중_철회되면_늦은_응답으로_GPU에_번역문을_
             default.assert_not_called()
             assert not played and result.error_code == "TTS_FAILED"
             assert not client.guard_original("p_1", lambda _: True)("p_2")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("status", [204, 403])
+def test_기본음은_첫_소리_직전에_확인하고_허용되면_나머지를_기다리지_않는다(status: int) -> None:
+    async def scenario() -> None:
+        checks = []
+        checked, heard, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        played = []
+
+        async def handle(req: web.Request) -> web.Response:
+            checks.append(req.path)
+            if len(checks) == 1:
+                return web.Response(status=204)
+            checked.set()
+            return web.Response(status=status)
+
+        async def default(
+            req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            emit(b"first")
+            assert not played
+            await checked.wait()
+            if status == 204:
+                await heard.wait()
+                assert played == [b"first"]
+            else:
+                await finish.wait()
+            emit(b"last")
+            return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+        def play(pcm: bytes) -> None:
+            played.append(pcm)
+            heard.set()
+
+        app = web.Application()
+        app.router.add_post("/internal/voice-clones/check", handle)
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, str(server.make_url("/")), TOKEN)
+            asyncio.get_running_loop().call_later(0.1, finish.set)
+            result = await client.synthesize(
+                replace(REQUEST, voice_sample_id=None), play, default=default, timeout_ms=1000
+            )
+        assert len(checks) == 2
+        if status == 204:
+            assert played == [b"first", b"last"] and result.error_code is None
+        else:
+            assert not played and result.error_code == "TTS_FAILED"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("voice", ["복제", "기본"])
+def test_첫_조각이_제한_안에_나오면_합성이_제한보다_길어도_끝까지_넘긴다(voice: str) -> None:
+    async def scenario() -> None:
+        async def speak(emit: Callable[[bytes], None]) -> None:
+            emit(b"first")
+            await asyncio.sleep(0.4)
+            emit(b"last")
+
+        async def clone(req: TtsRequest, sample: str, emit: Callable[[bytes], None]) -> None:
+            await speak(emit)
+
+        async def default(
+            req: TtsRequest, emit: Callable[[bytes], None], *, timeout_ms: int
+        ) -> TtsResult:
+            await speak(emit)
+            return TtsResult("u1", "p_1", "en", 24000, True, False, 1, None)
+
+        async with aiohttp.ClientSession() as session:
+            client = VoiceClones("r_123", session, "http://localhost", TOKEN)
+            client._clone = clone
+            client._active = AsyncMock(return_value=True)
+            played = []
+            result = await client.synthesize(
+                REQUEST if voice == "복제" else replace(REQUEST, voice_sample_id=None),
+                played.append,
+                default=default,
+                timeout_ms=300,
+            )
+            assert played == [b"first", b"last"] and result.error_code is None
+            assert result.duration_ms < 300  # 첫 조각까지 걸린 시간이다.
 
     asyncio.run(scenario())

@@ -2,6 +2,7 @@
 
 import struct
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 import aiohttp
 
@@ -39,8 +40,8 @@ class QwenSpeech:
         self._session = session
         self._urls = endpoints or speech_endpoints()
 
-    async def fetch_wav(self, text: str, voice: str, language: str) -> bytes:
-        """PP-17이 선택한 기본 음색만 보낸다. 전체 기한은 호출자가 더 짧게 제한할 수 있다."""
+    async def default_voice(self, text: str, voice: str, language: str) -> AsyncIterator[bytes]:
+        """PP-17이 선택한 기본 음색만 보낸다. 제한 시간은 호출자가 정한다."""
         if not self._urls.default or not text.strip() or len(text) > 512:
             raise ValueError("기본음 요청을 확인할 수 없습니다.")
         body = {
@@ -48,32 +49,14 @@ class QwenSpeech:
             "input": text,
             "voice": voice,
             "language": language.capitalize(),
-            "response_format": "wav",
-            "stream": False,
             "max_new_tokens": 375,
+            "response_format": "pcm",
+            "stream_format": "audio",
         }
         try:
-            async with self._session.post(
-                self._urls.default,
-                json=body,
-                headers={"Accept-Encoding": "identity"},
-                allow_redirects=False,
-                auto_decompress=False,
-                timeout=aiohttp.ClientTimeout(total=15),
-            ) as response:
-                _check(response, {"audio/wav", "audio/x-wav"}, MAX_PCM + 4096)
-                data = bytearray()
-                async for chunk in response.content.iter_chunked(16384):
-                    data.extend(chunk)
-                    if len(data) > MAX_PCM + 4096:
-                        raise ValueError("기본음 크기 초과")
-                if (
-                    data[:4] != b"RIFF"
-                    or data[8:12] != b"WAVE"
-                    or int.from_bytes(data[4:8], "little") != len(data) - 8
-                ):
-                    raise ValueError("기본음 WAV 형식 오류")
-                return bytes(data)
+            async with aclosing(self._stream(self._urls.default, body)) as chunks:
+                async for chunk in chunks:
+                    yield chunk
         except aiohttp.ClientError as exc:
             raise OSError("기본음 서버 통신 실패") from exc
 
@@ -91,8 +74,14 @@ class QwenSpeech:
             "response_format": "pcm",
             "stream_format": "audio",
         }
+        async with aclosing(self._stream(self._urls.clone, body)) as chunks:
+            async for chunk in chunks:
+                yield chunk
+
+    async def _stream(self, url: str, body: dict[str, str | int | bool]) -> AsyncIterator[bytes]:
+        """앞 무음을 줄인 24 kHz 모노 PCM16을 만들어지는 대로 넘긴다."""
         async with self._session.post(
-            self._urls.clone,
+            url,
             json=body,
             headers={"Accept-Encoding": "identity"},
             allow_redirects=False,
@@ -110,7 +99,7 @@ class QwenSpeech:
             async for chunk in response.content.iter_chunked(8192):
                 total += len(chunk)
                 if total > MAX_PCM:
-                    raise ValueError("복제음 크기 초과")
+                    raise ValueError("합성음 크기 초과")
                 pending.extend(chunk)
                 while not started and len(pending) >= FRAME:
                     frame = pending[:FRAME]

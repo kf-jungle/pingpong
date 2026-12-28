@@ -1,6 +1,7 @@
 """macOS에서 예시 문장 한 건을 합성하고 로컬 LiveKit을 거쳐 받은 음성을 재생한다."""
 
 import asyncio
+import io
 import json
 import logging
 import tempfile
@@ -39,6 +40,17 @@ async def run_audio(*args: str) -> None:
             await process.wait()
 
 
+def read_wav(data: bytes) -> bytes:
+    """로컬 도구가 만든 WAV에서 재생기가 받는 24 kHz 모노 PCM16만 꺼낸다."""
+    with wave.open(io.BytesIO(data)) as wav:
+        if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (SAMPLE_RATE_HZ, 1, 2):
+            raise ValueError("음성 형식이 잘못됐습니다.")
+        pcm = wav.readframes(wav.getnframes())
+    if not any(pcm):
+        raise ValueError("합성 결과가 무음입니다.")
+    return pcm
+
+
 async def local_voice(
     request: TtsRequest, play: Callable[[bytes], None], *, timeout_ms: int
 ) -> TtsResult:
@@ -60,17 +72,7 @@ async def local_voice(
                 path,
                 request.text,
             )
-        with wave.open(path) as wav:
-            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (
-                SAMPLE_RATE_HZ,
-                1,
-                2,
-            ):
-                raise ValueError("음성 형식이 잘못됐습니다.")
-            pcm = wav.readframes(wav.getnframes())
-        if not any(pcm):
-            raise ValueError("합성 결과가 무음입니다.")
-        play(pcm)
+        play(read_wav(await asyncio.to_thread(Path(path).read_bytes)))
     return TtsResult(
         request.utterance_id,
         request.participant_id,

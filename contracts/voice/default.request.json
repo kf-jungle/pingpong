@@ -3,7 +3,7 @@
   "input": "Let's move together.",
   "voice": "vivian",
   "language": "English",
-  "response_format": "wav",
-  "stream": false,
-  "max_new_tokens": 375
+  "max_new_tokens": 375,
+  "response_format": "pcm",
+  "stream_format": "audio"
 }

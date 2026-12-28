@@ -21,7 +21,7 @@ PCM = bytes(SAMPLE_RATE_HZ // 50 * 2)  # 한 프레임
 
 
 async def _voice(
-    request: TtsRequest, play: Callable[[bytes], None], *, fetch_wav: object, timeout_ms: int
+    request: TtsRequest, play: Callable[[bytes], None], *, stream_pcm: object, timeout_ms: int
 ) -> TtsResult:
     play(PCM)
     return TtsResult(
@@ -223,3 +223,40 @@ def test_listener_reconnect_clears_only_its_buffer() -> None:
             assert second.capture_frame.await_count == 2
 
     asyncio.run(run())
+
+
+def test_sound_starts_and_latency_is_logged_before_synthesis_ends(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """합성이 끝나기 전에 송출을 시작하고, 그때 남기는 기록에 첫 소리까지 걸린 시간이 있다."""
+
+    async def run() -> None:
+        captured, resume = asyncio.Event(), asyncio.Event()
+
+        async def capture(_: object) -> None:
+            if source.capture_frame.await_count == 4:
+                captured.set()
+
+        async def streaming(
+            request: TtsRequest, play: Callable[[bytes], None], **options: object
+        ) -> TtsResult:
+            play(PCM * 4)
+            await resume.wait()
+            return await _voice(request, play, **options)
+
+        async with _call(streaming) as (app, _):
+            source = app._tracks.sources["one"]
+            source.queued_duration = 0.0
+            source.capture_frame.side_effect = capture
+            _say(app)
+            await captured.wait()
+            assert app._interpreting
+            resume.set()
+            await asyncio.gather(*app._interpreting)
+            await app._player.drain()
+            assert source.capture_frame.await_count == 5
+
+    with caplog.at_level("INFO", "interpretation.latency"):
+        asyncio.run(run())
+    row = [cell.strip() for cell in caplog.records[0].getMessage().split("|")]
+    assert row[6].isdecimal() and row[9] == "interpreted"

@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from statistics import StatisticsError, correlation
@@ -21,7 +21,15 @@ from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
 from interpretation.voice_playback import create_voice_playback
-from scripts.check_playback import LISTENER, ROOT, envelope, example, local_token, local_voice
+from scripts.check_playback import (
+    LISTENER,
+    ROOT,
+    envelope,
+    example,
+    local_token,
+    local_voice,
+    read_wav,
+)
 
 
 def browser_player(
@@ -36,7 +44,7 @@ def browser_player(
     from interpretation.stages.voice import default_voice_id_for_number
     from interpretation.stages.voice_clone import VoiceClones
 
-    async def fetch(text: str, voice: str, lang: str) -> bytes:
+    async def stream(text: str, voice: str, lang: str) -> AsyncIterator[bytes]:
         async with client.post(
             "http://127.0.0.1:18717/v1/audio/speech",
             json=dict(
@@ -57,7 +65,7 @@ def browser_player(
                 wav.extend(chunk)
                 if len(wav) > 2_000_000:
                     raise ValueError("시험 문장에 비해 응답이 너무 큽니다.")
-            return bytes(wav)
+        yield read_wav(bytes(wav))
 
     # 녹음과 인증 정보가 없는 로컬 기본음 전용 방이다.
     return create_voice_playback(
@@ -65,7 +73,7 @@ def browser_player(
         sink,
         clones=VoiceClones(snapshot.room_id, client, "http://127.0.0.1", ""),
         synthesize_default=synthesize_default,
-        fetch_wav=fetch,
+        stream_pcm=stream,
         default_voice_id_for_number=default_voice_id_for_number,
         timeout_ms=60000,
         max_wait_ms=60000,

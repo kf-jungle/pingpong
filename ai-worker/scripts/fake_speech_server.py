@@ -4,15 +4,14 @@
 합성 실패를 흉내 낸다.
 
     http://localhost:8002/mode/fail    바로 실패한다
+    http://localhost:8002/mode/cut     절반만 보내고 끊는다
     http://localhost:8002/mode/slow    제한 시간을 넘길 만큼 늦게 답한다
     http://localhost:8002/mode/ok      정상으로 돌아온다
 """
 
 import argparse
 import asyncio
-import io
 import math
-import wave
 from array import array
 
 from aiohttp import web
@@ -21,18 +20,29 @@ SAMPLE_RATE_HZ = 24_000
 TONE_HZ = {"Korean": 440, "English": 660, "Japanese": 880, "Chinese": 1100}
 TONE_SECONDS = 0.8
 SLOW_SECONDS = 5
-MODES = ("ok", "fail", "slow")
+# 측정한 L4 서버처럼 소리 160ms를 60ms마다 보낸다.
+CHUNK_BYTES = SAMPLE_RATE_HZ * 2 * 160 // 1000
+CHUNK_SECONDS = 0.06
+MODES = ("ok", "fail", "cut", "slow")
 MODE = web.AppKey("mode", dict[str, str])
 
 
-async def speech(request: web.Request) -> web.Response:
+async def speech(request: web.Request) -> web.StreamResponse:
     mode = request.app[MODE]["name"]
     if mode == "fail":
         raise web.HTTPServiceUnavailable
     if mode == "slow":
         await asyncio.sleep(SLOW_SECONDS)
     body = await request.json()
-    return web.Response(body=_tone(TONE_HZ[body["language"]]), content_type="audio/wav")
+    pcm = _tone(TONE_HZ[body["language"]])
+    response = web.StreamResponse(headers={"Content-Type": "audio/pcm"})
+    await response.prepare(request)
+    for start in range(0, len(pcm) // 2 if mode == "cut" else len(pcm), CHUNK_BYTES):
+        await response.write(pcm[start : start + CHUNK_BYTES])
+        await asyncio.sleep(CHUNK_SECONDS)
+    if mode == "cut":
+        request.transport.close()
+    return response
 
 
 async def set_mode(request: web.Request) -> web.Response:
@@ -46,11 +56,7 @@ async def set_mode(request: web.Request) -> web.Response:
 def _tone(hz: int) -> bytes:
     step = 2 * math.pi * hz / SAMPLE_RATE_HZ
     count = int(SAMPLE_RATE_HZ * TONE_SECONDS)
-    output = io.BytesIO()
-    with wave.open(output, "wb") as wav:
-        wav.setparams((1, 2, SAMPLE_RATE_HZ, count, "NONE", "not compressed"))
-        wav.writeframes(array("h", (int(6000 * math.sin(step * i)) for i in range(count))))
-    return output.getvalue()
+    return array("h", (int(6000 * math.sin(step * i)) for i in range(count))).tobytes()
 
 
 def main() -> None:

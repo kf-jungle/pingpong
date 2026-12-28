@@ -36,6 +36,7 @@ PARAMETERS = {
         "STT_URL": False,
         "TRANSLATION_PROVIDER": False,
         "TRANSLATION_URL": False,
+        "TTS_START_BUFFER_MS": False,
     },
 }
 
@@ -59,6 +60,7 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
     clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
     optional = clone | {
         "VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED", "TEXT_AI_MODEL",
+        "TTS_START_BUFFER_MS",
     }
 
     def read(names: set[str]) -> dict:

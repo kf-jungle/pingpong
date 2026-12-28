@@ -65,7 +65,7 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 | `/pingpong/dev/backend/` | DB_URL, DB_USERNAME, DB_PASSWORD, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | |
 | `/pingpong/dev/worker/` | LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | LIVEKIT_URL, API_BASE_URL, STT_PROVIDER, STT_URL, TRANSLATION_PROVIDER, TRANSLATION_URL |
 
-각각의 `REDIS_URL`에 백엔드용 쓰기 계정과 워커용 읽기 전용 계정을 따로 지정한다. 공개 웹 번들에는 이 설정을 넣지 않는다.
+각각의 `REDIS_URL`에 백엔드용 쓰기 계정과 워커용 읽기 전용 계정을 따로 지정한다. 공개 웹 번들에는 이 설정을 넣지 않는다. 워커의 `TTS_START_BUFFER_MS`는 선택 값이며, 없으면 [코드의 기본값](../ai-worker/interpretation/config.py)을 쓴다.
 
 ## 서버 A에서 수동 실행
 
