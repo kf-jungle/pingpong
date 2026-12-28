@@ -1,15 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useLocation } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { MicOff } from "lucide-react";
 import { useGo } from "../../app/navigation";
-import {
-  enterInvitedRoom,
-  enterGuestRoom,
-  move,
-  read,
-  update,
-  useDemo,
-} from "../../app/store";
+import { enterGuestRoom, move, read, update, useDemo } from "../../app/store";
 import { useSession } from "../room/session";
 import {
   entryOutcomeUnknown,
@@ -74,6 +67,7 @@ function Agreement({
 
 export function GuestScreen() {
   const go = useGo();
+  const navigate = useNavigate();
   const { state } = useLocation();
   const { code, nickname, preview, rooms, server } = useDemo();
   const previewData = useDemo((s) => s.invitePreview);
@@ -192,7 +186,7 @@ export function GuestScreen() {
           read().code !== code
         )
           return;
-        go(enterInvitedRoom(roomEntry, invite));
+        void navigate("/rooms/current", { replace: true });
         return;
       }
       // 응답이 유실돼도 같은 결정을 다시 누르면 한 번만 기록한다.

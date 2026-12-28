@@ -24,6 +24,7 @@ export type CallState = {
   /** 방에 있는 상대의 원음 음량. 통역음으로 대신 듣는 동안에는 0이다. */
   volumes: Record<string, number>;
 };
+type Speaker = Pick<CallParticipant, "participantId" | "speakLang">;
 type Reception = {
   worker: RemoteParticipant;
   packets: number;
@@ -36,14 +37,12 @@ const CHECK_MS = 1000;
 const STALL_MS = 2500;
 
 export function createLiveCall(
-  me: CallParticipant,
-  participants: CallParticipant[],
+  me: Omit<CallParticipant, "nickname" | "speakLang">,
+  participants: Speaker[],
   onChange: (state: CallState) => void,
 ) {
   const room = new Room();
-  const speakLangs = new Map(
-    participants.map((p) => [p.participantId, p.speakLang]),
-  );
+  let speakLangs = byParticipant(participants);
   // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
   const receptions = new Map<RemoteTrack, Reception>();
   let volumes: CallState["volumes"] = {};
@@ -84,8 +83,13 @@ export function createLiveCall(
       micOn: room.localParticipant.isMicrophoneEnabled,
       interpretation,
       soundBlocked: !room.canPlaybackAudio,
+      // SDK는 말하던 사람이 나가도 이 목록에서 지우지 않는다.
       speaking: room.activeSpeakers
-        .filter((p) => !p.isAgent)
+        .filter(
+          (p) =>
+            !p.isAgent &&
+            (p.isLocal || room.remoteParticipants.has(p.identity)),
+        )
         .map((p) => p.identity),
       volumes,
     });
@@ -149,6 +153,11 @@ export function createLiveCall(
 
   return {
     join: (url: string, token: string) => room.connect(url, token),
+    /** 나중에 들어온 사람의 언어를 모르면 원음과 통역음이 함께 들리므로, 참여자가 바뀌면 다시 넣는다. */
+    setParticipants(participants: Speaker[]) {
+      speakLangs = byParticipant(participants);
+      update();
+    },
     async setMicrophone(on: boolean) {
       const { sid } = room.localParticipant;
       try {
@@ -165,6 +174,10 @@ export function createLiveCall(
     /** 마이크와 받던 트랙, 점검 타이머까지 정리한다. */
     leave: () => room.disconnect(),
   };
+}
+
+function byParticipant(participants: Speaker[]) {
+  return new Map(participants.map((p) => [p.participantId, p.speakLang]));
 }
 
 async function receivedPackets(
