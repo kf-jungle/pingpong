@@ -4,8 +4,10 @@ import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.room.RoomParticipation;
 import com.pingpong.api.websocket.RoomEventPublisher;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,7 @@ public class InterpretationStatuses {
 
     private static class Listener {
         volatile Update current;
+        final Set<String> idsAtCurrentTime = new HashSet<>();
     }
 
     private final Map<RoomParticipant, Listener> latest = new ConcurrentHashMap<>();
@@ -54,6 +57,9 @@ public class InterpretationStatuses {
             if (previous != null
                     && (previous.eventId().equals(next.eventId())
                             || previous.at().isAfter(next.at()))) return;
+            // 같은 시각의 서로 다른 전환은 도착 순서대로 반영하고 재전송만 거른다.
+            if (previous == null || next.at().isAfter(previous.at())) slot.idsAtCurrentTime.clear();
+            if (!slot.idsAtCurrentTime.add(next.eventId())) return;
             slot.current = next;
             publisher.publishInterpretationStatus(
                     listener.roomId(), List.of(listener.participantId()), next.status());

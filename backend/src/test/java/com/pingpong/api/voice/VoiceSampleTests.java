@@ -878,4 +878,22 @@ class VoiceSampleTests {
             verifyNoInteractions(storage, transcriber, model);
         }
     }
+
+    @Test
+    @DisplayName("등록 모드 전환 후 방 상세의 복제 준비 상태가 설정 조회와 일치한다")
+    void agreesOnReadinessAfterProfileSwitch() {
+        var id = samples.create(guest, input).voiceSampleId();
+        join(id);
+        var me = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", id);
+        when(profiles.enabled()).thenReturn(true);
+        assertThatThrownBy(() ->
+                        samples.select(me, new RoomVoiceController.Selection(id, true, false)))
+                .hasMessage("VOICE_CLONE_UNAVAILABLE");
+        var status = notifications.current(me);
+        assertThat(status.state()).isEqualTo(com.pingpong.api.call.VoiceCloneState.COLLECTING);
+        assertThat(samples.status(me).state()).isEqualTo("collecting");
+        notifications.notifyOwners(id);
+        verify(publisher).publishVoiceCloneStatus("voice_test", "p_1", status);
+    }
 }

@@ -15,10 +15,12 @@ public class VoiceNotifications {
     private static final Logger log = LoggerFactory.getLogger(VoiceNotifications.class);
     private final RoomEventPublisher publisher;
     private final JdbcClient db;
+    private final VoiceProfiles profiles;
 
-    VoiceNotifications(RoomEventPublisher publisher, JdbcClient db) {
+    VoiceNotifications(RoomEventPublisher publisher, JdbcClient db, VoiceProfiles profiles) {
         this.db = db;
         this.publisher = publisher;
+        this.profiles = profiles;
     }
 
     private record Owner(String room, String participant, VoiceCloneStatus status) {}
@@ -28,16 +30,17 @@ public class VoiceNotifications {
         return db.sql(
                 """
                 SELECT p.room_id,p.participant_id, v.sample_id,
-                    CASE WHEN v.clone_ready THEN 'READY'
+                    CASE WHEN %1$s THEN 'READY'
                         WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'FAILED'
                         ELSE 'COLLECTING' END,
-                    CASE WHEN v.clone_ready THEN v.ready_attempt ELSE greatest(1,v.preview_attempts) END
+                    CASE WHEN %1$s THEN v.ready_attempt ELSE greatest(1,v.preview_attempts) END
                 FROM participants p JOIN voice_uploads v ON v.sample_id=p.voice_sample_id
                 WHERE voice_sample_available(v)
                     AND p.left_at IS NULL AND p.ai_processing_consent AND p.voice_sample_consent
                     AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                       OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                 """
+                                .formatted(profiles.readyCondition())
                         + condition);
     }
 

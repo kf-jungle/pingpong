@@ -55,4 +55,35 @@ class InterpretationStatusesTests {
         statuses.removeDeparted();
         assertThat(statuses.current(listener)).isEqualTo(InterpretationStatus.ok());
     }
+
+    @Test
+    @DisplayName("발생 시각이 같은 장애와 복구 뒤 재전송된 장애를 무시한다")
+    void ignoresRetryAtSameTimestamp() {
+        var members = mock(RoomParticipation.class);
+        var publisher = mock(RoomEventPublisher.class);
+        var statuses = new InterpretationStatuses(members, publisher);
+        var listener = new RoomParticipant("room", "me");
+        when(members.isActive("room", "me")).thenReturn(true);
+        var failure =
+                new InterpretationStatusEvent(
+                        "event1",
+                        "room",
+                        Instant.EPOCH,
+                        new InterpretationStatusData(
+                                List.of("me"), InterpretationState.FAILED, ModelStage.TTS));
+        var recovered =
+                new InterpretationStatusEvent(
+                        "event2",
+                        "room",
+                        Instant.EPOCH,
+                        new InterpretationStatusData(
+                                List.of("me"), InterpretationState.RECOVERED, null));
+        statuses.receive(failure);
+        statuses.receive(recovered);
+        assertThat(statuses.current(listener).state()).isEqualTo(InterpretationState.RECOVERED);
+        statuses.receive(failure);
+        assertThat(statuses.current(listener).state()).isEqualTo(InterpretationState.RECOVERED);
+        verify(publisher, times(2))
+                .publishInterpretationStatus(eq("room"), eq(List.of("me")), any());
+    }
 }
