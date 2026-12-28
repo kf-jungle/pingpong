@@ -12,6 +12,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomScreen } from "./RoomScreen";
+import { useRoomCall } from "./roomCall";
 import { useSession } from "./session";
 
 const current = {
@@ -54,6 +55,7 @@ function openRoom(path: string, reactStrictMode = false) {
 afterEach(() => {
   cleanup();
   useSession.setState({ current: null });
+  useRoomCall.setState({ call: null });
   useInvitation.setState({ pending: null });
   vi.unstubAllGlobals();
 });
@@ -123,14 +125,18 @@ test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에�
   const button = await screen.findByRole("button", center);
   expect(button.closest(".cr-empty")).not.toBeNull();
   expect(screen.queryByRole("button", top)).toBeNull();
-  for (const name of [
-    "기기 점검 후 통화하기",
-    "마이크 점검",
-    "스피커 점검",
-    "통화 시작 (시연)",
-  ]) {
-    fireEvent.click(screen.getByRole("button", { name }));
-  }
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: "off",
+        soundBlocked: false,
+        speaking: [],
+        volumes: {},
+      },
+    }),
+  );
   expect(screen.queryByRole("button", center)).toBeNull();
   const invite = screen.getByRole("button", top);
   expect(invite.closest("header")).not.toBeNull();

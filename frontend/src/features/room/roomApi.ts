@@ -255,6 +255,19 @@ export function issueCode(session: RoomSession) {
     },
   );
 }
+/** 입장할 때 받은 통화 토큰은 10분 뒤 만료되므로 연결할 때마다 새로 받는다. */
+export function issueLiveKitToken(session: RoomSession) {
+  return roomRequest(
+    "R035",
+    z
+      .object({ livekit_token: z.string().trim().min(1) })
+      .transform((data) => data.livekit_token),
+    {
+      params: { room_id: session.roomId },
+      headers: { Authorization: "Bearer " + session.roomToken },
+    },
+  );
+}
 export function roomEntryError(error: unknown) {
   if (
     error instanceof ApiError &&
