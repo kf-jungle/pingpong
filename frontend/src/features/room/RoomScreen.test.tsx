@@ -489,6 +489,29 @@ test("같은 참여자의 갱신된 세션을 이전 권한 오류로 해제하�
   expect(screen.queryByRole("heading", { name: "코드 입력 화면" })).toBeNull();
 });
 
+test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 토큰으로 읽는다", async () => {
+  useSession.setState({ current });
+  const server = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    (url) =>
+      Promise.resolve(
+        url.endsWith("/glossary") ? Response.json({ items: [] }) : details(),
+      ),
+  );
+  vi.stubGlobal("fetch", server);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "용어집" }));
+
+  await screen.findByRole("heading", { name: "방 용어집" });
+  await screen.findByText("아직 고친 용어가 없어요.");
+  const [url, init] = server.mock.calls.find(([sent]) =>
+    sent.endsWith("/glossary"),
+  )!;
+  expect(url).toBe("/api/v1/rooms/r_active/glossary");
+  expect(new Headers(init?.headers).get("Authorization")).toBe(
+    "Bearer " + current.roomToken,
+  );
+});
+
 test.each(["left", "removed"])(
   "본인의 %s 이벤트를 받으면 초대 화면으로 이동하고 실제 세션을 정리한다",
   async (reason) => {

@@ -18,7 +18,7 @@ P0 API 17개다.
 | PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
 | PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역, 목소리 복제 설정 변경 | 200 | 있음 |
-| GET | `/rooms/{room_id}/metrics` | 이번 판의 통역 지연 조회 | 200 | 있음 |
+| GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | 200 | 있음 |
 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | 204 | 없음 |
 | POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | 201 | 있음 |
 | POST | `/calls/{room_id}/accept` | 1:1 통화 수락 | 201 | 있음 |
@@ -444,7 +444,7 @@ LiveKit 토큰 재발급. 인증: Participant
 
 ### GET /rooms/{room_id}/metrics
 
-이번 판의 통역 지연 조회. 인증: Participant
+이 방의 통역 지연 조회. 인증: Participant
 
 **성공**
 
@@ -454,20 +454,45 @@ LiveKit 토큰 재발급. 인증: Participant
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `utterance_count` | integer | O | 지연 계산에 사용한 발화 수 | 제안 |
-| `latency_p50_ms` | integer 또는 null | O | 통역 지연의 중앙값(P50, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
-| `latency_p95_ms` | integer 또는 null | O | 통역 지연의 95번째 백분위수(P95, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+| `directions` | object 배열 | O | 통역 방향별 결과. 기록이 없으면 빈 배열 | 제안 |
+| `directions[].source_lang`, `target_lang` | string | O | 말한 언어와 통역한 언어 | 제안 |
+| `directions[].utterance_count` | integer | O | 지연 계산에 사용한 발화 수 | 제안 |
+| `directions[].interpreted` | integer | O | 통역음을 내보낸 발화 수 | 제안 |
+| `directions[].original` | integer | O | 늦게 원음을 대신 들려준 발화 수 | 제안 |
+| `directions[].live` | integer | O | 청자가 실시간 원음으로 들은 발화 수 | 제안 |
+| `directions[].skipped` | integer | O | 아무 소리도 내보내지 않은 발화 수 | 제안 |
+| `directions[].worker_latency_p50_ms` | integer 또는 null | O | 말끝부터 워커가 통역음을 내보낸 때까지의 중앙값(P50, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+| `directions[].worker_latency_p95_ms` | integer 또는 null | O | 같은 시간의 95번째 백분위수(P95, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
 
 ```json
 {
-  "utterance_count": 42,
-  "latency_p50_ms": 680,
-  "latency_p95_ms": 970
+  "directions": [
+    {
+      "source_lang": "ko",
+      "target_lang": "en",
+      "utterance_count": 18,
+      "interpreted": 18,
+      "original": 1,
+      "live": 0,
+      "skipped": 1,
+      "worker_latency_p50_ms": 1142,
+      "worker_latency_p95_ms": 1730
+    }
+  ]
 }
 ```
 
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐). 토큰이 남아 있어도 이미 퇴장한 참여자면 거절함 |
+
 **참고**
 
+- 워커가 통역음을 내보낸 때까지만 잰다. 청자 기기까지의 전송과 재생은 빠져 있어, 목표(첫 재생까지 P50 700ms, P95 1,000ms)를 지켰는지는 이 값만으로 판정하지 않는다.
+- 이 방에 쌓인 기록 전체를 집계한다. 판마다 나누지 않는다.
+- 통역음을 내보낸 발화만 지연에 쓴다. 너무 길어 중간에 끊은 발화는 말끝이 아니므로 `interpreted`에는 세고 지연에서는 뺀다.
 - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.
 
 ### POST /webhooks/livekit

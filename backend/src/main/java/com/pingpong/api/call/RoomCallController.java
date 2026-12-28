@@ -2,6 +2,9 @@ package com.pingpong.api.call;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.RoomParticipation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,9 +28,16 @@ import org.springframework.web.server.ResponseStatusException;
 class RoomCallController {
 
     private final RoomTokenService roomTokens;
+    private final InterpretationQuality quality;
+    private final RoomParticipation participation;
 
-    RoomCallController(RoomTokenService roomTokens) {
+    RoomCallController(
+            RoomTokenService roomTokens,
+            InterpretationQuality quality,
+            RoomParticipation participation) {
         this.roomTokens = roomTokens;
+        this.quality = quality;
+        this.participation = participation;
     }
 
     @Operation(
@@ -74,18 +84,29 @@ class RoomCallController {
     }
 
     @Operation(
-            summary = "이번 판의 통역 지연 조회",
+            summary = "이 방의 통역 지연 조회",
             description =
                     """
                     **우선순위:** P0 · **인증:** Participant
 
+                    - 워커가 통역음을 내보낸 때까지만 잰다. 청자 기기까지의 전송과 재생은 빠져 있어 실제로 들은 시간보다 짧다.
+                    - 이 방에 쌓인 기록 전체를 집계한다. 판마다 나누지 않는다.
                     - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "401",
+            description =
+                    "`ROOM_TOKEN_INVALID`: `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐). 토큰이 남아 있어도 이미 퇴장한 참여자면 거절함")
     @GetMapping("/rooms/{room_id}/metrics")
-    RoomMetricsResponse getMetrics(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    RoomMetricsResponse getMetrics(
+            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
+        // 퇴장할 때 토큰을 바로 지우지 못했을 수 있다. 이미 나간 사람은 통계를 보지 못하게 한다.
+        if (!participation.isActive(roomId, me.participantId())) {
+            throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
+        }
+        return new RoomMetricsResponse(quality.summarize(roomId));
     }
 
     @Operation(

@@ -1,0 +1,21 @@
+{
+  "events": [
+    {
+      "event_id": "e_9",
+      "type": "quality.recorded",
+      "room_id": "r_1",
+      "at": "2026-12-24T03:00:01.575Z",
+      "data": {
+        "utterance_id": "u_1",
+        "source_lang": "ko",
+        "target_lang": "en",
+        "speech_ended_at": "2026-12-24T03:00:00.000Z",
+        "endpoint_detected_at": "2026-12-24T03:00:00.500Z",
+        "stage_ms": { "stt": 110, "translation": 340, "tts": 620 },
+        "total_ms": 1575,
+        "result": "interpreted",
+        "failed_stage": null
+      }
+    }
+  ]
+}
