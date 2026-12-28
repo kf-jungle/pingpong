@@ -29,6 +29,7 @@ import {
 import {
   connectRoomSession,
   disconnectRoomSession,
+  refreshRoomSession,
   setRoomListeningMode,
   setRoomParticipantVolume,
   useRoomSession,
@@ -803,6 +804,125 @@ function startEntry(fetchRoomDetail = vi.fn(async () => loadRoomDetail())) {
   });
   return { sockets, fetchRoomDetail };
 }
+
+test.each(["입장", "재연결"])(
+  "%s 직후 방 조회가 실패하면 마지막 명단을 유지하고 복구될 때까지만 5초마다 조회한다",
+  async (phase) => {
+    const detail = loadRoomDetail();
+    const request = vi.fn(async () => detail);
+    const reconnect = phase === "재연결";
+    if (reconnect)
+      request.mockResolvedValueOnce({
+        ...detail,
+        participants: detail.participants.slice(0, 1),
+      });
+    request
+      .mockRejectedValueOnce(new ApiError("INTERNAL_ERROR", 500))
+      .mockRejectedValueOnce(new TypeError("offline"));
+    const { sockets } = startEntry(request);
+    const authenticate = async (socket: FakeWebSocket) => {
+      socket.emitOpen();
+      socket.emitMessage(loadContract("websocket/auth.ok.json"));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await authenticate(sockets[0]);
+    if (reconnect) {
+      sockets[0].emitClose(1006);
+      await vi.advanceTimersByTimeAsync(1000);
+      await authenticate(sockets[1]);
+    }
+    const attempts = reconnect ? 2 : 1;
+    const last = useRoomSession.getState();
+    expect(last.syncErrorCode).toBe("INTERNAL_ERROR");
+    expect(Object.keys(last.participants)).toHaveLength(reconnect ? 1 : 0);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(request).toHaveBeenCalledTimes(attempts);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(attempts + 1);
+    expect(useRoomSession.getState().participants).toBe(last.participants);
+    expect(useRoomSession.getState().invite).toBe(last.invite);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(useRoomSession.getState().syncErrorCode).toBeNull();
+    expect(Object.keys(useRoomSession.getState().participants)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(request).toHaveBeenCalledTimes(attempts + 2);
+    expect(sockets).toHaveLength(attempts);
+  },
+);
+
+test.each(["수동 확인", "퇴장", "세션 교체"])(
+  "방 조회 재시도 대기 중 %s 후 이전 예약이 실행되지 않는다",
+  async (action) => {
+    const request = vi
+      .fn(async () => loadRoomDetail())
+      .mockRejectedValueOnce(new ApiError("SERVICE_UNAVAILABLE", 503));
+    const { sockets } = startEntry(request);
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await vi.advanceTimersByTimeAsync(1000);
+    if (action === "수동 확인") await refreshRoomSession();
+    else if (action === "퇴장") disconnectRoomSession();
+    else {
+      const next = startEntry();
+      next.sockets[0].emitOpen();
+      next.sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    }
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(request).toHaveBeenCalledTimes(action === "수동 확인" ? 2 : 1);
+    expect(useRoomSession.getState().syncErrorCode).toBeNull();
+  },
+);
+
+test("재시도 전에 소켓이 다시 연결되면 새 조회만 기다리고 성공한 뒤 안내를 지운다", async () => {
+  let resolve!: (detail: RoomDetail) => void;
+  const pending = new Promise<RoomDetail>((done) => {
+    resolve = done;
+  });
+  const request = vi
+    .fn(async () => loadRoomDetail())
+    .mockRejectedValueOnce(new ApiError("INTERNAL_ERROR", 500))
+    .mockReturnValueOnce(pending);
+  const { sockets } = startEntry(request);
+  const auth = loadContract("websocket/auth.ok.json");
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(auth);
+  await vi.advanceTimersByTimeAsync(0);
+  sockets[0].emitClose(1006);
+  await vi.advanceTimersByTimeAsync(1000);
+  sockets[1].emitOpen();
+  sockets[1].emitMessage(auth);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(useRoomSession.getState().syncErrorCode).toBe("INTERNAL_ERROR");
+  resolve(loadRoomDetail());
+  await vi.advanceTimersByTimeAsync(0);
+  expect(useRoomSession.getState().syncErrorCode).toBeNull();
+});
+
+test.each([401, 403, 404])(
+  "자동 재조회에서 HTTP %i 응답을 받으면 명단과 초대를 숨기고 재시도를 중단한다",
+  async (status) => {
+    const request = vi
+      .fn(async () => loadRoomDetail())
+      .mockResolvedValueOnce(loadRoomDetail())
+      .mockRejectedValueOnce(new ApiError("INTERNAL_ERROR", 500))
+      .mockRejectedValueOnce(new ApiError("INVALID_RESPONSE", status));
+    const { sockets } = startEntry(request);
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await vi.advanceTimersByTimeAsync(0);
+    await refreshRoomSession();
+    await vi.advanceTimersByTimeAsync(35000);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(sockets).toHaveLength(1);
+    expect(useRoomSession.getState()).toMatchObject({
+      connectionState: "disconnected",
+      participants: {},
+      room: null,
+      invite: null,
+    });
+  },
+);
 
 test("첫 연결에 실패해도 기본 화면은 한 번만 열고 인증이 되면 최신 상태를 다시 읽는다", async () => {
   const { sockets, fetchRoomDetail } = startEntry();

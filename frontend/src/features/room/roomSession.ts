@@ -68,6 +68,8 @@ export const useRoomSession = create<RoomSessionState>(
 );
 
 let activeSocket: RoomSocketHandle | null = null;
+const SYNC_RETRY_MS = 5000;
+let syncRetry: ReturnType<typeof setTimeout> | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
@@ -98,8 +100,34 @@ export function updateRoomCode(code: string | null) {
 }
 
 function cancelSync() {
+  if (syncRetry !== null) clearTimeout(syncRetry);
+  syncRetry = null;
   activeSync?.controller.abort();
   activeSync = null;
+}
+
+function accessError(error: unknown) {
+  if (!(error instanceof ApiError)) return null;
+  // 프록시가 응답 본문을 바꿔도 만료된 방 정보를 계속 표시하지 않는다.
+  if (error.status === 401 || error.code === "ROOM_TOKEN_INVALID")
+    return "ROOM_TOKEN_INVALID";
+  if (error.status === 403 || error.code === "FORBIDDEN") return "FORBIDDEN";
+  if (error.status === 404) return "NOT_FOUND";
+  return null;
+}
+
+function isTemporaryFailure(error: unknown) {
+  if (error instanceof ApiError)
+    return (
+      error.status === 0 ||
+      error.status === 408 ||
+      error.status === 429 ||
+      error.status >= 500
+    );
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && error.name === "TimeoutError")
+  );
 }
 
 function applyInterpretationStatus(
@@ -247,6 +275,7 @@ export type ConnectRoomSessionOptions = {
   fetchRoomDetail?: FetchRoomDetail;
   createWebSocket?: WebSocketFactory;
   reconnectDelaysMs?: readonly number[];
+  previousAccessError?: string;
 };
 
 /**
@@ -257,6 +286,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   const generation = ++sessionGeneration;
   let authenticated = false;
   let initialReadStarted = false;
+  let denied = options.previousAccessError;
   const fetchDetail = options.fetchRoomDetail ?? defaultRoomApi.fetchRoomDetail;
 
   useRoomSession.setState({
@@ -307,6 +337,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         return;
       }
       // 조회 중 받은 변경을 다시 적용해 오래된 응답이 화면을 되돌리지 않게 한다.
+      denied = undefined;
       useRoomSession.setState((current) => {
         let next = { ...current, ...applyRoomDetail(current, detail) };
         for (const event of events) {
@@ -328,15 +359,15 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       if (generation !== sessionGeneration || controller.signal.aborted) {
         return;
       }
-      if (
-        error instanceof ApiError &&
-        (error.code === "ROOM_TOKEN_INVALID" ||
-          error.code === "FORBIDDEN" ||
-          (error.status === 404 && error.code === "NOT_FOUND"))
-      ) {
-        endSession(error.code);
+      // 권한 만료 후 수동으로 다시 확인했다면 방 조회가 성공해야 재입장 안내를 해제한다.
+      const rejection = accessError(error) ?? denied;
+      if (rejection) {
+        endSession(rejection);
         return;
       }
+      // 소켓이 정상이어도 방 상세만 실패할 수 있다. 정상 조회 후에는 예약하지 않는다.
+      if (isTemporaryFailure(error))
+        syncRetry = setTimeout(() => void syncRoomState(), SYNC_RETRY_MS);
       const code = error instanceof ApiError ? error.code : "SYNC_FAILED";
       useRoomSession.setState({ syncErrorCode: code });
     } finally {
@@ -398,7 +429,6 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       useRoomSession.setState({
         myParticipantId: auth.participantId,
         authErrorCode: null,
-        syncErrorCode: null,
       });
       // 끊긴 동안의 이벤트 재전송에 의존하지 않고 방 상태를 재조회해 복원한다.
       void syncRoomState();

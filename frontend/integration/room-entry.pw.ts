@@ -5,6 +5,7 @@ import {
   type Page,
   type Request,
   type Response,
+  type Route,
 } from "@playwright/test";
 
 function isEntryPost(request: Request) {
@@ -703,6 +704,14 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
   await submit.click();
   await expect(page.getByRole("alert")).toContainText("만료");
   await page.unroute("**/api/v1/rooms/*");
+  // 만료를 수동으로 확인하다가 서버가 잠시 실패해도 다른 코드로 입장할 수 있다.
+  await page.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const unavailable = waitForDetail(page);
+  await page.getByRole("button", { name: "다시 확인" }).click();
+  expect((await unavailable).status()).toBe(500);
+  await expect(
+    page.getByRole("button", { name: "초대 코드 입력" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "다시 확인" }).click();
   await page.getByRole("button", { name: "참여자 초대" }).click();
   const issue = page.getByRole("button", { name: "코드 발급", exact: true });
@@ -908,6 +917,10 @@ function isDetail(response: Response) {
 
 function waitForDetail(tab: Page) {
   return tab.waitForResponse(isDetail, { timeout: 10000 });
+}
+
+function failDetailOnce(route: Route) {
+  return route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } });
 }
 
 async function sessionCookie(page: Page) {
@@ -1469,7 +1482,27 @@ if (workerToken) {
   });
 }
 
-test("방 실시간 · 단절 중 놓친 입장은 재인증 뒤 상세 조회로 복원한다", async ({
+test("방 실시간 · 입장 직후 첫 조회가 실패해도 직접 누르지 않고 복구한다", async ({
+  page,
+}) => {
+  await fillRoom(page);
+  await page.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const failed = waitForDetail(page);
+  await page.getByRole("button", { name: "방 만들기", exact: true }).click();
+  expect((await failed).status()).toBe(500);
+  const recovered = waitForDetail(page);
+  await expect(page.getByRole("alert")).toContainText(
+    "방 정보를 불러오지 못했어요",
+  );
+  await expect(page.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  expect((await recovered).status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("방 실시간 · 재인증 뒤 조회가 한 번 실패해도 명단을 유지하고 놓친 입장을 자동으로 복원한다", async ({
   page: host,
   browser,
 }) => {
@@ -1492,11 +1525,18 @@ test("방 실시간 · 단절 중 놓친 입장은 재인증 뒤 상세 조회�
   await join(guest);
   const participant = host.getByText("두번째 사용자", { exact: true });
   await expect(participant).toHaveCount(0);
-  const next = waitForDetail(host);
+  await host.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
+  const failed = waitForDetail(host);
   reconnect.resolve();
+  expect((await failed).status()).toBe(500);
+  const next = waitForDetail(host);
+  await expect(host.getByRole("alert")).toContainText("최신 방 정보");
+  await expect(host.locator(".cr-members li")).toHaveCount(1);
+  await expect(host.locator(".cr-members")).toContainText("방장");
   const restored = await (await next).json();
   expect(restored.participants.length).toBe(2);
   await expect(participant.first()).toBeVisible();
+  await expect(host.getByRole("alert")).toHaveCount(0);
   await guest.close();
 });
 

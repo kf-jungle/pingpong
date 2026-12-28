@@ -404,6 +404,23 @@ test.each([
   },
 );
 
+test("권한 만료 후 수동 확인이 500으로 실패해도 초대 코드 입력을 유지하고 조회를 멈춘다", async () => {
+  const request = await failDetails(401, "ROOM_TOKEN_INVALID");
+  request.mockResolvedValueOnce(
+    Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+  );
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "다시 확인" }));
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    expect(request).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "초대 코드 입력" }));
+    expect(useSession.getState().current).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("일시적 서버 오류는 현재 세션을 유지하고 재조회할 수 있다", async () => {
   const request = await failDetails(503, "INTERNAL_ERROR");
   expect(screen.queryByRole("button", { name: "초대 코드 입력" })).toBeNull();

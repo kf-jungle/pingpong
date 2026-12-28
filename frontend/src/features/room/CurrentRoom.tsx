@@ -244,7 +244,11 @@ function ConnectedRoom({
                 className="cr-primary"
                 onClick={() => {
                   if (useSession.getState().current !== session) return;
-                  if (accessLost) connectRoomSession(session);
+                  if (accessLost)
+                    connectRoomSession({
+                      ...session,
+                      previousAccessError: authErrorCode,
+                    });
                   else void refreshRoomSession();
                 }}
               >
