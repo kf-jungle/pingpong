@@ -12,6 +12,7 @@ import {
   BookOpen,
   Captions,
   CircleDot,
+  Speech,
   MessageSquare,
   Mic,
   MicOff,
@@ -35,7 +36,6 @@ import {
 } from "./roomApi";
 import "./currentRoom.css";
 
-import { RoomStatusBanner } from "../call/RoomStatusBanner";
 import {
   connectRoomSession,
   refreshRoomSession,
@@ -43,14 +43,27 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useRoom, type Room } from "./useRoom";
+import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
+import { CallBar } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomMovePreview } from "./RoomMovePreview";
+import { connectionLabels, interpretationLabels } from "../call/callLabels";
+import type { CallState } from "../call/liveCall";
+import { RoomStatusBanner } from "../call/RoomStatusBanner";
+import {
+  joinRoomCall,
+  leaveRoomCall,
+  setRoomMicrophone,
+  startRoomSound,
+  useRoomCall,
+} from "./roomCall";
 import {
   CallDemo,
   RoomAvatar,
   CallDock,
   DeviceCheck,
+  type CallView,
   type DemoState,
   ExitDialog,
 } from "./RoomCallDemo";
@@ -212,7 +225,10 @@ function ConnectedRoom({
     return (
       <section
         className={home ? "cr-ui cr-feedback" : "cr-ui cr-lobby cr-feedback"}
+        onClick={(event) => event.stopPropagation()}
       >
+        {/* 방 정보를 받지 못해도 통화는 이어지므로 마이크를 끌 수 있어야 한다. */}
+        <CallBar />
         {accessLost || syncErrorCode ? (
           <>
             <p role="alert">
@@ -250,7 +266,7 @@ function ConnectedRoom({
     );
   return (
     <>
-      <RoomStatusBanner />
+      {home && <RoomStatusBanner />}
       <RoomView
         key={session.roomId + ":" + session.participantId}
         room={room}
@@ -279,6 +295,7 @@ const sample: Room = {
   myId: "demo-host",
   speakLang: "ko",
   listenLang: "ko",
+  interpretationOn: true,
   participants: [
     { id: "demo-host", nickname: "도윤", speakLang: "ko" },
     { id: "demo-guest", nickname: "Alex", speakLang: "en" },
@@ -320,17 +337,20 @@ function Members({
 }: {
   room: Room;
   compact?: boolean;
-  call: DemoState;
+  call: CallView;
 }) {
-  const speaker =
-    call.live && room.participants.find((p) => p.id !== room.myId);
   return (
     <ul className={compact ? "cr-list" : "cr-members"} aria-label="참여자">
       {room.participants.map((person) => {
         const host = person.id === room.hostId;
-        const talking = speaker && speaker.id === person.id;
+        const talking = call.speaking.includes(person.id);
         const self = person.id === room.myId;
-        const listening = self && !call.listen ? "듣기 꺼짐" : "듣는 중";
+        const listening = !call.present.includes(person.id)
+          ? "통화 연결 전"
+          : self && !call.listen
+            ? "듣기 꺼짐"
+            : "듣는 중";
+        // 상대의 마이크가 켜져 있는지는 아직 받지 않으므로 실제 통화에서는 보여 주지 않는다.
         const mic = !self ? (
           <Mic size={16} aria-hidden="true" />
         ) : !call.mic ? (
@@ -367,7 +387,7 @@ function Members({
             {compact ? (
               <small>{person.speakLang.toUpperCase()}</small>
             ) : (
-              !talking && call.live && mic
+              !talking && call.live && (self || call.demo) && mic
             )}
           </li>
         );
@@ -376,9 +396,47 @@ function Members({
   );
 }
 
-// 시연 설정만 현재 탭의 세션 수명 동안 유지한다. 미리보기는 별도 상태를 사용한다.
-const demos = new WeakMap<RoomSession, DemoState>();
+function RoomVoice({ call, error }: { call: CallState; error: string }) {
+  const reconnecting = call.connection !== "connected";
+  const alone = Object.keys(call.volumes).length === 0;
+  return (
+    <div className="cr-empty">
+      <h2>
+        {reconnecting ? "통화에 다시 연결하고 있어요" : "통화에 연결됐어요"}
+      </h2>
+      <p role="status">
+        {reconnecting
+          ? "연결될 때까지 목소리가 들리지 않을 수 있어요."
+          : call.soundBlocked
+            ? "브라우저가 소리를 막고 있어요. ‘소리 켜기’를 눌러 주세요."
+            : alone
+              ? "다른 참여자가 통화에 연결하면 목소리가 들려요."
+              : interpretationLabels[call.interpretation]}
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <div className="cr-actions">
+        {call.soundBlocked && (
+          <button type="button" className="cr-dark" onClick={startRoomSound}>
+            소리 켜기
+          </button>
+        )}
+        {!call.micOn && (
+          <button
+            type="button"
+            className="cr-primary"
+            onClick={() => void setRoomMicrophone(true)}
+          >
+            <MicOff size={18} aria-hidden="true" />
+            마이크 켜기
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type Panel =
+  | "voice"
   | "consent"
   | "invite"
   | "devices"
@@ -403,26 +461,43 @@ function RoomView({
     () => !window.matchMedia?.("(max-width: 720px)").matches,
   );
   const current = useSession((s) => s.current);
-  // 동의 설정이 바뀌어도 입장 당시 세션을 같은 통화의 키로 유지한다.
-  const callKey =
-    current && session === current
-      ? (current.entry?.session ?? session)
-      : session;
-  const [call, setCall] = useState<DemoState>(
-    () =>
-      (callKey && demos.get(callKey)) ?? {
-        live: false,
-        mic: false,
+  const [demo, setDemo] = useState<DemoState>({
+    live: false,
+    mic: false,
+    listen: true,
+    translate: true,
+    original: false,
+    captions: true,
+  });
+  const { call: voice, connecting, error: voiceError } = useRoomCall();
+  const other = room.participants.find((p) => p.id !== room.myId);
+  const call: CallView = preview
+    ? {
+        ...demo,
+        demo: true,
+        status: demo.live ? "음성 연결됨 · 시연" : "음성 연결 대기",
+        speaking: demo.live && other ? [other.id] : [],
+        present: room.participants.map((p) => p.id),
+      }
+    : {
+        demo: false,
+        live: !!voice,
+        mic: !!voice?.micOn,
         listen: true,
-        translate: true,
+        translate: room.interpretationOn,
         original: false,
-        captions: true,
-      },
-  );
+        captions: false,
+        status: voice
+          ? "음성 " + connectionLabels[voice.connection]
+          : connecting
+            ? "음성 연결 중"
+            : "음성 연결 대기",
+        speaking: voice?.speaking ?? [],
+        present: voice ? [room.myId, ...Object.keys(voice.volumes)] : [],
+      };
   function change(update: Partial<DemoState>) {
-    const next = { ...call, ...update };
-    if (callKey) demos.set(callKey, next);
-    setCall(next);
+    if (preview) setDemo({ ...demo, ...update });
+    else if (update.mic !== undefined) void setRoomMicrophone(update.mic);
   }
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
@@ -432,18 +507,31 @@ function RoomView({
   const visibility = room.visibility === "private" ? "비공개" : "공개";
   const close = () => setPanel(null);
   const invite = () => setPanel("invite");
-  const exit = (
-    <button
-      type="button"
-      className="cr-danger"
-      title={host ? "방 종료" : "퇴장"}
-      aria-label={host ? "방 종료" : "퇴장"}
-      onClick={() => setPanel("exit")}
-    >
-      <PhoneOff size={18} aria-hidden="true" />
-      <span>{host ? "방 종료" : "퇴장"}</span>
-    </button>
-  );
+  // 통화 중에 시연용 퇴장 창을 거치면 나간 줄 알고도 마이크가 켜져 있을 수 있어 바로 끊는다.
+  const exit =
+    !preview && (voice || connecting) ? (
+      <button
+        type="button"
+        className="cr-danger"
+        title="통화 나가기"
+        aria-label="통화 나가기"
+        onClick={leaveRoomCall}
+      >
+        <PhoneOff size={18} aria-hidden="true" />
+        <span>통화 나가기</span>
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="cr-danger"
+        title={host ? "방 종료" : "퇴장"}
+        aria-label={host ? "방 종료" : "퇴장"}
+        onClick={() => setPanel("exit")}
+      >
+        <PhoneOff size={18} aria-hidden="true" />
+        <span>{host ? "방 종료" : "퇴장"}</span>
+      </button>
+    );
   const demoBar = preview && (
     <div className="cr-preview">
       <strong>임시방 시연</strong>
@@ -465,7 +553,14 @@ function RoomView({
     </div>
   );
   const modal =
-    panel === "consent" ? (
+    panel === "voice" ? (
+      canEditConsent && (
+        <RoomDialog title="내 목소리" close={close}>
+          <RoomVoiceSettings />
+          <Link to="/screens/set-myvoice">목소리 등록 및 샘플 관리</Link>
+        </RoomDialog>
+      )
+    ) : panel === "consent" ? (
       canEditConsent && (
         <RoomDialog title="대화 기록 동의 설정" close={close}>
           <RoomConsentSettings target="room" />
@@ -524,13 +619,23 @@ function RoomView({
         {demoBar}
         <h2>참여 중인 임시방</h2>
         <p>
-          {call.live
-            ? "홈에서도 모의 통화가 이어져요."
-            : "음성 연결 대기 중이에요."}{" "}
+          {!call.live
+            ? "음성 연결 대기 중이에요."
+            : preview
+              ? "홈에서도 모의 통화가 이어져요."
+              : voice?.connection === "connected"
+                ? "홈에서도 통화가 이어져요."
+                : "통화에 다시 연결하고 있어요."}{" "}
           {preview
             ? "방 이동 시연 중에도 현재 방에 계속 참여해요."
             : "다른 방에 가려면 먼저 퇴장해 주세요."}
         </p>
+        {!preview && voiceError && <p role="alert">{voiceError}</p>}
+        {!preview && voice?.soundBlocked && (
+          <button type="button" className="cr-dark" onClick={startRoomSound}>
+            소리 켜기
+          </button>
+        )}
         <div className="cr-card">
           <span className="cr-tag">{host ? "방장" : "참여자"}</span>
           <h3>{room.name}</h3>
@@ -563,13 +668,75 @@ function RoomView({
                 추가 초대
               </button>
             )}
+            {!preview && voice && (
+              <button
+                type="button"
+                className="cr-mic"
+                aria-pressed={call.mic}
+                onClick={() => change({ mic: !call.mic })}
+              >
+                {call.mic ? (
+                  <Mic size={18} aria-hidden="true" />
+                ) : (
+                  <MicOff size={18} aria-hidden="true" />
+                )}
+                마이크
+              </button>
+            )}
             {exit}
           </div>
-          <small>통화와 퇴장은 시연용이에요. 실제 방은 유지돼요.</small>
+          <small>
+            {preview
+              ? "통화와 퇴장은 시연용이에요. 실제 방은 유지돼요."
+              : "통화를 나가도 방에는 계속 참여해요. 방 퇴장은 준비 중이에요."}
+          </small>
         </div>
         {modal}
       </section>
     );
+  const waiting = (
+    <div className="cr-empty">
+      <h2>
+        {room.name}
+        {alone ? " · 방을 만들었어요" : "에 입장했어요"}
+      </h2>
+      <p>
+        {alone && canInvite
+          ? "링크나 코드로 함께할 사람을 초대하세요."
+          : "음성 통화는 아직 연결되지 않았어요."}
+      </p>
+      {!preview && voiceError && <p role="alert">{voiceError}</p>}
+      <div className="cr-actions">
+        {alone && canInvite && (
+          <button type="button" className="cr-dark" onClick={invite}>
+            <UserPlus size={18} aria-hidden="true" />
+            참여자 초대
+          </button>
+        )}
+        {preview ? (
+          <button type="button" onClick={() => setPanel("devices")}>
+            기기 점검 후 통화하기
+          </button>
+        ) : (
+          session && (
+            <button
+              type="button"
+              className="cr-primary"
+              disabled={connecting}
+              onClick={() => void joinRoomCall(session, room)}
+            >
+              {connecting ? "연결하고 있어요" : "통화 연결"}
+            </button>
+          )
+        )}
+      </div>
+      <small>
+        {preview
+          ? "기기 점검과 통화는 시연용이에요."
+          : "마이크는 꺼진 채로 연결돼요."}
+      </small>
+    </div>
+  );
   const brand = (
     <>
       <img src="/pingpong.svg" width="34" height="34" alt="" />
@@ -649,6 +816,16 @@ function RoomView({
             {gameName(room.game)}
           </small>
           <div className="cr-tools">
+            {canEditConsent && (
+              <button
+                type="button"
+                aria-label="내 목소리"
+                title="내 목소리"
+                onClick={() => setPanel("voice")}
+              >
+                <Speech size={20} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               disabled={!canEditConsent}
@@ -662,9 +839,15 @@ function RoomView({
             </button>
             <button
               type="button"
-              disabled={!call.live}
+              disabled={!call.live || !preview}
               aria-label="자막 표시"
-              title={call.live ? "자막 표시" : "통화 시작 후 자막 표시"}
+              title={
+                !preview
+                  ? "자막 준비 중"
+                  : call.live
+                    ? "자막 표시"
+                    : "통화 시작 후 자막 표시"
+              }
               aria-pressed={call.captions}
               onClick={() => change({ captions: !call.captions })}
             >
@@ -694,32 +877,17 @@ function RoomView({
             </button>
           )}
         </header>
+        {!preview && <RoomStatusBanner />}
         <Members room={room} call={call} />
-        <CallDemo call={call} change={change} room={room}>
-          <div className="cr-empty">
-            <h2>
-              {room.name}
-              {alone ? " · 방을 만들었어요" : "에 입장했어요"}
-            </h2>
-            <p>
-              {alone && canInvite
-                ? "링크나 코드로 함께할 사람을 초대하세요."
-                : "음성 통화는 아직 연결되지 않았어요."}
-            </p>
-            <div className="cr-actions">
-              {alone && canInvite && (
-                <button type="button" className="cr-dark" onClick={invite}>
-                  <UserPlus size={18} aria-hidden="true" />
-                  참여자 초대
-                </button>
-              )}
-              <button type="button" onClick={() => setPanel("devices")}>
-                기기 점검 후 통화하기
-              </button>
-            </div>
-            <small>기기 점검과 통화는 시연용이에요.</small>
-          </div>
-        </CallDemo>
+        {preview ? (
+          <CallDemo call={call} change={change} room={room}>
+            {waiting}
+          </CallDemo>
+        ) : (
+          <section className="cr-captions" aria-label="음성 통화">
+            {voice ? <RoomVoice call={voice} error={voiceError} /> : waiting}
+          </section>
+        )}
         {demoBar}
       </section>
       {modal}

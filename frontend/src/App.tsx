@@ -10,6 +10,7 @@ import { byId } from "./app/screens";
 import { views } from "./app/views";
 import { createParty, notify, read, update, useDemo } from "./app/store";
 import { RoomRealtime } from "./features/room/RoomRealtime";
+import { hidesDemoCall, useRoomCall } from "./features/room/roomCall";
 import { useSession } from "./features/room/session";
 import { CallDevPage } from "./features/call/CallDevPage";
 import { MicPermissionHelp } from "./features/onboarding/MicPermissionHelp";
@@ -18,6 +19,8 @@ import { DevPages } from "./app/DevPages";
 import "./shared/styles/theme.css";
 import "./shared/styles/design.css";
 import "./shared/styles/app.css";
+// 방 화면의 스타일이 위의 공통 스타일보다 뒤에 와야 글자 크기와 여백이 유지된다.
+import { RoomCallBar } from "./features/room/RoomCallBar";
 
 function Screen() {
   const id = useScreen(),
@@ -54,11 +57,11 @@ function Screen() {
       };
       if (keys[e.key]) {
         e.preventDefault();
-        // 임시방 홈에서는 기존 통화 시안의 단축키가 다른 통화를 제어하지 않게 한다.
+        // 임시방 홈이나 실제 통화 중에는 통화 시안의 단축키가 다른 통화를 제어하지 않게 한다.
         if (
-          id === "home" &&
-          useSession.getState().current &&
-          keys[e.key] !== "agent"
+          keys[e.key] !== "agent" &&
+          (hidesDemoCall(useRoomCall.getState()) ||
+            (id === "home" && useSession.getState().current))
         )
           return;
         if (
@@ -249,6 +252,7 @@ export function App() {
           }
         >
           <Routes />
+          <RoomCallBar />
         </Suspense>
       </BrowserRouter>
     </QueryClientProvider>

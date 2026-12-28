@@ -89,9 +89,7 @@ async function join(guest: Page) {
   await expect(
     guest.getByRole("button", { name: "초대", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    guest.getByRole("button", { name: "기기 점검 후 통화하기" }),
-  ).toBeVisible();
+  await expect(guest.getByRole("button", { name: "통화 연결" })).toBeVisible();
   await expect(guest.getByText("방장", { exact: true }).first()).toBeVisible();
   await expect(
     guest.getByText("두번째 사용자", { exact: true }).first(),
@@ -548,14 +546,9 @@ test("새 브라우저에서 복사한 초대 링크로 입장하고 만석이�
   await join(guest);
   const button = (name: string) =>
     guest.getByRole("button", { name, exact: true });
-  await button("기기 점검 후 통화하기").click();
-  await button("마이크 점검").click();
-  await button("스피커 점검").click();
-  await button("통화 시작 (시연)").click();
-  const captions = button("자막 표시");
-  await expect(captions).toHaveAttribute("aria-pressed", "true");
-  await captions.click();
-  await expect(captions).toHaveAttribute("aria-pressed", "false");
+  await button("통화 연결").click();
+  await expect(guest.getByText("음성 연결됨")).toBeVisible();
+  await expect(button("마이크")).toHaveAttribute("aria-pressed", "false");
   await guest.getByRole("button", { name: "대화 기록 동의 설정" }).click();
   const recording = guest.getByRole("switch", {
     name: "현재 방 대화 기록 동의",
@@ -576,10 +569,11 @@ test("새 브라우저에서 복사한 초대 링크로 입장하고 만석이�
   }
   await guest.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
   await guest.getByRole("link", { name: "PingPong 홈" }).click();
-  await expect(guest.getByText(/홈에서도 모의 통화가 이어져요/)).toBeVisible();
+  await expect(guest.getByText(/홈에서도 통화가 이어져요/)).toBeVisible();
   await guest.getByRole("link", { name: "방으로 돌아가기" }).click();
-  await expect(guest.getByText("음성 연결됨 · 시연")).toBeVisible();
-  await expect(captions).toHaveAttribute("aria-pressed", "false");
+  await expect(guest.getByText("음성 연결됨")).toBeVisible();
+  await button("통화 나가기").click();
+  await expect(button("통화 연결")).toBeVisible();
   await third.getByRole("button", { name: "임시방 입장", exact: true }).click();
   await expect(third.getByRole("alert")).toContainText("가득");
   await third.getByRole("button", { name: "빈자리 다시 확인" }).click();
@@ -1006,9 +1000,11 @@ test("로그인 화면 숫자 초대는 만석이 된 뒤에도 같은 게스트
       original.participant_id === recovered.participant_id &&
       original.room_token !== recovered.room_token,
   ).toBe(true);
-  await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
-  await guest.locator('[data-ui="settings"]').first().click();
-  await guest.getByRole("button", { name: "개인정보와 차단" }).click();
+  await expect(guest).toHaveURL(/rooms\/current$/);
+  await expect(
+    guest.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
+  await guest.getByRole("button", { name: "대화 기록 동의 설정" }).click();
   const consent = guest.getByRole("switch", { name: "현재 방 대화 기록 동의" });
   const result = guest.waitForResponse("**/participants/me/consents");
   await consent.click();
@@ -1058,9 +1054,11 @@ test("숫자 초대 제출 전 새로고침 후 다시 입장하고 방으로 �
   ]);
   expect(joined.status()).toBe(201);
   const { room_id, room_token } = await joined.json();
-  await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
-  await guest.locator('[data-ui="settings"]').first().click();
-  await button("개인정보와 차단").click();
+  await expect(guest).toHaveURL(/rooms\/current$/);
+  await expect(
+    guest.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
+  await button("대화 기록 동의 설정").click();
   const consent = guest.getByRole("switch", { name: "현재 방 대화 기록 동의" });
   async function changeConsent(checked: boolean) {
     await expect(consent).toBeChecked({ checked: !checked });
@@ -1082,9 +1080,9 @@ test("숫자 초대 제출 전 새로고침 후 다시 입장하고 방으로 �
     await expect(consent).toBeChecked({ checked });
   }
   await changeConsent(true);
-  await button("설정 닫기").click();
-  await button("통화 나가기").click();
-  await guest.getByRole("link", { name: "참여 중인 파티로 돌아가기" }).click();
+  await guest.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
+  await guest.getByRole("link", { name: "PingPong 홈" }).click();
+  await guest.getByRole("link", { name: "방으로 돌아가기" }).click();
   await button("대화 기록 동의 설정").click();
   await changeConsent(false);
   await guest.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
@@ -1128,7 +1126,10 @@ test("숫자 초대 방과 시연 스쿼드를 오가도 대화 기록 동의와
   ]);
   expect(joined.status()).toBe(201);
   const { room_id, room_token } = await joined.json();
-  await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
+  await expect(guest).toHaveURL(/rooms\/current$/);
+  await expect(
+    guest.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
   const real: Request[] = [];
   const demo: Request[] = [];
   guest.on("request", (request) => {
@@ -1137,6 +1138,9 @@ test("숫자 초대 방과 시연 스쿼드를 오가도 대화 기록 동의와
     if (path.endsWith("/participants/me/consents")) real.push(request);
     if (path.startsWith("/api/v1/guest-consents/")) demo.push(request);
   });
+  // 시연 스쿼드의 코드는 홈에서 서버에 들어가야 입력할 수 있다.
+  await guest.getByRole("link", { name: "PingPong 홈" }).click();
+  await guest.getByRole("button", { name: "서버 입장" }).first().click();
   await guest.getByRole("link", { name: "코드로 입장", exact: true }).click();
   await enterCode("7K2-M9Q");
   await expect(guest).toHaveURL(/guest-board$/);
@@ -1511,7 +1515,10 @@ async function joinByNumericCode(host: Page, guest: Page) {
   ]);
   expect(joined.status()).toBe(201);
   const { room_id, room_token } = await joined.json();
-  await expect(guest.locator(".sy-head")).toContainText("듀오 연습");
+  await expect(guest).toHaveURL(/rooms\/current$/);
+  await expect(
+    guest.getByRole("heading", { name: "듀오 연습", exact: true }),
+  ).toBeVisible();
   return { link, room_id, room_token };
 }
 
@@ -1522,8 +1529,10 @@ test("숫자 초대 통화 재접속 중 404를 받으면 종료 안내와 초�
   const guest = await browser.newPage();
   await enableRoomDisconnect(guest);
   const { room_id } = await joinByNumericCode(host, guest);
-  const count = guest.locator(".sy-head .sy-total");
-  await expect(count).toHaveText("2");
+  const members = guest.locator(".cr-members li");
+  await expect(members).toHaveCount(2);
+  await guest.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(guest.getByText("음성 연결됨", { exact: true })).toBeVisible();
   await guest.route("**/api/v1/rooms/" + room_id, (route) =>
     route.fulfill({ status: 404, json: { code: "NOT_FOUND" } }),
   );
@@ -1535,7 +1544,10 @@ test("숫자 초대 통화 재접속 중 404를 받으면 종료 안내와 초�
   await expect(guest).toHaveURL(/\/screens\/code$/);
   await expect(guest.getByRole("alert")).toContainText("새 초대 코드");
   await expect(guest.getByLabel("초대 코드")).toBeEditable();
-  await expect(count).toHaveCount(0);
+  await expect(members).toHaveCount(0);
+  await expect(
+    guest.getByRole("complementary", { name: "음성 통화" }),
+  ).toHaveCount(0);
   await guest.close();
 });
 
@@ -1552,27 +1564,25 @@ test("숫자 코드 입장 후 내 목소리에서 방 토큰으로 상태를 �
     );
   }, "vs_ready");
   const { link, room_id, room_token } = await joinByNumericCode(host, guest);
-  // 로그인 화면의 숫자 초대는 임시방과 다른 통화 화면을 연다.
-  const count = guest.locator(".sy-head .sy-total");
-  const members = guest.getByRole("group", { name: "통화 참여자" });
-  const sidebar = guest.locator(".rev-room").filter({ hasText: "듀오 연습" });
-  await expect(count).toHaveText("2");
+  const members = guest.locator(".cr-members");
+  const sidebar = guest.locator(".cr-list");
+  await expect(members.locator("li")).toHaveCount(2);
   await expect(members).toContainText("방장");
-  await expect(sidebar.locator(".sy-num")).toHaveText("2/3");
+  await expect(sidebar.locator("li")).toHaveCount(2);
   const next = await browser.newPage();
   await next.goto(link);
   await join(next);
-  await expect(count).toHaveText("3");
+  await expect(members.locator("li")).toHaveCount(3);
   await expect(members.getByText("두번째 사용자", { exact: true })).toHaveCount(
     1,
   );
-  await expect(sidebar.locator(".sy-num")).toHaveText("3/3");
+  await expect(sidebar.locator("li")).toHaveCount(3);
   await expect(sidebar.getByText("두번째 사용자", { exact: true })).toHaveCount(
     1,
   );
   await next.close();
   const path = "/api/v1/rooms/" + room_id + "/participants/me/voice-sample";
-  await guest.locator('[data-ui="settings"]').first().click();
+
   const [read] = await Promise.all([
     guest.waitForResponse(
       (response) =>

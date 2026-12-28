@@ -996,22 +996,31 @@ test("인증 대기 중 방을 떠나면 시간 초과로 조회하거나 다시
   expect(useRoomSession.getState().connectionState).toBe("idle");
 });
 
-test.each(["NOT_FOUND", "ROOM_TOKEN_INVALID", "FORBIDDEN"])(
-  "숫자 초대 통화가 %s로 종료되면 해당 방을 정리하고 다시 입장할 수 있다",
-  async (authErrorCode) => {
+test.each([
+  ["NOT_FOUND", "방 화면"],
+  ["ROOM_TOKEN_INVALID", "방 화면"],
+  ["FORBIDDEN", "방 화면"],
+  ["NOT_FOUND", "통화 화면"],
+])(
+  "숫자 초대 후 %s로 종료되면 %s에서 다시 입장할 수 있다",
+  async (authErrorCode, screenName) => {
     const previous = read();
     try {
       const entry = enterWithToken();
-      const route = enterInvitedRoom(entry, {
-        name: "통화방",
-        capacity: 4,
-        participants: 1,
-        code: "123456",
-      });
+      const inRoom = screenName === "방 화면";
+      const route = inRoom
+        ? "/rooms/current"
+        : "/screens/" +
+          enterInvitedRoom(entry, {
+            name: "통화방",
+            capacity: 4,
+            participants: 1,
+            code: "123456",
+          });
       const room = read().current;
       vi.stubGlobal("WebSocket", FakeWebSocket);
       render(
-        <MemoryRouter initialEntries={["/screens/" + route]}>
+        <MemoryRouter initialEntries={[route]}>
           <RoomRealtime />
           <Routes>
             <Route path="/screens/code" element={<CodeScreen />} />
@@ -1035,8 +1044,13 @@ test.each(["NOT_FOUND", "ROOM_TOKEN_INVALID", "FORBIDDEN"])(
       expect(screen.getByLabelText("초대 코드")).toBeTruthy();
       expect(useSession.getState().current).toBeNull();
       expect(read().invitedCall).toBeNull();
-      expect(read().current).toBeNull();
-      expect(read().rooms.some((r) => r.id === room)).toBe(false);
+      if (inRoom) {
+        expect(read().current).toBe(previous.current);
+        expect(read().rooms).toBe(previous.rooms);
+      } else {
+        expect(read().current).toBeNull();
+        expect(read().rooms.some((r) => r.id === room)).toBe(false);
+      }
     } finally {
       useDemo.setState(previous, true);
     }

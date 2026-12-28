@@ -5,7 +5,7 @@ import { useRoomConsentEntry } from "../room/session";
 import { useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { voiceFetch } from "./voiceApi";
-import { useSample } from "./sample";
+import { useReadySample, useSample } from "./sample";
 import { readOrChangeVoice } from "./roomVoiceSession";
 
 const status = z
@@ -78,15 +78,16 @@ function selection(
   });
 }
 
-export function RoomVoice({ ready }: { ready: boolean }) {
+export function RoomVoice() {
   const sample = useSample();
+  const ready = useReadySample();
   const entry = useRoomConsentEntry("room");
   if (!entry?.session) return <p className="h2">기본 목소리 사용 중</p>;
   return (
     <RoomControls
       session={entry.session}
       consented={entry.consent.voiceEnrollment}
-      ready={ready}
+      ready={!!sample && sample === ready}
       key={JSON.stringify([entry.session.roomToken, sample])}
     />
   );

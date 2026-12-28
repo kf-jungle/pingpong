@@ -6,6 +6,7 @@ import {
 } from "./roomSession";
 import { useNavigate } from "react-router";
 import { move, notify, read } from "../../app/store";
+import { roomCode } from "./roomSchemas";
 import { useSession } from "./session";
 
 // 경로나 동의 객체 갱신은 연결 수명에 영향을 주지 않는다.
@@ -44,8 +45,13 @@ export function RoomRealtime() {
     const invited =
       call?.roomId === current.roomId &&
       call.participantId === current.participantId;
-    // 일반 방은 기존의 다시 확인 화면을 유지한다. 숫자 초대 통화는 임시 방까지 정리한다.
-    if (!state.left && !invited) return;
+    // 새 방 화면의 숫자 초대는 시연용 통화 정보를 만들지 않는다.
+    if (
+      !state.left &&
+      !invited &&
+      !roomCode.safeParse(current.entryCode).success
+    )
+      return;
     if (invited) move(null);
     useSession.setState({ current: null });
     void navigate("/screens/code", {

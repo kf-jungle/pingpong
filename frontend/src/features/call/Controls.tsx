@@ -32,8 +32,15 @@ import {
   type ParticipantId,
 } from "../../app/store";
 import { useScreen } from "../../app/navigation";
+import { hidesDemoCall, useRoomCall } from "../room/roomCall";
 import { Avatar, Wave } from "../../shared/Avatar";
 import { useCallRoom } from "./useCallRoom";
+
+/** 실제 통화 중에는 시연용 마이크를 숨긴다. */
+function useDemoCall() {
+  const room = useCallRoom();
+  return useRoomCall(hidesDemoCall) ? undefined : room;
+}
 function Keys({ mini = false }: { mini?: boolean }) {
   const { mic, micRequest, listening, translated, sharing } = useDemo();
   const items = [
@@ -112,7 +119,7 @@ function Profile() {
   );
 }
 export function CallCorner() {
-  const room = useCallRoom();
+  const room = useDemoCall();
   return (
     <footer className="corner t-m">
       {room && (
@@ -145,21 +152,27 @@ export function CallCorner() {
   );
 }
 export function FoldedControls() {
+  const hidden = useRoomCall(hidesDemoCall);
+  // 바깥 틀은 화면 배치를 정하므로 남긴다.
   return (
     <div className="sy-dock call-when-folded">
-      <Keys />
-      <button
-        className="sy-leave"
-        data-go="call-leave"
-        aria-label="통화 나가기"
-      >
-        <PhoneOff className="ic" />
-      </button>
+      {!hidden && (
+        <>
+          <Keys />
+          <button
+            className="sy-leave"
+            data-go="call-leave"
+            aria-label="통화 나가기"
+          >
+            <PhoneOff className="ic" />
+          </button>
+        </>
+      )}
     </div>
   );
 }
 export function MiniBar() {
-  const room = useCallRoom();
+  const room = useDemoCall();
   if (!room) return null;
   return (
     <div className="sy-mini">
@@ -264,6 +277,7 @@ export function CallHeader() {
 }
 export function Participants() {
   const mic = useDemo((s) => s.mic);
+  const hidden = useRoomCall(hidesDemoCall);
   const room = useCallRoom();
   return (
     <div className="sy-people" role="group" aria-label="통화 참여자">
@@ -292,7 +306,7 @@ export function Participants() {
               </span>
               {say ? (
                 <Wave />
-              ) : id === "me" && !mic ? (
+              ) : id === "me" && hidden ? null : id === "me" && !mic ? (
                 <MicOff className="ic" aria-label="음소거" />
               ) : id ? (
                 <Mic className="ic" />

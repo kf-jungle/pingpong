@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import notice from "../../contracts/examples/guest-consent-v6.json" with { type: "json" };
+import detail from "../../contracts/room/detail.response.json" with { type: "json" };
 
 // 프런트 단독 테스트에서는 응답만 대체한다. 실제 세션과 DB 검증은 GuestConsentTests에서 수행한다.
 async function mockGuestReceipts(page: Page) {
@@ -529,6 +530,26 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   await page.route("**/api/v1/rooms/r_7/participants/me/consents", (route) =>
     route.fulfill({ json: route.request().postDataJSON() }),
   );
+  // 입장과 상세 조회에 사용한 가상 참여자로 같은 방 소켓도 인증한다.
+  await page.routeWebSocket("**/ws/rooms/r_7", (socket) =>
+    socket.onMessage(() =>
+      socket.send(
+        JSON.stringify({
+          type: "auth.ok",
+          data: { room_id: "r_7", participant_id: "p_2" },
+        }),
+      ),
+    ),
+  );
+  await page.route("**/api/v1/rooms/r_7", (route) =>
+    route.fulfill({
+      json: {
+        ...detail,
+        room: { ...detail.room, name: "초대받은 방", capacity: 2 },
+        my_participant_id: "p_2",
+      },
+    }),
+  );
   await page.goto("/screens/code");
   await page.locator("[data-code]").fill("004211");
   await page.locator('[data-go="code-ok"]').click();
@@ -584,13 +605,14 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
     listen_lang: "en",
     consents: { ai_processing: true, voice_sample: false, transcript: false },
   });
-  await expect(page.locator(".sy-head")).toContainText("초대받은 방");
-  await expect(page.locator('.corner [data-ctl="mic"]')).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  await page.locator('[data-ui="settings"]').first().click();
-  await page.getByRole("button", { name: "개인정보와 차단" }).click();
+  await expect(page).toHaveURL(/rooms\/current$/);
+  await expect(
+    page.getByRole("heading", { name: "초대받은 방", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "마이크", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "대화 기록 동의 설정" }).click();
   const change = page.waitForRequest("**/rooms/r_7/participants/me/consents");
   const toggle = page.getByRole("switch", { name: "현재 방 대화 기록 동의" });
   await toggle.click();

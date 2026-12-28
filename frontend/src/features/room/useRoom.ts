@@ -10,6 +10,7 @@ export type Room = Pick<
   myId: string;
   speakLang: Lang;
   listenLang: Lang;
+  interpretationOn: boolean;
   invite: { url: string; code: string | null } | null;
   participants: { id: string; nickname: string; speakLang: Lang }[];
 };
@@ -32,6 +33,7 @@ export function useRoom(
     myId: myParticipantId,
     speakLang: mySettings.speakLang,
     listenLang: mySettings.listenLang,
+    interpretationOn: mySettings.interpretationOn,
     invite:
       invite && room.hostParticipantId === myParticipantId
         ? { url: invite.inviteUrl, code: invite.roomCode }

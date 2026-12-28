@@ -195,7 +195,7 @@ test.each([
       }),
     );
     try {
-      const view = render(<RoomVoice ready={true} />);
+      const view = render(<RoomVoice />);
       fireEvent.click(await screen.findByRole("switch", { name: /복제 켜기/ }));
       await waitFor(() => expect(committed).toBe(true));
       view.rerender(<RoomConsentSettings />);
