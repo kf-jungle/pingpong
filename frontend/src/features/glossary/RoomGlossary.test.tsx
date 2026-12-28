@@ -309,7 +309,7 @@ test("이미 고친 용어를 다시 적으면 지금 번역을 보여 주고 �
   items = [term("camping")];
   reopen();
   await screen.findByRole("button", { name: "확킬 고치기" });
-  fireEvent.change(field("한국어 용어"), { target: { value: " 확킬 " } });
+  fireEvent.change(field("한국어 용어"), { target: { value: " 확 킬 " } });
   expect(screen.getByText("지금 번역: camping")).toBeTruthy();
 
   onSave = () => Promise.resolve(Response.json(term("holding")));

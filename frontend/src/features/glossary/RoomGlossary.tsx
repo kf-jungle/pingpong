@@ -28,6 +28,8 @@ type Draft = {
   /** 목록에서 골라 고치는 중이면 용어를 바꾸지 못하게 한다. */
   editing?: boolean;
 };
+// 서버와 워커는 띄어쓰기와 대소문자만 다르면 같은 용어로 본다.
+const sameWord = (text: string) => text.replace(/\s+/g, "").toLowerCase();
 const emptyDraft = (sourceLang: Language): Draft => ({
   sourceText: "",
   sourceLang,
@@ -66,7 +68,8 @@ export function RoomGlossary({
   ) =>
     items?.find(
       (item) =>
-        item.sourceLang === sourceLang && item.sourceText === sourceText.trim(),
+        item.sourceLang === sourceLang &&
+        sameWord(item.sourceText) === sameWord(sourceText),
     );
 
   const save = useMutation({

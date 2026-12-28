@@ -42,8 +42,9 @@ class RoomGlossaryController {
             description = "조회 성공. 이 방에서 등록·교정한 용어 (제안)",
             useReturnTypeSchema = true)
     @GetMapping("/rooms/{room_id}/glossary")
-    ItemsResponse<TermResponse> list(@PathVariable("room_id") String roomId) {
-        return new ItemsResponse<>(roomTerms.list(roomId));
+    ItemsResponse<TermResponse> list(
+            @PathVariable("room_id") String roomId, @AuthenticationPrincipal RoomParticipant me) {
+        return new ItemsResponse<>(roomTerms.list(me));
     }
 
     @Operation(
