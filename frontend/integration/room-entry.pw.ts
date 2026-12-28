@@ -1598,6 +1598,42 @@ async function joinByNumericCode(host: Page, guest: Page) {
   return { link, room_id, room_token };
 }
 
+test("통화 중 방 권한이 만료되면 새 참여자가 통화에 들어와도 방을 다시 조회하지 않는다", async ({
+  page: host,
+  browser,
+}) => {
+  await enableRoomDisconnect(host);
+  const link = await createRoom(host);
+  await host.getByRole("button", { name: "닫기", exact: true }).click();
+  await host.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(host.getByText("음성 연결됨", { exact: true })).toBeVisible();
+  const guest = await browser.newPage();
+  await guest.goto(link);
+  let reads = 0;
+  await host.route("**/api/v1/rooms/*", (route) => {
+    reads++;
+    return route.continue({
+      headers: { ...route.request().headers(), authorization: undefined },
+    });
+  });
+  const denied = waitForDetail(host);
+  await host.evaluate(() =>
+    window.dispatchEvent(new Event("drop-room-socket")),
+  );
+  expect((await denied).status()).toBe(401);
+  const reenter = host.getByRole("button", { name: "초대 코드 입력" });
+  await expect(reenter).toBeVisible();
+  await join(guest);
+  await guest.getByRole("button", { name: "통화 연결", exact: true }).click();
+  await expect(guest.getByText("음성 연결됨", { exact: true })).toBeVisible();
+  // 통화 참여자 보충 조회 주기를 넘겨도 처음 거절된 요청만 남아야 한다.
+  await host.waitForTimeout(5200);
+  expect(reads).toBe(1);
+  await expect(reenter).toBeVisible();
+  await expect(host.locator(".cr-members li")).toHaveCount(0);
+  await guest.close();
+});
+
 test("숫자 초대 통화 재접속 중 404를 받으면 종료 안내와 초대 코드 입력란을 표시한다", async ({
   page: host,
   browser,

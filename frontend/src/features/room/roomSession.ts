@@ -79,6 +79,20 @@ export function refreshRoomSession() {
   return refresh?.();
 }
 
+// 통화 상태는 매초 갱신된다. 진행 중인 조회나 오류 복구를 통화 쪽에서 다시 시작하지 않는다.
+export function refreshRoomForCall() {
+  const state = useRoomSession.getState();
+  if (
+    !state.room ||
+    state.authErrorCode ||
+    state.syncErrorCode ||
+    activeSync ||
+    syncRetry !== null
+  )
+    return;
+  return refresh?.();
+}
+
 // 코드 발급 이전에 시작된 상세 조회가 늦게 끝나도 이전 코드가 다시 노출되지 않게 한다.
 export function updateRoomCode(code: string | null) {
   useRoomSession.setState(({ invite }) => ({
