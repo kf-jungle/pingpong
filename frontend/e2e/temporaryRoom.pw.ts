@@ -193,6 +193,7 @@ test("다음을 두 번 누르거나 Enter를 누르고 있어도 동의가 바�
   await page.keyboard.up("Enter");
   await expect(create).toBeEnabled();
   await expect(checked).toHaveCount(2);
+  await expect(page.locator('[name="transcript"]')).not.toBeChecked();
   expect(posts).toBe(0);
 });
 
