@@ -46,7 +46,7 @@
 
 ## 4. TTS 합성
 
-[발화별 음색 분담안](../architecture/interpretation/05-decisions.md#voice)에서 소희는 등록·기본 음색과 대체 허용 여부를 결정한다. 영민은 결정된 ID를 합성 요청에 적용하고 실패 시 허용된 재호출을 실행한다.
+[발화별 음색 분담안](../architecture/interpretation/01-roles.md#voice)에서 소희는 등록·기본 음색과 대체 허용 여부를 결정한다. 영민은 결정된 ID를 합성 요청에 적용하고 실패 시 허용된 재호출을 실행한다.
 
 입력
 

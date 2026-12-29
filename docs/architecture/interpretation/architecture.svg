@@ -23,7 +23,7 @@
 <text x="2326" y="69" font-size="27" font-weight="820" fill="#383787" text-anchor="start">GPU</text>
 <text x="2421" y="68" font-size="24" font-weight="690" fill="#383787" text-anchor="start">1번 음성 인식   /   2번 번역   /   3번 음성 합성</text>
 <line x1="38" y1="110" x2="3034" y2="110" stroke="#CEDAE3" stroke-width="1.7" stroke-dasharray="none"/>
-<g class="head-card" data-id="J"><rect x="38" y="132" width="731" height="140" rx="18" fill="#E9F8F3" stroke="#007563" stroke-opacity=".23" stroke-width="2"/><rect x="38" y="132" width="11" height="140" rx="5" fill="#007563"/><text x="73" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#007563">지호</text><text x="199" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 중계와 워커 제어</text><text x="74" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">LiveKit · 말끝 판단 · 워커 · 복구 · GPU 운영  /  ＋ 구간 분리</text></g><g class="head-card" data-id="S"><rect x="793" y="132" width="731" height="140" rx="18" fill="#EBF2FF" stroke="#1956C9" stroke-opacity=".23" stroke-width="2"/><rect x="793" y="132" width="11" height="140" rx="5" fill="#1956C9"/><text x="828" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#1956C9">상철</text><text x="954" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 인식과 게임 문맥 번역</text><text x="829" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">STT · 용어집 · 번역 · 오역 교정  /  ＋ 의성어 후속</text></g><g class="head-card" data-id="H"><rect x="1548" y="132" width="731" height="140" rx="18" fill="#FFF3E6" stroke="#AD4B00" stroke-opacity=".23" stroke-width="2"/><rect x="1548" y="132" width="11" height="140" rx="5" fill="#AD4B00"/><text x="1583" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#AD4B00">소희</text><text x="1709" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음색 결정과 음성 합성 모델</text><text x="1584" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">샘플 등록 · 음색 선택과 대체 · TTS 모델  /  ＋ 운율 실험</text></g><g class="head-card" data-id="Y"><rect x="2303" y="132" width="731" height="140" rx="18" fill="#F5EEFF" stroke="#7637B0" stroke-opacity=".23" stroke-width="2"/><rect x="2303" y="132" width="11" height="140" rx="5" fill="#7637B0"/><text x="2338" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#7637B0">영민</text><text x="2464" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">지시 판별과 합성·재생 제어</text><text x="2339" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">긴급·취소 판별 · 우선순위 · TTS 호출 · 재생 큐</text></g><text x="43" y="325" font-size="33" font-weight="850" text-anchor="start" fill="#112C44">“확킬하지… 마!”</text><text x="287" y="325" font-size="26" font-weight="750" text-anchor="start" fill="#AB2941">긴급으로 판별된 상황의 예시  ·  ‘마’는 금지를 뜻하며 긴급 여부는 별도로 판단합니다.</text><text x="3030" y="324" font-size="24" font-weight="680" text-anchor="end" fill="#53697E">PP 번호는 연관 이슈  ·  ＋는 추가 제안  ·  후속은 통역 안정화 뒤 진행</text><g class="flow-step"><rect x="39" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="206" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="206" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">화자별 음성 수집</text><text x="206" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">화자별 버퍼 분리</text></g><path d="M380 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="419" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="586" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 1</text><text x="586" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 인식</text><text x="586" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">“확킬하지 마!”</text></g><path d="M760 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="799" y="348" width="334" height="144" rx="17" fill="#F5EEFF" stroke="#7637B0" stroke-opacity="1" stroke-width="4.5"/><text x="966" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="966" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">긴급·취소 판별</text><text x="966" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#7637B0">긴급과 취소는 별개</text></g><path d="M1140 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1179" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="1346" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="1346" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 요청 분배</text><text x="1346" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">영민의 우선순위 정책 적용</text></g><path d="M1520 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1559" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="1726" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 2</text><text x="1726" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 번역</text><text x="1726" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">긴급·취소 표시 유지</text></g><path d="M1900 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1939" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2106" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2106" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">합성 요청</text><text x="2106" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">소희가 고른 음색 사용</text></g><path d="M2280 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2319" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#AD4B00" stroke-opacity="0.45" stroke-width="2.8"/><text x="2486" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#AD4B00">소희  ·  GPU 3</text><text x="2486" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 합성</text><text x="2486" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">선택된 음색으로 조각 생성</text></g><path d="M2660 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2699" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2866" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2866" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">청자별 재생 큐</text><text x="2866" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">대기 중 긴급 우선</text></g><path d="M206 494 V542 H341" fill="none" stroke="#AC5509" stroke-width="3.5" stroke-dasharray="9 8" stroke-linecap="round"/><path d="M340 534l15 8-15 8Z" fill="#AC5509"/><rect x="364" y="511" width="1302" height="63" rx="15" fill="#FFF3E6"/><text x="397" y="552" font-size="26" font-weight="790" text-anchor="start" fill="#AD4B00">＋ 소희  ·  서버 C 실험</text><text x="697" y="552" font-size="25" font-weight="670" text-anchor="start" fill="#112C44">지호가 화자별 원음 버퍼를 연결하고 소희가 음높이·세기·말속도를 분석합니다.</text><text x="1714" y="552" font-size="26" font-weight="755" text-anchor="start" fill="#7637B0">⑥ 확정 원문을 받으면 영민이 긴급·취소를 판별합니다. 지호가 ⑦ 번역을 요청하고 상철은 ⑧ 결과에 표시를 유지합니다.</text><rect x="38" y="595" width="2997" height="2" rx="0" fill="#D6E0EB"/></g><g transform="translate(0 504)"><g id="original"><path d="M474 159H3014Q3044 159 3044 189V2252Q3044 2282 3014 2282H2216Q2192 2282 2192 2306V2434Q2192 2464 2162 2464H474Q444 2464 444 2434V189Q444 159 474 159Z" fill="#FBFDFE" stroke="#B7C9D8" stroke-width="2" stroke-dasharray="9 7"/>
+<g class="head-card" data-id="J"><rect x="38" y="132" width="731" height="140" rx="18" fill="#E9F8F3" stroke="#007563" stroke-opacity=".23" stroke-width="2"/><rect x="38" y="132" width="11" height="140" rx="5" fill="#007563"/><text x="73" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#007563">지호</text><text x="199" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 중계와 워커 제어</text><text x="74" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">LiveKit · 말끝 판단 · 워커 · 복구 · GPU 운영  /  ＋ 구간 분리</text></g><g class="head-card" data-id="S"><rect x="793" y="132" width="731" height="140" rx="18" fill="#EBF2FF" stroke="#1956C9" stroke-opacity=".23" stroke-width="2"/><rect x="793" y="132" width="11" height="140" rx="5" fill="#1956C9"/><text x="828" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#1956C9">상철</text><text x="954" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 인식과 게임 문맥 번역</text><text x="829" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">STT · 용어집 · 번역 · 오역 교정  /  ＋ 의성어 후속</text></g><g class="head-card" data-id="H"><rect x="1548" y="132" width="731" height="140" rx="18" fill="#FFF3E6" stroke="#AD4B00" stroke-opacity=".23" stroke-width="2"/><rect x="1548" y="132" width="11" height="140" rx="5" fill="#AD4B00"/><text x="1583" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#AD4B00">소희</text><text x="1709" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음색 결정과 음성 합성 모델</text><text x="1584" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">샘플 등록 · 음색 선택과 대체 · TTS 모델  /  ＋ 운율 실험</text></g><g class="head-card" data-id="Y"><rect x="2303" y="132" width="731" height="140" rx="18" fill="#F5EEFF" stroke="#7637B0" stroke-opacity=".23" stroke-width="2"/><rect x="2303" y="132" width="11" height="140" rx="5" fill="#7637B0"/><text x="2338" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#7637B0">영민</text><text x="2464" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">지시 판별과 합성·재생 제어</text><text x="2339" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">긴급·취소 판별 · 우선순위 · TTS 호출 · 재생 큐</text></g><text x="43" y="325" font-size="33" font-weight="850" text-anchor="start" fill="#112C44">“확킬하지… 마!”</text><text x="287" y="325" font-size="26" font-weight="750" text-anchor="start" fill="#AB2941">긴급으로 판별된 상황의 예시  ·  ‘마’는 금지를 뜻하며 긴급 여부는 별도로 판단합니다.</text><text x="3030" y="324" font-size="24" font-weight="680" text-anchor="end" fill="#53697E">PP 번호는 연관 이슈  ·  ＋는 추가 제안  ·  후속은 통역 안정화 뒤 진행</text><g class="flow-step"><rect x="39" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="206" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="206" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">화자별 음성 수집</text><text x="206" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">화자별 버퍼 분리</text></g><path d="M380 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="419" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="586" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 1</text><text x="586" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 인식</text><text x="586" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">“확킬하지 마!”</text></g><path d="M760 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="799" y="348" width="334" height="144" rx="17" fill="#F5EEFF" stroke="#7637B0" stroke-opacity="1" stroke-width="4.5"/><text x="966" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="966" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">긴급·취소 판별</text><text x="966" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#7637B0">긴급과 취소는 별개</text></g><path d="M1140 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1179" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="1346" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="1346" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 요청 분배</text><text x="1346" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">영민의 우선순위 정책 적용</text></g><path d="M1520 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1559" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="1726" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 2</text><text x="1726" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 번역</text><text x="1726" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">긴급·취소 표시 유지</text></g><path d="M1900 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1939" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2106" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2106" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">합성 요청</text><text x="2106" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">소희가 고른 음색 사용</text></g><path d="M2280 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2319" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#AD4B00" stroke-opacity="0.45" stroke-width="2.8"/><text x="2486" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#AD4B00">소희  ·  GPU 3</text><text x="2486" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 합성</text><text x="2486" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">선택된 음색으로 조각 생성</text></g><path d="M2660 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2699" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2866" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2866" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">청자별 재생 큐</text><text x="2866" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">대기 중 긴급 우선</text></g><path d="M206 494 V542 H341" fill="none" stroke="#AC5509" stroke-width="3.5" stroke-dasharray="9 8" stroke-linecap="round"/><path d="M340 534l15 8-15 8Z" fill="#AC5509"/><rect x="364" y="511" width="1302" height="63" rx="15" fill="#FFF3E6"/><text x="397" y="552" font-size="26" font-weight="790" text-anchor="start" fill="#AD4B00">＋ 소희  ·  서버 C 실험</text><text x="697" y="552" font-size="25" font-weight="670" text-anchor="start" fill="#112C44">지호가 원음을 연결하고 소희가 운율을 분석합니다. 분석값은 서버 C에만 둡니다.</text><text x="1714" y="552" font-size="26" font-weight="755" text-anchor="start" fill="#7637B0">⑥ 확정 원문을 받으면 영민이 긴급·취소를 판별합니다. 지호가 ⑦ 번역을 요청하고 상철은 ⑧ 결과에 표시를 유지합니다.</text><rect x="38" y="595" width="2997" height="2" rx="0" fill="#D6E0EB"/></g><g transform="translate(0 504)"><g id="original"><path d="M474 159H3014Q3044 159 3044 189V2252Q3044 2282 3014 2282H2216Q2192 2282 2192 2306V2434Q2192 2464 2162 2464H474Q444 2464 444 2434V189Q444 159 474 159Z" fill="#FBFDFE" stroke="#B7C9D8" stroke-width="2" stroke-dasharray="9 7"/>
 <rect x="473" y="146" width="245" height="44" fill="white" stroke="none" stroke-width="1.6" rx="0"/>
 <text x="483" y="182" font-size="21" font-weight="700" fill="#496078" text-anchor="start">AWS 서울 리전  ·  배치안</text>
 <line x1="444" y1="195" x2="444" y2="334" stroke="white" stroke-width="5" stroke-dasharray="none"/>
@@ -337,11 +337,11 @@
 </g>
 <text x="1047" y="470" font-size="32" font-weight="820" fill="white" text-anchor="start">서버 C  ·  실시간 통역 Agent</text>
 <text x="1047" y="510" font-size="23" font-weight="650" fill="white" text-anchor="start">말끝 판단  →  긴급·취소 판별  →  언어별 번역  →  음색 선택  →  청자별 재생</text>
-<text x="1942" y="468" font-size="20" font-weight="660" fill="white" text-anchor="end">Python  ·  LiveKit Agents  ·  방당 작업 1개</text>
+<text x="1942" y="468" font-size="20" font-weight="660" fill="white" text-anchor="end">방별 통역 워커  ·  청자별 송출</text>
 <g class="highlightable" data-step="4 5" data-paths="urgent incremental onomatopoeia failure prosody">
 <rect x="980" y="557" width="7" height="33" fill="#006657" stroke="none" stroke-width="1.6" rx="3"/>
 <text x="1004" y="582" font-size="28" font-weight="810" fill="#006657" text-anchor="start">화자별 병렬 처리</text>
-<text x="1935" y="581" font-size="21" font-weight="620" fill="#142B47" text-anchor="end">화자별 버퍼 분리  ·  발화 중 언어와 용어집 버전 유지</text>
+<text x="1935" y="581" font-size="21" font-weight="620" fill="#142B47" text-anchor="end">화자별 발화 ID 분리  ·  발화 중 언어와 용어집 버전 유지</text>
 <rect x="980" y="605" width="467" height="73" fill="white" stroke="#A7D5C8" stroke-width="1.6" rx="16"/>
 <g transform="translate(1012,641) scale(0.72)">
 <path d="M-7 -14a7 7 0 0 1 14 0V2a7 7 0 0 1-14 0ZM-14 0a14 14 0 0 0 28 0M0 14v7M-7 21H7" fill="none" stroke="#006657" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
@@ -380,8 +380,8 @@
 <path d="M0 0l-16 -8v16Z" transform="translate(1200 707) rotate(90) scale(0.85)" fill="#006657"/>
 <rect x="980" y="707" width="436" height="92" fill="#DBF1EB" stroke="none" stroke-width="1.6" rx="14"/>
 <text x="1004" y="743" font-size="24" font-weight="800" fill="#006657" text-anchor="start">지호  ·  말끝 판단</text>
-<text x="1393" y="742" font-size="20" font-weight="700" fill="#006657" text-anchor="end">후보</text>
-<text x="1004" y="780" font-size="20.5" font-weight="660" fill="#142B47" text-anchor="start">무음 길이와 어미  ·  Silero VAD + Kiwi</text>
+<text x="1393" y="742" font-size="20" font-weight="700" fill="#006657" text-anchor="end">④→⑤</text>
+<text x="1004" y="780" font-size="20.5" font-weight="660" fill="#142B47" text-anchor="start">발화 종료 후 원음과 화자·발화 ID 전달</text>
 </g>
 <g class="highlightable" data-step="4 9" data-paths="prosody">
 <path d="M1376 678V691H1534V701" fill="none" stroke="#AC5509" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 5"/>
@@ -428,14 +428,14 @@
 <text x="1633" y="836" font-size="20.5" font-weight="620" fill="#40556B" text-anchor="start">확정 원문과 발화 ID를 영민에게 전달</text>
 <line x1="1047" y1="769" x2="1047" y2="798" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
 <path d="M0 0l-16 -8v16Z" transform="translate(1047 804) rotate(90) scale(0.85)" fill="#1754AD"/>
-<text x="1111" y="794" font-size="20.5" font-weight="600" fill="#496078" text-anchor="start">“마!”가 이어지면 서버 C가 두 구간의 음성을 합쳐 GPU 1에 다시 보냄</text>
+<text x="1111" y="794" font-size="20.5" font-weight="600" fill="#496078" text-anchor="start">“마!”까지 같은 발화 ID로 연결  ·  확정 원문이 오기 전에는 번역 보류</text>
 </g>
 </g>
 <g class="highlightable" data-step="5 6" data-paths="urgent incremental onomatopoeia failure">
-<text x="988" y="1033" font-size="21.5" font-weight="720" fill="#006657" text-anchor="start">중간 결과가 늦거나 없으면 무음 길이로 종료</text>
+<text x="988" y="1033" font-size="21.5" font-weight="720" fill="#006657" text-anchor="start">중간 인식은 후속  ·  현재는 최종 결과로 판별</text>
 <text x="1933" y="1033" font-size="21" font-weight="640" fill="#40556B" text-anchor="end">최종 결과가 오면 뒤늦은 중간 결과 폐기</text>
 <text x="988" y="1070" font-size="21" font-weight="620" fill="#142B47" text-anchor="start">최종 인식 실패·시간 초과 시 이 발화만 건너뜀</text>
-<text x="1933" y="1070" font-size="20" font-weight="650" fill="#9B5209" text-anchor="end">＋ 지호 워커 로그 제안  ·  STT·번역 순번과 남은 시간</text>
+<text x="1933" y="1070" font-size="20" font-weight="650" fill="#9B5209" text-anchor="end">＋ 지호 담당 확인 전  ·  인식·번역 로그 기록</text>
 </g>
 <g class="highlightable" data-step="6 7 11" data-paths="urgent">
 <rect x="980" y="1094" width="956" height="158" fill="#F8F4FF" stroke="#CEB1E7" stroke-width="1.6" rx="17"/>
@@ -445,9 +445,9 @@
 <text x="1043" y="1139" font-size="25" font-weight="810" fill="#7637B0" text-anchor="start">영민  ·  긴급·취소 판별   PP-43</text>
 <text x="1912" y="1138" font-size="22" font-weight="730" fill="#7637B0" text-anchor="end">서버 C  ·  ⑥ 확정 원문과 게임·발화 언어별 규칙으로 판별</text>
 <text x="1006" y="1183" font-size="22" font-weight="780" fill="#142B47" text-anchor="start">금지 ≠ 긴급</text>
-<text x="1202" y="1183" font-size="21.5" font-weight="620" fill="#142B47" text-anchor="start">긴급 구문과 정정 쌍을 따로 대조  ·  같은 화자의 직전 지시만 취소</text>
+<text x="1202" y="1183" font-size="21.5" font-weight="620" fill="#142B47" text-anchor="start">긴급 여부와 취소 대상을 따로 전달  ·  같은 화자의 직전 지시만 취소</text>
 <text x="1006" y="1226" font-size="21" font-weight="700" fill="#7637B0" text-anchor="start">취소 ID 기록 후 대기·재생 정리</text>
-<text x="1910" y="1226" font-size="20" font-weight="775" fill="#7637B0" text-anchor="end">＋ 영민  ·  긴급 콜아웃 캐시와 재사용 기준 (후속)</text>
+<text x="1910" y="1226" font-size="20" font-weight="775" fill="#7637B0" text-anchor="end">영민이 대상 ID 지정  ·  지호가 워커에 반영</text>
 </g>
 <g class="highlightable" data-step="7 8" data-paths="urgent incremental failure">
 <g transform="translate(0 300)">
@@ -502,7 +502,7 @@
 </g>
 <g class="highlightable" data-step="4 9" data-paths="prosody">
 <rect x="980" y="1783" width="956" height="224" fill="#FFFAF1" stroke="#EEC394" stroke-width="1.6" rx="18"/>
-<text x="1006" y="1822" font-size="24" font-weight="800" fill="#AD4B00" text-anchor="start">＋ 소희  ·  운율 분석과 억양 재현 실험</text>
+<text x="1006" y="1822" font-size="24" font-weight="800" fill="#AD4B00" text-anchor="start">＋ 소희  ·  원음 운율 분석의 전달 범위</text>
 <text x="1885" y="1821" font-size="20.5" font-weight="700" fill="#AD4B00" text-anchor="end">후속 실험  ·  분석값은 앱과 GPU 3에 전송하지 않음</text>
 <rect x="1005" y="1843" width="330" height="135" fill="white" stroke="none" stroke-width="1.6" rx="13"/>
 <g transform="translate(1029 1863) scale(0.93 0.9666666666666667)">
@@ -512,19 +512,19 @@
 <circle cx="1269.87" cy="1868.8" r="5.58" fill="#AC5509" stroke="white" stroke-width="1.5"/>
 <text x="1033" y="1956" font-size="24" font-weight="730" fill="#142B47" text-anchor="start">확킬하지…</text>
 <text x="1305" y="1956" font-size="27" font-weight="850" fill="#AC5509" text-anchor="end">마!</text>
-<text x="1364" y="1872" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">높낮이</text>
-<text x="1462" y="1872" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">YIN으로 기본주파수(F0) 추정 후 평소와 비교</text>
-<text x="1364" y="1916" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">세기</text>
-<text x="1462" y="1916" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">RMS로 소리의 상대적 세기 비교</text>
-<text x="1364" y="1960" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">속도</text>
-<text x="1462" y="1960" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">발음한 음절 수와 실제 말한 시간으로 추정</text>
+<text x="1364" y="1872" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">지호</text>
+<text x="1462" y="1872" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">통역이 허용된 화자의 원음 구간 전달</text>
+<text x="1364" y="1916" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">소희</text>
+<text x="1462" y="1916" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">서버 C 안에서만 운율 분석</text>
+<text x="1364" y="1960" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">영민</text>
+<text x="1462" y="1960" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">합성 요청에는 번역문과 선택한 음색 사용</text>
 </g>
 <g class="highlightable" data-step="10 11 12" data-paths="urgent incremental onomatopoeia failure prosody">
 <rect x="980" y="2028" width="7" height="33" fill="#006657" stroke="none" stroke-width="1.6" rx="3"/>
 <text x="1004" y="2053" font-size="28" font-weight="810" fill="#006657" text-anchor="start">청자별 재생</text>
 <text x="1935" y="2052" font-size="21" font-weight="620" fill="#7637B0" text-anchor="end">영민  ·  합성·재생 대기열에서 긴급 우선  PP-43</text>
 <text x="986" y="2094" font-size="21" font-weight="770" fill="#6941AC" text-anchor="start">합성음 공유 조건</text>
-<text x="1171" y="2094" font-size="20.1" font-weight="630" fill="#142B47" text-anchor="start">방 · 발화 · 구간 · 목표 언어 · 번역문 · 음색 버전 · 모델 설정이 모두 같을 때</text>
+<text x="1171" y="2094" font-size="20.1" font-weight="630" fill="#142B47" text-anchor="start">같은 발화·구간·언어·문장·음색·설정  ·  권한이 있는 청자에게만 공유</text>
 <g transform="translate(0 643)">
 <rect x="980" y="1475" width="630" height="65" fill="#F8F5FF" stroke="#C6BFE7" stroke-width="1.6" rx="15"/>
 <path d="M1006.0 1504.5v5.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
@@ -712,9 +712,9 @@
 <text x="2760" y="858" font-size="25" font-weight="800" fill="#383787" text-anchor="start">최종 원문</text>
 <text x="2274" y="942" font-size="21.5" font-weight="660" fill="#142B47" text-anchor="start">같은 발화 ID로 응답  ·  지원 시 단어별 시작·종료 시각 포함</text>
 <rect x="2273" y="964.0" width="86" height="38" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="10"/>
-<text x="2316.0" y="989.8" font-size="20" font-weight="720" fill="#9B5209" text-anchor="middle">제안</text>
-<text x="2376" y="991" font-size="21" font-weight="670" fill="#40556B" text-anchor="start">대기 중인 중간 인식보다 최종 인식 요청을 우선 처리</text>
-<text x="2274" y="1040" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">모델 후보  ·  Qwen3-ASR 0.6B</text>
+<text x="2316.0" y="989.8" font-size="20" font-weight="720" fill="#9B5209" text-anchor="middle">인계</text>
+<text x="2376" y="991" font-size="21" font-weight="670" fill="#40556B" text-anchor="start">상철이 원문을 반환하고 영민이 긴급·취소를 판별</text>
+<text x="2274" y="1040" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">STT  ·  긴급·취소 모두 false</text>
 <text x="2932" y="1040" font-size="20.5" font-weight="620" fill="#496078" text-anchor="end">입력안  ·  16 kHz 모노 PCM 16비트</text>
 </g>
 <g class="highlightable" data-step="7 8" data-paths="urgent incremental failure">
@@ -743,7 +743,7 @@
 <text x="2317.0" y="1466.8" font-size="20" font-weight="720" fill="#9B5209" text-anchor="middle">제안</text>
 <text x="2378" y="1467" font-size="21.5" font-weight="680" fill="#142B47" text-anchor="start">목표 언어가 다르면 해당 언어만 1회 재시도</text>
 <text x="2378" y="1503" font-size="21" font-weight="630" fill="#40556B" text-anchor="start">또 실패하면 C는 그 언어의 합성만 생략</text>
-<text x="2274" y="1552" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">모델 후보  ·  Gemma 4 / Qwen</text>
+<text x="2274" y="1552" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">한 언어의 실패는 다른 언어와 분리</text>
 <text x="2930" y="1552" font-size="21" font-weight="720" fill="#383787" text-anchor="end">언어별로 끝나는 대로 반환</text>
 </g>
 <g class="highlightable" data-step="9 10" data-paths="urgent incremental failure prosody">
@@ -762,7 +762,7 @@
 </g>
 <text x="2274" y="1732" font-size="23" font-weight="780" fill="#9B5209" text-anchor="start">등록 음색</text>
 <text x="2400" y="1732" font-size="21.5" font-weight="680" fill="#142B47" text-anchor="start">등록한 화자의 특징을 추출해 번역문을 합성</text>
-<text x="2274" y="1770" font-size="20.5" font-weight="640" fill="#40556B" text-anchor="start">Qwen3-TTS Base  ·  소희가 모델 구동·음질·화자 유사도·추론 속도 개선</text>
+<text x="2274" y="1770" font-size="20.5" font-weight="640" fill="#40556B" text-anchor="start">영민이 요청  ·  소희가 24 kHz 모노 PCM16과 종료·실패 결과 전달</text>
 </g>
 <g class="highlightable" data-step="9 10" data-paths="urgent incremental failure prosody">
 <rect x="2273" y="1793" width="658" height="206" fill="#FFF9F0" stroke="#EDD5B8" stroke-width="1.6" rx="15"/>
@@ -870,10 +870,10 @@
 <path d="M2830.8 2056.68v8.64" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
 <path d="M2834.4 2059.2v3.5999999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
 <text x="2882" y="2068" font-size="20" font-weight="750" fill="#9B5209" text-anchor="middle">조각 2</text>
-<text x="2274" y="2138" font-size="20.5" font-weight="670" fill="#142B47" text-anchor="start">C에서 시도별 조각 순번 관리  ·  첫 PCM 전달 후에는 같은 문장을 재합성하지 않음</text>
+<text x="2274" y="2138" font-size="20.5" font-weight="670" fill="#142B47" text-anchor="start">첫 조각 뒤 실패하면 남은 조각만 폐기  ·  이미 전달한 문장은 다시 읽지 않음</text>
 <line x1="2274" y1="2156" x2="2931" y2="2156" stroke="#D6D8ED" stroke-width="1.6" stroke-dasharray="none"/>
-<text x="2274" y="2199" font-size="21" font-weight="760" fill="#383787" text-anchor="start">화자 특징 캐시</text>
-<text x="2442" y="2199" font-size="19.6" font-weight="620" fill="#40556B" text-anchor="start">같은 권한 범위 · 샘플 ID와 버전 · 모델 버전일 때 재사용</text>
+<text x="2274" y="2199" font-size="21" font-weight="760" fill="#383787" text-anchor="start">권한 변경</text>
+<text x="2442" y="2199" font-size="19.6" font-weight="620" fill="#40556B" text-anchor="start">복제 동의 철회·샘플 삭제 시 등록 음색 사용 중단</text>
 <path d="M2984 275H2997Q3016 275 3016 294V1713Q3016 1732 2997 1732H2966" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 7"/>
 <path d="M0 0l-16 -8v16Z" transform="translate(2958 1732) rotate(180) scale(0.88)" fill="#006C59"/>
 <text x="2982" y="389" font-size="20" font-weight="670" fill="#006C59" text-anchor="end">A가 동의와 샘플을 확인한 뒤 GPU 3에 화자 등록</text>
@@ -882,8 +882,8 @@
 <g transform="translate(0 208)">
 <rect x="2220" y="2100" width="764" height="124" rx="19" fill="white" stroke="#A6B7C7" stroke-width="2" stroke-dasharray="8 6"/>
 <text x="2246" y="2151" font-size="24" font-weight="800" fill="#142B47" text-anchor="start">지호 · 대체 경로</text>
-<text x="2454" y="2151" font-size="22" font-weight="680" fill="#496078" text-anchor="start">Deepgram  →  DeepL  →  ElevenLabs</text>
-<text x="2246" y="2196" font-size="21" font-weight="680" fill="#006C59" text-anchor="start">음성·번역문·샘플은 외부 전송에 동의한 범위에서만 사용</text>
+<text x="2454" y="2151" font-size="22" font-weight="680" fill="#496078" text-anchor="start">외부 서비스 사용은 후속 제안</text>
+<text x="2246" y="2196" font-size="21" font-weight="680" fill="#006C59" text-anchor="start">동의한 범위 안에서만 음성·번역문·샘플 전송</text>
 <line x1="1977" y1="2160" x2="2211" y2="2160" stroke="#496078" stroke-width="2.9" stroke-dasharray="7 6"/>
 <path d="M0 0l-16 -8v16Z" transform="translate(1970 2160) rotate(180) scale(0.9)" fill="#496078"/>
 <path d="M0 0l-16 -8v16Z" transform="translate(2220 2160) rotate(0) scale(0.9)" fill="#496078"/>
@@ -933,7 +933,7 @@
 <text x="2107.0" y="666" font-size="23" font-weight="800" fill="white" text-anchor="middle">5</text>
 </g>
 <text x="2107.0" y="623" font-size="24" font-weight="770" fill="#1754AD" text-anchor="middle">화자 음성 + 힌트</text>
-<text x="2107.0" y="706" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">중간 또는 최종 인식 요청</text>
+<text x="2107.0" y="706" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">최종 인식  ·  중간은 후속</text>
 </g>
 <g class="highlightable" data-step="6" data-paths="urgent incremental onomatopoeia failure">
 <circle cx="2246" cy="860" r="5" fill="#1754AD"/>
@@ -1086,7 +1086,7 @@
 <text x="1515" y="2450" font-size="21.5" font-weight="740" fill="#6941AC" text-anchor="start">다음 구간 확정  ·  COMMIT</text>
 <text x="1515" y="2492" font-size="20" font-weight="775" fill="#7637B0" text-anchor="start">영민 · 이미 재생한 소희 지시는 생략</text>
 <text x="1515" y="2534" font-size="20.5" font-weight="720" fill="#6941AC" text-anchor="start">Youngmin, don’t go.</text>
-<text x="67" y="2601" font-size="21" font-weight="700" fill="#184FA2" text-anchor="start">LocalAgreement-2 + Kiwi  ·  앞 구간 재생 중에도 뒷말 인식  ·  의미가 불분명하면 둘 다 대기</text>
+<text x="67" y="2601" font-size="21" font-weight="700" fill="#184FA2" text-anchor="start">앞 구간을 재생한 뒤에는 같은 문장을 다시 보내지 않음  ·  뜻이 불확실하면 대기</text>
 <text x="1934" y="2601" font-size="20.5" font-weight="660" fill="#53697E" text-anchor="end">의성어 판별 제외  ·  무음·인식 실패·실제 효과음  /  모호하면 번역</text>
 </g>
 <g class="highlightable" data-step="3 11 12" data-paths="urgent incremental onomatopoeia failure">
@@ -1120,12 +1120,12 @@
 <text x="42" y="2632" font-size="23" font-weight="800" fill="#006657" text-anchor="start">확정 설계</text>
 <text x="42" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">설정 변경은 다음 발화부터 적용  ·  퇴장·동의 철회는 즉시 반영</text>
 <text x="42" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">재시작 시 밀린 음성 폐기  ·  설정 복원 후 새 발화부터 통역</text>
-<text x="1046" y="2632" font-size="23" font-weight="800" fill="#184FA2" text-anchor="start">복제 요청 코드  ·  bb54348</text>
-<text x="1046" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">Qwen3-TTS Base  ·  등록한 목소리의 특징 사용  ·  x_vector_only_mode = true</text>
-<text x="1046" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">이번 발화의 높낮이·소리 세기·말속도는 합성 요청에 포함하지 않음</text>
+<text x="1046" y="2632" font-size="23" font-weight="800" fill="#184FA2" text-anchor="start">⑨ 합성 요청과 기본음 대체</text>
+<text x="1046" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">소희가 음색과 대체 가능 여부를 결정  ·  영민이 해당 ID로 요청</text>
+<text x="1046" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">첫 조각 전이고 권한·청자·시간이 남아 있을 때만 기본음으로 한 번 대체</text>
 <text x="2050" y="2632" font-size="23" font-weight="800" fill="#7637B0" text-anchor="start">검증 필요</text>
-<text x="2050" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">긴급·취소 정확도  ·  재생 중단 기준  ·  캐시 만료와 무효화  ·  운율 분석 효과</text>
-<text x="2050" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">GPU별 처리량과 대기 시간  ·  합성음의 자연스러움  ·  금지 표현 보존</text>
+<text x="2050" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">긴급 표현과 재생 중단 범위  ·  실제 기기에서 첫 통역음까지 걸린 시간</text>
+<text x="2050" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">담당 확인 전  ·  인식과 번역의 공통 로그는 워커에서 기록하는 안</text>
 <line x1="992" y1="2610" x2="992" y2="2711" stroke="#CCD9E5" stroke-width="1.8" stroke-dasharray="none"/>
 <line x1="1996" y1="2610" x2="1996" y2="2711" stroke="#CCD9E5" stroke-width="1.8" stroke-dasharray="none"/>
 </g>
