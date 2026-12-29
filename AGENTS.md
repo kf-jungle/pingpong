@@ -9,6 +9,13 @@ Run and check commands are in `README.md`.
 - `docs/api/` is the source of truth for API specs. The Notion API pages are frozen, so change `docs/api/` in the same PR as the code. Team Notion is the source of truth for product requirements, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
 
+## Work from the shared Markdown
+
+- Start with the [common decision rule and feature index](docs/features/README.md). For one task, follow the feature link and its section in [dependencies](docs/generated/dependencies.md). Read the relevant caller, receiver, tests and contract. Use the [voice map](docs/architecture/voice-flow.md) only for the full flow.
+- Apply [the team's workflow](docs/guide/process.md). Check [decisions](docs/decisions/README.md) and [open questions](docs/guide/issues.md) affecting this change. Report a conflict with the agreed design before changing that behavior. Explain the current behavior, proposed change, affected parties and one question. Continue unaffected work. Never present an inference, code snapshot, chat silence or passing test as approval.
+- Keep the plan and observable acceptance criteria on the issue. Check the relevant baseline first. Map each criterion to a test or an explicit unverified case. Use the proposed [T1/T2/T3 review guide](docs/COLLABORATION.md) and [owner examples](docs/guide/responsibilities.md). Classify by highest impact. Treat a core outage cascading through downstream features as T1 even with unchanged interfaces. State the tier, reason, and who checks what. Distinguish unresolved design decisions from required PR approvals. Preserve existing PR and Jira rules below.
+- Maintain only changed facts in their [source](docs/README.md). Keep shared rules out of feature pages. Check the affected links and compare index entries against the source. Flag stale generated pages. Report stale references, skipped checks and unverified deployment separately.
+
 ## Architecture rules
 
 - **Only the API server writes** to PostgreSQL and Redis. The worker only reads Redis.
@@ -98,7 +105,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
 - Before opening a PR, handle the review requests already waiting for the author first.
-- Before opening a PR, review the whole diff against `main` and resolve every finding: fix it, or give a one-line reason for leaving it. `CONTRIBUTING.md` section 4 says what must be fixed and when to stop.
+- Before opening a PR, review the whole diff against `main` using the required behavior and acceptance criteria. Fix bugs, security issues, I/O mismatches and unmet criteria. Review again after fixes, focusing on affected paths, consumers and regressions. Stop when only minor suggestions remain. Give a one-line reason for each declined finding. Flag unverified criteria for human checks, never as passed. Follow `CONTRIBUTING.md` section 4.
 - When reviewing a PR, focus on core features, integration between parts, and basic failure handling.
 - Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. Tag affected owners with the GitHub IDs listed there.
 - Leave the author checklist unticked until the author confirms each item.
