@@ -55,6 +55,8 @@
   border-color: #6600ff;
   background: #6600ff;
   color: white;
+  /* 고대비 모드가 색을 바꾸면 어느 언어를 골랐는지 보이지 않는다. */
+  forced-color-adjust: none;
 }
 .pp-choice input:focus-visible + span {
   outline: 2px solid #6600ff;
