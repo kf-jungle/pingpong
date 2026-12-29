@@ -17,7 +17,7 @@
 
 **검증**　읽기 전용 채널에는 멤버가 쓰지 못한다. 채널 권한을 잃은 뒤 기존 초대만으로 음성 채널에 들어가지 못한다.
 
-**저장 구조**　[마이그레이션](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)이 테이블 4개를 만든다.
+**저장 구조**　[마이그레이션](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)이 테이블 4개를 만든다. 이 구조 위에 코드를 쓰는 AI에게는 [상세 설계](../architecture/server-channels.md)를 읽힌다.
 
 ```mermaid
 erDiagram
@@ -38,7 +38,7 @@ erDiagram
 |---|---|---|
 | 메시지 저장 (PP-41) | 소희 | 메시지 테이블이 `channels(channel_id)`를 참조한다. 읽기와 쓰기 전에 `ChannelAccess.require`를 부른다. |
 | DM 참여자 (PP-50) | 영민 | `channels`에 한 줄을 만들고 참여자 테이블을 더한다. `ChannelAccess`에 DM 규칙을 넣기 전에는 모두 거절된다. |
-| 역할과 채널별 권한 (PP-103, PP-104) | 영민 | 역할은 `server_members` 위에 더한다. 채널별 허용 권한은 `ChannelAccess` 안에서 주인을 통과시킨 다음에 확인한다. |
+| 역할과 채널별 권한 (PP-103, PP-104) | 영민 | 역할은 `server_members` 위에 더한다. 채널별 허용 권한은 `ChannelAccess` 안에서 주인을 통과시킨 다음에 확인한다. 채널에 따로 정한 권한이 있으면 멤버 기본 권한 대신 그것을 쓴다. |
 
 [ServerChannelController.java](../../backend/src/main/java/com/pingpong/api/server/ServerChannelController.java) · [ServerInviteController.java](../../backend/src/main/java/com/pingpong/api/server/ServerInviteController.java) · [glossary-server-translation.md](../api/p0/glossary-server-translation.md)
 
