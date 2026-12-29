@@ -1,5 +1,5 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "source_commit": "0e8fd1af",
   "flow": {
     "stt_request": {
@@ -1089,5 +1089,240 @@
         }
       ]
     }
-  }
+  },
+  "worker_api": {
+    "active": {
+      "method": "POST",
+      "path": "/internal/voice-clones/check",
+      "request": {
+        "room_id": "r_123",
+        "participant_id": "p_1",
+        "voice_sample_id": null
+      },
+      "expected": {
+        "status": 204,
+        "body": null
+      }
+    },
+    "ready": {
+      "method": "POST",
+      "path": "/internal/voice-clones/check",
+      "request": {
+        "room_id": "r_123",
+        "participant_id": "p_1",
+        "voice_sample_id": "vs_123"
+      },
+      "expected": {
+        "status": 204,
+        "body": null
+      }
+    },
+    "registered": {
+      "method": "POST",
+      "path": "/internal/voice-clones/reference",
+      "request": {
+        "room_id": "r_123",
+        "participant_id": "p_1",
+        "voice_sample_id": "vs_123"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "voice": "pp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    "signed": {
+      "method": "POST",
+      "path": "/internal/voice-clones/reference",
+      "request": {
+        "room_id": "r_123",
+        "participant_id": "p_1",
+        "voice_sample_id": "vs_123"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "ref_audio": "https://example-bucket.s3.ap-northeast-2.amazonaws.com/voice-staging/vs_123?X-Amz-Signature=example"
+        }
+      }
+    },
+    "events": {
+      "method": "POST",
+      "path": "/internal/ai-events",
+      "request": {
+        "events": [
+          {
+            "event_id": "e_demo_1",
+            "room_id": "r_1",
+            "at": "2026-12-29T04:30:05.000Z",
+            "type": "interpretation.status",
+            "data": {
+              "participant_ids": [
+                "p_2",
+                "p_3"
+              ],
+              "state": "failed",
+              "stage": "tts"
+            }
+          },
+          {
+            "event_id": "e_9",
+            "type": "quality.recorded",
+            "room_id": "r_1",
+            "at": "2026-12-24T03:00:01.575Z",
+            "data": {
+              "utterance_id": "u_1",
+              "source_lang": "ko",
+              "target_lang": "en",
+              "speech_ended_at": "2026-12-24T03:00:00.000Z",
+              "endpoint_detected_at": "2026-12-24T03:00:00.500Z",
+              "stage_ms": {
+                "stt": 110,
+                "translation": 340,
+                "tts": 620
+              },
+              "total_ms": 1575,
+              "result": "interpreted",
+              "failed_stage": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "status": 204,
+        "body": null
+      }
+    }
+  },
+  "queue_cases": [
+    {
+      "name": "긴급 발화를 먼저 처리해도 일반 발화는 남음",
+      "pending": [
+        {
+          "utterance_id": "u16",
+          "sequence": 16,
+          "is_urgent": false
+        },
+        {
+          "utterance_id": "u17",
+          "sequence": 17,
+          "is_urgent": true
+        },
+        {
+          "utterance_id": "u18",
+          "sequence": 18,
+          "is_urgent": true
+        }
+      ],
+      "expected_order": [
+        "u17",
+        "u18",
+        "u16"
+      ]
+    },
+    {
+      "name": "이전 지시의 청자별 취소",
+      "current_id": "u17",
+      "cancel_target_id": "u15",
+      "before": {
+        "p_2": {
+          "playing": "u15",
+          "pending": [
+            "u16"
+          ]
+        },
+        "p_3": {
+          "playing": null,
+          "pending": [
+            "u15",
+            "u16"
+          ]
+        }
+      },
+      "expected": {
+        "p_2": {
+          "playing": "u15",
+          "pending": [
+            "u16"
+          ]
+        },
+        "p_3": {
+          "playing": null,
+          "pending": [
+            "u16"
+          ]
+        },
+        "keep_shared_stream": true,
+        "translate_current": true
+      }
+    },
+    {
+      "name": "한 사람만 통역 해제",
+      "before": {
+        "en": [
+          "p_2",
+          "p_3"
+        ],
+        "ja": [
+          "p_4"
+        ]
+      },
+      "disable": "p_2",
+      "expected": {
+        "en": [
+          "p_3"
+        ],
+        "ja": [
+          "p_4"
+        ]
+      }
+    },
+    {
+      "name": "한 언어만 번역 실패",
+      "translation_results": {
+        "en": "ok",
+        "ja": "TRANSLATION_FAILED"
+      },
+      "expected": {
+        "en": "submit",
+        "ja": "skip"
+      }
+    },
+    {
+      "name": "청자 재연결 후 이전 조각 도착",
+      "active_listener_sid": "new",
+      "incoming_listener_sid": "old",
+      "expected": "drop"
+    },
+    {
+      "name": "중복 조각 폐기",
+      "next_chunk": 2,
+      "incoming_chunk": 1,
+      "expected": "drop"
+    },
+    {
+      "name": "재호출 응답이 늦게 도착",
+      "active_attempt": 1,
+      "incoming_attempt": 0,
+      "expected": "drop"
+    }
+  ],
+  "sound_cases": [
+    {
+      "text": "탕탕!",
+      "enabled": false,
+      "expected_route": "translate"
+    },
+    {
+      "text": "탕탕!",
+      "enabled": true,
+      "expected_route": "original"
+    },
+    {
+      "text": "탕탕 소리가 난 곳으로 가.",
+      "enabled": true,
+      "expected_route": "translate"
+    }
+  ]
 }

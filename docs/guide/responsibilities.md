@@ -32,7 +32,7 @@
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
-| 인식·번역·게임 용어 | 음성·메시지·초대 문구의 의미를 보존한다. 게임 목록과 용어 교정까지 맡고 메시지 표시는 소희에게 넘긴다. | [음성 인식과 지시 판별](../features/speech.md#interpretation-recognition) · [게임 문맥과 언어별 번역](../features/speech.md#interpretation-translation) · [용어집 버전과 오역 교정](../features/speech.md#glossary) · [메시지와 초대 문구 번역](../features/chat.md#messaging-translation) |
+| 인식·번역·게임 용어 | 음성·메시지·초대 문구의 의미를 보존한다. 게임 목록과 용어 교정까지 맡고 메시지 표시는 소희에게 넘긴다. | [음성 인식과 원문 전달](../features/speech.md#interpretation-recognition) · [게임 문맥과 언어별 번역](../features/speech.md#interpretation-translation) · [용어집 버전과 오역 교정](../features/speech.md#glossary) · [메시지와 초대 문구 번역](../features/chat.md#messaging-translation) |
 | AI 명령·기록·봇 | 명령을 해석하고 권한 있는 기능에 실행을 요청한다. 호출 감지는 지호가 맡는다. | [비공개 명령과 대화 기록](../features/permissions.md#agent) |
 | 상시 서버·채널·초대 | 서버·카테고리·채널과 서버 초대를 관리한다. 음성방 입장은 영민의 함수를 쓴다. | [상시 서버와 채널](../features/chat.md#server) |
 | React·품질 평가 | 공용 화면 구조, 평가 자동화, 실패 분류와 체험 의견 수집을 맡는다. | [웹 공통 구조와 화면 진입](../features/client.md#client-shell) · [통역 정확도와 실패 분류](../features/operations.md#observability-quality) |
@@ -43,7 +43,7 @@
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
-| 목소리 등록·복제·TTS | 녹음 등록과 사용 권한, 음색 ID와 합성 모델을 맡는다. 요청·재생은 영민이 담당한다. | [목소리 샘플 등록과 삭제](../features/voice.md#voice) · [복제 권한과 기본 목소리](../features/voice.md#voice-access) · [TTS 모델과 음성 조각](../features/voice.md#voice-model) |
+| 목소리 등록·복제·TTS | 녹음 등록과 사용 권한, 발화별 음색 선택·대체 결정과 합성 모델을 맡는다. 요청·재생은 영민이 담당한다. | [목소리 샘플 등록과 삭제](../features/voice.md#voice) · [복제 권한과 기본 목소리](../features/voice.md#voice-access) · [TTS 모델과 음성 조각](../features/voice.md#voice-model) |
 | 입장 동의·언어·장치 | 동의와 언어를 수집하고 마이크·출력을 확인한다. 방 입장 확정은 영민이 맡는다. | [동의와 입장 전 설정](../features/entry.md#onboarding) |
 | 채팅·알림·WebSocket | 메시지·반응·채팅 필터·알림과 소켓 전송을 맡는다. 이벤트 의미는 발생시킨 기능에서 정한다. | [채널과 DM의 공통 메시지](../features/chat.md#messaging) · [방 소켓과 실시간 이벤트 전달](../features/client.md#client) |
 | 데스크톱·배포·모니터링 | 앱과 오버레이, CI/CD, 배포 버전과 서비스 상태를 관리한다. GPU 실행 환경은 지호가 맡는다. | [데스크톱과 오버레이](../features/client.md#client-desktop) · [배포와 모니터링](../features/operations.md#observability-deployment) |
@@ -55,7 +55,7 @@
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
 | 파티방·입장·복귀 | 방 생성과 공개 파티, 초대 코드, 정원, 참여·퇴장을 확정한다. LiveKit 연결 해제는 지호가 맡는다. | [파티방 생성과 참여자 관리](../features/entry.md#room) · [방 복귀와 퇴장](../features/entry.md#room-recovery) |
-| 합성 요청·재생 큐 | 번역문과 음색 ID를 받아 합성을 요청하고 청자별 순서와 취소를 처리한다. | [합성 요청과 실패 처리](../features/voice.md#playback-request) · [청자별 재생과 취소](../features/voice.md#playback) |
+| 합성 요청·재생 큐 | 번역 전 긴급·취소 여부와 대상 ID를 정한다. 소희가 정한 음색으로 합성·재호출하고 청자별 순서와 취소를 처리한다. | [합성 요청과 실패 처리](../features/voice.md#playback-request) · [청자별 재생과 취소](../features/voice.md#playback) |
 | 친구·차단·DM·파일 | DM 참여 관계와 일반 파일·사진·영상 업로드를 맡는다. 메시지 전송과 목소리 샘플은 소희가 맡는다. | [친구 관계·차단과 DM](../features/chat.md#social) · [일반 파일 업로드와 접근 권한](../features/chat.md#messaging-files) |
 | 권한·제재·DB·Redis·부하 | 멤버 역할과 신고 처리, 공통 DB·Redis 규칙, 사용량·부하 검증을 맡는다. 도메인별 테이블과 키는 담당자가 PR로 추가한다. | [멤버·역할·제재와 권한](../features/permissions.md#safety) · [부하와 사용량 측정](../features/operations.md#observability-load) |
 

@@ -1,15 +1,15 @@
 # PingPong 실시간 통역 개발 경계와 API 명세
 
-2026-12-29 · 개발 초안 v0.1 · 실시간 통역 Agent 한정
+2026-12-29 · 개발 초안 v0.2 · 실시간 통역 Agent 한정
 
-[아키텍처 한 장](architecture.png)　[확대 가능한 SVG](architecture.svg)　[서버 C → A OpenAPI](openapi.json)　[내부 객체 JSON Schema](stage-contracts.schema.json)　[요청·응답 예시](examples.json)　[참조 함수](handoff.py)　[계약 테스트](test_handoff.py)
+[아키텍처 한 장](architecture.png)　[확대 가능한 SVG](architecture.svg)　[요청·응답과 기대 결과](examples.json)
 
 > **⑥ 다음에 영민이 판단하고, ⑨ 직전에 소희가 선택한다.**
 > 상철이 확정한 원문을 받아 영민이 긴급 여부와 취소 대상을 정한다. 지호가 이 결과로 번역을 요청한다. 소희가 고른 음색으로 영민이 합성을 요청하고, 청자마다 재생 순서를 관리한다.
 
 **문서 읽는 법**　**Jira 반영**은 업무 경계를 이슈 본문에 기록한 사항이다. **현재 코드**는 [기준 커밋 0e8fd1af](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/ai-worker/interpretation)에서 확인한 동작이다. **개발안**은 이번에 제시하는 함수·정책 기본값이다. **후속**은 비활성으로 시작한다. 이 문서와 그림만으로 배포 상태를 판단하지 않는다.
 
-**기존 문서와 달라진 점**　[기존 V02·V03](../../agreements/README.md#v02)에는 상철이 긴급·취소를 판별하고, [V09](../../agreements/README.md#v09)에는 영민이 음색을 고른다고 적혀 있다. 이번 분담안은 각각 영민과 소희가 맡는다. 아래 예시는 개발용이다. 현재 서비스의 입출력은 [공식 API 명세](../../api/README.md)와 [공통 예시](../../../contracts/README.md)를 따른다.
+**함께 볼 문서**　[인식과 판별 V02·V03](../../agreements/README.md#v02) · [음색 결정 V09](../../agreements/README.md#v09) · [취소 적용 V12](../../agreements/README.md#v12). 서비스의 입출력은 [API 명세](../../api/README.md)와 [공통 예시](../../../contracts/README.md)를 따른다.
 
 ### 바로 찾기
 
@@ -102,7 +102,7 @@
 **개발안**　영민의 판별 함수를 두 지점 사이에 한 번 넣는다. 지호는 `_end`에서 발화 순번과 같은 화자의 직전 후보를 기록한다. 이전 발화가 아직 인식 중이면 미확인 상태로 둔다. 응답 도착순으로 이전 발화를 덮어쓰지 않는다.
 
 ```python
-# handoff.py와 같은 호출 형태. Turn과 Previous는 서버 C 내부 값이다.
+# 서버 C 내부 함수의 제안 시그니처
 decide_directive(current: Turn, previous: Previous | None) -> Directive
 # Turn = room_id, worker_epoch, participant_id, speaker_sid, utterance_id,
 #        sequence, text, is_final, error_code
@@ -122,11 +122,13 @@ decide_directive(current: Turn, previous: Previous | None) -> Directive
 | 빈 원문 또는 STT 오류 | 취소 근거 없음 | `skip` | 아니요 | 없음 |
 
 1. **발화 상태를 먼저 본다.** 중간 결과를 받더라도 취소·송출을 확정하지 않는다. 발화가 끝나면 동일한 ID의 뒤늦은 중간 결과를 버린다. `wait`는 아직 끝나지 않은 발화라서 슬롯을 소모하지 않는다.
-2. **긴급과 취소를 따로 계산한다.** 초기 개발은 정규화한 전체 구문과 명시적인 정정 쌍을 사용한다. “마”, 느낌표, 높은 음량 하나로 결정하지 않는다. 긴급 목록 밖이면 일반 순위로 번역한다. [참조 함수](handoff.py)의 한국어 목록은 테스트용이다. 다른 언어·게임의 정확도는 별개로 검증한다.
+2. **긴급과 취소를 따로 계산한다.** 초기 개발은 정규화한 전체 구문과 명시적인 정정 쌍을 사용한다. “마”, 느낌표, 높은 음량 하나로 결정하지 않는다. 긴급 목록 밖이면 일반 순위로 번역한다. 예시에서는 유니코드 NFC 정규화 후 공백과 문장부호를 제거해 전체 구문을 비교한다. 이 처리로 번역 원문을 바꾸지 않는다. 한국어 예문은 개발용이다. 다른 언어·게임의 정확도는 별개로 검증한다.
 3. **취소는 대상을 특정한 경우에만 실행한다.** 같은 방·워커 세대·화자·화자 연결의 직전 지시여야 한다. 순번은 현재보다 작고 ID는 달라야 하며 대기 중인 내용이 있어야 한다. 후보가 없거나 모호하면 원문 의미를 번역하고 다른 큐를 건드리지 않는다.
-4. **대상 기록을 먼저 남긴다.** `is_cancel == (cancel_target_id is not None)`을 검증한다. 대상을 취소 집합에 기록하고 이전 발화의 `cancelled`를 세운 다음 `player.cancel(cancel_target_id)`를 호출한다. 이후 늦게 오는 번역·PCM도 버린다. `is_cancel=true`인 현재 발화는 정정문일 수 있다. 현재 ID까지 지우지 않는다.
-5. **남은 문장을 보낸다.** `cancel_only`라면 현재 슬롯을 `skip`으로 닫는다. 정정문이면 새 ID로 번역과 합성을 계속한다. 이미 청자에게 들린 말은 되돌리지 않는다. 재생 중 강제 절단은 기본 비활성이다.
+4. **대상 기록을 먼저 남긴다.** `is_cancel == (cancel_target_id is not None)`을 검증한다. 영민이 확정한 대상 ID를 지호가 워커에 기록하고 재생기에 한 번 전달한다. 이후 늦게 오는 번역·PCM도 버린다. `is_cancel=true`인 현재 발화는 정정문일 수 있다. 현재 ID까지 지우지 않는다.
+5. **남은 문장을 보낸다.** `cancel_only`라면 현재 슬롯을 `skip`으로 닫는다. 정정문이면 새 ID로 번역과 합성을 계속한다. 이미 청자에게 들린 말은 되돌리지 않는다. 긴급 표시만으로 재생 중인 말을 끊지 않는다. 명시적인 취소는 아래 기준을 따른다.
 6. **언어별로 보낸다.** `TranslationRequest`의 두 bool은 `Directive`에서 복사한다. GPU 2 모델이 이를 다시 정하지 않는다. 응답의 화자 ID·발화 ID·언어·두 bool이 다르면 해당 언어만 실패 처리한다.
+
+**취소 범위**　[기존 `cancel`](../../../ai-worker/interpretation/playback.py#L541)은 [재생 중인 대상도 중단](../../../ai-worker/interpretation/playback.py#L188)한다. [C3](../../api/tts-room-functions.md#42-cancel)와 같은 동작이다. 대기 중인 청자에게만 취소를 적용하는 안은 [B2](../../guide/speech.md#b2) 합의 전까지 별도 예시로 둔다. 이 안에서는 이미 재생 중인 청자의 공유 스트림을 유지해야 하므로 기존 `cancel`을 그대로 호출하면 안 된다.
 
 ### 일반 발화의 의성어 처리 · 후속
 
@@ -154,7 +156,7 @@ decide_directive(current: Turn, previous: Previous | None) -> Directive
 **개발안**　소희의 함수가 입력 상태를 해석한다. 영민은 결과를 적용하고 합성 생명주기를 관리한다. 지호는 필요한 연결·동의 상태만 전달한다.
 
 ```python
-# 신규 참조 함수
+# 서버 C 내부 함수의 제안 시그니처
 decide_voice(state: VoiceState) -> VoicePlan
 decide_fallback(plan: VoicePlan, *, active: bool, access_denied: bool,
                 cancelled: bool, emitted_bytes: int, retries: int,
@@ -200,11 +202,11 @@ decide_fallback(plan: VoicePlan, *, active: bool, access_denied: bool,
 
 ### 6.2 서버 C → 서버 A
 
-[openapi.json](openapi.json)은 다음 세 POST의 **송신자 기준 OpenAPI 3.1 초안**이다. `/api/v1` 접두어가 없다. JSON 본문과 `Authorization: Bearer <worker_token>`을 쓰며 예시 호스트는 연결되지 않는다. 모델 호출 세션과 인증 헤더를 분리한다.
+세 POST의 [요청·응답 예시](examples.json)는 `worker_api`에 있다. `/api/v1` 접두어 없이 JSON 본문과 `Authorization: Bearer <worker_token>`을 쓴다. 모델 호출 세션과 인증 헤더를 분리한다.
 
 | 요청 | 필수 본문 | 성공 | 실패 시 동작 |
 |---|---|---|---|
-| `/internal/voice-clones/check` | `room_id, participant_id, voice_sample_id`. 샘플이 `null`이면 현재 참가 유효성만 확인한다. | 204, 본문 없음 | 403은 차단. 준비 상태 시간 초과는 미확인으로 취급한다. |
+| `/internal/voice-clones/check` | `room_id, participant_id, voice_sample_id`. 샘플이 `null`이면 현재 참가 유효성만 확인한다. | 204, 본문 없음 | 403은 차단, 409는 복제만 불허. 준비 상태 시간 초과는 미확인으로 취급한다. |
 | `/internal/voice-clones/reference` | 위와 같은 필드. 사용 승인된 샘플 ID를 보낸다. | 200, `voice` 또는 `ref_audio` 한 개 | 거절 시 중단. 잘못된 주소·이중 응답은 복제 입력으로 사용하지 않는다. |
 | `/internal/ai-events` | `events[]`. 항목은 `event_id, type, room_id, at, data` | 204, 본문 없음 | 응답 유실·일시 장애는 같은 ID로 재전송. 422·501이면 묶음을 나눠 거절된 항목만 격리한다. |
 
@@ -217,7 +219,7 @@ decide_fallback(plan: VoicePlan, *, active: bool, access_denied: bool,
 
 `stage_ms` 안에는 `stt, translation, tts`를 넣고 실행하지 않은 단계는 `null`로 둔다. `result`는 `interpreted / original / live / skipped`다. `interpreted`이면 `total_ms`는 0 이상의 필수 정수다. `failed_stage`는 실패 단계 또는 `null`이다. 원문·번역문·PCM·목소리 ID는 품질 이벤트에 넣지 않는다. 기준 서버에서 `voice_clone.status`가 섞이면 묶음 전체가 501이다. 워커 송신·복구 경로의 실서버 검증은 별도다.
 
-근거는 [VoiceCloneController](https://github.com/kf-jungle/pingpong/blob/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java)와 [AiEventController](https://github.com/kf-jungle/pingpong/blob/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/backend/src/main/java/com/pingpong/api/call/AiEventController.java)다. 예시 스키마는 빈 목록과 알 수 없는 필드 발송을 제한한다. 서버가 허용할 수 있는 모든 입력을 열거하지는 않는다.
+근거는 [VoiceCloneController](https://github.com/kf-jungle/pingpong/blob/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java)와 [AiEventController](https://github.com/kf-jungle/pingpong/blob/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/backend/src/main/java/com/pingpong/api/call/AiEventController.java)다. 송신자는 빈 이벤트 묶음과 정의되지 않은 필드를 보내지 않는다.
 
 ### 6.3 서버 C 내부 데이터와 GPU 요청의 차이
 
@@ -251,7 +253,7 @@ decide_fallback(plan: VoicePlan, *, active: bool, access_denied: bool,
 }
 ```
 
-[stage-contracts.schema.json](stage-contracts.schema.json)은 C 내부의 위 여섯 객체와 `Directive`, `VoicePlan`을 검증하는 JSON Schema 초안이다. 예를 들어 `#/definitions/Directive`를 사용하면 취소 대상이 빠진 취소 요청을 거를 수 있다. 다른 화자의 ID가 섞였는지는 런타임에서 현재 연결·직전 발화와 비교한다.
+**수신 검증**　ID는 비어 있지 않은 문자열, 순번은 1 이상, 소요 시간은 0 이상의 정수 ms다. 필수 키가 빠졌거나 두 표시가 불리언이 아니면 해당 작업을 거절한다. 취소 대상은 현재 ID와 달라야 하며, 같은 화자·같은 연결의 앞선 발화인지 다시 확인한다.
 
 **GPU 1 · 음성 인식**　`POST {STT_URL}/audio/transcriptions`. 기본 설정은 `fake`다. `vllm` 선택 시 설정된 기본 URL을 사용하며 `/v1`을 중복해서 붙이지 않는다.
 
@@ -301,7 +303,7 @@ PCM은 24kHz 모노 16비트 리틀엔디언이다. HTTP 응답은 200과 `audio
 | 일본어만 번역 실패 | 일본어 합성만 생략한다. 영어 성공분은 즉시 합성한다. | 상철·지호 |
 | 등록 음색이 준비되지 않음 | 통역 권한이 유효하면 처음부터 기본음을 사용한다. 복제 실패 횟수로 세지 않는다. | 소희 결정, 영민 호출 |
 | 복제 도중 실패 | 첫 PCM 전달 전이고 5장의 조건에 맞을 때만 기본음 1회. 이후 실패는 나머지 조각을 폐기한다. | 소희 결정, 영민 실행 |
-| 원음 대체 | 허용·미청취·기한 내·미취소·합성음 미전달 조건에서 한 번. `submit`이 처리했으면 워커가 다시 넣지 않는다. | 지호가 권한 제공, 영민이 1회 재생 |
+| 원음 대체 | 재생 전에는 허용·미청취·기한 내·미취소 조건에서 한 번. 재생 도중 장애는 [기존 원음 대체 규칙](../../tts-playback.md)을 따른다. `submit`이 처리했으면 워커가 다시 넣지 않는다. | 지호가 권한 제공, 영민이 1회 재생 |
 | Redis 단절·워커 교체 | 마지막 유효 설정으로 원음 통화를 유지한다. 복제는 중단하며 재접속 후 최신 설정으로 새 발화부터 처리한다. | 지호 |
 | GPU 장애·미배정 | 외부 전송 허용 범위에 한해 대체 경로를 검토한다. 기본은 외부 전송 비활성이다. | 지호가 연결, 각 모델 담당이 입력 검증 |
 | 서버 A 장애 | 상태·품질 이벤트만 보관 후 같은 `event_id`로 재전송한다. 토큰·서명 URL·음성·원문은 재전송 대기열에 넣지 않는다. | 지호가 송신, 영민이 A 수신 경계 확인 |
@@ -353,19 +355,23 @@ PCM은 24kHz 모노 16비트 리틀엔디언이다. HTTP 응답은 200과 `audio
 
 **2차 통합**　지호와 영민이 ⑥→⑦에서 잘못된 이전 발화를 지우지 않는지 확인한다. 상철과 영민은 ⑦→⑧→⑨의 두 표시를 왕복 검증한다. 소희와 영민은 ⑨→⑩에서 모델 호출 횟수와 대체 시점, 상철의 PP-150 연동을 함께 확인한다. 마지막으로 네 명이 2인 통화와 5인 동시 발화에서 실제 앱 재생까지 점검한다.
 
-### 로컬 검증
+### 각자 구현한 결과를 같은 예시로 확인하기
 
-이 문서가 있는 폴더에서 Python 3.10 이상으로 실행한다. 외부 패키지·네트워크·실제 음성·서비스 토큰은 사용하지 않는다.
+[examples.json](examples.json)에서 아래 키를 찾아 입력과 출력을 대조한다. 각 예시는 독립적이다. `override`는 기준 객체에서 해당 키만 덮어쓴다. `null`과 빈 목록은 그대로 적용한다.
 
-```sh
-python3 -B -m unittest -v test_handoff
-```
+| 담당 | 입력 | 통과 기준 |
+|---|---|---|
+| 지호 | `flow.listeners`와 `flow.stt_request` | `expected_groups`와 같은 청자 구성. 영어·일본어 각 1건. 실패한 언어만 `skip` 처리 |
+| 상철 | `flow.stt_result`와 `directive`, `provider_samples` | 번역 요청·응답의 발화 ID, 목표 언어, 금지 의미와 두 표시 유지 |
+| 영민 | `directives` 20건의 `current / previous` | `expected`의 행동·표시·대상 ID 일치. `is_final` 생략 시 true, `error_code` 생략 시 null로 읽음 |
+| 소희 | `flow.voice_state`에 `voice_cases` 9건 적용 | `expected`대로 등록음·기본음·중단 결정. 중단 시 음색 ID를 둘 다 비움 |
+| 소희 → 영민 | `flow.voice_plan`과 `fallback.base`에 `fallback.cases` 8건 적용 | 기본음 ID가 나오면 해당 언어만 1회 재호출. null이면 호출하지 않음 |
+| 지호·영민 | `queue_cases`, `worker_api` | 순서·취소·재접속·지연 응답과 내부 HTTP 성공 응답을 대조. 혼합 재생 중 취소 예시는 B2 비교안 |
+| 상철·영민 | `sound_cases` | 의성어 분기 설정별 경로를 비교하고 원음 재생 권한은 별도 확인 |
 
-- `examples.json`의 `flow`는 새 인계 예시다. `directives`는 판정 20건, `voice_cases`는 음색 9건, `fallback`은 대체 8건이다. `provider_samples`는 모델 요청 형태 예시이며 실제 프롬프트·품질 기준은 아니다.
-- `repository_examples`는 기준 커밋의 [contracts](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/contracts)에서 읽은 독립 예시다. `flow`와 별도 데이터이므로 방 ID·용어 뜻이 다를 수 있다.
-- 테스트 12개는 참조 함수와 예시의 일관성, 필드 형식, 우선순위 키, 수신 가드, OpenAPI 내부 참조를 확인한다. 실제 STT 정확도, 네트워크 재연결, 동시성, TTS 음질과 지연은 앱·실제 모델을 연결해 따로 측정한다.
+**구현 기본값**　합성 시도 번호는 최초 0, 기본음 재시도 1이다. 영민은 유효한 시도와 청자 연결이 모두 일치할 때만 다음 조각을 수락한다. 중복·이전 시도의 응답은 폐기한다. 한 언어의 재시도는 다른 언어의 순번이나 기한을 바꾸지 않는다.
 
-자료 생성 시 내부 객체 스키마는 저장소 예시 11개·인계 예시 8개·판정 20개·거절 예시 6개로 확인했다. 서버 C → A는 OpenAPI 안의 JSON 스키마를 13개 성공·거절 예시에 대조했다. 이 스키마 검사는 위 Python 테스트와 별도로 수행했다.
+`repository_examples`는 [저장소 예시](../../../contracts/README.md)의 기준 커밋 사본이다. 테스트 입력으로 사용할 수 있으나 실제 인식 정확도, 재접속, 동시 처리, 음질과 지연은 기기·모델을 연결해 검증해야 한다.
 
 ### 팀 결정이 필요한 사항과 적용 전 기본값
 
