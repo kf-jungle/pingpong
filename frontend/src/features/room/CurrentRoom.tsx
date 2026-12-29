@@ -1,5 +1,7 @@
+import { RoomTermsStatus } from "./RoomPreferences";
+import { ParticipantItem } from "./ParticipantItem";
 import { createPortal } from "react-dom";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useSession, useRoomConsentEntry } from "./session";
 import {
@@ -12,9 +14,10 @@ import {
   MicOff,
   PhoneOff,
   Crown,
-  LogIn,
   LogOut,
-  Volume2,
+  Settings,
+  Copy,
+  Check,
   AudioLines,
   UserPlus,
   Users,
@@ -38,6 +41,7 @@ import { useRoom, type Room } from "./useRoom";
 import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
+import { CallDock, InterpretationVolume } from "./CallDock";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGlossary } from "../glossary/RoomGlossary";
@@ -50,14 +54,12 @@ import {
   awaitingCallRestore,
   leaveRoomCall,
   setRoomInterpretationEnabled,
-  setRoomInterpretationVolume,
   setRoomMicrophone,
   startRoomSound,
   useRoomCall,
 } from "./roomCall";
 import {
   CallDemo,
-  CallDock,
   DeviceCheck,
   type CallView,
   type DemoState,
@@ -77,7 +79,9 @@ function shareInviteUrl(url: string, code: string | null) {
 function HostInvite({
   session,
   invite,
+  compact = false,
 }: {
+  compact?: boolean;
   session: RoomSession;
   invite: NonNullable<Room["invite"]>;
 }) {
@@ -87,6 +91,11 @@ function HostInvite({
   const issueError = useRoomSession((s) => s.issueError);
   const digits = useRef<HTMLElement>(null);
   const code = issuing ? null : invite.code;
+  useEffect(() => {
+    if (!compact || !notice) return;
+    const timer = setTimeout(() => setNotice(""), 2200);
+    return () => clearTimeout(timer);
+  }, [compact, notice]);
   const link = issuing ? "" : shareInviteUrl(invite.url, code);
   async function copy(value: string, kind: "링크" | "코드") {
     const state = useRoomSession.getState();
@@ -119,6 +128,42 @@ function HostInvite({
       );
     }
   }
+  if (compact)
+    return (
+      <div className="cr-quick-code">
+        {code ? (
+          <button
+            type="button"
+            aria-label="상단 초대 코드 복사"
+            title="초대 코드 복사"
+            onClick={() => void copy(code, "코드")}
+          >
+            <strong ref={digits}>{code}</strong>
+            {notice === "초대 코드를 복사했어요." ? (
+              <Check size={16} aria-hidden="true" />
+            ) : (
+              <Copy size={15} aria-hidden="true" />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={issuing}
+            onClick={() => void issueRoomCode(session, null)}
+          >
+            {issuing
+              ? "코드 확인 중…"
+              : issueError
+                ? "코드 발급 재시도"
+                : "초대 코드 발급"}
+          </button>
+        )}
+        {notice && <span role="status">{notice}</span>}
+        {!code && issueError && !issuing && (
+          <span role="alert">{issueError}</span>
+        )}
+      </div>
+    );
   return (
     <section className="cr-invite">
       <b>초대 링크</b>
@@ -361,8 +406,13 @@ function Members({
           <Mic size={16} role="img" aria-label="마이크 켜짐" />
         );
         return (
-          <li key={person.id} className={talking ? "cr-speaking" : undefined}>
-            <RoomAvatar nickname={person.nickname} />
+          <ParticipantItem
+            key={person.id}
+            id={person.id}
+            nickname={person.nickname}
+            enabled={!self && !call.demo && call.live}
+            talking={talking}
+          >
             <div>
               <b>{person.nickname}</b>
               {self && <small> 나</small>}
@@ -386,7 +436,7 @@ function Members({
             )}
             {!talking && call.live && (self || (!compact && call.demo)) && mic}
             {compact && <small>{person.speakLang.toUpperCase()}</small>}
-          </li>
+          </ParticipantItem>
         );
       })}
     </ul>
@@ -406,7 +456,7 @@ function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
     };
   if (!enabled)
     return {
-      label: "통역 꺼짐",
+      label: "통역 꺼짐 · 원음",
       message: "통역이 꺼져 있어 상대의 말을 원음으로 들어요.",
     };
   const others = Object.keys(call.volumes);
@@ -430,8 +480,10 @@ function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
     };
   return {
     label: {
-      ok: "통역 켜짐",
-      preparing: "통역 준비 중",
+      ok: Object.values(call.volumes).every((level) => level === 0)
+        ? "번역음 재생 중"
+        : "원음과 번역음",
+      preparing: "통역 준비 중 · 원음",
       failed: "통역 실패 · 원음",
       off: "원음",
     }[call.interpretation],
@@ -450,34 +502,22 @@ function RoomVoice({
   error: string;
   interpretationOn: boolean;
 }) {
-  const volume = useRoomCall((s) => s.interpretationVolume);
   const reconnecting = call.connection !== "connected";
   return (
     <div className="cr-empty">
       <h2>
-        {reconnecting ? "통화에 다시 연결하고 있어요" : "통화에 연결됐어요"}
+        {reconnecting
+          ? "통화에 다시 연결하고 있어요"
+          : Object.keys(call.volumes).length
+            ? "통화에 연결됐어요"
+            : call.micOn
+              ? "혼자 대기 중 · 마이크 켜짐"
+              : "혼자 대기 중 · 마이크 꺼짐"}
       </h2>
       <p role="status">{message}</p>
-      <small>빨간 수화기 아이콘을 누르면 통화만 끝나고 방에는 남아요.</small>
+      <small>수화기 버튼을 누르면 통화만 끝나고 방에는 남아요.</small>
       {error && <p role="alert">{error}</p>}
-      {interpretationOn && (
-        <div className="cr-volume">
-          <label htmlFor="interpretation-volume">통역 음량</label>
-          <input
-            type="range"
-            min={0}
-            max={200}
-            step={5}
-            value={volume}
-            id="interpretation-volume"
-            aria-valuetext={volume + "%"}
-            onChange={(event) =>
-              setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
-            }
-          />
-          <output htmlFor="interpretation-volume">{volume}%</output>
-        </div>
-      )}
+      {interpretationOn && <InterpretationVolume />}
       <div className="cr-actions">
         {call.soundBlocked && (
           <button type="button" className="cr-dark" onClick={startRoomSound}>
@@ -615,7 +655,7 @@ function RoomView({
     : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
   const canInvite = host && !!room.invite && !!session;
-  const visibility = room.visibility === "private" ? "비공개" : "공개";
+
   const close = () => setPanel(null);
   const invite = () => setPanel("invite");
   const leave = session && (
@@ -690,11 +730,18 @@ function RoomView({
         </p>
         <small>
           방 안에서는 언어를 바꿀 수 없어요. 다음에 방을 만들거나 초대로 입장할
-          때 ‘내가 말할 언어’와 ‘통역을 들을 언어’를 선택해 주세요.
+          때 ‘내 언어’를 선택해 주세요. 듣기 언어는 ‘듣기 언어 따로 설정’에서
+          고를 수 있어요.
         </small>
       </RoomDialog>
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
+        {session && (
+          <button type="button" onClick={() => setPanel("language")}>
+            <Languages size={19} aria-hidden="true" />
+            통역 언어
+          </button>
+        )}
         {canEditConsent && (
           <>
             <button type="button" onClick={() => setPanel("voice")}>
@@ -710,8 +757,8 @@ function RoomView({
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
         <small>
-          듣기는 브라우저가 소리를 막았을 때만 켤 수 있어요. 화면 공유는 아직
-          지원하지 않아요.
+          통화 중 헤드폰 옆 화살표에서 듣기 모드와 통역 음량을 조절할 수 있어요.
+          화면 공유는 아직 지원하지 않아요.
         </small>
       </RoomDialog>
     ) : panel === "glossary" ? (
@@ -743,10 +790,11 @@ function RoomView({
     ) : panel === "exit" && session ? (
       <RoomDialog title="이 방에서 나갈까요?" close={close}>
         <p>
-          방에서 나가면 내 음성 통화도 함께 종료돼요.{" "}
-          {host && "다른 참여자가 남아 있으면 방장을 넘겨요. "}
-          마지막 참여자가 나가면 방과 초대 정보가 사라져요. 나가면 로그인
-          화면으로 돌아가요.
+          {alone
+            ? "마지막으로 나가면 방이 사라져요."
+            : host
+              ? "다른 참여자에게 방장이 넘어가요."
+              : "방을 나가면 통화도 종료돼요."}
         </p>
         {leaveError && <p role="alert">{leaveError}</p>}
         <footer className="cr-actions">
@@ -799,6 +847,10 @@ function RoomView({
       change={change}
       exit={exit}
       showConnection={!!preview || !leftCall}
+      connected={preview ? call.live : connected}
+      memberCount={members.length}
+      openGlossary={session ? () => setPanel("glossary") : undefined}
+      openVoice={canEditConsent ? () => setPanel("voice") : undefined}
       online={!!preview || online}
       openSettings={session ? () => setPanel("settings") : undefined}
       restoreSound={voice?.soundBlocked ? startRoomSound : undefined}
@@ -842,7 +894,7 @@ function RoomView({
           <span className="cr-tag">{host ? "방장" : "참여자"}</span>
           <h3>{room.name}</h3>
           <p>
-            {gameName(room.game)} · {visibility} · <Count room={room} />
+            {gameName(room.game)} · <Count room={room} />
           </p>
           <div className="cr-avatars">
             {room.participants.map((p) => (
@@ -996,44 +1048,57 @@ function RoomView({
         </header>
         <aside id="cr-details" aria-label="임시방 정보" hidden={!expanded}>
           <h2>음성 채널</h2>
-          {joinCall ? (
-            <button
-              type="button"
-              className="cr-channel"
-              aria-label={`${room.name} 음성 채널 입장`}
-              title={`${room.name} 음성 채널 입장`}
-              onClick={joinCall}
-            >
-              <Volume2 size={18} aria-hidden="true" />
-              <b>{room.name}</b>
-              <small className="cr-channel-hint" aria-hidden="true">
-                <span>임시방</span>
-                <span>
-                  <LogIn size={16} /> 입장
-                </span>
-              </small>
-            </button>
-          ) : (
-            <div className="cr-channel">
-              <AudioLines size={18} aria-hidden="true" />
-              <b>{room.name}</b>
-              <small>임시방</small>
-              {(preview || connected) && (
-                <small>
-                  <Count room={room} count={members.length} />
-                </small>
-              )}
-            </div>
-          )}
+          <div className="cr-channel-row" data-live={connected || !!preview}>
+            {joinCall ? (
+              <button
+                type="button"
+                className="cr-channel"
+                aria-label={room.name + " 음성 채널 입장"}
+                title="통화 연결"
+                onClick={joinCall}
+              >
+                <AudioLines size={18} aria-hidden="true" />
+                <b>{room.name}</b>
+              </button>
+            ) : (
+              <div className="cr-channel">
+                <AudioLines size={18} aria-hidden="true" />
+                <b>{room.name}</b>
+                {(preview || connected) && (
+                  <small>
+                    <Count room={room} count={members.length} />
+                  </small>
+                )}
+              </div>
+            )}
+            {session && (
+              <div className="cr-channel-actions">
+                {canInvite && (
+                  <button
+                    type="button"
+                    onClick={invite}
+                    aria-label="채널에 초대"
+                    title="참여자 초대"
+                  >
+                    <UserPlus size={17} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPanel("settings")}
+                  aria-label="채널 설정"
+                  title="방 설정"
+                >
+                  <Settings size={16} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
           {showRoomMembers && <h2>방 참여자</h2>}
           {members.length > 0 && (
             <Members room={room} participants={members} compact call={call} />
           )}
-          <p>
-            {visibility}
-            {room.visibility === "private" && " · 초대만"}
-            {room.map && " · " + room.map}
-          </p>
+          {room.map && <p>{room.map}</p>}
         </aside>
         {dock}
       </div>
@@ -1050,6 +1115,14 @@ function RoomView({
               {gameName(room.game)}
             </small>
           </div>
+          {canInvite && (
+            <HostInvite
+              compact
+              key={room.invite!.code}
+              session={session}
+              invite={room.invite!}
+            />
+          )}
           <div className="cr-room-actions">
             <div className="cr-tools" data-live={!preview}>
               {canEditConsent && (
@@ -1065,19 +1138,6 @@ function RoomView({
                   {cloneLabel && <span>{cloneLabel}</span>}
                 </button>
               )}
-              <button
-                type="button"
-                disabled={!canEditConsent}
-                aria-label={
-                  canEditConsent ? "대화 기록 동의 설정" : "대화 기록"
-                }
-                title={
-                  canEditConsent ? "대화 기록 동의 설정" : "대화 기록 준비 중"
-                }
-                onClick={() => setPanel("consent")}
-              >
-                <CircleDot size={19} aria-hidden="true" />
-              </button>
               <button
                 type="button"
                 disabled={!call.live || !preview}
@@ -1102,15 +1162,22 @@ function RoomView({
               >
                 <MessageSquare size={19} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                disabled={!session}
-                aria-label="용어집"
-                title="용어집"
-                onClick={() => setPanel("glossary")}
-              >
-                <BookOpen size={19} aria-hidden="true" />
-              </button>
+              {session ? (
+                <RoomTermsStatus
+                  session={session}
+                  editing={panel === "glossary"}
+                  open={() => setPanel("glossary")}
+                />
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-label="용어집"
+                  title="용어집"
+                >
+                  <BookOpen size={19} aria-hidden="true" />
+                </button>
+              )}
             </div>
             {canInvite && (!alone || call.live) && (
               <button type="button" className="cr-dark" onClick={invite}>

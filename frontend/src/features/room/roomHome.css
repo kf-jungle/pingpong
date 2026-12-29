@@ -157,3 +157,26 @@
     grid-row: 1;
   }
 }
+
+.web .invite-pin[data-error="true"] {
+  background: #fff6f7;
+  border-color: #cd354c;
+  outline-color: #ec8c99;
+}
+.web .invite-pin[data-error="true"] span {
+  border-color: #cd354c;
+}
+.web #invite-error {
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.web #invite-error button {
+  border: 0;
+  cursor: pointer;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px 6px;
+}

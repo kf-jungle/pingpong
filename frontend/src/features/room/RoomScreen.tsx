@@ -3,6 +3,7 @@ import { RoomRecovery } from "./RoomRecovery";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { WebScreen } from "../../app/WebScreen";
 import { RoomDialog } from "./RoomDialog";
@@ -12,6 +13,7 @@ import { CurrentRoom, RoomPreview } from "./CurrentRoom";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
+  inviteInputError,
   previewInvite,
   requireRoomConnection,
   roomError,
@@ -38,6 +40,20 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
     refetchOnWindowFocus: false,
   });
   if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
+  if (
+    !import.meta.env.DEV &&
+    query.isError &&
+    !query.data &&
+    query.error instanceof ApiError &&
+    inviteInputError(query.error.code)
+  )
+    return (
+      <Navigate
+        to="/screens/login"
+        replace
+        state={{ inviteError: query.error.code }}
+      />
+    );
   if (query.isError && !query.data)
     return (
       <section className="room-card">
@@ -140,7 +156,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
     import.meta.env.DEV && !state?.guest ? home : <WebScreen backdrop />;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
-    // 새로 입장한 화면에서만 등록을 안내한다. 초대 링크를 다시 열거나 복귀할 때는 방으로 간다.
+    // 목소리 등록은 입장 후 본인이 선택한다.
     if (
       !showedRoom &&
       current.entry &&
@@ -148,16 +164,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
       current.entryCode === code &&
       (code || pathname === "/rooms/new")
     ) {
-      return (
-        <Navigate
-          to={
-            current.entry.consent.voiceEnrollment
-              ? "/screens/voice-enroll"
-              : "/rooms/current"
-          }
-          replace
-        />
-      );
+      return <Navigate to="/rooms/current" replace />;
     }
     if (code && code === current.entryCode)
       return <Navigate to="/rooms/current" replace />;
@@ -182,6 +189,14 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         {backdrop}
         <EntryForm />
       </>
+    );
+  if (!import.meta.env.DEV && pathname === "/rooms/join" && !invite)
+    return (
+      <Navigate
+        to="/screens/login"
+        replace
+        state={{ inviteError: "missing" }}
+      />
     );
   return (
     <main className="room-page">

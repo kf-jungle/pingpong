@@ -98,10 +98,13 @@ useSession.subscribe(({ current }, { current: previous }) => {
 });
 
 // 이전 화면의 권한이 끝나면 재입장 안내가 남아 있어도 송출과 수신은 중단한다.
-useRoomSession.subscribe(({ authErrorCode, leaving, mySettings }, previous) => {
+useRoomSession.subscribe((state, previous) => {
+  const { authErrorCode, leaving, mySettings, participantVolumes } = state;
   if (authErrorCode && active) end();
   else if (leaving && !previous.leaving && active)
     void setRoomMicrophone(false);
+  if (participantVolumes !== previous.participantVolumes)
+    active?.live?.setParticipantVolumes(participantVolumes);
   if (
     mySettings &&
     mySettings.interpretationOn !== previous.mySettings?.interpretationOn
@@ -249,6 +252,9 @@ export async function joinRoomCall(
       },
       speakers(room),
       onChange,
+    );
+    mine.live.setParticipantVolumes(
+      useRoomSession.getState().participantVolumes,
     );
     mine.live.setInterpretationVolume(
       useRoomCall.getState().interpretationVolume,

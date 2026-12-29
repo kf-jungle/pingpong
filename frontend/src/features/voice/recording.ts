@@ -10,6 +10,54 @@ export async function decodeClip(blob: Blob) {
   return samples;
 }
 
+// 서버의 VoiceAudio와 같은 20ms 프레임과 -38dBFS 기준으로 말소리가 있는지 확인한다.
+// 인식 API는 문장별 표본 수를 받으므로 녹음의 앞뒤 침묵은 경계로 세지 않는다.
+export function splitRecording(samples: Float32Array) {
+  const frame = rate / 50;
+  const levels: number[] = [];
+  for (let pos = 0; pos + frame <= samples.length; pos += frame) {
+    let energy = 0;
+    for (let i = pos; i < pos + frame; i++) energy += samples[i] ** 2;
+    levels.push(Math.sqrt(energy / frame));
+  }
+  const sorted = [...levels].sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length / 10)] ?? 0;
+  const threshold = Math.max(413 / 32767, Math.min(0.035, floor * 2));
+  const pauses: { at: number; length: number }[] = [];
+  let last = -1;
+  for (const [i, level] of levels.entries()) {
+    if (level < threshold) continue;
+    const length = i - last - 1;
+    if (last >= 0 && length >= 16)
+      pauses.push({ at: Math.floor((last + 1 + i) / 2), length });
+    last = i;
+  }
+  if (last < 0) throw new Error("NO_INPUT");
+  // 긴 두 쉼의 중앙을 사용한다. 경계가 모호하면 단어 중간을 임의로 자르지 않는다.
+  const cuts = pauses
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 2)
+    .map((p) => p.at)
+    .sort((a, b) => a - b);
+  if (cuts.length !== 2) throw new Error("NO_PAUSES");
+  // 자동 종료까지 기다린 무음은 제외하되 첫소리와 끝소리 양쪽에 300ms 여유를 둔다.
+  const first = levels.findIndex((level) => level >= threshold);
+  const offsets = [
+    Math.max(0, (first - 15) * frame),
+    ...cuts.map((i) => i * frame),
+    Math.min(samples.length, (last + 1 + 15) * frame),
+  ];
+  return offsets.slice(1).map((end, i) => {
+    const start = offsets[i];
+    const sound = levels
+      .slice(start / frame, Math.floor(end / frame))
+      .filter((level) => level >= threshold);
+    if (end - start < rate / 2 || end - start > rate * 13 || sound.length < 10)
+      throw new Error("NO_PAUSES");
+    return samples.slice(start, end);
+  });
+}
+
 export function encodeWav(clips: Float32Array[]) {
   const gap = rate / 4;
   const length =

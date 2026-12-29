@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { ApiError } from "../../shared/api/client";
 import { RoomDialog } from "./RoomDialog";
@@ -152,4 +153,42 @@ export function RoomRecovery({
       )}
     </section>
   );
+}
+
+// 조회만으로 다른 탭의 연결을 넘겨받지 않는다. 복귀를 누르면 최신 상태를 다시 확인한다.
+export function AvailableRoom({
+  code,
+  disabled,
+}: {
+  code?: string;
+  disabled?: boolean;
+}) {
+  const current = useSession((s) => s.current);
+  const status = useQuery({
+    queryKey: ["room", "available"],
+    enabled: !current,
+    queryFn: ({ signal }) => currentRoomSession(signal),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  if (current)
+    return (
+      <Link className="btn blk" to="/rooms/current">
+        기존 방으로 돌아가기
+      </Link>
+    );
+  if (status.isError)
+    return (
+      <button
+        type="button"
+        className="room-recheck"
+        disabled={disabled || status.isFetching}
+        onClick={() => void status.refetch()}
+      >
+        참여 상태 다시 확인
+      </button>
+    );
+  if (!status.data || !("participantId" in status.data)) return null;
+  return <RoomRecovery code={code} disabled={disabled} />;
 }

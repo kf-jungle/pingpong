@@ -44,11 +44,12 @@ test.each([
       state = next;
     });
     const room = on.mock.contexts[0] as Room;
+    const original = vi.fn();
     room.remoteParticipants.set(speaker.participantId, {
       identity: speaker.participantId,
       isAgent: false,
       isSpeaking: false,
-      setVolume: vi.fn(),
+      setVolume: original,
     } as unknown as RemoteParticipant);
 
     let packets: number | undefined;
@@ -80,14 +81,25 @@ test.each([
     expect(await originalVolumeAfter(12)).toBe(volumeAtSameCount);
     await originalVolumeAfter(60);
     expect(await originalVolumeAfter(70)).toBe(0);
+    call.setParticipantVolumes({ [speaker.participantId]: 175 });
+    expect(original).toHaveBeenLastCalledWith(0);
+    expect(track.setVolume).toHaveBeenLastCalledWith(1);
     call.setInterpretationEnabled(false);
+    expect(original).toHaveBeenLastCalledWith(1.75);
     expect(state.volumes[speaker.participantId]).toBe(1);
     expect(state.interpretation).toBe("off");
     expect(track.setVolume).toHaveBeenLastCalledWith(0);
     call.setInterpretationEnabled(true);
     expect(state.volumes[speaker.participantId]).toBe(0);
     expect(track.setVolume).toHaveBeenLastCalledWith(1);
+    expect(original).toHaveBeenLastCalledWith(0);
     call.setParticipants([{ ...speaker, speakLang: me.listenLang }]);
+    expect(original).toHaveBeenLastCalledWith(1.75);
+    call.setParticipantVolumes({ [speaker.participantId]: 200 });
+    expect(original).toHaveBeenLastCalledWith(2);
+    call.setParticipantVolumes({ [speaker.participantId]: 0 });
+    expect(original).toHaveBeenLastCalledWith(0);
+    expect(track.setVolume).toHaveBeenLastCalledWith(1);
     expect(state.volumes[speaker.participantId]).toBe(1);
   },
 );
