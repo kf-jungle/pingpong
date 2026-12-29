@@ -28,7 +28,7 @@ flowchart TB
 
 ## B2 · 다른 화자의 말까지 취소하지 않으려면
 
-아래 그림은 기존 코드에 취소 신호를 직접 넣은 경우입니다. [새 분담안](../architecture/interpretation/README.md#directives)에서는 상철이 확정 원문을, 지호가 직전 발화 후보를 제공하고 영민이 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 현재 [STT](../../ai-worker/interpretation/stages/stt.py)는 실제·모의 결과에서 두 플래그를 false로 생성합니다. 신호 생성부터 검증해야 합니다.
+아래 그림은 기존 코드에 취소 신호를 직접 넣은 경우입니다. [새 분담안](../architecture/interpretation/05-decisions.md#directives)에서는 상철이 확정 원문을, 지호가 직전 발화 후보를 제공하고 영민이 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 현재 [STT](../../ai-worker/interpretation/stages/stt.py)는 실제·모의 결과에서 두 플래그를 false로 생성합니다. 신호 생성부터 검증해야 합니다.
 
 ```mermaid
 sequenceDiagram

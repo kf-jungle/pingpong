@@ -4,7 +4,7 @@
 
 > [코드 bb54348](https://github.com/kf-jungle/pingpong/tree/bb54348)을 기준으로 설계와 구현을 대조했다. 제안은 팀 결정이나 배포 결과와 구분한다.
 
-**12월 29일 역할 조정안**　[서버별 그림](interpretation/architecture.png) · [담당자별 함수와 API 예시](interpretation/README.md)에서 ⑥ 뒤 영민의 긴급·취소 판별과 ⑨ 직전 소희의 음색 결정을 확인한다. 담당은 새 분담안 기준이며, 코드 링크는 기존 구현을 가리킨다.
+**12월 29일 역할 조정안**　[서버별 그림](interpretation/architecture.png) · [담당자별 개발 가이드](interpretation/README.md)에서 ⑥ 뒤 영민의 긴급·취소 판별과 ⑨ 직전 소희의 음색 결정을 확인한다. 담당은 새 분담안 기준이며, 코드 링크는 기존 구현을 가리킨다.
 
 ## ①~⑫에서 바로 시작하기
 
@@ -17,7 +17,7 @@ A는 방과 설정을 관리하고 B는 LiveKit으로 음성을 전달한다. C�
 | ③ | 방별 통역 작업 | [지호 · 워커](../features/speech.md#interpretation) | [방 작업](../../ai-worker/interpretation/worker.py#L650) · [재시작 시 재배정](../../ai-worker/interpretation/dispatch.py#L23) |
 | ④ | 화자별 원본 마이크 | [지호 · 말끝 판단](../features/speech.md#interpretation-endpoint) | [원음 구독](../../ai-worker/interpretation/worker.py#L277) |
 | ⑤ | 발화 ID와 음성 | [지호 · 발화](../features/speech.md#interpretation-endpoint) → [상철 · 인식](../features/speech.md#interpretation-recognition) | [최종 인식 요청](../../ai-worker/interpretation/worker.py#L413) |
-| ⑥ | 확정 원문과 직전 후보 | [상철 · 원문](../features/speech.md#interpretation-recognition) → [지호 · 후보](../features/speech.md#interpretation) → [영민 · 판별](interpretation/README.md#directives) | [STT 기본값](../../ai-worker/interpretation/stages/stt.py) · [직전 발화 찾기](../../ai-worker/interpretation/worker.py#L428) |
+| ⑥ | 확정 원문과 직전 후보 | [상철 · 원문](../features/speech.md#interpretation-recognition) → [지호 · 후보](../features/speech.md#interpretation) → [영민 · 판별](interpretation/05-decisions.md#directives) | [STT 기본값](../../ai-worker/interpretation/stages/stt.py) · [직전 발화 찾기](../../ai-worker/interpretation/worker.py#L428) |
 | ⑦ | 언어별 번역 요청 | [지호 · 언어 분배](../features/speech.md#interpretation) ↔ [상철 · 용어집](../features/speech.md#glossary) | [언어별 병렬 처리](../../ai-worker/interpretation/worker.py#L461) |
 | ⑧ | 목표 언어와 번역문 | [상철 · 번역](../features/speech.md#interpretation-translation) → [지호 · 전달](../features/speech.md#interpretation) | [번역 처리](../../ai-worker/interpretation/stages/translation.py) · [완료 또는 건너뛰기](../../ai-worker/interpretation/worker.py#L490) |
 | ⑨ | 번역문과 음색 ID | [소희 · 음색 선택과 대체 결정](../features/voice.md#voice-access) → [영민 · 합성 요청](../features/voice.md#playback-request) | [대상과 요청 구성](../../ai-worker/interpretation/playback.py#L656) |

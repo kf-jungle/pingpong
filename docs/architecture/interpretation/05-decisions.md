@@ -1,0 +1,85 @@
+# 05 · 긴급·취소와 음색 판단
+
+[전체 목차](README.md)　·　[아키텍처 그림](architecture.png)　·　[공통 예시](examples.json)
+
+[영민 · 긴급과 취소](#directives)　[소희 · 음색 선택](#voice)　[상철 · 의성어](#sound)　[장문 처리 실험](09-open-questions.md#segments)
+
+<a id="directives"></a>
+
+## ⑥ 확정 원문을 받고 ⑦ 번역을 요청하기 전
+
+**현재 코드**　`Interpreter._interpret`는 STT 결과의 `is_cancel`과 직전 발화를 읽는다. `_speak`는 STT의 두 bool을 그대로 복사한다. 현재 인식 어댑터의 값은 기본 `false`다. 이 경로만으로 긴급 처리가 작동한다고 가정하지 않는다.
+
+**개발안**　영민의 판별 함수를 두 지점 사이에 한 번 넣는다. 지호는 `_end`에서 발화 순번과 같은 화자의 직전 후보를 기록한다. 이전 발화가 아직 인식 중이면 미확인 상태로 둔다. 응답 도착순으로 이전 발화를 덮어쓰지 않는다.
+
+```python
+# 서버 C 내부 함수의 제안 시그니처
+decide_directive(current: Turn, previous: Previous | None) -> Directive
+# Turn = room_id, worker_epoch, participant_id, speaker_sid, utterance_id,
+#        sequence, text, is_final, error_code
+# Previous = turn, pending, is_instruction
+# Directive = action, is_urgent, is_cancel, cancel_target_id
+```
+
+| 확정 원문 또는 상태 | 조건 | 행동 | 긴급 | 취소 대상 |
+|---|---|---|---|---|
+| “확킬하지…” | 중간 결과 | `wait` | 아니요 | 없음 |
+| “확킬하지 마!” | 예시 게임의 긴급 지시 목록에 전체 구문 일치 | `translate` | 예 | 없음 |
+| “내 자리 바꾸지 마.” | 금지 표현만 있음 | `translate` | 아니요 | 없음 |
+| “방금 지시 취소” | 같은 화자의 직전 지시 `u15` 대기 중 | `cancel_only` | 아니요 | `u15` |
+| “아니, 들어가지 마!” | `u15`가 “들어가!”로 확인됨 | `translate` | 아니요 | `u15` |
+| “아니, 지금 빠져!” | 같은 지시를 바꾸고 긴급 구문에 일치 | `translate` | 예 | `u15` |
+| “아니, 들어가지 마!” | 다른 화자만 말했거나 대상 불명확 | `translate` | 아니요 | 없음 |
+| 빈 원문 또는 STT 오류 | 취소 근거 없음 | `skip` | 아니요 | 없음 |
+
+1. **발화 상태를 먼저 본다.** 중간 결과를 받더라도 취소·송출을 확정하지 않는다. 발화가 끝나면 동일한 ID의 뒤늦은 중간 결과를 버린다. `wait`는 아직 끝나지 않은 발화라서 슬롯을 소모하지 않는다.
+2. **긴급과 취소를 따로 계산한다.** 초기 개발은 정규화한 전체 구문과 명시적인 정정 쌍을 사용한다. “마”, 느낌표, 높은 음량 하나로 결정하지 않는다. 긴급 목록 밖이면 일반 순위로 번역한다. 예시에서는 유니코드 NFC 정규화 후 공백과 문장부호를 제거해 전체 구문을 비교한다. 이 처리로 번역 원문을 바꾸지 않는다. 한국어 예문은 개발용이다. 다른 언어·게임의 정확도는 별개로 검증한다.
+3. **취소는 대상을 특정한 경우에만 실행한다.** 같은 방·워커 세대·화자·화자 연결의 직전 지시여야 한다. 순번은 현재보다 작고 ID는 달라야 하며 대기 중인 내용이 있어야 한다. 후보가 없거나 모호하면 원문 의미를 번역하고 다른 큐를 건드리지 않는다.
+4. **대상 기록을 먼저 남긴다.** `is_cancel == (cancel_target_id is not None)`을 검증한다. 영민이 확정한 대상 ID를 지호가 워커에 기록하고 재생기에 한 번 전달한다. 이후 늦게 오는 번역·PCM도 버린다. `is_cancel=true`인 현재 발화는 정정문일 수 있다. 현재 ID까지 지우지 않는다.
+5. **남은 문장을 보낸다.** `cancel_only`라면 현재 슬롯을 `skip`으로 닫는다. 정정문이면 새 ID로 번역과 합성을 계속한다. 이미 청자에게 들린 말은 되돌리지 않는다. 긴급 표시만으로 재생 중인 말을 끊지 않는다. 명시적인 취소는 아래 기준을 따른다.
+6. **언어별로 보낸다.** `TranslationRequest`의 두 bool은 `Directive`에서 복사한다. GPU 2 모델이 이를 다시 정하지 않는다. 응답의 화자 ID·발화 ID·언어·두 bool이 다르면 해당 언어만 실패 처리한다.
+
+**취소 범위**　[기존 `cancel`](../../../ai-worker/interpretation/playback.py#L541)은 [재생 중인 대상도 중단](../../../ai-worker/interpretation/playback.py#L188)한다. [C3](../../api/tts-room-functions.md#42-cancel)와 같은 동작이다. 대기 중인 청자에게만 취소를 적용하는 안은 [B2](../../guide/speech.md#b2) 합의 전까지 별도 예시로 둔다. 이 안에서는 이미 재생 중인 청자의 공유 스트림을 유지해야 하므로 기존 `cancel`을 그대로 호출하면 안 된다.
+
+<a id="sound"></a>
+
+## 의성어만 말했을 때 · 후속
+
+영민이 긴급·취소를 처리한 뒤 상철이 일반 발화 전체를 언어별 의성어 목록과 비교한다. `sound_enabled=False`로 시작한다. 켜면 “탕탕!” 단독에 한해 지호가 보관한 원음 구간을 영민이 청자별로 최대 한 번 재생한다. `OriginalAudio.allowed`, `already_heard`, `play_before`, 취소 상태를 모두 확인한다. 이미 원음을 들었거나 허용되지 않으면 생략한다. “탕탕 소리가 난 곳으로 가”는 문장 전체를 번역한다. 무음·STT 오류·게임 효과음·불확실한 인식은 이 분기의 근거로 쓰지 않는다.
+
+<a id="voice"></a>
+
+## ⑨ 합성 직전의 음색 선택
+
+**현재 코드**　[음색 선택 함수](../../../ai-worker/interpretation/stages/voice.py)와 [재생기](../../../ai-worker/interpretation/playback.py#L656)에 선택 로직이 나뉘어 있다.
+
+**개발안**　소희의 함수가 입력 상태를 해석한다. 영민은 결과를 적용하고 합성 생명주기를 관리한다. 지호는 필요한 연결·동의 상태만 전달한다.
+
+```python
+# 서버 C 내부 함수의 제안 시그니처
+decide_voice(state: VoiceState) -> VoicePlan
+decide_fallback(plan: VoicePlan, *, active: bool, access_denied: bool,
+                cancelled: bool, emitted_bytes: int, retries: int,
+                remaining_ms: int, listener_count: int) -> str | None
+```
+
+| 입력 | 제공자가 지켜야 할 의미 |
+|---|---|
+| `active / access_denied` | 현재 화자 연결·통역 권한과 A의 명시적 거절 상태. 거절된 세대의 음성은 재활용하지 않는다. |
+| `clone_consent / voice_clone_on` | 등록 사용 동의 확인과 방의 복제 사용 설정. `clone_consent`는 승인 정보를 정리한 내부 값이다. Redis에 새 필드가 있다고 가정하지 않는다. `transcript_consent`로 대체하지 않는다. |
+| `voice_sample_id / ready_ids` | 발화 시작의 샘플 ID와 A에서 확인된 사용 가능 ID 모음. 목록이 없거나 비면 복제할 수 없다. |
+| `redis_synced / default_voice_id` | 최신 동기화 여부와 방에서 배정한 기본음. 번호 1~4는 `default_01`~`default_04`, 이후 순환한다. 기존 배정을 우선한다. |
+
+| 조건을 위에서부터 검사 | `mode` | 소희가 반환할 값 | 영민의 행동 |
+|---|---|---|---|
+| 화자 이탈, 접근 거절, 유효한 기본음도 없음 | `stop` | 두 ID 모두 `null` | 송출 중단, 슬롯 정리 |
+| 동의·설정·동기화·정확한 샘플 준비 모두 충족 | `clone` | `voice_sample_id`, `default_voice_id`, `allow_default_retry=true` | 등록 음색으로 한 번 호출 |
+| 나머지 유효한 참가자 | `default` | 샘플 `null`, `default_voice_id`, 재시도 불허 | 기본음으로 바로 한 번 호출 |
+
+**같은 발화의 언어별 일관성**　발화 단위로 첫 음색 결정을 보관한다. 병렬 요청은 진행 중인 준비 조회를 공유한다. 다른 언어의 번역이 늦게 와도 새로 등록된 목소리로 중간 변경하지 않는다. 각 합성 직전과 재생 직전에 최신 철회 여부를 다시 검사한다. 복제 동의만 철회되면 기존 복제 요청과 캐시를 끊는다. 통역 자체가 허용되고 아직 합성음 조각을 보내지 않은 경우에만 기본음을 검토한다. `403`으로 접근을 거절당한 이전 발화는 재송출하지 않는다.
+
+복제가 실패하면 [대체 허용과 재호출 조건](07-error-handling.md#fallback)을 적용한다. 음높이·세기·말속도는 [운율 실험](09-open-questions.md#prosody)에서만 다룬다.
+
+---
+
+← [04 공통 데이터와 API](04-data-contracts.md)　·　[목차](README.md)　·　[06 동시 처리와 재생 순서](06-runtime.md) →
