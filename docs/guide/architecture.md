@@ -20,7 +20,7 @@ flowchart TB
  q -->|청자별 송출| b
 ```
 
-[통역 흐름과 실제 호출부 ①~⑫](../architecture/voice-flow.md) · [담당과 협업](team.md)
+[통역 흐름과 실제 호출부 ①~⑫](../architecture/voice-flow.md) · [담당과 협업](responsibilities.md)
 
 ## 세 가지 식별자
 

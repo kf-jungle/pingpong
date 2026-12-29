@@ -2,22 +2,13 @@
 
 서로 다른 언어를 쓰는 게이머가 각자의 모국어로 작전을 주고받는 실시간 음성 통역 서비스다.
 
-## React 시안과 연동 진행 상황
+## 지금 상태
 
-[화면별 작업 기준](docs/wireframe.md) · [담당자별 API 연동표](docs/api-integration.md) · [프론트엔드 실행과 테스트](frontend/README.md)
+[개발 문서](docs/README.md) · [로컬 실행](#로컬에서-실행) · [프론트엔드 테스트](frontend/README.md)
 
-프론트엔드만 먼저 실행해도 통화, 채팅, 파티 모집 흐름을 샘플 데이터로 확인할 수 있다. API와 실시간 통신의 검증 여부는 연동표에서 확인한다.
+프론트엔드만 실행하면 [화면 시안](docs/wireframe.md)을 샘플 데이터로 확인할 수 있다. 실제 송수신과 실패 처리를 검증한 범위는 [API 연동표](docs/api-integration.md)에서 확인한다.
 
-## 지금 상태: 대부분 목업
-
-프론트엔드에는 PingPong v1.5 React 시안이 있다. 각 서비스의 목업과 설정은 개발 중이다. 각 담당자가 자유롭게 바꾸거나 지우고 새로 만들어도 된다. 단, 목업을 바꿀 때도 [협업 규칙](CONTRIBUTING.md)의 PR과 승인 기준을 따른다.
-
-| 구분       | 대상                                                                                                         |
-| -------- | ---------------------------------------------------------------------------------------------------------- |
-| 이번 작업 범위 | `frontend`, `backend`, `ai-worker` 폴더 구분, `AGENTS.md`와 `CLAUDE.md`, 협업 규칙(`CONTRIBUTING.md`, PR·이슈 양식)                                                |
-| 목업       | 세 폴더 안의 코드와 설정, 라이브러리와 버전, `compose.yaml`, `.env.example`, DB 변경 방식, 테스트 구성, `contracts/`, `docs/` |
-
-담당자가 정한 뒤에는 이 표에서 해당 항목을 지운다.
+시안, 개발 설정과 라이브러리는 작업에 맞게 조정한다. 공유 규격은 [API 명세](docs/api/README.md)와 [협업 규칙](CONTRIBUTING.md)을 따른다.
 
 ## 폴더
 
@@ -27,7 +18,7 @@
 | `backend` | 회원, 방, 채팅, 용어집 등 서비스 서버 (서버 A) | Spring Boot 4.2, Java 21 |
 | `ai-worker` | 통화방에 들어가 통역하는 음성 AI 워커 (서버 C) | Python 3.12, LiveKit Agents |
 | `contracts` | 서버끼리 주고받는 JSON 예시 | |
-| `docs` | 작업 인계 문서 | |
+| `docs` | [역할·기능·검증·인계](docs/README.md) | |
 
 AI 에이전트와 채팅 번역은 `ai-worker`가 아니라 `backend`에 있다. 권한 확인과 실행을 API 서버가 하기 때문이다.
 

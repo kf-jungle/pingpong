@@ -11,10 +11,8 @@ Run and check commands are in `README.md`.
 
 ## Work from the shared Markdown
 
-- Start with the [common decision rule and feature index](docs/features/README.md). For one task, follow the feature link and its section in [dependencies](docs/generated/dependencies.md). Read the relevant caller, receiver, tests and contract. Use the [voice map](docs/architecture/voice-flow.md) only for the full flow.
-- Apply [the team's workflow](docs/guide/process.md). Check [decisions](docs/decisions/README.md) and [open questions](docs/guide/issues.md) affecting this change. Report a conflict with the agreed design before changing that behavior. Explain the current behavior, proposed change, affected parties and one question. Continue unaffected work. Never present an inference, code snapshot, chat silence or passing test as approval.
-- Keep the plan and observable acceptance criteria on the issue. Check the relevant baseline first. Map each criterion to a test or an explicit unverified case. Use the proposed [T1/T2/T3 review guide](docs/COLLABORATION.md) and [owner examples](docs/guide/responsibilities.md). Classify by highest impact. Treat a core outage cascading through downstream features as T1 even with unchanged interfaces. State the tier, reason, and who checks what. Distinguish unresolved design decisions from required PR approvals. Preserve existing PR and Jira rules below.
-- Maintain only changed facts in their [source](docs/README.md). Keep shared rules out of feature pages. Check the affected links and compare index entries against the source. Flag stale generated pages. Report stale references, skipped checks and unverified deployment separately.
+- Open only the relevant [feature](docs/features/README.md), its keys in [agreements](docs/agreements/README.md), callers, consumers and tests. Check [decisions](docs/decisions/README.md) and [open questions](docs/guide/issues.md). If code conflicts with a decision, show both sources, the proposed change and who it affects. Silence is not approval.
+- Follow the [workflow](docs/guide/process.md). Keep plans on the issue. Map each acceptance criterion to a test or an explicit gap. Use the highest [review tier](docs/COLLABORATION.md), including T1 for cascading outages. State the tier and evidence. For T1/T2, name [who checks what](docs/guide/responsibilities.md). Update only the [source](docs/README.md) of changed facts.
 
 ## Architecture rules
 
@@ -95,19 +93,15 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 ## Git
 
-- `main` is protected. Changes land only through a pull request with one human approval, all review threads resolved, and a squash merge. A new push clears earlier approvals.
-- Name branches with the Jira key, like `feat/PP-12-room-join`. Omit the key only for `docs` or `chore` work without an issue.
+- `main` is protected. Changes land only through a pull request with required CI passing, all review threads resolved, and a squash merge. Follow [tier rules](CONTRIBUTING.md#승인). Only verified T3-only PRs skip human review and approval. Never request a reviewer for those. T1/T2 require one human approval and any required owner approvals. Reclassify the whole diff after each push. A new push clears earlier approvals.
 - When starting work, reuse the branch if one already exists for it; otherwise branch from the latest `main`. If the branch is not on the remote yet, run `git push -u origin HEAD` before writing code, without an empty commit or placeholder code.
 - The team tracks progress in Jira. Keep the issue status current through the Jira MCP: `진행 중` when work starts, `리뷰 중` when the PR opens, `완료` when it merges. If you cannot change it, tell the author.
 - The GitHub–Jira automation is off until 2027-01-23. Until then, right after creating a GitHub issue, create the matching Jira issue through the Jira MCP and add its PP key to the start of the GitHub issue title, like `[PP-147] [기능] …`. Search Jira for an existing one first. This is a temporary exception to `CONTRIBUTING.md` sections 1 and 6.
-- End pull request titles with the Jira key, like `feat(room): 방 입장 화면 추가 (PP-12)`.
-- Every commit message must follow `type(scope): 한국어 설명`, like `fix(room): 재연결 시 퇴장한 참여자를 목록에서 제거`. The scope is optional.
-- Commit types are `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
 - Before opening a PR, handle the review requests already waiting for the author first.
 - Before opening a PR, review the whole diff against `main` using the required behavior and acceptance criteria. Fix bugs, security issues, I/O mismatches and unmet criteria. Review again after fixes, focusing on affected paths, consumers and regressions. Stop when only minor suggestions remain. Give a one-line reason for each declined finding. Flag unverified criteria for human checks, never as passed. Follow `CONTRIBUTING.md` section 4.
 - When reviewing a PR, focus on core features, integration between parts, and basic failure handling.
-- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. Tag affected owners with the GitHub IDs listed there.
+- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. For T1/T2 tag affected owners with the GitHub IDs listed there.
 - Leave the author checklist unticked until the author confirms each item.
 - Changes to API or event formats, DB tables, Redis keys, auth or secrets, deployment settings and shared components are risky. Point them out so the affected owners can be told first, and list them under "위험 변경" in the PR. Changes to auth, the DB or API and event formats also need the affected owners' approval.
 - When an API or event format changes, update its spec in `docs/api/`, its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.

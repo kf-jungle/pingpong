@@ -6,8 +6,8 @@
 
 | 확인한 원본 | 이전 기준 → 적용할 기준 | 변경 이유와 영향 |
 |---|---|---|
-| 12/24 역할표 · LiveKit 웹훅 | 영민 → 지호 | LiveKit 연결 처리를 지호에게 모았다. [웹훅 검증](../../backend/src/main/java/com/pingpong/api/call/LiveKitWebhookController.java)은 지호, [방 복귀·퇴장](../features/room/recovery.md)은 영민이다. |
-| 12/24 역할표 · 멤버 권한 | 상철 → 영민 | P1 업무 편중을 줄이고 기존 분담을 따른다. [서버·채널](../features/server/README.md)과 [메시지](../features/messaging/README.md)는 [공통 권한 검사](../features/safety/README.md)를 사용한다. |
+| 12/24 역할표 · LiveKit 웹훅 | 영민 → 지호 | LiveKit 연결 처리를 지호에게 모았다. [웹훅 검증](../../backend/src/main/java/com/pingpong/api/call/LiveKitWebhookController.java)은 지호, [방 복귀·퇴장](../features/entry.md#room-recovery)은 영민이다. |
+| 12/24 역할표 · 멤버 권한 | 상철 → 영민 | P1 업무 편중을 줄이고 기존 분담을 따른다. [서버·채널](../features/chat.md#server)과 [메시지](../features/chat.md#messaging)는 [공통 권한 검사](../features/permissions.md#safety)를 사용한다. |
 | 복제 명세 · 변경 경로 | [R034 초안](../api/p0/auth-profile-call.md) → [참여자 전용 PUT](../api/voice-sample.md) | 복제 변경 창구를 한 곳에 둔다. 조회·Redis 상태는 유지한다. [C1](../guide/voice.md#c1)은 남은 문서 정리다. |
 
 역할 변경의 근거는 노션 역할 분담이다. 2026-12-29 15:14:48 KST 동기화. 역할표에 적힌 기준일과 실제 적용·배포 시점은 다를 수 있다. 아키텍처 결정은 노션 기술 설계 및 ADR을 따른다. 2026-12-29 14:43:54 KST 동기화.

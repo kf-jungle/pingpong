@@ -1,20 +1,16 @@
 # PingPong 개발 문서
 
-**[네 명의 책임과 T1·T2·T3](guide/responsibilities.md) · [내 기능에서 시작하기](features/README.md) · [팀 합의가 필요한 항목](guide/issues.md#team)**
+**내 담당부터 보기**　[지호](guide/responsibilities.md#지호) · [상철](guide/responsibilities.md#상철) · [소희](guide/responsibilities.md#소희) · [영민](guide/responsibilities.md#영민)
 
-내 작업을 골라 그 기능과 직접 연결된 부분만 읽는다. 역할은 팀의 분담을 설명하고, 이번 작업의 담당자와 마감은 Jira에서 확인한다.
+| 지금 하려는 일 | 확인할 문서 |
+|---|---|
+| 누가 어디까지 맡는지 확인 | [역할과 등급별 사례](guide/responsibilities.md) → [합의가 필요한 질문](guide/issues.md#shared) |
+| 기능 하나 수정 | [기능별 코드와 검증](features/README.md) → [관련 기능과 주고받는 값](agreements/README.md) |
+| 구현 전 결정 확인 | [결정 이력](decisions/README.md) · [미정 사항](guide/issues.md) · [기획부터 배포까지](guide/process.md) |
+| PR 준비 | [T1·T2·T3 검토 범위](COLLABORATION.md) · [승인 규칙](../CONTRIBUTING.md#승인) |
+| 실행과 검증 | [방 입장](room-entry.md) · [합성·재생](tts-playback.md) · [API 연동표](api-integration.md) · [MVP QA](qa-mvp.md) |
 
-## 어떤 문서를 열면 될까?
-
-| 지금 필요한 것 | 먼저 볼 곳 | 더 필요할 때 |
-|---|---|---|
-| 내 책임과 다른 사람에게 넘기는 지점 | [네 명의 역할과 책임](guide/responsibilities.md) | [담당자별 자동 목록](generated/README.md) |
-| 한 기능을 바꿀 때의 영향 | [기능별 설계](features/README.md) | [주고받는 값과 책임](agreements/README.md) · [기능별 연결](generated/dependencies.md) |
-| 결정된 내용과 미정인 내용 | [결정 이력](decisions/README.md) | [열린 질문과 검증](guide/issues.md) |
-| 작업을 맡기고 검토하기 | [기획부터 배포까지](guide/process.md) | [T1·T2·T3와 사람의 검토 범위](COLLABORATION.md) |
-| 실제 사용자 동작 | [화면](wireframe.md) · [시스템 구성](guide/architecture.md) | [입장](guide/entry.md) → [통역 지도](architecture/voice-flow.md) → [복구](guide/recovery.md) |
-| 구현과 연결 확인 | [API 명세](api/README.md) · [JSON 예시](../contracts/README.md) | [연동 검증](api-integration.md) · [코드 경로 대조](generated/routes.md) |
-| 시연·검증 재현 | [MVP 통합 시나리오](qa-mvp.md) | [1차 QA 기록](qa-checklist.md) · [모의 연동 당시 기준](room-contracts.md) |
+[시스템 구성](guide/architecture.md) → [입장](guide/entry.md) → [통역 지도](architecture/voice-flow.md) → [복구](guide/recovery.md)　·　[화면](wireframe.md) · [API](api/README.md) · [JSON 예시](../contracts/README.md)
 
 ## 한 번만 기록하는 곳
 
@@ -27,4 +23,4 @@
 | 변경 이유·실행 결과·미검증 항목 | [PR](../.github/pull_request_template.md)과 통합 검증 이슈 | 해당 변경과 검증 시점 |
 | 중단한 작업 | [인계 양식](handoff/TEMPLATE.md) | 다른 사람이 이어받을 때만 작성하고 완료하면 제거 |
 
-**사람은 목표와 예외를 판단하고 결과를 승인한다.** AI는 기존 근거를 찾아 변경안과 검증 결과를 정리한다. [공통 지침](../AGENTS.md)은 세션마다 적용하며 [자동 생성 문서](guide/maintenance.md)는 직접 편집하지 않는다.
+이전 검증 기록　[시안 QA](qa-checklist.md) · [모의 연동](room-contracts.md)　｜　[AI 작업 지침](../AGENTS.md)
