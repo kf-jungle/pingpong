@@ -13,21 +13,26 @@
 
 ## 2. 필드
 
-| 필드 | STT 입력 | STT 출력 | 번역 입력 | 번역 출력 | 뜻 |
-|---|:-:|:-:|:-:|:-:|---|
-| `utterance_id` | ● | ● | ● | ● | 발화 ID |
-| `participant_id` | ● | ● | ● | ● | 말한 사람 |
-| `speak_lang` | ● | ● | | | 말한 언어. `ko`, `en`, `ja`, `zh` |
-| `is_final` | ● | ● | | | `false` 중간 인식, `true` 최종 인식 |
-| `source_lang` | | | ● | | 원문 언어 |
-| `target_lang` | | | ● | ● | 번역할 언어 |
-| `game` | | | ● | | 게임 키 또는 `null` |
-| `terms` | ● | | ● | | Redis 용어집의 용어 |
-| `text` | | ● | ● | ● | 원문 또는 번역문 |
-| `words` | | ● | | | 단어별 시각(ms). 모델이 못 주면 빈 배열 |
-| `is_urgent`, `is_cancel` | | ● | ● | ● | 긴급한 말, 앞 지시를 거두는 말 |
-| `duration_ms` | | ● | | ● | 처리에 걸린 시간(ms) |
-| `error_code` | | ● | | ● | 실패 이유. 성공이면 `null` |
+●는 해당 객체의 필드다. 빈 칸은 보내지 않는다. 예시 JSON은 ● 키를 모두 포함하고 `game`, `error_code`만 `null`을 허용한다. 함수에서는 문자열은 `str`, 참거짓은 `bool`, 정수는 `int`, `null`은 `None`이다. 생략 가능한 인수만 아래에 기본값을 적었다.
+
+| 필드 | STT 입력 | STT 출력 | 번역 입력 | 번역 출력 | JSON 타입 | 값·단위 |
+|---|:-:|:-:|:-:|:-:|---|---|
+| `utterance_id` | ● | ● | ● | ● | string | 발화 ID. 중간·최종·언어별 응답에 같은 값 유지 |
+| `participant_id` | ● | ● | ● | ● | string | 방 안의 화자 ID. 청자 ID와 구분 |
+| `speak_lang` | ● | ● | | | string | `ko`, `en`, `ja`, `zh` 중 하나 |
+| `is_final` | ● | ● | | | boolean | `false` 중간, `true` 최종. 요청값 유지 |
+| `source_lang` | | | ● | | string | 인식 결과의 `speak_lang` |
+| `target_lang` | | | ● | ● | string | 같은 네 코드 중 원문과 다른 언어 |
+| `game` | | | ● | | string 또는 null | 게임 키. 게임 정보가 없으면 `null` |
+| `terms` | ● | | ● | | object[] | [발화 시작 시점의 용어](ai-interface.md#합친-용어집-roomroom_idglossaryvn). 없으면 `[]`. Python은 `tuple[Term, ...]`, 생략 시 `()` |
+| `text` | | ● | ● | ● | string | 인식문 → 확정 원문 → 번역문. 실패 시 `""`. 빈 결과는 다음 모델에 넘기지 않음 |
+| `words` | | ● | | | object[] | Python은 `tuple[Word, ...]`. 시각 미지원 시 `[]` |
+| `is_urgent`, `is_cancel` | | ● | ● | ● | boolean | 인식은 두 값 모두 `false`. 번역은 [판별 결과](../agreements/fields.md#v03)를 각각 유지하는 안 |
+| `duration_ms` | | ● | | ● | integer | 단계별 경과 시간, 0 이상 밀리초. 미실행은 [품질 이벤트](ai-interface.md#post-internalai-events)에서만 `null` |
+| `error_code` | | ● | | ● | string 또는 null | 성공 시 `null`, 실패 시 아래 단계별 오류 코드 |
+
+- `words[]` 원소는 `text: string`, `start_ms: integer`, `end_ms: integer`를 모두 포함한다. 입력 구간 시작 기준 밀리초로 `0 ≤ start_ms ≤ end_ms`다.
+- [인식](../../ai-worker/interpretation/stages/stt.py)은 `SttRequest`와 `audio: bytes`(16 kHz 모노 PCM16, 2바이트 단위)를 별도로 받는다. [번역](../../ai-worker/interpretation/stages/translation.py)은 언어당 `TranslationRequest` 하나를 받는다. 두 함수 모두 키워드 인수 `config`는 단계별 `SttConfig` 또는 `TranslationConfig`로 생략 시 모의 설정, `session`은 `aiohttp.ClientSession` 또는 `None`으로 기본값은 `None`이다.
 
 STT 출력
 

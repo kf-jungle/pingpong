@@ -2,7 +2,7 @@
 
 [담당자별 바로가기](README.md#start) · [아키텍처 그림](architecture.png) · [함수별 입출력](#interfaces) · [공통 예시](examples.json)
 
-그림의 ①~⑫를 따라 읽는다. **E·V·N 링크**에서 담당자, 호출 방법, 입력, 결과, 실패 시 조치를 확인한다. **제안**은 새 분담에 필요한 연결이다. 구현된 경로와 차이가 있는 곳은 따로 표시했다.
+그림의 ①~⑫를 따라 읽는다. **E·V·N 링크**에서 담당자, 호출 방법, 입력, 결과, 실패 시 조치를 확인한다. 함수 옆의 키를 누르면 [타입·필수 여부·허용값](../../agreements/fields.md)으로 이동한다. **제안**은 새 분담에 필요한 연결이다. 구현된 경로와 차이가 있는 곳은 따로 표시했다.
 
 <a id="join"></a>
 
@@ -87,24 +87,24 @@
 
 | 호출자 → 담당자 | 함수 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|
-| 지호 → 상철 | [transcribe](../../../ai-worker/interpretation/stages/stt.py) | `request, audio, *, config, session` | `SttResult` · 중간/최종 원문과 오류 코드 | 지호가 중간 결과로 지시를 확정하지 않는다. 최종 오류면 해당 발화만 생략한다. |
-| 지호 → 영민 | **제안** `decide_directive` | `current, previous, *, rules` · 게임·언어별 규칙 | `action, is_urgent, is_cancel, cancel_target_id` | 대상 불명은 영민이 ID를 비운다. 판별 실패 시 지호는 기존 지시를 유지하고 정상 번역 경로를 쓴다. |
-| 지호 → 영민 | **제안** `priority_key` | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
-| 지호 → 상철 | [translate](../../../ai-worker/interpretation/stages/translation.py) | `request, *, config, session` · 언어별 1건 | `TranslationResult` · 번역문과 두 표시 또는 오류 | 지호가 오류 난 언어만 [skip](../../api/tts-room-functions.md#43-skip)한다. |
-| 지호 → 영민 | [RoomPlayback.capture · update](../../../ai-worker/interpretation/playback.py) | 방 스냅샷. 갱신 시 다음 순번과 재접속자 | 시작 시 `UtteranceStart` 반환. 갱신 시 청자 상태 반영 | 지호가 이전 버전을 재조회하고 영민이 재접속자의 옛 대기분만 버린다. |
-| 지호 → 영민 | [RoomPlayback.submit · skip](../../../ai-worker/interpretation/playback.py) | 제출은 번역 결과·시작 상태·순번, 생략은 순번·언어. 허용된 원음은 시작 상태와 함께 전달 | 제출은 `TtsResult` 또는 `None`, 생략은 반환값 없이 차례 종료 | 영민이 중복·청자 없음·취소를 구분한다. 지호가 제출한 건을 다시 생략하거나 원음으로 보내지 않는다. |
-| 지호 → 영민 | [RoomPlayback.cancel](../../api/tts-room-functions.md#42-cancel) | `utterance_id` · 정정문이 가리키는 이전 발화 | 반환값 없이 해당 대기분만 한 번 취소 | 영민이 미등록 ID·늦은 결과를 무시한다. 화자 이탈은 별도 `cancel_speaker(participant_id)`다. |
-| 지호 → 소희 | [VoiceClones.guard_original](../../../ai-worker/interpretation/stages/voice_clone.py) | 화자 ID·청자별 원음 허용 함수 | 대기·송출 시점에 쓸 `OriginalAudio.allowed` | 철회 전 발화는 권한이 복구돼도 지호와 영민이 다시 보내지 않는다. |
-| 영민 → 소희 | [VoiceClones.ready_ids](../../../ai-worker/interpretation/stages/voice_clone.py) | 참여자 ID·샘플 ID·남은 확인 시간 | 사용 가능한 샘플 ID 집합 | 소희가 빈 집합을 돌려주면 등록음은 제외한다. 영민은 [403 차단](#voice) 여부도 확인한다. |
-| 영민 → 소희 | **제안** `decide_voice(state)` | [voice_state](examples.json) · 재실·동의·설정·준비·거부 여부와 ID | `voice_plan` · 등록음/기본음/중단, ID와 대체 허용 여부 | 소희가 복제 불가와 참여 거부를 구분한다. 영민은 유효한 계획 없이 복제를 요청하지 않는다. |
-| 영민 → 소희 | [VoiceClones.synthesize](../../../ai-worker/interpretation/stages/voice_clone.py) | `request, play, *, default, timeout_ms` | `play(bytes)`로 PCM 전달 후 `TtsResult` | 소희가 실패·시간 초과를 반환한다. 일부 전송 후에는 영민이 남은 조각을 버린다. |
-| 영민 → 소희 | **제안** `decide_fallback(plan, **conditions)` | [fallback](examples.json) · 권한·취소·전달량·시도 수·시간·청자 수 | 기본음 ID 또는 `None` | 등록음 실패 후 권한·청자·시간이 남고 취소·전달·재시도가 모두 없을 때만 영민이 [기본음](../../../contracts/voice/default.request.json)을 한 번 요청한다. 거절·오류면 종료한다. |
+| 지호 → 상철 | [transcribe](../../../ai-worker/interpretation/stages/stt.py) [V02](../../agreements/fields.md#v02) | `request, audio, *, config, session` | `SttResult` · 중간/최종 원문과 오류 코드 | 지호가 중간 결과로 지시를 확정하지 않는다. 최종 오류면 해당 발화만 생략한다. |
+| 지호 → 영민 | **제안** `decide_directive` [V03](../../agreements/fields.md#v03) | `current, previous, *, rules` · 게임·언어별 규칙 | `action, is_urgent, is_cancel, cancel_target_id` | 대상 불명은 영민이 ID를 비운다. 판별 실패 시 지호는 기존 지시를 유지하고 정상 번역 경로를 쓴다. |
+| 지호 → 영민 | **제안** `priority_key` [V04](../../agreements/fields.md#v04) | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
+| 지호 → 상철 | [translate](../../../ai-worker/interpretation/stages/translation.py) [V04](../../agreements/fields.md#v04) | `request, *, config, session` · 언어별 1건 | `TranslationResult` · 번역문과 두 표시 또는 오류 | 지호가 오류 난 언어만 [skip](../../api/tts-room-functions.md#43-skip)한다. |
+| 지호 → 영민 | [RoomPlayback.capture · update](../../../ai-worker/interpretation/playback.py) [V01](../../agreements/fields.md#v01)·[갱신](../../agreements/fields.md#queue) | 방 스냅샷. 갱신 시 다음 순번과 재접속자 | 시작 시 `UtteranceStart` 반환. 갱신 시 청자 상태 반영 | 지호가 이전 버전을 재조회하고 영민이 재접속자의 옛 대기분만 버린다. |
+| 지호 → 영민 | [RoomPlayback.submit · skip](../../../ai-worker/interpretation/playback.py) [V12](../../agreements/fields.md#v12) | 제출은 번역 결과·시작 상태·순번, 생략은 순번·언어. 허용된 원음은 시작 상태와 함께 전달 | 제출은 `TtsResult` 또는 `None`, 생략은 반환값 없이 차례 종료 | 영민이 중복·청자 없음·취소를 구분한다. 지호가 제출한 건을 다시 생략하거나 원음으로 보내지 않는다. |
+| 지호 → 영민 | [RoomPlayback.cancel](../../api/tts-room-functions.md#42-cancel) [V12](../../agreements/fields.md#v12) | `utterance_id` · 정정문이 가리키는 이전 발화 | 반환값 없이 해당 대기분만 한 번 취소 | 영민이 미등록 ID·늦은 결과를 무시한다. 화자 이탈은 별도 `cancel_speaker(participant_id)`다. |
+| 지호 → 소희 | [VoiceClones.guard_original](../../../ai-worker/interpretation/stages/voice_clone.py) [V15](../../agreements/fields.md#v15) | 화자 ID·청자별 원음 허용 함수 | 대기·송출 시점에 쓸 `OriginalAudio.allowed` | 철회 전 발화는 권한이 복구돼도 지호와 영민이 다시 보내지 않는다. |
+| 영민 → 소희 | [VoiceClones.ready_ids](../../../ai-worker/interpretation/stages/voice_clone.py) [V15](../../agreements/fields.md#v15) | 참여자 ID·샘플 ID·남은 확인 시간 | 사용 가능한 샘플 ID 집합 | 소희가 빈 집합을 돌려주면 등록음은 제외한다. 영민은 [403 차단](#voice) 여부도 확인한다. |
+| 영민 → 소희 | **제안** `decide_voice(state)` [V09](../../agreements/fields.md#v09) | [voice_state](examples.json) · 재실·동의·설정·준비·거부 여부와 ID | `voice_plan` · 등록음/기본음/중단, ID와 대체 허용 여부 | 소희가 복제 불가와 참여 거부를 구분한다. 영민은 유효한 계획 없이 복제를 요청하지 않는다. |
+| 영민 → 소희 | [VoiceClones.synthesize](../../../ai-worker/interpretation/stages/voice_clone.py) [V10](../../agreements/fields.md#v10) | `request, play, *, default, timeout_ms` | `play(bytes)`로 PCM 전달 후 `TtsResult` | 소희가 실패·시간 초과를 반환한다. 일부 전송 후에는 영민이 남은 조각을 버린다. |
+| 영민 → 소희 | **제안** `decide_fallback(plan, **conditions)` [대체 조건](../../agreements/fields.md#plan) | [fallback](examples.json) · 권한·취소·전달량·시도 수·시간·청자 수 | 기본음 ID 또는 `None` | 등록음 실패 후 권한·청자·시간이 남고 취소·전달·재시도가 모두 없을 때만 영민이 [기본음](../../../contracts/voice/default.request.json)을 한 번 요청한다. 거절·오류면 종료한다. |
 
 <a id="extensions"></a>
 
 ### 추가 연결 제안
 
-그림의 **＋**와 아직 연결되지 않은 경로다. 아래 처리 이름은 협의용이며 현재 API에 새 필드나 호출 의무를 더하지 않는다.
+그림의 **＋**와 아직 연결되지 않은 경로다. [추가 연결의 타입·값](../../agreements/fields.md#extra)과 아래 처리 이름은 협의용이며 현재 API에 새 필드나 호출 의무를 더하지 않는다.
 
 | 담당자 | 연결 지점 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|

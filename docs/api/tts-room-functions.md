@@ -46,6 +46,8 @@
 
 ### 4.1 TTS 합성
 
+필수 키는 생략하지 않는다. `null`은 명시한 필드에서만 허용한다. [현재 함수의 인수와 대체 조건](../agreements/fields.md#v10), [GPU로 넘기는 모델 입력](voice-sample.md#통화-중-워커-c--gpu)을 함께 확인한다. 아래 TTS 형식은 서버 C 내부의 요청과 결과다.
+
 입력
 
 | 필드 | 타입 | 필수 | 뜻 | 근거 |
@@ -70,7 +72,7 @@
 | `sample_rate_hz` | integer 또는 null | O | 음성의 샘플레이트. 성공이면 `24000`, 실패면 `null` | 제안 |
 | `is_urgent` | boolean | O | 입력과 같은 값 | 제안 |
 | `is_cancel` | boolean | O | 입력과 같은 값 | 제안 |
-| `duration_ms` | integer | O | 호출부터 첫 음성 조각까지 걸린 시간(ms) | 제안 |
+| `duration_ms` | integer | O | 0 이상 밀리초. 제안은 첫 조각까지(T4 실패 시 실패까지). [현재 복제 경로](../../ai-worker/interpretation/stages/voice_clone.py)는 결과 반환 시점의 경과 시간을 기록하므로 첫 재생 지연과 구분한다 | 제안 |
 | `error_code` | string 또는 null | O | 실패 이유. 성공이면 `null` | 제안 |
 
 음성은 JSON에 넣지 않고 출력과 따로 전달한다. 받는 쪽은 T7의 재생기다.
@@ -406,16 +408,16 @@
 
 ### 6.6 `room_token`으로 참여자 찾기
 
-방에 들어간 뒤의 요청에서 보낸 사람을 확인한다. [PR #141](https://github.com/kf-jungle/pingpong/pull/141)에 있는 코드이며, 이 절의 근거는 모두 제안이다.
+방에 들어간 뒤의 요청에서 보낸 사람을 확인한다. [PR #141](https://github.com/kf-jungle/pingpong/pull/141)의 토큰 조회와 현재 소켓 인증 흐름을 구분한다.
 
 입력
 
 | 요청 | 참여자를 찾는 방법 |
 |---|---|
 | REST `/api/v1/rooms/{room_id}/**` (`/api/v1/rooms/draft` 제외) | 컨트롤러 메서드에서 `@AuthenticationPrincipal RoomParticipant`로 받는다 |
-| WebSocket `/ws/rooms/{room_id}` | `RoomTokenService.find(token)`에 `room_token`을 넣어 부른다. 브라우저가 토큰을 전달하는 방법은 정해지지 않았다 ([`websocket.md`](websocket.md) 5장) |
+| WebSocket `/ws/rooms/{room_id}` | [첫 인증 메시지](websocket-auth.md)의 `data.room_token`으로 `RoomTokenService.find(token)`을 부른다. 방 ID가 일치하면 `RoomParticipation.isActive`로 재실을 확인한다 |
 
-출력: `RoomParticipant`. `find`는 `Optional<RoomParticipant>`를 돌려주며, 토큰이 유효하지 않거나 `isActive`가 `false`면 비어 있다 (R6).
+현재 [토큰 조회](../../backend/src/main/java/com/pingpong/api/auth/RoomTokenService.java)는 `Optional<RoomParticipant>`를 반환한다. 토큰이 유효하지 않으면 비어 있다. [방 소켓](../../backend/src/main/java/com/pingpong/api/websocket/RoomWebSocketHandler.java)은 조회와 별도로 재실을 확인한다. R16의 함수 통합은 제안이다.
 
 | 필드 | 타입 | 필수 | 뜻 |
 |---|---|:-:|---|
@@ -511,16 +513,16 @@ U1과 U17은 임시방에서 아래와 같이 구현했다. 다른 방 유형은
 
 | 번호 | 항목 | 지금의 안 | 정하는 시점 |
 |---|---|---|---|
-| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 현재 방 소켓과 LiveKit 통화가 모두 끊긴 뒤 기본 60초간 자리를 유지하고 만료 후 두 연결을 재확인한다. 조회 실패는 퇴장으로 확정하지 않는다. |
-| U2 | TTS의 제한 시간 | 복제 음성 합성과 T3의 재합성이 제한 시간 하나를 함께 쓴다. 값은 환경 변수로 둔다 (추측) | 실제 모델의 지연을 측정한 뒤 |
-| U4 | TTS 합성 함수의 이름과 Python 타입 | 없음 | 정해지지 않음 |
-| U5 | 입장 함수가 실패했을 때 내는 예외 | 없음 | 정해지지 않음 |
+| U1 | 연결이 끊긴 뒤 퇴장으로 보는 시간 | 현재 방 소켓과 LiveKit 통화가 모두 끊긴 뒤 기본 60초간 자리를 유지하고 만료 후 두 연결을 재확인한다. 조회 실패는 퇴장으로 확정하지 않는다. | 임시방 구현, 다른 방은 미정 |
+| U2 | TTS의 제한 시간 | 복제 합성과 T3의 재합성이 [발화 마감](../agreements/fields.md#v16)을 함께 쓴다. | 실제 모델의 지연을 측정한 뒤 |
+| U4 | TTS 합성 함수의 이름과 Python 타입 | [V10·V11](../agreements/fields.md#v10)의 `VoiceClones.synthesize` 인수와 반환값을 따른다. | 현재 구현 기준. [음색 선택·대체 함수](../agreements/fields.md#plan) 분리는 제안 |
+| U5 | 입장 함수의 실패 | [임시방](../../backend/src/main/java/com/pingpong/api/room/PartyRoomService.java)은 입력·동의·정원 위반 시 `ApiException`에 오류 코드를 담는다. [공개 오류 형식](p0/README.md#12-실패-응답)으로 변환한다. | 다른 방의 `joinRoom`은 제안 |
 | U6 | 품질 기록의 `stage_ms.tts`가 TTS 출력의 `duration_ms`와 같은 값인지 | `stage_ms.tts`는 "음성 합성 시간"이고, 첫 조각까지인지는 적혀 있지 않다 ([`ai-interface.md`](ai-interface.md) 5장) | 정해지지 않음 |
 | U8 | 최대 대기 시간(T12) | 값은 환경 변수로 둔다 | 실제 모델의 지연을 측정한 뒤 |
 | U12 | 1:1 통화와 음성 채널의 방을 만드는 함수 | 영민이 만들고 지호와 상철이 부른다. 1:1 통화는 DM 대화방 ID를 받아 정원 2명의 방을 만들고 `room_id`를 돌려준다. 방 상태의 필수 필드 `game`에 넣을 값과, 통화를 수락할 때 `room_id`로 DM 대화방을 찾는 방법도 정해야 한다 (추측) | 1:1 통화는 12/28 구현 전 |
 | U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1). 듣는 사람을 정하는 필드와 이 답변의 `sequence`를 매기는 방법을 상철, 영민, 지호가 함께 정한다 | 음성 명령을 구현하기 전 |
 | U15 | 긴급한 말이 왔을 때 재생 중인 일반 말을 끊는지 | 재생 중인 말은 끊지 않고, 끝나면 바로 긴급한 말을 재생한다 | 긴급 지시 우선 재생을 구현하기 전 |
 | U16 | 앞 번호를 기다리지 않고 넘어가 재생하지 못한 음성(T12, T13)을 워커에 알리는 방법 | 재생기가 건너뛴 사람과 번호를 로그로 남기고, 원음으로는 바꾸지 않는다 (추측). 합성은 성공했으므로 워커는 정상으로 본다(T11). 출력의 `error_code`는 목표 언어마다 하나라서 한 사람만 놓친 경우를 나타낼 수 없다 | U8의 값을 정할 때 |
-| U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 일반 입장과 기존 참여 복귀를 분리한다. 같은 세션의 기존 참여자는 [R136·R137](p0/room-friend-dm-file.md#임시방-복귀)로 같은 참여자 ID와 번호를 유지한다. |
+| U17 | 아직 방에 있는 것으로 보는 사람(R15)이 `joinRoom`을 다시 부를 때 | 일반 입장과 기존 참여 복귀를 분리한다. 같은 세션의 기존 참여자는 [R136·R137](p0/room-friend-dm-file.md#임시방-복귀)로 같은 참여자 ID와 번호를 유지한다. | 임시방 구현, 다른 방은 미정 |
 
 U3은 [`tts-voice.md`](tts-voice.md)의 V1, U7은 T7과 T11, U9는 T3과 U2, U10은 S3, U11은 R6, U14는 R20으로 옮겼다.

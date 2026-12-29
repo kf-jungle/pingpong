@@ -6,7 +6,7 @@
 
 ## 지금 누구와 무엇을 맞추면 될까?
 
-내 이름 옆에서 작업할 구간을 고른다. [팀 연결 표](../../agreements/README.md)는 **담당자 → 호출 → 입력 → 결과 → 실패 시 조치** 순서다. 워커 안에서 함께 쓰는 함수는 [호출자별 표](01-roles.md#interfaces)를 본다.
+내 이름 옆에서 작업할 구간을 고른다. [팀 연결 표](../../agreements/README.md)는 **담당자 → 호출 → 입력 → 결과 → 실패 시 조치** 순서다. 각 키의 [타입·값](../../agreements/fields.md)에서 **필드 타입·필수 여부·`null` 허용**, **허용값·범위·단위·기본값**을 확인한다. 워커 안에서 함께 쓰는 함수는 [호출자별 표](01-roles.md#interfaces)를 본다.
 
 | 담당 | 통역을 연결할 때 | 설정·복구·측정이 바뀔 때 |
 |---|---|---|
@@ -23,7 +23,7 @@
 - **통역**　[입력·판별·번역 V01~V07](../../agreements/README.md#v01) · [복제·합성·재생 V08~V13](../../agreements/README.md#v08) · [상태·권한·마감·설정 V14~V18](../../agreements/README.md#v14)
 - **확장·품질**　[비공개 명령 N01~N03](../../agreements/README.md#n01) · [채널·메시지·파일 N04~N09](../../agreements/README.md#n04) · [통화·권한·제어 N10~N14](../../agreements/README.md#n10) · [측정·배포 N15~N18](../../agreements/README.md#n15)
 - [공통 JSON](examples.json)의 `flow`는 한 발화를 영어로 전달하는 예시다. `fallback`은 기본음 대체, `directives`와 `queue_cases`는 정정·취소와 부분 실패를 각각 보여 준다.
-- 공용 형식은 [API 명세](../../api/README.md)와 [계약 예시](../../../contracts/README.md)를 따른다. 인계가 달라지면 [해당 연결 표](../../agreements/README.md), 송수신 예시와 그림을 [같은 변경에서 갱신](../../README.md#record)한다.
+- 공용 형식은 [API 명세](../../api/README.md)와 [계약 예시](../../../contracts/README.md)를 따른다. 인계가 달라지면 기준 명세와 [연결 표](../../agreements/README.md)·[필드 표](../../agreements/fields.md)를 함께 확인하고 영향받는 예시와 그림을 [같은 변경에서 갱신](../../README.md#record)한다.
 
 ## 팀 확인이 남은 부분
 
