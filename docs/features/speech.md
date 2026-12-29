@@ -8,8 +8,8 @@
 
 [지호](../guide/responsibilities.md#지호) · 구현 경로
 
-- **받음**　[E07 방 설정 · 영민](../agreements/README.md#e07) / [V03 인식 결과 · 상철](../agreements/README.md#v03) / [V05 용어집 적용 · 상철](../agreements/README.md#v05) / [V15 복제 허용 · 소희](../agreements/README.md#v15)
-- **전달**　[V04 번역 요청 · 상철](../agreements/README.md#v04) / [V12 재생 순서 · 영민](../agreements/README.md#v12) / [V14 통역 상태 · 소희](../agreements/README.md#v14) / [V16 발화 마감 · 영민](../agreements/README.md#v16)
+- **받음**　[E07 방 설정 · 영민](../agreements/README.md#e07) / [V02 인식 결과 · 상철](../agreements/README.md#v02) / [V03 긴급·취소 결과 · 영민](../agreements/README.md#v03) / [V05 용어집 적용 · 상철](../agreements/README.md#v05) / [V15 복제 허용 · 소희](../agreements/README.md#v15)
+- **전달**　[V03 확정 원문·직전 후보 · 영민](../agreements/README.md#v03) / [V04 번역 요청 · 상철](../agreements/README.md#v04) / [V12 재생 순서 · 영민](../agreements/README.md#v12) / [V14 통역 상태 · 소희](../agreements/README.md#v14) / [V16 발화 마감 · 영민](../agreements/README.md#v16)
 - **합의** [A1 철회 경합](../guide/entry.md#a1) · [B2 긴급·취소](../guide/speech.md#b2) · [B3 용어 적용](../guide/terms.md#b3)　**실험** [C2 재시도](../guide/voice.md#c2)　**공동 검증** [C3 원음 복구](../guide/recovery.md#c3)
 
 통역 흐름과 장애 복구를 조율한다. 화자의 말 한 건은 같은 목표 언어를 쓰는 청자끼리 번역 결과를 공유한다. 사람의 마이크만 구독한다. 발화 시작 때 참여자·언어·용어집을 고정하고 종료 시 순번을 부여한다. 대상 언어를 집합으로 만들고 해당하지 않는 언어는 건너뛴다. 화자가 나가면 처리 중 작업과 재생을 취소한다.
@@ -44,8 +44,8 @@
 
 [상철](../guide/responsibilities.md#상철) · 인식 / [영민](../guide/responsibilities.md#영민) · 판별 개발안
 
-- **받음**　[V02 인식 요청 · 지호](../agreements/README.md#v02)
-- **전달**　[V03 인식 결과 · 지호](../agreements/README.md#v03)
+- **받음**　[V02 인식 요청 · 지호](../agreements/README.md#v02) / [V03 확정 원문·직전 후보 · 지호](../agreements/README.md#v03)
+- **전달**　[V02 상철의 원문 · 지호](../agreements/README.md#v02) / [V03 영민의 긴급·취소 결과 · 지호](../agreements/README.md#v03)
 - **합의** [B2 긴급·취소](../guide/speech.md#b2)　**실험** [B1 말끝](../guide/speech.md#b1)
 
 발화 음성과 화자 언어를 받아 원문과 인식 결과를 돌려준다. 표시는 있어도 긴급·취소 판단이 아직 연결되지 않았다. STT 제공자 설정에 따라 모의 결과 또는 모델 응답을 사용한다. 설정이 켜져 있으면 용어를 힌트로 보낸다. 현재 실제·모의 결과 모두 is_urgent와 is_cancel을 false로 만든다.
