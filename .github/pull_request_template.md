@@ -1,62 +1,49 @@
-<!-- 제목: 타입(영역): 한국어 설명 (Jira 키)  예) feat(room): 방 입장 화면 추가 (PP-12) -->
-
-<!--
-AI agents: follow these instructions. People can ignore this block.
-
-- Write the body in plain Korean for a teammate who has not seen the code, the issue, or the chat. The body alone must be enough to understand what changed and what to do.
-- Keep the body short by default: aim for under 1,000 characters outside "자세한 설명".
-- State each fact once. Include only what helps the reviewer decide.
-- Lead with behavior, not file or class names. Explain a technical term the first time you use it.
-- Keep the headings and their order so tools can find a section by name; only "자세한 설명" may be removed. "무엇을, 왜" and "팀원에게 알릴 것" are posted to Discord when the PR opens: keep them within 300 and 600 characters, without tables.
-- Before opening the PR, finish the AI review steps in CONTRIBUTING.md section 4.
-- State only what you ran or read. Never tick a box on the author's behalf. Ask the author to confirm it.
-- Remove instruction comments from the final body.
-
-GitHub IDs. Tag only people who have something to do. For who owns what, see "역할 분담" in team Notion or ask the author.
-- 지호: picky232
-- 영민: kylekim0868-cpu
-- 소희: soheesgit
-- 상철: Shirokuma0704
--->
+<!-- 제목은 타입(영역): 한국어 설명 (Jira 키). 아래 안내 주석과 사용하지 않는 줄은 제출 전에 지운다. -->
+<!-- AI: AGENTS.md의 PR 작성 절차와 CONTRIBUTING.md 4장을 따른다. 실제로 확인한 내용만 쓴다. -->
 
 ## 무엇을, 왜
 
-<!-- AI: At most 3 sentences: the problem, what changes for the user or team, and why this approach. Add a screenshot below if the screen changed. -->
+<!-- 사용자가 겪던 문제와 바뀐 결과를 1~2문장으로 쓴다. Discord는 최대 300자, T3는 120자까지 표시한다. -->
 
 ## 팀원에게 알릴 것
 
-<!-- AI: Preserve approvals required by the target branch. Under the new rules, use 담당 부분 확인 only for affected teammates. Cite actual checks, link recorded Discord decisions, and never infer agreement. Omit unused lines. -->
+<!-- 등급은 하나만 남기고 근거를 한 줄로 쓴다. 예시 형식은 "- **등급** T2 · 기존 재생기가 실패 신호를 구분해야 함" -->
+- **등급** T1 / T2 / T3 · 판단 근거
+<!-- 다른 사람에게 필요한 일만 한 사람당 한 줄. @아이디를 실제 GitHub 로그인으로 교체한다. 최대 600자. 확인 요청만 Discord에서 멘션된다. -->
+<!-- 지호 picky232 / 상철 Shirokuma0704 / 소희 soheesgit / 영민 kylekim0868-cpu -->
+- **확인 요청** @아이디 · 병합 전에 볼 파일과 확인할 동작
+- **공유** @아이디 · 기다리지 않아도 되는 변경과 영향
+- **확인 완료** @아이디 · 확인한 범위와 공개 가능한 근거
 
-- **변경 등급과 근거:** T1 / T2 / T3 중 하나와 판단 이유
-- **담당 부분 확인:** @아이디 파일·변경점 · 알리기만 / 기다리기 · 확인 상태 또는 합의 MD 링크
+<!-- 아래부터는 Discord에 전송되지 않는다. T3는 요약·등급·검증·작성자 체크로 줄인다. T3도 명시적 합의는 MD에 한 줄 기록 후 관련 문서 링크를 유지하고, 연결된 이슈가 있으면 Closes #번호를 남긴다. -->
+## 확인한 방법
 
-## 자세한 설명
+<!-- 각 검사에서 무엇을 했고 무엇을 관찰했는지 쓴다. T1은 책임자의 직접 검증 결과 또는 미확인 사유가 필수다. -->
+- **검증** 실행한 검사와 결과
+- **미확인** 빠진 검증과 이유. 모두 확인했을 때만 없음
 
-<!-- AI: Optional. Delete this whole section, heading included, unless the summary and the diff are not enough, such as a flow across several parts, a format change, or a choice reviewers would question. Pick only what helps: background, before and after, one real case step by step, an example, why this approach, or which files to read first. Never use real conversations or secrets. -->
+<!-- 해당할 때만 남긴다. 위험 변경과 관련 문서 링크를 생략하지 않는다. -->
+## 위험 변경
+
+<!-- API·DB·Redis·인증·시크릿·배포·공용 컴포넌트의 영향과 복구 방법. 수신자는 위에만 쓴다. -->
+
+## 관련 문서
+
+<!-- 변경한 설계나 합의 이력 또는 판단 근거의 정확한 절 링크. 공개 저장소에 내부 대화·비공개 링크를 넣지 않는다. -->
 
 <details>
-<summary>펼치기</summary>
+<summary>변경 전후와 상세 검증</summary>
+
+<!-- 복잡한 경우에만 변경 전후, 재현 순서, Mermaid, 긴 검사 결과를 넣는다. 불필요하면 details 전체를 지운다. -->
 
 </details>
 
-## 위험 변경
-
-<!-- AI: Keep only what applies, with one line on the impact and who was told: 입출력 형식, DB 테이블, Redis 키, 인증·시크릿, 배포 설정, 공용 컴포넌트. Write "없음" if none apply. -->
-
-## 확인한 방법
-
-<!-- AI: One line per check: what was run and the result. Put long logs and command lists inside <details>. -->
-
-**확인하지 않은 것:**
-
-<!-- AI: List every check that was skipped or could not be run, and why. Write "없음" only if that is true. -->
-
 ## 작성자 체크
 
+<!-- 작성자가 직접 체크한다. AI나 동료의 승인 여부와 별개다. -->
 - [ ] 바뀐 내용을 직접 읽었고 설명할 수 있다.
-- [ ] AI 리뷰의 지적을 모두 처리했다. 고치지 않은 지적과 이유:
+- [ ] AI 리뷰 지적을 처리하고 미반영 사유를 남겼다.
 - [ ] [통과 기준](https://github.com/kf-jungle/pingpong/blob/main/CONTRIBUTING.md#5-통과-기준)을 확인했다.
 
 <!-- 이슈가 없으면 아래 줄을 지운다. -->
-
 Closes #

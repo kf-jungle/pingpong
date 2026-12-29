@@ -102,13 +102,22 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Follow [AI review](CONTRIBUTING.md#ai-리뷰). Review the full diff once against required behavior, try to reproduce suspected defects safely and distinguish reproduced findings from code-only observations. After fixes review the corrected parts and run related regression checks. Stop when only minor suggestions remain. Never report unverified criteria as passed.
 - The author classifies impact first. Check [all groups](CONTRIBUTING.md#review-scope), permissions, consent, audio and rules regardless of path. Verify required confirmations or flag missing evidence. For every explicit [Discord agreement](docs/decisions/README.md#discord), choose exactly one [record location](docs/README.md#record) by scope and append one line under its #history anchor. Use docs/features/<area>.md for internal behavior, docs/agreements/README.md with the key for cross-feature contracts, or docs/decisions/README.md for team policy. Link the record from the PR. Never infer assent or publish private messages or links.
 - When reviewing a PR, focus on core features, integration between parts, and basic failure handling.
-- Read `.github/pull_request_template.md` before writing a PR body and follow the instructions in its comments. Keep the body short, but clear enough that a teammate understands the change without the code. Add "자세한 설명" only when needed. For T1/T2 tag affected owners with the GitHub IDs listed there.
-- Leave the author checklist unticked until the author confirms each item.
-- Identify risks to API or event formats, database tables, Redis keys, auth, secrets, deployment and shared components. Notify affected owners and include the risks under 위험 변경. Use the target branch rules for required approvals.
+- Follow the PR workflow below. Flag risky changes to API or event formats, database tables, Redis keys, auth, secrets, deployment and shared components under 위험 변경. Notify affected owners as required.
 - When an API or event format changes, update its spec in `docs/api/`, its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
+
+## PR 작성과 리뷰
+
+1. 작성 전 실제 변경 전체를 기본 브랜치와 대조한다. [기능](docs/features/README.md)과 [연결 표](docs/agreements/README.md)의 입력·결과·실패 처리, 권한, 책임이 달라졌는지 확인한다. 설계와 충돌하면 차이를 먼저 알린다. 합의된 변경은 [원본](docs/README.md#record)에 반영하고 PR에 해당 절을 연결한다. 동작이 그대로인 내부 수정은 명시적인 디스코드 합의가 없으면 별도 이력을 만들지 않는다. 모든 등급에서 명시적 합의는 해당 MD에 한 줄 남기고 PR에 연결한다. 새 커밋도 같은 절차로 재판정한다.
+2. [PR 양식](.github/pull_request_template.md)의 순서로 짧은 한국어를 쓴다. 무엇이 왜 달라졌는지부터 쓴다. 첫 두 제목과 항목 이름은 Discord가 읽으므로 유지한다. 표·코드 블록·긴 설명은 두 섹션 밖에 둔다. 숨은 데이터나 별도 PR 문서를 만들지 않는다.
+3. **팀원에게 알릴 것**에는 `- **등급** T2 · 이유` 형식으로 최고 등급 하나를 적는다. 필요한 사람만 `- **확인 요청** @로그인 · 파일과 확인할 결과`, `- **공유** @로그인 · 영향`, `- **확인 완료** @로그인 · 실제 근거` 중 맞는 줄에 쓴다. 한 명당 한 줄로 합치고 미확인 요청을 우선한다. 요청은 기다리기, 공유는 알리기만이다. 로그인을 양식에서 찾는다. Discord 알림은 처음 열 때만 발송되므로 이후 추가 요청은 직접 전달이 필요한지 작성자에게 알린다.
+4. [협업 규칙](CONTRIBUTING.md#승인)에 따라 필요한 줄만 남긴다.
+   - **T1**은 직접 재현한 결과와 복구·차단 방법을 적는다. 본인만 담당하면 본인 검증을 적고, 다른 영역은 해당 담당자의 확인을 받는다. 직접 확인하지 못했으면 미확인으로 남기고 병합 가능하다고 쓰지 않는다.
+   - **T2**는 바뀐 약속과 기존 사용처의 호환성, 복구 가능성을 적고 [묶음별 판정](CONTRIBUTING.md#review-scope)을 따른다. 같은 PR에 확인 요청과 공유가 함께 있을 수 있다.
+   - **T3 단독**은 변경 요약, 등급 근거, 동작을 유지한 검증과 작성자 체크만 남긴다. T3도 명시적 합의가 있으면 이력과 링크를, 연결된 이슈가 있으면 `Closes #번호`를 유지한다. 동작 유지가 불분명하거나 사람 확인이 필요하면 등급부터 다시 판단한다.
+5. 리뷰할 때는 본문의 등급·수신자·확인 상태를 그대로 믿지 말고 diff와 소비자 코드, 실제 테스트, 최신 합의에서 빠진 영향을 찾는다. 누락된 문서, 검증하지 않은 조건과 이유를 표시한다. 실행 결과와 코드로만 확인한 내용을 구분한다. AI가 직접 검증·CI 성공·상대방 동의·작성자 체크를 대신 표시하지 않는다. 사용하지 않는 항목, 안내 주석, 빈 접기 영역은 삭제한다.
 
 ## Before saying it is done
 
-- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response, and in the PR body under "확인한 방법" and "확인하지 않은 것" when there is one.
+- Run the relevant checks from `README.md` for affected code. For docs-only changes, check accuracy, references and formatting. Report results and any skipped checks in the response, and in the PR body under "확인한 방법" including its "미확인" line when there is one.
 - Do not delete or skip existing tests to make checks pass.
 - Write a handoff document in `docs/handoff/` only when someone else takes over unfinished work.
