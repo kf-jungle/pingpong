@@ -126,8 +126,7 @@ test("임시방 이름과 닉네임은 앞뒤 공백을 뺀 뒤 제한을 적용
   await room.fill(name + "초");
   await next.click();
   await expect(room).toHaveValue(name + "초");
-  await expect(room).toHaveJSProperty(
-    "validationMessage",
+  await expect(room).toHaveAccessibleDescription(
     "앞뒤 공백을 제외하고 26자 이내로 입력해 주세요.",
   );
   await room.fill(" " + name + " ");
@@ -137,17 +136,90 @@ test("임시방 이름과 닉네임은 앞뒤 공백을 뺀 뒤 제한을 적용
   await nickname.fill(nick + "초");
   await page.locator('[name="terms_accepted"]').check();
   await page.locator('[name="ai_processing"]').check();
-  const review = page.getByRole("button", { name: "설정 확인" });
-  await review.click();
+  const request = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/api/v1/rooms"),
+  );
+  await page.route("**/api/v1/**", (route) =>
+    route.request().url().endsWith("/guest-sessions")
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } }),
+  );
+  const create = page.getByRole("button", { name: "만들기", exact: true });
+  await create.click();
   await expect(nickname).toHaveValue(nick + "초");
-  await expect(nickname).toHaveJSProperty(
-    "validationMessage",
+  await expect(nickname).toHaveAccessibleDescription(
     "앞뒤 공백을 제외하고 20자 이내로 입력해 주세요.",
   );
   await nickname.fill(" " + nick + " ");
-  await review.click();
-  await expect(page.locator("dl")).toContainText(name);
-  await expect(page.locator("dl")).toContainText(nick);
+  await create.click();
+  expect((await request).postDataJSON()).toMatchObject({
+    name,
+    nickname: nick,
+  });
+});
+
+test("다음을 두 번 누르거나 Enter를 누르고 있어도 동의가 바뀌거나 방이 만들어지지 않는다", async ({
+  page,
+}) => {
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
+  });
+  await mockNoRoom(page);
+  await page.goto("/screens/login");
+  await page.getByRole("link", { name: "게스트로 방 만들기" }).click();
+  const room = page.getByLabel("방 이름");
+  const next = page.getByRole("button", { name: "다음", exact: true });
+  const create = page.getByRole("button", { name: "만들기", exact: true });
+  const checked = page.locator(".room-consents input:checked");
+  const back = page.getByRole("button", { name: "이전", exact: true });
+  await room.fill(preview.name);
+  // "다음"의 왼쪽은 새 단계의 동의 항목, 오른쪽은 동의 설명 버튼과 겹친다.
+  for (const x of [10, 85]) {
+    await next.dblclick({ position: { x, y: 10 } });
+    await expect(create).toBeVisible();
+    await expect(checked).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await back.click();
+  }
+  await next.click();
+  await page.getByLabel("닉네임").fill("방장");
+  await page.locator('[name="terms_accepted"]').check();
+  await page.locator('[name="ai_processing"]').check();
+  await back.click();
+  await room.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(create).toBeEnabled();
+  await expect(checked).toHaveCount(2);
+  await expect(page.locator('[name="transcript"]')).not.toBeChecked();
+  expect(posts).toBe(0);
+});
+
+test("휴대폰에서 어떤 언어를 골라도 아래 항목이 움직이지 않는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/invites/test-link", (route) =>
+    route.fulfill({ json: preview }),
+  );
+  await mockNoRoom(page);
+  await page.goto("/i/test-link");
+  const consents = page.locator(".room-consents");
+  const top = async () => (await consents.boundingBox())!.y;
+  await page.getByRole("button", { name: /^듣기 언어/ }).click();
+  const before = await top();
+  for (const group of ["내 언어", "듣기 언어"])
+    for (const name of ["日本語", "中文", "English", "한국어"]) {
+      await page
+        .getByRole("radiogroup", { name: group })
+        .getByRole("radio", { name })
+        .check();
+      expect(await top()).toBe(before);
+    }
 });
 
 test("숫자 코드 입장에서도 닉네임을 자르지 않고 공백 제거 후 20자까지 보낸다", async ({
@@ -219,11 +291,11 @@ for (const [width, height] of [
   });
 }
 
-for (const action of ["방 만들기", "임시방 입장"]) {
+for (const action of ["만들기", "임시방 입장"]) {
   test(`${action}에서 동의 안내를 읽고 닫아도 선택과 입력을 유지하며 제출하지 않는다`, async ({
     page,
   }) => {
-    const create = action === "방 만들기";
+    const create = action === "만들기";
     if (!create) await page.setViewportSize({ width: 320, height: 720 });
     let posts = 0;
     await page.route("**/api/v1/**", (route) => {
@@ -240,42 +312,42 @@ for (const action of ["방 만들기", "임시방 입장"]) {
       await page.getByRole("button", { name: "다음", exact: true }).click();
     }
     const nickname = page.getByLabel("닉네임");
-    const speak = page.getByLabel("내 언어");
-    const listen = page.getByRole("combobox", {
-      name: "듣기 언어",
-      exact: true,
-    });
-    await expect(listen).toHaveCount(0);
-    await speak.selectOption("ja");
-    await page.getByRole("button", { name: "듣기 언어 따로 설정" }).click();
-    await expect(listen).toHaveValue("ja");
+    const language = (group: string, name: string) =>
+      page
+        .getByRole("radiogroup", { name: group })
+        .getByRole("radio", { name });
+    const speak = language("내 언어", "日本語");
+    const listen = language("듣기 언어", "English");
+    const toggle = page.getByRole("button", { name: /^듣기 언어/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await speak.check();
+    await expect(toggle).toContainText("日本語");
+    await toggle.click();
+    await expect(language("듣기 언어", "日本語")).toBeChecked();
     await nickname.fill("손님");
-    await listen.selectOption("en");
+    await listen.check();
     const group = page.getByRole("group", { name: "통역 및 기록 동의" });
-    const all = group.getByRole("checkbox", { name: /전체 동의/ });
+    const all = page.getByRole("checkbox", { name: /전체 동의/ });
     const checked = group.locator("input:checked");
-    const voice = page.getByText(/기본 목소리로 바로 입장/);
-    await expect(page.getByRole("radio")).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: /목소리/ })).toHaveCount(0);
     await expect(group.getByRole("checkbox", { name: /필수/ })).toHaveCount(2);
     await expect(
       group.getByRole("checkbox", { name: /선택.*기록/ }),
     ).toHaveCount(1);
     await expect(checked).toHaveCount(0);
     await all.check();
-    await expect(checked).toHaveCount(4);
-    await expect(voice).toBeVisible();
+    await expect(checked).toHaveCount(3);
     await all.uncheck();
     await expect(checked).toHaveCount(0);
-    await expect(voice).toBeVisible();
-    const submit = page.getByRole("button", {
-      name: create ? "설정 확인" : "임시방 입장",
-      exact: true,
-    });
+    const submit = page.getByRole("button", { name: action, exact: true });
+    const wrong = group.locator('[aria-invalid="true"]');
     await submit.click();
-    await expect(group.locator("input:invalid")).toHaveCount(2);
+    await expect(wrong).toHaveCount(2);
+    await expect(wrong.first()).toBeFocused();
+    await expect(group).toContainText("필수 항목에 동의해 주세요.");
     await group.getByRole("checkbox", { name: /필수.*이용약관/ }).check();
     await group.getByRole("checkbox", { name: /필수.*AI 통역/ }).check();
-    await expect(group.locator("input:invalid")).toHaveCount(0);
+    await expect(wrong).toHaveCount(0);
     await expect(all).toHaveJSProperty("indeterminate", true);
 
     for (const [title, text, close] of [
@@ -297,11 +369,10 @@ for (const action of ["방 만들기", "임시방 입장"]) {
       await expect(dialog).toHaveCount(0);
       await expect(show).toBeFocused();
       await expect(checked).toHaveCount(2);
-      await expect(group.locator("input:invalid")).toHaveCount(0);
-      await expect(voice).toBeVisible();
+      await expect(wrong).toHaveCount(0);
       await expect(nickname).toHaveValue("손님");
-      await expect(speak).toHaveValue("ja");
-      await expect(listen).toHaveValue("en");
+      await expect(speak).toBeChecked();
+      await expect(listen).toBeChecked();
       await expect(submit).toBeEnabled();
     }
     expect(posts).toBe(0);
@@ -310,7 +381,7 @@ for (const action of ["방 만들기", "임시방 입장"]) {
   test(`${action} 응답이 유실되면 수정 후에도 재전송을 확인해야 한 번 더 보낸다`, async ({
     page,
   }) => {
-    const create = action === "방 만들기";
+    const create = action === "만들기";
     await page.setViewportSize({ width: 390, height: 844 });
     let posts = 0;
     let sessions = 0;
@@ -339,7 +410,6 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     await page.getByLabel("닉네임").fill("손님");
     await page.locator('[name="terms_accepted"]').check();
     await page.locator('[name="ai_processing"]').check();
-    if (create) await page.getByRole("button", { name: "설정 확인" }).click();
     const submit = page.getByRole("button", { name: action, exact: true });
     await submit.click();
     const alert = page.getByRole("alert");
@@ -352,9 +422,7 @@ for (const action of ["방 만들기", "임시방 입장"]) {
     await expect(page.locator('[name="nickname"]')).toHaveValue("손님");
     expect(posts).toBe(1);
 
-    if (create) await page.getByRole("button", { name: "수정" }).click();
     await page.getByLabel("닉네임").fill("수정한 손님");
-    if (create) await page.getByRole("button", { name: "설정 확인" }).click();
     // 직전 제출 버튼의 위쪽을 연속 클릭해도 다음 확인 버튼이 눌리면 안 된다.
     await submit.dblclick({ position: { x: 55, y: 2 } });
     const confirm = page.getByRole("button", {
@@ -683,7 +751,9 @@ test("임시방 선택을 복원하면 입력값이 유지되고 서버 파티 �
   await expect(nickname).toBeHidden();
   await room.fill("듀오 연습");
   await dialog.locator('[name="game"]').selectOption("valorant");
-  await dialog.locator('[name="capacity"]').selectOption("2");
+  const less = dialog.getByRole("button", { name: "한 명 줄이기" });
+  await less.click();
+  await less.click();
   await dialog.locator('[name="visibility"]').selectOption("public");
   await profile.click();
   await expect(room).toBeHidden();
