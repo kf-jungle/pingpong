@@ -31,14 +31,7 @@
   cursor: not-allowed;
   opacity: 0.76;
 }
-.web .sc.v2 .web-browse {
-  color: #6200ee;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.web .web-entry,
-.web .web-entry .room-fields {
+.web .web-entry {
   display: grid;
   gap: 14px;
   text-align: left;
@@ -57,9 +50,86 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.web .web-entry .room-fields .btn {
-  background: var(--m-st);
-  color: var(--m-bg);
+.web .invite-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.web .invite-label button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: #636979;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.web .invite-help {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #484e5d;
+}
+.web .invite-pin {
+  position: relative;
+  display: grid;
+  min-width: 170px;
+  height: 54px;
+  border-radius: 10px;
+  background: #f7f8fa;
+  border: 1px solid #dadde6;
+}
+.web .invite-pin:focus-within {
+  outline: 3px solid #ac87ff;
+  outline-offset: 2px;
+}
+.web .invite-pin input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0 0 0 calc(50% - 79px);
+  font: 21px monospace;
+  letter-spacing: 14px;
+  cursor: text;
+}
+.web .invite-pin > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  gap: 6px;
+  font:
+    600 21px/30px ui-monospace,
+    monospace;
+  text-align: center;
+}
+.web .invite-pin span {
+  width: 17px;
+  height: 30px;
+  border-bottom: 2px solid #959bab;
+}
+.web .invite-pin span:nth-child(3) {
+  position: relative;
+  margin-right: 24px;
+}
+.web .invite-pin span:nth-child(3)::after {
+  content: "-";
+  position: absolute;
+  left: 23px;
+  width: 18px;
+  color: #636979;
+}
+.web .invite-pin span:not(:empty),
+.web .invite-pin:focus-within .cursor {
+  border-color: #6200ee;
+}
+.web .invite-pin:focus-within :is(.cursor, .selected) {
+  background: #e9dfff;
 }
 .web .web-entry [role="alert"] {
   color: #b32036;

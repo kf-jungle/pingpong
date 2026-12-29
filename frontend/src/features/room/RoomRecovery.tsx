@@ -109,7 +109,7 @@ export function RoomRecovery({
 
   function cancel() {
     setTransfer(null);
-    if (auto) void navigate("/screens/home", { replace: true });
+    if (auto) void navigate("/screens/login", { replace: true });
   }
 
   return (

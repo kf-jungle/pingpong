@@ -8,7 +8,7 @@ export default function VoiceScreen({ deleting }: { deleting: boolean }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const inRoom = useSession((s) => !!s.current);
-  const destination = inRoom ? "/rooms/current" : "/screens/home";
+  const destination = inRoom ? "/rooms/current" : "/screens/login";
   useEffect(() => {
     document.title =
       (deleting ? "목소리 삭제 확인" : "목소리 등록") + " · PingPong";

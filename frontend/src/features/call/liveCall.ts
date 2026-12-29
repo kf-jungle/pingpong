@@ -48,6 +48,7 @@ export function createLiveCall(
 ) {
   // HTML 오디오 요소의 음량 상한은 100%다. 통역 트랙만 더 키울 수 있게 한다.
   const room = new Room({ webAudioMix: true });
+  let interpretationEnabled = me.interpretationOn;
   let interpretationGain = 1;
   let speakLangs = byParticipant(participants);
   // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
@@ -55,6 +56,11 @@ export function createLiveCall(
   let volumes: CallState["volumes"] = {};
   let timer: ReturnType<typeof setInterval> | undefined;
   let preparingUntil = 0;
+
+  // 원음으로 듣는 동안에도 내 통역 트랙과 사용자가 고른 음량은 유지한다.
+  function applyGain(track: RemoteAudioTrack) {
+    track.setVolume(interpretationEnabled ? interpretationGain : 0);
+  }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
   function isInterpreted(speakerId: string) {
@@ -76,9 +82,12 @@ export function createLiveCall(
       if (participant.isAgent) continue;
       const speakLang = speakLangs.get(participant.identity);
       // 언어를 모르는 사람은 통역되는지 알 수 없으므로 원음을 들려준다.
-      const foreign = speakLang !== undefined && speakLang !== me.listenLang;
-      const interpreted = foreign && isInterpreted(participant.identity);
-      if (foreign && me.interpretationOn && interpretation !== "failed")
+      const translate =
+        interpretationEnabled &&
+        speakLang !== undefined &&
+        speakLang !== me.listenLang;
+      const interpreted = translate && isInterpreted(participant.identity);
+      if (translate && interpretation !== "failed")
         interpretation = interpreted ? "ok" : missing;
       // 말하는 도중에 들어온 통역은 다음 말부터 적용되므로, 하던 말은 끝까지 원음으로 들려준다.
       const replaced =
@@ -135,8 +144,8 @@ export function createLiveCall(
       if (!isAudio(track) || receptions.has(track)) return;
       if (participant.isAgent) {
         const mine = `interpretation:${me.participantId}`;
-        if (!me.interpretationOn || publication.trackName !== mine) return;
-        track.setVolume(interpretationGain);
+        if (publication.trackName !== mine) return;
+        applyGain(track);
         receptions.set(track, {
           worker: participant,
           packets: 0,
@@ -173,10 +182,14 @@ export function createLiveCall(
       speakLangs = byParticipant(participants);
       update();
     },
+    setInterpretationEnabled(enabled: boolean) {
+      interpretationEnabled = enabled;
+      for (const track of receptions.keys()) applyGain(track);
+      update();
+    },
     setInterpretationVolume(percent: number) {
       interpretationGain = percent / 100;
-      for (const track of receptions.keys())
-        track.setVolume(interpretationGain);
+      for (const track of receptions.keys()) applyGain(track);
     },
     async setMicrophone(on: boolean) {
       const { sid } = room.localParticipant;

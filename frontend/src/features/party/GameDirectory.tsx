@@ -2,17 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { games } from "../room/roomApi";
+import { covers } from "./gameCovers";
 import "./home.css";
 
-// 게임은 방 생성 API가 지원하는 분류다. 서버나 파티가 존재한다고 가정하지 않는다.
-const covers = {
-  pubg: "isle",
-  overwatch2: "city",
-  valorant: "plan",
-  lol: "lanes",
-  lostark: "raid",
-  minecraft: "block",
-} satisfies Record<keyof typeof games, string>;
 const gameKeys = Object.keys(covers) as (keyof typeof games)[];
 
 export function GameDirectory() {

@@ -1,4 +1,5 @@
 import { webcrypto } from "node:crypto";
+import { App } from "../../App";
 import VoiceScreen from "../voice/VoiceScreen";
 import { markReady, saveSample } from "../voice/sample";
 import detailFixture from "../../../../contracts/room/detail.response.json";
@@ -12,9 +13,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
+import * as liveCall from "../call/liveCall";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
 import { reconnectRoomSession } from "./roomSession";
@@ -73,10 +76,11 @@ function openRoom(path: string, reactStrictMode = false) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <RoomRealtime />
+        <Link to="/screens/set-account">테스트 화면 이동</Link>
         <Routes>
           <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
           <Route
-            path="/screens/home"
+            path="/screens/set-account"
             element={<Link to="/rooms/current">방으로 돌아가기</Link>}
           />
           <Route
@@ -97,6 +101,8 @@ afterEach(() => {
   useSession.setState({ current: null });
   useRoomCall.setState({ call: null });
   useInvitation.setState({ pending: null });
+  vi.restoreAllMocks();
+  localStorage.removeItem("pingpong:room:languages");
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -147,19 +153,67 @@ function delayedResponse() {
   return { promise, resolve, reject };
 }
 
-test("방장 화면의 주소가 달라도 서버가 반환한 초대 링크를 그대로 표시하고 복사한다", async () => {
+test("서버 주소에 앞자리 0을 유지한 여섯 자리 링크를 표시하고 복사한다", async () => {
   useSession.setState({ current });
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(details("012345")));
   openRoom("/rooms/current");
   fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
-  const link = "https://example.test/i/test-link";
+  const link = "https://example.test/012345";
   expect(screen.getByDisplayValue(link)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
   await screen.findByText("초대 링크를 복사했어요.");
   expect(writeText).toHaveBeenCalledWith(link);
 });
+
+test("로컬에서는 운영 고정 링크의 경로를 유지하고 발급 후 숫자 링크를 표시한다", async () => {
+  useSession.setState({ current });
+  const info = await details().json();
+  info.invite = {
+    invite_url: "https://ping-pong.tech/i/test",
+    room_code: null,
+  };
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) =>
+    Response.json(init.method === "POST" ? { room_code: "012345" } : info),
+  );
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  const link = screen.getByLabelText<HTMLInputElement>("초대 링크");
+  expect(link.value).toBe(location.origin + "/i/test");
+  fireEvent.click(screen.getByRole("button", { name: "코드 발급" }));
+  await screen.findByText("012345");
+  expect(link.value).toBe(location.origin + "/012345");
+});
+
+test.each(["직접 접속", "붙여넣기"])(
+  "숫자 링크 %s 시 앞자리 0을 보존해 초대를 조회한다",
+  async (mode) => {
+    vi.stubEnv("DEV", false);
+    const request = vi.fn().mockResolvedValue(Response.json(preview));
+    vi.stubGlobal("fetch", request);
+    const code = mode === "직접 접속" ? "012345" : "023456";
+    history.replaceState(null, "", mode === "직접 접속" ? "/" + code : "/");
+    render(<App />);
+    if (mode === "붙여넣기") {
+      const field = screen.getByLabelText("초대 코드 또는 링크");
+      fireEvent.change(field, {
+        target: { value: "https://other.test/" + code },
+      });
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(request).not.toHaveBeenCalled();
+      fireEvent.change(field, {
+        target: { value: location.origin + "/" + code },
+      });
+    }
+    await screen.findByLabelText("닉네임");
+    expect(request).toHaveBeenCalledWith(
+      "/api/v1/invites/" + code,
+      expect.anything(),
+    );
+    history.replaceState(null, "", "/");
+  },
+);
 
 test("혼자 있는 방장은 통화 전 중앙에서만, 통화 중 상단에서만 초대한다", async () => {
   useSession.setState({ current: { ...current } });
@@ -206,13 +260,63 @@ test("배포 첫 화면에서 기존 방으로 복귀하면 홈을 거치지 않
     .mockResolvedValueOnce(details("012345", resumeFixture.session_version));
   vi.stubGlobal("fetch", request);
   openRoom("/");
+  fireEvent.click(screen.getByRole("button", { name: "입장 도움말" }));
   fireEvent.click(screen.getByRole("button", { name: "기존 방으로 돌아가기" }));
   await screen.findByRole("button", { name: "통화 연결" });
   expect(screen.queryByRole("link", { name: "방으로 돌아가기" })).toBeNull();
   expect(request).toHaveBeenCalledTimes(3);
 });
 
-test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화만 끊으면 방에 남는다", async () => {
+test("참여 중인 게스트는 홈 주소를 열어도 하나의 음성 채널이 있는 현재 방으로 돌아온다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const request = mockCurrentRoom();
+  openRoom("/screens/home");
+  const heading = await screen.findByRole("heading", { name: "현재 방" });
+  expect(screen.getByText("나님의 방")).toBeDefined();
+  expect(heading.parentElement?.textContent).toBe("현재 방1 / 2명배틀그라운드");
+  const rail = screen.getByLabelText("임시방 정보");
+  expect(rail.querySelectorAll(".cr-channel")).toHaveLength(1);
+  expect(rail.textContent).not.toContain("내 언어");
+  expect(screen.queryByRole("button", { name: /홈/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /홈/ })).toBeNull();
+  expectDetailsOnly(request);
+});
+
+test("배포 방의 통화 제어에서 내 프로필과 현재 방의 동의 설정을 연다", async () => {
+  vi.stubEnv("DEV", false);
+  const consent = {
+    aiProcessing: true,
+    voiceEnrollment: false,
+    transcript: false,
+  };
+  useSession.setState({
+    current: { ...current, entry: { session: current, consent } },
+  });
+  const request = mockCurrentRoom();
+  openRoom("/rooms/current");
+  const dock = within(await screen.findByRole("region", { name: "통화 제어" }));
+  const profile = dock.getByRole("button", { name: "내 프로필" });
+  expect(profile.textContent).toContain("게스트 · 배틀그라운드");
+  fireEvent.click(profile);
+  const info = screen.getByRole("dialog", { name: "내 프로필" });
+  expect(info.textContent).toContain("방장 · 음성 연결 대기");
+  expect(info.textContent).toContain("배틀그라운드 · 현재 방");
+  expect(info.textContent).toContain("말하기 · 한국어");
+  expect(info.textContent).toContain("듣기 · 한국어");
+  fireEvent.click(within(info).getByRole("button", { name: "닫기" }));
+  expect(profile.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(dock.getByRole("button", { name: "설정" }));
+  const settings = within(screen.getByRole("dialog", { name: "방 설정" }));
+  expect(settings.getByRole("button", { name: "내 목소리" })).toBeDefined();
+  expect(settings.getByRole("button", { name: "방 용어집" })).toBeDefined();
+  const name = "대화 기록 동의 설정";
+  fireEvent.click(settings.getByRole("button", { name }));
+  expect(screen.getByRole("dialog", { name })).toBeDefined();
+  expectDetailsOnly(request);
+});
+
+test("배포 방에서 방 나가기와 통화만 종료를 구분하고 통화만 끊으면 방에 남는다", async () => {
   vi.stubEnv("DEV", false);
   useSession.setState({ current: { ...current } });
   mockCurrentRoom();
@@ -220,8 +324,17 @@ test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화�
   await screen.findByRole("button", { name: "통화 연결" });
   expect(screen.queryByRole("button", { name: /방 종료|퇴장/ })).toBeNull();
   expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
-  expect(screen.queryByRole("button", { name: "통화 나가기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "통화만 종료" })).toBeNull();
   expect(screen.queryByText(/시연|Alex|도윤/)).toBeNull();
+  const dock = within(screen.getByRole("region", { name: "통화 제어" }));
+  expect(screen.getByText("통화 참여 전")).toBeDefined();
+  const button = (name: string) =>
+    dock.getByRole<HTMLButtonElement>("button", { name });
+  expect(dock.getByText("음성 연결 대기")).toBeDefined();
+  expect(dock.getByText("현재 방")).toBeDefined();
+  for (const name of ["마이크", "듣기", "통역", "화면 공유"]) {
+    expect(button(name).disabled).toBe(true);
+  }
   act(() =>
     useRoomCall.setState({
       call: {
@@ -235,9 +348,294 @@ test("배포 방에서 방 나가기와 통화 나가기를 구분하고 통화�
     }),
   );
   expect(screen.getByRole("button", { name: "방 나가기" })).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "통화 나가기" }));
+  expect(dock.getByText("음성 연결됨")).toBeDefined();
+  expect(button("마이크").disabled).toBe(false);
+  expect(button("마이크").getAttribute("aria-pressed")).toBe("false");
+  expect(button("듣기").disabled).toBe(true);
+  expect(button("화면 공유").disabled).toBe(true);
+  act(() => {
+    const call = useRoomCall.getState().call!;
+    useRoomCall.setState({ call: { ...call, connection: "reconnecting" } });
+  });
+  expect(dock.getByText("음성 다시 연결 중")).toBeDefined();
+  expect(screen.queryByText("듣는 중")).toBeNull();
+  fireEvent.click(button("통화만 종료"));
+  expect(screen.getByRole("heading", { name: "통화에서 나감" })).toBeDefined();
+  expect(document.querySelector(".cr-dock .cr-actions")).toBeNull();
+  for (const name of ["마이크", "듣기", "통역", "화면 공유"]) {
+    expect(button(name).disabled).toBe(true);
+  }
+  expect(button("내 프로필").disabled).toBe(false);
+  expect(button("설정").disabled).toBe(false);
   expect(useRoomCall.getState().call).toBeNull();
   expect(useSession.getState().current?.roomId).toBe(current.roomId);
+});
+
+test("통화를 끊은 사람은 음성 채널과 카드에서만 빠지고 방 인원은 유지된다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const info = await details().json();
+  info.room.capacity = 4;
+  info.participants.push({
+    participant_id: "p_guest",
+    number: 2,
+    nickname: "손님",
+    speak_lang: "en",
+  });
+  vi.stubGlobal("fetch", async () => Response.json(info));
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  const channel = within(
+    screen.getByRole("complementary", { name: "임시방 정보" }),
+  );
+  const update = (volumes: Record<string, number>) =>
+    act(() =>
+      useRoomCall.setState({
+        call: {
+          connection: "connected",
+          micOn: false,
+          interpretation: "off",
+          soundBlocked: false,
+          speaking: [],
+          volumes,
+        },
+      }),
+    );
+  const lists = () => screen.getAllByRole("list", { name: "음성 채널 참여자" });
+  update({ p_guest: 0 });
+  expect(channel.getByText("2 / 4명")).toBeDefined();
+  expect(lists()).toHaveLength(2);
+  for (const list of lists()) {
+    expect(within(list).getByText("손님")).toBeDefined();
+  }
+  update({});
+  expect(channel.getByText("1 / 4명")).toBeDefined();
+  expect(screen.getByText("2 / 4명")).toBeDefined();
+  expect(lists()).toHaveLength(2);
+  for (const list of lists()) {
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).queryByText("손님")).toBeNull();
+  }
+  const end = screen.getByRole("button", { name: "통화만 종료" });
+  expect(end.textContent).toBe("");
+  expect(end.querySelector("svg")).not.toBeNull();
+  fireEvent.click(end);
+  expect(document.querySelector(".cr-list li, .cr-members li")).toBeNull();
+  expect(channel.queryByText(/4명/)).toBeNull();
+  expect(screen.getByText("2 / 4명")).toBeDefined();
+  expect(useSession.getState().current?.roomId).toBe(current.roomId);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "통화 연결" })
+      .disabled,
+  ).toBe(false);
+});
+
+test("통화 연결 전에 취소하면 자동 연결을 다시 시도하지 않고 참여 전으로 돌아온다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const token = delayedResponse();
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(details("012345"))
+    .mockReturnValueOnce(token.promise);
+  vi.stubGlobal("fetch", request);
+  const create = vi.spyOn(liveCall, "createLiveCall").mockImplementation(() => {
+    throw new Error("취소한 통화에 연결하면 안 됩니다.");
+  });
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "통화 연결" }));
+  await screen.findByRole("heading", { name: "통화 연결 중" });
+  fireEvent.click(screen.getByRole("button", { name: "통화만 종료" }));
+  await act(async () => {
+    token.resolve(Response.json({ livekit_token: current.livekitToken }));
+  });
+  expect(useRoomCall.getState()).toMatchObject({
+    callAttempted: true,
+    leftCall: false,
+    connecting: false,
+    call: null,
+  });
+  expect(screen.getByText("통화 참여 전")).toBeDefined();
+  expect(create).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(useSession.getState().current).toBe(current);
+});
+
+function mockVoiceConnection() {
+  const join = vi.fn();
+  const setMicrophone = vi.fn();
+  vi.spyOn(liveCall, "createLiveCall").mockImplementation((_, __, update) => ({
+    join,
+    setMicrophone,
+    setInterpretationEnabled: vi.fn(),
+    setInterpretationVolume: vi.fn(),
+    startSound: vi.fn(),
+    leave: vi.fn(),
+    setParticipants: () =>
+      update({
+        connection: "connected",
+        micOn: false,
+        interpretation: "off",
+        soundBlocked: false,
+        speaking: [],
+        volumes: {},
+      }),
+  }));
+  return { join, setMicrophone };
+}
+
+test("왼쪽 음성 채널에서 최초 입장과 재입장마다 마이크를 끈 채 한 번만 연결한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const { join, setMicrophone } = mockVoiceConnection();
+  const token = vi.fn(async () =>
+    Response.json({ livekit_token: current.livekitToken }),
+  );
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/livekit-token") ? token() : details(),
+  );
+  openRoom("/rooms/current");
+  const channel = { name: "현재 방 음성 채널 입장" };
+  const rail = within(await screen.findByLabelText("임시방 정보"));
+  for (const attempt of [1, 2]) {
+    const entry = rail.getByRole("button", channel);
+    fireEvent.click(entry);
+    expect(rail.queryByRole("button", channel)).toBeNull();
+    const pending = screen.getByRole<HTMLButtonElement>("button", {
+      name: "연결하고 있어요",
+    });
+    expect(pending.disabled).toBe(true);
+    fireEvent.click(pending);
+    await screen.findByText("음성 연결됨");
+    expect(rail.queryByRole("button", channel)).toBeNull();
+    expect(token).toHaveBeenCalledTimes(attempt);
+    expect(join).toHaveBeenCalledTimes(attempt);
+    expect(setMicrophone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "통화만 종료" }));
+    expect(useSession.getState().current).toBe(current);
+  }
+});
+
+test("방을 만든 직후에만 코드 발급과 마이크를 끈 통화 연결을 한 번씩 요청한다", async () => {
+  vi.stubEnv("DEV", false);
+  vi.stubGlobal("crypto", webcrypto);
+  const info = await details().json();
+  info.invite = { invite_url: "https://example.test/i/test", room_code: null };
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET") return Response.json(info);
+    requests.push(url);
+    if (url.endsWith("/rooms"))
+      info.room.game = JSON.parse(String(init.body)).game;
+    if (url.endsWith("/guest-sessions"))
+      return new Response(null, { status: 204 });
+    if (url.endsWith("/invite-code"))
+      return Response.json({ room_code: "024680" });
+    if (url.endsWith("/livekit-token"))
+      return Response.json({ livekit_token: current.livekitToken });
+    return Response.json({
+      room_id: current.roomId,
+      participant_id: current.participantId,
+      room_token: current.roomToken,
+      livekit_token: current.livekitToken,
+      invite_url: info.invite.invite_url,
+    });
+  });
+  const { join, setMicrophone } = mockVoiceConnection();
+  openRoom("/rooms/new", true);
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  change("방 이름", "현재 방");
+  change("게임", "valorant");
+  click("다음");
+  change("이 방에서 쓸 닉네임", "나");
+  change("내가 말할 언어", "ja");
+  change("통역을 들을 언어", "en");
+  fireEvent.click(screen.getByLabelText(/필수.*게스트 이용약관/));
+  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
+  click("설정 확인");
+  expect(requests).toEqual([]);
+  click("방 만들기");
+  await screen.findByText("음성 연결됨");
+  expect(info.room.game).toBe("valorant");
+  const heading = screen.getByRole("heading", { name: "현재 방" });
+  expect(heading.parentElement?.textContent).toBe("현재 방1 / 2명발로란트");
+  expect(setMicrophone).not.toHaveBeenCalled();
+  click("초대");
+  await screen.findByText("024680");
+  click("닫기");
+  click("통화만 종료");
+  fireEvent.click(screen.getByRole("link", { name: "테스트 화면 이동" }));
+  fireEvent.click(await screen.findByRole("link", { name: "방으로 돌아가기" }));
+  await screen.findByRole("heading", { name: "통화에서 나감" });
+  expect(document.querySelector(".cr-dock .cr-actions")).toBeNull();
+  expect(join).toHaveBeenCalledTimes(1);
+  expect(requests.sort()).toEqual([
+    "/api/v1/guest-sessions",
+    "/api/v1/rooms",
+    "/api/v1/rooms/r_active/invite-code",
+    "/api/v1/rooms/r_active/livekit-token",
+  ]);
+  click("통화 연결");
+  const dock = within(screen.getByRole("region", { name: "통화 제어" }));
+  await dock.findByText("음성 연결됨");
+  expect(dock.getByRole("button", { name: "통화만 종료" })).toBeDefined();
+  expect(join).toHaveBeenCalledTimes(2);
+  expect(setMicrophone).not.toHaveBeenCalled();
+
+  cleanup();
+  useSession.setState({ current: null });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(preview)),
+  );
+  openRoom("/i/test-link");
+  await screen.findByLabelText("닉네임");
+  const language = (label: string) =>
+    screen.getByLabelText<HTMLSelectElement>(label).value;
+  expect(language("내가 말할 언어")).toBe("ja");
+  expect(language("통역을 들을 언어")).toBe("en");
+  expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+});
+
+test.each([
+  [true, "off", "같은 언어 · 원음"],
+  [false, "off", "통역 꺼짐"],
+  [true, "preparing", "통역 준비 중"],
+  [true, "failed", "통역 실패 · 원음"],
+] as const)("통역 %s, %s → %s", async (on, state, label) => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const info = await details().json();
+  info.my_settings.interpretation_on = on;
+  info.my_settings.listen_lang = "en";
+  info.participants.push({
+    participant_id: "p_guest",
+    number: 2,
+    nickname: "손님",
+    speak_lang: "en",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(info)),
+  );
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: state,
+        soundBlocked: false,
+        speaking: [],
+        volumes: { p_guest: 1 },
+      },
+    }),
+  );
+  expect(screen.getByText(label)).toBeDefined();
 });
 
 test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대 정보는 사라진다", async () => {
@@ -273,7 +671,7 @@ test("발급 권한만 잃은 참여자는 방에 남고 이전 방장용 초대
 });
 
 test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
-  "홈에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
+  "다른 화면에서 같은 방으로 돌아와도 발급 중 중복 요청을 막고 최신 코드만 복사한다 (%s)",
   async (order) => {
     useSession.setState({ current });
     const issue = delayedResponse();
@@ -300,7 +698,7 @@ test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
     fireEvent.click(await screen.findByRole("button", button));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
-    fireEvent.click(screen.getByRole("link", { name: "PingPong 홈" }));
+    fireEvent.click(screen.getByRole("link", { name: "테스트 화면 이동" }));
     const back = await screen.findByRole("link", { name: "방으로 돌아가기" });
     await waitFor(() =>
       expect(client.getQueryCache().getAll()).toHaveLength(0),
@@ -316,6 +714,11 @@ test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
       expect(pending.hasAttribute("disabled")).toBe(true);
       expect(screen.queryByRole("button", copy)).toBeNull();
       expect(screen.queryByText("012345")).toBeNull();
+      expect(
+        screen.queryByDisplayValue("https://example.test/012345"),
+      ).toBeNull();
+      const share = screen.getByRole("button", { name: "초대 링크 복사" });
+      expect(share.hasAttribute("disabled")).toBe(true);
       fireEvent.click(pending);
       expect(post).toHaveBeenCalledTimes(1);
     }
@@ -330,10 +733,16 @@ test.each(["조회 먼저", "발급 먼저", "발급 응답 유실"])(
       fireEvent.click(await screen.findByRole("button", invite));
     }
     await screen.findByText("023456");
+    const link = screen.getByLabelText<HTMLInputElement>("초대 링크");
+    expect(link.value).toBe("https://example.test/023456");
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", copy));
     expect(writeText).toHaveBeenCalledWith("023456");
     fireEvent.click(screen.getByRole("button", button));
     await screen.findByText("034567");
+    expect(link.value).toBe("https://example.test/034567");
+    fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
+    expect(writeText).toHaveBeenLastCalledWith(link.value);
     expect(post).toHaveBeenCalledTimes(2);
   },
 );
@@ -578,8 +987,9 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
 });
 
 test.each(["left", "removed"])(
-  "본인의 %s 이벤트를 받으면 초대 화면으로 이동하고 실제 세션을 정리한다",
+  "본인의 %s 이벤트를 받으면 퇴장 사유에 따라 이동하고 실제 세션을 정리한다",
   async (reason) => {
+    vi.stubEnv("DEV", false);
     useSession.setState({ current });
     const request = mockCurrentRoom();
     openRoom("/rooms/current");
@@ -593,7 +1003,9 @@ test.each(["left", "removed"])(
         data: { participant_id: current.participantId, count: 0, reason },
       }),
     );
-    await screen.findByRole("heading", { name: "코드 입력 화면" });
+    await screen.findByRole("heading", {
+      name: reason === "left" ? "로그인" : "코드 입력 화면",
+    });
     expect(useSession.getState().current).toBeNull();
     expect(request).toHaveBeenCalledTimes(1);
   },
@@ -655,7 +1067,8 @@ test("배포 방에서 퇴장을 취소하면 자리를 유지하고 확인한 �
   request.mockResolvedValueOnce(new Response(null, { status: 204 }));
   fireEvent.click(leave);
   fireEvent.click(screen.getByRole("button", { name: "나가기" }));
-  await screen.findByRole("heading", { name: "코드 입력 화면" });
+  await screen.findByRole("heading", { name: "로그인" });
+  await screen.findByText("방에서 퇴장했어요.");
   expect(request).toHaveBeenCalledTimes(2);
   expect(request).toHaveBeenLastCalledWith(
     "/api/v1/rooms/r_active/participants/me",
@@ -680,7 +1093,7 @@ test("배포 방에 참여 중일 때만 문서를 닫기 전에 확인한다", 
   expect(leaving()).toBe(false);
 });
 
-test("배포 통화 화면에서 통역 음량을 기본값보다 높게 조절한다", async () => {
+test("듣기 모드와 하단 통역 버튼을 동기화하고 통역 음량을 기본값보다 높게 조절한다", async () => {
   vi.stubEnv("DEV", false);
   useSession.setState({ current });
   mockCurrentRoom();
@@ -698,11 +1111,32 @@ test("배포 통화 화면에서 통역 음량을 기본값보다 높게 조절�
       },
     }),
   );
+  const dock = within(screen.getByRole("region", { name: "통화 제어" }));
+  const toggle = dock.getByRole("button", { name: "통역" });
+  const slash = () => toggle.querySelector('path[d="M2 2 22 22"]');
+  const original = screen.getByRole("button", { name: "원음" });
+  const translated = screen.getByRole("button", { name: "번역음" });
+  expect(translated.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(toggle);
+  expect(original.getAttribute("aria-pressed")).toBe("true");
+  expect(useRoomCall.getState().originalOnly).toBe(true);
+  expect(slash()).not.toBeNull();
+  fireEvent.click(translated);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(original);
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(toggle);
+  expect(translated.getAttribute("aria-pressed")).toBe("true");
+  expect(useRoomCall.getState().originalOnly).toBe(false);
+  expect(slash()).toBeNull();
   const slider = screen.getByRole("slider", { name: "통역 음량" });
   expect(slider.getAttribute("aria-valuetext")).toBe("100%");
   fireEvent.change(slider, { target: { value: "150" } });
   expect(useRoomCall.getState().interpretationVolume).toBe(150);
   expect(slider.getAttribute("aria-valuetext")).toBe("150%");
+  fireEvent.click(screen.getByRole("button", { name: "듣기 · 한국어" }));
+  const language = screen.getByRole("dialog", { name: "통역 언어" });
+  expect(language.textContent).toContain("듣기 · 한국어");
 });
 
 test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선택"])(

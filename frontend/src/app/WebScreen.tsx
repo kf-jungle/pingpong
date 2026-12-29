@@ -98,7 +98,6 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
             </>
           )}
           <Link to="/screens/login">로그인으로 돌아가기</Link>
-          <Link to="/screens/home">홈 둘러보기</Link>
         </div>
       </section>
     </div>
@@ -128,27 +127,33 @@ const entryPaths: Partial<Record<ScreenId, keyof typeof entryTitles>> = {
 export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
   const { pathname } = useLocation();
   const current = useSession((s) => s.current);
-  const path = backdrop
-    ? "home"
-    : pathname === "/"
-      ? "login"
-      : pathname.slice("/screens/".length);
+  const path =
+    backdrop || pathname === "/" ? "login" : pathname.slice("/screens/".length);
   const id = Object.hasOwn(parents, path)
     ? parents[path as keyof typeof parents]
     : path;
   const entry = Object.hasOwn(entryPaths, id)
     ? entryPaths[id as ScreenId]
     : undefined;
-  if (!backdrop && current && id === "party-call")
+  // 회원 세션 연동 전에는 배포 화면의 방 참여자도 게스트다.
+  if (!backdrop && id === "home")
+    return (
+      <Navigate to={current ? "/rooms/current" : "/screens/login"} replace />
+    );
+  if (
+    !backdrop &&
+    current &&
+    (id === "party-call" || (entry && id !== "server-create"))
+  )
     return <Navigate to="/rooms/current" replace />;
   return (
     <div id="big" className="web">
-      {entry && (!current || id === "server-create") ? (
+      {entry ? (
         <main className="sc t-b v2" data-screen={entry}>
           <Entry id={entry} />
         </main>
       ) : (
-        <Workspace id={entry ? "home" : id} backdrop={backdrop} />
+        <Workspace id={id} backdrop={backdrop} />
       )}
     </div>
   );

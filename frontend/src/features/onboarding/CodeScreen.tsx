@@ -37,7 +37,9 @@ export function CodeScreen({ showError = false }: { showError?: boolean }) {
               </p>
             )}
             <div className="room-links">
-              <Link to="/rooms/new">게스트로 방 만들기</Link>
+              <Link to="/rooms/new" state={{ guest: true }}>
+                게스트로 방 만들기
+              </Link>
             </div>
             <div className="fld">
               <span className="lb">초대 코드</span>

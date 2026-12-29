@@ -5,7 +5,6 @@ import {
   CircleUserRound,
   Compass,
   Gamepad2,
-  House,
   MessageSquare,
   PanelLeft,
   Plus,
@@ -23,7 +22,6 @@ import { panels, settings } from "./pages";
 import "./workspace.css";
 
 const nav = [
-  ["home", "파티 찾기", Gamepad2],
   ["search", "대화 찾기", Search],
   ["friends", "친구", Users],
   ["explore", "게임별 서버", Compass],
@@ -68,9 +66,12 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
           <div className="in">
             <aside className="sy-side">
               <div className="sy-server">
-                <Link to="/screens/home" className="web-logo">
+                <Link
+                  to={current ? "/rooms/current" : "/screens/login"}
+                  className="web-logo"
+                >
                   <img className="sy-mark" src="/pingpong.svg" alt="PingPong" />
-                  <b className="t">홈</b>
+                  <b className="t">PingPong</b>
                 </Link>
                 <button
                   type="button"
@@ -83,10 +84,6 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
               </div>
               {setting ? (
                 <nav className="sy-tree sy-settings-nav" aria-label="설정">
-                  <Link className="sy-item" to="/screens/home">
-                    <House className="ic" />
-                    홈으로
-                  </Link>
                   {Object.entries(settings).map(([key, label]) => (
                     <Link
                       key={key}
@@ -102,10 +99,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   </Link>
                 </nav>
               ) : (
-                <nav className="sy-tree" aria-label="홈">
+                <nav className="sy-tree" aria-label="메뉴">
                   <Link className="sy-item" to="/rooms/new">
                     <Plus className="ic" />
-                    파티 만들기
+                    임시방 만들기
                   </Link>
                   {nav.map(([key, label, Icon]) => (
                     <Link
@@ -208,7 +205,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     <div>
                       <h2>게임 서버</h2>
                       <p className="mut">
-                        게임을 선택해 파티방을 만들거나 초대로 입장하세요.
+                        게임을 선택해 임시방을 만들거나 초대로 입장하세요.
                       </p>
                     </div>
                     {!current && <RoomHome />}

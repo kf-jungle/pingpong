@@ -2,12 +2,13 @@ import { useEffect } from "react";
 import {
   connectRoomSession,
   disconnectRoomSession,
+  issueRoomCode,
   useRoomSession,
 } from "./roomSession";
 import { useNavigate } from "react-router";
 import { move, notify, read } from "../../app/store";
 import { roomCode } from "./roomSchemas";
-import { joinRoomCall } from "./roomCall";
+import { joinRoomCall, useRoomCall } from "./roomCall";
 import { useRoom } from "./useRoom";
 import { useSession } from "./session";
 
@@ -25,22 +26,37 @@ export function RoomRealtime() {
       s.connectionState === "connected" && !s.authErrorCode && !s.syncErrorCode,
   );
   const room = useRoom(
-    currentSession?.resumeTarget === "call" ? currentSession : null,
+    currentSession?.freshHost || currentSession?.resumeTarget === "call"
+      ? currentSession
+      : null,
   );
   useEffect(() => {
     if (
       !readyForCall ||
       !room ||
       !currentSession?.entry ||
-      currentSession.resumeTarget !== "call" ||
+      useRoomSession.getState().leaving ||
       useSession.getState().current !== currentSession
     )
       return;
-    // 재인증이나 경로 전환 때마다 통화를 다시 시작하지 않도록 복귀 요청을 한 번만 소비한다.
+    // 재인증·경로 전환이나 수동 통화 종료 후에는 생성 직후의 동작을 반복하지 않는다.
     useSession.setState({
-      current: { ...currentSession, resumeTarget: undefined },
+      current: {
+        ...currentSession,
+        freshHost: undefined,
+        resumeTarget: undefined,
+      },
     });
-    void joinRoomCall(currentSession, room, currentSession.livekitToken);
+    if (currentSession.freshHost) {
+      if (room.hostId !== room.myId) return;
+      if (room.invite && !room.invite.code)
+        void issueRoomCode(currentSession, null);
+      // 초대 발급 실패와 통화 실패는 각자 재시도한다. 복귀 토큰은 실제 복귀에만 쓴다.
+      if (!useRoomCall.getState().callAttempted)
+        void joinRoomCall(currentSession, room);
+    } else {
+      void joinRoomCall(currentSession, room, currentSession.livekitToken);
+    }
   }, [currentSession, readyForCall, room]);
   useEffect(() => {
     if (!roomId || !participantId || !roomToken) return;
@@ -90,10 +106,13 @@ export function RoomRealtime() {
         ? "방장이 회원님을 내보냈어요."
         : "방에서 퇴장했어요."
       : undefined;
-    void navigate("/screens/code", {
-      replace: true,
-      state: { roomAccessLost: !left, leftMessage },
-    });
+    void navigate(
+      left && !state.removedByHost ? "/screens/login" : "/screens/code",
+      {
+        replace: true,
+        state: { roomAccessLost: !left, leftMessage },
+      },
+    );
     if (import.meta.env.DEV && leftMessage) notify(leftMessage);
   }, [ended, left, roomToken, navigate]);
   return null;

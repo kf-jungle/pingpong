@@ -220,7 +220,9 @@ export function ServerSidebar() {
             {inRoom ? (
               <Link to="/rooms/current">참여 중인 파티로 돌아가기</Link>
             ) : (
-              <Link to="/rooms/new">게스트로 방 만들기</Link>
+              <Link to="/rooms/new" state={{ guest: true }}>
+                게스트로 방 만들기
+              </Link>
             )}
             <Link to="/screens/code">코드로 입장</Link>
           </div>

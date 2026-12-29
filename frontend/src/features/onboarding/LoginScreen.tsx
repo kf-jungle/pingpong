@@ -90,11 +90,8 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                 <h2>초대 코드를 받았나요?</h2>
                 {children ?? (
                   <>
-                    <p className="mut">가입 없이 파티방에 입장할 수 있어요.</p>
+                    <p className="mut">가입 없이 임시방에 입장할 수 있어요.</p>
                     <RoomHome />
-                    <Link to="/screens/home" className="web-browse">
-                      홈 둘러보기
-                    </Link>
                   </>
                 )}
               </section>

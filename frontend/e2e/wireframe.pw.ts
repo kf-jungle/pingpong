@@ -160,7 +160,12 @@ test("홈에서 만석인 파티를 조회하고 빈자리가 나면 프로필�
   await page.getByRole("button", { name: "빈자리 다시 확인" }).click();
   await expect(page.locator(".room-banner")).toContainText("1/2");
   await expect(page.getByLabel("닉네임")).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(4);
+  await expect(page.getByRole("checkbox")).toHaveCount(5);
+  await expect(page.getByRole("checkbox", { name: /전체 동의/ })).toHaveCount(
+    1,
+  );
+  await expect(page.getByRole("checkbox", { name: /^필수/ })).toHaveCount(2);
+  await expect(page.getByRole("checkbox", { name: /^선택/ })).toHaveCount(2);
 });
 test("서버 예시와 게스트 기기 점검은 파티 코드와 별개로 동작한다", async ({
   page,

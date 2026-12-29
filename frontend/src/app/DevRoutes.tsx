@@ -1,3 +1,4 @@
+import { inviteCodeFromPath } from "../features/room/roomSchemas";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { action, control, dismiss } from "./actions";
@@ -237,7 +238,7 @@ export default function DevRoutes() {
   if (pathname === "/dev/call") return <CallDevPage />;
   if (pathname.startsWith("/dev/"))
     return <DevPages api={pathname === "/dev/api"} />;
-  if (pathname.startsWith("/i/") || pathname.startsWith("/rooms/"))
+  if (inviteCodeFromPath(pathname) !== null || pathname.startsWith("/rooms/"))
     return <RoomScreen key={pathname} home={<Screen />} />;
   return <Screen key={pathname} />;
 }

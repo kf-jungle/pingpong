@@ -3,6 +3,8 @@ import { ApiError } from "../../shared/api/client";
 import {
   currentRoomSession,
   defaultRoomApi,
+  issueCode,
+  requireRoomConnection,
   leaveRoom,
   roomError,
   type FetchRoomDetail,
@@ -46,6 +48,9 @@ export type RoomSessionState = {
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
+  issuingCode: boolean;
+  issueError: string | null;
+  codeBeforeIssue: string | null;
   participants: Record<string, RoomParticipant>;
   mySettings: RoomSettings | null;
   interpretationStatus: InterpretationStatus;
@@ -70,6 +75,9 @@ const initialSessionState: RoomSessionState = {
   syncErrorCode: null,
   room: null,
   invite: null,
+  issuingCode: false,
+  issueError: null,
+  codeBeforeIssue: null,
   participants: {},
   mySettings: null,
   interpretationStatus: { state: "ok", stage: null },
@@ -108,6 +116,65 @@ export function refreshRoomForCall() {
   )
     return;
   return refresh?.();
+}
+
+// 생성 직후와 초대창이 같은 발급 상태를 사용한다. 표시한 코드가 이미 바뀌었다면 재발급하지 않는다.
+export async function issueRoomCode(
+  session: RoomSession,
+  displayedCode: string | null,
+) {
+  const generation = sessionGeneration;
+  function isHost() {
+    const state = useRoomSession.getState();
+    return (
+      generation === sessionGeneration &&
+      useSession.getState().current?.roomToken === session.roomToken &&
+      state.roomId === session.roomId &&
+      state.myParticipantId === session.participantId &&
+      state.room?.hostParticipantId === session.participantId
+    );
+  }
+  const state = useRoomSession.getState();
+  if (
+    !isHost() ||
+    state.issuingCode ||
+    state.leaving ||
+    state.invite?.roomCode !== displayedCode
+  )
+    return;
+  useRoomSession.setState({
+    issuingCode: true,
+    issueError: null,
+    codeBeforeIssue: null,
+  });
+  try {
+    requireRoomConnection();
+    const code = await issueCode(session);
+    if (isHost()) updateRoomCode(code);
+  } catch (error) {
+    if (!isHost()) return;
+    // 방장 권한만 바뀌었을 수 있으므로 발급을 반복하지 않고 방 정보만 확인한다.
+    if (roomAccessError(error)) {
+      useRoomSession.setState({
+        issueError: "초대 코드를 발급하지 못했어요. 다시 시도해 주세요.",
+      });
+      await refreshRoomSession();
+      return;
+    }
+    useRoomSession.setState({ issueError: roomError(error) });
+    if (
+      error instanceof ApiError &&
+      (error.status === 0 ||
+        (error.status >= 400 && error.status < 500 && error.status !== 408))
+    )
+      return;
+    // 응답이 유실되면 상세 조회에서 이전 코드와 대조하기 전까지 복사를 막는다.
+    useRoomSession.setState({ codeBeforeIssue: displayedCode });
+    updateRoomCode(null);
+  } finally {
+    if (generation === sessionGeneration)
+      useRoomSession.setState({ issuingCode: false });
+  }
 }
 
 // 코드 발급 이전에 시작된 상세 조회가 늦게 끝나도 이전 코드가 다시 노출되지 않게 한다.
@@ -247,6 +314,13 @@ function applyRoomDetail(
     myParticipantId: baseState.myParticipantId,
     room: baseState.room,
     invite: baseState.invite,
+    // 발급 전과 같은 코드라면 실제 재발급 실패 안내를 유지한다.
+    ...(!detail.invite ||
+    (detail.invite.roomCode &&
+      detail.invite.roomCode !==
+        (state.codeBeforeIssue ?? state.invite?.roomCode))
+      ? { issueError: null, codeBeforeIssue: null }
+      : {}),
     participants: baseState.participants,
     mySettings: baseState.mySettings,
     voiceCloneStatus: baseState.voiceCloneStatus,
@@ -296,10 +370,9 @@ function applyRoomEvent(
         return {};
       return {
         room: event.data.room,
-        invite:
-          event.data.room.hostParticipantId === state.myParticipantId
-            ? state.invite
-            : null,
+        ...(event.data.room.hostParticipantId !== state.myParticipantId
+          ? { invite: null, issueError: null, codeBeforeIssue: null }
+          : {}),
       };
     case "interpretation.status":
       return applyInterpretationStatus(state, event.data);

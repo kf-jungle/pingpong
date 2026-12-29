@@ -1,3 +1,5 @@
+import { webcrypto } from "node:crypto";
+import createRequest from "../../contracts/room/create.request.json";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -58,15 +60,111 @@ test("방을 만들 때 서버 모집이나 예시 채널 없이 바로 방 이�
     await screen.findByRole("link", { name: "게스트로 방 만들기" }),
   );
   await screen.findByLabelText("방 이름");
+  expect(screen.getByRole("dialog", { name: "임시방 만들기" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "로그인" })).toBeTruthy();
+  expect(screen.queryByLabelText("공개 범위")).toBeNull();
   expect(screen.queryByLabelText("임시방으로 만들기")).toBeNull();
   expect(screen.queryByLabelText("서버 선택")).toBeNull();
   fireEvent.click(screen.getByText("취소"));
   await screen.findByRole("link", { name: "게스트로 방 만들기" });
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(location.pathname).toBe("/screens/login");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지막에만 초대 전용 방을 요청한다", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(
+      Response.json({ code: "INVALID_REQUEST" }, { status: 422 }),
+    );
+  open("/rooms/new");
+  const room = await screen.findByLabelText<HTMLInputElement>("방 이름");
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.change(room, { target: { value: createRequest.name } });
+  fireEvent.change(screen.getByLabelText("최대 인원"), {
+    target: { value: String(createRequest.capacity) },
+  });
+  click("다음");
+  const nickname =
+    screen.getByLabelText<HTMLInputElement>("이 방에서 쓸 닉네임");
+  fireEvent.change(nickname, { target: { value: createRequest.nickname } });
+  const terms =
+    screen.getByLabelText<HTMLInputElement>(/필수.*게스트 이용약관/);
+  fireEvent.click(terms);
+  click("설정 확인");
+  expect(screen.queryByRole("button", { name: "방 만들기" })).toBeNull();
+  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
+  click("설정 확인");
+  expect(screen.getByText(/최대 2명 · 초대 전용/)).toBeTruthy();
+  click("이전");
+  expect(nickname.value).toBe(createRequest.nickname);
+  expect(terms.checked).toBe(true);
+  click("이전");
+  expect(room.value).toBe(createRequest.name);
+  click("다음");
+  click("설정 확인");
+  expect(fetch).not.toHaveBeenCalled();
+  const submit = screen.getByRole("button", { name: "방 만들기" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByText(/방 이름과 닉네임 등 입력 내용을 확인/);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    "/api/v1/guest-sessions",
+    expect.objectContaining({ method: "POST" }),
+  );
+  const [url, init] = vi.mocked(fetch).mock.calls[1];
+  expect(url).toBe("/api/v1/rooms");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({
+    ...createRequest,
+    request_id: expect.any(String),
+  });
+  click("이전");
+  expect(screen.getByLabelText<HTMLInputElement>(/닉네임/).value).toBe(
+    createRequest.nickname,
+  );
+});
+
+test("전체 동의 후 기본 목소리를 선택하거나 기록 동의를 취소해도 필수 동의는 유지한다", async () => {
+  open("/i/test-link");
+  await screen.findByLabelText("닉네임");
+  const checkbox = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name });
+  const all = checkbox(/전체 동의/);
+  const sample = checkbox(/음성 샘플 사용/);
+  const record = checkbox(/대화 기록 저장/);
+  const register = screen.getByLabelText<HTMLInputElement>("내 목소리 등록");
+  const basic = screen.getByLabelText<HTMLInputElement>("기본 목소리 사용");
+  expect(basic.checked).toBe(true);
+  fireEvent.click(register);
+  expect(sample.checked).toBe(false);
+  expect(sample.checkValidity()).toBe(false);
+  fireEvent.click(all);
+  expect(sample.checked).toBe(true);
+  expect(record.checked).toBe(true);
+  fireEvent.click(basic);
+  expect(sample.checked).toBe(false);
+  expect(sample.checkValidity()).toBe(true);
+  expect(record.checked).toBe(true);
+  fireEvent.click(record);
+  expect(all.indeterminate).toBe(true);
+  expect(checkbox(/게스트 이용약관/).checked).toBe(true);
+  expect(checkbox(/실시간 AI 통역/).checked).toBe(true);
+  fireEvent.click(all);
+  expect(register.checked).toBe(true);
+  fireEvent.click(all);
+  expect(basic.checked).toBe(true);
+  expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
 });
 
 test.each([
   "7K2-M9Q",
+  "abc012345",
   "demo-party-invite",
   "https://other.example/i/example",
   "https://other.example/i/012345",
@@ -80,7 +178,7 @@ test.each([
     fireEvent.change(await screen.findByLabelText("초대 코드 또는 링크"), {
       target: { value: input },
     });
-    fireEvent.click(screen.getByRole("button", { name: "초대 확인" }));
+    fireEvent.blur(screen.getByLabelText("초대 코드 또는 링크"));
     expect(screen.getByRole("alert")).toBeDefined();
     expect(fetch).not.toHaveBeenCalled();
   },
@@ -94,14 +192,14 @@ test("초대 코드는 입력 중에도 숫자 여섯 자리까지만 남기고 
   for (const [value, expected] of [
     ["한글abc", ""],
     ["0한1글2", "012"],
-    ["012-3 45", "012345"],
-    ["0123456", "012345"],
+    ["0123456", "012"],
   ]) {
     fireEvent.change(input, { target: { value } });
     expect(input.value).toBe(expected);
   }
   expect(fetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "초대 확인" }));
+  fireEvent.change(input, { target: { value: "012-3 45" } });
+  expect(input.value).toBe("012345");
   await screen.findByLabelText("닉네임");
   expect(fetch).toHaveBeenCalledWith(
     "/api/v1/invites/012345",
@@ -109,16 +207,28 @@ test("초대 코드는 입력 중에도 숫자 여섯 자리까지만 남기고 
   );
 });
 
+test("입력기 조합이 끝난 후에만 한 번 초대를 조회한다", async () => {
+  open("/");
+  const input = await screen.findByLabelText("초대 코드 또는 링크");
+  fireEvent.compositionStart(input);
+  fireEvent.change(input, { target: { value: "012345" } });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.compositionEnd(input);
+  await screen.findByLabelText("닉네임");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   ["012-345", "012345"],
   [location.origin + "/i/test-link", "test-link"],
   [location.origin + "/i/link-123_abc?from=chat#join", "link-123_abc"],
-])("배포 홈에서 초대를 확인하고 동의 화면을 연다 (%s)", async (input, code) => {
+])("초대 자동 조회 후 동의 화면을 연다 (%s)", async (input, code) => {
   open("/");
   fireEvent.change(await screen.findByLabelText("초대 코드 또는 링크"), {
     target: { value: input },
   });
-  fireEvent.click(screen.getByRole("button", { name: "초대 확인" }));
   await screen.findByLabelText("닉네임");
   expect(location.pathname).toBe("/rooms/join");
   expect(JSON.stringify(history.state)).not.toContain(code);
@@ -139,7 +249,7 @@ test("직접 연 초대 링크는 서버에서 확인한 방의 프로필로 연
   );
 });
 
-test("배포본에서도 목소리를 관리하고 기본 목소리로 홈에 돌아올 수 있다", async () => {
+test("배포본에서도 목소리를 관리하고 기본 목소리로 로그인 화면에 돌아올 수 있다", async () => {
   open("/screens/set-myvoice");
   const back = await screen.findByRole("button", {
     name: "기본 목소리로 계속",
@@ -188,9 +298,10 @@ test("방에서 새로고침하면 참여 상태를 먼저 확인하고 방이 �
   );
 });
 
-test("배포 홈에서는 기존 방 복귀를 직접 요청할 때만 참여 상태를 확인한다", async () => {
+test("배포 로그인에서는 기존 방 복귀를 직접 요청할 때만 참여 상태를 확인한다", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ state: "none" }));
   open("/");
+  fireEvent.click(await screen.findByRole("button", { name: "입장 도움말" }));
   const resume = await screen.findByRole("button", {
     name: "기존 방으로 돌아가기",
   });
@@ -219,8 +330,8 @@ test("오프라인에서 초대 조회를 중단하고 직접 다시 확인할 �
   }
 });
 
-test("배포 로그인은 예시 계정이나 인증 요청 없이 홈을 둘러볼 수 있다", async () => {
-  open("/screens/login");
+test("게스트가 회원 홈을 직접 열어도 예시 계정과 인증 요청 없이 로그인으로 이동한다", async () => {
+  open("/screens/home");
   await screen.findByRole("heading", { name: "로그인" });
   const email = screen.getByLabelText<HTMLInputElement>("이메일");
   expect(email.value).toBe("");
@@ -230,16 +341,18 @@ test("배포 로그인은 예시 계정이나 인증 요청 없이 홈을 둘러
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
   }
-  fireEvent.click(screen.getByRole("link", { name: "홈 둘러보기" }));
-  await screen.findByRole("heading", { name: "파티 찾기" });
-  expect(location.pathname).toBe("/screens/home");
+  expect(screen.queryByRole("link", { name: "홈 둘러보기" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "파티 찾기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "초대 확인" })).toBeNull();
+  expect(screen.queryByText("기존 방으로 돌아가기")).toBeNull();
+  expect(location.pathname).toBe("/screens/login");
   expect(document.body.textContent).not.toMatch(
     /도윤|Alex|게임 중|모집 중인 파티|음성 연결됨/,
   );
   expect(fetch).not.toHaveBeenCalled();
 });
 test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴다", async () => {
-  open("/screens/home");
+  open("/screens/explore");
   fireEvent.click(await screen.findByRole("button", { name: "발로란트" }));
   expect(
     screen.queryByRole("link", { name: "배틀그라운드 방 만들기" }),

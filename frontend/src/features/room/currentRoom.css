@@ -225,11 +225,15 @@
 }
 .cr-rail header,
 .cr-main header {
+  flex: none;
   min-height: 76px;
   flex-wrap: wrap;
   padding: 12px 16px 12px 20px;
 }
 .cr-ui .cr-rail header .cr-brand {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
   margin: 0;
   font-size: 16px;
   color: inherit;
@@ -238,6 +242,13 @@
   gap: 10px;
   background: none;
 }
+.cr-rail header div.cr-brand {
+  width: 34px;
+  flex-grow: 1;
+}
+.cr-brand img {
+  flex: none;
+}
 .cr-rail aside,
 .cr-dock {
   width: 271px;
@@ -245,20 +256,57 @@
 }
 .cr-rail aside {
   overflow-y: auto;
-  min-height: 120px;
+  min-height: 0;
 }
 .cr-rail h2 {
   color: var(--cr-muted);
   font-size: 14px;
   margin: 18px 12px 10px;
 }
-.cr-channel {
+.cr-rail .cr-channel {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #e9ebef;
-  padding: 5px 12px;
+  background: #eceef3;
+  padding: 8px 12px;
   border-radius: 9px;
+}
+.cr-rail button.cr-channel {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--cr-muted);
+  text-align: left;
+}
+.cr-rail button.cr-channel:is(:hover, :focus-visible) {
+  background: #e6e8ef;
+  color: #111318;
+  outline-offset: -2px;
+}
+/* 두 안내를 같은 칸에 놓아 마우스를 올려도 방 이름이 밀리지 않는다. */
+.cr-channel-hint {
+  display: grid;
+  justify-items: end;
+}
+.cr-channel-hint span {
+  grid-area: 1 / 1;
+}
+.cr-channel-hint span:first-child {
+  visibility: hidden;
+}
+.cr-channel-hint span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cr-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cr-channel:not(:hover, :focus-visible) .cr-channel-hint span:first-child {
+    visibility: visible;
+  }
+  .cr-channel:not(:hover, :focus-visible) .cr-channel-hint span:last-child {
+    visibility: hidden;
+  }
 }
 .cr-rail p {
   margin: 6px 12px;
@@ -267,17 +315,27 @@
 }
 .cr-rail .cr-list {
   display: grid;
-  gap: 6px;
-  padding-inline: 12px;
+  gap: 10px;
+  padding: 12px 12px 6px 40px;
   font-size: 14px;
+}
+.cr-ui .cr-host {
+  color: #ac6500;
+  vertical-align: text-bottom;
+  margin-inline-start: 5px;
 }
 .cr-list small,
 .cr-channel small {
   font-size: 13px;
 }
+.cr-channel b {
+  flex: 1;
+}
+.cr-list li > small {
+  margin-left: auto;
+}
 .cr-list li > small,
 .cr-channel small {
-  margin-left: auto;
   flex: none;
 }
 .cr-rail .cr-list .av {
@@ -295,27 +353,41 @@
   color: var(--cr-accent);
 }
 .cr-dock {
+  flex: none;
   margin-top: auto;
-  padding-block: 9px 0;
+  padding-block: 8px 0;
   background: white;
   border-top: 1px solid var(--cr-line);
-  font-size: 15px;
+  font-size: 14px;
 }
-.cr-dock .cr-actions,
-.cr-profile {
+.cr-dock .cr-actions {
   flex-wrap: nowrap;
-  gap: 12px;
-  padding-inline: 6px 0;
+  gap: 18px;
+  padding-left: 14px;
 }
 .cr-dock .cr-actions .av {
   font-size: 13px;
   width: 26px;
   height: 26px;
-  margin-inline: 4px;
+  margin-inline: -4px;
+}
+.cr-dock .cr-actions > div {
+  flex: 1;
+}
+.cr-dock .cr-actions > div,
+.cr-profile-info > span {
+  min-width: 0;
+}
+.cr-dock small,
+.cr-profile-info b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cr-dock small {
-  display: block;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
 }
 .cr-dock button {
   flex: none;
@@ -336,28 +408,59 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 8px 0;
 }
-.cr-controls button:only-child {
-  grid-column: 1 / -1;
+.cr-controls:first-child {
+  margin-top: 0;
 }
-.cr-controls button,
-.cr-controls button[aria-pressed="true"]:not(:disabled) {
-  background: var(--cr-soft);
-  color: inherit;
+.cr-controls button {
+  --control-bg: var(--cr-soft);
+  background: var(--control-bg);
 }
 .cr-controls button[aria-pressed="false"]:not(:disabled) {
+  --control-bg: #fff1f3;
   color: #a42e42;
-  background: #fff1f3;
+  background: var(--control-bg);
 }
 .cr-profile {
   border-top: 1px solid var(--cr-line);
-  padding-block: 9px;
+  padding-block: 8px;
+  gap: 4px;
+  color: var(--cr-muted);
 }
-.cr-ui .cr-profile .av {
+.cr-profile .cr-profile-info {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 3px 6px;
+  gap: 10px;
+  color: #111318;
+}
+.cr-profile-info svg {
+  margin-left: auto;
+  color: var(--cr-muted);
+}
+.cr-presence {
+  position: relative;
+  flex: none;
+}
+.cr-profile .cr-avatar {
   width: 34px;
   height: 34px;
 }
-.cr-profile button {
-  margin-left: auto;
+.cr-presence::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  background: var(--cr-muted);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+.cr-presence[data-online="true"]::after {
+  background: #28a66e;
 }
 .cr-main {
   flex: 1;
@@ -366,6 +469,25 @@
 .cr-main header {
   padding-inline: 0;
   gap: 16px;
+}
+.cr-room-heading,
+.cr-room-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cr-room-heading {
+  flex: 1;
+  min-width: 0;
+}
+.cr-room-heading[data-live="true"] {
+  min-width: min(100%, 320px);
+}
+.cr-room-heading small {
+  flex: none;
+}
+.cr-room-heading .cr-game {
+  max-width: 50%;
 }
 .cr-main header small,
 .cr-tools,
@@ -383,7 +505,7 @@
   margin-left: auto;
   gap: 6px;
 }
-/* 배포본에서는 아직 연결하지 않은 메뉴를 숨기고, 활성화되면 바로 노출한다. */
+/* 실제 방에서는 아직 연결하지 않은 메뉴를 숨긴다. */
 .cr-tools[data-live="true"] button:disabled {
   display: none;
 }
@@ -399,14 +521,24 @@
 }
 .cr-main .cr-members {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px 44px;
-  padding: 25px 12px;
+  flex: none;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  gap: 20px;
+  padding-block: 10px;
 }
 .cr-members li {
-  width: min(228px, 100%);
+  flex: 0 1 252px;
+  min-width: 180px;
+  padding: 12px;
+  border-radius: 12px;
   gap: 14px;
-  font-size: 17px;
+  scroll-snap-align: start;
+}
+.cr-members .cr-speaking {
+  background: #f7f5ff;
 }
 .cr-main .cr-members .av {
   width: 44px;
@@ -423,17 +555,51 @@
   margin-left: 8px;
   padding-left: 8px;
 }
-.cr-members .lucide {
+.cr-members li > .lucide {
   margin-left: auto;
   color: var(--cr-muted);
 }
-.cr-members .cr-speaking .lucide {
+.cr-members .cr-speaking > .lucide {
   color: var(--cr-accent);
 }
-.cr-main:has(.cr-tools [aria-pressed="false"]) .cr-members .av {
-  font-size: var(--cr-expanded-initial, 30px);
-  width: var(--cr-expanded-face, 80px);
-  height: var(--cr-expanded-face, 80px);
+.cr-main .cr-leave {
+  border-color: transparent;
+  padding-inline: 10px;
+}
+.cr-interpretation,
+.cr-interpretation button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr-interpretation {
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cr-line);
+}
+.cr-interpretation h2 svg {
+  color: var(--cr-accent);
+}
+.cr-interpretation small {
+  padding: 4px 10px;
+  background: var(--cr-soft);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 20px;
+}
+.cr-listening {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-left: auto;
+}
+.cr-listening > button {
+  padding: 4px 6px;
+  border: 0;
+  min-height: 34px;
+  font-size: 14px;
+  color: var(--cr-muted);
 }
 .cr-empty {
   display: grid;
@@ -454,6 +620,10 @@
   min-height: 32px;
   accent-color: var(--cr-accent);
   cursor: pointer;
+}
+.cr-volume input:focus {
+  outline: 2px solid var(--cr-accent);
+  outline-offset: 2px;
 }
 .cr-volume output {
   min-width: 5ch;
@@ -592,45 +762,121 @@
   margin-left: -6px;
 }
 @media (min-width: 721px) {
-  .cr-rail:has([hidden]) {
+  .cr-rail:has(aside[hidden]) {
     width: 68px;
   }
-  .cr-rail:has([hidden]) header {
+  .cr-rail:has(aside[hidden]) header {
     padding: 12px;
     justify-content: center;
   }
-  .cr-rail:has([hidden]) header :is(.cr-brand span, button[aria-label]) {
+  .cr-rail:has(aside[hidden]) header :is(.cr-brand span, button[aria-label]) {
     margin: 0;
   }
-  .cr-rail:has([hidden])
-    :is(.cr-brand span, .cr-profile, .cr-dock .cr-actions > :not(button)) {
+  .cr-rail:has(aside[hidden])
+    :is(
+      .cr-brand span,
+      .cr-profile-info > :not(.cr-presence),
+      .cr-dock .cr-actions > :not(button)
+    ) {
     display: none;
   }
-  .cr-rail:has([hidden]) .cr-dock {
+  .cr-rail:has(aside[hidden]) .cr-dock {
     width: 100%;
   }
-  .cr-rail:has([hidden]) .cr-actions {
+  .cr-rail:has(aside[hidden]) .cr-actions {
     padding: 0;
     justify-content: center;
   }
-  .cr-rail:has([hidden]) .cr-danger {
+  .cr-rail:has(aside[hidden]) .cr-danger {
     margin: 0;
   }
-  .cr-rail:has([hidden]) .cr-controls {
+  .cr-rail:has(aside[hidden]) .cr-profile {
+    flex-direction: column;
+  }
+  .cr-rail:has(aside[hidden]) .cr-profile-info {
+    padding: 4px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-controls {
     grid-template-columns: 1fr;
+  }
+}
+/* 낮은 창에서도 접힌 사이드바의 통화 종료와 프로필을 함께 표시한다. */
+@media (min-width: 721px) and (max-height: 450px) {
+  .cr-rail:has(aside[hidden]) header {
+    min-height: 44px;
+    padding: 2px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-brand {
+    display: none;
+  }
+  .cr-rail:has(aside[hidden]) .cr-dock,
+  .cr-rail:has(aside[hidden]) .cr-profile {
+    padding-block: 2px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-dock button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .cr-rail:has(aside[hidden]) .cr-controls {
+    margin-block: 4px;
+    gap: 3px;
+  }
+}
+@media (max-width: 1160px) {
+  .cr-room-heading[data-live="false"] .cr-game {
+    display: none;
+  }
+  .cr-main header {
+    gap: 8px;
+  }
+  .cr-main {
+    padding-inline: 20px;
+  }
+  .cr-main .cr-members {
+    gap: 8px;
+  }
+}
+@media (max-width: 980px) {
+  .cr-main header {
+    gap: 4px;
+  }
+  .cr-room-heading,
+  .cr-room-actions {
+    flex-basis: 100%;
+    gap: 8px;
+  }
+  .cr-main .cr-tools {
+    margin: 0 auto 0 0;
+    gap: 4px;
+  }
+  .cr-ui .cr-tools button[aria-label] {
+    margin: 0;
   }
 }
 @media (max-width: 720px) {
   .cr-ui.cr-lobby:not(.cr-feedback) {
-    display: block;
+    flex-direction: column;
     overflow: auto;
   }
-  .cr-rail,
-  .cr-main {
-    overflow: visible;
-    border: 0;
+  .cr-rail {
+    display: contents;
+  }
+  .cr-rail header,
+  .cr-rail aside {
+    background: var(--cr-soft);
+    flex: none;
+  }
+  /* 통화 패널의 높이를 먼저 확보하고 나머지를 목록과 본문이 나눠 쓴다. */
+  .cr-rail aside {
+    flex: 0 1 auto;
+    max-height: 30%;
+  }
+  .cr-dock {
+    order: 1;
   }
   .cr-main {
+    flex-basis: 180px;
+    min-height: 0;
     padding-inline: 16px;
   }
   .cr-rail header,
@@ -643,9 +889,6 @@
   .cr-dock {
     width: 100%;
   }
-  .cr-rail:has([hidden]) .cr-profile {
-    display: none;
-  }
   .cr-main header h1 {
     font-size: 21px;
   }
@@ -653,33 +896,43 @@
     font-size: 13px;
     gap: 5px;
   }
-  .cr-main .cr-tools {
-    margin: 0;
-    flex-basis: 50%;
+  .cr-room-actions {
     gap: 4px;
   }
-  .cr-main .cr-dark {
-    margin-left: auto;
+  .cr-ui .cr-tools button[aria-label] {
+    padding-inline: 6px;
+  }
+  .cr-tools button span {
+    display: none;
+  }
+  .cr-room-actions :is(.cr-dark, .cr-leave) {
+    padding-inline: 9px;
+    font-size: 14px;
   }
   .cr-main .cr-members {
-    --cr-expanded-face: 44px;
-    --cr-expanded-initial: 17px;
-    padding: 14px 4px;
-    gap: 8px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scroll-snap-type: x proximity;
+    padding: 6px 0;
   }
   .cr-members li {
-    width: auto;
-    flex: 0 0 max(171px, min(210px, 50% - 4px));
-    font-size: 15px;
+    flex: 0 0 min(210px, 50% - 4px);
+    min-width: 0;
+    font-size: 14px;
     gap: 8px;
-    scroll-snap-align: start;
+    padding: 7px 5px;
   }
-  .cr-members .cr-state {
-    white-space: nowrap;
+  .cr-members:has(li:nth-child(3)) li {
+    flex-basis: clamp(128px, 43%, 195px);
+  }
+  .cr-members small {
+    font-size: 12px;
+  }
+  .cr-state span {
+    margin-left: 4px;
+    padding-left: 4px;
+  }
+  .cr-interpretation,
+  .cr-listening,
+  .cr-interpretation button {
+    gap: 6px;
   }
   .cr-main .cr-members .av {
     width: 34px;
@@ -723,6 +976,28 @@
   }
   .cr-captions p {
     font-size: 17px;
+  }
+}
+
+@media (max-width: 460px) {
+  .cr-share input,
+  .cr-share input + button {
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .cr-room-actions :is(.cr-dark, .cr-leave) svg {
+    display: none;
+  }
+  .cr-members li {
+    gap: 5px;
+  }
+  .cr-main .cr-members .av {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
   }
 }
 

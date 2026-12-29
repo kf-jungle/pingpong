@@ -192,17 +192,44 @@
   opacity: 0.65;
   cursor: wait;
 }
-.room-summary {
+.room-create .room-summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
+  gap: 18px;
+  margin-bottom: 4px;
+}
+.room-summary > div:not(.room-summary-game) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 .room-summary dt {
-  color: #626775;
+  flex: none;
 }
 .room-summary dd {
   text-align: right;
   font-weight: 650;
+}
+.room-create .room-summary-game dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 2px;
+  text-align: left;
+  border-radius: 14px;
+  background: var(--cr-soft);
+}
+.room-summary-game svg {
+  border-radius: 10px;
+}
+.room-summary-game b {
+  font-size: 16px;
+}
+.room-create .room-summary-game p {
+  margin-top: 3px;
+  font-weight: 500;
+  font-size: 13px;
 }
 .room-page [role="alert"] {
   color: #b22235;
@@ -229,6 +256,20 @@
   }
 }
 
+.cr-dialog:has(> .room-create) {
+  width: min(468px, 100% - 24px);
+  padding: clamp(16px, 4vw, 24px);
+  gap: 14px;
+  color: #181924;
+}
+.cr-dialog:has(> .room-create)::backdrop {
+  backdrop-filter: blur(7px);
+  background: #15132659;
+}
+.cr-dialog:has(> .room-create) header button {
+  color: var(--cr-muted);
+  margin-right: -8px;
+}
 .room-page.room-create {
   min-height: 0;
   padding: 0;
@@ -249,12 +290,13 @@
 }
 .room-create .room-actions button[type="submit"] {
   width: auto;
-  min-width: 130px;
+  min-width: 96px;
 }
 .room-create .room-actions {
   justify-content: end;
+  margin-top: 4px;
   border-top: 1px solid #e4e7ed;
-  padding-top: 16px;
+  padding-top: 12px;
 }
 .room-create .room-actions button[type="button"] {
   border: none;
@@ -268,31 +310,126 @@
   padding-top: 10px;
 }
 .room-create .room-fields:not([hidden]) {
-  row-gap: 14px;
+  gap: 18px 10px;
 }
 .room-create .room-fields label {
-  gap: 4px;
+  gap: 8px;
 }
-.room-create .room-step {
+.room-create .room-fields :is(input, select) {
+  height: 46px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.room-create .room-fields input:focus {
+  outline: 3px solid #ae8aff;
+  outline-offset: 2px;
+}
+.room-create .room-private {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 2px 0;
+}
+.room-create .room-step,
+.room-progress {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 16px;
-  font-weight: 700;
 }
-.room-create .room-step span {
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #f1eaff;
-  color: #5900da;
-  font-size: 13px;
+.room-create .room-step {
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.room-progress {
+  flex: 1;
+}
+.room-progress i {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--cr-line);
+}
+.room-progress .active {
+  background: var(--cr-accent);
+}
+.room-create .room-consents details {
+  font-size: 13px;
+  color: var(--cr-muted);
+}
+.room-create .room-consents summary {
+  cursor: pointer;
+}
+.room-create .room-actions button[type="submit"]:hover:not(:disabled) {
+  background: #5800db;
 }
 .room-create .room-actions button:disabled {
   cursor: not-allowed;
 }
+@media (max-width: 540px) {
+  .room-create .room-card:has(.room-inputs:not([hidden]) .room-consents),
+  .room-create .room-inputs:not([hidden]):has(.room-consents),
+  .room-create .room-fields:has(.room-lang) {
+    row-gap: 11px;
+  }
+  .room-create .room-consents:not([hidden]) {
+    gap: 7px;
+  }
+}
 @media (max-width: 380px) {
   .room-create .room-fields label {
     grid-column: 1 / -1;
+  }
+}
+
+.room-fields .room-lang {
+  color: #5800db;
+  font-weight: 650;
+}
+.room-lang select {
+  background: #faf8ff;
+  border-color: #d5c3ff;
+  color: #181924;
+}
+.room-page .room-voice-choice:not([hidden]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.room-voice-choice label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 9px;
+  border: 1px solid #d8dde5;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.room-voice-choice input {
+  margin: 0;
+  flex: none;
+}
+.room-voice-choice label:has(:checked) {
+  color: #5800db;
+  background: #f6f2ff;
+  border-color: #a280ff;
+}
+.room-voice-choice p,
+.room-auto-note {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  word-break: keep-all;
+}
+.room-consents .room-consent-all {
+  font-size: 14px;
+  font-weight: 700;
+  border-bottom: 1px solid #e4e7ed;
+  padding-bottom: 10px;
+}
+@media (max-width: 380px) {
+  .room-page .room-voice-choice:not([hidden]) {
+    grid-template-columns: 1fr;
   }
 }

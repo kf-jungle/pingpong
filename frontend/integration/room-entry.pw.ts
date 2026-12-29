@@ -40,16 +40,33 @@ async function configureRoom(host: Page, capacity = "2") {
 }
 
 async function createRoom(host: Page, capacity = "2") {
+  return (await createRoomInvites(host, capacity)).url;
+}
+
+async function createRoomInvites(host: Page, capacity = "2") {
   await fillRoom(host, capacity);
   const created = host.waitForResponse((r) => isEntryPost(r.request()));
   await host.getByRole("button", { name: "방 만들기", exact: true }).click();
   await host.getByRole("button", { name: "참여자 초대" }).click();
   const link = host.getByLabel("초대 링크", { exact: true });
   await expect(link).toBeVisible();
+  await expect(
+    host.getByRole("button", { name: "초대 링크 복사" }),
+  ).toBeEnabled();
   const url = await link.inputValue();
-  expect(url === (await (await created).json()).invite_url).toBe(true);
-  expect(new URL(url).pathname).toMatch(/^\/i\/[A-Za-z0-9_-]+$/);
-  return url;
+  const fixed = new URL((await (await created).json()).invite_url);
+  expect(/^\/i\/[A-Za-z0-9_-]+$/.test(fixed.pathname)).toBe(true);
+  const code = await host.locator("[data-room-code]").innerText();
+  const origin = new URL(url).origin;
+  const local = new URL(host.url());
+  const useLocal =
+    ["localhost", "127.0.0.1", "[::1]"].includes(local.hostname) &&
+    fixed.origin === "https://ping-pong.tech";
+  expect(origin === (useLocal ? local.origin : fixed.origin)).toBe(true);
+  const fixedUrl = origin + fixed.pathname;
+  const expected = /^\d{6}$/.test(code) ? origin + "/" + code : fixedUrl;
+  expect(url === expected).toBe(true);
+  return { url, fixedUrl };
 }
 
 async function fillGuest(guest: Page) {
@@ -168,11 +185,16 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   await center.click();
   const dialog = page.getByRole("dialog", { name: "참여자 초대" });
   await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "초대 링크 복사" }),
+  ).toBeEnabled();
   const original = await link.inputValue();
   await dialog.getByRole("button", { name: "코드 발급" }).click();
   const code = dialog.locator("[data-room-code]");
   await expect(code).toHaveText(/^\d{6}$/);
   const issued = await code.innerText();
+  const issuedLink = new URL(original).origin + "/" + issued;
+  expect((await link.inputValue()) === issuedLink).toBe(true);
   const close = dialog.getByRole("button", { name: "닫기" });
   await close.click();
   await expect(link).toBeHidden();
@@ -186,7 +208,7 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   ).toBeVisible();
   await active.getByRole("button", { name: "추가 초대" }).click();
   await expect(dialog).toBeVisible();
-  expect((await link.inputValue()) === original).toBe(true);
+  expect((await link.inputValue()) === issuedLink).toBe(true);
   expect((await code.innerText()) === issued).toBe(true);
   await close.click();
   await page.getByRole("button", { name: "방 나가기", exact: true }).click();
@@ -198,7 +220,7 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   await expect(page).toHaveURL(/rooms\/current$/);
   await expect(room).toBeVisible();
   await page.getByRole("button", { name: "참여자 초대" }).click();
-  expect((await link.inputValue()) === original).toBe(true);
+  expect((await link.inputValue()) === issuedLink).toBe(true);
   expect((await code.innerText()) === issued).toBe(true);
   expect(creates).toBe(1);
 });
@@ -636,12 +658,12 @@ test("기록 동의 저장이 거절돼도 기존 상태를 유지하고 재시�
   await guest.close();
 });
 
-test("만료된 코드를 새 코드로 고쳐 입장하고 원래 링크는 그대로 유지한다", async ({
+test("재발급한 숫자 링크와 코드가 일치하고 고정 링크는 계속 유효하다", async ({
   page,
   browser,
   context,
 }) => {
-  const link = await createRoom(page);
+  const { fixedUrl } = await createRoomInvites(page);
   await page.getByRole("button", { name: "코드 발급", exact: true }).click();
   const code = page.locator("[data-room-code]");
   await expect(code).toHaveText(/^\d{6}$/);
@@ -653,9 +675,14 @@ test("만료된 코드를 새 코드로 고쳐 입장하고 원래 링크는 그
   await page.getByRole("button", { name: "초대 코드 복사" }).click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied === (await code.innerText())).toBe(true);
+  const input = page.getByLabel("초대 링크", { exact: true });
   expect(
-    (await page.getByLabel("초대 링크", { exact: true }).inputValue()) === link,
+    (await input.inputValue()) === new URL(fixedUrl).origin + "/" + copied,
   ).toBe(true);
+  const fixedCode = new URL(fixedUrl).pathname.slice(3);
+  expect(
+    (await page.request.get("/api/v1/invites/" + fixedCode)).status(),
+  ).toBe(200);
   const guest = await browser.newPage();
   await guest.goto("/screens/home");
   const enter = guest.getByRole("button", { name: "초대 확인" });
@@ -782,7 +809,7 @@ test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 
   context,
   request,
 }) => {
-  const link = await createRoom(page);
+  const { fixedUrl } = await createRoomInvites(page);
   const code = page.locator("[data-room-code]");
   const copy = page.getByRole("button", { name: "초대 코드 복사" });
   await page.getByRole("button", { name: "코드 발급", exact: true }).click();
@@ -810,7 +837,7 @@ test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 
     expect((await code.allTextContents()).includes(old)).toBe(false);
     await expect(copy).toBeHidden();
     const input = page.getByLabel("초대 링크", { exact: true });
-    expect((await input.inputValue()) === link).toBe(true);
+    expect((await input.inputValue()) === fixedUrl).toBe(true);
   } finally {
     await context.setOffline(false);
   }
@@ -818,6 +845,10 @@ test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 
     .poll(async () => (await code.innerText()) === next, { timeout: 10000 })
     .toBe(true);
   await expect(copy).toBeVisible();
+  const restored = await page
+    .getByLabel("초대 링크", { exact: true })
+    .inputValue();
+  expect(restored === new URL(fixedUrl).origin + "/" + next).toBe(true);
   expect(posts).toBe(1);
 });
 
@@ -1336,7 +1367,7 @@ test("같은 게스트가 두 탭에서 서로 다른 방에 동시에 입장하
           .toBeGreaterThan(1);
         await checkDetail(success.details[1]);
         expect(rejected.details.length).toBe(0);
-        const code = new URL(links[rejected.index]).pathname.slice(3);
+        const code = new URL(links[rejected.index]).pathname.split("/").at(-1);
         const preview = await request.get("/api/v1/invites/" + code);
         expect(preview.status()).toBe(200);
         const { participants, capacity } = await preview.json();
