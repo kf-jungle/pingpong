@@ -1,7 +1,6 @@
 name: Discord PR notification
 
 on:
-  # 공개 저장소의 pull_request_target은 GitHub 기본 정책으로 막혀 실행되지 않는다.
   pull_request:
     types: [opened]
 
@@ -9,38 +8,61 @@ permissions: {}
 
 jobs:
   notify:
-    if: github.repository == 'kf-jungle/pingpong' && github.run_attempt == 1
+    # 외부 포크에는 웹훅과 사용자 매핑을 제공하지 않는다.
+    if: github.repository == 'kf-jungle/pingpong' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      # Use only event metadata. Never check out or run code from the PR.
-      - name: Notify the PR team
+      - name: Notify only requested reviewers
         env:
           WEBHOOK: ${{ secrets.DISCORD_PR_WEBHOOK }}
+          USER_MAP: ${{ secrets.DISCORD_USER_MAP }}
         run: |
           set -euo pipefail
           : "${WEBHOOK:?Missing DISCORD_PR_WEBHOOK}"
-          jq -c --arg role '1585599586683195402' '
-            # 본문에서 제목이 $name 인 항목의 내용만 꺼낸다. 디스코드가 그리지 못하는 표와 주석은 뺀다.
-            def section($name; $max):
-              ("\n" + (.pull_request.body // "") | gsub("\r"; "") | gsub("<!--[\\s\\S]*?-->"; ""))
-              | split("\n## ")
-              | map(select(startswith($name + "\n")) | ltrimstr($name))
-              | (.[0] // "") | split("\n") | map(select(startswith("|") | not)) | join("\n")
-              | gsub("\n{3,}"; "\n\n") | gsub("^\\s+|\\s+$"; "")
-              | if . == "" then empty
-                else "**" + $name + "**\n" + (if length > $max then .[0:$max] + "… (이어서 PR에서)" else . end)
-                end;
+          # PR 코드는 실행하지 않는다. 개인 멘션은 댓글 알림과 같은 매핑에서만 생성한다.
+          jq -c '
+            def section($name):
+              split("\n## ") | map(select(startswith($name + "\n")))
+              | (.[0] // "") | split("\n")[1:]
+              | map(gsub("^\\s+|\\s+$"; "") | select(length > 0 and (startswith("|") | not)));
+            def clip($n):
+              if length > $n then .[:$n] + "… (PR에서 계속)" else . end;
+
             .pull_request as $pr |
+            ("\n" + ($pr.body // "") | gsub("\r"; "") | gsub("<!--[\\s\\S]*?-->"; "")) as $body |
+            ($body | section("무엇을, 왜") | join("\n") | clip(300)) as $summary |
+            ($body | section("팀원에게 알릴 것")) as $team |
+            # 보이는 등급이 하나일 때만 사용한다. 빈 양식·옛 양식은 무멘션 일반 알림으로 보낸다.
+            ($team | map(select(startswith("- **등급** ")))) as $grades |
+            ($team | map(select(startswith("- **확인 요청** ")))) as $requests |
+            (if ($grades | length) == 1 and ($grades[0] | test("^- [*]{2}등급[*]{2} T[123] · .+"))
+             then ($grades[0] | split(" ")[2]) else "" end) as $grade |
+            (if $grade == "T1" then "🔴 T1 · 직접 검증"
+             elif $grade == "T2" and ($requests | length > 0) then "🟠 T2 · 확인 요청"
+             elif $grade == "T2" and ($team | any(startswith("- **공유** "))) then "🔵 T2 · 공유"
+             elif $grade == "T2" then "🔵 T2 · 연동 변경"
+             elif $grade == "T3" and ($requests | length == 0) then "🟢 T3 · AI 리뷰"
+             else "⚪ 등급 확인 필요" end) as $label |
+
+            ((try (env.USER_MAP | fromjson | objects
+              | with_entries(select(.value | strings | test("^[0-9]{17,20}$")) | .key |= ascii_downcase))
+              catch null) // {}) as $ids |
+            (if $grade == "T1" or $grade == "T2" then
+              [$requests[] | capture("^- [*]{2}확인 요청[*]{2} @(?<login>[A-Za-z0-9-]+) · .+").login
+                | ascii_downcase | select(. != ($pr.user.login | ascii_downcase))
+                | $ids[.] // empty] | unique
+             else [] end) as $ping |
             {
               username: "PingPong PR",
-              content: ("<@&" + $role + "> 새 PR이 올라왔어요."),
-              allowed_mentions: {parse: [], roles: [$role]},
+              content: ($ping | map("<@" + . + ">") | join(" ")),
+              allowed_mentions: {parse: [], users: $ping},
               embeds: [{
-                title: ("#" + ($pr.number | tostring) + " " + $pr.title[0:110]),
+                title: ($label + "  #" + ($pr.number | tostring) + " " + $pr.title[:110]),
                 url: $pr.html_url,
                 author: {name: $pr.user.login},
-                description: ([section("무엇을, 왜"; 300), section("팀원에게 알릴 것"; 600)] | join("\n\n"))
+                description: (if $grade == "T3" and ($requests | length == 0) then $summary | clip(120)
+                  else [$summary, ($team | map(select($grade == "" or ($grade == "T3" and ($requests | length > 0)) or (startswith("- **등급** ") | not))) | join("\n") | clip(600))] | map(select(length > 0)) | join("\n\n") end)
               }]
             }
           ' "$GITHUB_EVENT_PATH" |
