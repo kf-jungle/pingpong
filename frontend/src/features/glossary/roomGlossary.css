@@ -13,11 +13,20 @@
 }
 .room-terms input,
 .room-terms select {
+  width: 100%;
+  min-width: 0;
   padding: 12px 14px;
   border: 1px solid #e4e6ec;
   border-radius: 9px;
   font: inherit;
   font-weight: 400;
+}
+/* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
+@media (max-width: 540px) {
+  .room-terms input,
+  .room-terms select {
+    font-size: 16px;
+  }
 }
 .room-terms input:read-only {
   background: #f7f8fa;

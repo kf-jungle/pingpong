@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import currentRoom from "../../contracts/room/current.response.json" with { type: "json" };
 
 async function mockNoRoom(page: Page) {
   await page.route("**/api/v1/room-sessions/current", (route) => {
@@ -173,6 +174,50 @@ test("숫자 코드 입장에서도 닉네임을 자르지 않고 공백 제거 
   await submit.click();
   expect((await join).postDataJSON().nickname).toBe(nick);
 });
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [1024, 768],
+]) {
+  test(`이미 방에 있는 사람의 입장이 거절되면 이유가 화면 안에 보인다 (${width}×${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.route("**/api/v1/invites/test-link", (route) =>
+      route.fulfill({ json: preview }),
+    );
+    await page.route("**/api/v1/room-sessions/current", (route) =>
+      route.fulfill({ json: currentRoom }),
+    );
+    let reject = () => {};
+    const held = new Promise<void>((resolve) => (reject = resolve));
+    await page.route("**/api/v1/invites/test-link/join", async (route) => {
+      await held;
+      await route.fulfill({ status: 403, json: { code: "FORBIDDEN" } });
+    });
+    await page.goto("/i/test-link");
+    const back = page.getByRole("button", { name: "기존 방으로 돌아가기" });
+    await expect(back).toBeVisible();
+    await page.getByLabel("닉네임").fill("손님");
+    for (const box of await page.getByRole("checkbox", { name: /필수/ }).all())
+      await box.check();
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const scrolled = await page.evaluate(() => scrollY);
+    await page.locator('.room-actions button[type="submit"]').click();
+
+    // 처리하는 동안 위쪽 칸이 사라지면 화면이 밀려 올라간다.
+    await expect(page.getByRole("button", { name: "처리 중…" })).toBeVisible();
+    await expect(back).toBeVisible();
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+
+    reject();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("한 번에 한 방에만 참여할 수 있어요");
+    await expect(back).toBeEnabled();
+    await expect(alert).toBeInViewport({ ratio: 1 });
+  });
+}
 
 for (const action of ["방 만들기", "임시방 입장"]) {
   test(`${action}에서 동의 안내를 읽고 닫아도 선택과 입력을 유지하며 제출하지 않는다`, async ({

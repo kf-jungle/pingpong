@@ -348,6 +348,9 @@ type Invitation = {
 };
 
 const entryKey = ["room", "entry"];
+// 오류는 누른 버튼 위에 끼어들어, 버튼이 화면 맨 아래에 있으면 일부가 화면 밖으로 밀린다.
+const reveal = (error: HTMLElement | null) =>
+  error?.scrollIntoView?.({ block: "nearest" });
 
 export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
@@ -372,7 +375,14 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     mutationKey: entryKey,
     networkMode: "always",
     retry: false,
-    mutationFn: async ({ form, code }: { form: FormData; code?: string }) => {
+    mutationFn: async ({
+      form,
+      code,
+    }: {
+      form: FormData;
+      code?: string;
+      unconfirmed: boolean;
+    }) => {
       requireRoomConnection();
       return enterRoom(form, code);
     },
@@ -416,6 +426,10 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const invalid =
     errorCode === "INVITE_EXPIRED" || errorCode === "INVITE_NOT_FOUND";
   const busy = entering || enter.isPending || invite?.checking;
+  // 요청을 보내면 결과를 모르는 입장으로 먼저 기록된다. 그 값으로 복귀 칸을 숨기면 화면이 밀리므로, 처리 중에는 보내기 전 값을 쓴다.
+  const unconfirmed = enter.isPending
+    ? enter.variables.unconfirmed
+    : needsConfirmation(action);
   const hideProfile =
     (!invite && !profile) || full || invalid || uncertain || !!confirmation;
   const close = () =>
@@ -444,7 +458,11 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     submitting.current = true;
     setConfirmation(null);
     enter.mutate(
-      { form: data, code: invite?.code },
+      {
+        form: data,
+        code: invite?.code,
+        unconfirmed: needsConfirmation(action),
+      },
       {
         onError() {
           submitting.current = false;
@@ -542,13 +560,9 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           </label>
         </fieldset>
       )}
-      {invite &&
-        !invalid &&
-        !uncertain &&
-        !confirmation &&
-        !needsConfirmation("join") && (
-          <AvailableRoom key={invite.code} code={invite.code} disabled={busy} />
-        )}
+      {invite && !invalid && !uncertain && !confirmation && !unconfirmed && (
+        <AvailableRoom key={invite.code} code={invite.code} disabled={busy} />
+      )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>
@@ -652,7 +666,11 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         </>
       ) : (
         <>
-          {enter.isError && <p role="alert">{roomEntryError(enter.error)}</p>}
+          {enter.isError && (
+            <p role="alert" ref={reveal}>
+              {roomEntryError(enter.error)}
+            </p>
+          )}
           {!invalid && (
             <div className="room-actions">
               {profile && (
