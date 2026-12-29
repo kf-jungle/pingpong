@@ -26,7 +26,7 @@
 .room-page a:hover {
   color: #6600ff;
 }
-.room-page :is(h1, h2, p, dl, dd, fieldset, legend) {
+.room-page :is(h1, h2, p, fieldset, legend) {
   padding: 0;
   margin: 0;
   border: 0;
@@ -142,6 +142,7 @@
   font-size: 13px;
 }
 .room-type input,
+.room-consent-all input,
 .room-consents input {
   flex: none;
   width: 16px;
@@ -158,7 +159,45 @@
 .room-consents strong {
   color: #6600ff;
 }
-.room-consents p,
+.room-required::after {
+  content: " *";
+  content: " *" / "";
+  color: #cd354c;
+}
+.room-page .room-error {
+  margin-top: 6px;
+  color: #cd354c;
+  font-size: 13px;
+}
+.room-page .room-fields label input[aria-invalid="true"] {
+  border-color: #cd354c;
+  outline-color: #ec8c99;
+  background: #fff6f7;
+}
+.room-consents input[aria-invalid="true"] {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1.5px #cd354c;
+}
+.room-capacity {
+  font-weight: 550;
+}
+.room-capacity > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  margin-top: 8px;
+  height: 46px;
+  text-align: center;
+}
+.room-page .room-capacity button {
+  padding: 0;
+  border-radius: 10px;
+}
+.room-page .room-capacity [aria-disabled="true"] {
+  color: #a5a9b2;
+  background: white;
+  cursor: not-allowed;
+}
 .room-fields p {
   font-size: 13px;
   text-wrap: pretty;
@@ -192,45 +231,6 @@
   opacity: 0.65;
   cursor: wait;
 }
-.room-create .room-summary {
-  display: grid;
-  gap: 18px;
-  margin-bottom: 4px;
-}
-.room-summary > div:not(.room-summary-game) {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.room-summary dt {
-  flex: none;
-}
-.room-summary dd {
-  text-align: right;
-  font-weight: 650;
-}
-.room-create .room-summary-game dd {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px;
-  margin-bottom: 2px;
-  text-align: left;
-  border-radius: 14px;
-  background: var(--cr-soft);
-}
-.room-summary-game svg {
-  border-radius: 10px;
-}
-.room-summary-game b {
-  font-size: 16px;
-}
-.room-create .room-summary-game p {
-  margin-top: 3px;
-  font-weight: 500;
-  font-size: 13px;
-}
 .room-page [role="alert"] {
   color: #b22235;
   font-weight: 600;
@@ -244,7 +244,10 @@
     width: 108px;
   }
   .room-page nav a,
-  .room-fields label {
+  .room-fields label,
+  .room-capacity > span,
+  .room-page .pp-languages > p,
+  .room-page .pp-languages button {
     font-size: 13px;
   }
   .room-fields input,
@@ -283,7 +286,7 @@
   box-shadow: none;
 }
 .room-create .room-settings:not([hidden]) {
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(132px, 1fr);
 }
 .room-create .room-fields:first-child legend {
   position: absolute;
@@ -300,6 +303,9 @@
   padding-top: 12px;
 }
 .room-create .room-actions button[type="button"] {
+  flex: none;
+  width: auto;
+  padding: 0 14px;
   border: none;
   color: #555c6c;
 }
@@ -396,78 +402,136 @@
   .room-create .room-fields:has(.pp-languages) {
     row-gap: 11px;
   }
+  .room-actions:has(.room-consent-all) {
+    flex-wrap: wrap;
+  }
+  .room-actions .room-consent-all {
+    flex-basis: 100%;
+  }
 }
-@media (max-width: 380px) {
-  .room-create .room-fields label {
+@media (max-width: 350px) {
+  .room-create .room-settings > * {
     grid-column: 1 / -1;
   }
 }
 
-.room-auto-note {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  word-break: keep-all;
-}
-.room-consents .room-consent-all {
-  font-size: 14px;
-  font-weight: 700;
-  border-bottom: 1px solid #e4e7ed;
-  padding-bottom: 10px;
-}
-.pp-languages {
-  grid-column: 1/-1;
-  display: grid;
-  gap: 8px;
-}
-.pp-languages label {
-  display: grid;
-  gap: 7px;
-  font-weight: 600;
-}
-.pp-languages select {
-  min-width: 0;
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid #d8dde5;
-  border-radius: 8px;
-  background: white;
-  font: inherit;
-}
-/* 위의 font: inherit가 앞쪽 16px 규칙을 덮는다. 16px보다 작으면 iPhone Safari가 화면을 확대한다. */
-@media (max-width: 540px) {
-  .pp-languages select {
-    font-size: 16px;
-  }
-}
-:is(.room-page, .cr-dialog) .pp-languages button {
+.room-consent-all {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
-  width: fit-content;
-  height: auto;
-  min-height: 30px;
+  gap: 8px;
+  flex: 1 0 auto;
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+/* 서비스 글꼴에 없는 일본어와 중국어는 더 큰 글꼴로 그려진다. 고를 때 아래가 밀리지 않게 버튼 높이를 고정한다. */
+.pp-languages {
+  grid-column: 1/-1;
+}
+.pp-languages > p {
+  margin-bottom: 8px;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+}
+.pp-choice {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.pp-choice label {
+  position: relative;
+  display: block;
+  height: 44px;
+}
+.room-page .pp-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pp-choice span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.pp-choice input:hover + span {
+  background: #f7f8fa;
+}
+.pp-choice input:checked + span {
+  border-color: #6600ff;
+  background: #6600ff;
+  color: white;
+}
+.pp-choice input:focus-visible + span {
+  outline: 2px solid #6600ff;
+  outline-offset: 2px;
+}
+.room-page .pp-languages button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin-top: 6px;
   padding: 0;
   border: 0;
   background: none;
-  color: #5900db;
-  font-size: 13px;
   font-weight: 600;
+  text-align: left;
+}
+.pp-languages button strong {
+  margin-left: auto;
+  color: #5800db;
+  font-weight: 600;
+}
+.pp-languages button svg {
+  color: #626775;
+  transition: transform 0.28s;
 }
 .pp-languages [aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
-.room-consent-row[data-required="false"] {
-  border-top: 1px solid #e7e8ef;
-  margin-top: 5px;
-  padding-top: 7px;
+.pp-listen {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s;
+}
+.pp-listen:not([inert]) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+/* 초점 테두리가 잘리지 않게 안쪽 여백을 두고, 그만큼 바깥으로 넓힌다. */
+.pp-listen > div {
+  overflow: hidden;
+  min-height: 0;
+  margin: 0 -4px;
+}
+.pp-listen .pp-choice {
+  padding: 4px 4px 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-choice span,
+  .pp-listen,
+  .pp-languages button svg {
+    transition: none;
+  }
 }
 .room-consent-row label :is(strong, span) {
   padding: 2px 6px;
   border-radius: 5px;
   background: #f1f2f6;
 }
-.room-consent-row[data-required="true"] label strong {
+.room-consent-row label strong {
   background: #f2edff;
 }

@@ -8,7 +8,7 @@
 
 기존 [역할표](../guide/responsibilities.md)를 따른 검토안이다. 구현 여부와 필드의 기준은 [기능별 진행 범위](../features/README.md)와 [API 명세](../api/README.md)에서 확인한다. 예정된 기능과 [열린 안건](../guide/issues.md)도 포함하며 담당 표시는 승인 여부를 뜻하지 않는다.
 
-[기능 간 합의 이력](#history) · [기록 위치 선택](../README.md#record)
+[일반 기능 19개 · 담당자별 입출력과 실패 기준](general.md) · [기능 간 합의 이력](#history) · [기록 위치 선택](../README.md#record)
 
 ## 입장과 연결
 

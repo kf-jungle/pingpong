@@ -7,6 +7,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -94,32 +95,42 @@ test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지�
   const click = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
   fireEvent.change(room, { target: { value: createRequest.name } });
-  fireEvent.change(screen.getByLabelText("최대 인원"), {
-    target: { value: String(createRequest.capacity) },
-  });
+  expect(createRequest.capacity).toBe(2);
+  click("한 명 줄이기");
+  click("한 명 줄이기");
   click("다음");
-  const nickname =
-    screen.getByLabelText<HTMLInputElement>("이 방에서 쓸 닉네임");
+  const nickname = screen.getByLabelText<HTMLInputElement>("닉네임");
   fireEvent.change(nickname, { target: { value: createRequest.nickname } });
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "내 언어" })).getByLabelText(
+      "한국어",
+    ),
+  );
   const terms =
     screen.getByLabelText<HTMLInputElement>(/필수.*게스트 이용약관/);
   fireEvent.click(terms);
-  click("설정 확인");
-  expect(screen.queryByRole("button", { name: "방 만들기" })).toBeNull();
-  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
-  click("설정 확인");
-  expect(screen.getByText(/최대 2명/)).toBeTruthy();
-  expect(screen.getByText("기본 목소리")).toBeTruthy();
-  expect(screen.getByText("미동의")).toBeTruthy();
-  click("이전");
-  expect(nickname.value).toBe(createRequest.nickname);
-  expect(terms.checked).toBe(true);
+  click("만들기");
+  const required = screen.getByLabelText(/필수.*실시간 AI 통역/);
+  expect(screen.getByText("필수 항목에 동의해 주세요.")).toBeTruthy();
+  expect(document.activeElement).toBe(required);
+  expect(terms.getAttribute("aria-invalid")).toBe("false");
+  fireEvent.click(required);
+  expect(screen.queryByText("필수 항목에 동의해 주세요.")).toBeNull();
   click("이전");
   expect(room.value).toBe(createRequest.name);
-  click("다음");
-  click("설정 확인");
+  expect(screen.getByText("2명")).toBeTruthy();
+  // "다음"을 두 번 누르면 두 번째 클릭은 새로 나온 단계에 닿는다.
+  const record = screen.getByLabelText<HTMLInputElement>(/선택.*대화 기록/);
+  fireEvent.click(screen.getByRole("button", { name: "다음" }), { detail: 1 });
+  fireEvent.click(record, { detail: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "만들기" }), {
+    detail: 2,
+  });
+  expect(record.checked).toBe(false);
+  expect(nickname.value).toBe(createRequest.nickname);
+  expect(terms.checked).toBe(true);
   expect(fetch).not.toHaveBeenCalled();
-  const submit = screen.getByRole("button", { name: "방 만들기" });
+  const submit = screen.getByRole("button", { name: "만들기" });
   fireEvent.click(submit);
   fireEvent.click(submit);
   await screen.findByText(/방 이름과 닉네임 등 입력 내용을 확인/);
@@ -142,15 +153,68 @@ test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지�
   );
 });
 
-test("기본 목소리로 입장하며 전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한다", async () => {
+test("최대 인원은 2명과 10명에서 멈춘다", async () => {
+  open("/rooms/new");
+  await screen.findByLabelText("방 이름");
+  const count = within(screen.getByRole("group", { name: "최대 인원" }));
+  for (const [name, limit] of [
+    ["한 명 줄이기", "2명"],
+    ["한 명 늘리기", "10명"],
+  ]) {
+    const button = count.getByRole("button", { name });
+    for (let i = 0; i < 10; i++) fireEvent.click(button);
+    expect(count.getByRole("status").textContent).toBe(limit);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+  }
+});
+
+test("이름이 비었거나 길면 칸 바로 아래에 이유를 표시하고 입력하면 지운다", async () => {
+  open("/rooms/new");
+  const room = await screen.findByLabelText<HTMLInputElement>("방 이름");
+  const reason = () =>
+    document.getElementById(room.getAttribute("aria-describedby") ?? "")
+      ?.textContent;
+  const next = screen.getByRole("button", { name: "다음" });
+  expect(room.getAttribute("aria-invalid")).toBe("false");
+  for (const [value, message] of [
+    ["", "방 이름을 입력해 주세요."],
+    ["   ", "방 이름을 입력해 주세요."],
+    ["가".repeat(27), "앞뒤 공백을 제외하고 26자 이내로 입력해 주세요."],
+  ]) {
+    fireEvent.change(room, { target: { value } });
+    fireEvent.click(next);
+    expect(reason()).toBe(message);
+    expect(room.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(room);
+    fireEvent.change(room, { target: { value: value + "나" } });
+    expect(reason()).toBeUndefined();
+    expect(room.getAttribute("aria-invalid")).toBe("false");
+  }
+});
+
+test.each([
+  [["ja-JP", "en"], "ja"],
+  [["fr-FR", "zh-TW"], "zh"],
+  [["fr-FR"], "ko"],
+])("처음 언어는 브라우저 언어 %j에 맞춰 %s로 정한다", async (tags, lang) => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(tags);
+  open("/i/test-link");
+  const nickname = await screen.findByLabelText<HTMLInputElement>("닉네임");
+  const data = new FormData(nickname.form!);
+  expect([data.get("speak_lang"), data.get("listen_lang")]).toEqual([
+    lang,
+    lang,
+  ]);
+});
+
+test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한다", async () => {
   open("/i/test-link");
   await screen.findByLabelText("닉네임");
   const checkbox = (name: RegExp) =>
     screen.getByRole<HTMLInputElement>("checkbox", { name });
   const all = checkbox(/전체 동의/);
   const record = checkbox(/대화 기록 저장/);
-  expect(screen.getByText(/기본 목소리로 바로 입장/)).toBeDefined();
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("radio", { name: /목소리/ })).toBeNull();
   expect(screen.queryByLabelText(/음성 샘플 사용/)).toBeNull();
   expect(record.required).toBe(false);
   fireEvent.click(all);
@@ -165,26 +229,47 @@ test("기본 목소리로 입장하며 전체 동의 후 기록 저장을 취소
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
 });
 
-test("내 언어는 말하기와 듣기에 적용하고 별도 설정을 접으면 다시 일치시킨다", async () => {
+test("듣기 언어는 따로 고르기 전까지 내 언어를 따라가고 접어도 고른 값을 유지한다", async () => {
   open("/i/test-link");
-  const speak = await screen.findByLabelText<HTMLSelectElement>("내 언어");
-  const toggle = screen.getByRole("button", { name: "듣기 언어 따로 설정" });
+  const nickname = await screen.findByLabelText<HTMLInputElement>("닉네임");
+  const toggle = screen.getByRole("button", { name: /^듣기 언어/ });
+  const pick = (group: string, name: string) =>
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: group })).getByRole(
+        "radio",
+        { name },
+      ),
+    );
   const languages = () => {
-    const data = new FormData(speak.form!);
-    return [data.get("speak_lang"), data.getAll("listen_lang")];
+    const data = new FormData(nickname.form!);
+    return [data.getAll("speak_lang"), data.getAll("listen_lang")];
   };
-  expect(screen.queryByLabelText("듣기 언어")).toBeNull();
-  fireEvent.change(speak, { target: { value: "ja" } });
-  expect(languages()).toEqual(["ja", ["ja"]]);
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["ja"]]);
+  expect(toggle.textContent).toContain("日本語");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(toggle);
-  expect(languages()).toEqual(["ja", ["ja"]]);
-  fireEvent.change(screen.getByLabelText("듣기 언어"), {
-    target: { value: "en" },
-  });
-  expect(languages()).toEqual(["ja", ["en"]]);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  pick("듣기 언어", "English");
+  pick("내 언어", "中文");
+  expect(languages()).toEqual([["zh"], ["en"]]);
   fireEvent.click(toggle);
-  expect(screen.queryByLabelText("듣기 언어")).toBeNull();
-  expect(languages()).toEqual(["ja", ["ja"]]);
+  expect(languages()).toEqual([["zh"], ["en"]]);
+  expect(toggle.textContent).toContain("English");
+  fireEvent.click(toggle);
+  // 내 언어와 같게 고르면 다시 따라간다.
+  pick("듣기 언어", "中文");
+  pick("내 언어", "한국어");
+  expect(languages()).toEqual([["ko"], ["ko"]]);
+  // 내 언어가 따로 고른 값과 우연히 같아져도 그대로 두고, 그 값을 다시 눌러야 따라간다.
+  pick("듣기 언어", "English");
+  pick("내 언어", "English");
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["en"]]);
+  pick("내 언어", "English");
+  pick("듣기 언어", "English");
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["ja"]]);
 });
 
 test.each([
