@@ -8,11 +8,14 @@
 .room-terms form {
   gap: 16px;
 }
-.room-terms label {
+.room-terms label,
+.room-terms .room-terms-language p {
   font-weight: 650;
 }
-.room-terms input,
-.room-terms select {
+.room-terms .room-terms-language p {
+  margin-bottom: 8px;
+}
+.room-terms input {
   width: 100%;
   min-width: 0;
   padding: 12px 14px;
@@ -23,8 +26,7 @@
 }
 /* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
 @media (max-width: 540px) {
-  .room-terms input,
-  .room-terms select {
+  .room-terms input {
     font-size: 16px;
   }
 }

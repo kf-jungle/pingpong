@@ -1,38 +1,8 @@
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { LanguageChoice } from "./formFields";
 import { languages } from "./roomApi";
-import { langSchema, type Lang } from "./roomSchemas";
-
-function LanguageChoice({
-  label,
-  name,
-  value,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  value: Lang;
-  onChange: (lang: Lang) => void;
-}) {
-  return (
-    <div className="pp-choice" role="radiogroup" aria-label={label}>
-      {langSchema.options.map((lang) => (
-        <label key={lang}>
-          <input
-            type="radio"
-            name={name}
-            value={lang}
-            checked={value === lang}
-            onChange={() => onChange(lang)}
-            // 이미 고른 언어를 다시 눌러 내 언어를 따라가게 할 때는 change가 오지 않는다.
-            onClick={() => onChange(lang)}
-          />
-          <span lang={lang}>{languages[lang]}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
+import type { Lang } from "./roomSchemas";
 
 export function RoomLanguages({
   speakLang,
