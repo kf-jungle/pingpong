@@ -7,6 +7,7 @@
 | 누가 어디까지 맡는지 확인 | [역할과 등급별 사례](guide/responsibilities.md) → [합의가 필요한 질문](guide/issues.md#shared) |
 | 기능 하나 수정 | [기능별 코드와 검증](features/README.md) → [관련 기능과 주고받는 값](agreements/README.md) |
 | 구현 전 결정 확인 | [결정 이력](decisions/README.md) · [미정 사항](guide/issues.md) · [기획부터 배포까지](guide/process.md) |
+| 설계·구현 중 결정과 번복 | [기능별 의사결정 기록](decisions/README.md#design-log) |
 | PR 준비 | [T1·T2·T3 검토 범위](COLLABORATION.md) · [승인 규칙](../CONTRIBUTING.md#승인) |
 | 실행과 검증 | [방 입장](room-entry.md) · [합성·재생](tts-playback.md) · [API 연동표](api-integration.md) · [MVP QA](qa-mvp.md) |
 
