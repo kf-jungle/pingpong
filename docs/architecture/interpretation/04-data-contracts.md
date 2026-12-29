@@ -36,6 +36,54 @@
 | `TtsRequest` | U, `sequence, target_lang, text, voice_sample_id, default_voice_id`, D |
 | `TtsResult` | U, `target_lang, sample_rate_hz`, D, R. 성공하면 24000, 실패하면 `null`이다. PCM은 콜백으로 따로 온다. |
 
+<a id="fields"></a>
+
+### 필드별 타입과 기본값
+
+현재 [STT](../../../ai-worker/interpretation/stages/stt.py)·[번역](../../../ai-worker/interpretation/stages/translation.py)·[합성](../../../ai-worker/interpretation/stages/tts.py) 객체는 위 표의 필드를 그대로 쓴다. 아래 표에서 **기본값 ‘필수’는 생략 불가**다. `?`는 키를 보내되 값이 `null`일 수 있다는 뜻이다. `[]`는 JSON 배열이며 단계의 `terms / words`는 Python 튜플로 바꾼다. 정수 필드에는 `true / false`를 넣지 않는다.
+
+<details>
+<summary>현재 코드 · 인식, 번역, 합성 요청과 결과, Word, Term</summary>
+
+| 적용 객체와 필드 | 타입 | 기본값 | 생성 주체와 조건 |
+|---|---|---|---|
+| 6개 객체의 `utterance_id / participant_id` | 각각 str | 필수 | 지호가 발급·연결한 값. 응답자는 요청값을 그대로 복사 |
+| STT 양쪽 `speak_lang / is_final` | str / bool | 필수 | 지호가 발화 시작 언어와 요청 종류를 지정하고 상철이 보존 |
+| STT·번역 요청 `terms` | Term[] | 생략 시 `[]` | 지호가 발화 시작 설정에서 가져온다. `null` 불가 |
+| `Term.term_id / layer / source_text / source_lang` | 각각 str | 필수 | A의 용어집 원본을 지호가 읽고 상철이 필터링 |
+| `Term.translations` | dict[str, str] | 필수 | A의 언어별 표기. 해당 언어가 없으면 강제 적용하지 않음 |
+| STT 결과 `words` | Word[] | 필수 | 상철이 생성. 시간 정보 미지원 시 `[]` |
+| `Word.text / start_ms / end_ms` | str / int / int | 필수 | 상철이 발화 시작 기준으로 `0 ≤ start_ms ≤ end_ms` 보장 |
+| 번역 요청 `source_lang / game` | str / str? | 필수 | 지호가 원문 언어와 게임을 전달. 미지정 게임은 `null` |
+| 번역·합성 양쪽 `target_lang` | str | 필수 | 지호의 언어별 분배 결과. 상철·영민·소희가 유지 |
+| STT·번역 결과, 번역·합성 요청 `text` | str | 필수 | 상철이 결과 생성, 지호·영민이 다음 단계에 전달. 공백만 있으면 후속 요청 없음 |
+| STT 결과와 번역·합성 양쪽 `is_urgent / is_cancel` | 각각 bool | 필수 | 현재 STT는 각각 `false`를 명시. 개발안의 번역 요청부터 영민 판정값을 복사 |
+| 합성 요청 `sequence` | int | 필수 | 지호의 말끝 순번을 영민이 복사. 1 이상 |
+| 합성 요청 `voice_sample_id / default_voice_id` | str? / str | 필수 | 소희의 승인 계획을 영민이 적용. 기본음이면 샘플은 `null`. `stop`이면 요청 자체가 없음 |
+| 합성 결과 `sample_rate_hz` | int? | 필수 | 소희의 어댑터가 성공 시 `24000`, 실패 시 `null` 반환 |
+| 세 결과의 `duration_ms / error_code` | int / str? | 필수 | 각 단계가 0 이상 경과 시간과 [단계 오류](07-error-handling.md#logs)를 반환. 성공은 `null` |
+
+</details>
+
+<details>
+<summary>서버 C 개발안 · 화자, 청자, 판정, 음색과 작업 상태</summary>
+
+아래 값은 워커 내부에서만 쓴다. 자료형 오른쪽의 `=`가 없는 필드는 모두 필수다. 등호가 있는 값은 새 객체를 만들 때마다 초기화한다. 공용 HTTP·Redis 필드에는 추가하지 않는다.
+
+| 객체와 담당 | 필드 및 타입 | 제약 |
+|---|---|---|
+| `Turn` · 지호 | `room_id, worker_epoch, participant_id, speaker_sid, utterance_id, text: str` · `sequence: int` · `is_final: bool = true` · `error_code: str? = null` | 같은 방·워커·화자 연결을 비교한다. 최종 전용 예시를 읽을 때만 두 기본값을 쓴다. 실제 STT 변환은 두 키를 항상 명시한다. |
+| `Previous` · 지호 | `turn: Turn` · `pending, is_instruction: bool` | 인수 전체가 `null`이면 후보 없음. 직전 결과가 불명확하면 취소 불가 |
+| `Listener` · 지호 | `participant_id, listen_lang: str` · `interpretation_on: bool` | 분배용이다. 송출 시 실제 연결의 `listener_sid: str`을 추가로 확인 |
+| `Directive` · 영민 | `action: str` · `is_urgent, is_cancel: bool` · `cancel_target_id: str?` | `wait / skip / cancel_only / translate`. 취소가 참일 때만 대상 ID가 있음 |
+| `VoiceState` · 지호·소희 | `active, access_denied, clone_consent, voice_clone_on, redis_synced: bool` · `voice_sample_id, default_voice_id: str?` · `ready_ids: str[]?` | 지호가 연결·설정, 소희가 동의·음색·준비 조회 결과를 조립. `null`은 미조회, `[]`는 준비 항목 없음 |
+| `VoicePlan` · 소희 | `mode: str` · `voice_sample_id, default_voice_id: str?` · `allow_default_retry: bool` | `clone / default / stop`. 중단 시 두 ID는 `null`이고 대체 불허 |
+| `decide_fallback` 인수 · 영민 | `active, access_denied, cancelled: bool` · `emitted_bytes, retries, remaining_ms, listener_count: int` | 네 정수 모두 0 이상. `retries`는 0 또는 1. 상태 스냅샷과 계획을 소희의 함수에 전달 |
+| 발화 문맥 · 지호 | `version, glossary_version: int` · `ended_at, deadline: float` · `segment_seq: int = 0` | 버전은 음이 아닌 수. 두 시각은 단조 시계 초 단위. 말끝 이후에만 생성 |
+| 스트림 위치 · 영민 | `attempt, chunk_index, emitted_bytes: int = 0` · `cancelled: bool = false` | 시도별로 조각 순번과 바이트 수를 센다. 청자별 소비 위치를 생산 위치와 분리한다. |
+
+</details>
+
 **수신 검증**　ID는 비어 있지 않은 문자열, 순번은 1 이상, 소요 시간은 0 이상의 정수 ms다. 필수 키가 빠졌거나 두 표시가 불리언이 아니면 해당 작업을 거절한다. 취소 대상은 현재 ID와 달라야 하며, 같은 화자·같은 연결의 앞선 발화인지 다시 확인한다.
 
 <details>

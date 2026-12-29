@@ -1,5 +1,5 @@
 {
-  "version": "0.2",
+  "version": "0.3",
   "source_commit": "0e8fd1af",
   "flow": {
     "stt_request": {
@@ -1324,5 +1324,94 @@
       "enabled": true,
       "expected_route": "translate"
     }
+  ],
+  "rule_inputs": {
+    "game": "pubg",
+    "source_lang": "ko",
+    "urgent": [
+      "확킬하지 마!",
+      "아니, 지금 빠져!",
+      "수류탄 피해!"
+    ],
+    "cancel_only": [
+      "방금 지시 취소"
+    ],
+    "instructions": [
+      "들어가!",
+      "확킬하지 마!",
+      "아니, 들어가지 마!",
+      "아니, 지금 빠져!",
+      "수류탄 피해!"
+    ],
+    "corrections": [
+      [
+        "들어가!",
+        "아니, 들어가지 마!"
+      ],
+      [
+        "들어가!",
+        "아니, 지금 빠져!"
+      ]
+    ],
+    "sounds": [
+      "탕탕!"
+    ]
+  },
+  "stage_cases": [
+    {"object": "stt_result", "override": {"text": "  "}, "expected": {"action": "skip", "translation_calls": 0}},
+    {"object": "stt_result", "override": {"is_final": false}, "expected": {"action": "wait", "translation_calls": 0}},
+    {"object": "stt_result", "override": {"text": "", "error_code": "STT_TIMEOUT"}, "expected": {"action": "skip", "translation_calls": 0}},
+    {"object": "translation_result", "override": {}, "expected": {"submit": 1, "skip": 0}},
+    {"object": "translation_result", "override": {"target_lang": "ja"}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"participant_id": "p_5"}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"utterance_id": "u16"}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"is_urgent": false}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"is_cancel": true}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"text": ""}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"text": "", "error_code": "TRANSLATION_FAILED"}, "expected": {"submit": 0, "skip": 1}},
+    {"object": "translation_result", "override": {"duration_ms": -1}, "expected": {"reason": "invalid_input"}},
+    {"object": "translation_result", "omit": ["is_cancel"], "override": {}, "expected": {"reason": "invalid_input"}},
+    {"object": "voice_state", "override": {"voice_sample_id": null}, "expected": {"mode": "default"}},
+    {"object": "voice_state", "override": {"default_voice_id": null}, "expected": {"mode": "stop"}},
+    {"object": "voice_state", "omit": ["ready_ids"], "override": {}, "expected": {"reason": "invalid_input"}},
+    {"object": "tts_request", "override": {"sequence": 0}, "expected": {"reason": "invalid_input"}},
+    {"object": "tts_result", "override": {"sample_rate_hz": 16000}, "expected": {"reason": "invalid_input"}}
+  ],
+  "budget_cases": [
+    {"elapsed_ms": 500, "expected": {"remaining_ms": 2500, "stt_ms": 1000, "translation_ms": 1500, "reserve_ms": 500}},
+    {"elapsed_ms": 950, "expected": {"remaining_ms": 2050, "stt_ms": 1000, "translation_ms": 1500, "reserve_ms": 500}},
+    {"elapsed_ms": 2100, "expected": {"remaining_ms": 900, "stt_ms": 900, "translation_ms": 900, "reserve_ms": 300}},
+    {"elapsed_ms": 2700, "expected": {"remaining_ms": 300, "stt_ms": 300, "translation_ms": 300, "reserve_ms": 100}},
+    {"elapsed_ms": 2850, "expected": {"remaining_ms": 150, "stt_ms": 150, "translation_ms": 150, "reserve_ms": 50}},
+    {"elapsed_ms": 2851, "expected": {"remaining_ms": 149, "stt_ms": 149, "translation_ms": 149, "reserve_ms": 0}},
+    {"elapsed_ms": 2999, "expected": {"remaining_ms": 1, "stt_ms": 1, "translation_ms": 1, "reserve_ms": 0}},
+    {"elapsed_ms": 3000, "expected": {"remaining_ms": 0, "stt_ms": 0, "translation_ms": 0, "reserve_ms": 0}},
+    {"elapsed_ms": 3001, "expected": {"remaining_ms": 0, "stt_ms": 0, "translation_ms": 0, "reserve_ms": 0}}
+  ],
+  "race_cases": [
+    {"events": ["reserve", "cancel", "translation_done"], "expected": {"submit": 0, "skip": 1, "play": 0}},
+    {"events": ["reserve", "translation_done", "cancel", "pcm"], "expected": {"submit": 1, "skip": 0, "play": 0}},
+    {"events": ["reserve", "translation_done", "translation_done", "pcm"], "expected": {"submit": 1, "skip": 0, "play": 1}},
+    {"events": ["reserve", "translation_done", "clone_failed", "old_pcm", "pcm"], "expected": {"submit": 1, "skip": 0, "play": 1, "default_calls": 1}},
+    {"events": ["reserve", "translation_done", "pcm", "clone_failed"], "expected": {"submit": 1, "skip": 0, "play": 1, "default_calls": 0}},
+    {"events": ["reserve", "translation_done", "revoked", "pcm"], "expected": {"submit": 1, "skip": 0, "play": 0, "default_calls": 0}},
+    {"events": ["reserve", "expired", "translation_done"], "expected": {"submit": 0, "skip": 1, "play": 0}},
+    {"events": ["reserve", "translation_done", "last_left", "pcm"], "expected": {"submit": 1, "skip": 0, "play": 0}},
+    {"events": ["reserve", "translation_done", "pcm", "duplicate_pcm", "gap"], "expected": {"submit": 1, "skip": 0, "play": 1, "reason": "stream_gap"}}
+  ],
+  "cache_cases": [
+    {"events": ["join_p2", "join_p3"], "expected": {"requests": 1, "listeners": 2, "active": 1}},
+    {"events": ["join_p2", "join_p3", "leave_p2"], "expected": {"requests": 1, "listeners": 1, "active": 1}},
+    {"events": ["join_p2", "join_p3", "leave_p2", "leave_p3"], "expected": {"requests": 1, "listeners": 0, "active": 0}},
+    {"events": ["join_p2", "finish", "late_join_p3"], "expected": {"requests": 1, "listeners": 0, "active": 0}},
+    {"events": ["join_p2", "revoke_speaker", "late_join_p3"], "expected": {"requests": 1, "listeners": 0, "active": 0}},
+    {"events": ["join_p2", "same_slot_changed_input"], "expected": {"requests": 1, "listeners": 1, "active": 1, "reason": "invalid_input"}}
+  ],
+  "log_samples": [
+    {"at": "2026-12-29T04:30:00.630Z", "event": "started", "stage": "tts", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 630, "remaining_ms": 2370, "outcome": null, "error_code": null, "reason": null},
+    {"at": "2026-12-29T04:30:00.810Z", "event": "ready", "stage": "tts", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 810, "remaining_ms": 2190, "outcome": null, "error_code": null, "reason": null},
+    {"at": "2026-12-29T04:30:00.830Z", "event": "first_sent", "stage": "playback", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 830, "remaining_ms": 2170, "outcome": null, "error_code": null, "reason": null},
+    {"at": "2026-12-29T04:30:00.970Z", "event": "finished", "stage": "tts", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 970, "remaining_ms": 2030, "outcome": "ok", "error_code": null, "reason": null},
+    {"at": "2026-12-29T04:30:02.100Z", "event": "finished", "stage": "translation", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "ja", "attempt": 0, "elapsed_ms": 2100, "remaining_ms": 900, "outcome": "failed", "error_code": "TRANSLATION_TIMEOUT", "reason": "provider_error"}
   ]
 }

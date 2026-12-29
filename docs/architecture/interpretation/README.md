@@ -1,6 +1,6 @@
 # PingPong 실시간 통역 개발 가이드
 
-2026-12-29 · 개발 초안 v0.2 · 실시간 통역 Agent 한정
+2026-12-29 · 개발 초안 v0.3 · 실시간 통역 Agent 한정
 
 [아키텍처 원본 PNG](architecture.png)　[확대용 SVG](architecture.svg)　[입출력 예시 JSON](examples.json)　[전체 통역 지도](../voice-flow.md)
 
@@ -16,6 +16,10 @@
 | **소희** | [음색 결정](05-decisions.md#voice) · [GPU 3 요청](04-data-contracts.md#gpu3) | [복제 실패와 기본음](07-error-handling.md#fallback) · [운율 실험](09-open-questions.md#prosody) |
 | **영민** | [긴급·취소 판단](05-decisions.md#directives) · [합성 요청](03-functions.md#playback) | [청자별 재생](06-runtime.md#queues) · [중복 재시도 방지](07-error-handling.md#fallback) |
 
+**바로 개발할 때**　[첫 작업과 모의 응답](08-testing.md#start) → [함수 호출 규칙](03-functions.md#calls) → [필드별 타입·기본값](04-data-contracts.md#fields) → [테스트 입력](examples.json)
+
+**연동 문제를 찾을 때**　[상태 전이](02-data-flow.md#states) · [경합](06-runtime.md#races) · [캐시](06-runtime.md#cache) · [시간 배분](07-error-handling.md#budget) · [로그와 오류 코드](07-error-handling.md#logs)
+
 ## 주제별 문서
 
 | 문서 | 여기서 답하는 질문 |
@@ -30,7 +34,7 @@
 | <a id="testing"></a>[08 테스트](08-testing.md) | 각자 어떤 입력으로 확인하고 무엇을 비교하나요? |
 | [09 합의와 실험](09-open-questions.md) | 실제 배포 전에 어떤 결정을 내려야 하나요? |
 
-**문서 읽는 법**　**Jira 반영**은 업무 경계를 이슈 본문에 기록한 사항이다. **현재 코드**는 [기준 커밋 0e8fd1af](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/ai-worker/interpretation)에서 확인한 동작이다. **개발안**은 이번에 제시하는 함수·정책 기본값이다. **후속**은 비활성으로 시작한다. 이 문서와 그림만으로 배포 상태를 판단하지 않는다.
+**문서 읽는 법**　**Jira 반영**은 업무 경계를 이슈 본문에 기록한 사항이다. **현재 코드**는 [기준 커밋 0e8fd1af](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/ai-worker/interpretation)에서 확인한 동작이다. **개발안**은 팀이 변경할 수 있는 구현 기본값이다. v0.3에서 보강한 규칙은 별도 표시가 없으면 서버 C 내부의 개발안이다. 공용 규격은 기존 명세를 따른다. **후속**은 비활성으로 시작한다. 이 문서와 그림만으로 배포 상태를 판단하지 않는다.
 
 <details>
 <summary>서버별 아키텍처 그림 펼치기</summary>
