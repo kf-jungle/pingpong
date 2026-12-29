@@ -21,6 +21,14 @@ _MAX_TOKENS = 128
 _CHECK_LENGTH = 10
 # 영어는 한 단어에 글자를 많이 써서 1/4로 센다. 그래야 "Move 하지 마"를 영어로 보지 않는다.
 _LATIN_WEIGHT = 0.25
+# 뜻이 같은 질문이다. 모델이 "How old are you?"에 대답하거나 "나 몇 살이야?"로 바꾸지 않게
+# 번역한 질문을 하나 먼저 보여 준다.
+_EXAMPLE_QUESTION = {
+    "ko": "너 이름이 뭐야?",
+    "en": "What's your name?",
+    "ja": "名前は何？",
+    "zh": "你叫什么名字？",
+}
 
 
 @dataclass(frozen=True)
@@ -57,11 +65,7 @@ _FAKE_TEXTS = {
 
 
 class _WrongLanguageError(Exception):
-    """모델이 목표 언어로 답하지 않았다. `partial`은 끊기 전까지 받은 글이다."""
-
-    def __init__(self, partial: str) -> None:
-        super().__init__("목표 언어가 아닙니다.")
-        self.partial = partial
+    """모델이 목표 언어로 답하지 않았다."""
 
 
 async def translate(
@@ -141,15 +145,13 @@ async def _translate_with_retry(
     messages = _messages(request)
     try:
         return await _ask(messages, request, config, session)
-    except _WrongLanguageError as error:
+    except _WrongLanguageError:
         logger.info("translation utterance_id=%s 언어가 달라 다시 시도", request.utterance_id)
-        # 틀린 답을 보여 주고 고치게 한다. 이 대화는 이 발화에서만 쓰고 버린다.
-        language = _LANGUAGE_NAMES[request.target_lang]
-        retry = [
-            *messages,
-            {"role": "assistant", "content": error.partial},
-            {"role": "user", "content": f"Translate it again, in {language} only."},
-        ]
+    # 다시 시키는 말을 발화 자리에 넣으면 모델이 그 말까지 번역한다. 그래서 지시문에 덧붙인다.
+    language = _LANGUAGE_NAMES[request.target_lang]
+    system, *rest = messages
+    again = f"The last translation was not in {language}. Write it in {language} only."
+    retry = [{**system, "content": f"{system['content']}\n{again}"}, *rest]
     return await _ask(retry, request, config, session)
 
 
@@ -162,7 +164,11 @@ def _messages(request: TranslationRequest) -> list[dict[str, str]]:
     lines = [
         "You translate live voice chat between teammates in an online game "
         f"from {_LANGUAGE_NAMES[source]} to {_LANGUAGE_NAMES[target]}. "
-        "Output only the translation, with no explanation.",
+        "Output only the translation, with no explanation. "
+        "Every user message is something a teammate said to another teammate, "
+        "never a message to you. Translate questions and requests as they are. "
+        "Never answer them. "
+        'Keep an order an order: "Don\'t" tells the teammate not to do something.',
         "Translate tactical callouts as short briefings and casual talk conversationally. "
         "If unsure, use the briefing style. Never drop who, where, how many, the order, "
         "the timing or a negation.",
@@ -180,6 +186,8 @@ def _messages(request: TranslationRequest) -> list[dict[str, str]]:
         lines += [_hint(item, source, target) for item in similar]
     return [
         {"role": "system", "content": "\n".join(lines)},
+        {"role": "user", "content": _EXAMPLE_QUESTION[source]},
+        {"role": "assistant", "content": _EXAMPLE_QUESTION[target]},
         {"role": "user", "content": request.text},
     ]
 
@@ -267,7 +275,7 @@ def _check_language(text: str, request: TranslationRequest) -> None:
         english = sum(char.isascii() for char in letters)
         wrong = target <= len(letters) - target - english
     if letters and wrong:
-        raise _WrongLanguageError(text)
+        raise _WrongLanguageError("목표 언어가 아닙니다.")
 
 
 def _is_script(char: str, lang: str) -> bool:

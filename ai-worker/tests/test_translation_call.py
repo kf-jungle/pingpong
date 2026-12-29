@@ -96,7 +96,7 @@ def test_나눠_온_번역을_이어_요청한_발화의_결과로_돌려준다(
 def test_원문과_언어와_모델_설정을_보낸다() -> None:
     _, [body] = call(says("Don't go in there."))
 
-    system, user = body["messages"]
+    system, *_, user = body["messages"]
     assert "from Korean to English" in system["content"]
     assert "glossary" not in system["content"]
     assert user == {"role": "user", "content": "거기 들어가지 마"}
@@ -108,6 +108,29 @@ def test_원문과_언어와_모델_설정을_보낸다() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("source", "target", "asked", "translated"),
+    [
+        ("en", "ko", "What's your name?", "너 이름이 뭐야?"),
+        ("ko", "ja", "너 이름이 뭐야?", "名前は何？"),
+        ("zh", "en", "你叫什么名字？", "What's your name?"),
+    ],
+)
+def test_질문에_대답하지_않게_번역한_질문을_먼저_보여_준다(
+    source: str, target: str, asked: str, translated: str
+) -> None:
+    """이 예시가 없으면 "How old are you?"에 "저는 인공지능이라 나이가 없어요"로 대답했다."""
+    request = replace(REQUEST, source_lang=source, target_lang=target, text="1")
+
+    _, received = call(says("1"), request)
+
+    system, question, answer, user = received[0]["messages"]
+    assert "Never answer them." in system["content"]
+    assert question == {"role": "user", "content": asked}
+    assert answer == {"role": "assistant", "content": translated}
+    assert user == {"role": "user", "content": "1"}
+
+
 def test_나온_용어는_확정으로_비슷한_말은_힌트로_보낸다() -> None:
     request = replace(REQUEST, text="연막 깔고 복음 먹자", terms=(SMOKE, AIRDROP))
 
@@ -116,7 +139,7 @@ def test_나온_용어는_확정으로_비슷한_말은_힌트로_보낸다() ->
     system = body["messages"][0]["content"]
     assert "- 연막 = smoke" in system
     assert "- 복음 -> maybe 보급 = airdrop" in system
-    assert body["messages"][1]["content"] == "연막 깔고 복음 먹자"
+    assert body["messages"][-1]["content"] == "연막 깔고 복음 먹자"
 
 
 def test_목표_언어_뜻이_없는_용어는_보내지_않는다() -> None:
@@ -163,15 +186,23 @@ def test_고친_번역이_목표_언어가_아니면_기본_번역을_쓴다() -
     ]
 
 
-def test_언어가_다르면_끊고_틀린_답을_보여_주며_다시_묻는다() -> None:
-    result, received = call(says("거기 들어가지 마세요. 위험합니다.", "Don't go in there."))
+def test_언어가_다르면_끊고_목표_언어를_지시문에_덧붙여_다시_묻는다() -> None:
+    async def reply(response: web.StreamResponse, turn: int) -> None:
+        if turn == 0:
+            await response.write(chunk("거기 들어가지 마세"))
+            # 10글자가 나온 순간 끊지 않으면 여기서 제한 시간을 넘긴다.
+            await asyncio.sleep(5)
+        else:
+            await says("Don't go in there.")(response, 0)
+
+    result, received = call(reply)
 
     assert (result.text, result.error_code) == ("Don't go in there.", None)
-    first, second = received
-    assert second["messages"][:2] == first["messages"]
-    # 10글자가 나온 순간 끊으므로 뒷부분은 받지 않는다.
-    assert second["messages"][2] == {"role": "assistant", "content": "거기 들어가지 마세"}
-    assert second["messages"][3]["content"] == "Translate it again, in English only."
+    (system, *rest), (system_again, *rest_again) = (body["messages"] for body in received)
+    # 다시 시키는 말이 발화 자리에 있으면 모델이 "다시 번역해 줘"로 번역한다.
+    assert rest_again == rest
+    assert system_again["content"].startswith(system["content"])
+    assert system_again["content"].endswith("Write it in English only.")
 
 
 def test_두_번_다_언어가_다르면_실패로_알린다() -> None:
