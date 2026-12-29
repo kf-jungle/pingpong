@@ -4,6 +4,8 @@
 
 > [코드 bb54348](https://github.com/kf-jungle/pingpong/tree/bb54348)을 기준으로 설계와 구현을 대조했다. 제안은 팀 결정이나 배포 결과와 구분한다.
 
+**12월 29일 역할 조정안**　[서버별 그림](interpretation/architecture.png) · [담당자별 함수와 API 예시](interpretation/README.md)에서 ⑥ 뒤 영민의 긴급·취소 판별과 ⑨ 직전 소희의 음색 결정을 확인한다. 아래 표는 기존 코드 기준이다.
+
 ## ①~⑫에서 바로 시작하기
 
 A는 방과 설정을 관리하고 B는 LiveKit으로 음성을 전달한다. C는 방의 통역 워커다. 모델은 요청별 결과를 C로 돌려준다.

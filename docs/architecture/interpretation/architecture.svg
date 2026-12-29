@@ -1,0 +1,1132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" id="arch-svg" viewBox="0 0 3072 3580" width="3072" height="3580" role="img"><title>PingPong  ·  실시간 통역 역할 분담안</title><desc>서버 C에서 지호가 발화 종료와 워커 연결을, 영민이 긴급·취소 판별과 우선순위·합성 호출·재생을 맡습니다. 상철은 인식과 번역을, 소희는 음색 선택·기본음 대체 결정과 TTS 모델을 맡습니다. ＋ 항목은 추가 제안입니다.</desc><style>text{font-family:'Pretendard', 'Wanted Sans', 'Apple SD Gothic Neo', 'Noto Sans KR', -apple-system, sans-serif;letter-spacing:-.27px}</style><style>.step-badge[data-step="1"] circle{fill:#7637B0}.step-badge[data-step="2"] circle{fill:#007563}.step-badge[data-step="3"] circle{fill:#007563}.step-badge[data-step="4"] circle{fill:#007563}.step-badge[data-step="5"] circle{fill:#007563}.step-badge[data-step="6"] circle{fill:#1956C9}.step-badge[data-step="7"] circle{fill:#007563}.step-badge[data-step="8"] circle{fill:#1956C9}.step-badge[data-step="9"] circle{fill:#7637B0}.step-badge[data-step="10"] circle{fill:#AD4B00}.step-badge[data-step="11"] circle{fill:#7637B0}.step-badge[data-step="12"] circle{fill:#7637B0}</style><rect x="0" y="0" width="3072" height="3580" rx="0" fill="white"/><g id="hero"><g transform="translate(67,60) scale(1.22)">
+<path d="M-20-3v6M-14-9V9M-7-15V15M0-9V9M7-18V18M14-8V8M20-3v6" fill="none" stroke="#184FA2" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="112" y="76" font-size="46" font-weight="840" fill="#142B47" text-anchor="start">PingPong</text>
+<line x1="355" y1="38" x2="355" y2="81" stroke="#CCD9E5" stroke-width="2" stroke-dasharray="none"/>
+<text x="384" y="74" font-size="40" font-weight="790" fill="#142B47" text-anchor="start">실시간 통역 역할 분담안</text>
+<rect x="902" y="26" width="465" height="66" fill="#142B47" stroke="none" stroke-width="1.6" rx="14"/>
+<g transform="translate(947,59) scale(0.87)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="991" y="68" font-size="26" font-weight="780" fill="white" text-anchor="start">4인 역할 분담  ·  GPU 3대 배치안</text>
+<rect x="1450" y="25" width="768" height="68" fill="#EAF6F2" stroke="none" stroke-width="1.6" rx="16"/>
+<g transform="translate(1491,59) scale(0.88)">
+<path d="M-18 -17H-6V-5H-18ZM6 5H18V17H6ZM-6 -11H12v10M7-6l5 5 5-5M6 11H-12V1M-7 6l-5-5-5 5" fill="none" stroke="#006657" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1530" y="69" font-size="27" font-weight="820" fill="#006657" text-anchor="start">서버 C</text>
+<text x="1652" y="68" font-size="24" font-weight="690" fill="#006657" text-anchor="start">요청 시점과 우선순위, 청자별 재생을 관리</text>
+<rect x="2242" y="25" width="794" height="68" fill="#F1F2FC" stroke="none" stroke-width="1.6" rx="16"/>
+<g transform="translate(2284,59) scale(0.88)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="#383787" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2326" y="69" font-size="27" font-weight="820" fill="#383787" text-anchor="start">GPU</text>
+<text x="2421" y="68" font-size="24" font-weight="690" fill="#383787" text-anchor="start">1번 음성 인식   /   2번 번역   /   3번 음성 합성</text>
+<line x1="38" y1="110" x2="3034" y2="110" stroke="#CEDAE3" stroke-width="1.7" stroke-dasharray="none"/>
+<g class="head-card" data-id="J"><rect x="38" y="132" width="731" height="140" rx="18" fill="#E9F8F3" stroke="#007563" stroke-opacity=".23" stroke-width="2"/><rect x="38" y="132" width="11" height="140" rx="5" fill="#007563"/><text x="73" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#007563">지호</text><text x="199" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 중계와 워커 제어</text><text x="74" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">LiveKit · 말끝 판단 · 워커 · 복구 · GPU 운영  /  ＋ 구간 분리</text></g><g class="head-card" data-id="S"><rect x="793" y="132" width="731" height="140" rx="18" fill="#EBF2FF" stroke="#1956C9" stroke-opacity=".23" stroke-width="2"/><rect x="793" y="132" width="11" height="140" rx="5" fill="#1956C9"/><text x="828" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#1956C9">상철</text><text x="954" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음성 인식과 게임 문맥 번역</text><text x="829" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">STT · 용어집 · 번역 · 오역 교정  /  ＋ 의성어 판별</text></g><g class="head-card" data-id="H"><rect x="1548" y="132" width="731" height="140" rx="18" fill="#FFF3E6" stroke="#AD4B00" stroke-opacity=".23" stroke-width="2"/><rect x="1548" y="132" width="11" height="140" rx="5" fill="#AD4B00"/><text x="1583" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#AD4B00">소희</text><text x="1709" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">음색 결정과 음성 합성 모델</text><text x="1584" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">샘플 등록 · 음색 선택과 대체 · TTS 모델  /  ＋ 운율 실험</text></g><g class="head-card" data-id="Y"><rect x="2303" y="132" width="731" height="140" rx="18" fill="#F5EEFF" stroke="#7637B0" stroke-opacity=".23" stroke-width="2"/><rect x="2303" y="132" width="11" height="140" rx="5" fill="#7637B0"/><text x="2338" y="190" font-size="45" font-weight="850" text-anchor="start" fill="#7637B0">영민</text><text x="2464" y="187" font-size="32" font-weight="810" text-anchor="start" fill="#112C44">지시 판별과 합성·재생 제어</text><text x="2339" y="243" font-size="26" font-weight="650" text-anchor="start" fill="#112C44">긴급·취소 판별 · 우선순위 · TTS 호출 · 재생 큐</text></g><text x="43" y="325" font-size="33" font-weight="850" text-anchor="start" fill="#112C44">“확킬하지… 마!”</text><text x="287" y="325" font-size="26" font-weight="750" text-anchor="start" fill="#AB2941">긴급으로 판별된 상황의 예시  ·  ‘마’는 금지를 뜻하며 긴급 여부는 별도로 판단합니다.</text><text x="3030" y="324" font-size="24" font-weight="680" text-anchor="end" fill="#53697E">PP 번호는 연관 이슈  ·  ＋는 추가 제안  ·  후속은 통역 안정화 뒤 진행</text><g class="flow-step"><rect x="39" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="206" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="206" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">화자별 음성 수집</text><text x="206" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">화자별 버퍼 분리</text></g><path d="M380 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="419" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="586" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 1</text><text x="586" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 인식</text><text x="586" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">“확킬하지 마!”</text></g><path d="M760 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="799" y="348" width="334" height="144" rx="17" fill="#F5EEFF" stroke="#7637B0" stroke-opacity="1" stroke-width="4.5"/><text x="966" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="966" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">긴급·취소 판별</text><text x="966" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#7637B0">긴급과 취소는 별개</text></g><path d="M1140 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1179" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#007563" stroke-opacity="0.45" stroke-width="2.8"/><text x="1346" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#007563">지호  ·  서버 C</text><text x="1346" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 요청 분배</text><text x="1346" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">영민의 우선순위 정책 적용</text></g><path d="M1520 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1559" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#1956C9" stroke-opacity="0.45" stroke-width="2.8"/><text x="1726" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#1956C9">상철  ·  GPU 2</text><text x="1726" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">언어별 번역</text><text x="1726" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">긴급·취소 표시 유지</text></g><path d="M1900 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="1939" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2106" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2106" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">합성 요청</text><text x="2106" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">소희가 고른 음색 사용</text></g><path d="M2280 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2319" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#AD4B00" stroke-opacity="0.45" stroke-width="2.8"/><text x="2486" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#AD4B00">소희  ·  GPU 3</text><text x="2486" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">음성 합성</text><text x="2486" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">선택된 음색으로 조각 생성</text></g><path d="M2660 419h25m-8-9 10 9-10 9" fill="none" stroke="#62778C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g class="flow-step"><rect x="2699" y="348" width="334" height="144" rx="17" fill="#FFF" stroke="#7637B0" stroke-opacity="0.45" stroke-width="2.8"/><text x="2866" y="385" font-size="25" font-weight="795" text-anchor="middle" fill="#7637B0">영민  ·  서버 C</text><text x="2866" y="430" font-size="33" font-weight="835" text-anchor="middle" fill="#112C44">청자별 재생 큐</text><text x="2866" y="471" font-size="25" font-weight="680" text-anchor="middle" fill="#53697E">긴급 우선 · 취소 적용</text></g><path d="M206 494 V542 H341" fill="none" stroke="#AC5509" stroke-width="3.5" stroke-dasharray="9 8" stroke-linecap="round"/><path d="M340 534l15 8-15 8Z" fill="#AC5509"/><rect x="364" y="511" width="1302" height="63" rx="15" fill="#FFF3E6"/><text x="397" y="552" font-size="26" font-weight="790" text-anchor="start" fill="#AD4B00">＋ 소희  ·  서버 C 실험</text><text x="697" y="552" font-size="25" font-weight="670" text-anchor="start" fill="#112C44">지호가 화자별 원음 버퍼를 연결하고 소희가 음높이·세기·말속도를 분석합니다.</text><text x="1714" y="552" font-size="26" font-weight="755" text-anchor="start" fill="#7637B0">⑥ 확정 원문을 받으면 영민이 긴급·취소를 판별합니다. 지호가 ⑦ 번역을 요청하고 상철은 ⑧ 결과에 표시를 유지합니다.</text><rect x="38" y="595" width="2997" height="2" rx="0" fill="#D6E0EB"/></g><g transform="translate(0 504)"><g id="original"><path d="M474 159H3014Q3044 159 3044 189V2252Q3044 2282 3014 2282H2216Q2192 2282 2192 2306V2434Q2192 2464 2162 2464H474Q444 2464 444 2434V189Q444 159 474 159Z" fill="#FBFDFE" stroke="#B7C9D8" stroke-width="2" stroke-dasharray="9 7"/>
+<rect x="473" y="146" width="245" height="44" fill="white" stroke="none" stroke-width="1.6" rx="0"/>
+<text x="483" y="182" font-size="21" font-weight="700" fill="#496078" text-anchor="start">AWS 서울 리전  ·  배치안</text>
+<line x1="444" y1="195" x2="444" y2="334" stroke="white" stroke-width="5" stroke-dasharray="none"/>
+<line x1="444" y1="414" x2="444" y2="505" stroke="white" stroke-width="5" stroke-dasharray="none"/>
+<line x1="444" y1="640" x2="444" y2="733" stroke="white" stroke-width="5" stroke-dasharray="none"/>
+<line x1="444" y1="1110" x2="444" y2="1215" stroke="white" stroke-width="5" stroke-dasharray="none"/>
+<line x1="444" y1="2028" x2="444" y2="2161" stroke="white" stroke-width="5" stroke-dasharray="none"/>
+<rect x="35" y="205" width="262" height="2227" fill="#F6F8FB" stroke="#C9D6E1" stroke-width="1.6" rx="24"/>
+<g transform="translate(165,272) scale(1.42)">
+<path d="M-20 -16H20V10H-20ZM-8 18H8M0 10V18M-20 -8H20M-14 -12h.4M-9 -12h.4" fill="none" stroke="#142B47" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="166" y="345" font-size="30" font-weight="810" fill="#142B47" text-anchor="middle">클라이언트</text>
+<text x="166" y="381" font-size="21" font-weight="560" fill="#40556B" text-anchor="middle">웹 · 데스크톱</text>
+<g class="highlightable" data-step="1 2" data-paths="urgent incremental onomatopoeia failure">
+<rect x="62" y="443.5" width="208" height="51" fill="#EAF7F2" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="166.0" y="476.48" font-size="22" font-weight="720" fill="#006C59" text-anchor="middle">음성 방 입장</text>
+</g>
+<g class="highlightable" data-step="4" data-paths="urgent incremental onomatopoeia failure prosody">
+<line x1="62" y1="533" x2="270" y2="533" stroke="#CCD9E5" stroke-width="1.6" stroke-dasharray="none"/>
+<g transform="translate(87,600) scale(0.96)">
+<path d="M-7 -14a7 7 0 0 1 14 0V2a7 7 0 0 1-14 0ZM-14 0a14 14 0 0 0 28 0M0 14v7M-7 21H7" fill="none" stroke="#1754AD" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="121" y="610" font-size="27" font-weight="790" fill="#142B47" text-anchor="start">동시 발화</text>
+<text x="166" y="676" font-size="23" font-weight="760" fill="#1754AD" text-anchor="middle">P1  ·  한국어</text>
+<path d="M81.0 723.0v8.0" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M89.9 716.6v20.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M98.8 720.6v12.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M107.7 711.0v32.0" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M116.6 702.2v49.6" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M125.5 716.6v20.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M134.4 709.4v35.2" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M143.3 718.2v17.6" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M152.2 722.2v9.600000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M161.10000000000002 724.6v4.800000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M170.0 724.6v4.800000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M178.9 723.8v6.4" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M187.8 717.4v19.200000000000003" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M196.7 708.6v36.800000000000004" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M205.60000000000002 715.8v22.400000000000002" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M214.5 703.0v48.0" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M223.4 711.0v32.0" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M232.3 720.6v12.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M241.20000000000002 717.4v19.200000000000003" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M250.1 723.0v8.0" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="166" y="790" font-size="24" font-weight="750" fill="#142B47" text-anchor="middle">“확킬하지… 마!”</text>
+<text x="166" y="849" font-size="23" font-weight="760" fill="#1754AD" text-anchor="middle">P5  ·  한국어</text>
+<path d="M81.0 897.05v5.8999999999999995" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M89.9 892.33v15.34" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M98.8 895.28v9.44" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M107.7 888.2v23.599999999999998" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M116.6 881.71v36.58" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M125.5 892.33v15.34" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M134.4 887.02v25.959999999999997" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M143.3 893.51v12.979999999999999" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M152.2 896.46v7.08" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M161.10000000000002 898.23v3.54" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M170.0 898.23v3.54" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M178.9 897.64v4.72" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M187.8 892.92v14.16" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M196.7 886.43v27.139999999999997" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M205.60000000000002 891.74v16.52" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M214.5 882.3v35.4" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M223.4 888.2v23.599999999999998" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M232.3 895.28v9.44" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M241.20000000000002 892.92v14.16" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M250.1 897.05v5.8999999999999995" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="166" y="963" font-size="24" font-weight="750" fill="#142B47" text-anchor="middle">“내가 왼쪽 볼게.”</text>
+</g>
+<g class="highlightable" data-step="4 12" data-paths="failure">
+<line x1="62" y1="1010" x2="270" y2="1010" stroke="#CCD9E5" stroke-width="1.6" stroke-dasharray="none"/>
+<g transform="translate(166,1089) scale(1.06)">
+<path d="M-17-6h8l10-9v30l-10-9h-8ZM8-8q9 8 0 16M14-15q16 15 0 30" fill="none" stroke="#1754AD" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="166" y="1160" font-size="25" font-weight="790" fill="#142B47" text-anchor="middle">원음으로 듣기</text>
+<text x="166" y="1215" font-size="21" font-weight="590" fill="#40556B" text-anchor="middle">P1과 P5는 서로의</text>
+<text x="166" y="1250" font-size="21" font-weight="590" fill="#40556B" text-anchor="middle">한국어를 그대로 들음</text>
+<rect x="53" y="1302" width="226" height="160" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="166" y="1341" font-size="22" font-weight="740" fill="#1754AD" text-anchor="middle">통역 장애</text>
+<text x="166" y="1382" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="middle">앱이 원음으로 전환</text>
+<text x="166" y="1427" font-size="19.8" font-weight="600" fill="#40556B" text-anchor="middle">복구 시 설정·음량 복원</text>
+</g>
+<g class="highlightable" data-step="12" data-paths="urgent incremental onomatopoeia failure">
+<rect x="53" y="1510" width="226" height="167" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="166" y="1552" font-size="22" font-weight="760" fill="#6941AC" text-anchor="middle">개인 청취 설정</text>
+<text x="166" y="1597" font-size="21" font-weight="650" fill="#142B47" text-anchor="middle">원음·통역음 선택</text>
+<text x="166" y="1641" font-size="20.5" font-weight="620" fill="#40556B" text-anchor="middle">내가 듣는 음량 조절</text>
+</g>
+<g class="highlightable" data-step="11 12" data-paths="urgent incremental onomatopoeia failure prosody">
+<line x1="62" y1="1720" x2="270" y2="1720" stroke="#CCD9E5" stroke-width="1.6" stroke-dasharray="none"/>
+<g transform="translate(166,1797) scale(1.18)">
+<path d="M-18 3V0a18 18 0 0 1 36 0v3M-18 3h7v16h-4q-4 0-4-5V7q0-4 1-4ZM18 3h-7v16h4q4 0 4-5V7q0-4-1-4Z" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="166" y="1860" font-size="25" font-weight="770" fill="#142B47" text-anchor="middle">통역음으로 듣기</text>
+<circle cx="89" cy="1928" r="23" fill="#F5F1FC"/>
+<g transform="translate(89,1928) scale(0.83)">
+<path d="M-7 -8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M-15 14q0-12 15-12t15 12" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="125" y="1936" font-size="23" font-weight="800" fill="#6941AC" text-anchor="start">P2</text>
+<text x="181" y="1936" font-size="22" font-weight="670" fill="#102239" text-anchor="start">영어</text>
+<circle cx="89" cy="1990" r="23" fill="#F5F1FC"/>
+<g transform="translate(89,1990) scale(0.83)">
+<path d="M-7 -8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M-15 14q0-12 15-12t15 12" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="125" y="1998" font-size="23" font-weight="800" fill="#6941AC" text-anchor="start">P3</text>
+<text x="181" y="1998" font-size="22" font-weight="670" fill="#102239" text-anchor="start">영어</text>
+<circle cx="89" cy="2052" r="23" fill="#F5F1FC"/>
+<g transform="translate(89,2052) scale(0.83)">
+<path d="M-7 -8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M-15 14q0-12 15-12t15 12" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="125" y="2060" font-size="23" font-weight="800" fill="#6941AC" text-anchor="start">P4</text>
+<text x="181" y="2060" font-size="22" font-weight="670" fill="#102239" text-anchor="start">일본어</text>
+<text x="166" y="2130" font-size="21" font-weight="710" fill="#6941AC" text-anchor="middle">P2가 통역을 꺼도</text>
+<text x="166" y="2166" font-size="21" font-weight="710" fill="#6941AC" text-anchor="middle">P3와 P4는 계속 청취</text>
+</g>
+<g class="highlightable" data-step="11 12" data-paths="failure">
+<rect x="51" y="2212" width="230" height="192" fill="#F2EFFC" stroke="#D7CEED" stroke-width="1.6" rx="15"/>
+<text x="166" y="2256" font-size="23" font-weight="780" fill="#6941AC" text-anchor="middle">앱 버퍼 정리</text>
+<text x="166" y="2300" font-size="20.5" font-weight="620" fill="#142B47" text-anchor="middle">취소된 발화만 제거</text>
+<text x="166" y="2344" font-size="19.5" font-weight="590" fill="#40556B" text-anchor="middle">재접속하면 이전 연결의</text>
+<text x="166" y="2379" font-size="20" font-weight="620" fill="#40556B" text-anchor="middle">대기 음성을 모두 폐기</text>
+</g>
+<rect x="481" y="207" width="283" height="137" fill="#EFF9F5" stroke="#A6CFBF" stroke-width="1.6" rx="22"/>
+<rect x="502" y="228" width="53" height="53" fill="#006C59" stroke="none" stroke-width="1.6" rx="15"/>
+<g transform="translate(528.5,254.5) scale(0.82)">
+<path d="M-20 -17H20V-3H-20ZM-20 3H20V17H-20ZM-13 -10h.1M-13 10h.1M-6 -10h.1M-6 10h.1M8 -10h5M8 10h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="572" y="247" font-size="20" font-weight="690" fill="#006C59" text-anchor="start">서버 A   /   권한·설정</text>
+<text x="572" y="282" font-size="28" font-weight="800" fill="#142B47" text-anchor="start">Spring Boot</text>
+<text x="507" y="319" font-size="21" font-weight="600" fill="#102239" text-anchor="start">권한·동의·언어 확인</text>
+<rect x="859" y="207" width="192" height="137" fill="#F0F9F6" stroke="#A6CFBF" stroke-width="1.6" rx="19"/>
+<g transform="translate(911,260) scale(0.87)">
+<path d="M-16 -12a16 6 0 1 0 32 0a16 6 0 1 0 -32 0v24a16 6 0 1 0 32 0v-24M-16 0a16 6 0 1 0 32 0" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="992" y="268" font-size="21" font-weight="740" fill="#006C59" text-anchor="middle">RDS</text>
+<text x="955" y="312" font-size="20" font-weight="640" fill="#006C59" text-anchor="middle">용어집 원본</text>
+<line x1="764" y1="275" x2="852.5" y2="275" stroke="#006C59" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#006C59" d="M859 275l-13 -7v14Z"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(764 275) rotate(180) scale(0.87)" fill="#006C59"/>
+<text x="812" y="249" font-size="18" font-weight="660" fill="#006C59" text-anchor="middle">조회·저장</text>
+<rect x="1172" y="207" width="796" height="137" fill="#F0F9F6" stroke="#A6CFBF" stroke-width="1.6" rx="19"/>
+<g transform="translate(1218,252) scale(0.92)">
+<path d="M0 -18l22 10L0 2l-22-10ZM-22 0 0 10 22 0M-22 8 0 18 22 8" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1261" y="262" font-size="28" font-weight="800" fill="#142B47" text-anchor="start">Redis</text>
+<text x="1200" y="310" font-size="21" font-weight="650" fill="#006C59" text-anchor="start">방 설정 · 청취 언어 · 용어집 사본</text>
+<line x1="1526" y1="231" x2="1526" y2="319" stroke="#B4D9CD" stroke-width="2" stroke-dasharray="none"/>
+<text x="1552" y="259" font-size="21.5" font-weight="660" fill="#102239" text-anchor="start">연결이 끊기면 마지막 설정 유지 · 복제 중지</text>
+<text x="1552" y="303" font-size="20.5" font-weight="590" fill="#40556B" text-anchor="start">재연결·버전 누락 시 최신 설정 재조회</text>
+<rect x="2220" y="207" width="764" height="137" fill="#F0F9F6" stroke="#A6CFBF" stroke-width="1.6" rx="20"/>
+<g transform="translate(2270,275) scale(1.18)">
+<path d="M-18 -13a18 6 0 1 0 36 0a18 6 0 1 0 -36 0l5 27q13 9 26 0l5-27M-15 -8Q0 3 12 2M11 2h1" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2318" y="264" font-size="28" font-weight="790" fill="#142B47" text-anchor="start">Amazon S3</text>
+<text x="2318" y="305" font-size="22" font-weight="680" fill="#006C59" text-anchor="start">등록한 목소리 샘플</text>
+<line x1="2542" y1="234" x2="2542" y2="317" stroke="#B2D7C9" stroke-width="2" stroke-dasharray="none"/>
+<text x="2572" y="263" font-size="21" font-weight="680" fill="#142B47" text-anchor="start">소유권·음질 검사 후 다음 발화부터 사용</text>
+<text x="2572" y="305" font-size="20.5" font-weight="600" fill="#40556B" text-anchor="start">삭제·철회 즉시 사용 중지 및 캐시 무효화</text>
+<g class="highlightable" data-step="1" data-paths="urgent incremental onomatopoeia failure">
+<line x1="297" y1="250" x2="474.5" y2="250" stroke="#006C59" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#006C59" d="M481 250l-13 -7v14Z"/>
+<g class="step-badge" data-step="1"><circle cx="389" cy="250" r="21" fill="#006C59"/>
+<text x="389" y="258" font-size="23" font-weight="800" fill="white" text-anchor="middle">1</text>
+</g>
+<text x="389" y="216" font-size="22" font-weight="750" fill="#006C59" text-anchor="middle">입장 요청</text>
+<text x="389" y="300" font-size="18.5" font-weight="680" fill="#006C59" text-anchor="middle">방·LiveKit 토큰 발급</text>
+<path d="M742 207V198Q742 184 756 184H1270Q1288 184 1288 197V200" fill="none" stroke="#006C59" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1288 207) rotate(90) scale(0.86)" fill="#006C59"/>
+<rect x="872" y="163" width="307" height="36" fill="#FBFDFE" stroke="none" stroke-width="1.6" rx="6"/>
+<text x="1025" y="191" font-size="19" font-weight="710" fill="#006C59" text-anchor="middle">A만 쓰기  ·  설정과 용어집 갱신</text>
+<path d="M166 205V176Q166 141 201 141H2573Q2602 141 2602 170V198" fill="none" stroke="#006C59" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 7"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2602 207) rotate(90) scale(1)" fill="#006C59"/>
+<rect x="1063" y="120" width="620" height="42" fill="white" stroke="none" stroke-width="1.6" rx="0"/>
+<text x="1373" y="149" font-size="21" font-weight="660" fill="#006C59" text-anchor="middle">목소리 등록 시  ·  A가 발급한 서명 URL로 앱에서 직접 업로드</text>
+</g>
+<rect x="481" y="421" width="278" height="2011" fill="#F1F7FF" stroke="#A9C6EC" stroke-width="1.6" rx="22"/>
+<rect x="502" y="442" width="53" height="53" fill="#2161A9" stroke="none" stroke-width="1.6" rx="15"/>
+<g transform="translate(528.5,468.5) scale(0.82)">
+<path d="M-17 -13h23l-6-6M6 -13 0-7M17 13h-23l6-6M-6 13l6 6M-19 0h4m5-5v10m6-13V8M2-5V5M8-2v4m6-2h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="572" y="461" font-size="20" font-weight="690" fill="#2161A9" text-anchor="start">서버 B</text>
+<text x="572" y="496" font-size="28" font-weight="800" fill="#142B47" text-anchor="start">LiveKit</text>
+<text x="620" y="545" font-size="22" font-weight="680" fill="#1754AD" text-anchor="middle">WebRTC 음성 중계</text>
+<g class="highlightable" data-step="4" data-paths="urgent incremental onomatopoeia failure prosody">
+<rect x="505" y="589" width="230" height="267" fill="white" stroke="#BED5EF" stroke-width="1.6" rx="15"/>
+<text x="620.0" y="625" font-size="23" font-weight="750" fill="#142B47" text-anchor="middle">원본 마이크 2개</text>
+<text x="526" y="694" font-size="21" font-weight="790" fill="#1754AD" text-anchor="start">P1</text>
+<path d="M582.0 682.4v7.199999999999999" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M588.6 676.64v18.72" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M595.2 680.24v11.52" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M601.8 671.6v28.799999999999997" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M608.4 663.68v44.64" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M615.0 676.64v18.72" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M621.6 670.16v31.68" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M628.2 678.08v15.84" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M634.8 681.68v8.64" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M641.4 683.84v4.32" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M648.0 683.84v4.32" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M654.6 683.12v5.76" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M661.2 677.36v17.28" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M667.8 669.44v33.12" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M674.4 675.92v20.16" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M681.0 664.4v43.199999999999996" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M687.6 671.6v28.799999999999997" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M694.2 680.24v11.52" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M700.8 677.36v17.28" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M707.4 682.4v7.199999999999999" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="526" y="760" font-size="21" font-weight="790" fill="#1754AD" text-anchor="start">P5</text>
+<path d="M582.0 749.3v5.4" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M588.6 744.98v14.040000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M595.2 747.68v8.64" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M601.8 741.2v21.6" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M608.4 735.26v33.480000000000004" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M615.0 744.98v14.040000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M621.6 740.12v23.76" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M628.2 746.06v11.88" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M634.8 748.76v6.48" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M641.4 750.38v3.24" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M648.0 750.38v3.24" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M654.6 749.84v4.32" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M661.2 745.52v12.96" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M667.8 739.58v24.840000000000003" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M674.4 744.44v15.120000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M681.0 735.8v32.400000000000006" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M687.6 741.2v21.6" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M694.2 747.68v8.64" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M700.8 745.52v12.96" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M707.4 749.3v5.4" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="620" y="822" font-size="20" font-weight="620" fill="#40556B" text-anchor="middle">화자별로 따로 구독</text>
+<text x="620" y="911" font-size="19" font-weight="680" fill="#1754AD" text-anchor="middle">통역 트랙은 인식에서 제외</text>
+<text x="620" y="949" font-size="20" font-weight="580" fill="#40556B" text-anchor="middle">통역음 재입력 방지</text>
+</g>
+<g class="highlightable" data-step="4 12" data-paths="failure">
+<line x1="620" y1="975" x2="620" y2="1036" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(620 1042) rotate(90) scale(0.85)" fill="#1754AD"/>
+<rect x="505" y="1042" width="230" height="230" fill="white" stroke="#BED5EF" stroke-width="1.6" rx="16"/>
+<g transform="translate(620,1095) scale(0.87)">
+<path d="M-20-3v6M-14-9V9M-7-15V15M0-9V9M7-18V18M14-8V8M20-3v6" fill="none" stroke="#1754AD" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="620" y="1150" font-size="23" font-weight="780" fill="#1754AD" text-anchor="middle">원음 트랙 유지</text>
+<text x="620" y="1199" font-size="20" font-weight="600" fill="#40556B" text-anchor="middle">같은 언어 · 통역 끔</text>
+<text x="620" y="1237" font-size="19.5" font-weight="600" fill="#40556B" text-anchor="middle">통역 장애 시에도 연결</text>
+<line x1="505" y1="1174" x2="303.5" y2="1174" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#1754AD" d="M297 1174l13 -7v14Z"/>
+<text x="401" y="1148" font-size="22" font-weight="750" fill="#1754AD" text-anchor="middle">실시간 원음</text>
+<text x="620" y="1345" font-size="20.5" font-weight="670" fill="#1754AD" text-anchor="middle">워커가 재시작해도</text>
+<text x="620" y="1382" font-size="20.5" font-weight="660" fill="#142B47" text-anchor="middle">원음 통화는 계속 유지</text>
+</g>
+<g class="highlightable" data-step="11 12" data-paths="urgent incremental onomatopoeia failure prosody">
+<line x1="505" y1="1454" x2="735" y2="1454" stroke="#C2D3E9" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="620" y="1521" font-size="21" font-weight="760" fill="#1754AD" text-anchor="middle">LiveKit은 중계만 담당</text>
+<text x="620" y="1571" font-size="20" font-weight="630" fill="#142B47" text-anchor="middle">화자별 원음 분석은</text>
+<text x="620" y="1610" font-size="20" font-weight="630" fill="#142B47" text-anchor="middle">서버 C에서 처리</text>
+<line x1="505" y1="1678" x2="735" y2="1678" stroke="#C2D3E9" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="620" y="1766" font-size="22" font-weight="690" fill="#6941AC" text-anchor="middle">원음과 분리해 송출</text>
+<text x="620" y="1806" font-size="18.8" font-weight="610" fill="#40556B" text-anchor="middle">DataChannel로 취소 전달</text>
+<rect x="505" y="1849" width="230" height="340" fill="white" stroke="#C8BCE9" stroke-width="1.6" rx="15"/>
+<text x="620.0" y="1885" font-size="23" font-weight="750" fill="#142B47" text-anchor="middle">통역 트랙</text>
+<text x="525" y="1967" font-size="20" font-weight="700" fill="#6941AC" text-anchor="start">영어</text>
+<path d="M604.0 1957.2v5.6000000000000005" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M609.7 1952.72v14.560000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M615.4 1955.52v8.96" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M621.1 1948.8v22.400000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M626.8 1942.64v34.720000000000006" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M632.5 1952.72v14.560000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M638.2 1947.68v24.64" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M643.9 1953.84v12.32" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M649.6 1956.64v6.720000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M655.3 1958.32v3.3600000000000003" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M661.0 1958.32v3.3600000000000003" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M666.7 1957.76v4.48" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M672.4 1953.28v13.440000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M678.1 1947.12v25.76" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M683.8 1952.16v15.680000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M689.5 1943.2v33.6" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M695.2 1948.8v22.400000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M700.9 1955.52v8.96" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M706.6 1953.28v13.440000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M712.3 1957.2v5.6000000000000005" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="525" y="2045" font-size="20" font-weight="700" fill="#6941AC" text-anchor="start">일본어</text>
+<path d="M604.0 2035.2v5.6000000000000005" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M609.7 2030.72v14.560000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M615.4 2033.52v8.96" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M621.1 2026.8v22.400000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M626.8 2020.64v34.720000000000006" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M632.5 2030.72v14.560000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M638.2 2025.68v24.64" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M643.9 2031.84v12.32" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M649.6 2034.64v6.720000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M655.3 2036.32v3.3600000000000003" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M661.0 2036.32v3.3600000000000003" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M666.7 2035.76v4.48" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M672.4 2031.28v13.440000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M678.1 2025.12v25.76" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M683.8 2030.16v15.680000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M689.5 2021.2v33.6" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M695.2 2026.8v22.400000000000002" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M700.9 2033.52v8.96" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M706.6 2031.28v13.440000000000001" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M712.3 2035.2v5.6000000000000005" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="620" y="2118" font-size="21" font-weight="650" fill="#40556B" text-anchor="middle">권한·청취 설정에 맞춰</text>
+<text x="620" y="2155" font-size="21" font-weight="650" fill="#40556B" text-anchor="middle">청자별로 전달</text>
+<text x="620" y="2254" font-size="20" font-weight="730" fill="#9B5209" text-anchor="middle">트랙 구성 검토 중</text>
+<text x="620" y="2300" font-size="20" font-weight="600" fill="#40556B" text-anchor="middle">청자별 또는 언어별</text>
+<text x="620" y="2335" font-size="20" font-weight="600" fill="#40556B" text-anchor="middle">구독·취소 범위 비교</text>
+</g>
+<rect x="948" y="421" width="1020" height="2011" fill="#F0F9F6" stroke="#90CABB" stroke-width="1.6" rx="24"/>
+<rect x="948" y="421" width="1020" height="116" fill="#006657" stroke="none" stroke-width="1.6" rx="22"/>
+<rect x="948" y="501" width="1020" height="36" fill="#006657" stroke="none" stroke-width="1.6" rx="0"/>
+<g transform="translate(999,477) scale(1.06)">
+<path d="M-18 -17H-6V-5H-18ZM6 5H18V17H6ZM-6 -11H12v10M7-6l5 5 5-5M6 11H-12V1M-7 6l-5-5-5 5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1047" y="470" font-size="32" font-weight="820" fill="white" text-anchor="start">서버 C  ·  실시간 통역 Agent</text>
+<text x="1047" y="510" font-size="23" font-weight="650" fill="white" text-anchor="start">말끝 판단  →  긴급·취소 판별  →  언어별 번역  →  음색 선택  →  청자별 재생</text>
+<text x="1942" y="468" font-size="20" font-weight="660" fill="white" text-anchor="end">Python  ·  LiveKit Agents  ·  방당 작업 1개</text>
+<g class="highlightable" data-step="4 5" data-paths="urgent incremental onomatopoeia failure prosody">
+<rect x="980" y="557" width="7" height="33" fill="#006657" stroke="none" stroke-width="1.6" rx="3"/>
+<text x="1004" y="582" font-size="28" font-weight="810" fill="#006657" text-anchor="start">화자별 병렬 처리</text>
+<text x="1935" y="581" font-size="21" font-weight="620" fill="#142B47" text-anchor="end">화자별 버퍼 분리  ·  발화 중 언어와 용어집 버전 유지</text>
+<rect x="980" y="605" width="467" height="73" fill="white" stroke="#A7D5C8" stroke-width="1.6" rx="16"/>
+<g transform="translate(1012,641) scale(0.72)">
+<path d="M-7 -14a7 7 0 0 1 14 0V2a7 7 0 0 1-14 0ZM-14 0a14 14 0 0 0 28 0M0 14v7M-7 21H7" fill="none" stroke="#006657" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1040" y="650" font-size="23" font-weight="790" fill="#142B47" text-anchor="start">P1  ·  u17</text>
+<rect x="1469" y="605" width="467" height="73" fill="white" stroke="#A7D5C8" stroke-width="1.6" rx="16"/>
+<g transform="translate(1501,641) scale(0.72)">
+<path d="M-7 -14a7 7 0 0 1 14 0V2a7 7 0 0 1-14 0ZM-14 0a14 14 0 0 0 28 0M0 14v7M-7 21H7" fill="none" stroke="#006657" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1529" y="650" font-size="23" font-weight="790" fill="#142B47" text-anchor="start">P5  ·  u16</text>
+<path d="M1163.0 638.4v5.2" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1168.1 634.24v13.52" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1173.2 636.84v8.32" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1178.3 630.6v20.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1183.4 624.88v32.24" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1188.5 634.24v13.52" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1193.6 629.56v22.880000000000003" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1198.7 635.28v11.440000000000001" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1203.8 637.88v6.24" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1208.9 639.44v3.12" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1214.0 639.44v3.12" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1219.1 638.92v4.16" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1224.2 634.76v12.48" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1229.3 629.04v23.92" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1234.4 633.72v14.56" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1239.5 625.4v31.200000000000003" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1244.6 630.6v20.8" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1249.7 636.84v8.32" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1254.8 634.76v12.48" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1259.9 638.4v5.2" fill="none" stroke="#1754AD" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="1423" y="649" font-size="21" font-weight="700" fill="#1754AD" text-anchor="end">잠깐 멈춤</text>
+<text x="1914" y="649" font-size="22" font-weight="690" fill="#142B47" text-anchor="end">“내가 왼쪽 볼게.”</text>
+</g>
+<g class="highlightable" data-step="4 5 6" data-paths="urgent incremental onomatopoeia failure">
+<line x1="1200" y1="678" x2="1200" y2="701" stroke="#006657" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1200 707) rotate(90) scale(0.85)" fill="#006657"/>
+<rect x="980" y="707" width="436" height="92" fill="#DBF1EB" stroke="none" stroke-width="1.6" rx="14"/>
+<text x="1004" y="743" font-size="24" font-weight="800" fill="#006657" text-anchor="start">지호  ·  말끝 판단</text>
+<text x="1393" y="742" font-size="20" font-weight="700" fill="#006657" text-anchor="end">후보</text>
+<text x="1004" y="780" font-size="20.5" font-weight="660" fill="#142B47" text-anchor="start">무음 길이와 어미  ·  Silero VAD + Kiwi</text>
+</g>
+<g class="highlightable" data-step="4 9" data-paths="prosody">
+<path d="M1376 678V691H1534V701" fill="none" stroke="#AC5509" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 5"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1534 707) rotate(90) scale(0.7)" fill="#AC5509"/>
+<rect x="1433" y="707" width="503" height="92" fill="#FFFAF1" stroke="#EEC394" stroke-width="1.6" rx="14"/>
+<text x="1455" y="743" font-size="24" font-weight="810" fill="#AD4B00" text-anchor="start">＋ 소희  ·  운율 분석</text>
+<text x="1916" y="742" font-size="20" font-weight="740" fill="#AD4B00" text-anchor="end">후속 실험</text>
+<g transform="translate(1457 757) scale(0.35333333333333333 0.5)">
+<path d="M0 42H300" fill="none" stroke="#C89B5E" stroke-width="1.5" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>
+<path d="M0 42C24 41 25 22 47 22S72 41 97 38S126 27 148 35S165 44 181 43 M216 43C237 44 240 6 259 6S279 20 298 23" stroke="#AC5509" stroke-width="4" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+</g>
+<circle cx="1548.5133333333333" cy="760.0" r="3.5" fill="#AC5509" stroke="white" stroke-width="1.5"/>
+<text x="1588" y="782" font-size="20.7" font-weight="690" fill="#142B47" text-anchor="start">음높이(F0)  ·  소리 세기  ·  말속도</text>
+<path d="M1936 753H1942Q1953 753 1953 764V1797Q1953 1811 1938 1811H1926" fill="none" stroke="#AC5509" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 7"/>
+<circle cx="1936" cy="753" r="4.5" fill="#AC5509"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1921 1811) rotate(180) scale(0.83)" fill="#AC5509"/>
+</g>
+<g class="highlightable" data-step="6" data-paths="urgent incremental onomatopoeia failure">
+<g transform="translate(0 141)">
+<rect x="980" y="676" width="956" height="185" fill="white" stroke="#B2CCEB" stroke-width="1.6" rx="17"/>
+<g transform="translate(1014,701) scale(0.7)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="#383787" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1045" y="708" font-size="23" font-weight="770" fill="#383787" text-anchor="start">상철  ·  GPU 1 인식 결과</text>
+<g transform="translate(1492,701) scale(0.69)">
+<path d="M-18 -17H-6V-5H-18ZM6 5H18V17H6ZM-6 -11H12v10M7-6l5 5 5-5M6 11H-12V1M-7 6l-5-5-5 5" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1522" y="708" font-size="23" font-weight="770" fill="#006C59" text-anchor="start">지호  ·  발화 종료 판단</text>
+<rect x="1004" y="725.0" width="86" height="40" fill="#F0F5FD" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1047.0" y="751.8" font-size="20" font-weight="720" fill="#1754AD" text-anchor="middle">중간</text>
+<text x="1110" y="755" font-size="27" font-weight="790" fill="#142B47" text-anchor="start">“확킬하지…”</text>
+<line x1="1356" y1="745" x2="1431.5" y2="745" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#1754AD" d="M1438 745l-13 -7v14Z"/>
+<rect x="1467" y="722.5" width="147" height="45" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1540.5" y="752.48" font-size="22" font-weight="720" fill="#9B5209" text-anchor="middle">더 듣기</text>
+<text x="1633" y="753" font-size="20.5" font-weight="620" fill="#40556B" text-anchor="start">‘하지’ 뒤에 말이 이어질 수 있음</text>
+<rect x="1004" y="808.0" width="86" height="40" fill="#F0F5FD" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1047.0" y="834.8" font-size="20" font-weight="720" fill="#1754AD" text-anchor="middle">최종</text>
+<text x="1110" y="838" font-size="27" font-weight="790" fill="#142B47" text-anchor="start">“확킬하지 마!”</text>
+<line x1="1356" y1="828" x2="1431.5" y2="828" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#1754AD" d="M1438 828l-13 -7v14Z"/>
+<rect x="1467" y="805.5" width="147" height="45" fill="#EAF7F2" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1540.5" y="835.48" font-size="22" font-weight="720" fill="#006C59" text-anchor="middle">발화 확정</text>
+<text x="1633" y="836" font-size="20.5" font-weight="620" fill="#40556B" text-anchor="start">확정 원문과 발화 ID를 영민에게 전달</text>
+<line x1="1047" y1="769" x2="1047" y2="798" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1047 804) rotate(90) scale(0.85)" fill="#1754AD"/>
+<text x="1111" y="794" font-size="20.5" font-weight="600" fill="#496078" text-anchor="start">“마!”가 이어지면 서버 C가 두 구간의 음성을 합쳐 GPU 1에 다시 보냄</text>
+</g>
+</g>
+<g class="highlightable" data-step="5 6" data-paths="urgent incremental onomatopoeia failure">
+<text x="988" y="1033" font-size="21.5" font-weight="720" fill="#006657" text-anchor="start">중간 결과가 늦거나 없으면 무음 길이로 종료</text>
+<text x="1933" y="1033" font-size="21" font-weight="640" fill="#40556B" text-anchor="end">최종 결과가 오면 뒤늦은 중간 결과 폐기</text>
+<text x="988" y="1070" font-size="21" font-weight="620" fill="#142B47" text-anchor="start">최종 인식 실패·시간 초과 시 이 발화만 건너뜀</text>
+<text x="1933" y="1070" font-size="20" font-weight="650" fill="#9B5209" text-anchor="end">지호가 다음 단계로 전달  ·  운율 분석을 기다리지 않음</text>
+</g>
+<g class="highlightable" data-step="6 7 11" data-paths="urgent">
+<rect x="980" y="1094" width="956" height="158" fill="#F8F4FF" stroke="#CEB1E7" stroke-width="1.6" rx="17"/>
+<g transform="translate(1015,1129) scale(0.76)">
+<path d="M4 -20L-13 3H0L-4 20L14 -4H0Z" fill="none" stroke="#7637B0" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1043" y="1139" font-size="25" font-weight="810" fill="#7637B0" text-anchor="start">영민  ·  긴급·취소 판별   PP-43</text>
+<text x="1912" y="1138" font-size="22" font-weight="730" fill="#7637B0" text-anchor="end">서버 C  ·  ⑥ 확정 원문을 받은 뒤 ⑦ 번역 요청 전에 판별</text>
+<text x="1006" y="1183" font-size="22" font-weight="780" fill="#142B47" text-anchor="start">금지 ≠ 긴급</text>
+<text x="1202" y="1183" font-size="21.5" font-weight="620" fill="#142B47" text-anchor="start">즉시 대응이 필요한지, 같은 화자의 직전 지시를 취소하는지 따로 판단</text>
+<text x="1006" y="1226" font-size="21" font-weight="700" fill="#7637B0" text-anchor="start">취소 대상 ID의 남은 작업만 제거</text>
+<text x="1910" y="1226" font-size="20" font-weight="775" fill="#7637B0" text-anchor="end">＋ 영민  ·  긴급 콜아웃 캐시와 재사용 기준 (후속)</text>
+</g>
+<g class="highlightable" data-step="7 8" data-paths="urgent incremental failure">
+<g transform="translate(0 300)">
+<rect x="980" y="969" width="7" height="33" fill="#006657" stroke="none" stroke-width="1.6" rx="3"/>
+<text x="1004" y="994" font-size="28" font-weight="810" fill="#007563" text-anchor="start">지호  ·  언어별 요청 분배</text>
+<text x="1935" y="993" font-size="21" font-weight="620" fill="#7637B0" text-anchor="end">영민  ·  무음 생략·번역 재사용·방별 비용 집계  PP-93</text>
+<rect x="980" y="1015" width="956" height="68" fill="white" stroke="#C1CEEE" stroke-width="1.6" rx="15"/>
+<g transform="translate(1016,1049) scale(0.89)">
+<path d="M0 16q-10-6-19-4v-27q10-2 19 4 9-6 19-4v27q-9-2-19 4v-27" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1053" y="1057" font-size="22" font-weight="790" fill="#006C59" text-anchor="start">방 용어집 v7</text>
+<text x="1195" y="1057" font-size="23" font-weight="740" fill="#142B47" text-anchor="start">u17  ·  확킬 → finish off</text>
+<text x="1906" y="1057" font-size="20" font-weight="570" fill="#40556B" text-anchor="end">원문에 없는 ‘개피’는 제외  ·  수정은 다음 발화부터</text>
+<path d="M1458 1083V1104M1213 1120V1104H1703V1120" fill="none" stroke="#4143AB" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1213 1128) rotate(90) scale(0.85)" fill="#4143AB"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1703 1128) rotate(90) scale(0.85)" fill="#4143AB"/>
+<rect x="980" y="1128" width="466" height="154" fill="white" stroke="#B8BEEB" stroke-width="1.6" rx="16"/>
+<text x="1004" y="1167" font-size="25" font-weight="790" fill="#4143AB" text-anchor="start">영어</text>
+<text x="1421" y="1167" font-size="22" font-weight="750" fill="#4143AB" text-anchor="end">P2 · P3  /  번역 1회</text>
+<line x1="1002" y1="1183" x2="1424" y2="1183" stroke="#DEE3F1" stroke-width="1.6" stroke-dasharray="none"/>
+<text x="1005" y="1221" font-size="21" font-weight="770" fill="#BB273D" text-anchor="start">u17</text>
+<text x="1080" y="1221" font-size="22" font-weight="620" fill="#142B47" text-anchor="start">Don’t finish them off!</text>
+<text x="1005" y="1260" font-size="21" font-weight="770" fill="#496078" text-anchor="start">u16</text>
+<text x="1080" y="1260" font-size="22" font-weight="620" fill="#142B47" text-anchor="start">I’ll watch the left.</text>
+<line x1="1213" y1="1282" x2="1213" y2="1312" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1213 1318) rotate(90) scale(0.85)" fill="#6941AC"/>
+<rect x="1470" y="1128" width="466" height="154" fill="white" stroke="#B8BEEB" stroke-width="1.6" rx="16"/>
+<text x="1494" y="1167" font-size="25" font-weight="790" fill="#4143AB" text-anchor="start">일본어</text>
+<text x="1911" y="1167" font-size="22" font-weight="750" fill="#4143AB" text-anchor="end">P4  /  번역 1회</text>
+<line x1="1492" y1="1183" x2="1914" y2="1183" stroke="#DEE3F1" stroke-width="1.6" stroke-dasharray="none"/>
+<text x="1495" y="1221" font-size="21" font-weight="770" fill="#BB273D" text-anchor="start">u17</text>
+<text x="1570" y="1221" font-size="21" font-weight="620" fill="#142B47" text-anchor="start">とどめを刺さないで！</text>
+<text x="1495" y="1260" font-size="21" font-weight="770" fill="#496078" text-anchor="start">u16</text>
+<text x="1570" y="1260" font-size="21" font-weight="620" fill="#142B47" text-anchor="start">左は私が見るよ。</text>
+<line x1="1703" y1="1282" x2="1703" y2="1312" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1703 1318) rotate(90) scale(0.85)" fill="#6941AC"/>
+</g>
+</g>
+<g class="highlightable" data-step="8 9 10" data-paths="urgent incremental failure prosody">
+<rect x="980" y="1618" width="956" height="148" fill="white" stroke="#A7D5C8" stroke-width="1.6" rx="17"/>
+<g transform="translate(1018,1656) scale(0.78)">
+<path d="M-17-6h8l10-9v30l-10-9h-8ZM8-8q9 8 0 16M14-15q16 15 0 30" fill="none" stroke="#006657" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1050" y="1665" font-size="24" font-weight="800" fill="#AD4B00" text-anchor="start">발화별 음색 선택  ·  PP-22</text>
+<text x="1908" y="1665" font-size="21" font-weight="690" fill="#AD4B00" text-anchor="end">소희가 기본·등록 음색과 대체 가능 여부 결정</text>
+<text x="1006" y="1708" font-size="21" font-weight="720" fill="#142B47" text-anchor="start">복제 동의 + 사용 설정 + 샘플 준비</text>
+<line x1="1340" y1="1701" x2="1384.5" y2="1701" stroke="#006657" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#006657" d="M1391 1701l-13 -7v14Z"/>
+<text x="1410" y="1708" font-size="22" font-weight="780" fill="#AD4B00" text-anchor="start">등록 음색</text>
+<text x="1909" y="1708" font-size="20" font-weight="640" fill="#40556B" text-anchor="end">한 조건이라도 미충족 시 기본 음색</text>
+<text x="1006" y="1744" font-size="20.5" font-weight="620" fill="#7637B0" text-anchor="start">복제 실패 시 소희가 대체 음색 결정  ·  영민은 첫 조각 전이고 시간이 남을 때만 기본음으로 한 번 재호출 (PP-19)</text>
+</g>
+<g class="highlightable" data-step="4 9" data-paths="prosody">
+<rect x="980" y="1783" width="956" height="224" fill="#FFFAF1" stroke="#EEC394" stroke-width="1.6" rx="18"/>
+<text x="1006" y="1822" font-size="24" font-weight="800" fill="#AD4B00" text-anchor="start">＋ 소희  ·  운율 분석과 억양 재현 실험</text>
+<text x="1885" y="1821" font-size="20.5" font-weight="700" fill="#AD4B00" text-anchor="end">후속 실험  ·  분석값은 앱과 GPU 3에 전송하지 않음</text>
+<rect x="1005" y="1843" width="330" height="135" fill="white" stroke="none" stroke-width="1.6" rx="13"/>
+<g transform="translate(1029 1863) scale(0.93 0.9666666666666667)">
+<path d="M0 42H300" fill="none" stroke="#C89B5E" stroke-width="1.5" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>
+<path d="M0 42C24 41 25 22 47 22S72 41 97 38S126 27 148 35S165 44 181 43 M216 43C237 44 240 6 259 6S279 20 298 23" stroke="#AC5509" stroke-width="4" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+</g>
+<circle cx="1269.87" cy="1868.8" r="5.58" fill="#AC5509" stroke="white" stroke-width="1.5"/>
+<text x="1033" y="1956" font-size="24" font-weight="730" fill="#142B47" text-anchor="start">확킬하지…</text>
+<text x="1305" y="1956" font-size="27" font-weight="850" fill="#AC5509" text-anchor="end">마!</text>
+<text x="1364" y="1872" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">높낮이</text>
+<text x="1462" y="1872" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">YIN으로 기본주파수(F0) 추정 후 평소와 비교</text>
+<text x="1364" y="1916" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">세기</text>
+<text x="1462" y="1916" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">RMS로 소리의 상대적 세기 비교</text>
+<text x="1364" y="1960" font-size="21" font-weight="760" fill="#AC5509" text-anchor="start">속도</text>
+<text x="1462" y="1960" font-size="20.5" font-weight="650" fill="#142B47" text-anchor="start">발음한 음절 수와 실제 말한 시간으로 추정</text>
+</g>
+<g class="highlightable" data-step="10 11 12" data-paths="urgent incremental onomatopoeia failure prosody">
+<rect x="980" y="2028" width="7" height="33" fill="#006657" stroke="none" stroke-width="1.6" rx="3"/>
+<text x="1004" y="2053" font-size="28" font-weight="810" fill="#006657" text-anchor="start">청자별 재생</text>
+<text x="1935" y="2052" font-size="21" font-weight="620" fill="#7637B0" text-anchor="end">영민  ·  합성·재생 순서와 취소  PP-43</text>
+<text x="986" y="2094" font-size="21" font-weight="770" fill="#6941AC" text-anchor="start">합성음 공유 조건</text>
+<text x="1171" y="2094" font-size="20.1" font-weight="630" fill="#142B47" text-anchor="start">방 · 발화 · 구간 · 목표 언어 · 번역문 · 음색 버전 · 모델 설정이 모두 같을 때</text>
+<g transform="translate(0 643)">
+<rect x="980" y="1475" width="630" height="65" fill="#F8F5FF" stroke="#C6BFE7" stroke-width="1.6" rx="15"/>
+<path d="M1006.0 1504.5v5.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1011.8 1500.5v13.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1017.6 1503.0v8.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1023.4 1497.0v20.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1029.2 1491.5v31.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1035.0 1500.5v13.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1040.8 1496.0v22.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1046.6 1501.5v11.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1052.4 1504.0v6.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1058.2 1505.5v3.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1064.0 1505.5v3.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1069.8 1505.0v4.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1075.6 1501.0v12.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1081.4 1495.5v23.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1087.2 1500.0v14.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1093.0 1492.0v30.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1098.8 1497.0v20.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1104.6 1503.0v8.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1110.4 1501.0v12.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1116.2 1504.5v5.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="1138" y="1516" font-size="24" font-weight="770" fill="#6941AC" text-anchor="start">영어 음성</text>
+<text x="1585" y="1516" font-size="21" font-weight="630" fill="#6941AC" text-anchor="end">발화당 한 번 합성해 두 명에게 전달</text>
+<rect x="1632" y="1475" width="304" height="65" fill="#F8F5FF" stroke="#C6BFE7" stroke-width="1.6" rx="15"/>
+<path d="M1654.0 1504.5v5.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1659.4 1500.5v13.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1664.8 1503.0v8.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1670.2 1497.0v20.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1675.6 1491.5v31.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1681.0 1500.5v13.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1686.4 1496.0v22.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1691.8 1501.5v11.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1697.2 1504.0v6.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1702.6 1505.5v3.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1708.0 1505.5v3.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1713.4 1505.0v4.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1718.8 1501.0v12.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1724.2 1495.5v23.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1729.6 1500.0v14.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1735.0 1492.0v30.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1740.4 1497.0v20.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1745.8 1503.0v8.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1751.2 1501.0v12.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M1756.6 1504.5v5.0" fill="none" stroke="#6941AC" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="1778" y="1516" font-size="23" font-weight="770" fill="#6941AC" text-anchor="start">일본어 음성</text>
+<path d="M1295 1540V1562M1132 1580V1562H1458V1580" fill="none" stroke="#6941AC" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1132 1589) rotate(90) scale(0.87)" fill="#6941AC"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1458 1589) rotate(90) scale(0.87)" fill="#6941AC"/>
+<line x1="1784" y1="1540" x2="1784" y2="1583" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1784 1589) rotate(90) scale(0.85)" fill="#6941AC"/>
+<rect x="980" y="1589" width="304" height="150" fill="white" stroke="#B9ACDF" stroke-width="1.6" rx="16"/>
+<g transform="translate(1016,1625) scale(0.72)">
+<path d="M-18 3V0a18 18 0 0 1 36 0v3M-18 3h7v16h-4q-4 0-4-5V7q0-4 1-4ZM18 3h-7v16h4q4 0 4-5V7q0-4-1-4Z" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1046" y="1634" font-size="23" font-weight="800" fill="#142B47" text-anchor="start">P2  ·  영어</text>
+<text x="1262" y="1633" font-size="19" font-weight="710" fill="#6941AC" text-anchor="end">재생 큐</text>
+<rect x="996" y="1657.5" width="109" height="39" fill="#FFF0EF" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1050.5" y="1683.63" font-size="19.5" font-weight="720" fill="#BB273D" text-anchor="middle">u17 긴급</text>
+<line x1="1114" y1="1677" x2="1142.5" y2="1677" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#6941AC" d="M1149 1677l-13 -7v14Z"/>
+<rect x="1158" y="1657.5" width="110" height="39" fill="#EFF2F6" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1213.0" y="1683.63" font-size="19.5" font-weight="720" fill="#496078" text-anchor="middle">u16 제외</text>
+<text x="1132" y="1723" font-size="19.5" font-weight="680" fill="#496078" text-anchor="middle">P2만 u16 재생 취소</text>
+<rect x="1306" y="1589" width="304" height="150" fill="white" stroke="#B9ACDF" stroke-width="1.6" rx="16"/>
+<g transform="translate(1342,1625) scale(0.72)">
+<path d="M-18 3V0a18 18 0 0 1 36 0v3M-18 3h7v16h-4q-4 0-4-5V7q0-4 1-4ZM18 3h-7v16h4q4 0 4-5V7q0-4-1-4Z" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1372" y="1634" font-size="23" font-weight="800" fill="#142B47" text-anchor="start">P3  ·  영어</text>
+<text x="1588" y="1633" font-size="19" font-weight="710" fill="#6941AC" text-anchor="end">재생 큐</text>
+<rect x="1322" y="1657.5" width="109" height="39" fill="#FFF0EF" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1376.5" y="1683.63" font-size="19.5" font-weight="720" fill="#BB273D" text-anchor="middle">u17 긴급</text>
+<line x1="1440" y1="1677" x2="1468.5" y2="1677" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#6941AC" d="M1475 1677l-13 -7v14Z"/>
+<rect x="1484" y="1657.5" width="110" height="39" fill="#EAF0F6" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1539.0" y="1683.63" font-size="19.5" font-weight="720" fill="#496078" text-anchor="middle">u16 일반</text>
+<text x="1458" y="1723" font-size="19.5" font-weight="690" fill="#6941AC" text-anchor="middle">영어로 두 발화 모두 재생</text>
+<rect x="1632" y="1589" width="304" height="150" fill="white" stroke="#B9ACDF" stroke-width="1.6" rx="16"/>
+<g transform="translate(1668,1625) scale(0.72)">
+<path d="M-18 3V0a18 18 0 0 1 36 0v3M-18 3h7v16h-4q-4 0-4-5V7q0-4 1-4ZM18 3h-7v16h4q4 0 4-5V7q0-4-1-4Z" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1698" y="1634" font-size="23" font-weight="800" fill="#142B47" text-anchor="start">P4  ·  일본어</text>
+<text x="1914" y="1633" font-size="19" font-weight="710" fill="#6941AC" text-anchor="end">재생 큐</text>
+<rect x="1648" y="1657.5" width="109" height="39" fill="#FFF0EF" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1702.5" y="1683.63" font-size="19.5" font-weight="720" fill="#BB273D" text-anchor="middle">u17 긴급</text>
+<line x1="1766" y1="1677" x2="1794.5" y2="1677" stroke="#6941AC" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#6941AC" d="M1801 1677l-13 -7v14Z"/>
+<rect x="1810" y="1657.5" width="110" height="39" fill="#EAF0F6" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="1865.0" y="1683.63" font-size="19.5" font-weight="720" fill="#496078" text-anchor="middle">u16 일반</text>
+<text x="1784" y="1723" font-size="19.5" font-weight="690" fill="#6941AC" text-anchor="middle">일본어로 두 발화 모두 재생</text>
+<g transform="translate(1000,1762) scale(0.67)">
+<path d="M-17-11H17M-17 0H9M-17 11H2" fill="none" stroke="#6941AC" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="1033" y="1769" font-size="20.5" font-weight="710" fill="#142B47" text-anchor="start">같은 순위는 발화순  ·  취소·지연 조각 폐기</text>
+<text x="1936" y="1769" font-size="20.5" font-weight="620" fill="#40556B" text-anchor="end">청자가 모두 나가면 남은 작업 중지</text>
+</g>
+</g>
+<g class="highlightable" data-step="3" data-paths="urgent incremental onomatopoeia failure">
+<line x1="1546" y1="344" x2="1546" y2="415" stroke="#006C59" stroke-width="3" stroke-dasharray="7 6"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1546 421) rotate(90) scale(0.85)" fill="#006C59"/>
+<text x="1570" y="392" font-size="21" font-weight="700" fill="#006C59" text-anchor="start">변경 알림부터 구독하고 설정 조회  ·  읽기 전용</text>
+<path d="M1021 421V398Q1021 382 1005 382H684Q668 382 668 366V351" fill="none" stroke="#496078" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(668 344) rotate(-90) scale(0.85)" fill="#496078"/>
+<text x="1038" y="389" font-size="20" font-weight="620" fill="#496078" text-anchor="start">C → A  ·  품질 이벤트 보고</text>
+</g>
+<rect x="2220" y="421" width="764" height="1838" fill="#F5F5FD" stroke="#B8B5DD" stroke-width="1.6" rx="24"/>
+<rect x="2220" y="421" width="764" height="116" fill="#383787" stroke="none" stroke-width="1.6" rx="22"/>
+<rect x="2220" y="501" width="764" height="36" fill="#383787" stroke="none" stroke-width="1.6" rx="0"/>
+<g transform="translate(2271,477) scale(1.06)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2319" y="470" font-size="32" font-weight="820" fill="white" text-anchor="start">GPU 추론 서버  ·  3대 배치안</text>
+<text x="2319" y="510" font-size="23" font-weight="650" fill="white" text-anchor="start">단계마다 서버 C가 직접 요청하고 결과를 받음</text>
+<text x="2958" y="468" font-size="20" font-weight="660" fill="white" text-anchor="end">단계별 1대씩</text>
+<text x="2094" y="465" font-size="23" font-weight="780" fill="#006657" text-anchor="middle">C가 요청  →</text>
+<text x="2094" y="506" font-size="23" font-weight="770" fill="#383787" text-anchor="middle">←  GPU가 응답</text>
+<g class="highlightable" data-step="5 6" data-paths="urgent incremental onomatopoeia failure">
+<g data-gpu="1">
+<rect x="2246" y="563" width="712" height="507" fill="white" stroke="#B0CDEE" stroke-width="1.6" rx="18"/>
+<rect x="2247" y="564" width="710" height="79" fill="#F0F5FD" stroke="none" stroke-width="1.6" rx="17"/>
+<rect x="2247" y="613" width="710" height="30" fill="#F0F5FD" stroke="none" stroke-width="1.6" rx="0"/>
+<rect x="2264" y="577" width="158" height="52" fill="#1754AD" stroke="none" stroke-width="1.6" rx="12"/>
+<g transform="translate(2295,603) scale(0.76)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2323" y="612" font-size="24" font-weight="810" fill="white" text-anchor="start">GPU 1</text>
+<text x="2442" y="613" font-size="27" font-weight="820" fill="#1754AD" text-anchor="start">음성 인식  ·  STT</text>
+<text x="2936" y="611" font-size="20" font-weight="720" fill="#1754AD" text-anchor="end">인식 전용</text>
+<line x1="2247" y1="643" x2="2957" y2="643" stroke="#B0CDEE" stroke-width="1.4" stroke-dasharray="none"/>
+</g>
+<text x="2274" y="687" font-size="22" font-weight="760" fill="#006C59" text-anchor="start">인식 힌트</text>
+<rect x="2390" y="660.0" width="90" height="38" fill="#EAF6F2" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="2435.0" y="685.8" font-size="20" font-weight="720" fill="#006657" text-anchor="middle">확킬</text>
+<rect x="2496" y="660.0" width="90" height="38" fill="#EAF6F2" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="2541.0" y="685.8" font-size="20" font-weight="720" fill="#006657" text-anchor="middle">개피</text>
+<text x="2931" y="687" font-size="21" font-weight="610" fill="#40556B" text-anchor="end">힌트를 지원하는 모델만 사용</text>
+<rect x="2273" y="722" width="658" height="175" fill="#F1F2FC" stroke="none" stroke-width="1.6" rx="16"/>
+<text x="2297" y="777" font-size="22" font-weight="710" fill="#142B47" text-anchor="start">지금까지의 음성</text>
+<path d="M2516.0 766.5v5.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2522.3 762.5v13.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2528.6 765.0v8.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2534.9 759.0v20.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2541.2 753.5v31.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2547.5 762.5v13.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2553.8 758.0v22.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2560.1 763.5v11.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2566.4 766.0v6.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2572.7 767.5v3.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2579.0 767.5v3.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2585.3 767.0v4.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2591.6 763.0v12.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2597.9 757.5v23.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2604.2 762.0v14.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2610.5 754.0v30.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2616.8 759.0v20.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2623.1 765.0v8.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2629.4 763.0v12.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2635.7 766.5v5.0" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<line x1="2662" y1="769" x2="2724.5" y2="769" stroke="#383787" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#383787" d="M2731 769l-13 -7v14Z"/>
+<text x="2760" y="778" font-size="25" font-weight="800" fill="#383787" text-anchor="start">중간 원문</text>
+<text x="2297" y="857" font-size="22" font-weight="710" fill="#142B47" text-anchor="start">‘마!’까지 전체 음성</text>
+<path d="M2516.0 845.1v7.800000000000001" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2522.3 838.86v20.28" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2528.6 842.76v12.48" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2534.9 833.4v31.200000000000003" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2541.2 824.82v48.36" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2547.5 838.86v20.28" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2553.8 831.84v34.32" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2560.1 840.42v17.16" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2566.4 844.32v9.36" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2572.7 846.66v4.68" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2579.0 846.66v4.68" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2585.3 845.88v6.24" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2591.6 839.64v18.72" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2597.9 831.06v35.88" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2604.2 838.08v21.84" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2610.5 825.6v46.800000000000004" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2616.8 833.4v31.200000000000003" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2623.1 842.76v12.48" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2629.4 839.64v18.72" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2635.7 845.1v7.800000000000001" fill="none" stroke="#383787" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<line x1="2662" y1="849" x2="2724.5" y2="849" stroke="#383787" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#383787" d="M2731 849l-13 -7v14Z"/>
+<text x="2760" y="858" font-size="25" font-weight="800" fill="#383787" text-anchor="start">최종 원문</text>
+<text x="2274" y="942" font-size="21.5" font-weight="660" fill="#142B47" text-anchor="start">같은 발화 ID로 응답  ·  지원 시 단어별 시작·종료 시각 포함</text>
+<rect x="2273" y="964.0" width="86" height="38" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="2316.0" y="989.8" font-size="20" font-weight="720" fill="#9B5209" text-anchor="middle">제안</text>
+<text x="2376" y="991" font-size="21" font-weight="670" fill="#40556B" text-anchor="start">대기 중인 중간 인식보다 최종 인식 요청을 우선 처리</text>
+<text x="2274" y="1040" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">모델 후보  ·  Qwen3-ASR 0.6B</text>
+<text x="2932" y="1040" font-size="20.5" font-weight="620" fill="#496078" text-anchor="end">입력안  ·  16 kHz 모노 PCM 16비트</text>
+</g>
+<g class="highlightable" data-step="7 8" data-paths="urgent incremental failure">
+<g data-gpu="2">
+<rect x="2246" y="1099" width="712" height="483" fill="white" stroke="#C3C1E8" stroke-width="1.6" rx="18"/>
+<rect x="2247" y="1100" width="710" height="79" fill="#F1F2FC" stroke="none" stroke-width="1.6" rx="17"/>
+<rect x="2247" y="1149" width="710" height="30" fill="#F1F2FC" stroke="none" stroke-width="1.6" rx="0"/>
+<rect x="2264" y="1113" width="158" height="52" fill="#4143AB" stroke="none" stroke-width="1.6" rx="12"/>
+<g transform="translate(2295,1139) scale(0.76)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2323" y="1148" font-size="24" font-weight="810" fill="white" text-anchor="start">GPU 2</text>
+<text x="2442" y="1149" font-size="27" font-weight="820" fill="#4143AB" text-anchor="start">게임 문맥 번역</text>
+<text x="2936" y="1147" font-size="20" font-weight="720" fill="#4143AB" text-anchor="end">번역 전용</text>
+<line x1="2247" y1="1179" x2="2957" y2="1179" stroke="#C3C1E8" stroke-width="1.4" stroke-dasharray="none"/>
+</g>
+<text x="2273" y="1223" font-size="22.5" font-weight="690" fill="#142B47" text-anchor="start">목표 언어로 번역하며 대상·위치·방향·인원·금지를 유지</text>
+<rect x="2273" y="1250" width="658" height="167" fill="#F1F2FC" stroke="none" stroke-width="1.6" rx="16"/>
+<text x="2297" y="1295" font-size="22" font-weight="770" fill="#383787" text-anchor="start">u17  ·  영어</text>
+<text x="2476" y="1297" font-size="29" font-weight="810" fill="#BB273D" text-anchor="start">Don’t</text>
+<text x="2566" y="1297" font-size="29" font-weight="790" fill="#142B47" text-anchor="start">finish them off!</text>
+<text x="2297" y="1346" font-size="22" font-weight="770" fill="#383787" text-anchor="start">u17  ·  일본어</text>
+<text x="2476" y="1346" font-size="25" font-weight="760" fill="#142B47" text-anchor="start">とどめを刺さないで！</text>
+<text x="2297" y="1392" font-size="20.5" font-weight="670" fill="#1956C9" text-anchor="start">상철이 금지 의미를 보존하고 영민이 정한 긴급·취소 표시를 그대로 반환</text>
+<rect x="2274" y="1441.0" width="86" height="38" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="2317.0" y="1466.8" font-size="20" font-weight="720" fill="#9B5209" text-anchor="middle">제안</text>
+<text x="2378" y="1467" font-size="21.5" font-weight="680" fill="#142B47" text-anchor="start">목표 언어가 다르면 해당 언어만 1회 재시도</text>
+<text x="2378" y="1503" font-size="21" font-weight="630" fill="#40556B" text-anchor="start">또 실패하면 C는 그 언어의 합성만 생략</text>
+<text x="2274" y="1552" font-size="20.5" font-weight="620" fill="#496078" text-anchor="start">모델 후보  ·  Gemma 4 / Qwen</text>
+<text x="2930" y="1552" font-size="21" font-weight="720" fill="#383787" text-anchor="end">언어별로 끝나는 대로 반환</text>
+</g>
+<g class="highlightable" data-step="9 10" data-paths="urgent incremental failure prosody">
+<g data-gpu="3">
+<rect x="2246" y="1610" width="712" height="622" fill="white" stroke="#E6C49F" stroke-width="1.6" rx="18"/>
+<rect x="2247" y="1611" width="710" height="79" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="17"/>
+<rect x="2247" y="1660" width="710" height="30" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="0"/>
+<rect x="2264" y="1624" width="158" height="52" fill="#9B5209" stroke="none" stroke-width="1.6" rx="12"/>
+<g transform="translate(2295,1650) scale(0.76)">
+<path d="M-15-15H15V15H-15ZM-7-7H7V7H-7ZM-9-20v5M0-20v5M9-20v5M-9 15v5M0 15v5M9 15v5M-20-9h5M-20 0h5M-20 9h5M15-9h5M15 0h5M15 9h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2323" y="1659" font-size="24" font-weight="810" fill="white" text-anchor="start">GPU 3</text>
+<text x="2442" y="1660" font-size="27" font-weight="820" fill="#9B5209" text-anchor="start">음성 합성  ·  TTS</text>
+<text x="2936" y="1658" font-size="20" font-weight="720" fill="#9B5209" text-anchor="end">합성 전용</text>
+<line x1="2247" y1="1690" x2="2957" y2="1690" stroke="#E6C49F" stroke-width="1.4" stroke-dasharray="none"/>
+</g>
+<text x="2274" y="1732" font-size="23" font-weight="780" fill="#9B5209" text-anchor="start">등록 음색</text>
+<text x="2400" y="1732" font-size="21.5" font-weight="680" fill="#142B47" text-anchor="start">등록한 화자의 특징을 추출해 번역문을 합성</text>
+<text x="2274" y="1770" font-size="20.5" font-weight="640" fill="#40556B" text-anchor="start">Qwen3-TTS Base  ·  소희가 모델 구동·음질·화자 유사도·추론 속도 개선</text>
+</g>
+<g class="highlightable" data-step="9 10" data-paths="urgent incremental failure prosody">
+<rect x="2273" y="1793" width="658" height="206" fill="#FFF9F0" stroke="#EDD5B8" stroke-width="1.6" rx="15"/>
+<text x="2297" y="1833" font-size="26" font-weight="800" fill="#142B47" text-anchor="start">“Don’t finish them off!”</text>
+<text x="2908" y="1831" font-size="21" font-weight="770" fill="#9B5209" text-anchor="end">u17  ·  영어</text>
+<line x1="2297" y1="1853" x2="2908" y2="1853" stroke="#E9CFAD" stroke-width="1.6" stroke-dasharray="none"/>
+<g transform="translate(2317,1898) scale(0.88)">
+<path d="M-7 -8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M-15 14q0-12 15-12t15 12" fill="none" stroke="#9B5209" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="2352" y="1905" font-size="21" font-weight="750" fill="#9B5209" text-anchor="start">P1의 음색</text>
+<text x="2490" y="1905" font-size="24" font-weight="710" fill="#40556B" text-anchor="middle">+</text>
+<text x="2524" y="1905" font-size="21" font-weight="740" fill="#142B47" text-anchor="start">영어 문장</text>
+<line x1="2642" y1="1898" x2="2693.5" y2="1898" stroke="#9B5209" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#9B5209" d="M2700 1898l-13 -7v14Z"/>
+<path d="M2732 1893.9v8.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2740 1887.34v21.32" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2748 1891.44v13.12" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2756 1881.6v32.8" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2764 1872.58v50.839999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2772 1887.34v21.32" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2780 1879.96v36.08" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2788 1888.98v18.04" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2796 1893.08v9.84" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2804 1895.54v4.92" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2812 1895.54v4.92" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2820 1894.72v6.56" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2828 1888.16v19.68" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2836 1879.14v37.72" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2844 1886.52v22.959999999999997" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2852 1873.4v49.199999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2860 1881.6v32.8" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2868 1891.44v13.12" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2876 1888.16v19.68" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2884 1893.9v8.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="2297" y="1967" font-size="21.5" font-weight="660" fill="#40556B" text-anchor="start">현재 복제 모드는 원음의 음높이 곡선을 직접 입력받지 않음</text>
+</g>
+<g class="highlightable" data-step="9 10" data-paths="urgent incremental failure prosody">
+<rect x="2273" y="2022" width="196" height="78" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="14"/>
+<path d="M2304.0 2057.5v7.0" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2307.6 2051.9v18.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2311.2 2055.4v11.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2314.8 2047.0v28.0" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2318.4 2039.3v43.4" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2322.0 2051.9v18.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2325.6 2045.6v30.799999999999997" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2329.2 2053.3v15.399999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2332.8 2056.8v8.399999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2336.4 2058.9v4.199999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2340.0 2058.9v4.199999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2343.6 2058.2v5.6" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2347.2 2052.6v16.799999999999997" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2350.8 2044.9v32.199999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2354.4 2051.2v19.599999999999998" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2358.0 2040.0v42.0" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2361.6 2047.0v28.0" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2365.2 2055.4v11.2" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2368.8 2052.6v16.799999999999997" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2372.4 2057.5v7.0" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="2420" y="2068" font-size="20" font-weight="750" fill="#9B5209" text-anchor="middle">조각 0</text>
+<line x1="2474" y1="2061" x2="2492.5" y2="2061" stroke="#9B5209" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#9B5209" d="M2499 2061l-13 -7v14Z"/>
+<rect x="2504" y="2022" width="196" height="78" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="14"/>
+<path d="M2535.0 2058.55v4.9" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2538.6 2054.63v12.74" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2542.2 2057.08v7.84" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2545.8 2051.2v19.6" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2549.4 2045.81v30.38" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2553.0 2054.63v12.74" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2556.6 2050.22v21.56" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2560.2 2055.61v10.78" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2563.8 2058.06v5.88" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2567.4 2059.53v2.94" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2571.0 2059.53v2.94" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2574.6 2059.04v3.92" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2578.2 2055.12v11.76" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2581.8 2049.73v22.54" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2585.4 2054.14v13.719999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2589.0 2046.3v29.4" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2592.6 2051.2v19.6" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2596.2 2057.08v7.84" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2599.8 2055.12v11.76" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2603.4 2058.55v4.9" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="2651" y="2068" font-size="20" font-weight="750" fill="#9B5209" text-anchor="middle">조각 1</text>
+<line x1="2705" y1="2061" x2="2723.5" y2="2061" stroke="#9B5209" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#9B5209" d="M2730 2061l-13 -7v14Z"/>
+<rect x="2735" y="2022" width="196" height="78" fill="#FFF5E5" stroke="none" stroke-width="1.6" rx="14"/>
+<path d="M2766.0 2059.2v3.5999999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2769.6 2056.32v9.36" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2773.2 2058.12v5.76" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2776.8 2053.8v14.399999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2780.4 2049.84v22.32" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2784.0 2056.32v9.36" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2787.6 2053.08v15.84" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2791.2 2057.04v7.92" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2794.8 2058.84v4.32" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2798.4 2059.92v2.16" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2802.0 2059.92v2.16" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2805.6 2059.56v2.88" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2809.2 2056.68v8.64" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2812.8 2052.72v16.56" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2816.4 2055.96v10.08" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2820.0 2050.2v21.599999999999998" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2823.6 2053.8v14.399999999999999" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2827.2 2058.12v5.76" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2830.8 2056.68v8.64" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M2834.4 2059.2v3.5999999999999996" fill="none" stroke="#9B5209" stroke-width="5.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="2882" y="2068" font-size="20" font-weight="750" fill="#9B5209" text-anchor="middle">조각 2</text>
+<text x="2274" y="2138" font-size="20.5" font-weight="670" fill="#142B47" text-anchor="start">첫 조각부터 전송  ·  중간에 끊기면 영민이 이미 들린 구간의 반복 재생을 막음</text>
+<line x1="2274" y1="2156" x2="2931" y2="2156" stroke="#D6D8ED" stroke-width="1.6" stroke-dasharray="none"/>
+<text x="2274" y="2199" font-size="21" font-weight="760" fill="#383787" text-anchor="start">화자 특징 캐시</text>
+<text x="2442" y="2199" font-size="19.6" font-weight="620" fill="#40556B" text-anchor="start">같은 권한 범위 · 샘플 ID와 버전 · 모델 버전일 때 재사용</text>
+<path d="M2984 275H2997Q3016 275 3016 294V1713Q3016 1732 2997 1732H2966" fill="none" stroke="#006C59" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 7"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2958 1732) rotate(180) scale(0.88)" fill="#006C59"/>
+<text x="2982" y="389" font-size="20" font-weight="670" fill="#006C59" text-anchor="end">A가 동의와 샘플을 확인한 뒤 GPU 3에 화자 등록</text>
+</g>
+<g class="highlightable" data-step="5 7 9" data-paths="failure">
+<g transform="translate(0 208)">
+<rect x="2220" y="2100" width="764" height="124" rx="19" fill="white" stroke="#A6B7C7" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="2246" y="2151" font-size="24" font-weight="800" fill="#142B47" text-anchor="start">지호 · 대체 경로</text>
+<text x="2454" y="2151" font-size="22" font-weight="680" fill="#496078" text-anchor="start">Deepgram  →  DeepL  →  ElevenLabs</text>
+<text x="2246" y="2196" font-size="21" font-weight="680" fill="#006C59" text-anchor="start">음성·번역문·샘플은 외부 전송에 동의한 범위에서만 사용</text>
+<line x1="1977" y1="2160" x2="2211" y2="2160" stroke="#496078" stroke-width="2.9" stroke-dasharray="7 6"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1970 2160) rotate(180) scale(0.9)" fill="#496078"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2220 2160) rotate(0) scale(0.9)" fill="#496078"/>
+<text x="2094" y="2131" font-size="21" font-weight="680" fill="#496078" text-anchor="middle">GPU 미배정·장애 시</text>
+<text x="2094" y="2201" font-size="20" font-weight="610" fill="#40556B" text-anchor="middle">대체 요청·응답</text>
+</g>
+</g>
+<g class="highlightable" data-step="2" data-paths="urgent incremental onomatopoeia failure">
+<circle cx="297" cy="480" r="5" fill="#006C59"/>
+<line x1="297" y1="480" x2="473" y2="480" stroke="#006C59" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(481 480) rotate(0) scale(1)" fill="#006C59"/>
+<g class="step-badge" data-step="2"><circle cx="389.0" cy="480" r="21" fill="#006C59"/>
+<text x="389.0" y="488" font-size="23" font-weight="800" fill="white" text-anchor="middle">2</text>
+</g>
+<text x="389.0" y="445" font-size="22" font-weight="770" fill="#006C59" text-anchor="middle">받은 토큰 제출</text>
+</g>
+<g class="highlightable" data-step="3" data-paths="urgent incremental onomatopoeia failure">
+<circle cx="759" cy="481" r="5" fill="#006C59"/>
+<line x1="759" y1="481" x2="940" y2="481" stroke="#006C59" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(948 481) rotate(0) scale(1)" fill="#006C59"/>
+<g class="step-badge" data-step="3"><circle cx="853.5" cy="481" r="21" fill="#006C59"/>
+<text x="853.5" y="489" font-size="23" font-weight="800" fill="white" text-anchor="middle">3</text>
+</g>
+<text x="853.5" y="446" font-size="22" font-weight="770" fill="#006C59" text-anchor="middle">통역 작업 배정</text>
+<text x="853.5" y="529" font-size="19" font-weight="610" fill="#40556B" text-anchor="middle">첫 입장 시</text>
+</g>
+<g class="highlightable" data-step="4" data-paths="urgent incremental onomatopoeia failure prosody">
+<line x1="297" y1="701" x2="498.5" y2="701" stroke="#1754AD" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#1754AD" d="M505 701l-13 -7v14Z"/>
+<text x="399" y="672" font-size="22" font-weight="720" fill="#1754AD" text-anchor="middle">마이크 2개</text>
+</g>
+<g class="highlightable" data-step="4" data-paths="urgent incremental onomatopoeia failure prosody">
+<circle cx="735" cy="674" r="5" fill="#1754AD"/>
+<line x1="735" y1="674" x2="940" y2="674" stroke="#1754AD" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(948 674) rotate(0) scale(1)" fill="#1754AD"/>
+<g class="step-badge" data-step="4"><circle cx="841.5" cy="674" r="21" fill="#1754AD"/>
+<text x="841.5" y="682" font-size="23" font-weight="800" fill="white" text-anchor="middle">4</text>
+</g>
+<text x="841.5" y="639" font-size="22" font-weight="770" fill="#1754AD" text-anchor="middle">원본 음성</text>
+<text x="841.5" y="722" font-size="19" font-weight="610" fill="#40556B" text-anchor="middle">동의한 화자만</text>
+</g>
+<g class="highlightable" data-step="5" data-paths="urgent incremental onomatopoeia failure">
+<circle cx="1968" cy="658" r="5" fill="#1754AD"/>
+<line x1="1968" y1="658" x2="2238" y2="658" stroke="#1754AD" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2246 658) rotate(0) scale(1)" fill="#1754AD"/>
+<g class="step-badge" data-step="5"><circle cx="2107.0" cy="658" r="21" fill="#1754AD"/>
+<text x="2107.0" y="666" font-size="23" font-weight="800" fill="white" text-anchor="middle">5</text>
+</g>
+<text x="2107.0" y="623" font-size="24" font-weight="770" fill="#1754AD" text-anchor="middle">화자 음성 + 힌트</text>
+<text x="2107.0" y="706" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">중간 또는 최종 인식 요청</text>
+</g>
+<g class="highlightable" data-step="6" data-paths="urgent incremental onomatopoeia failure">
+<circle cx="2246" cy="860" r="5" fill="#1754AD"/>
+<line x1="2246" y1="860" x2="1976" y2="860" stroke="#1754AD" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1968 860) rotate(180) scale(1)" fill="#1754AD"/>
+<g class="step-badge" data-step="6"><circle cx="2107.0" cy="860" r="21" fill="#1754AD"/>
+<text x="2107.0" y="868" font-size="23" font-weight="800" fill="white" text-anchor="middle">6</text>
+</g>
+<text x="2107.0" y="825" font-size="24" font-weight="770" fill="#1754AD" text-anchor="middle">인식 결과</text>
+<text x="2107.0" y="908" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">같은 u17로 연결</text>
+</g>
+<g class="highlightable" data-step="7" data-paths="urgent incremental failure">
+<circle cx="1968" cy="1349" r="5" fill="#4143AB"/>
+<line x1="1968" y1="1349" x2="2238" y2="1349" stroke="#4143AB" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2246 1349) rotate(0) scale(1)" fill="#4143AB"/>
+<g class="step-badge" data-step="7"><circle cx="2107.0" cy="1349" r="21" fill="#4143AB"/>
+<text x="2107.0" y="1357" font-size="23" font-weight="800" fill="white" text-anchor="middle">7</text>
+</g>
+<text x="2107.0" y="1314" font-size="24" font-weight="770" fill="#4143AB" text-anchor="middle">최종 원문 + 용어</text>
+<text x="2107.0" y="1397" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">게임 문맥 · 목표 언어</text>
+</g>
+<g class="highlightable" data-step="8" data-paths="urgent incremental failure">
+<circle cx="2246" cy="1508" r="5" fill="#4143AB"/>
+<line x1="2246" y1="1508" x2="1976" y2="1508" stroke="#4143AB" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1968 1508) rotate(180) scale(1)" fill="#4143AB"/>
+<g class="step-badge" data-step="8"><circle cx="2107.0" cy="1508" r="21" fill="#4143AB"/>
+<text x="2107.0" y="1516" font-size="23" font-weight="800" fill="white" text-anchor="middle">8</text>
+</g>
+<text x="2107.0" y="1473" font-size="24" font-weight="770" fill="#4143AB" text-anchor="middle">언어별 번역문</text>
+<text x="2107.0" y="1556" font-size="20.5" font-weight="610" fill="#1956C9" text-anchor="middle">요청의 긴급·취소 값 유지</text>
+</g>
+<g class="highlightable" data-step="9" data-paths="urgent incremental failure prosody">
+<circle cx="1968" cy="1712" r="5" fill="#9B5209"/>
+<line x1="1968" y1="1712" x2="2238" y2="1712" stroke="#9B5209" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2246 1712) rotate(0) scale(1)" fill="#9B5209"/>
+<g class="step-badge" data-step="9"><circle cx="2107.0" cy="1712" r="21" fill="#9B5209"/>
+<text x="2107.0" y="1720" font-size="23" font-weight="800" fill="white" text-anchor="middle">9</text>
+</g>
+<text x="2107.0" y="1677" font-size="24" font-weight="770" fill="#9B5209" text-anchor="middle">번역문 + 음색 ID</text>
+<text x="2107.0" y="1760" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="middle">목표 언어 · 합성 옵션</text>
+</g>
+<g class="highlightable" data-step="4 9 10" data-paths="prosody">
+<rect x="1989" y="1840" width="208" height="107" fill="#FFFAF1" stroke="#EEC394" stroke-width="1.6" rx="14"/>
+<text x="2093" y="1881" font-size="21.5" font-weight="780" fill="#AC5509" text-anchor="middle">음높이(F0)</text>
+<text x="2093" y="1920" font-size="21" font-weight="720" fill="#AC5509" text-anchor="middle">TTS 입력 제외</text>
+</g>
+<g class="highlightable" data-step="10" data-paths="urgent incremental failure prosody">
+<circle cx="2246" cy="2061" r="5" fill="#9B5209"/>
+<line x1="2246" y1="2061" x2="1976" y2="2061" stroke="#9B5209" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(1968 2061) rotate(180) scale(1)" fill="#9B5209"/>
+<g class="step-badge" data-step="10"><circle cx="2107.0" cy="2061" r="21" fill="#9B5209"/>
+<text x="2107.0" y="2069" font-size="23" font-weight="800" fill="white" text-anchor="middle">10</text>
+</g>
+<text x="2107.0" y="2026" font-size="24" font-weight="770" fill="#9B5209" text-anchor="middle">음성 스트리밍</text>
+<text x="2107.0" y="2109" font-size="20.5" font-weight="610" fill="#1956C9" text-anchor="middle">상철 · PP-150 리뷰 중</text>
+</g>
+<g class="highlightable" data-step="11" data-paths="urgent incremental onomatopoeia failure prosody">
+<circle cx="948" cy="2120" r="5" fill="#6941AC"/>
+<line x1="948" y1="2120" x2="743" y2="2120" stroke="#6941AC" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(735 2120) rotate(180) scale(1)" fill="#6941AC"/>
+<g class="step-badge" data-step="11"><circle cx="841.5" cy="2120" r="21" fill="#6941AC"/>
+<text x="841.5" y="2128" font-size="23" font-weight="800" fill="white" text-anchor="middle">11</text>
+</g>
+<text x="841.5" y="2085" font-size="22" font-weight="770" fill="#6941AC" text-anchor="middle">통역 트랙</text>
+<text x="841.5" y="2168" font-size="19" font-weight="610" fill="#40556B" text-anchor="middle">청자별 순서 반영</text>
+</g>
+<g class="highlightable" data-step="12" data-paths="urgent incremental onomatopoeia failure prosody">
+<circle cx="505" cy="2082" r="5" fill="#6941AC"/>
+<line x1="505" y1="2082" x2="305" y2="2082" stroke="#6941AC" stroke-width="3.6" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(297 2082) rotate(180) scale(1)" fill="#6941AC"/>
+<g class="step-badge" data-step="12"><circle cx="401.0" cy="2082" r="21" fill="#6941AC"/>
+<text x="401.0" y="2090" font-size="23" font-weight="800" fill="white" text-anchor="middle">12</text>
+</g>
+<text x="401.0" y="2047" font-size="22" font-weight="770" fill="#6941AC" text-anchor="middle">통역음</text>
+<text x="401.0" y="2130" font-size="19" font-weight="610" fill="#40556B" text-anchor="middle">청자별 재생</text>
+</g>
+<g class="highlightable" data-step="5 6" data-paths="urgent incremental onomatopoeia failure">
+<text x="2094" y="997" font-size="20" font-weight="710" fill="#1754AD" text-anchor="middle">u17  ·  중간 → 최종</text>
+<text x="2094" y="1031" font-size="20" font-weight="610" fill="#40556B" text-anchor="middle">같은 경로로 두 번 왕복</text>
+</g>
+<g class="highlightable" data-step="7 9 11" data-paths="urgent">
+<rect x="1980" y="1148.0" width="192" height="38" fill="#FFF0EF" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="2076.0" y="1173.8" font-size="20" font-weight="720" fill="#7637B0" text-anchor="middle">영민 · 긴급 우선</text>
+<text x="2076" y="1220" font-size="20" font-weight="690" fill="#007563" text-anchor="middle">지호 · 워커 연동</text>
+<path d="M1968 1120H2166Q2186 1120 2186 1140V1249Q2186 1267 2166 1267H2120" fill="none" stroke="#BB273D" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<line x1="2120" y1="1267" x2="2120" y2="1276" stroke="#BB273D" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(2120 1282) rotate(90) scale(0.85)" fill="#BB273D"/>
+<text x="2107" y="1795" font-size="20" font-weight="650" fill="#7637B0" text-anchor="middle">긴급 합성 우선 · PP-43</text>
+</g>
+<g class="highlightable" data-step="6 11" data-paths="onomatopoeia">
+<g transform="translate(0 76)">
+<rect x="771" y="1159" width="166" height="560" fill="#F6F8FB" stroke="#C7D4E1" stroke-width="1.6" rx="17"/>
+<g data-status="check">
+<rect x="794" y="1181.0" width="120" height="34" fill="#E5EBF1" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="854.0" y="1204.29" font-size="18.5" font-weight="720" fill="#53697E" text-anchor="middle">＋ 분담안</text>
+</g>
+<text x="854" y="1255" font-size="21" font-weight="770" fill="#142B47" text-anchor="middle">의성어 처리</text>
+<text x="854" y="1303" font-size="20" font-weight="775" fill="#1956C9" text-anchor="middle">상철 · 판별</text>
+<text x="854" y="1338" font-size="20" font-weight="610" fill="#40556B" text-anchor="middle">발화 전체를</text>
+<text x="854" y="1373" font-size="20" font-weight="610" fill="#40556B" text-anchor="middle">언어별 목록과 대조</text>
+<line x1="791" y1="1402" x2="917" y2="1402" stroke="#E6CB9A" stroke-width="1.6" stroke-dasharray="none"/>
+<text x="854" y="1441" font-size="22" font-weight="775" fill="#1956C9" text-anchor="middle">“탕탕!” 단독</text>
+<text x="854" y="1479" font-size="20" font-weight="775" fill="#007563" text-anchor="middle">지호 · 원음 제공</text>
+<text x="854" y="1519" font-size="20" font-weight="775" fill="#7637B0" text-anchor="middle">영민 · 1회 재생</text>
+<text x="854" y="1556" font-size="19.5" font-weight="620" fill="#40556B" text-anchor="middle">번역·합성 생략</text>
+<line x1="791" y1="1583" x2="917" y2="1583" stroke="#E6CB9A" stroke-width="1.6" stroke-dasharray="none"/>
+<text x="854" y="1622" font-size="20" font-weight="670" fill="#142B47" text-anchor="middle">원음 청취 중엔</text>
+<text x="854" y="1656" font-size="20" font-weight="670" fill="#7637B0" text-anchor="middle">중복 재생 방지</text>
+<text x="854" y="1694" font-size="21" font-weight="730" fill="#1956C9" text-anchor="middle">지시 포함 → ⑦</text>
+</g>
+<text x="854" y="1170" font-size="20" font-weight="700" fill="#53697E" text-anchor="middle">일반 발화만</text>
+<path d="M948 1186H869Q854 1186 854 1201V1226" fill="none" stroke="#53697E" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 5"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(854 1235) rotate(90) scale(0.78)" fill="#53697E"/>
+<path d="M854 1795V2028Q854 2045 871 2045H970" fill="none" stroke="#53697E" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 6"/>
+<path d="M0 0l-16 -8v16Z" transform="translate(978 2045) rotate(0) scale(0.8)" fill="#53697E"/>
+</g>
+<g transform="translate(0 208)">
+<g class="highlightable" data-step="6 7 8 11" data-paths="incremental onomatopoeia">
+<rect x="36" y="2290" width="1933" height="335" fill="#F6F9FE" stroke="#C9D9EF" stroke-width="1.6" rx="21"/>
+<g transform="translate(87,2336) scale(0.9)">
+<path d="M-20-3v6M-14-9V9M-7-15V15M0-9V9M7-18V18M14-8V8M20-3v6" fill="none" stroke="#184FA2" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+</g>
+<text x="129" y="2346" font-size="28" font-weight="800" fill="#142B47" text-anchor="start">긴 문장은 어디부터 들려줄까?</text>
+<rect x="532" y="2317.0" width="148" height="38" fill="#EEE6FC" stroke="none" stroke-width="1.6" rx="10"/>
+<text x="606.0" y="2342.8" font-size="20" font-weight="720" fill="#7637B0" text-anchor="middle">＋ 후속 실험</text>
+<text x="1936" y="2343" font-size="20.5" font-weight="660" fill="#496078" text-anchor="end">＋ 지호가 구간 분리 → 상철이 의미 확인 → 영민이 긴급·취소 판별 후 새 구간만 재생</text>
+<rect x="65" y="2373" width="444" height="188" fill="white" stroke="#C7D5E8" stroke-width="1.6" rx="15"/>
+<text x="87" y="2411" font-size="23" font-weight="760" fill="#142B47" text-anchor="start">“탕탕 소리가 난 곳으로…”</text>
+<text x="87" y="2450" font-size="21.5" font-weight="740" fill="#496078" text-anchor="start">대기  ·  WAIT</text>
+<text x="87" y="2492" font-size="20" font-weight="775" fill="#007563" text-anchor="start">지호 · 일치한 앞부분 확보</text>
+<text x="87" y="2534" font-size="20.5" font-weight="720" fill="#496078" text-anchor="start">원음·이동 지시 모두 재생 보류</text>
+<line x1="511" y1="2467" x2="532.5" y2="2467" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M539 2467l-13 -7v14Z"/>
+<rect x="541" y="2373" width="444" height="188" fill="white" stroke="#C7D5E8" stroke-width="1.6" rx="15"/>
+<text x="563" y="2411" font-size="23" font-weight="760" fill="#142B47" text-anchor="start">“…소희가 가고…”</text>
+<text x="563" y="2450" font-size="21.5" font-weight="740" fill="#496078" text-anchor="start">대기  ·  WAIT</text>
+<text x="563" y="2492" font-size="20" font-weight="775" fill="#1956C9" text-anchor="start">상철 · 대상과 장소를 연결해 초안 작성</text>
+<text x="563" y="2534" font-size="20.5" font-weight="720" fill="#496078" text-anchor="start">‘-고’만으로 지시를 확정하지 않음</text>
+<line x1="987" y1="2467" x2="1008.5" y2="2467" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M1015 2467l-13 -7v14Z"/>
+<rect x="1017" y="2373" width="444" height="188" fill="white" stroke="#C7D5E8" stroke-width="1.6" rx="15"/>
+<text x="1039" y="2411" font-size="23" font-weight="760" fill="#142B47" text-anchor="start">“…영민은 가지…”</text>
+<text x="1039" y="2450" font-size="21.5" font-weight="740" fill="#184FA2" text-anchor="start">첫 구간 확정  ·  COMMIT</text>
+<text x="1039" y="2492" font-size="20" font-weight="775" fill="#1956C9" text-anchor="start">상철 · 소희의 이동 지시만 먼저 확정</text>
+<text x="1039" y="2534" font-size="20.5" font-weight="720" fill="#184FA2" text-anchor="start">Sohee, go where the shots came from.</text>
+<line x1="1463" y1="2467" x2="1484.5" y2="2467" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M1491 2467l-13 -7v14Z"/>
+<rect x="1493" y="2373" width="444" height="188" fill="white" stroke="#C7D5E8" stroke-width="1.6" rx="15"/>
+<text x="1515" y="2411" font-size="23" font-weight="760" fill="#142B47" text-anchor="start">“…마.”</text>
+<text x="1515" y="2450" font-size="21.5" font-weight="740" fill="#6941AC" text-anchor="start">다음 구간 확정  ·  COMMIT</text>
+<text x="1515" y="2492" font-size="20" font-weight="775" fill="#7637B0" text-anchor="start">영민 · 이미 재생한 소희 지시는 생략</text>
+<text x="1515" y="2534" font-size="20.5" font-weight="720" fill="#6941AC" text-anchor="start">Youngmin, don’t go.</text>
+<text x="67" y="2601" font-size="21" font-weight="700" fill="#184FA2" text-anchor="start">LocalAgreement-2 + Kiwi  ·  앞 구간 재생 중에도 뒷말 인식  ·  의미가 불분명하면 둘 다 대기</text>
+<text x="1934" y="2601" font-size="20.5" font-weight="660" fill="#53697E" text-anchor="end">의성어 판별 제외  ·  무음·인식 실패·실제 효과음  /  모호하면 번역</text>
+</g>
+<g class="highlightable" data-step="3 11 12" data-paths="urgent incremental onomatopoeia failure">
+<rect x="1998" y="2290" width="1038" height="335" fill="#F6F9FC" stroke="#CCD9E5" stroke-width="1.6" rx="21"/>
+<text x="2033" y="2346" font-size="27" font-weight="810" fill="#142B47" text-anchor="start">첫 통역음 지연 목표</text>
+<text x="3002" y="2346" font-size="26" font-weight="800" fill="#184FA2" text-anchor="end">P50 ≤ 700 ms   ·   P95 ≤ 1,000 ms</text>
+<rect x="2031" y="2373" width="217" height="89" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="2139" y="2409" font-size="22" font-weight="760" fill="#142B47" text-anchor="middle">실제 말끝</text>
+<text x="2139" y="2443" font-size="19.5" font-weight="610" fill="#40556B" text-anchor="middle">측정 시작</text>
+<line x1="2250" y1="2418" x2="2270.5" y2="2418" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M2277 2418l-13 -7v14Z"/>
+<rect x="2280" y="2373" width="217" height="89" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="2388" y="2409" font-size="22" font-weight="760" fill="#142B47" text-anchor="middle">C의 종료 판정</text>
+<text x="2388" y="2443" font-size="19.5" font-weight="610" fill="#40556B" text-anchor="middle">무음 대기 포함</text>
+<line x1="2499" y1="2418" x2="2519.5" y2="2418" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M2526 2418l-13 -7v14Z"/>
+<rect x="2529" y="2373" width="217" height="89" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="2637" y="2409" font-size="22" font-weight="760" fill="#142B47" text-anchor="middle">GPU 추론</text>
+<text x="2637" y="2443" font-size="19.5" font-weight="610" fill="#40556B" text-anchor="middle">인식·번역·합성</text>
+<line x1="2748" y1="2418" x2="2768.5" y2="2418" stroke="#496078" stroke-width="3" stroke-dasharray="none"/>
+<path fill="#496078" d="M2775 2418l-13 -7v14Z"/>
+<rect x="2778" y="2373" width="217" height="89" fill="white" stroke="#CCD9E5" stroke-width="1.6" rx="14"/>
+<text x="2886" y="2409" font-size="22" font-weight="760" fill="#142B47" text-anchor="middle">앱 첫 재생</text>
+<text x="2886" y="2443" font-size="19.5" font-weight="610" fill="#40556B" text-anchor="middle">측정 종료</text>
+<text x="2033" y="2507" font-size="20.5" font-weight="660" fill="#184FA2" text-anchor="start">제안  ·  앱 → A  재생 시작 보고  (WebSocket / playback.started)</text>
+<text x="2033" y="2550" font-size="20" font-weight="610" fill="#40556B" text-anchor="start">C → A  POST /internal/ai-events  ·  A 복구 후 미전송 건은 같은 event_id로 재전송</text>
+<text x="2033" y="2598" font-size="20.5" font-weight="610" fill="#40556B" text-anchor="start">실측 전  ·  서버가 음성을 보낸 시각과 청자 앱이 실제로 재생한 시각을 구분</text>
+</g>
+<g transform="translate(0 60)">
+<line x1="38" y1="2592" x2="3036" y2="2592" stroke="#CCD9E5" stroke-width="2" stroke-dasharray="none"/>
+<text x="42" y="2632" font-size="23" font-weight="800" fill="#006657" text-anchor="start">확정 설계</text>
+<text x="42" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">설정 변경은 다음 발화부터 적용  ·  퇴장·동의 철회는 즉시 반영</text>
+<text x="42" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">재시작 시 밀린 음성 폐기  ·  설정 복원 후 새 발화부터 통역</text>
+<text x="1046" y="2632" font-size="23" font-weight="800" fill="#184FA2" text-anchor="start">복제 요청 코드  ·  bb54348</text>
+<text x="1046" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">Qwen3-TTS Base  ·  등록한 목소리의 특징 사용  ·  x_vector_only_mode = true</text>
+<text x="1046" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">이번 발화의 높낮이·소리 세기·말속도는 합성 요청에 포함하지 않음</text>
+<text x="2050" y="2632" font-size="23" font-weight="800" fill="#7637B0" text-anchor="start">검증 필요</text>
+<text x="2050" y="2670" font-size="21.5" font-weight="640" fill="#142B47" text-anchor="start">긴급·취소 정확도  ·  재생 중단 기준  ·  캐시 만료와 무효화  ·  운율 분석 효과</text>
+<text x="2050" y="2707" font-size="21" font-weight="610" fill="#40556B" text-anchor="start">GPU별 처리량과 대기 시간  ·  합성음의 자연스러움  ·  금지 표현 보존</text>
+<line x1="992" y1="2610" x2="992" y2="2711" stroke="#CCD9E5" stroke-width="1.8" stroke-dasharray="none"/>
+<line x1="1996" y1="2610" x2="1996" y2="2711" stroke="#CCD9E5" stroke-width="1.8" stroke-dasharray="none"/>
+</g>
+</g></g><g id="overlay"><defs><mask id="connectors" maskUnits="userSpaceOnUse" x="0" y="0" width="3072" height="3006"><rect x="0" y="0" width="3072" height="3006" rx="0" fill="white"/><rect x="444" y="239" width="38" height="22" rx="1" fill="black"/><rect x="753" y="264" width="38" height="22" rx="1" fill="black"/><rect x="831" y="264" width="38" height="22" rx="1" fill="black"/><rect x="450" y="469" width="38" height="22" rx="1" fill="black"/><rect x="750" y="470" width="38" height="22" rx="1" fill="black"/><rect x="456" y="690" width="38" height="22" rx="1" fill="black"/><rect x="740" y="663" width="38" height="22" rx="1" fill="black"/><rect x="455" y="1163" width="38" height="22" rx="1" fill="black"/><rect x="456" y="2071" width="38" height="22" rx="1" fill="black"/><rect x="744" y="2109" width="38" height="22" rx="1" fill="black"/><rect x="278" y="2071" width="38" height="22" rx="1" fill="black"/><rect x="277" y="1163" width="38" height="22" rx="1" fill="black"/><rect x="278" y="690" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="647" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="849" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="1338" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="1497" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="1701" width="38" height="22" rx="1" fill="black"/><rect x="2216" y="2050" width="38" height="22" rx="1" fill="black"/><rect x="2949" y="1721" width="38" height="22" rx="1" fill="black"/><rect x="2971" y="264" width="38" height="22" rx="1" fill="black"/><rect x="955" y="2034" width="38" height="22" rx="1" fill="black"/><rect x="1194" y="1600" width="38" height="22" rx="1" fill="black"/><rect x="1684" y="1600" width="38" height="22" rx="1" fill="black"/><rect x="2583" y="191" width="38" height="22" rx="1" fill="black"/><rect x="1269" y="190" width="38" height="22" rx="1" fill="black"/><rect x="723" y="190" width="38" height="22" rx="1" fill="black"/><rect x="872" y="1221" width="38" height="22" rx="1" fill="black"/><rect x="872" y="1787" width="38" height="22" rx="1" fill="black"/><rect x="949" y="663" width="38" height="22" rx="1" fill="black"/><rect x="1181" y="676" width="38" height="22" rx="1" fill="black"/><rect x="1181" y="691" width="38" height="22" rx="1" fill="black"/><rect x="1515" y="691" width="38" height="22" rx="1" fill="black"/><rect x="1357" y="676" width="38" height="22" rx="1" fill="black"/><rect x="1925" y="742" width="38" height="22" rx="1" fill="black"/><rect x="1925" y="1800" width="38" height="22" rx="1" fill="black"/></mask></defs><g mask="url(#connectors)"><g data-owner="Y"><rect x="473" y="200" width="300" height="149" rx="19" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="473" y="200" width="300" height="149" rx="19" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="5"/></g><g data-owner="Y"><rect x="853" y="201" width="205" height="149" rx="18" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="853" y="201" width="205" height="149" rx="18" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="4"/></g><g data-owner="Y"><rect x="1166" y="200" width="356" height="150" rx="19" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="1166" y="200" width="356" height="150" rx="19" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="4"/></g><g data-owner="J"><rect x="1534" y="200" width="441" height="150" rx="18" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="1534" y="200" width="441" height="150" rx="18" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="H"><rect x="2214" y="201" width="776" height="150" rx="20" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="2214" y="201" width="776" height="150" rx="20" fill="#AD4B00" fill-opacity=".018" stroke="#AD4B00" stroke-width="5"/></g><g data-owner="J"><rect x="475" y="415" width="289" height="2022" rx="23" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="475" y="415" width="289" height="2022" rx="23" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="5"/></g><g data-owner="J"><rect x="42" y="542" width="247" height="955" rx="22" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="42" y="542" width="247" height="955" rx="22" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="J"><rect x="968" y="546" width="976" height="141" rx="17" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="968" y="546" width="976" height="141" rx="17" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="J"><rect x="973" y="702" width="449" height="102" rx="15" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="973" y="702" width="449" height="102" rx="15" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="H"><rect x="1428" y="702" width="514" height="102" rx="15" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="1428" y="702" width="514" height="102" rx="15" fill="#AD4B00" fill-opacity=".018" stroke="#AD4B00" stroke-width="4" stroke-dasharray="14 7"/></g><g data-owner="J"><rect x="973" y="812" width="971" height="271" rx="15" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="973" y="812" width="971" height="271" rx="15" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="H"><rect x="974" y="1778" width="969" height="234" rx="17" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="974" y="1778" width="969" height="234" rx="17" fill="#AD4B00" fill-opacity=".018" stroke="#AD4B00" stroke-width="4" stroke-dasharray="14 7"/></g><g data-owner="N"><rect x="769" y="1232" width="171" height="566" rx="17" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="769" y="1232" width="171" height="566" rx="17" fill="#53697E" fill-opacity=".018" stroke="#53697E" stroke-width="4" stroke-dasharray="14 7"/></g><g data-owner="J"><rect x="1993" y="2492" width="1048" height="347" rx="21" fill="none" stroke="#fff" stroke-width="6.7" stroke-opacity=".85"/><rect x="1993" y="2492" width="1048" height="347" rx="21" fill="#007563" fill-opacity=".018" stroke="#007563" stroke-width="4"/></g><g data-owner="S"><rect x="2236" y="556" width="733" height="521" rx="21" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="2236" y="556" width="733" height="521" rx="21" fill="#1956C9" fill-opacity=".018" stroke="#1956C9" stroke-width="5"/></g><g data-owner="S"><rect x="2236" y="1092" width="733" height="496" rx="21" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="2236" y="1092" width="733" height="496" rx="21" fill="#1956C9" fill-opacity=".018" stroke="#1956C9" stroke-width="5"/></g><g data-owner="Y"><rect x="972" y="1091" width="972" height="167" rx="18" fill="none" stroke="#fff" stroke-width="8.7" stroke-opacity=".85"/><rect x="972" y="1091" width="972" height="167" rx="18" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="6"/></g><g data-owner="S"><rect x="972" y="1310" width="973" height="78" rx="14" fill="none" stroke="#fff" stroke-width="7.2" stroke-opacity=".85"/><rect x="972" y="1310" width="973" height="78" rx="14" fill="#1956C9" fill-opacity=".018" stroke="#1956C9" stroke-width="4.5"/></g><g data-owner="H"><rect x="970" y="1611" width="974" height="160" rx="17" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="970" y="1611" width="974" height="160" rx="17" fill="#AD4B00" fill-opacity=".018" stroke="#AD4B00" stroke-width="5"/></g><g data-owner="H"><rect x="2235" y="1604" width="733" height="636" rx="20" fill="none" stroke="#fff" stroke-width="8.7" stroke-opacity=".85"/><rect x="2235" y="1604" width="733" height="636" rx="20" fill="#AD4B00" fill-opacity=".018" stroke="#AD4B00" stroke-width="6"/></g><g data-owner="Y"><rect x="967" y="2019" width="979" height="414" rx="20" fill="none" stroke="#fff" stroke-width="7.7" stroke-opacity=".85"/><rect x="967" y="2019" width="979" height="414" rx="20" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="5"/></g><g data-owner="Y"><rect x="37" y="1731" width="257" height="691" rx="19" fill="none" stroke="#fff" stroke-width="7.2" stroke-opacity=".85"/><rect x="37" y="1731" width="257" height="691" rx="19" fill="#7637B0" fill-opacity=".018" stroke="#7637B0" stroke-width="4.5"/></g></g><circle cx="389" cy="250" r="27" fill="none" stroke="#7637B0" stroke-width="3.4"/><circle cx="389" cy="480" r="27" fill="none" stroke="#007563" stroke-width="3.4"/><circle cx="853.5" cy="481" r="27" fill="none" stroke="#007563" stroke-width="3.4"/><circle cx="841.5" cy="674" r="27" fill="none" stroke="#007563" stroke-width="3.4"/><circle cx="2107" cy="658" r="27" fill="none" stroke="#007563" stroke-width="3.4"/><circle cx="2107" cy="860" r="27" fill="none" stroke="#1956C9" stroke-width="3.4"/><circle cx="2107" cy="1349" r="27" fill="none" stroke="#007563" stroke-width="3.4"/><circle cx="2107" cy="1508" r="27" fill="none" stroke="#1956C9" stroke-width="3.4"/><circle cx="2107" cy="1712" r="27" fill="none" stroke="#7637B0" stroke-width="3.4"/><circle cx="2107" cy="2061" r="27" fill="none" stroke="#AD4B00" stroke-width="3.4"/><circle cx="841.5" cy="2120" r="27" fill="none" stroke="#7637B0" stroke-width="3.4"/><circle cx="401" cy="2082" r="27" fill="none" stroke="#7637B0" stroke-width="3.4"/><g class="pin"><rect x="53.5" y="394" width="225" height="40" rx="12" fill="#AD4B00" stroke="white" stroke-width="3"/><text x="166" y="421.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">소희  ·  입장 전 설정</text></g><g class="pin"><rect x="471.5" y="335" width="187" height="40" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="565" y="362.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">영민  ·  입장 API</text></g><g class="pin"><rect x="301" y="324.5" width="166" height="39" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="384" y="351.2" font-size="20" font-weight="790" text-anchor="middle" fill="white">지호  ·  토큰 함수</text></g><g class="pin"><rect x="877.5" y="332" width="151" height="38" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="953" y="358.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">영민  ·  DB</text></g><g class="pin"><rect x="1330.5" y="182" width="163" height="38" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="1412" y="208.2" font-size="20" font-weight="790" text-anchor="middle" fill="white">영민  ·  키 관리</text></g><g class="pin"><rect x="1655.5" y="182" width="187" height="38" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="1749" y="208.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">지호  ·  재조회</text></g><g class="pin"><rect x="2352" y="179.5" width="224" height="43" rx="12" fill="#AD4B00" stroke="white" stroke-width="3"/><text x="2464" y="209.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">소희  ·  샘플 등록</text></g><g class="pin"><rect x="516.5" y="395" width="207" height="42" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="620" y="424.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">지호  ·  LiveKit</text></g><g class="pin"><rect x="70" y="523" width="190" height="42" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="165" y="552.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">지호  ·  원음</text></g><g class="pin"><rect x="1251.5" y="516" width="249" height="44" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="1376" y="546.64" font-size="24" font-weight="790" text-anchor="middle" fill="white">지호  ·  워커 제어</text></g><g class="pin"><rect x="2237" y="367.5" width="250" height="43" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="2362" y="397.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">지호  ·  GPU 운영</text></g><g class="pin"><rect x="2113.5" y="2468.5" width="237" height="43" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="2232" y="2498.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">지호  ·  지연 측정</text></g><g class="pin"><rect x="2563" y="1068" width="202" height="40" rx="12" fill="#1956C9" stroke="white" stroke-width="3"/><text x="2664" y="1095.92" font-size="22" font-weight="790" text-anchor="middle" fill="white">상철  ·  번역</text></g><g class="pin"><rect x="2442.5" y="530" width="195" height="40" rx="12" fill="#1956C9" stroke="white" stroke-width="3"/><text x="2540" y="558.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">상철  ·  STT</text></g><g class="pin"><rect x="992" y="1381" width="194" height="40" rx="12" fill="#1956C9" stroke="white" stroke-width="3"/><text x="1089" y="1408.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">상철  ·  용어집</text></g><g class="pin"><rect x="1295" y="1584" width="240" height="42" rx="12" fill="#AD4B00" stroke="white" stroke-width="3"/><text x="1415" y="1613.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">소희  ·  음색 결정</text></g><g class="pin"><rect x="2554.5" y="1581" width="253" height="44" rx="12" fill="#AD4B00" stroke="white" stroke-width="3"/><text x="2681" y="1611.64" font-size="24" font-weight="790" text-anchor="middle" fill="white">소희  ·  TTS 모델</text></g><g class="pin"><rect x="1165.5" y="2005" width="199" height="40" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="1265" y="2032.92" font-size="22" font-weight="790" text-anchor="middle" fill="white">영민  ·  재생 큐</text></g><g class="pin"><rect x="68" y="1708.5" width="198" height="43" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="167" y="1738.28" font-size="23" font-weight="790" text-anchor="middle" fill="white">영민  ·  재생</text></g><g class="pin"><rect x="1990" y="1596.5" width="212" height="41" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="2096" y="1624.92" font-size="22" font-weight="790" text-anchor="middle" fill="white">영민  ·  TTS 호출</text></g><g class="pin"><rect x="737.5" y="2473" width="249" height="40" rx="12" fill="#1956C9" stroke="white" stroke-width="3"/><text x="862" y="2500.92" font-size="22" font-weight="790" text-anchor="middle" fill="white">＋ 장문 증분 통역</text></g><rect x="773" y="797" width="162" height="296" rx="16" fill="#fff" stroke="#CFD9E5" stroke-width="2.5"/><text x="854" y="832" font-size="23" font-weight="790" text-anchor="middle" fill="#112C44">긴급 지시</text><g class="pin"><rect x="798" y="849.5" width="112" height="37" rx="12" fill="#7637B0" stroke="white" stroke-width="3"/><text x="854" y="875.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">영민</text></g><text x="854" y="911" font-size="20" font-weight="700" text-anchor="middle" fill="#112C44">긴급·취소 판별</text><g class="pin"><rect x="798" y="929.5" width="112" height="37" rx="12" fill="#007563" stroke="white" stroke-width="3"/><text x="854" y="955.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">지호</text></g><text x="854" y="991" font-size="20" font-weight="700" text-anchor="middle" fill="#112C44">요청 순서 반영</text><g class="pin"><rect x="798" y="1009.5" width="112" height="37" rx="12" fill="#1956C9" stroke="white" stroke-width="3"/><text x="854" y="1035.56" font-size="21" font-weight="790" text-anchor="middle" fill="white">상철</text></g><text x="854" y="1071" font-size="20" font-weight="700" text-anchor="middle" fill="#112C44">표시 유지·번역</text><text x="854" y="1120" font-size="19" font-weight="680" text-anchor="middle" fill="#53697E">u17 → u16</text></g></g><rect x="37" y="3513" width="2999" height="1.6" rx="0" fill="#ccd8e3"/><text x="43" y="3558" font-size="21" font-weight="610" text-anchor="start" fill="#53697E"><tspan>＋ 추가 분담안     </tspan><tspan fill="#007563" font-weight="730">지호  PP-143  워커 배포 후 연결 점검 문서</tspan><tspan>     /     </tspan><tspan fill="#AD4B00" font-weight="730">소희  PP-144  별도 동의 후 통화 초반 음성으로 복제 (후속)</tspan><tspan>     /     </tspan><tspan fill="#7637B0" font-weight="730">영민  PP-153  게임 감지·용어집 적용 (후속)</tspan></text><text x="3031" y="3558" font-size="20" font-weight="640" text-anchor="end" fill="#53697E">팀 노션 ↗  12/29 19:57 KST 동기화  ·  이후 역할 조정은 Jira 기준</text><style>#overlay{pointer-events:none} #overlay a,#overlay a *{pointer-events:all} a:hover text{text-decoration:underline}</style></svg>

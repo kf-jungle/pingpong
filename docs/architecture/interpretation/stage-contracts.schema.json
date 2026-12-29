@@ -1,0 +1,741 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "실시간 통역 · 서버 C 내부 객체",
+  "description": "개발안 v0.1. 모델 HTTP 본문과 별개다. 개별 객체는 definitions로 참조한다. 바이트는 별도 전송한다.",
+  "definitions": {
+    "Term": {
+      "type": "object",
+      "properties": {
+        "term_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "layer": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "source_text": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "source_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "translations": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "ko",
+              "en",
+              "ja",
+              "zh"
+            ]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": [
+        "term_id",
+        "layer",
+        "source_text",
+        "source_lang",
+        "translations"
+      ],
+      "additionalProperties": false
+    },
+    "Word": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "text",
+        "start_ms",
+        "end_ms"
+      ],
+      "additionalProperties": false
+    },
+    "SttRequest": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "speak_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "is_final": {
+          "type": "boolean"
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Term"
+          }
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "speak_lang",
+        "is_final",
+        "terms"
+      ],
+      "additionalProperties": false
+    },
+    "SttResult": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "speak_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "is_final": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Word"
+          }
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_code": {
+          "enum": [
+            null,
+            "STT_TIMEOUT",
+            "STT_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "speak_lang",
+        "is_final",
+        "text",
+        "words",
+        "is_urgent",
+        "is_cancel",
+        "duration_ms",
+        "error_code"
+      ],
+      "additionalProperties": false
+    },
+    "Directive": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "wait",
+            "skip",
+            "translate",
+            "cancel_only"
+          ]
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "cancel_target_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "action",
+        "is_urgent",
+        "is_cancel",
+        "cancel_target_id"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "is_cancel": {
+                "const": true
+              }
+            },
+            "required": [
+              "is_cancel"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cancel_target_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "is_cancel": {
+                "const": false
+              }
+            },
+            "required": [
+              "is_cancel"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cancel_target_id": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "wait",
+                  "skip"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_urgent": {
+                "const": false
+              },
+              "is_cancel": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "cancel_only"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "properties": {
+              "is_cancel": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "TranslationRequest": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "source_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "target_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "game": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Term"
+          }
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "source_lang",
+        "target_lang",
+        "text",
+        "game",
+        "is_urgent",
+        "is_cancel",
+        "terms"
+      ],
+      "additionalProperties": false
+    },
+    "TranslationResult": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "target_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_code": {
+          "enum": [
+            null,
+            "TRANSLATION_TIMEOUT",
+            "TRANSLATION_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "target_lang",
+        "text",
+        "is_urgent",
+        "is_cancel",
+        "duration_ms",
+        "error_code"
+      ],
+      "additionalProperties": false
+    },
+    "VoicePlan": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "clone",
+            "default",
+            "stop"
+          ]
+        },
+        "voice_sample_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "default_voice_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "allow_default_retry": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mode",
+        "voice_sample_id",
+        "default_voice_id",
+        "allow_default_retry"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "clone"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "voice_sample_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "default_voice_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "default"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "voice_sample_id": {
+                "const": null
+              },
+              "default_voice_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "allow_default_retry": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "stop"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "voice_sample_id": {
+                "const": null
+              },
+              "default_voice_id": {
+                "const": null
+              },
+              "allow_default_retry": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "TtsRequest": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "target_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "voice_sample_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "default_voice_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "sequence",
+        "target_lang",
+        "text",
+        "is_urgent",
+        "is_cancel",
+        "voice_sample_id",
+        "default_voice_id"
+      ],
+      "additionalProperties": false
+    },
+    "TtsResult": {
+      "type": "object",
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "participant_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "target_lang": {
+          "type": "string",
+          "enum": [
+            "ko",
+            "en",
+            "ja",
+            "zh"
+          ]
+        },
+        "sample_rate_hz": {
+          "enum": [
+            null,
+            24000
+          ]
+        },
+        "is_urgent": {
+          "type": "boolean"
+        },
+        "is_cancel": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_code": {
+          "enum": [
+            null,
+            "TTS_TIMEOUT",
+            "TTS_FAILED"
+          ]
+        }
+      },
+      "required": [
+        "utterance_id",
+        "participant_id",
+        "target_lang",
+        "sample_rate_hz",
+        "is_urgent",
+        "is_cancel",
+        "duration_ms",
+        "error_code"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "error_code": {
+                "const": null
+              }
+            },
+            "required": [
+              "error_code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "sample_rate_hz": {
+                "const": 24000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "error_code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "sample_rate_hz": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/definitions/SttRequest"
+    },
+    {
+      "$ref": "#/definitions/SttResult"
+    },
+    {
+      "$ref": "#/definitions/Directive"
+    },
+    {
+      "$ref": "#/definitions/TranslationRequest"
+    },
+    {
+      "$ref": "#/definitions/TranslationResult"
+    },
+    {
+      "$ref": "#/definitions/VoicePlan"
+    },
+    {
+      "$ref": "#/definitions/TtsRequest"
+    },
+    {
+      "$ref": "#/definitions/TtsResult"
+    }
+  ]
+}

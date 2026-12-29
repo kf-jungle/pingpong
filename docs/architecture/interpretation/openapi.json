@@ -1,0 +1,534 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PingPong 실시간 통역 · 서버 C에서 A로 보내는 내부 요청",
+    "version": "0.1.0",
+    "description": "0e8fd1af 기준 송신자용 초안입니다. 선택 키에도 null을 명시하고 빈 이벤트 묶음과 정의하지 않은 필드를 보내지 않습니다. 기본 주소는 예시용입니다."
+  },
+  "servers": [
+    {
+      "url": "https://worker-api.example.invalid"
+    }
+  ],
+  "security": [
+    {
+      "workerToken": []
+    }
+  ],
+  "paths": {
+    "/internal/voice-clones/check": {
+      "post": {
+        "operationId": "checkSpeaker",
+        "summary": "참가 상태 또는 샘플 준비 상태 확인",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInput"
+              },
+              "example": {
+                "room_id": "r_123",
+                "participant_id": "p_1",
+                "voice_sample_id": "vs_123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "확인 성공. 본문 없음"
+          },
+          "403": {
+            "description": "권한 거절. 이전 세대의 음성과 복제 요청을 차단합니다."
+          },
+          "422": {
+            "description": "잘못된 요청입니다. 그대로 재시도하지 않습니다."
+          },
+          "default": {
+            "description": "그 외 실패는 성공으로 처리하지 않습니다. 인증 오류는 자격 복구 전까지 재시도하지 않습니다."
+          }
+        }
+      }
+    },
+    "/internal/voice-clones/reference": {
+      "post": {
+        "operationId": "getVoiceReference",
+        "summary": "승인된 합성용 참조 한 가지 조회",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceInput"
+              },
+              "example": {
+                "room_id": "r_123",
+                "participant_id": "p_1",
+                "voice_sample_id": "vs_123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "등록 화자명 또는 단기 서명 URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceReference"
+                },
+                "examples": {
+                  "registered": {
+                    "value": {
+                      "voice": "pp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  },
+                  "signed": {
+                    "value": {
+                      "ref_audio": "https://example-bucket.s3.ap-northeast-2.amazonaws.com/voice-staging/vs_123?X-Amz-Signature=example"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 거절. 이전 세대의 음성과 복제 요청을 차단합니다."
+          },
+          "422": {
+            "description": "잘못된 요청입니다. 그대로 재시도하지 않습니다."
+          },
+          "default": {
+            "description": "그 외 실패는 성공으로 처리하지 않습니다. 인증 오류는 자격 복구 전까지 재시도하지 않습니다."
+          }
+        }
+      }
+    },
+    "/internal/ai-events": {
+      "post": {
+        "operationId": "postAiEvents",
+        "summary": "상태와 품질 이벤트 전달",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventBatch"
+              },
+              "example": {
+                "events": [
+                  {
+                    "event_id": "e_demo_1",
+                    "room_id": "r_1",
+                    "at": "2026-12-29T04:30:05.000Z",
+                    "type": "interpretation.status",
+                    "data": {
+                      "participant_ids": [
+                        "p_2",
+                        "p_3"
+                      ],
+                      "state": "failed",
+                      "stage": "tts"
+                    }
+                  },
+                  {
+                    "event_id": "e_9",
+                    "type": "quality.recorded",
+                    "room_id": "r_1",
+                    "at": "2026-12-24T03:00:01.575Z",
+                    "data": {
+                      "utterance_id": "u_1",
+                      "source_lang": "ko",
+                      "target_lang": "en",
+                      "speech_ended_at": "2026-12-24T03:00:00.000Z",
+                      "endpoint_detected_at": "2026-12-24T03:00:00.500Z",
+                      "stage_ms": {
+                        "stt": 110,
+                        "translation": 340,
+                        "tts": 620
+                      },
+                      "total_ms": 1575,
+                      "result": "interpreted",
+                      "failed_stage": null
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "처리 완료. 응답 유실 시 event_id 유지"
+          },
+          "422": {
+            "description": "잘못된 묶음. 단건으로 나누어 판별"
+          },
+          "501": {
+            "description": "미지원 종류가 포함된 묶음. voice_clone.status 전송 제외"
+          },
+          "default": {
+            "description": "그 외 실패는 성공으로 처리하지 않습니다. 인증 오류는 자격 복구 전까지 재시도하지 않습니다."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "workerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "워커 전용 서버 간 토큰"
+      }
+    },
+    "schemas": {
+      "CheckInput": {
+        "type": "object",
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "participant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "voice_sample_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "null은 참가 유효성만 확인합니다."
+          }
+        },
+        "required": [
+          "room_id",
+          "participant_id",
+          "voice_sample_id"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceInput": {
+        "type": "object",
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "participant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "voice_sample_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "room_id",
+          "participant_id",
+          "voice_sample_id"
+        ],
+        "additionalProperties": false
+      },
+      "VoiceReference": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "voice": {
+                "type": "string",
+                "pattern": "^pp_[0-9a-f]{32}$"
+              }
+            },
+            "required": [
+              "voice"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ref_audio": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://[^/?#@]+\\.s3\\.ap-northeast-2\\.amazonaws\\.com/",
+                "description": "검증을 통과한 임시 읽기 주소. 사용 전 워커에서 주소와 서명 조건을 별도 확인합니다."
+              }
+            },
+            "required": [
+              "ref_audio"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "EventBatch": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StatusEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/QualityEvent"
+                }
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false
+      },
+      "StatusEvent": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "room_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "const": "interpretation.status"
+          },
+          "data": {
+            "$ref": "#/components/schemas/StatusData"
+          }
+        },
+        "required": [
+          "event_id",
+          "room_id",
+          "at",
+          "type",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "QualityEvent": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "room_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "const": "quality.recorded"
+          },
+          "data": {
+            "$ref": "#/components/schemas/QualityData"
+          }
+        },
+        "required": [
+          "event_id",
+          "room_id",
+          "at",
+          "type",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "StatusData": {
+        "type": "object",
+        "properties": {
+          "participant_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "ok",
+              "recovered"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stt",
+              "translation",
+              "tts",
+              null
+            ]
+          }
+        },
+        "required": [
+          "participant_ids",
+          "state",
+          "stage"
+        ],
+        "additionalProperties": false
+      },
+      "QualityData": {
+        "type": "object",
+        "properties": {
+          "utterance_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_lang": {
+            "type": "string",
+            "enum": [
+              "ko",
+              "en",
+              "ja",
+              "zh"
+            ]
+          },
+          "target_lang": {
+            "type": "string",
+            "enum": [
+              "ko",
+              "en",
+              "ja",
+              "zh"
+            ]
+          },
+          "speech_ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endpoint_detected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage_ms": {
+            "type": "object",
+            "properties": {
+              "stt": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "translation": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "tts": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "required": [
+              "stt",
+              "translation",
+              "tts"
+            ],
+            "additionalProperties": false
+          },
+          "total_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "말끝부터 같은 언어의 첫 송출까지 걸린 시간입니다. 앱 재생 시각은 제외합니다."
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "interpreted",
+              "original",
+              "live",
+              "skipped"
+            ]
+          },
+          "failed_stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stt",
+              "translation",
+              "tts",
+              null
+            ]
+          }
+        },
+        "required": [
+          "utterance_id",
+          "source_lang",
+          "target_lang",
+          "speech_ended_at",
+          "endpoint_detected_at",
+          "stage_ms",
+          "total_ms",
+          "result",
+          "failed_stage"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "result": {
+              "const": "interpreted"
+            }
+          },
+          "required": [
+            "result"
+          ]
+        },
+        "then": {
+          "properties": {
+            "total_ms": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}
