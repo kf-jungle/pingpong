@@ -911,6 +911,48 @@ test("다른 방 초대를 확인한 뒤 5초가 지나도 제한창과 복귀 �
   }
 });
 
+test("입장을 처리하는 동안 기존 방으로 돌아가기를 숨기지 않고, 거절되면 이유를 알린다", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const join = delayedResponse();
+  let name = preview.name;
+  const request = vi.fn((url: string) => {
+    if (url.endsWith("/join")) return join.promise;
+    if (url.endsWith("/room-sessions/current"))
+      return Promise.resolve(Response.json(currentFixture));
+    return Promise.resolve(Response.json({ ...preview, name }));
+  });
+  vi.stubGlobal("fetch", request);
+  const client = openRoom("/i/test-link");
+  const back = await screen.findByRole("button", {
+    name: "기존 방으로 돌아가기",
+  });
+  fireEvent.change(screen.getByLabelText("닉네임"), {
+    target: { value: "나" },
+  });
+  fireEvent.click(screen.getByLabelText(/필수.*게스트 이용약관/));
+  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
+  fireEvent.click(screen.getByRole("button", { name: "임시방 입장" }));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/api/v1/invites/test-link/join",
+      expect.anything(),
+    ),
+  );
+  // 처리하는 사이 화면이 다시 그려져도 남아 있어야 한다. 사라졌다가 생기면 화면이 밀려 이유가 화면 밖으로 나간다.
+  name = "이름을 바꾼 방";
+  void client.refetchQueries();
+  await screen.findByRole("heading", { name });
+  expect(back.isConnected).toBe(true);
+  expect(back).toHaveProperty("disabled", true);
+
+  join.resolve(Response.json({ code: "FORBIDDEN" }, { status: 403 }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "한 번에 한 방에만",
+  );
+  expect(back.isConnected).toBe(true);
+  expect(back).toHaveProperty("disabled", false);
+});
+
 test.each(["test-link", "045678", "guest-link"])(
   "현재 방의 초대 %s는 경고와 재입장 없이 연결한다",
   async (code) => {

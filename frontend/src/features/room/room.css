@@ -234,6 +234,7 @@
 .room-page [role="alert"] {
   color: #b22235;
   font-weight: 600;
+  scroll-margin: 16px;
 }
 @media (max-width: 540px) {
   .room-page {
