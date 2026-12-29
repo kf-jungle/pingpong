@@ -1,5 +1,9 @@
 # PP-45 개발 환경 모니터링
 
+[상세 로그와 부하 시험 운영 절차](runbook.md) · [기록 필드와 측정 기준](log-schema.md)
+
+PP-45의 서버 진단은 기본 대시보드와 로컬 로그를 사용한다. 아래의 사용자 지정 지표 확장은 보류한다. 백엔드에서 두 수집기가 같은 UDP 포트를 사용하므로 동시에 설치하지 않는다.
+
 [서울 CloudWatch 대시보드](https://ap-northeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-northeast-2#dashboards:name=pingpong-dev-operations) · [배포와 복구](../README.md) · [부하 시험 담당과 범위](../../docs/features/operations.md#observability-load)
 
 `pingpong-dev-operations` 한 개로 최근 3시간을 본다. 인계할 때는 AWS 계정과 화면의 시간대를 확인한다. 기본 화면에는 EC2 5대의 CPU·상태 검사·네트워크와 PostgreSQL·Redis 지표가 있다. 확장 화면은 아래 수집기를 설치하고 표본을 확인한 뒤에 전환한다. 저장소를 병합해도 서버에 자동 설치되지 않는다.

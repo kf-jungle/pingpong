@@ -1,6 +1,7 @@
 """확정 번역 한 건을 합성해 발화 시작 때의 청자에게 순서대로 전달한다."""
 
 import asyncio
+import uuid
 from collections.abc import Awaitable, Callable, Set
 from dataclasses import dataclass, field, replace
 from math import isfinite
@@ -8,6 +9,7 @@ from time import monotonic
 from typing import Protocol
 from weakref import WeakKeyDictionary
 
+from interpretation import diagnostics
 from interpretation.playout import SAMPLE_RATE_HZ, speed_up_speech
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
@@ -95,6 +97,7 @@ class _Clip:
     # 재생하기 전에 복제가 철회되거나 재생 도중에 합성이 끊기면 대신 들려줄 원음
     fallback: OriginalAudio | None = None
     ready_at: float = field(default_factory=lambda: monotonic())
+    origin: float = field(default_factory=diagnostics.origin, compare=False)
 
 
 class _Listener:
@@ -102,6 +105,7 @@ class _Listener:
         self, listener_id: str, language: str, next_sequence: int, sink: Sink, wait_ms: int
     ) -> None:
         self.listener_id = listener_id
+        self.listener_ref = uuid.uuid4().hex
         self.languages: dict[int, str | None] = {next_sequence: language}
         self.skipped_through = next_sequence - 1
         self.next_sequence = next_sequence
@@ -222,6 +226,23 @@ class _Listener:
             number += 1
 
     async def _send(self, clip: _Clip) -> None:
+        with diagnostics.recording(
+            "delivery",
+            clip.request.utterance_id,
+            clip.origin,
+            listener_ref=self.listener_ref,
+            target_lang=clip.request.target_lang,
+            enqueued_at_ms=round((clip.ready_at - clip.origin) * 1000),
+            queue_depth=len(self.pending),
+        ) as trace:
+            trace.mark("dequeued_at_ms")
+            await self._send_clip(clip)
+            trace.fields.setdefault(
+                "outcome",
+                "accepted" if "first_frame_accepted_at_ms" in trace.fields else "unconfirmed",
+            )
+
+    async def _send_clip(self, clip: _Clip) -> None:
         request = clip.request
         if clip.original is not None:
             if clip.original.permits(self.listener_id, request):
@@ -795,6 +816,9 @@ class RoomPlayback:
     ) -> tuple[TtsRequest, TtsResult, bytes]:
         # 합성기가 실패하면 그 전에 전달한 일부 조각도 내보내지 않는다.
         # 재생을 시작할 만큼 모였으면 끝나기를 기다리지 않고 청자에게 넘긴다.
+        trace = diagnostics.current.get()
+        if trace:
+            trace.fields["requested_voice"] = "clone" if request.voice_sample_id else "default"
         speech = SpeechStream()
         valid = True
         heard_at = 0.0  # 받은 소리를 다 들려주는 시각
@@ -810,6 +834,8 @@ class RoomPlayback:
                 valid = False
             if not valid:
                 return False
+            if trace and not speech.pcm:
+                trace.mark("tts_first_chunk_at_ms")
             speech.pcm += pcm
             if job is None or job.task is not task or task.cancelling():
                 return False
@@ -818,6 +844,8 @@ class RoomPlayback:
                     return False
                 lift_limit(limit)
                 heard_at = loop.time() + (len(speech.pcm) - len(pcm)) / (2 * SAMPLE_RATE_HZ)
+                if trace:
+                    trace.mark("tts_ready_at_ms")
                 job.speech = speech
                 job.ready = TtsResult(
                     job.request.utterance_id,
@@ -853,6 +881,8 @@ class RoomPlayback:
                 remaining = self._timeout_ms - lookup_ms
                 if remaining <= 0:
                     raise TimeoutError
+                if trace:
+                    trace.mark("tts_start_at_ms")
                 result = await self._synthesize(request, receive, timeout_ms=remaining)
                 request = job.request
             if job.speech is not speech and (monotonic() - start) * 1000 >= self._timeout_ms:
@@ -886,6 +916,10 @@ class RoomPlayback:
             code = "TTS_FAILED"
         finally:
             # 합성기가 콜백을 보관해도 이미 끝난 발화의 조각은 남기지 않는다.
+            if trace:
+                trace.fields["actual_voice"] = "clone" if request.voice_sample_id else "default"
+                if not failed and "tts_ready_at_ms" not in trace.fields:
+                    trace.mark("tts_ready_at_ms")
             speech.end(failed=failed)
         return (
             request,

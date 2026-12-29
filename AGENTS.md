@@ -85,6 +85,10 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Annotate argument and return types on async functions. Set timeouts on model calls and cancel pending work when the room ends.
 - Centralize environment settings (currently `interpretation/config.py`) and pass them to stages.
 
+## Diagnostics
+
+For read-only investigations follow the [diagnostic runbook](infra/monitoring/runbook.md). Distinguish missing evidence from zero and worker delivery from device playback.
+
 ## Secrets and personal data
 
 - This repository is public. Never commit keys, tokens, `.env` or voice recordings.

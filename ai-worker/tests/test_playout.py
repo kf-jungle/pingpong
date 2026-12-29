@@ -152,3 +152,22 @@ def test_혼합_송출이_실패하면_두_화자에게_알리고_다음_발화�
         assert source.capture_frame.await_count == 2
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_첫_프레임은_송출_성공_후에만_기록한다(fails: bool) -> None:
+    import time
+
+    from interpretation.diagnostics import recording
+
+    source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+    output = LiveKitOutput({"p_2": source})
+    with recording("delivery", "u_" + "a" * 32, time.monotonic()) as trace:
+        if fails:
+            source.capture_frame.side_effect = RuntimeError("capture failed")
+            with pytest.raises(RuntimeError):
+                asyncio.run(output("p_2", REQUEST, b"\\x01\\x00"))
+        else:
+            asyncio.run(output("p_2", REQUEST, b"\\x01\\x00"))
+        assert "capture_start_at_ms" in trace.fields
+        assert ("first_frame_accepted_at_ms" in trace.fields) is not fails

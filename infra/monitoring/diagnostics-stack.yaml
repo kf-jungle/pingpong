@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: PingPong dev private diagnostic files and fixed SSM commands
+Resources:
+  Archive:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+  RequireTls:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Archive
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt Archive.Arn
+              - !Sub '${Archive.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+  Read:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: PingPong-Dev-Diagnostics-Read
+      DocumentType: Command
+      Content:
+        schemaVersion: '2.2'
+        mainSteps:
+          - name: status
+            action: aws:runShellScript
+            inputs:
+              timeoutSeconds: '15'
+              runCommand:
+                - cd /opt/pingpong && runuser -u ppdiag -- /usr/bin/python3 -s -m infra.monitoring.node status
+  Control:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: PingPong-Dev-Diagnostics-Control
+      DocumentType: Command
+      Content:
+        schemaVersion: '2.2'
+        parameters:
+          action:
+            type: String
+            allowedValues: [start, stop]
+            interpolationType: ENV_VAR
+          runId:
+            type: String
+            allowedPattern: '^[a-f0-9]{32}$'
+            interpolationType: ENV_VAR
+          minutes:
+            type: String
+            allowedPattern: '^([1-9]|[1-5][0-9]|60)$'
+            interpolationType: ENV_VAR
+        mainSteps:
+          - name: control
+            action: aws:runShellScript
+            inputs:
+              timeoutSeconds: '15'
+              runCommand:
+                - cd /opt/pingpong && runuser -u ppdiag -- /usr/bin/python3 -s -m infra.monitoring.node "$SSM_action" --run "$SSM_runId" --minutes "$SSM_minutes"
+Outputs:
+  BucketName:
+    Value: !Ref Archive

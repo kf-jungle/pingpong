@@ -20,7 +20,7 @@ ROLES = ("backend", "livekit", "worker", "gpu-l4", "gpu-tts")
 ADDRESS = ("127.0.0.1", 18545)
 # CloudWatch의 Values/Counts 한도는 지표당 150쌍이다. 밀리초 단위로 상한에 올림한다.
 BOUNDS = sorted({0} | {math.ceil(1.10 ** i) for i in range(149)})
-EVENT = re.compile(rb"<\d{1,3}>[A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d:\d\d pp_api: ([1-5]\d\d) (\d{1,10})\.(\d{3})")
+EVENT = re.compile(rb"<\d{1,3}>[A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d:\d\d pp_api: ([1-5]\d\d) (\d{1,10})\.(\d{3})(?: ([1-5]\d\d|-))?")
 
 
 def memory_metric(role, meminfo):
@@ -44,7 +44,7 @@ class ApiMinute:
         match = EVENT.fullmatch(packet)
         if not match:
             return
-        status, seconds, ms = map(int, match.groups())
+        status, seconds, ms = map(int, match.groups()[:3])
         index = bisect.bisect_left(BOUNDS, seconds * 1000 + ms)
         self.counts[BOUNDS[min(index, len(BOUNDS) - 1)]] += 1
         self.errors += status >= 500

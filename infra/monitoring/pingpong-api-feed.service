@@ -1,0 +1,20 @@
+[Unit]
+Description=PingPong filtered backend events
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pingpong
+ExecStart=/usr/bin/python3 -s -m infra.monitoring.feed
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=yes
+StandardOutput=journal
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target
