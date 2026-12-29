@@ -166,8 +166,40 @@ def test_첫_프레임은_송출_성공_후에만_기록한다(fails: bool) -> N
         if fails:
             source.capture_frame.side_effect = RuntimeError("capture failed")
             with pytest.raises(RuntimeError):
-                asyncio.run(output("p_2", REQUEST, b"\\x01\\x00"))
+                asyncio.run(output("p_2", REQUEST, b"\x01\x00"))
         else:
-            asyncio.run(output("p_2", REQUEST, b"\\x01\\x00"))
+            asyncio.run(output("p_2", REQUEST, b"\x01\x00"))
         assert "capture_start_at_ms" in trace.fields
         assert ("first_frame_accepted_at_ms" in trace.fields) is not fails
+
+
+def test_진단_출력이_실패해도_송출_결과와_다음_발화를_유지한다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    from interpretation import diagnostics
+
+    log = Mock(side_effect=OSError("log unavailable"))
+    monkeypatch.setattr(diagnostics.logger, "info", log)
+    source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+    output = LiveKitOutput({"p_2": source})
+
+    async def send() -> None:
+        with diagnostics.recording("delivery", "u_" + "a" * 32, time.monotonic()):
+            await output("p_2", REQUEST, b"\x01\x00" * 480)
+
+    async def run() -> None:
+        await send()
+        source.capture_frame.side_effect = RuntimeError("capture failed")
+        with pytest.raises(RuntimeError, match="capture failed"):
+            await send()
+        assert diagnostics.current.get() is None
+        source.capture_frame.side_effect = None
+        await send()
+        assert diagnostics.current.get() is None
+
+    asyncio.run(run())
+    assert log.call_count == 3
+    assert source.capture_frame.await_count == 3
+    assert source.wait_for_playout.await_count == 2
