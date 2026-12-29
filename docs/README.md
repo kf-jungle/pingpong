@@ -8,7 +8,7 @@
 | 기능 하나 수정 | [기능별 코드와 검증](features/README.md) → [관련 기능과 주고받는 값](agreements/README.md) |
 | 구현 전 결정 확인 | [결정 이력](decisions/README.md) · [미정 사항](guide/issues.md) · [기획부터 배포까지](guide/process.md) |
 | PR 준비 | [T1·T2·T3 검토 범위](COLLABORATION.md) · [승인 규칙](../CONTRIBUTING.md#승인) |
-| 실행과 검증 | [방 입장](room-entry.md) · [합성·재생](tts-playback.md) · [API 연동표](api-integration.md) · [MVP QA](qa-mvp.md) |
+| 실행과 검증 | [방 입장](room-entry.md) · [합성·재생](tts-playback.md) · [API 연동표](api-integration.md) · [MVP QA](qa-mvp.md) · [일일 QA](qa/QA_GUIDE.md) |
 
 [시스템 구성](guide/architecture.md) → [입장](guide/entry.md) → [통역 지도](architecture/voice-flow.md) → [복구](guide/recovery.md)　·　[화면](wireframe.md) · [API](api/README.md) · [JSON 예시](../contracts/README.md)
 
