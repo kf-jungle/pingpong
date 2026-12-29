@@ -160,12 +160,14 @@ test("홈에서 만석인 파티를 조회하고 빈자리가 나면 프로필�
   await page.getByRole("button", { name: "빈자리 다시 확인" }).click();
   await expect(page.locator(".room-banner")).toContainText("1/2");
   await expect(page.getByLabel("닉네임")).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(5);
+  await expect(page.getByRole("checkbox")).toHaveCount(4);
   await expect(page.getByRole("checkbox", { name: /전체 동의/ })).toHaveCount(
     1,
   );
   await expect(page.getByRole("checkbox", { name: /^필수/ })).toHaveCount(2);
-  await expect(page.getByRole("checkbox", { name: /^선택/ })).toHaveCount(2);
+  await expect(
+    page.getByRole("checkbox", { name: /^선택.*대화 기록 저장/ }),
+  ).toHaveCount(1);
 });
 test("서버 예시와 게스트 기기 점검은 파티 코드와 별개로 동작한다", async ({
   page,
@@ -501,8 +503,10 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
 }) => {
   let attempts = 0;
   let demoCalls = 0;
+  let voiceRequests = 0;
   page.on("request", (r) => {
     if (r.url().includes("/guest-consents")) demoCalls++;
+    if (r.url().endsWith("/rooms/r_7/livekit-token")) voiceRequests++;
   });
   await page.route("**/api/v1/invites/004211", (route) =>
     route.fulfill({
@@ -531,6 +535,13 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
         livekit_token: "test-livekit-token",
       },
     });
+  });
+  await page.route("**/api/v1/rooms/r_7/glossary", (route) => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers().authorization).toBe(
+      "Bearer test-room-token",
+    );
+    return route.fulfill({ json: { items: [] } });
   });
   await page.route("**/api/v1/rooms/r_7/participants/me/consents", (route) =>
     route.fulfill({ json: route.request().postDataJSON() }),
@@ -614,10 +625,20 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   await expect(
     page.getByRole("heading", { name: "초대받은 방", exact: true }),
   ).toBeVisible();
+  const dock = page.getByRole("region", { name: "통화 제어" });
+  await expect(dock.getByText("음성 연결 대기")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "통화 연결", exact: true }),
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "마이크", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: "대화 기록 동의 설정" }).click();
+  ).toHaveCount(0);
+  await expect(dock.getByRole("group", { name: "통화 도구" })).toHaveCount(0);
+  await expect(page.getByText("추가 용어 없음")).toBeVisible();
+  const consent = page.getByRole("button", { name: "대화 기록 동의 설정" });
+  await expect(consent).toHaveCount(0);
+  await page.getByRole("button", { name: "설정", exact: true }).click();
+  await consent.click();
   const change = page.waitForRequest("**/rooms/r_7/participants/me/consents");
   const toggle = page.getByRole("switch", { name: "현재 방 대화 기록 동의" });
   await toggle.click();
@@ -631,4 +652,5 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   });
   await expect(toggle).toBeChecked();
   expect(demoCalls).toBe(0);
+  expect(voiceRequests).toBe(0);
 });

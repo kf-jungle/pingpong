@@ -1,3 +1,4 @@
+import { playDeparture } from "./departure";
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
 import {
@@ -668,6 +669,14 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
       useRoomSession.setState((current) => applyRoomEvent(current, event));
       if (
         event.type === "participant.left" &&
+        !before.leaving &&
+        event.data.participantId !== before.myParticipantId &&
+        Object.hasOwn(before.participants, event.data.participantId)
+      )
+        playDeparture();
+
+      if (
+        event.type === "participant.left" &&
         event.data.participantId === useRoomSession.getState().myParticipantId
       ) {
         endSession("ROOM_TOKEN_INVALID", event.data.reason);
@@ -708,12 +717,20 @@ export function setRoomParticipantVolume(
   participantId: string,
   volume: number,
 ): void {
-  useRoomSession.setState((state) => ({
-    participantVolumes: {
+  useRoomSession.setState((state) => {
+    const participantVolumes = {
       ...state.participantVolumes,
       [participantId]: volume,
-    },
-  }));
+    };
+    // 통역 장애 중 직접 조절한 음량도 복구 후 그대로 유지한다.
+    const saved = state.savedAudioBeforeFallback;
+    return {
+      participantVolumes,
+      savedAudioBeforeFallback: saved
+        ? { ...saved, volumes: { ...saved.volumes, [participantId]: volume } }
+        : null,
+    };
+  });
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {

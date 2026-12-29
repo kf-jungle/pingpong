@@ -36,6 +36,8 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { buildRoomWsUrl, type WebSocketLike } from "./roomSocket";
+import * as departure from "./departure";
+import * as roomTerms from "../glossary/roomTerms";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 
 function loadContract(relativePath: string): string {
@@ -99,6 +101,7 @@ afterEach(() => {
   useSession.setState({ current: null });
   disconnectRoomSession();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -482,6 +485,42 @@ test("재접속 인증 전 이벤트와 다른 방의 인증 응답은 반영하
   expect(fetchRoomDetail).toHaveBeenCalledTimes(1);
 });
 
+test("다른 참여자의 퇴장 이벤트가 중복돼도 한 번만 알리고 내 퇴장에는 울리지 않는다", async () => {
+  const sound = vi
+    .spyOn(departure, "playDeparture")
+    .mockImplementation(() => {});
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  const left = loadContract("websocket/participant.left.json");
+  expect(sound).not.toHaveBeenCalled();
+  sockets[0].emitMessage(left);
+  expect(sound).toHaveBeenCalledTimes(1);
+  sockets[0].emitMessage(left);
+  sockets[0].emitMessage(left.replace("p_2", "p_1"));
+  expect(sound).toHaveBeenCalledTimes(1);
+});
+
+test("통역 장애 중 직접 조절한 원음 음량은 복구 후에도 유지한다", async () => {
+  const { sockets, resolveDetail } = connectWithPendingDetail();
+  resolveDetail(loadRoomDetail());
+  await Promise.resolve();
+  setRoomListeningMode("translated");
+  setRoomParticipantVolume("p_2", 20);
+  sockets[0].emitMessage(loadContract("websocket/interpretation.status.json"));
+  expect(useRoomSession.getState().listeningMode).toBe("original");
+  setRoomParticipantVolume("p_2", 175);
+  expect(useRoomSession.getState().participantVolumes.p_2).toBe(175);
+  sockets[0].emitMessage(
+    JSON.stringify({
+      type: "interpretation.status",
+      data: { state: "recovered", stage: null },
+    }),
+  );
+  expect(useRoomSession.getState().listeningMode).toBe("translated");
+  expect(useRoomSession.getState().participantVolumes.p_2).toBe(175);
+});
+
 test("통역 장애 중 퇴장한 참여자의 음량은 복구하지 않는다", async () => {
   const { sockets, resolveDetail } = connectWithPendingDetail();
   resolveDetail(loadRoomDetail());
@@ -739,6 +778,7 @@ test("방 조회 실패 후 지연된 참여자 입장이 이전 방의 초대 �
 });
 
 async function failReconnect(status: number, code: string) {
+  vi.spyOn(roomTerms, "listRoomTerms").mockResolvedValue([]);
   const sockets: FakeWebSocket[] = [];
   vi.stubGlobal(
     "WebSocket",

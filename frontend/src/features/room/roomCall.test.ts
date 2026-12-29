@@ -16,6 +16,7 @@ import {
   connectRoomSession,
   disconnectRoomSession,
   refreshRoomSession,
+  setRoomParticipantVolume,
   useRoomSession,
 } from "./roomSession";
 import type { WebSocketLike } from "./roomSocket";
@@ -77,6 +78,7 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
     setMicrophone: vi.fn(),
     setInterpretationEnabled: vi.fn(),
     setInterpretationVolume: vi.fn(),
+    setParticipantVolumes: vi.fn(),
     startSound: vi.fn(),
     leave,
   });
@@ -425,4 +427,15 @@ test("통역 음량을 현재 통화에 적용하고 방을 나가면 초기화�
   expect(useRoomCall.getState().interpretationVolume).toBe(145);
   useSession.setState({ current: null });
   expect(useRoomCall.getState().interpretationVolume).toBe(100);
+});
+
+test("상대 원음 음량은 통화에 전달하고 통화만 종료해도 방에서 유지한다", async () => {
+  const { receive, reportGuest } = await startCall();
+  receive(joined);
+  reportGuest();
+  const live = vi.mocked(createLiveCall).mock.results[0].value;
+  setRoomParticipantVolume("p_2", 175);
+  expect(live.setParticipantVolumes).toHaveBeenLastCalledWith({ p_2: 175 });
+  leaveRoomCall();
+  expect(useRoomSession.getState().participantVolumes).toEqual({ p_2: 175 });
 });

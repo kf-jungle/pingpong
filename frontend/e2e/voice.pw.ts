@@ -10,10 +10,12 @@ test.use({
     ],
   },
 });
-test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 삭제", async ({
+test("별도 동의, 시험음, 한 번 녹음, 문장별 교체·삭제, 업로드와 직접 삭제", async ({
   page,
 }) => {
   const backend = process.env.PP22_TEST_API;
+  let uploaded: Buffer;
+  let lengths: number[];
   let puts = 0,
     deletes = 0;
   if (backend) {
@@ -46,6 +48,11 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
         expect(
           route.request().postDataBuffer()?.subarray(0, 4).toString(),
         ).toBe("RIFF");
+        uploaded = route.request().postDataBuffer()!;
+        expect(uploaded.readUInt16LE(22)).toBe(1);
+        expect(uploaded.readUInt32LE(24)).toBe(16000);
+        expect(uploaded.readUInt16LE(34)).toBe(16);
+        expect(uploaded.readUInt32LE(40)).toBe(uploaded.length - 44);
         puts++;
         await route.fulfill({ status: 200 });
       },
@@ -62,25 +69,66 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
   await page.getByText("기본 스피커 시험음 재생").click();
   await expect(page.getByText(/들리지 않으면/)).toBeVisible();
   await page.getByRole("checkbox").check();
-  async function record() {
-    await start.click();
+  await page.evaluate(() => {
+    const context = new AudioContext();
+    let first = true;
+    navigator.mediaDevices.getUserMedia = async () => {
+      await context.resume();
+      const destination = context.createMediaStreamDestination();
+      // 첫 녹음은 0.5초씩 쉬고, 구간 교체 때는 한 문장만 읽는다.
+      const frequencies = first ? [330, 440, 550] : [660];
+      first = false;
+      frequencies.forEach((frequency, i) => {
+        const tone = context.createOscillator();
+        tone.frequency.value = frequency;
+        tone.connect(destination);
+        const at = context.currentTime + 0.2 + i * 1.3;
+        tone.start(at);
+        tone.stop(at + 0.8);
+      });
+      return destination.stream;
+    };
+  });
+  async function record(button = start, all = false) {
+    await button.click();
     const stop = page.getByRole("button", { name: "녹음 종료" });
     await expect(stop).toBeEnabled();
-    await page.waitForTimeout(1200);
-    await expect(page.getByLabel("마이크 입력 레벨")).toBeVisible();
+    const meter = page.getByLabel("마이크 입력 레벨");
+    await expect(meter).toBeVisible();
+    await expect(meter).toHaveAttribute("aria-valuenow", /^[1-9]/);
+    await expect(page.getByRole("timer")).toHaveText(
+      all ? /00:04 \/ 00:18/ : /00:01 \/ 00:12/,
+      { timeout: 7000 },
+    );
     await stop.click();
+    await expect(page.locator("audio")).toHaveCount(3);
   }
-  await record();
-  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  async function previewLengths() {
+    return page.$$eval("audio", (players) =>
+      Promise.all(
+        players.map(async (player) => {
+          const wav = await fetch(player.src).then((r) => r.arrayBuffer());
+          return (wav.byteLength - 44) / 2;
+        }),
+      ),
+    );
+  }
+  await record(start, true);
+  const original = await previewLengths();
+  await expect(submit).toBeEnabled();
+  // 두 번째 입력은 한 문장뿐이다. 전부 다시 녹음하다 실패해도 기존 세 구간만 남아야 한다.
+  await record(page.getByRole("button", { name: "전체 다시 녹음" }), true);
+  await expect(page.getByText(/이전 녹음/)).toBeVisible();
+  expect(await previewLengths()).toEqual(original);
+  expect(puts).toBe(0);
+  await page.getByRole("button", { name: "삭제", exact: true }).nth(1).click();
+  await expect(page.locator("audio")).toHaveCount(2);
   await expect(submit).toBeDisabled();
-  for (let i = 1; i <= 3; i++) {
-    await record();
-    await expect(page.locator("audio")).toHaveCount(i);
-  }
-  await page.getByText("다시 녹음").first().click();
-  await expect(page.getByRole("button", { name: "녹음 종료" })).toBeVisible();
-  await page.waitForTimeout(1200);
-  await page.getByRole("button", { name: "녹음 종료" }).click();
+  await record();
+  lengths = await previewLengths();
+  expect(lengths).toEqual([original[0], expect.any(Number), original[2]]);
+  await record(page.getByText("다시 녹음", { exact: true }).first());
+  lengths = await previewLengths();
   await expect(submit).toBeEnabled();
   expect(puts).toBe(0);
   const notice = page.getByText(/업로드하면 AI가 세 문장을/);
@@ -111,6 +159,19 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
         const input = route.request().postDataJSON();
         expect(input.consent).toBe(true);
         expect(input.clip_samples).toHaveLength(3);
+        expect(input.clip_samples).toEqual(lengths);
+        let offset = 44;
+        for (const [i, length] of lengths.entries()) {
+          expect(length).toBeGreaterThanOrEqual(8000);
+          expect(length).toBeLessThanOrEqual(208000);
+          offset += length * 2;
+          if (i < 2) {
+            const gap = uploaded.subarray(offset, offset + 8000);
+            expect(gap.equals(Buffer.alloc(8000))).toBe(true);
+            offset += 8000;
+          }
+        }
+        expect(uploaded.length).toBe(offset);
         await route.fulfill({
           json: {
             texts: [
@@ -130,6 +191,7 @@ test("별도 동의, 시험음, 문구별 녹음·삭제, 업로드와 직접 �
     await expect(page.locator("audio")).toHaveCount(2);
     expect(deletes).toBe(1);
     await record();
+    lengths = await previewLengths();
     await submit.click();
     await page.getByText("확인하고 복제음 만들기").click();
   } else {

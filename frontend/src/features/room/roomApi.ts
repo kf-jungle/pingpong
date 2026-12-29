@@ -285,6 +285,14 @@ export function roomEntryError(error: unknown) {
   return roomError(error);
 }
 
+export function inviteInputError(code: unknown) {
+  if (code === "INVITE_EXPIRED")
+    return "만료된 초대입니다. 방장에게 새 초대 링크를 요청해 주세요.";
+  if (code === "INVITE_NOT_FOUND")
+    return "잘못된 초대 코드예요. 다시 입력해 주세요.";
+  return "";
+}
+
 export function roomError(error: unknown) {
   const messages: Record<string, string> = {
     ENTRY_PENDING: "이전 입장 요청을 처리하고 있어요. 잠시 기다려 주세요.",
@@ -299,8 +307,6 @@ export function roomError(error: unknown) {
     ROOM_SESSION_UNAVAILABLE:
       "연결 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
     ROOM_FULL: "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.",
-    INVITE_EXPIRED: "만료된 초대입니다. 방장에게 새 초대 링크를 요청해 주세요.",
-    INVITE_NOT_FOUND: "초대 코드나 링크를 다시 확인해 주세요.",
     CONSENT_REQUIRED:
       "게스트 이용약관과 음성 사용 및 AI 통역 처리에 동의해 주세요.",
     FORBIDDEN: "접근 권한이 없어요.",
@@ -310,8 +316,8 @@ export function roomError(error: unknown) {
   };
   return (
     (error instanceof ApiError &&
-      Object.hasOwn(messages, error.code) &&
-      messages[error.code]) ||
+      (inviteInputError(error.code) ||
+        (Object.hasOwn(messages, error.code) && messages[error.code]))) ||
     "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }

@@ -1,5 +1,6 @@
-import { RoomRecovery } from "./RoomRecovery";
-import { LockKeyhole } from "lucide-react";
+import { AvailableRoom } from "./RoomRecovery";
+import { RoomLanguages } from "./RoomLanguages";
+import { ChevronRight } from "lucide-react";
 import { covers } from "../party/gameCovers";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -83,11 +84,7 @@ function RoomSettings({ temporary }: { temporary: boolean }) {
         </select>
       </label>
       {temporary ? (
-        <p className="room-private">
-          <input type="hidden" name="visibility" value="private" />
-          <LockKeyhole size={16} aria-hidden="true" />
-          초대받은 사람만 들어올 수 있어요.
-        </p>
+        <input type="hidden" name="visibility" value="private" />
       ) : (
         <>
           <label className="room-wide">
@@ -134,13 +131,50 @@ function rememberLanguages(speakLang: Lang, listenLang: Lang) {
   }
 }
 
-function Profile({ creating }: { creating: boolean }) {
+const consentNotices = [
+  {
+    name: "terms_accepted",
+    title: "게스트 이용약관",
+    required: true,
+    paragraphs: [roomEntryNotice.terms],
+  },
+  {
+    name: "ai_processing",
+    title: "음성 사용 및 실시간 AI 통역 처리",
+    required: true,
+    paragraphs: [
+      roomEntryNotice.speech,
+      roomEntryNotice.translation,
+      roomEntryNotice.additional_transfer,
+      roomEntryNotice.history,
+    ],
+  },
+  {
+    name: "transcript",
+    title: "대화 기록 저장",
+    required: false,
+    paragraphs: [
+      "이 방의 참여자 모두가 동의할 때만 대화 기록을 저장해요. 동의하지 않아도 통화와 통역을 이용할 수 있어요.",
+      "입장 후에도 방 설정에서 대화 기록 저장 동의를 변경할 수 있어요.",
+    ],
+  },
+] as const;
+
+type ConsentNotice = (typeof consentNotices)[number];
+
+function Profile({
+  creating,
+  openNotice,
+}: {
+  creating: boolean;
+  openNotice: (item: ConsentNotice) => void;
+}) {
   const [saved] = useState(savedLanguages);
-  const [registerVoice, setRegisterVoice] = useState(false);
+
   const [consents, setConsents] = useState({
     terms_accepted: false,
     ai_processing: false,
-    voice_sample: false,
+
     transcript: false,
   });
   const selected = Object.values(consents);
@@ -152,7 +186,6 @@ function Profile({ creating }: { creating: boolean }) {
       onChange: ({ currentTarget }: React.ChangeEvent<HTMLInputElement>) => {
         const checked = currentTarget.checked;
         setConsents({ ...consents, [name]: checked });
-        if (name === "voice_sample") setRegisterVoice(checked);
       },
     };
   }
@@ -175,49 +208,10 @@ function Profile({ creating }: { creating: boolean }) {
             title="공백 외의 문자를 입력해 주세요."
           />
         </label>
-        <label className="room-lang">
-          내가 말할 언어
-          <select name="speak_lang" defaultValue={saved.speakLang}>
-            {options(languages)}
-          </select>
-        </label>
-        <label className="room-lang">
-          통역을 들을 언어
-          <select name="listen_lang" defaultValue={saved.listenLang}>
-            {options(languages)}
-          </select>
-        </label>
-        <p>상대가 내 듣기 언어로 말하면 원음으로 들어요.</p>
-      </fieldset>
-      <fieldset className="room-voice-choice">
-        <legend>통역 목소리</legend>
-        <label>
-          <input
-            type="radio"
-            name="voice_choice"
-            value="default"
-            checked={!registerVoice}
-            onChange={() => {
-              setRegisterVoice(false);
-              setConsents({ ...consents, voice_sample: false });
-            }}
-          />
-          기본 목소리 사용
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="voice_choice"
-            value="register"
-            checked={registerVoice}
-            onChange={() => setRegisterVoice(true)}
-          />
-          내 목소리 등록
-        </label>
+        <RoomLanguages {...saved} />
         <p>
-          {registerVoice
-            ? "샘플 사용에 동의하면 입장 직후 등록해요. 나중에 방 설정 → 내 목소리에서도 등록할 수 있어요."
-            : "녹음 없이 바로 입장해요."}
+          기본 목소리로 바로 입장해요. 내 목소리는 입장 후 방 설정에서 등록할 수
+          있어요.
         </p>
       </fieldset>
       <fieldset className="room-consents">
@@ -233,49 +227,38 @@ function Profile({ creating }: { creating: boolean }) {
               setConsents({
                 terms_accepted: checked,
                 ai_processing: checked,
-                voice_sample: checked,
+
                 transcript: checked,
               });
-              setRegisterVoice(checked);
             }}
           />
           전체 동의 <span>선택 항목 포함</span>
         </label>
-        <label>
-          <input type="checkbox" {...checkbox("terms_accepted")} required />
-          <strong>필수</strong> 게스트 이용약관
-        </label>
-        <details>
-          <summary>게스트 이용약관 보기</summary>
-          <p>{roomEntryNotice.terms}</p>
-        </details>
-        <label>
-          <input type="checkbox" {...checkbox("ai_processing")} required />
-          <strong>필수</strong> 통화 중 음성 사용과 실시간 AI 통역 처리
-        </label>
-        <details>
-          <summary>음성 사용 및 AI 통역 처리 안내</summary>
-          <p>{roomEntryNotice.speech}</p>
-          <p>{roomEntryNotice.translation}</p>
-          <p>{roomEntryNotice.additional_transfer}</p>
-          <p>{roomEntryNotice.history}</p>
-          <p>동의문 버전 {roomEntryNotice.version}</p>
-        </details>
-        <label>
-          <input
-            type="checkbox"
-            {...checkbox("voice_sample")}
-            required={registerVoice}
-          />
-          <span>선택</span> 내 목소리 복제를 위한 음성 샘플 사용
-        </label>
-        {registerVoice && !consents.voice_sample && (
-          <p>동의하지 않으려면 ‘기본 목소리 사용’을 선택해 주세요.</p>
-        )}
-        <label>
-          <input type="checkbox" {...checkbox("transcript")} />
-          <span>선택</span> 이 방의 대화 기록 저장
-        </label>
+        {consentNotices.map((item) => (
+          <div
+            className="room-consent-row"
+            data-required={item.required}
+            key={item.name}
+          >
+            <label>
+              <input
+                type="checkbox"
+                {...checkbox(item.name)}
+                required={item.required}
+              />
+              {item.required ? <strong>필수</strong> : <span>선택</span>}
+              {item.title}
+            </label>
+            <button
+              type="button"
+              aria-label={item.title + " 보기"}
+              aria-haspopup="dialog"
+              onClick={() => openNotice(item)}
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        ))}
         <p>모두가 동의해야 대화 기록을 저장해요.</p>
       </fieldset>
     </>
@@ -310,8 +293,7 @@ function Summary({ data }: { data: FormData }) {
           <div>
             <b>{text("room")}</b>
             <p>
-              {gameName(game)} · 최대 {text("capacity")}명 ·{" "}
-              {text("visibility") === "private" ? "초대 전용" : "공개"}
+              {gameName(game)} · 최대 {text("capacity")}명
             </p>
           </div>
         </dd>
@@ -328,9 +310,7 @@ function Summary({ data }: { data: FormData }) {
       </div>
       <div>
         <dt>통역 음성</dt>
-        <dd>
-          {data.has("voice_sample") ? "입장 후 내 목소리 등록" : "기본 음성"}
-        </dd>
+        <dd>기본 목소리</dd>
       </div>
       <div>
         <dt>기록 저장 동의</dt>
@@ -374,6 +354,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const { state } = useLocation();
   const serverDemo = import.meta.env.DEV && !invite && state?.guest !== true;
   const formRef = useRef<HTMLFormElement>(null);
+  const [notice, setNotice] = useState<ConsentNotice | null>(null);
   const [review, setReview] = useState<FormData | null>(null);
   const [step, setStep] = useState<"server" | "settings" | "profile">(
     serverDemo ? "server" : "settings",
@@ -566,7 +547,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         !uncertain &&
         !confirmation &&
         !needsConfirmation("join") && (
-          <RoomRecovery key={invite.code} code={invite.code} disabled={busy} />
+          <AvailableRoom key={invite.code} code={invite.code} disabled={busy} />
         )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
@@ -594,7 +575,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         hidden={hideProfile}
         disabled={busy || hideProfile}
       >
-        <Profile creating={!invite && !serverDemo} />
+        <Profile creating={!invite && !serverDemo} openNotice={setNotice} />
       </fieldset>
       {/* 요약을 접어 직전 제출 버튼을 연속 클릭해도 확인 버튼과 겹치지 않게 한다. */}
       {review && !uncertain && !confirmation && (
@@ -726,19 +707,39 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       )}
     </form>
   );
-  if (invite)
-    return (
-      <>
-        <InviteBanner info={invite.preview} />
-        {form}
-      </>
-    );
   return (
-    <RoomDialog
-      title={serverParty ? "파티 만들기" : "임시방 만들기"}
-      close={close}
-    >
-      <div className="room-page room-create">{form}</div>
-    </RoomDialog>
+    <>
+      {invite ? (
+        <>
+          <InviteBanner info={invite.preview} />
+          {form}
+        </>
+      ) : (
+        <RoomDialog
+          title={serverParty ? "파티 만들기" : "임시방 만들기"}
+          close={close}
+        >
+          <div className="room-page room-create">{form}</div>
+        </RoomDialog>
+      )}
+      {/* 상세 창의 취소 이벤트가 방 만들기 창으로 전파되지 않도록 나란히 둔다. */}
+      {notice && (
+        <RoomDialog title={notice.title} close={() => setNotice(null)}>
+          <div className="room-consent-notice">
+            {notice.paragraphs.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            <small>동의문 버전 {roomEntryNotice.version}</small>
+          </div>
+          <button
+            type="button"
+            className="cr-primary"
+            onClick={() => setNotice(null)}
+          >
+            확인
+          </button>
+        </RoomDialog>
+      )}
+    </>
   );
 }

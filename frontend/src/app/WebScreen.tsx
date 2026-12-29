@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { ServerCreateScreen } from "../features/channel/ServerCreateScreen";
 import { LoginScreen } from "../features/onboarding/LoginScreen";
-import { RoomHome } from "../features/room/RoomHome";
 import { useSession } from "../features/room/session";
 import { SpeakerTest } from "../features/voice/SpeakerTest";
 import { Workspace } from "../features/workspace/Workspace";
@@ -12,7 +11,6 @@ import type { ScreenId } from "./screens";
 const entryTitles = {
   "server-create": "새 서버 만들기",
   login: "로그인",
-  code: "초대 코드로 입장",
   "login-code": "이메일 인증번호",
   password: "비밀번호로 로그인",
   "profile-setup": "프로필 만들기",
@@ -36,9 +34,7 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
       <section className="gt-r t-m">
         <div className="gt-in">
           <h1>{entryTitles[id]}</h1>
-          {id === "code" ? (
-            <RoomHome />
-          ) : id === "device-check" ? (
+          {id === "device-check" ? (
             <>
               <p className="mut">
                 스피커 소리를 확인하세요. 마이크는 통화에 연결한 뒤 직접 켤 수
@@ -112,12 +108,12 @@ const entryPaths: Partial<Record<ScreenId, keyof typeof entryTitles>> = {
   password: "password",
   "profile-setup": "profile-setup",
   consent: "consent",
-  code: "code",
-  "code-ok": "code",
-  "code-error": "code",
-  guest: "code",
-  "guest-check": "code",
-  "guest-ready": "code",
+  code: "login",
+  "code-ok": "login",
+  "code-error": "login",
+  guest: "login",
+  "guest-check": "login",
+  "guest-ready": "login",
   "device-check": "device-check",
   "mic-denied": "device-check",
   "error-login": "login",

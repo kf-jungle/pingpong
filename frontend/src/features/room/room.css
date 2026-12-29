@@ -124,7 +124,7 @@
   outline-offset: 2px;
 }
 .room-page .room-consents:not([hidden]) {
-  gap: 10px;
+  gap: 2px;
 }
 .room-type {
   display: flex;
@@ -324,12 +324,6 @@
   outline: 3px solid #ae8aff;
   outline-offset: 2px;
 }
-.room-create .room-private {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: 2px 0;
-}
 .room-create .room-step,
 .room-progress {
   display: flex;
@@ -353,12 +347,41 @@
 .room-progress .active {
   background: var(--cr-accent);
 }
-.room-create .room-consents details {
-  font-size: 13px;
-  color: var(--cr-muted);
+.room-consent-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
 }
-.room-create .room-consents summary {
-  cursor: pointer;
+.room-consent-row label {
+  flex: 1;
+  min-width: 0;
+  word-break: keep-all;
+}
+.room-consent-row button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  color: #626775;
+}
+.room-consent-row button:hover {
+  color: #6100ff;
+  background: #f3efff;
+}
+.cr-dialog:has(> .room-consent-notice) h2 {
+  font-size: clamp(18px, 5vw, 22px);
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.room-consent-notice {
+  display: grid;
+  gap: 12px;
+  line-height: 1.65;
+  font-size: 15px;
+  word-break: keep-all;
+  text-wrap: pretty;
 }
 .room-create .room-actions button[type="submit"]:hover:not(:disabled) {
   background: #5800db;
@@ -369,11 +392,8 @@
 @media (max-width: 540px) {
   .room-create .room-card:has(.room-inputs:not([hidden]) .room-consents),
   .room-create .room-inputs:not([hidden]):has(.room-consents),
-  .room-create .room-fields:has(.room-lang) {
+  .room-create .room-fields:has(.pp-languages) {
     row-gap: 11px;
-  }
-  .room-create .room-consents:not([hidden]) {
-    gap: 7px;
   }
 }
 @media (max-width: 380px) {
@@ -382,41 +402,6 @@
   }
 }
 
-.room-fields .room-lang {
-  color: #5800db;
-  font-weight: 650;
-}
-.room-lang select {
-  background: #faf8ff;
-  border-color: #d5c3ff;
-  color: #181924;
-}
-.room-page .room-voice-choice:not([hidden]) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.room-voice-choice label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px 4px;
-  border-radius: 9px;
-  border: 1px solid #d8dde5;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-}
-.room-voice-choice input {
-  margin: 0;
-  flex: none;
-}
-.room-voice-choice label:has(:checked) {
-  color: #5800db;
-  background: #f6f2ff;
-  border-color: #a280ff;
-}
-.room-voice-choice p,
 .room-auto-note {
   grid-column: 1 / -1;
   font-size: 13px;
@@ -428,8 +413,54 @@
   border-bottom: 1px solid #e4e7ed;
   padding-bottom: 10px;
 }
-@media (max-width: 380px) {
-  .room-page .room-voice-choice:not([hidden]) {
-    grid-template-columns: 1fr;
-  }
+.pp-languages {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 8px;
+}
+.pp-languages label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+.pp-languages select {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #d8dde5;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+:is(.room-page, .cr-dialog) .pp-languages button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: fit-content;
+  height: auto;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #5900db;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pp-languages [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.room-consent-row[data-required="false"] {
+  border-top: 1px solid #e7e8ef;
+  margin-top: 5px;
+  padding-top: 7px;
+}
+.room-consent-row label :is(strong, span) {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f1f2f6;
+}
+.room-consent-row[data-required="true"] label strong {
+  background: #f2edff;
 }

@@ -1,25 +1,111 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { ApiError } from "../../shared/api/client";
+import {
+  inviteInputError,
+  previewInvite,
+  requireRoomConnection,
+  roomError,
+} from "./roomApi";
 import { useInvitation } from "../onboarding/invitation";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { invitePath, normalizeInviteInput, roomCode } from "./roomSchemas";
-import { RoomRecovery } from "./RoomRecovery";
+import { AvailableRoom } from "./RoomRecovery";
 import "./roomHome.css";
+
+const formatHint = "숫자 6자리 또는 PingPong 초대 링크를 입력해 주세요.";
+
+function entryError(reason: unknown) {
+  if (reason === "missing")
+    return "입장 정보가 없어요. 초대 코드를 다시 입력해 주세요.";
+  return inviteInputError(reason);
+}
 
 export function RoomHome() {
   const navigate = useNavigate();
-  const { state, key } = useLocation();
+  const { state, key, pathname } = useLocation();
   const [input, setInput] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const [feedback, setFeedback] = useState(() => ({
+    message: entryError(state?.inviteError),
+  }));
+  const error = feedback.message;
+  function setError(message: string) {
+    setFeedback({ message });
+  }
+  const [checking, setChecking] = useState(false);
+  const [retry, setRetry] = useState<string | null>(null);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const pending = useRef<AbortController | null>(null);
   const [help, setHelp] = useState(false);
   const [selection, setSelection] = useState([0, 0]);
   const composing = useRef(false);
-  const opening = useRef(false);
+  const pinRef = useRef<HTMLDivElement>(null);
+  // 동일한 오류가 연속으로 발생해도 매번 다시 재생한다.
+  useEffect(() => {
+    if (
+      !feedback.message ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const movement = pinRef.current?.animate?.(
+      [0, -5, 5, -5, 5, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 320, easing: "ease-in-out" },
+    );
+    return () => movement?.cancel();
+  }, [feedback]);
 
-  function check(field: HTMLInputElement) {
-    if (composing.current || opening.current) return;
-    const raw = field.value.normalize("NFKC").trim();
+  useEffect(() => {
+    if (entryError(state?.inviteError)) fieldRef.current?.focus();
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [state?.inviteError, key]);
+
+  function cancel() {
+    pending.current?.abort();
+    pending.current = null;
+    setChecking(false);
+    setRetry(null);
+  }
+
+  async function lookup(code: string) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setChecking(true);
+    setError("");
+    setRetry(null);
+    try {
+      requireRoomConnection();
+      const preview = await previewInvite(code, controller.signal);
+      if (controller.signal.aborted) return;
+      // 로그인 화면에서 확인한 방만 넘기고 코드와 링크는 방문 기록에 넣지 않는다.
+      useInvitation.setState({
+        pending: { code, preview, originKey: key },
+        failure: null,
+      });
+      void navigate("/rooms/join", { state: { inviteFrom: key } });
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setError(roomError(cause));
+      if (!(cause instanceof ApiError && inviteInputError(cause.code)))
+        setRetry(code);
+      fieldRef.current?.select();
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setChecking(false);
+      }
+    }
+  }
+
+  function check(field: HTMLInputElement, pasted?: string) {
+    if (composing.current) return;
+    const raw = (pasted ?? field.value).normalize("NFKC").trim();
+    if (pending.current && raw === input && pasted === undefined) return;
+    cancel();
     const value = normalizeInviteInput(raw, input);
     const link = invitePath.exec(value)?.[1];
     // 임의 문자열 속 숫자나 긴 번호 일부를 다른 방의 코드로 조회하지 않는다.
@@ -29,20 +115,19 @@ export function RoomHome() {
         value && !roomCode.safeParse(value).success ? value : input;
       field.value = partial;
       setInput(partial);
-      setInvalid(true);
+      if (pasted !== undefined) field.select();
+      setError(formatHint);
       return;
     }
-    if (field.value !== value) field.value = value;
-    setInput(value);
-    setInvalid(false);
-    if (!link && !roomCode.safeParse(value).success) return;
-    // 초대 코드는 주소창이나 브라우저 방문 기록에 남기지 않는다.
-    opening.current = true;
-    useInvitation.setState({
-      pending: { code: link ?? value, originKey: key },
-      failure: null,
-    });
-    void navigate("/rooms/join", { state: { inviteFrom: key } });
+    const code = link ?? value;
+    // 긴 링크는 투명 입력란에 남기지 않는다.
+    const digits = link && !roomCode.safeParse(link).success ? "" : code;
+    field.value = digits;
+    setInput(digits);
+    setSelection([digits.length, digits.length]);
+    setError("");
+    if (link || roomCode.safeParse(digits).success) void lookup(code);
+    else if (pasted !== undefined) setError(formatHint);
   }
 
   return (
@@ -56,6 +141,7 @@ export function RoomHome() {
       <Link className="btn pri blk" to="/rooms/new" state={{ guest: true }}>
         게스트로 방 만들기
       </Link>
+      {pathname !== "/rooms/new" && <AvailableRoom disabled={checking} />}
       <div className="fld">
         <div className="invite-label">
           <label htmlFor="room-invite">초대 코드 또는 링크</label>
@@ -71,24 +157,32 @@ export function RoomHome() {
         {help && (
           <div className="invite-help">
             숫자 6자리를 입력하거나 초대 링크를 붙여 넣으면 방 정보를 확인해요.
-            <RoomRecovery />
           </div>
         )}
-        <div className="invite-pin">
+        <div ref={pinRef} className="invite-pin" data-error={!!error}>
           <input
+            ref={fieldRef}
             id="room-invite"
             name="invite"
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? "invite-error" : "invite-hint"}
+            aria-invalid={!!error}
+            aria-describedby={error ? "invite-error" : "invite-hint"}
             onCompositionStart={() => {
+              cancel();
               composing.current = true;
             }}
             onCompositionEnd={(event) => {
               composing.current = false;
               check(event.currentTarget);
+            }}
+            onPaste={(event) => {
+              event.preventDefault();
+              check(
+                event.currentTarget,
+                event.clipboardData.getData("text/plain"),
+              );
             }}
             onChange={(event) => check(event.currentTarget)}
             onSelect={({ currentTarget }) =>
@@ -98,15 +192,25 @@ export function RoomHome() {
               ])
             }
             onBlur={() => {
-              if (input && !opening.current) setInvalid(true);
+              if (input && input.length < 6 && !error && !checking)
+                setError(formatHint);
             }}
             onKeyDown={(event) => {
               if (
-                event.key === "Enter" &&
-                !event.nativeEvent.isComposing &&
-                !opening.current
+                event.key !== "Enter" ||
+                event.nativeEvent.isComposing ||
+                composing.current
               )
-                setInvalid(true);
+                return;
+              event.preventDefault();
+              if (checking) return;
+              if (retry) void lookup(retry);
+              else if (
+                roomCode.safeParse(input).success &&
+                error !== formatHint
+              )
+                void lookup(input);
+              else setError(formatHint);
             }}
           />
           <div aria-hidden="true">
@@ -129,9 +233,15 @@ export function RoomHome() {
         <span id="invite-hint" className="sr-only">
           숫자 6자리 또는 초대 링크를 입력하면 방 정보로 이동해요.
         </span>
-        {invalid && (
+        {checking && <p role="status">초대를 확인하고 있어요.</p>}
+        {error && (
           <p id="invite-error" role="alert">
-            숫자 6자리 또는 PingPong 초대 링크를 입력해 주세요.
+            {error}
+            {retry && (
+              <button type="button" onClick={() => void lookup(retry)}>
+                다시 확인
+              </button>
+            )}
           </p>
         )}
         {needsConfirmation("join") && <p role="status">{entryWarning.join}</p>}
