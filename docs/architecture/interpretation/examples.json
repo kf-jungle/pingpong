@@ -1,5 +1,5 @@
 {
-  "version": "0.3",
+  "version": "0.4",
   "source_commit": "0e8fd1af",
   "flow": {
     "stt_request": {
@@ -1413,5 +1413,37 @@
     {"at": "2026-12-29T04:30:00.830Z", "event": "first_sent", "stage": "playback", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 830, "remaining_ms": 2170, "outcome": null, "error_code": null, "reason": null},
     {"at": "2026-12-29T04:30:00.970Z", "event": "finished", "stage": "tts", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "en", "attempt": 0, "elapsed_ms": 970, "remaining_ms": 2030, "outcome": "ok", "error_code": null, "reason": null},
     {"at": "2026-12-29T04:30:02.100Z", "event": "finished", "stage": "translation", "utterance_id": "u17", "sequence": 17, "segment_seq": 0, "target_lang": "ja", "attempt": 0, "elapsed_ms": 2100, "remaining_ms": 900, "outcome": "failed", "error_code": "TRANSLATION_TIMEOUT", "reason": "provider_error"}
+  ],
+  "access_cases": [
+    {"name": "미확인 참가자", "active": false, "events": ["check_timeout"], "expected_mode": "stop"},
+    {"name": "정상 승인", "active": true, "events": ["check_204", "reference_200"], "expected_mode": "clone"},
+    {"name": "복제만 불허", "active": true, "events": ["check_409"], "expected_mode": "default"},
+    {"name": "확인 연결 오류", "active": true, "events": ["check_offline"], "expected_mode": "default"},
+    {"name": "확인 시간 초과", "active": true, "events": ["check_timeout"], "expected_mode": "default"},
+    {"name": "워커 인증 오류", "active": true, "events": ["check_401"], "expected_mode": "default"},
+    {"name": "서버 장애", "active": true, "events": ["check_503"], "expected_mode": "default"},
+    {"name": "복제 참조 불량", "active": true, "events": ["check_204", "reference_invalid"], "expected_mode": "default"},
+    {"name": "복제 참조 거절", "active": true, "events": ["check_204", "reference_403"], "expected_mode": "stop"},
+    {"name": "두 번째 확인 지연", "active": true, "events": ["check_403", "stale_204"], "expected_mode": "stop"},
+    {"name": "403 이후 장애", "active": true, "events": ["check_403", "participant_timeout"], "expected_mode": "stop"},
+    {"name": "거절 전 발화 유지 금지", "active": true, "events": ["check_403", "participant_204"], "expected_mode": "stop"},
+    {"name": "다음 발화에서 해제", "active": true, "events": ["check_403", "participant_204", "new_turn", "check_204", "reference_200"], "expected_mode": "clone"},
+    {"name": "접속 종료", "active": true, "events": ["check_204", "left"], "expected_mode": "stop"},
+    {"name": "등록 음색만 철회", "active": true, "events": ["check_204", "clone_revoked"], "expected_mode": "default"},
+    {"name": "설정 미동기화", "active": true, "events": ["redis_lost"], "expected_mode": "default"}
+  ],
+  "handover_cases": [
+    {"events": ["cancel", "en_done", "ja_done"], "expected": {"submit": 0, "skip": 2, "cancel": 0}},
+    {"events": ["en_done", "cancel", "ja_done"], "expected": {"submit": 1, "skip": 1, "cancel": 1}},
+    {"events": ["ja_done", "cancel", "en_done", "cancel"], "expected": {"submit": 1, "skip": 1, "cancel": 1}},
+    {"events": ["en_done", "ja_done", "cancel"], "expected": {"submit": 2, "skip": 0, "cancel": 1}},
+    {"events": ["en_done", "ja_done"], "expected": {"submit": 2, "skip": 0, "cancel": 0}}
+  ],
+  "ready_cases": [
+    {"state": ["normal_ready", "urgent_ready"], "expected_order": [17,16]},
+    {"state": ["normal_reserved", "urgent_ready"], "expected_order": [17]},
+    {"state": ["unknown", "urgent_ready"], "expected_order": []},
+    {"state": ["normal_playing", "urgent_ready"], "expected_order": [17]},
+    {"state": ["normal_ready", "urgent_same_speaker"], "expected_order": [16,17]}
   ]
 }

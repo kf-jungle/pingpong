@@ -1,6 +1,6 @@
 # PingPong 실시간 통역 개발 가이드
 
-2026-12-29 · 개발 초안 v0.3 · 실시간 통역 Agent 한정
+2026-12-29 · 개발 초안 v0.4 · 실시간 통역 Agent 한정
 
 [아키텍처 원본 PNG](architecture.png)　[확대용 SVG](architecture.svg)　[입출력 예시 JSON](examples.json)　[전체 통역 지도](../voice-flow.md)
 
@@ -34,7 +34,9 @@
 | <a id="testing"></a>[08 테스트](08-testing.md) | 각자 어떤 입력으로 확인하고 무엇을 비교하나요? |
 | [09 합의와 실험](09-open-questions.md) | 실제 배포 전에 어떤 결정을 내려야 하나요? |
 
-**문서 읽는 법**　**Jira 반영**은 업무 경계를 이슈 본문에 기록한 사항이다. **현재 코드**는 [기준 커밋 0e8fd1af](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/ai-worker/interpretation)에서 확인한 동작이다. **개발안**은 팀이 변경할 수 있는 구현 기본값이다. v0.3에서 보강한 규칙은 별도 표시가 없으면 서버 C 내부의 개발안이다. 공용 규격은 기존 명세를 따른다. **후속**은 비활성으로 시작한다. 이 문서와 그림만으로 배포 상태를 판단하지 않는다.
+**문서 읽는 법**　**Jira 반영**은 업무 경계를 이슈 본문에 기록한 사항이다. **현재 코드**는 [기준 커밋 0e8fd1af](https://github.com/kf-jungle/pingpong/tree/0e8fd1af58ea26aaabba844fa21174df3e9f0dc5/ai-worker/interpretation)에서 확인한 동작이다. **개발안**은 팀이 변경할 수 있는 구현 기본값이다. v0.3~0.4에서 보강한 규칙은 별도 표시가 없으면 서버 C 내부의 개발안이다. 공용 규격은 기존 명세를 따른다. **후속**은 비활성으로 시작한다. 이 문서와 그림만으로 배포 상태를 판단하지 않는다.
+
+**v0.4에서 먼저 볼 경계**　[공통 타입과 워커 로그](03-functions.md#handoff) · [순번과 취소 인계](06-runtime.md#handover) · [권한 응답별 동작](07-error-handling.md#access) · [실행 예제와 구현 PR 검사](08-testing.md#start). 지호의 워커 로그 담당은 제안 단계다. 긴급 순서와 발화별 음색 공유는 구현 전 규칙이다.
 
 <details>
 <summary>서버별 아키텍처 그림 펼치기</summary>

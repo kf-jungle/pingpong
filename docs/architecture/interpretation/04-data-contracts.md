@@ -18,8 +18,8 @@
 | `worker_epoch / speaker_sid / listener_sid` | 지호 · 개발안 | 워커 실행 세대와 각 연결 식별자. 기존 연결 객체와 대응시킨다. 이전 세션의 결과를 새 세션에 넣지 않는다. |
 | `version / glossary_version` | A 발행, 지호 고정 | 발화 시작 때 언어·게임·용어집 버전을 고정한다. 퇴장·권한 상실·동의 철회는 즉시 재검사한다. |
 | `is_urgent / is_cancel / cancel_target_id` | 영민 · 개발안 | 두 bool은 독립이다. 취소 대상은 같은 화자의 이전 ID 또는 `null`이다. 대상 ID는 C 내부에 둔다. |
-| `segment_seq / chunk_index` | 개발안 · 지호·영민 | 발화 안의 구간, 합성 한 건 안의 조각을 각각 0부터 센다. 단일 구간은 0이다. PCM 본문에 JSON을 섞지 않는다. |
-| `deadline / remaining_ms` | 지호 → 영민 | `ended_at + limit_seconds`에서 남은 시간을 계산한다. 재호출해도 기한을 새로 만들지 않는다. |
+| `segment_seq / chunk_index` | 개발안 · 지호·영민 | 발화 안의 구간, 합성 시도마다 C가 수신한 조각을 각각 0부터 센다. 단일 구간은 0이다. PCM 본문에 JSON을 섞지 않는다. |
+| `deadline_ns / remaining_ms` | 지호 → 영민 · 개발안 | 말끝과 마감은 단조 시계의 정수 ns, 호출 예산은 [버림한 정수 ms](07-error-handling.md#budget)다. 재시도에도 마감을 유지한다. |
 
 <a id="objects"></a>
 
@@ -68,18 +68,20 @@
 <details>
 <summary>서버 C 개발안 · 화자, 청자, 판정, 음색과 작업 상태</summary>
 
-아래 값은 워커 내부에서만 쓴다. 자료형 오른쪽의 `=`가 없는 필드는 모두 필수다. 등호가 있는 값은 새 객체를 만들 때마다 초기화한다. 공용 HTTP·Redis 필드에는 추가하지 않는다.
+아래 값은 워커 내부에서만 쓴다. 자료형 오른쪽의 `=`가 없는 필드는 모두 필수다. 등호가 있는 값은 새 객체를 만들 때마다 초기화한다. 공용 HTTP·Redis 필드에는 추가하지 않는다. [공통 타입 파일](03-functions.md#handoff)은 지호가 관리한다. 아래 담당은 값을 생성하는 사람이다. `Turn`부터 `VoicePlan`까지와 `StageContext`·`Chunk`는 불변 데이터 클래스다. 배열은 생성 시 튜플로 복사한다.
 
 | 객체와 담당 | 필드 및 타입 | 제약 |
 |---|---|---|
+| `RuleSet` · 영민 | `game: str?` · `source_lang: str` · `urgent, cancel_only, instructions, sounds: str[]` · `corrections: (str, str)[]` | [게임·발화 언어별 규칙](05-decisions.md#directives). 빈 규칙은 각 배열이 비어 있다. |
 | `Turn` · 지호 | `room_id, worker_epoch, participant_id, speaker_sid, utterance_id, text: str` · `sequence: int` · `is_final: bool = true` · `error_code: str? = null` | 같은 방·워커·화자 연결을 비교한다. 최종 전용 예시를 읽을 때만 두 기본값을 쓴다. 실제 STT 변환은 두 키를 항상 명시한다. |
 | `Previous` · 지호 | `turn: Turn` · `pending, is_instruction: bool` | 인수 전체가 `null`이면 후보 없음. 직전 결과가 불명확하면 취소 불가 |
 | `Listener` · 지호 | `participant_id, listen_lang: str` · `interpretation_on: bool` | 분배용이다. 송출 시 실제 연결의 `listener_sid: str`을 추가로 확인 |
 | `Directive` · 영민 | `action: str` · `is_urgent, is_cancel: bool` · `cancel_target_id: str?` | `wait / skip / cancel_only / translate`. 취소가 참일 때만 대상 ID가 있음 |
-| `VoiceState` · 지호·소희 | `active, access_denied, clone_consent, voice_clone_on, redis_synced: bool` · `voice_sample_id, default_voice_id: str?` · `ready_ids: str[]?` | 지호가 연결·설정, 소희가 동의·음색·준비 조회 결과를 조립. `null`은 미조회, `[]`는 준비 항목 없음 |
+| `VoiceState` · 지호·소희 | `active, access_denied, clone_consent, voice_clone_on, redis_synced: bool` · `voice_sample_id, default_voice_id: str?` · `ready_ids: str[]?` | 지호의 연결·설정과 소희의 음색 정보로 영민이 조립한다. [참가·복제 권한](07-error-handling.md#access)을 구분한다. `null`은 미조회, `[]`는 준비 항목 없음 |
 | `VoicePlan` · 소희 | `mode: str` · `voice_sample_id, default_voice_id: str?` · `allow_default_retry: bool` | `clone / default / stop`. 중단 시 두 ID는 `null`이고 대체 불허 |
 | `decide_fallback` 인수 · 영민 | `active, access_denied, cancelled: bool` · `emitted_bytes, retries, remaining_ms, listener_count: int` | 네 정수 모두 0 이상. `retries`는 0 또는 1. 상태 스냅샷과 계획을 소희의 함수에 전달 |
-| 발화 문맥 · 지호 | `version, glossary_version: int` · `ended_at, deadline: float` · `segment_seq: int = 0` | 버전은 음이 아닌 수. 두 시각은 단조 시계 초 단위. 말끝 이후에만 생성 |
+| `StageContext` · 지호 | `room_id, worker_epoch, speaker_sid, utterance_id: str` · `sequence, version, glossary_version, ended_at_ns, deadline_ns: int` · `target_lang: str? = null` · `segment_seq: int = 0` | 말끝에서 생성한다. 언어별로 `target_lang`만 바꾼 사본을 쓴다. 버전은 0 이상, 시각은 같은 단조 시계다. |
+| `Chunk` · 영민 | `context: StageContext` · `attempt, chunk_index: int` · `pcm: bytes` | 언어 지정 필수. 빈 바이트는 건너뛴다. 서버 C 안에서만 쓰며 GPU에 순번을 요구하지 않는다. |
 | 스트림 위치 · 영민 | `attempt, chunk_index, emitted_bytes: int = 0` · `cancelled: bool = false` | 시도별로 조각 순번과 바이트 수를 센다. 청자별 소비 위치를 생산 위치와 분리한다. |
 
 </details>
@@ -118,8 +120,8 @@
 
 | 요청 | 필수 본문 | 성공 | 실패 시 동작 |
 |---|---|---|---|
-| `/internal/voice-clones/check` | `room_id, participant_id, voice_sample_id`. 샘플이 `null`이면 현재 참가 유효성만 확인한다. | 204, 본문 없음 | 403은 차단, 409는 복제만 불허. 준비 상태 시간 초과는 미확인으로 취급한다. |
-| `/internal/voice-clones/reference` | 위와 같은 필드. 사용 승인된 샘플 ID를 보낸다. | 200, `voice` 또는 `ref_audio` 한 개 | 거절 시 중단. 잘못된 주소·이중 응답은 복제 입력으로 사용하지 않는다. |
+| `/internal/voice-clones/check` | `room_id, participant_id, voice_sample_id`. 샘플이 `null`이면 현재 참가 유효성만 확인한다. | 204, 본문 없음 | 403은 차단, 409는 복제만 불허. 확인 실패 시 [기본음 허용 조건](07-error-handling.md#access)을 따른다. |
+| `/internal/voice-clones/reference` | 위와 같은 필드. 사용 승인된 샘플 ID를 보낸다. | 200, `voice` 또는 `ref_audio` 한 개 | 403은 차단. 409·통신 실패·잘못된 주소·이중 응답은 복제 불가로 처리한다. |
 | `/internal/ai-events` | `events[]`. 항목은 `event_id, type, room_id, at, data` | 204, 본문 없음 | 응답 유실·일시 장애는 같은 ID로 재전송. 422·501이면 묶음을 나눠 거절된 항목만 격리한다. |
 
 `check`와 `reference`는 각각 최대 150ms를 사용한다. 준비 조회 예산은 `min(150, timeout_ms // 4)`다. 진행 중 권한 확인 주기는 코드상 0.5초다. 철회 이벤트를 먼저 받으면 즉시 중단한다. `voice`는 `pp_` 뒤 소문자 16진수 32자리다. `ref_audio`는 서울 리전 S3의 HTTPS 주소로, 현재 샘플과 일치하는 `/voice-staging/{sample_id}` 경로와 쿼리를 확인한다. 사용자 정보·별도 포트·프래그먼트·리다이렉트는 허용하지 않는다. 서명 URL을 로그에 남기지 않는다.
@@ -150,7 +152,7 @@
 **GPU 2 · 번역**　`POST {TRANSLATION_URL}/chat/completions`. `model, messages, max_tokens=128, temperature=0, stream=true, chat_template_kwargs.enable_thinking=false`를 전송한다.
 
 - `Term`은 `term_id, layer, source_text, source_lang, translations`다. `terms_between`으로 방향과 방별 우선순위를 적용하고 `find_terms`로 원문 일치와 유사 후보를 구분한다. “확킬 → finish off”를 반영하고 원문에 없는 “개피”는 강제로 넣지 않는다.
-- SSE의 `choices[0].delta.content`를 모은다. 종료 사유가 `stop`이고 문장이 비어 있지 않아야 한다. 목표 언어 오류는 같은 시간 예산 안에서 한 번만 재시도한다. `TRANSLATION_TIMEOUT / TRANSLATION_FAILED`는 해당 언어에만 적용한다.
+- SSE의 `choices[0].delta.content`를 모은다. 종료 사유가 `stop`이고 문장이 비어 있지 않아야 한다. 목표 언어 오류는 같은 시간 예산 안에서 한 번만 재시도한다. `TRANSLATION_TIMEOUT / TRANSLATION_FAILED`는 해당 언어에만 적용한다. [V07](../../agreements/README.md#v07)의 금지는 번역 지시문에 넣고 시험 문장과 대조한다. 현재 번역 결과에서 금지 누락을 자동 판정하거나 그 이유로 재호출하는 로직은 없다.
 - `is_urgent`와 `is_cancel`은 C가 대기 순서와 취소에 쓴다. 번역 어댑터가 요청값을 결과에 보존한다. “하지 마”의 금지 의미는 별도로 번역에서 유지한다.
 
 <a id="gpu3"></a>
