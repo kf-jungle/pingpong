@@ -1,6 +1,6 @@
 # 통화와 화면 공유
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="call"></a>
 
@@ -36,3 +36,9 @@
 **검증**　두 명이 같은 DM을 보고 있을 때 수신자 한 명에게만 요청이 도착해야 한다. 화면 공유 음성은 마이크 통역 입력으로 들어가면 안 된다.
 
 [DirectCallController.java](../../backend/src/main/java/com/pingpong/api/call/DirectCallController.java) · [SharePickScreen.tsx](../../frontend/src/features/call/SharePickScreen.tsx) · [Transcript.tsx](../../frontend/src/features/call/Transcript.tsx) · [api-integration.md](../api-integration.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

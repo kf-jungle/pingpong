@@ -6,6 +6,12 @@
 
 [담당과 인계](../guide/responsibilities.md) · [합의할 질문](../guide/issues.md) · [기능 간 연결](../agreements/README.md)
 
+<a id="records"></a>
+
+**기능 내부 합의 이력**　[방 입장](entry.md#history) · [통화](call.md#history) · [인식·번역](speech.md#history) · [목소리·합성·재생](voice.md#history) · [채팅](chat.md#history) · [명령·권한](permissions.md#history) · [화면·소켓](client.md#history) · [측정·배포](operations.md#history)
+
+기능 사이에서 주고받는 값이나 처리 순서는 [공유 이력](../agreements/README.md#history)에 남긴다.
+
 | 사용자 흐름 | 바로 가기 | PRD v1.6 |
 |---|---|---|
 | [방 만들기와 입장·복귀](entry.md) | [게스트와 방 인증](entry.md#identity) · [동의와 입장 전 설정](entry.md#onboarding) · [파티방 생성과 참여자 관리](entry.md#room) · [방 복귀와 퇴장](entry.md#room-recovery) | 01·02·13 |

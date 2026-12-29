@@ -1,6 +1,6 @@
 # 화면과 실시간 상태
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="client-shell"></a>
 
@@ -54,3 +54,9 @@
 **검증**　화면 전환·단축키 반복 입력이 중복 명령으로 실행되지 않는지 확인한다. 오버레이가 닫혀도 통화가 유지되어야 한다.
 
 [DesktopScreen.tsx](../../frontend/src/features/call/DesktopScreen.tsx) · [OverlayScreen.tsx](../../frontend/src/features/call/OverlayScreen.tsx) · [SetKeysScreen.tsx](../../frontend/src/features/settings/SetKeysScreen.tsx) · [wireframe.md](../wireframe.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

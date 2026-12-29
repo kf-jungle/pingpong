@@ -25,11 +25,10 @@ GitHub IDs. Tag only people who have something to do. For who owns what, see "�
 
 ## 팀원에게 알릴 것
 
-<!-- AI: State the highest tier and why. For a verified T3-only PR, remove both reviewer lines, request no human review or approval, and state the evidence under 확인한 방법. For T1/T2 the first line names one person who reads the whole PR; also request their review on GitHub. Then one line per affected teammate: what to look at and what to do. Delete the second line if nobody else is affected. -->
+<!-- AI: Preserve approvals required by the target branch. Under the new rules, use 담당 부분 확인 only for affected teammates. Cite actual checks, link recorded Discord decisions, and never infer agreement. Omit unused lines. -->
 
 - **변경 등급과 근거:** T1 / T2 / T3 중 하나와 판단 이유
-- **전체를 읽고 승인:** @아이디
-- **담당 부분 확인:** @아이디 볼 파일이나 항목, 확인할 것
+- **담당 부분 확인:** @아이디 파일·변경점 · 알리기만 / 기다리기 · 확인 상태 또는 합의 MD 링크
 
 ## 자세한 설명
 

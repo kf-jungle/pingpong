@@ -4,6 +4,8 @@
 
 화살표는 정보를 주고받는 방향이다. 함수의 직접 호출이나 PR 승인 의무를 뜻하지 않는다. 기존 역할표와 코드에서 추린 검토안이며, 확장 기능은 예정된 연결도 포함한다. [열린 안건](../guide/issues.md)과 [기술 명세](../api/README.md)를 함께 본다.
 
+[기능 간 합의 이력](#history) · [기록 위치 선택](../README.md#record)
+
 ## 입장과 연결
 
 | 키 | 제공 | 사용 | 맞출 입출력 | 각자 맡는 범위 | 예시·근거 |
@@ -63,3 +65,9 @@
 | <a id="n16"></a>N16 | [통역 정확도와 실패 분류](../features/operations.md#observability-quality) | [통역 지연과 장애 신호](../features/operations.md#observability) | 실패 구분과 표본 → 지연 해석 | 상철의 평가와 지호의 측정 종점 구분 | [문서](../qa-mvp.md) |
 | <a id="n17"></a>N17 | [배포와 모니터링](../features/operations.md#observability-deployment) | [통역 지연과 장애 신호](../features/operations.md#observability) | 배포 커밋과 GPU 환경 → 측정 대상 식별 | 소희의 배포와 지호의 실행 환경을 구분 | [문서](../guide/architecture.md) |
 | <a id="n18"></a>N18 | [부하와 사용량 측정](../features/operations.md#observability-load) | [통역 정확도와 실패 분류](../features/operations.md#observability-quality) | 발화·청자 조합 → 평가 조건 | 부하량과 정확도 표본 분리 | [문서](../qa-mvp.md) |
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 관련 연결 키를 붙인다. 같은 기능 문서 안의 두 기능이라도 주고받는 값이나 실패 처리에 대한 합의는 여기에 남긴다.

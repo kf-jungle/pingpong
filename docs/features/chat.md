@@ -1,6 +1,6 @@
 # 서버와 메시지
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="server"></a>
 
@@ -83,3 +83,9 @@
 **검증**　첨부가 완료되기 전에 전송을 시도하거나 채널을 나간 뒤 다운로드할 때 허용되지 않은 파일이 노출되지 않아야 한다.
 
 [FileController.java](../../backend/src/main/java/com/pingpong/api/file/FileController.java) · [ProfileController.java](../../backend/src/main/java/com/pingpong/api/profile/ProfileController.java) · [room-friend-dm-file.md](../api/p0/room-friend-dm-file.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

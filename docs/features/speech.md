@@ -1,6 +1,6 @@
 # 인식과 번역
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="interpretation"></a>
 
@@ -91,3 +91,9 @@
 **검증**　발화 도중 용어를 바꾸고 첫 발화와 다음 발화가 각각 단일 버전을 사용하는지 확인한다. 알림 누락 또는 Redis 반영 실패 시나리오도 분리한다.
 
 [RoomTermService.java](../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) · [room_state.py](../../ai-worker/interpretation/room_state.py) · [glossary.py](../../ai-worker/interpretation/stages/glossary.py) · [glossary.json](../../contracts/redis/glossary.json) · [RoomTermRegistrationTests.java](../../backend/src/test/java/com/pingpong/api/glossary/RoomTermRegistrationTests.java) · [terms.md](../guide/terms.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

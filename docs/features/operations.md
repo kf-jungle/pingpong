@@ -1,6 +1,6 @@
 # 측정과 배포
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="observability"></a>
 
@@ -70,3 +70,9 @@
 **검증**　코드만 보고 실제 모델이 실행됐다고 판단하지 않는다. 배포 커밋과 모의·실제 제공자 구분을 확인하고 민감한 설정값은 기록하지 않는다.
 
 [배포](../../infra/README.md) · [미디어](../../infra/media/README.md) · [워커](../../infra/worker/README.md) · [config.py](../../ai-worker/interpretation/config.py)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

@@ -1,6 +1,6 @@
 # 명령과 권한
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="agent"></a>
 
@@ -71,3 +71,9 @@ flowchart LR
 **검증**　같은 경고가 중복 전달돼도 중복 제재하지 않는다. 정상적인 게임 지시가 필터 때문에 반대 의미가 되지 않는지 확인한다.
 
 [AuditLogController.java](../../backend/src/main/java/com/pingpong/api/audit/AuditLogController.java) · [AutomodController.java](../../backend/src/main/java/com/pingpong/api/chat/AutomodController.java) · [websocket.md](../api/websocket.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

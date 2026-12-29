@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-[개발 문서](docs/README.md) · [로컬 실행](#로컬에서-실행) · [프론트엔드 테스트](frontend/README.md)
+[개발 문서](docs/README.md) · [합의 기록 위치](docs/README.md#record) · [로컬 실행](#로컬에서-실행) · [프론트엔드 테스트](frontend/README.md)
 
 프론트엔드만 실행하면 [화면 시안](docs/wireframe.md)을 샘플 데이터로 확인할 수 있다. 실제 송수신과 실패 처리를 검증한 범위는 [API 연동표](docs/api-integration.md)에서 확인한다.
 

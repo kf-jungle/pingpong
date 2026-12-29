@@ -1,6 +1,6 @@
 # 목소리와 합성·재생
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="voice"></a>
 
@@ -95,3 +95,9 @@
 **검증**　P2와 P3가 같은 영어 합성을 기다릴 때 P2만 통역을 끈다. P3의 재생을 보존한다. 다른 화자의 발화를 취소하지 않는다.
 
 [playback.py](../../ai-worker/interpretation/playback.py) · [playout.py](../../ai-worker/interpretation/playout.py) · [test_pending_playback.py](../../ai-worker/tests/test_pending_playback.py) · [test_utterance_playback.py](../../ai-worker/tests/test_utterance_playback.py) · [tts-playback.md](../tts-playback.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.

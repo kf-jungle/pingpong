@@ -1,6 +1,6 @@
 # 방 만들기와 입장·복귀
 
-[전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
 
 <a id="identity"></a>
 
@@ -73,3 +73,9 @@
 **검증**　복귀 직후 이전 탭의 종료 이벤트를 늦게 보낸다. 새 연결까지 퇴장하지 않는지, 청자에게 옛 큐를 재생하지 않는지 확인한다.
 
 [RoomRecoveryService.java](../../backend/src/main/java/com/pingpong/api/room/RoomRecoveryService.java) · [RoomPresence.java](../../backend/src/main/java/com/pingpong/api/room/RoomPresence.java) · [LiveKitWebhookController.java](../../backend/src/main/java/com/pingpong/api/call/LiveKitWebhookController.java) · [resume.response.json](../../contracts/room/resume.response.json) · [recovery.md](../guide/recovery.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.
