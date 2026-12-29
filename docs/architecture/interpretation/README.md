@@ -29,6 +29,6 @@
 
 - [열린 안건](../../guide/issues.md)에서 [동의 변경 경합 A1](../../guide/entry.md#a1), [용어 적용 지연 B3](../../guide/terms.md#b3), [비공개 명령 차단 D2](../../features/permissions.md#d2)의 결정 범위와 관련자를 확인한다.
 - **지호·상철·영민**　[긴급 지시와 취소 범위 B2](../../guide/speech.md#b2)에서 게임별 긴급 표현과 이미 재생 중인 음성을 중단할 조건을 정한다. 긴급 표시만으로 재생 중인 음성을 끊지 않는다.
-- **지호·상철**　[인식·번역 공통 로그](https://github.com/kf-jungle/pingpong/pull/217#issuecomment-8185963480)는 순번과 남은 시간을 아는 워커가 기록하는 안이다. 지호의 담당 확인이 남았다.
+- **영민**　[지호가 넘기는 앞말과 재생 상태](https://github.com/kf-jungle/pingpong/pull/217#issuecomment-8187307163)로 직전 발화가 지시였는지 판별하는 안과 [청자별 취소](01-roles.md#playback)·[기본음 1회 대체](01-roles.md#stream) 경계를 확인한다.
 
 그림의 **＋**는 [추가 연결 제안](01-roles.md#extensions)이다. 의성어 원음 전달, 긴 문장 분할, 운율 분석은 후속 범위다. 권한·동의 범위와 외부 전송 조건은 기존 명세를 유지한다.

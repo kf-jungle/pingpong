@@ -88,10 +88,11 @@ N01~N14는 설계 기준이다. N15~N18에서 제안한 측정·시험 필드는
 | 함수의 입력·결과 | ⑥ 필드와 타입 | ⑦ 기준 |
 |---|---|---|
 | `current`, `previous.turn` | `room_id, worker_epoch, participant_id, speaker_sid, utterance_id, text: str`, `sequence: int` | 실행 ID와 연결 SID까지 같은 화자의 이전 차례만 후보로 쓴다. 이번 순번보다 작아야 한다. 원문은 최종 인식에 성공한 텍스트다. |
-| `previous` | 이전 발화와 `pending, is_instruction: bool`을 가진 객체 또는 `None` | 후보가 없으면 `None`을 전달한다. 둘 다 참인 직전 후보만 자동 취소할 수 있다. |
+| `previous` | `turn`과 `pending: bool`이 필수인 객체 또는 `None` | 지호가 인식 실패를 빼고 직전 발화를 넘긴다. 없으면 `None`, 청자 한 명이라도 재생 미완료면 `pending=true`다. |
+| 앞말의 지시 여부 | 영민의 판별 함수 내부 판단안. 입력 필드 없음 | `pending=true`이고 앞말이 취소 대상 지시로 확인될 때만 그 ID를 반환한다. 재생 중단 범위는 [B2](../guide/speech.md#b2)에서 정한다. |
 | `rules` | `game: str 또는 None`, `source_lang: str`로 고른 규칙 묶음. 분류 함수에 필수 키워드 인수로 전달 | 판별 규칙의 내부 형식은 영민이 관리한다. 판별 실패 시 두 표시를 끄고 이전 지시는 유지한다. |
 | `action, is_urgent, is_cancel, cancel_target_id` | [V03](#v03)의 네 필드를 모두 반환한다. | 정정은 `translate`와 이전 ID, 취소만 요청하면 `cancel_only`로 이번 차례를 닫는다. `is_cancel=false` 또는 대상 불명이면 ID는 `None`이다. `cancel_only`는 취소 요청 자체가 분명할 때만 사용한다. 현재 ID와 다른 화자의 ID는 금지한다. |
-| `priority_key` | `is_urgent: bool, sequence: int, segment_seq: int = 0` → `tuple[int, int, int]` | 첫 값은 긴급 0·일반 1, 다음은 발화(1부터)·구간(0부터) 순번이다. 대기 중인 건만 오름차순으로 정렬한다. |
+| `priority_key` | `is_urgent: bool, sequence: int, segment_seq: int = 0` → `tuple[int, int, int]` | 첫 값은 긴급 0·일반 1, 다음은 발화(1부터)·구간(0부터) 순번이다. 현재 번역은 즉시 요청한다. 긴급 요청의 지연을 확인한 뒤 대기열을 도입할 때만 오름차순으로 정렬한다. |
 
 <a id="plan"></a>
 
@@ -130,7 +131,7 @@ N01~N14는 설계 기준이다. N15~N18에서 제안한 측정·시험 필드는
 
 | 연결 | ⑥ 함께 쓸 형식 | ⑦ 값·범위·기본값 |
 |---|---|---|
-| [인식·번역 로그](../../ai-worker/interpretation/latency.py) | `sequence: int`, `stage: str`, `duration_ms, remaining_ms: int 또는 None`, `error_code: str 또는 None` | `stt` 또는 `translation`. 경과 시간은 0 이상, 잔여 시간은 음수도 가능. 미측정은 `None`, 오류는 V02·V07 기준. 원문과 음성은 기록하지 않는다. |
+| [인식·번역 로그](../../ai-worker/interpretation/latency.py) | `sequence: int`, `stage: str`, `duration_ms, remaining_ms: int 또는 None`, `error_code: str 또는 None` | 지호의 워커가 `stt` 또는 `translation`의 시작·종료·오류를 기록한다. 경과 시간은 0 이상, 잔여 시간은 음수도 가능. 미측정은 `None`, 오류는 V02·V07 기준. 원문과 음성은 기록하지 않는다. |
 | 번역 재사용·비용 | `room_id, utterance_id, text, source_lang, target_lang: str`, `game: str 또는 None`, `glossary_version: int` → `reused, called: bool`, `translated_text: str 또는 None` | 같은 방·본문·언어 쌍·게임·용어 버전에서만 재사용한다. 실제 호출한 경우만 발화 ID·목표 언어·시도 번호(1부터)로 집계한다. 재사용해도 이전 발화의 두 표시를 가져오지 않는다. |
 | 단독 의성어 | `text, source_lang: str` → `is_sound_only: bool` | 일반 발화의 최종 원문 전체가 일치할 때만 참. 불명확하면 거짓. 실제 게임 효과음·인식 실패는 검사에서 제외한다. |
 | [긴 문장](../tts-playback.md#긴-문장을-앞부분부터-재생하기) | `utterance_id, text: str`, `segment_seq: int`, `played_through: int 또는 None` → `action: str`, `translated_text: str 또는 None` | 구간은 0부터, 미재생은 `None`. `WAIT`는 텍스트 없음, `COMMIT`은 새 구간 번역문이 있어야 한다. |

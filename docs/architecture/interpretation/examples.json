@@ -1,5 +1,5 @@
 {
-  "version": "0.5",
+  "version": "0.6",
   "flow": {
     "stt_request": {
       "utterance_id": "u17",
@@ -190,8 +190,7 @@
           "sequence": 15,
           "text": "들어가!"
         },
-        "pending": true,
-        "is_instruction": true
+        "pending": true
       },
       "expected": {
         "action": "translate",
@@ -221,8 +220,7 @@
           "sequence": 15,
           "text": "들어가!"
         },
-        "pending": true,
-        "is_instruction": true
+        "pending": true
       },
       "expected": {
         "action": "cancel_only",
