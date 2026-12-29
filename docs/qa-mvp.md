@@ -4,7 +4,7 @@
 
 [1. 준비](#1-테스트-개요) · [2. 연동](#2-연동-테스트) · [3. 화면별 QA](#3-mvp-화면별-qa-테스트) · [4. 평가 문장과 지연](#4-ai-통역-품질-평가) · [5. 기술 확인](#5-엔지니어링-검증) · [6. 문제 찾기](#6-문제-발생-시-확인-방법) · [7. 판정과 재시험](#7-테스트-결과-및-재시험-기준)
 
-> **먼저 소리를 구분한다.** 기준 코드 `107c805`의 통화 워커는 번역 결과를 신호음으로 보낸다. ‘통역음을 듣고 있어요’가 떠도 신호음만 들리면 **모의**다. 배포본이 달라지면 아래 연결 상태부터 다시 확인한다.
+> **먼저 소리를 구분한다.** 기준 코드 `107c805`의 통화 워커는 번역 결과를 신호음으로 보낸다. ‘통역음을 듣고 있어요’가 떠도 신호음만 들리면 **모의**다. 배포본이 달라지면 아래 연결 상태부터 다시 확인한다. [이후 코드와 통역 지도 대조](architecture/voice-flow.md)에서 실제 합성 호출 경로를 확인할 수 있다.
 
 ## 1. 테스트 개요
 
@@ -35,7 +35,7 @@
 | --- | --- |
 | 방과 통화 | 생성·입장 요청이 성공하고 `/rooms/current`에서 두 기기가 실제로 송수신하는지 확인한다. `/rooms/preview`와 화면 목록의 시연은 모의다. |
 | 인식·번역 | 두 단계의 `STT_PROVIDER`, `TRANSLATION_PROVIDER`와 해당 발화 로그의 `provider`를 각각 본다. 기본값 `fake`는 모의다. `vllm`은 모델 호출 성공과 오류 코드까지 확인한다. |
-| 합성·송출 | [통화 워커](../ai-worker/interpretation/worker.py)가 [모의 TTS](../ai-worker/interpretation/fake_tts.py)와 [도착순 재생기](../ai-worker/interpretation/player.py)를 사용한다. 실제 합성 호출, 같은 발화의 송출, 상대 언어 음성 청취까지 확인해야 실제 통역이다. |
+| 합성·송출 | [통화 워커](https://github.com/kf-jungle/pingpong/blob/107c8056f63639f29a004f0882821b3af148698f/ai-worker/interpretation/worker.py)가 [모의 TTS](https://github.com/kf-jungle/pingpong/blob/107c8056f63639f29a004f0882821b3af148698f/ai-worker/interpretation/fake_tts.py)와 [도착순 재생기](https://github.com/kf-jungle/pingpong/blob/107c8056f63639f29a004f0882821b3af148698f/ai-worker/interpretation/player.py)를 사용한다. 실제 합성 호출, 같은 발화의 송출, 상대 언어 음성 청취까지 확인해야 실제 통역이다. |
 | 미연동 | [순번별 합성·재생 모듈](tts-playback.md)은 별도 구현이다. 이 모듈을 쓰는 통화 경로, 새로고침 후 방 복원, 실제 퇴장·종료, 기기 첫 재생 보고는 기준 코드에 연결되지 않았다. |
 
 [기존 프론트엔드 QA](qa-checklist.md)는 로컬 시연 기록이다. [API 연동표](api-integration.md)의 O는 표에 적힌 환경에서 확인한 범위에만 적용한다. X인 항목도 서버 일부가 구현돼 있을 수 있다.

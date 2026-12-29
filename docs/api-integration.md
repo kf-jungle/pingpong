@@ -243,13 +243,16 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 | X | D07 | 소희 | 개인 소켓 | 로그인 및 로그아웃에 맞춘 구독·해제 | — |
 | X | D08 | 지호 | LiveKit 화면 공유 | 공유 시작·시청·종료 | — |
 
+<a id="unlisted"></a>
+
+## 연동 ID가 없는 경로
+
+`bb54348`에서 별도 행을 찾지 못한 컨트롤러다. 경로 존재만으로 연동 완료나 담당을 확정하지 않는다.
+
+- **게스트 세션과 동의**　[POST /guest-sessions](../backend/src/main/java/com/pingpong/api/auth/GuestSessionController.java#L28) · [POST /guest-consents](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L52) · [PUT /guest-consents/{entryId}/transcript](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L66)
+- **방의 복제 설정**　[GET /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L34) · [PUT /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L39)
+- **샘플 검증과 미리 듣기**　[POST /voice-samples/{id}/recognize](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L34) · [POST /voice-samples/{id}/preview](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L52) · [POST /internal/voice-clones/check](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L62) · [POST /internal/voice-clones/reference](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L70) · [GET /voice-samples/{id}/availability](../backend/src/main/java/com/pingpong/api/voice/VoiceSampleController.java#L64)
+
 ## 팀 문서
 
-담당 변경은 노션의 역할 문서를, API 형식은 저장소의 명세를 먼저 확인한다. 동기화 시각은 한국 시간이다.
-
-- [역할 분담](https://app.notion.com/p/43d8179eb51f80cea243d1250e5b129c) · 2026-12-24 19:45:25 KST
-- [지호 역할](https://app.notion.com/p/4408179eb51f80bda567c123925a1072) · 2026-12-24 19:45:49 KST
-- [상철 역할](https://app.notion.com/p/4408179eb51f8052b9b0d5e2547103c5) · 2026-12-24 19:45:55 KST
-- [소희 역할](https://app.notion.com/p/4408179eb51f80d7b04cef0b73e18bba) · 2026-12-24 19:45:52 KST
-- [영민 역할](https://app.notion.com/p/4408179eb51f80c19251ffc9bb4c6683) · 2026-12-24 19:45:28 KST
-- API 명세: [메인](api/overview.md) · [REST](api/rest.md) · [WebSocket 이벤트](api/websocket.md) · [AI 인터페이스](api/ai-interface.md)
+[기능별 책임과 인계](guide/responsibilities.md) · [변경 이력](decisions/README.md) · [API 명세](api/README.md) · [공동 검증](qa-mvp.md)

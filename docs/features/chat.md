@@ -1,0 +1,91 @@
+# 서버와 메시지
+
+[합의 이력](#history) · [전체 기능](README.md) · [연결 표](../agreements/README.md) · [열린 안건](../guide/issues.md)
+
+<a id="server"></a>
+
+## 상시 서버와 채널
+
+[상철](../guide/responsibilities.md#상철) · 설계 중심
+
+- **받음**　[N11 채널 권한 · 영민](../agreements/README.md#n11)
+- **전달**　[N04 방 입장 · 영민](../agreements/README.md#n04) / [N05 채널 ID · 소희](../agreements/README.md#n05)
+
+카테고리·채널·서버 초대·탐색을 관리한다. 서버 초대만으로 파티방 입장을 확정하지 않는다. 텍스트 채널은 메시지를 담을 채널을 제공한다. 음성 채널은 기존 방 입장 절차를 사용한다. 채널 컨트롤러의 여러 요청은 아직 501이다.
+
+**책임과 인계**　상철이 채널 구성과 서버 탐색을 설계한다. 멤버 권한 검사와 방 입장은 영민, 메시지 전송은 소희, 통화 토큰은 지호의 경로를 사용한다.
+
+**검증**　읽기 전용 채널에는 멤버가 쓰지 못한다. 채널 권한을 잃은 뒤 기존 초대만으로 음성 채널에 들어가지 못한다.
+
+[ServerChannelController.java](../../backend/src/main/java/com/pingpong/api/server/ServerChannelController.java) · [ServerInviteController.java](../../backend/src/main/java/com/pingpong/api/server/ServerInviteController.java) · [glossary-server-translation.md](../api/p0/glossary-server-translation.md)
+
+<a id="social"></a>
+
+## 친구 관계·차단과 DM
+
+[영민](../guide/responsibilities.md#영민) · 설계 중심
+
+- **전달**　[N06 DM 참여 · 소희](../agreements/README.md#n06) / [N10 통화 초대 · 지호](../agreements/README.md#n10)
+
+친구 요청·응답·삭제, 재초대, 차단, 개인·그룹 DM의 참여 관계를 관리한다. DM 참여자가 확정되면 공통 메시지 전송과 개인 통화가 이 대화방을 참조한다. 차단·숨김·대화방 퇴장을 같은 상태로 두지 않는다.
+
+**책임과 인계**　영민은 관계와 접근 가능 여부를 관리한다. 소희의 메시지 전송, 지호의 개인 통화 요청에 동일한 관계 검사를 제공한다.
+
+**검증**　차단 뒤 새 초대·메시지·통화 요청이 동일한 정책을 따르는지 확인한다. DM 숨김으로 상대의 기록이 함께 사라지지 않아야 한다.
+
+[FriendController.java](../../backend/src/main/java/com/pingpong/api/friend/FriendController.java) · [BlockController.java](../../backend/src/main/java/com/pingpong/api/friend/BlockController.java) · [DmController.java](../../backend/src/main/java/com/pingpong/api/dm/DmController.java) · [room-friend-dm-file.md](../api/p0/room-friend-dm-file.md)
+
+<a id="messaging"></a>
+
+## 채널과 DM의 공통 메시지
+
+[소희](../guide/responsibilities.md#소희) · 설계 중심
+
+- **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 영민](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
+- **전달**　[N07 메시지 번역 · 상철](../agreements/README.md#n07)
+
+전송·수정·삭제·답장·스레드·반응·고정·멘션을 한 전송 경로로 설계한다. 메시지 API의 501 응답을 실제 전송으로 세지 않는다. 채널 또는 DM이 대화 공간을 제공한다. 권한 검사를 거쳐 메시지 ID를 발급하고 수신자에게 알린다. 검색·예약·알림·채팅 필터도 같은 식별자를 사용하도록 검토한다.
+
+**책임과 인계**　소희는 공통 메시지와 알림을 맡는다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.
+
+**검증**　응답 유실 후 재요청과 실시간 수신이 겹쳐도 한 번만 표시한다. 번역 실패를 원문 전송 실패로 보여주지 않는다.
+
+[MessageController.java](../../backend/src/main/java/com/pingpong/api/chat/MessageController.java) · [MessageReactionController.java](../../backend/src/main/java/com/pingpong/api/chat/MessageReactionController.java) · [NotificationSettingController.java](../../backend/src/main/java/com/pingpong/api/notification/NotificationSettingController.java) · [consent-voice-message.md](../api/p0/consent-voice-message.md)
+
+<a id="messaging-translation"></a>
+
+## 메시지와 초대 문구 번역
+
+[상철](../guide/responsibilities.md#상철) · 설계 중심
+
+- **받음**　[N07 메시지 번역 · 소희](../agreements/README.md#n07)
+
+저장된 메시지 또는 초대 문구를 사용자가 선택한 언어로 바꾼다. 실시간 음성 워커와 처리 경로가 다르다. 메시지 조회 권한과 대상 언어를 확인한 뒤 번역 결과를 원문 메시지와 연결하는 설계다. 초대 문구는 방의 원래 링크를 보존한다.
+
+**책임과 인계**　문맥과 용어 사용은 상철이 결정한다. 원문의 수정·삭제와 표시 상태는 소희, 초대 유효성은 영민이 맡는다.
+
+**검증**　번역을 기다리는 동안 원문이 수정되거나 삭제되면 오래된 결과가 새 원문에 붙지 않아야 한다. 초대 코드의 앞자리 0을 보존한다.
+
+[MessageTranslationController.java](../../backend/src/main/java/com/pingpong/api/translation/MessageTranslationController.java) · [RoomDraftController.java](../../backend/src/main/java/com/pingpong/api/agent/RoomDraftController.java) · [rest.md](../api/rest.md)
+
+<a id="messaging-files"></a>
+
+## 일반 파일 업로드와 접근 권한
+
+[영민](../guide/responsibilities.md#영민) · 설계 중심
+
+- **전달**　[N08 첨부 파일 · 소희](../agreements/README.md#n08) / [N09 프로필 파일 · 지호](../agreements/README.md#n09)
+
+채팅 첨부와 프로필 사진의 공통 업로드 경로를 맡는다. 복제용 음성 샘플은 별도로 관리한다. 일반 파일의 업로드 권한과 조회 권한을 구분한다. 업로드가 끝난 파일을 메시지나 프로필에 연결하고 접근이 제한된 사용자는 다운로드를 거절하는 설계다.
+
+**책임과 인계**　영민은 파일 수명·권한·용량 검사를 관리한다. 소희의 채팅과 지호의 프로필은 파일 식별자를 사용한다. 음성 샘플 접근 권한을 일반 파일로 재사용하지 않는다.
+
+**검증**　첨부가 완료되기 전에 전송을 시도하거나 채널을 나간 뒤 다운로드할 때 허용되지 않은 파일이 노출되지 않아야 한다.
+
+[FileController.java](../../backend/src/main/java/com/pingpong/api/file/FileController.java) · [ProfileController.java](../../backend/src/main/java/com/pingpong/api/profile/ProfileController.java) · [room-friend-dm-file.md](../api/p0/room-friend-dm-file.md)
+
+<a id="history"></a>
+
+## 합의 이력
+
+[기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.
