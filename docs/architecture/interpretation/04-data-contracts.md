@@ -2,6 +2,8 @@
 
 [전체 목차](README.md)　·　[아키텍처 그림](architecture.png)　·　[공통 예시](examples.json)
 
+> **참고 · 필요한 필드만 찾기**　[내 인계 구간](README.md#start)에 쓰는 요청과 결과만 대조한다. 공용 필드의 타입과 필수 여부는 [공식 API](../../api/README.md)와 [계약 예시](../../../contracts/README.md)를 따른다. 서버 C 내부 객체의 구성은 개발안이다.
+
 [공유 ID](#identity) · [단계별 객체](#objects) · [서버 A](#network) · [GPU 1 인식](#gpu1) · [GPU 2 번역](#gpu2) · [GPU 3 합성](#gpu3)
 
 <a id="identity"></a>

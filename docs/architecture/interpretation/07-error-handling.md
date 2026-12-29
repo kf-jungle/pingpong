@@ -2,6 +2,8 @@
 
 [전체 목차](README.md)　·　[아키텍처 그림](architecture.png)　·　[공통 예시](examples.json)
 
+> **참고 · 장애별 처리 방법**　[권한별 차단](01-roles.md#voice)과 [기본음 재시도 한도](01-roles.md#stream)는 함께 맞춘다. 전체 마감 안에서의 시간 배분과 내부 로그 구성은 개발안이다.
+
 <a id="failures"></a>
 
 ## 실패한 단계부터 찾기

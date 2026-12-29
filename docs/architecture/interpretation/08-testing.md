@@ -2,9 +2,11 @@
 
 [전체 목차](README.md)　·　[아키텍처 그림](architecture.png)　·　[공통 예시](examples.json)
 
+> **참고 · 개발 순서와 테스트 작성법**　[내 인계 구간의 확인 예시](README.md#start)가 연동 기준이다. 아래의 작업 순서, 대역과 테스트 파일 구성은 필요할 때 선택한다.
+
 <a id="testing"></a>
 
-## 담당자별 시작점과 완료 기준
+## 담당자별 시작점과 테스트 예시
 
 **1차 작업은 병렬로 진행한다.** 각자 [공통 예시](examples.json)의 `flow`를 입력으로 쓴다. 테스트용 `u17`에서 상철의 STT 결과에 두 표시가 `false`인 상태에서 영민의 긴급 판별 결과 `true`로 바뀌는 경계를 확인할 수 있다.
 
@@ -33,7 +35,7 @@
 실행 위치는 `ai-worker/`다. 예를 들어 `uv run pytest -q tests/test_stages.py tests/test_voice.py`로 기존 동작을 확인한다. 위 파일들은 기존 회귀 검사다. ★ 함수의 예시는 구현 PR에서 별도 테스트로 연결한다.
 
 <details>
-<summary>바로 실행하기 · GPU 없이 여섯 단계 객체의 필드와 두 표시의 네 조합를 확인한다</summary>
+<summary>바로 실행하기 · GPU 없이 여섯 단계 객체의 필드와 두 표시의 네 조합을 확인한다</summary>
 
 저장소의 `ai-worker/`에서 실행한다. JSON의 배열은 단계 객체에 전달하기 전에 튜플로 바꾼다.
 

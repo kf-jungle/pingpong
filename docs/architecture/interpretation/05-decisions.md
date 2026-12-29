@@ -2,6 +2,8 @@
 
 [전체 목차](README.md)　·　[아키텍처 그림](architecture.png)　·　[공통 예시](examples.json)
 
+> **참고 · 판단 방법**　함께 맞출 결과는 [긴급·취소](01-roles.md#directive)와 [음색·권한](01-roles.md#voice)에 있다. 아래의 구문 비교 방식과 내부 함수 구성은 담당자가 선택한다.
+
 [영민 · 긴급과 취소](#directives)　[소희 · 음색 선택](#voice)　[상철 · 의성어](#sound)　[장문 처리 실험](09-open-questions.md#segments)
 
 <a id="directives"></a>
