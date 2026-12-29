@@ -586,6 +586,11 @@ test("왼쪽 음성 채널에서 최초 입장과 재입장마다 마이크를 �
   }
 });
 
+function pickLanguage(group: string, name: string) {
+  const choices = within(screen.getByRole("radiogroup", { name: group }));
+  fireEvent.click(choices.getByRole("radio", { name }));
+}
+
 test("방을 만든 직후에만 코드 발급과 마이크를 끈 통화 연결을 한 번씩 요청한다", async () => {
   vi.stubEnv("DEV", false);
   vi.stubGlobal("crypto", webcrypto);
@@ -620,16 +625,14 @@ test("방을 만든 직후에만 코드 발급과 마이크를 끈 통화 연결
   change("방 이름", "현재 방");
   change("게임", "valorant");
   click("다음");
-  change("이 방에서 쓸 닉네임", "나");
-  change("내 언어", "ja");
-  expect(screen.queryByLabelText("듣기 언어")).toBeNull();
-  click("듣기 언어 따로 설정");
-  change("듣기 언어", "en");
+  change("닉네임", "나");
+  pickLanguage("내 언어", "日本語");
+  fireEvent.click(screen.getByRole("button", { name: /^듣기 언어/ }));
+  pickLanguage("듣기 언어", "English");
   fireEvent.click(screen.getByLabelText(/필수.*게스트 이용약관/));
   fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
-  click("설정 확인");
   expect(requests).toEqual([]);
-  click("방 만들기");
+  click("만들기");
   await screen.findByText("음성 연결됨");
   expect(info.room.game).toBe("valorant");
   const heading = screen.getByRole("heading", { name: "현재 방" });
@@ -666,11 +669,10 @@ test("방을 만든 직후에만 코드 발급과 마이크를 끈 통화 연결
     vi.fn(async () => Response.json(preview)),
   );
   openRoom("/i/test-link");
-  await screen.findByLabelText("닉네임");
-  const language = (label: string) =>
-    screen.getByLabelText<HTMLSelectElement>(label).value;
-  expect(language("내 언어")).toBe("ja");
-  expect(language("듣기 언어")).toBe("en");
+  const nickname = await screen.findByLabelText<HTMLInputElement>("닉네임");
+  const entry = new FormData(nickname.form!);
+  expect(entry.get("speak_lang")).toBe("ja");
+  expect(entry.get("listen_lang")).toBe("en");
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
 });
 
@@ -944,7 +946,7 @@ test("미리보기의 방 종료와 참여자 퇴장은 기존 세션을 바꾸�
 });
 
 test.each([
-  ["/rooms/new", "설정 확인"],
+  ["/rooms/new", "만들기"],
   ["/rooms/join", "임시방 입장"],
   ["/i/test-link", "임시방 입장"],
 ])("참여 중인 방이 없으면 %s에서 %s을 제공한다", async (path, name) => {
@@ -1325,9 +1327,7 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
           name: /대화 기록 저장/,
         }).checked,
       ).toBe(false);
-      fireEvent.change(screen.getByLabelText("내 언어"), {
-        target: { value: "ja" },
-      });
+      pickLanguage("내 언어", "日本語");
       fireEvent.click(screen.getByRole("button", { name: "임시방 입장" }));
       await screen.findByRole("button", { name: "통화 연결" });
       expect(entry).toMatchObject({

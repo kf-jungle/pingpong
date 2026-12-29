@@ -1,8 +1,15 @@
 import { AvailableRoom } from "./RoomRecovery";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
-import { covers } from "../party/gameCovers";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ComponentProps,
+} from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
@@ -43,7 +50,96 @@ function options(list: Record<string, string>) {
 
 const glossaryNotice = "게임에 연결된 기본 용어가 있으면 적용해요.";
 
-function RoomSettings({ temporary }: { temporary: boolean }) {
+type FieldName = "room" | "nickname" | "terms_accepted" | "ai_processing";
+type FieldErrors = Partial<Record<FieldName, string>>;
+
+function nameError(label: string, value: unknown, limit: number) {
+  const text = String(value ?? "");
+  return text.trim()
+    ? nameLengthError(text, limit)
+    : `${label}을 입력해 주세요.`;
+}
+
+function entryErrors(data: FormData, settings: boolean): FieldErrors {
+  if (settings)
+    return { room: nameError("방 이름", data.get("room"), roomNameLimit) };
+  const consentError = (name: string) =>
+    data.has(name) ? "" : "필수 항목에 동의해 주세요.";
+  return {
+    nickname: nameError("닉네임", data.get("nickname"), nicknameLimit),
+    terms_accepted: consentError("terms_accepted"),
+    ai_processing: consentError("ai_processing"),
+  };
+}
+
+type FieldState = {
+  errors: FieldErrors;
+  clearError: (...names: FieldName[]) => void;
+};
+
+function NameField({
+  label,
+  error,
+  ...input
+}: { label: string; error?: string } & ComponentProps<"input">) {
+  const id = useId();
+  return (
+    <div className="room-wide">
+      <label>
+        <span className="room-required">{label}</span>
+        <input
+          {...input}
+          required
+          aria-invalid={!!error}
+          aria-describedby={error ? id : undefined}
+        />
+      </label>
+      {error && (
+        <p className="room-error" id={id}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const minCapacity = 2;
+const maxCapacity = 10;
+
+function Capacity() {
+  const id = useId();
+  const [capacity, setCapacity] = useState(4);
+  // disabled로 막으면 끝 값에 닿는 순간 키보드 위치를 잃으므로 aria-disabled로 알린다.
+  const step = (label: string, sign: string, next: number) => (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={next < minCapacity || next > maxCapacity}
+      onClick={() =>
+        setCapacity(Math.min(maxCapacity, Math.max(minCapacity, next)))
+      }
+    >
+      {sign}
+    </button>
+  );
+  return (
+    <div className="room-capacity" role="group" aria-labelledby={id}>
+      <span id={id}>최대 인원</span>
+      <div>
+        {step("한 명 줄이기", "−", capacity - 1)}
+        <output aria-live="polite">{capacity}명</output>
+        {step("한 명 늘리기", "+", capacity + 1)}
+      </div>
+      <input type="hidden" name="capacity" value={capacity} />
+    </div>
+  );
+}
+
+function RoomSettings({
+  temporary,
+  errors,
+  clearError,
+}: { temporary: boolean } & FieldState) {
   const { state } = useLocation();
   const game =
     typeof state?.game === "string" && Object.hasOwn(games, state.game)
@@ -52,37 +148,20 @@ function RoomSettings({ temporary }: { temporary: boolean }) {
   return (
     <fieldset className="room-fields room-settings">
       <legend>방 설정</legend>
-      <label className="room-wide">
-        방 이름
-        <input
-          name="room"
-          onChange={({ currentTarget }) =>
-            currentTarget.setCustomValidity(
-              nameLengthError(currentTarget.value, roomNameLimit),
-            )
-          }
-          placeholder="예) 듀오 연습"
-          required
-          pattern=".*\S.*"
-          title="공백 외의 문자를 입력해 주세요."
-        />
-      </label>
+      <NameField
+        label="방 이름"
+        name="room"
+        placeholder="예) 듀오 연습"
+        error={errors.room}
+        onChange={() => clearError("room")}
+      />
       <label>
         게임
         <select name="game" defaultValue={game}>
           {options(games)}
         </select>
       </label>
-      <label>
-        최대 인원
-        <select name="capacity" defaultValue="4">
-          {Array.from({ length: 9 }, (_, i) => (
-            <option key={i} value={i + 2}>
-              {i + 2}명
-            </option>
-          ))}
-        </select>
-      </label>
+      <Capacity />
       {temporary ? (
         <input type="hidden" name="visibility" value="private" />
       ) : (
@@ -103,8 +182,17 @@ function RoomSettings({ temporary }: { temporary: boolean }) {
 
 const languageKey = "pingpong:room:languages";
 
+function browserLanguage(): Lang {
+  for (const tag of navigator.languages) {
+    const lang = langSchema.safeParse(tag.split("-")[0].toLowerCase());
+    if (lang.success) return lang.data;
+  }
+  return "ko";
+}
+
 function savedLanguages() {
-  const defaults = { speakLang: "ko", listenLang: "ko" } as const;
+  const lang = browserLanguage();
+  const defaults = { speakLang: lang, listenLang: lang };
   try {
     const raw = localStorage.getItem(languageKey);
     if (!raw) return defaults;
@@ -161,162 +249,101 @@ const consentNotices = [
 ] as const;
 
 type ConsentNotice = (typeof consentNotices)[number];
+type Consents = Record<ConsentNotice["name"], boolean>;
 
 function Profile({
-  creating,
+  consents,
+  setConsents,
   openNotice,
+  errors,
+  clearError,
 }: {
-  creating: boolean;
+  consents: Consents;
+  setConsents: (consents: Consents) => void;
   openNotice: (item: ConsentNotice) => void;
-}) {
+} & FieldState) {
   const [saved] = useState(savedLanguages);
-
-  const [consents, setConsents] = useState({
-    terms_accepted: false,
-    ai_processing: false,
-
-    transcript: false,
-  });
-  const selected = Object.values(consents);
-  const all = selected.every(Boolean);
-  function checkbox(name: keyof typeof consents) {
-    return {
-      name,
-      checked: consents[name],
-      onChange: ({ currentTarget }: React.ChangeEvent<HTMLInputElement>) => {
-        const checked = currentTarget.checked;
-        setConsents({ ...consents, [name]: checked });
-      },
-    };
-  }
+  const errorId = useId();
+  const consentError = errors.terms_accepted || errors.ai_processing;
   return (
     <>
       <fieldset className="room-fields">
         <legend className="sr-only">내 프로필</legend>
-        <label className="room-wide">
-          {creating ? "이 방에서 쓸 닉네임" : "닉네임"}
-          <input
-            name="nickname"
-            onChange={({ currentTarget }) =>
-              currentTarget.setCustomValidity(
-                nameLengthError(currentTarget.value, nicknameLimit),
-              )
-            }
-            placeholder="이 방에서 쓸 이름"
-            required
-            pattern=".*\S.*"
-            title="공백 외의 문자를 입력해 주세요."
-          />
-        </label>
+        <NameField
+          label="닉네임"
+          name="nickname"
+          error={errors.nickname}
+          onChange={() => clearError("nickname")}
+        />
         <RoomLanguages {...saved} />
-        <p>
-          기본 목소리로 바로 입장해요. 내 목소리는 입장 후 방 설정에서 등록할 수
-          있어요.
-        </p>
       </fieldset>
       <fieldset className="room-consents">
-        <legend>통역 및 기록 동의</legend>
-        <label className="room-consent-all">
-          <input
-            type="checkbox"
-            ref={(node) => {
-              if (node) node.indeterminate = !all && selected.some(Boolean);
-            }}
-            checked={all}
-            onChange={({ currentTarget: { checked } }) => {
-              setConsents({
-                terms_accepted: checked,
-                ai_processing: checked,
-
-                transcript: checked,
-              });
-            }}
-          />
-          전체 동의 <span>선택 항목 포함</span>
-        </label>
-        {consentNotices.map((item) => (
-          <div
-            className="room-consent-row"
-            data-required={item.required}
-            key={item.name}
-          >
-            <label>
-              <input
-                type="checkbox"
-                {...checkbox(item.name)}
-                required={item.required}
-              />
-              {item.required ? <strong>필수</strong> : <span>선택</span>}
-              {item.title}
-            </label>
-            <button
-              type="button"
-              aria-label={item.title + " 보기"}
-              aria-haspopup="dialog"
-              onClick={() => openNotice(item)}
-            >
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
-        <p>모두가 동의해야 대화 기록을 저장해요.</p>
+        <legend className="sr-only">통역 및 기록 동의</legend>
+        {consentNotices.map((item) => {
+          const invalid = item.required && !!errors[item.name];
+          return (
+            <div className="room-consent-row" key={item.name}>
+              <label>
+                <input
+                  type="checkbox"
+                  name={item.name}
+                  checked={consents[item.name]}
+                  onChange={({ currentTarget: { checked } }) => {
+                    setConsents({ ...consents, [item.name]: checked });
+                    if (item.required) clearError(item.name);
+                  }}
+                  required={item.required}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? errorId : undefined}
+                />
+                {item.required ? <strong>필수</strong> : <span>선택</span>}
+                {item.title}
+              </label>
+              <button
+                type="button"
+                aria-label={item.title + " 보기"}
+                aria-haspopup="dialog"
+                onClick={() => openNotice(item)}
+              >
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
+        {consentError && (
+          <p className="room-error" id={errorId}>
+            {consentError}
+          </p>
+        )}
       </fieldset>
     </>
   );
 }
 
-function Summary({ data }: { data: FormData }) {
-  const text = (key: string) => String(data.get(key) ?? "").trim();
-  const language = (key: string) =>
-    Object.entries(languages).find(([id]) => id === text(key))?.[1];
-  const game = text("game");
+function AllConsents({
+  consents,
+  disabled,
+  onChange,
+}: {
+  consents: Consents;
+  disabled?: boolean;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const selected = Object.values(consents);
+  const all = selected.every(Boolean);
   return (
-    <dl className="room-summary" tabIndex={-1} aria-label="설정 확인">
-      <div className="room-summary-game">
-        <dt className="sr-only">방 정보</dt>
-        <dd>
-          {Object.hasOwn(covers, game) && (
-            <svg
-              width="50"
-              height="50"
-              viewBox="0 0 480 270"
-              preserveAspectRatio="xMidYMid slice"
-              aria-hidden="true"
-            >
-              <use
-                href={
-                  "/game-icons.svg#art-" + covers[game as keyof typeof covers]
-                }
-              />
-            </svg>
-          )}
-          <div>
-            <b>{text("room")}</b>
-            <p>
-              {gameName(game)} · 최대 {text("capacity")}명
-            </p>
-          </div>
-        </dd>
-      </div>
-      <div>
-        <dt>닉네임</dt>
-        <dd>{text("nickname")}</dd>
-      </div>
-      <div>
-        <dt>말하기 / 듣기</dt>
-        <dd>
-          {language("speak_lang")} / {language("listen_lang")}
-        </dd>
-      </div>
-      <div>
-        <dt>통역 음성</dt>
-        <dd>기본 목소리</dd>
-      </div>
-      <div>
-        <dt>기록 저장 동의</dt>
-        <dd>{data.has("transcript") ? "동의" : "미동의"}</dd>
-      </div>
-    </dl>
+    <label className="room-consent-all">
+      <input
+        type="checkbox"
+        ref={(node) => {
+          if (node) node.indeterminate = !all && selected.some(Boolean);
+        }}
+        checked={all}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      전체 동의(선택 포함)
+    </label>
   );
 }
 
@@ -355,15 +382,21 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const serverDemo = import.meta.env.DEV && !invite && state?.guest !== true;
   const formRef = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState<ConsentNotice | null>(null);
-  const [review, setReview] = useState<FormData | null>(null);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [consents, setConsents] = useState<Consents>({
+    terms_accepted: false,
+    ai_processing: false,
+    transcript: false,
+  });
   const [step, setStep] = useState<"server" | "settings" | "profile">(
     serverDemo ? "server" : "settings",
   );
   const [server, setServer] = useState("");
   const serverParty = serverDemo && step === "server";
   const settings = !invite && step === "settings";
-  const profile = !invite && step === "profile" && !review;
+  const profile = !invite && step === "profile";
   const submitting = useRef(false);
+  const advanced = useRef(false);
   const action = invite ? "join" : "create";
   const [confirmation, setConfirmation] = useState<FormData | null>(null);
 
@@ -422,21 +455,27 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     void navigate(serverDemo ? "/screens/home" : "/screens/login", {
       replace: true,
     });
-  const stage = settings ? 1 : profile ? 2 : 3;
+  const stage = settings ? 1 : 2;
   useEffect(() => {
     if (invite || serverParty || confirmation || uncertain) return;
     const form = formRef.current;
     form?.closest("dialog")?.scrollTo?.(0, 0);
     form
       ?.querySelector<HTMLElement>(
-        settings
-          ? '[name="room"]'
-          : profile
-            ? '[name="nickname"]'
-            : ".room-summary",
+        settings ? '[name="room"]' : '[name="nickname"]',
       )
       ?.focus({ preventScroll: true });
-  }, [invite, serverParty, settings, profile, confirmation, uncertain]);
+  }, [invite, serverParty, settings, confirmation, uncertain]);
+
+  const fields: FieldState = {
+    errors,
+    clearError: (...names) =>
+      setErrors((current) => {
+        const next = { ...current };
+        for (const name of names) delete next[name];
+        return next;
+      }),
+  };
 
   function submit(data: FormData) {
     if (submitting.current || busy || full || invalid || uncertain) return;
@@ -456,26 +495,43 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     <form
       className="room-card"
       ref={formRef}
+      noValidate
+      // "다음"을 빠르게 두 번 누르거나 Enter를 누르고 있으면 다음 입력이 새로 나온 단계의 동의 항목이나 "만들기"에 닿는다.
+      onClickCapture={(event) => {
+        if (event.detail <= 1) advanced.current = false;
+        else if (advanced.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (submitting.current || busy || full || invalid || uncertain) return;
-        if (useSession.getState().current) return;
+        if (confirmation || useSession.getState().current) return;
         if (import.meta.env.DEV && serverParty) {
           if (!servers.includes(server)) return;
           switchServer(server);
           void navigate("/screens/party-confirm");
           return;
         }
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const found = entryErrors(data, settings);
+        const wrong = Object.entries(found).find(([, error]) => error)?.[0];
+        // 화면 낭독기가 이유까지 읽도록 오류를 먼저 그린 뒤 초점을 옮긴다.
+        flushSync(() => setErrors(found));
+        if (wrong) {
+          form.querySelector<HTMLElement>(`[name="${wrong}"]`)?.focus();
+          return;
+        }
         if (settings) {
+          advanced.current = true;
           setStep("profile");
           return;
         }
-        const data = review ?? new FormData(event.currentTarget);
-        if (!invite && !review) {
-          setReview(data);
-          return;
-        }
-        if (confirmation) return;
         if (needsConfirmation(action)) setConfirmation(data);
         else submit(data);
       }}
@@ -509,10 +565,10 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       )}
       {!invite && !serverParty && !uncertain && !confirmation && (
         <div className="room-step" role="status">
-          <span>{stage} / 3</span>
-          {settings ? "방 설정" : profile ? "프로필과 동의" : "설정 확인"}
+          <span>{stage} / 2</span>
+          {settings ? "방 설정" : "프로필과 동의"}
           <span className="room-progress" aria-hidden="true">
-            {[1, 2, 3].map((index) => (
+            {[1, 2].map((index) => (
               <i
                 key={index}
                 className={index <= stage ? "active" : undefined}
@@ -567,7 +623,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           hidden={!settings}
           disabled={busy || (!settings && !profile)}
         >
-          <RoomSettings temporary={!serverDemo} />
+          <RoomSettings temporary={!serverDemo} {...fields} />
         </fieldset>
       )}
       <fieldset
@@ -575,17 +631,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         hidden={hideProfile}
         disabled={busy || hideProfile}
       >
-        <Profile creating={!invite && !serverDemo} openNotice={setNotice} />
+        <Profile
+          consents={consents}
+          setConsents={setConsents}
+          openNotice={setNotice}
+          {...fields}
+        />
       </fieldset>
-      {/* 요약을 접어 직전 제출 버튼을 연속 클릭해도 확인 버튼과 겹치지 않게 한다. */}
-      {review && !uncertain && !confirmation && (
-        <>
-          <Summary data={review} />
-          <p className="room-auto-note">
-            방을 만들면 초대 코드가 발급되고 마이크를 끈 채 통화에 연결돼요.
-          </p>
-        </>
-      )}
       {confirmation && !full && !invalid ? (
         <>
           <p role="alert">{entryWarning[action]}</p>
@@ -655,11 +707,28 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           {enter.isError && <p role="alert">{roomEntryError(enter.error)}</p>}
           {!invalid && (
             <div className="room-actions">
+              {(invite || profile) && (
+                <AllConsents
+                  consents={consents}
+                  disabled={busy}
+                  onChange={({ currentTarget: { checked } }) => {
+                    setConsents({
+                      terms_accepted: checked,
+                      ai_processing: checked,
+                      transcript: checked,
+                    });
+                    fields.clearError("terms_accepted", "ai_processing");
+                  }}
+                />
+              )}
               {profile && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setStep("settings")}
+                  onClick={() => {
+                    enter.reset();
+                    setStep("settings");
+                  }}
                 >
                   이전
                 </button>
@@ -669,23 +738,8 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                   취소
                 </button>
               )}
-              {review && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    enter.reset();
-                    setReview(null);
-                  }}
-                >
-                  {serverDemo ? "수정" : "이전"}
-                </button>
-              )}
               <button
-                key={review ? "create" : step}
-                onClick={(event) => {
-                  if (review && event.detail > 1) event.preventDefault();
-                }}
+                key={step}
                 type="submit"
                 disabled={busy || (serverParty && !server)}
               >
@@ -693,13 +747,11 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                   ? "처리 중…"
                   : invite
                     ? "임시방 입장"
-                    : review
-                      ? "방 만들기"
-                      : serverParty
-                        ? "서버 파티 설정"
-                        : settings
-                          ? "다음"
-                          : "설정 확인"}
+                    : serverParty
+                      ? "서버 파티 설정"
+                      : settings
+                        ? "다음"
+                        : "만들기"}
               </button>
             </div>
           )}
