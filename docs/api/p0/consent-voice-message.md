@@ -85,9 +85,9 @@ P0 API 12개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `file_name` | string | O | 파일 이름 | 명세(검토 중) |
-| `content_type` | string | O | MIME 형식 | 명세(검토 중) |
-| `size_bytes` | integer | O | 파일 크기(바이트) | 명세(검토 중) |
+| `file_name` | string | O | 영문·숫자·`_`·`-` 1~100자와 확장자 `.wav` 또는 `.webm` | 현재 구현 |
+| `content_type` | string | O | 확장자에 따라 `audio/wav` 또는 `audio/webm` | 현재 구현 |
+| `size_bytes` | integer | O | [등록 검사](../../../backend/src/main/java/com/pingpong/api/voice/VoiceSampleController.java) 기준 1~2,097,152바이트. Java `Long`, 소수·문자열 불가 | 현재 구현 |
 
 ```json
 {
@@ -101,7 +101,7 @@ P0 API 12개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `voice_sample_id` | string | O | 목소리 샘플 ID. 입장 요청의 `voice_sample_id`에 사용 | 명세(검토 중) |
+| `voice_sample_id` | string | O | 목소리 샘플 ID. 임시방은 입장 후 [전용 PUT](../voice-sample.md#설정과-보관)으로 연결 | 명세(검토 중) |
 | `upload_url` | string | O | S3 업로드용 서명 URL(Presigned URL) | 명세(검토 중) |
 | `expires_at` | string(UTC 시각) | O | 업로드 주소 만료 시각 | 명세(검토 중) |
 
@@ -123,8 +123,7 @@ P0 API 12개다.
 **참고**
 
 - 브라우저가 `upload_url`에 `PUT`으로 파일을 직접 올린다. `Content-Type`은 요청에 적은 `content_type`과 같아야 한다. [Amazon S3 문서](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
-- 서버는 입장할 때 소유자, 업로드 여부, 실제 크기를 확인한다. 확인에 실패했을 때의 응답은 상위 페이지 "팀 확인이 필요한 항목" 8번 참고.
-- 게스트의 녹음은 방이 끝나면 삭제한다.
+- 임시방 생성·초대 입장 요청에는 샘플 ID를 넣지 않는다. 등록 후 사용 가능 여부, 방별 선택, 회원·게스트별 정리 시점은 [샘플 설정과 보관](../voice-sample.md#설정과-보관)을 따른다.
 
 ### DELETE /voice-samples/{voice_sample_id}
 

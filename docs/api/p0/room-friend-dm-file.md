@@ -50,12 +50,13 @@ P0 API 27개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `name` | string | O | 방 이름 | 명세 |
+| `name` | string | O | 양끝 공백을 뺀 1~26자(UTF-16 기준). NUL 금지 | 명세 |
 | `game` | string | O | 게임 키. `GET /games`의 `game` 값 | 명세 |
 | `map` | string 또는 null | X | 맵 키. 선택하지 않으면 생략 | 명세 |
-| `capacity` | integer | O | 정원. 허용 범위는 미정 | 명세 |
+| `capacity` | integer | O | 2~10명. [방 생성 검사](../../../backend/src/main/java/com/pingpong/api/room/PartyRoomService.java) | 명세 |
 | `visibility` | string | O | 공개 범위. `public`, `private` | 명세 |
-| `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
+| `nickname` | string | O | 양끝 공백을 뺀 1~20자(UTF-16 기준). NUL 금지 | 명세 |
+| `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
@@ -189,7 +190,7 @@ P0 API 27개다.
 | `participants[].number` | integer | O | 방 안에서 쓰는 참여자 번호 | 명세 |
 | `participants[].nickname` | string | O | 닉네임 | 명세 |
 | `participants[].speak_lang` | string | O | 발화 언어 | 명세 |
-| `my_session_version` | integer | O | 본인 참여 상태의 변경 번호 | 명세 |
+| `my_session_version` | integer | O | 본인 참여 상태의 변경 번호. [기대 버전 범위](#임시방-복귀)와 동일 | 명세 |
 | `my_consents` | `Consents` | O | 본인의 현재 동의 세 항목. 다른 참여자에게 전송하지 않는다 | 명세 |
 | `my_settings` | `Settings` | O | 내 통역 설정 | 명세 |
 | `interpretation_status` | object | O | 통역 상태 | 명세(검토 중) |
@@ -398,7 +399,8 @@ P0 API 27개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `nickname` | string | O | 방에서 사용할 닉네임 | 명세 |
+| `nickname` | string | O | 양끝 공백을 뺀 1~20자(UTF-16 기준). NUL 금지 | 명세 |
+| `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
@@ -463,6 +465,17 @@ P0 API 27개다.
 ## 임시방 복귀
 
 세 경로의 공통 접두사는 `/api/v1`이다. 브라우저는 복귀용 방 ID와 토큰을 저장소에 기록하지 않는다. 복귀를 위해 새 게스트를 발급하지 않는다. 기존에 참여한 사용자와 입장 시의 로그인 또는 게스트 세션을 함께 확인한다.
+
+**[복귀](../../../backend/src/main/java/com/pingpong/api/room/RoomRecoveryController.java)와 [통화 상태](../../../backend/src/main/java/com/pingpong/api/room/RoomCallStateController.java)의 공통 형식**　별도 표시가 없으면 필수이며 `null`과 생략을 허용하지 않는다. 앞서 받은 버전은 그대로 돌려보낸다.
+
+| 경로 | 필드와 타입 | 허용값·생략 조건 |
+|---|---|---|
+| 현재 상태 | `state: string` | 아래 여섯 상태 중 하나. `no_session`, `none`은 이 값만 반환 |
+| 현재 상태의 참여 정보 | `room_id, participant_id: string`, `session_version: integer`, `reconnect_deadline_at: string 또는 null` | 참여 정보가 있을 때 한 묶음. 기한은 UTC ISO 8601, 없으면 `null` |
+| 복귀·통화 요청 | `expected_session_version: integer` | 0~9,007,199,254,740,991. Java `long`과 JS 안전 정수의 공통 범위. 문자열·소수 거부. 응답의 `session_version`도 같은 단위의 버전 번호 |
+| 복귀 요청 | `expected_participant_id: string`, `confirm_transfer: boolean`, 선택 `code: string` | ID는 공백뿐인 값 금지, 최대 128자. 승인 여부는 직접 전송. 초대가 아니면 코드를 생략한다. 보낼 때는 `[A-Za-z0-9_-]{1,128}`, `null` 불가 |
+| 복귀 응답 | [EntryResponse](README.md#entryresponse) + `resume_target: string`, `session_version: integer` | `room` 또는 `call`, 교체 후 버전 |
+| 통화 요청·응답 | `target: string` + 요청 `participant_sid: string`, 응답 `session_version: integer` | `room` 또는 `call`. SID는 두 요청 모두 공백뿐인 값 금지, 최대 128자 |
 
 ### GET /room-sessions/current
 
