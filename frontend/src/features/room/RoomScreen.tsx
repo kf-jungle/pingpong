@@ -1,3 +1,4 @@
+import { inviteCodeFromPath } from "./roomSchemas";
 import { RoomRecovery } from "./RoomRecovery";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
@@ -101,6 +102,7 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
 
 export function RoomScreen({ home }: { home?: ReactNode }) {
   const { pathname, state } = useLocation();
+  const link = inviteCodeFromPath(pathname);
   const current = useSession((s) => s.current);
   // 퇴장 시 세션이 먼저 지워지고 화면이 바뀐다. 이 사이에 자동 복귀를 시작하지 않는다.
   const [showedRoom, setShowedRoom] = useState(!!current);
@@ -111,9 +113,9 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   // 뒤로 가기로 연 과거 화면에서 나중에 입력한 초대를 사용하지 않는다.
   const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
-    if (pathname.startsWith("/rooms/") || pathname.startsWith("/i/"))
+    if (pathname.startsWith("/rooms/") || link !== null)
       document.title = "임시방 · PingPong";
-  }, [pathname]);
+  }, [pathname, link]);
   if (pathname === "/rooms/current") {
     if (current) {
       if (!showedRoom) setShowedRoom(true);
@@ -131,12 +133,11 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   if (
     !import.meta.env.DEV &&
     !["/rooms/new", "/rooms/join", "/rooms/current"].includes(pathname) &&
-    !pathname.startsWith("/i/")
+    link === null
   )
     return <Navigate to="/" replace />;
   const backdrop =
     import.meta.env.DEV && !state?.guest ? home : <WebScreen backdrop />;
-  const link = pathname.startsWith("/i/") ? pathname.slice(3) : null;
   const code = link ?? (pathname === "/rooms/join" ? invite?.code : undefined);
   if (current && !entering) {
     // 새로 입장한 화면에서만 등록을 안내한다. 초대 링크를 다시 열거나 복귀할 때는 방으로 간다.

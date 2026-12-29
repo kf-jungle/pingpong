@@ -8,6 +8,7 @@ import { createLiveCall, type CallState } from "../call/liveCall";
 import {
   joinRoomCall,
   leaveRoomCall,
+  setRoomInterpretationEnabled,
   setRoomInterpretationVolume,
   useRoomCall,
 } from "./roomCall";
@@ -74,6 +75,7 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
     join,
     setParticipants,
     setMicrophone: vi.fn(),
+    setInterpretationEnabled: vi.fn(),
     setInterpretationVolume: vi.fn(),
     startSound: vi.fn(),
     leave,
@@ -397,6 +399,20 @@ test("복귀 보고가 실패하고 종료 반영이 늦어지면 대기 전환�
   }
   expect(useRoomSession.getState().sessionVersion).toBe(3);
   expect(useRoomCall.getState().retryStatus).toBeNull();
+});
+
+test("듣기 모드 전환을 현재 통화에 적용하고 방을 나가면 초기화한다", async () => {
+  const { reportGuest } = await startCall();
+  reportGuest();
+  const live = vi.mocked(createLiveCall).mock.results[0].value;
+  setRoomInterpretationEnabled(false);
+  expect(live.setInterpretationEnabled).toHaveBeenLastCalledWith(false);
+  setRoomInterpretationEnabled(true);
+  expect(live.setInterpretationEnabled).toHaveBeenLastCalledWith(true);
+  setRoomInterpretationEnabled(false);
+  expect(useRoomCall.getState().originalOnly).toBe(true);
+  useSession.setState({ current: null });
+  expect(useRoomCall.getState().originalOnly).toBe(false);
 });
 
 test("통역 음량을 현재 통화에 적용하고 방을 나가면 초기화한다", async () => {

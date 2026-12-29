@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useCallback, useRef, useState, type Ref } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useSession, useRoomConsentEntry } from "./session";
 import {
@@ -12,12 +12,15 @@ import {
   MicOff,
   PhoneOff,
   Crown,
+  LogIn,
   LogOut,
+  Volume2,
   AudioLines,
   UserPlus,
   Users,
   Gamepad2,
   Languages,
+  ChevronDown,
   PanelLeft,
   RotateCw,
 } from "lucide-react";
@@ -46,6 +49,7 @@ import {
   joinRoomCall,
   awaitingCallRestore,
   leaveRoomCall,
+  setRoomInterpretationEnabled,
   setRoomInterpretationVolume,
   setRoomMicrophone,
   startRoomSound,
@@ -60,6 +64,16 @@ import {
   ExitDialog,
 } from "./RoomCallDemo";
 
+function shareInviteUrl(url: string, code: string | null) {
+  const { origin, pathname } = new URL(url);
+  // 로컬 서버가 기본 운영 주소를 돌려줘도 개발 중인 방은 같은 로컬 웹에서 연다.
+  const local =
+    ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+    origin === "https://ping-pong.tech";
+  const base = local ? location.origin : origin;
+  return code ? base + "/" + code : local ? base + pathname : url;
+}
+
 function HostInvite({
   session,
   invite,
@@ -67,18 +81,21 @@ function HostInvite({
   session: RoomSession;
   invite: NonNullable<Room["invite"]>;
 }) {
-  const link = invite.url;
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const issuing = useRoomSession((s) => s.issuingCode);
   const issueError = useRoomSession((s) => s.issueError);
   const digits = useRef<HTMLElement>(null);
   const code = issuing ? null : invite.code;
+  const link = issuing ? "" : shareInviteUrl(invite.url, code);
   async function copy(value: string, kind: "링크" | "코드") {
-    if (kind === "코드") {
-      const state = useRoomSession.getState();
-      if (state.issuingCode || state.invite?.roomCode !== value) return;
-    }
+    const state = useRoomSession.getState();
+    if (
+      state.issuingCode ||
+      state.invite?.inviteUrl !== invite.url ||
+      state.invite.roomCode !== code
+    )
+      return;
     try {
       await navigator.clipboard.writeText(value);
       setNotice(
@@ -110,12 +127,14 @@ function HostInvite({
           ref={input}
           aria-label="초대 링크"
           value={link}
+          placeholder="초대 링크 확인 중…"
           readOnly
           onFocus={(e) => e.currentTarget.select()}
         />
         <button
           className="cr-primary"
           type="button"
+          disabled={issuing}
           onClick={() => void copy(link, "링크")}
         >
           초대 링크 복사
@@ -153,7 +172,7 @@ function HostInvite({
       {notice && <small role="status">{notice}</small>}
       {issueError && <p role="alert">{issueError}</p>}
       <small>
-        재발급하면 이전 숫자 코드만 만료돼요. 초대 링크는 그대로 쓸 수 있어요.
+        코드를 재발급하면 이전 코드와 해당 숫자로 끝나는 링크가 만료돼요.
       </small>
     </section>
   );
@@ -285,43 +304,54 @@ export function RoomPreview() {
   );
 }
 
-function Count({ room }: { room: Room }) {
+function Count({
+  room,
+  count = room.participants.length,
+}: {
+  room: Room;
+  count?: number;
+}) {
   return (
     <>
-      {room.participants.length} / {room.capacity}명
+      {count} / {room.capacity}명
     </>
   );
 }
 
 function Members({
   room,
+  participants,
   compact,
   call,
 }: {
   room: Room;
+  participants: Room["participants"];
   compact?: boolean;
   call: CallView;
 }) {
   return (
-    <ul className={compact ? "cr-list" : "cr-members"} aria-label="참여자">
-      {room.participants.map((person) => {
+    <ul
+      className={compact ? "cr-list" : "cr-members"}
+      aria-label={
+        call.demo ? "참여자" : call.live ? "음성 채널 참여자" : "방 참여자"
+      }
+    >
+      {participants.map((person) => {
         const host = person.id === room.hostId;
         const talking = call.speaking.includes(person.id);
         const self = person.id === room.myId;
-        const present = call.present.includes(person.id);
         // 상대의 이전 통화 이력이나 실제 수신 여부는 알 수 없다.
-        const state =
-          !call.live || !present
-            ? self
-              ? call.selfStatus
-              : "방 참여 중"
-            : talking
-              ? "말하는 중"
-              : self && !call.listen
-                ? "듣기 꺼짐"
-                : self || call.demo
-                  ? "듣는 중"
-                  : "통화 중";
+        const state = !call.live
+          ? self
+            ? call.selfStatus
+            : "방 참여 중"
+          : talking
+            ? "말하는 중"
+            : self && !call.listen
+              ? "듣기 꺼짐"
+              : self || call.demo
+                ? "듣는 중"
+                : "통화 중";
         // 상대의 마이크가 켜져 있는지는 아직 받지 않으므로 실제 통화에서는 보여 주지 않는다.
         const mic = !self ? (
           <Mic size={16} aria-hidden="true" />
@@ -363,7 +393,7 @@ function Members({
   );
 }
 
-function interpretationInfo(room: Room, call: CallState) {
+function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
   if (call.connection !== "connected")
     return {
       label: connectionLabels[call.connection],
@@ -374,7 +404,7 @@ function interpretationInfo(room: Room, call: CallState) {
       label: "소리 차단됨",
       message: "브라우저가 소리를 막고 있어요. ‘소리 켜기’를 눌러 주세요.",
     };
-  if (!room.interpretationOn)
+  if (!enabled)
     return {
       label: "통역 꺼짐",
       message: "통역이 꺼져 있어 상대의 말을 원음으로 들어요.",
@@ -414,10 +444,8 @@ function RoomVoice({
   error,
   interpretationOn,
   message,
-  volumeRef,
 }: {
   message: string;
-  volumeRef: Ref<HTMLInputElement>;
   call: CallState;
   error: string;
   interpretationOn: boolean;
@@ -430,7 +458,7 @@ function RoomVoice({
         {reconnecting ? "통화에 다시 연결하고 있어요" : "통화에 연결됐어요"}
       </h2>
       <p role="status">{message}</p>
-      <small>‘통화만 종료’를 누르면 음성 연결만 끊고 방에 남아요.</small>
+      <small>빨간 수화기 아이콘을 누르면 통화만 끝나고 방에는 남아요.</small>
       {error && <p role="alert">{error}</p>}
       {interpretationOn && (
         <div className="cr-volume">
@@ -442,7 +470,6 @@ function RoomVoice({
             step={5}
             value={volume}
             id="interpretation-volume"
-            ref={volumeRef}
             aria-valuetext={volume + "%"}
             onChange={(event) =>
               setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
@@ -497,7 +524,6 @@ function RoomView({
   preview?: { toggleRole: () => void; toggleHome: () => void };
 }) {
   const preview = import.meta.env.DEV ? previewControls : undefined;
-  const volumeRef = useRef<HTMLInputElement>(null);
   const online = useRoomSession((s) => s.connectionState === "connected");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
@@ -518,6 +544,7 @@ function RoomView({
     connecting,
     restoring: resuming,
     leftCall,
+    originalOnly,
     error: voiceError,
   } = useRoomCall();
   const connected = voice?.connection === "connected";
@@ -530,7 +557,10 @@ function RoomView({
       : leftCall
         ? "통화에서 나감"
         : "통화 참여 전";
-  const interpretation = voice ? interpretationInfo(room, voice) : null;
+  const translate = room.interpretationOn && !originalOnly;
+  const interpretation = voice
+    ? interpretationInfo(room, voice, translate)
+    : null;
   const other = room.participants.find((p) => p.id !== room.myId);
   const call: CallView = preview
     ? {
@@ -546,7 +576,7 @@ function RoomView({
         live: !!voice,
         mic: !!voice?.micOn,
         listen: !voice?.soundBlocked,
-        translate: room.interpretationOn,
+        translate,
         original: false,
         captions: false,
         selfStatus: voice ? connectionLabels[voice.connection] : pendingStatus,
@@ -558,9 +588,17 @@ function RoomView({
         speaking: connected ? voice.speaking : [],
         present: connected ? [room.myId, ...Object.keys(voice.volumes)] : [],
       };
+  // LiveKit에 연결하기 전에는 다른 사람의 통화 여부를 알 수 없다.
+  const showRoomMembers =
+    !preview && !voice && !connecting && !leftCall && !voiceError;
+  const members = showRoomMembers
+    ? room.participants
+    : room.participants.filter((person) => call.present.includes(person.id));
   function change(update: Partial<DemoState>) {
     if (preview) setDemo({ ...demo, ...update });
     else if (update.mic !== undefined) void setRoomMicrophone(update.mic);
+    else if (update.translate !== undefined)
+      setRoomInterpretationEnabled(update.translate);
   }
   const leaving = useRoomSession((s) => s.leaving);
   const leaveError = useRoomSession((s) => s.leaveError);
@@ -603,7 +641,6 @@ function RoomView({
         onClick={leaveRoomCall}
       >
         <PhoneOff size={18} aria-hidden="true" />
-        <span className="cr-end-label">통화만 종료</span>
       </button>
     ) : (
       preview && (
@@ -761,14 +798,10 @@ function RoomView({
       call={call}
       change={change}
       exit={exit}
+      showConnection={!!preview || !leftCall}
       online={!!preview || online}
       openSettings={session ? () => setPanel("settings") : undefined}
       restoreSound={voice?.soundBlocked ? startRoomSound : undefined}
-      adjustVolume={
-        !home && voice && room.interpretationOn
-          ? () => volumeRef.current?.focus()
-          : undefined
-      }
     />
   );
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -862,6 +895,10 @@ function RoomView({
         {modal}
       </section>
     );
+  const joinCall =
+    session && !voice && !connecting && !leaving
+      ? () => void joinRoomCall(session, room)
+      : undefined;
   const waiting = (
     <div className="cr-empty">
       {!preview && (connecting || voiceError || leftCall) ? (
@@ -902,8 +939,8 @@ function RoomView({
             <button
               type="button"
               className="cr-primary"
-              disabled={connecting}
-              onClick={() => void joinRoomCall(session, room)}
+              disabled={!joinCall}
+              onClick={joinCall}
             >
               {connecting ? "연결하고 있어요" : "통화 연결"}
             </button>
@@ -917,10 +954,17 @@ function RoomView({
       </small>
     </div>
   );
+  const nickname = room.participants.find((p) => p.id === room.myId)?.nickname;
   const brand = (
     <>
       <img src="/pingpong.svg" width="34" height="34" alt="PingPong" />
-      <span>{gameName(room.game)}</span>
+      <span>
+        {preview
+          ? gameName(room.game)
+          : nickname
+            ? `${nickname}님의 방`
+            : room.name}
+      </span>
     </>
   );
   return (
@@ -952,15 +996,39 @@ function RoomView({
         </header>
         <aside id="cr-details" aria-label="임시방 정보" hidden={!expanded}>
           <h2>음성 채널</h2>
-          <div className="cr-channel">
-            <AudioLines size={18} aria-hidden="true" />
-            <b>{room.name}</b>
-            <small>임시방</small>
-            <small>
-              <Count room={room} />
-            </small>
-          </div>
-          <Members room={room} compact call={call} />
+          {joinCall ? (
+            <button
+              type="button"
+              className="cr-channel"
+              aria-label={`${room.name} 음성 채널 입장`}
+              title={`${room.name} 음성 채널 입장`}
+              onClick={joinCall}
+            >
+              <Volume2 size={18} aria-hidden="true" />
+              <b>{room.name}</b>
+              <small className="cr-channel-hint" aria-hidden="true">
+                <span>임시방</span>
+                <span>
+                  <LogIn size={16} /> 입장
+                </span>
+              </small>
+            </button>
+          ) : (
+            <div className="cr-channel">
+              <AudioLines size={18} aria-hidden="true" />
+              <b>{room.name}</b>
+              <small>임시방</small>
+              {(preview || connected) && (
+                <small>
+                  <Count room={room} count={members.length} />
+                </small>
+              )}
+            </div>
+          )}
+          {showRoomMembers && <h2>방 참여자</h2>}
+          {members.length > 0 && (
+            <Members room={room} participants={members} compact call={call} />
+          )}
           <p>
             {visibility}
             {room.visibility === "private" && " · 초대만"}
@@ -971,7 +1039,7 @@ function RoomView({
       </div>
       <section className="cr-main">
         <header>
-          <div className="cr-room-heading">
+          <div className="cr-room-heading" data-live={!preview}>
             <h1>{room.name}</h1>
             <small>
               <Users size={17} aria-hidden="true" />
@@ -1054,7 +1122,9 @@ function RoomView({
           </div>
         </header>
         {!preview && <RoomStatusBanner />}
-        <Members room={room} call={call} />
+        {members.length > 0 && (
+          <Members room={room} participants={members} call={call} />
+        )}
         {preview ? (
           <CallDemo call={call} change={change} room={room}>
             {waiting}
@@ -1068,25 +1138,46 @@ function RoomView({
               </h2>
               <small>
                 {interpretation?.label ??
-                  (room.interpretationOn ? "통역 대기" : "통역 꺼짐")}
+                  (translate ? "통역 대기" : "통역 꺼짐")}
               </small>
-              <button
-                type="button"
-                title="통역 언어 확인"
-                aria-haspopup="dialog"
-                onClick={() => setPanel("language")}
-              >
-                <Languages size={18} aria-hidden="true" />
-                듣기 · {languages[room.listenLang]}
-              </button>
+              <div className="cr-listening">
+                <div className="cr-switch" role="group" aria-label="듣기 모드">
+                  <button
+                    type="button"
+                    aria-pressed={!translate}
+                    disabled={!voice || !room.interpretationOn}
+                    onClick={() => change({ translate: false })}
+                  >
+                    원음
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={translate}
+                    disabled={!voice || !room.interpretationOn}
+                    onClick={() => change({ translate: true })}
+                  >
+                    번역음
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  title="통역 언어 확인"
+                  aria-label={`듣기 · ${languages[room.listenLang]}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setPanel("language")}
+                >
+                  <Languages size={18} aria-hidden="true" />
+                  {languages[room.listenLang]}
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+              </div>
             </div>
             {voice && interpretation ? (
               <RoomVoice
                 message={interpretation.message}
                 call={voice}
-                volumeRef={volumeRef}
                 error={voiceError}
-                interpretationOn={room.interpretationOn}
+                interpretationOn={translate}
               />
             ) : (
               waiting

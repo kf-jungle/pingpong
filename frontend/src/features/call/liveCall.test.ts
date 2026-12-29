@@ -1,6 +1,7 @@
 import {
   Room,
   RoomEvent,
+  type RemoteAudioTrack,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
@@ -39,7 +40,7 @@ test.each([
   async (_, reset, volumeAtSameCount) => {
     const on = vi.spyOn(Room.prototype, "on");
     let state!: CallState;
-    createLiveCall(me, [me, speaker], (next) => {
+    const call = createLiveCall(me, [me, speaker], (next) => {
       state = next;
     });
     const room = on.mock.contexts[0] as Room;
@@ -59,7 +60,7 @@ test.each([
         packets === undefined
           ? undefined
           : new Map([["1", { type: "inbound-rtp", packetsReceived: packets }]]),
-    } as unknown as RemoteTrack;
+    } as unknown as RemoteAudioTrack;
     room.emit(RoomEvent.Connected);
     room.emit(
       RoomEvent.TrackSubscribed,
@@ -79,6 +80,15 @@ test.each([
     expect(await originalVolumeAfter(12)).toBe(volumeAtSameCount);
     await originalVolumeAfter(60);
     expect(await originalVolumeAfter(70)).toBe(0);
+    call.setInterpretationEnabled(false);
+    expect(state.volumes[speaker.participantId]).toBe(1);
+    expect(state.interpretation).toBe("off");
+    expect(track.setVolume).toHaveBeenLastCalledWith(0);
+    call.setInterpretationEnabled(true);
+    expect(state.volumes[speaker.participantId]).toBe(0);
+    expect(track.setVolume).toHaveBeenLastCalledWith(1);
+    call.setParticipants([{ ...speaker, speakLang: me.listenLang }]);
+    expect(state.volumes[speaker.participantId]).toBe(1);
   },
 );
 
@@ -132,5 +142,13 @@ test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량�
   expect(next.setVolume).toHaveBeenLastCalledWith(0);
   call.setInterpretationVolume(200);
   expect(next.setVolume).toHaveBeenLastCalledWith(2);
+  call.setInterpretationEnabled(false);
+  expect(next.setVolume).toHaveBeenLastCalledWith(0);
+  const reconnected = audio();
+  room.emit(RoomEvent.Reconnected);
+  subscribe(reconnected);
+  expect(reconnected.setVolume).toHaveBeenLastCalledWith(0);
+  call.setInterpretationEnabled(true);
+  expect(reconnected.setVolume).toHaveBeenLastCalledWith(2);
   expect(first.setVolume).toHaveBeenLastCalledWith(0);
 });

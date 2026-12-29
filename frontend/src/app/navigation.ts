@@ -1,3 +1,4 @@
+import { inviteCodeFromPath } from "../features/room/roomSchemas";
 import { useLocation, useNavigate } from "react-router";
 import { byId, type ScreenId } from "./screens";
 import { useInvitation } from "../features/onboarding/invitation";
@@ -6,7 +7,7 @@ export function useScreen() {
   const location = useLocation();
   if (
     location.pathname.startsWith("/rooms/") ||
-    location.pathname.startsWith("/i/")
+    inviteCodeFromPath(location.pathname) !== null
   )
     return "home";
   return byId.get(location.pathname.split("/").pop() ?? "")?.id ?? "party-call";

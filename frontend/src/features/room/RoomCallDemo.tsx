@@ -47,17 +47,17 @@ export function CallDock({
   call,
   change,
   exit,
+  showConnection,
   online,
   openSettings,
   restoreSound,
-  adjustVolume,
 }: Controls & {
   room: Room;
   exit: ReactNode;
+  showConnection: boolean;
   online: boolean;
   openSettings?: () => void;
   restoreSound?: () => void;
-  adjustVolume?: () => void;
 }) {
   const me = room.participants.find((p) => p.id === room.myId);
   const speaker = room.participants.find((p) => p.id === call.speaking[0]);
@@ -77,51 +77,63 @@ export function CallDock({
       key: "translate",
       label: "통역",
       Icon: Languages,
-      action: adjustVolume,
-      hint: adjustVolume
-        ? "통역 음량 조절"
-        : "통역을 사용하는 통화방에서 음량을 조절할 수 있어요.",
     },
   ] as const;
   return (
     <section className="cr-dock" aria-label="통화 제어">
-      <div className="cr-actions">
-        {speaker ? (
-          <RoomAvatar nickname={speaker.nickname} />
-        ) : (
-          <AudioLines size={18} aria-hidden="true" />
-        )}
-        <div>
-          <b>{call.status}</b>
-          <small title={room.name}>{room.name}</small>
+      {showConnection && (
+        <div className="cr-actions">
+          {speaker ? (
+            <RoomAvatar nickname={speaker.nickname} />
+          ) : (
+            <AudioLines size={18} aria-hidden="true" />
+          )}
+          <div>
+            <b>{call.status}</b>
+            <small title={room.name}>{room.name}</small>
+          </div>
+          {exit}
         </div>
-        {exit}
-      </div>
+      )}
       <div className="cr-controls">
         {controls.map((control) => {
           const { key, label, Icon } = control;
-          // 실제 음성 연결은 마이크만 토글한다. 듣기와 통역은 지원하는 동작만 연결한다.
-          const toggle = call.demo || control.key === "mic";
+          const toggle = call.demo || control.key !== "listen";
+          const unavailable =
+            !call.demo && key === "translate" && !room.interpretationOn;
           const action = toggle
             ? () => change({ [key]: !call[key] })
             : control.action;
-          const hint = !toggle
-            ? control.hint
-            : call.live
-              ? label + (call[key] ? " 끄기" : " 켜기")
-              : "통화 시작 후 " + label + " 조절";
+          const hint = unavailable
+            ? "이 방에서 통역을 사용할 수 없어요."
+            : !toggle
+              ? control.hint
+              : call.live
+                ? label + (call[key] ? " 끄기" : " 켜기")
+                : "통화 시작 후 " + label + " 조절";
           return (
             <button
               key={key}
               type="button"
-              disabled={!call.live || !action}
+              disabled={!call.live || !action || unavailable}
               aria-label={label}
               title={hint}
               aria-description={hint}
               aria-pressed={toggle ? call[key] : undefined}
               onClick={action}
             >
-              <Icon size={19} aria-hidden="true" />
+              <Icon size={19} aria-hidden="true">
+                {key === "translate" && !call.translate && (
+                  <>
+                    <path
+                      d="M2 2 22 22"
+                      stroke="var(--control-bg)"
+                      strokeWidth={5}
+                    />
+                    <path d="M2 2 22 22" />
+                  </>
+                )}
+              </Icon>
             </button>
           );
         })}

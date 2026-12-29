@@ -242,6 +242,13 @@
   gap: 10px;
   background: none;
 }
+.cr-rail header div.cr-brand {
+  width: 34px;
+  flex-grow: 1;
+}
+.cr-brand img {
+  flex: none;
+}
 .cr-rail aside,
 .cr-dock {
   width: 271px;
@@ -256,13 +263,50 @@
   font-size: 14px;
   margin: 18px 12px 10px;
 }
-.cr-channel {
+.cr-rail .cr-channel {
   display: flex;
   align-items: center;
   gap: 10px;
   background: #eceef3;
   padding: 8px 12px;
   border-radius: 9px;
+}
+.cr-rail button.cr-channel {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--cr-muted);
+  text-align: left;
+}
+.cr-rail button.cr-channel:is(:hover, :focus-visible) {
+  background: #e6e8ef;
+  color: #111318;
+  outline-offset: -2px;
+}
+/* 두 안내를 같은 칸에 놓아 마우스를 올려도 방 이름이 밀리지 않는다. */
+.cr-channel-hint {
+  display: grid;
+  justify-items: end;
+}
+.cr-channel-hint span {
+  grid-area: 1 / 1;
+}
+.cr-channel-hint span:first-child {
+  visibility: hidden;
+}
+.cr-channel-hint span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cr-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cr-channel:not(:hover, :focus-visible) .cr-channel-hint span:first-child {
+    visibility: visible;
+  }
+  .cr-channel:not(:hover, :focus-visible) .cr-channel-hint span:last-child {
+    visibility: hidden;
+  }
 }
 .cr-rail p {
   margin: 6px 12px;
@@ -327,6 +371,9 @@
   height: 26px;
   margin-inline: -4px;
 }
+.cr-dock .cr-actions > div {
+  flex: 1;
+}
 .cr-dock .cr-actions > div,
 .cr-profile-info > span {
   min-width: 0;
@@ -349,11 +396,8 @@
   border: 0;
   border-radius: 8px;
 }
-.cr-dock .cr-danger span:not(.cr-end-label) {
+.cr-dock .cr-danger span {
   display: none;
-}
-.cr-end-label {
-  font-size: 12px;
 }
 .cr-dock .cr-danger {
   color: #d12032;
@@ -364,12 +408,17 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 8px 0;
 }
+.cr-controls:first-child {
+  margin-top: 0;
+}
 .cr-controls button {
-  background: var(--cr-soft);
+  --control-bg: var(--cr-soft);
+  background: var(--control-bg);
 }
 .cr-controls button[aria-pressed="false"]:not(:disabled) {
+  --control-bg: #fff1f3;
   color: #a42e42;
-  background: #fff1f3;
+  background: var(--control-bg);
 }
 .cr-profile {
   border-top: 1px solid var(--cr-line);
@@ -431,8 +480,14 @@
   flex: 1;
   min-width: 0;
 }
+.cr-room-heading[data-live="true"] {
+  min-width: min(100%, 320px);
+}
 .cr-room-heading small {
   flex: none;
+}
+.cr-room-heading .cr-game {
+  max-width: 50%;
 }
 .cr-main header small,
 .cr-tools,
@@ -532,8 +587,14 @@
   font-weight: 600;
   border-radius: 20px;
 }
-.cr-interpretation button {
+.cr-listening {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
   margin-left: auto;
+}
+.cr-listening > button {
   padding: 4px 6px;
   border: 0;
   min-height: 34px;
@@ -714,7 +775,6 @@
   .cr-rail:has(aside[hidden])
     :is(
       .cr-brand span,
-      .cr-end-label,
       .cr-profile-info > :not(.cr-presence),
       .cr-dock .cr-actions > :not(button)
     ) {
@@ -763,7 +823,7 @@
   }
 }
 @media (max-width: 1160px) {
-  .cr-main header .cr-game {
+  .cr-room-heading[data-live="false"] .cr-game {
     display: none;
   }
   .cr-main header {
@@ -870,6 +930,7 @@
     padding-left: 4px;
   }
   .cr-interpretation,
+  .cr-listening,
   .cr-interpretation button {
     gap: 6px;
   }
@@ -915,6 +976,14 @@
   }
   .cr-captions p {
     font-size: 17px;
+  }
+}
+
+@media (max-width: 460px) {
+  .cr-share input,
+  .cr-share input + button {
+    flex-basis: 100%;
+    font-size: 14px;
   }
 }
 

@@ -13,6 +13,14 @@ export const inviteLink = z.string().refine((url) => {
 });
 export const roomCode = z.string().regex(/^\d{6}$/);
 
+// 숫자 링크는 서버의 고정 링크와 같은 초대 조회·입장 절차를 거친다.
+const shortInvitePath = /^\/(\d{6})$/;
+export function inviteCodeFromPath(path: string) {
+  return path.startsWith("/i/")
+    ? path.slice(3)
+    : (shortInvitePath.exec(path)?.[1] ?? null);
+}
+
 // 외부 주소에 들어 있는 숫자가 다른 방의 입장 코드로 바뀌지 않게 링크부터 구분한다.
 export function normalizeInviteInput(value: string, previous: string) {
   const input = value.trim();
@@ -21,6 +29,8 @@ export function normalizeInviteInput(value: string, previous: string) {
       ? input.slice(location.origin.length)
       : input;
     const route = path.split(/[?#]/, 1)[0];
+    const shortCode = shortInvitePath.exec(route)?.[1];
+    if (shortCode) return "/i/" + shortCode;
     return invitePath.test(route) ? route : "";
   }
   const digits = input.replace(/\D/g, "");

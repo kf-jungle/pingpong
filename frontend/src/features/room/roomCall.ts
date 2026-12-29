@@ -39,6 +39,8 @@ const idle = {
 export const useRoomCall = create<{
   call: CallState | null;
   interpretationVolume: number;
+  // 이 방에서 내가 듣는 소리만 바꾼다. 서버의 통역 설정이나 마이크 송출에는 영향이 없다.
+  originalOnly: boolean;
   connecting: boolean;
   leftCall: boolean;
   // 연결 전 취소도 한 번의 시도다. 방 세션이 바뀔 때만 초기화한다.
@@ -46,7 +48,12 @@ export const useRoomCall = create<{
   restoring: boolean;
   error: string;
   retryStatus: (() => void) | null;
-}>(() => ({ ...idle, callAttempted: false, interpretationVolume: 100 }));
+}>(() => ({
+  ...idle,
+  callAttempted: false,
+  interpretationVolume: 100,
+  originalOnly: false,
+}));
 
 /** 통화 중이거나 끊김을 안내하는 동안에는 시연용 통화를 함께 보여 주지 않는다. */
 export const hidesDemoCall = (s: { call: CallState | null; error: string }) =>
@@ -82,15 +89,26 @@ useSession.subscribe(({ current }, { current: previous }) => {
     current?.roomId !== previous?.roomId
   ) {
     end();
-    useRoomCall.setState({ callAttempted: false, interpretationVolume: 100 });
+    useRoomCall.setState({
+      callAttempted: false,
+      interpretationVolume: 100,
+      originalOnly: false,
+    });
   }
 });
 
 // 이전 화면의 권한이 끝나면 재입장 안내가 남아 있어도 송출과 수신은 중단한다.
-useRoomSession.subscribe(({ authErrorCode, leaving }, previous) => {
+useRoomSession.subscribe(({ authErrorCode, leaving, mySettings }, previous) => {
   if (authErrorCode && active) end();
   else if (leaving && !previous.leaving && active)
     void setRoomMicrophone(false);
+  if (
+    mySettings &&
+    mySettings.interpretationOn !== previous.mySettings?.interpretationOn
+  )
+    active?.live?.setInterpretationEnabled(
+      mySettings.interpretationOn && !useRoomCall.getState().originalOnly,
+    );
 });
 
 function speakers(room: Room) {
@@ -224,7 +242,10 @@ export async function joinRoomCall(
       {
         participantId: session.participantId,
         listenLang: room.listenLang,
-        interpretationOn: room.interpretationOn,
+        interpretationOn:
+          (useRoomSession.getState().mySettings?.interpretationOn ??
+            room.interpretationOn) &&
+          !useRoomCall.getState().originalOnly,
       },
       speakers(room),
       onChange,
@@ -276,6 +297,16 @@ async function loadParticipants(mine: Active, ids: string[]) {
     return;
   mine.known = new Set(Object.keys(state.participants));
   mine.live?.setParticipants(Object.values(state.participants));
+}
+
+export function setRoomInterpretationEnabled(enabled: boolean) {
+  if (
+    !useRoomCall.getState().call ||
+    !useRoomSession.getState().mySettings?.interpretationOn
+  )
+    return;
+  useRoomCall.setState({ originalOnly: !enabled });
+  active?.live?.setInterpretationEnabled(enabled);
 }
 
 export function setRoomInterpretationVolume(percent: number) {
