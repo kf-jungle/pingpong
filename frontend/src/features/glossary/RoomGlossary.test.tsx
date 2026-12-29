@@ -497,6 +497,81 @@ test("용어를 지우면 목록에서 사라지고, 고치던 내용도 비운�
   expect(new Headers(init.headers).get("Authorization")).toBe("Bearer token");
 });
 
+test("저장, 취소, 삭제로 누른 버튼이 사라져도 키보드 위치는 용어 목록에 남는다", async () => {
+  const click = (name: string) => {
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+  onSave = () => {
+    items = [term("finish him")];
+    return Promise.resolve(Response.json(items[0], { status: 201 }));
+  };
+  onDelete = () => {
+    items = [];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  const list = screen.getByRole("heading", { name: "이 방에서 고친 용어" });
+
+  await write("확킬", "finish him");
+  click("저장");
+  await screen.findByText(/저장했어요/);
+  expect(document.activeElement).toBe(list);
+
+  click("확킬 고치기");
+  click("취소");
+  expect(document.activeElement).toBe(list);
+
+  click("확킬 삭제");
+  await screen.findByText(/지웠어요/);
+  expect(document.activeElement).toBe(list);
+});
+
+test("지우는 동안 적기 시작한 칸은 그대로 두고, 그 칸이 사라질 때만 키보드 위치를 옮긴다", async () => {
+  items = [term("finish him")];
+  reopen();
+  let finish: (response: Response) => void = () => {};
+  onDelete = () => new Promise((resolve) => (finish = resolve));
+  const remove = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "확킬 삭제" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "확킬 삭제" })).toHaveProperty(
+        "disabled",
+        true,
+      ),
+    );
+  };
+  const done = async () => {
+    items = [];
+    finish(new Response(null, { status: 204 }));
+    await screen.findByText(/지웠어요/);
+    await screen.findByText("아직 고친 용어가 없어요.");
+  };
+
+  await remove();
+  field("한국어 용어").focus();
+  await done();
+  expect(document.activeElement).toBe(field("한국어 용어"));
+
+  items = [term("finish him")];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  await remove();
+  field("뜻").focus();
+  await done();
+  expect(document.activeElement).toBe(field("뜻"));
+
+  items = [term("finish him")];
+  reopen();
+  fireEvent.click(await screen.findByRole("button", { name: "확킬 고치기" }));
+  await remove();
+  field("영어 번역").focus();
+  await done();
+  expect(document.activeElement).toBe(
+    screen.getByRole("heading", { name: "이 방에서 고친 용어" }),
+  );
+});
+
 test("지울 권한이 없으면 이유를 알리고 용어를 남긴다", async () => {
   items = [term("finish him")];
   cleanup();

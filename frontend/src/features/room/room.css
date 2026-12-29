@@ -234,6 +234,7 @@
 .room-page [role="alert"] {
   color: #b22235;
   font-weight: 600;
+  scroll-margin: 16px;
 }
 @media (max-width: 540px) {
   .room-page {
@@ -432,6 +433,12 @@
   border-radius: 8px;
   background: white;
   font: inherit;
+}
+/* 위의 font: inherit가 앞쪽 16px 규칙을 덮는다. 16px보다 작으면 iPhone Safari가 화면을 확대한다. */
+@media (max-width: 540px) {
+  .pp-languages select {
+    font-size: 16px;
+  }
 }
 :is(.room-page, .cr-dialog) .pp-languages button {
   display: flex;
