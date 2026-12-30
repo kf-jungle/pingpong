@@ -9,7 +9,7 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 - 옆 단계가 아직 없으면 이 파일을 가짜 응답으로 쓴다.
 - 실제 대화나 비밀값을 넣지 않는다.
 
-`examples/speech.*.json`은 자막 형식이 확정되기 전까지 사용하는 시연용 임시 예시다.
+`examples/speech.*.json`은 [실시간 자막 v1](../docs/api/ai-interface.md#caption-v1)의 워커·웹·앱 공통 예시다.
 
 ## REST 공통 응답
 
