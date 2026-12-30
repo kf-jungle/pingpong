@@ -1,0 +1,253 @@
+import {
+  useId,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { LanguageChoice } from "../room/formFields";
+import type { Term } from "../room/roomSchemas";
+import type { GlossaryTerm } from "./roomTerms";
+import { targetOf, type Draft } from "./termList";
+
+const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
+// MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
+const newTermLanguages = ["ko", "en"] as const;
+const examples: Record<string, string> = {
+  ko: "예: 노란집",
+  en: "예: yellow house",
+};
+/** 목록의 줄 아래에 펼쳐 용어를 고치거나 새로 적는다. */
+export function TermForm({
+  draft,
+  adding,
+  folding,
+  inRoom,
+  byDefault,
+  shown,
+  tried,
+  busy,
+  loaded,
+  previewFailed,
+  error,
+  onChange,
+  onChangeSource,
+  onPreview,
+  onRemove,
+  onCancel,
+  onSubmit,
+}: {
+  draft: Draft;
+  /** 목록에 없는 용어를 적고 있다. 용어와 언어도 바꿀 수 있다. */
+  adding: boolean;
+  /** 접히는 동안만 남겨 둔 칸 */
+  folding: boolean;
+  inRoom?: Term;
+  byDefault?: GlossaryTerm;
+  /** 지금 쓰는 번역과 뜻 */
+  shown?: Draft["seen"];
+  /** 빈칸으로 저장을 눌렀다. */
+  tried: boolean;
+  busy?: "saving" | "removing" | "previewing";
+  /** 방 용어를 읽었다. 지금 번역을 모르는 채로 저장하면 다른 사람이 고친 용어를 덮어쓸 수 있다. */
+  loaded: boolean;
+  previewFailed: boolean;
+  error?: string;
+  onChange: (change: Partial<Draft>) => void;
+  /** 용어, 뜻, 언어를 바꾼다. AI가 만든 번역은 더는 맞지 않는다. */
+  onChangeSource: (change: Partial<Draft>) => void;
+  onPreview: () => void;
+  onRemove: (term: Term) => void;
+  onCancel: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const source = draft.sourceLang;
+  const target = targetOf(source);
+  const current = shown?.translations[target];
+  const locked = busy === "saving" || busy === "removing";
+  const blank = (text: string, name: string) =>
+    tried && !text.trim() ? name + " 입력해 주세요." : undefined;
+  const filled = !!draft.sourceText.trim() && !!draft.translation.trim();
+  const canPreview = !!draft.sourceText.trim() && !!draft.meaning.trim();
+  // 고치는 칸에는 지금 값이 이미 들어 있다. 화면의 값과 달라질 수 있을 때만 따로 보여 준다.
+  const showNow = adding || draft.conflicted || draft.fromAi;
+  // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
+  const meaning = draft.meaning.trim();
+  const onlyMeaningChanged =
+    meaning !== draft.openedMeaning &&
+    meaning !== (shown?.meaning ?? "") &&
+    !draft.fromAi &&
+    draft.translation.trim() === current;
+  const defaultTranslation = inRoom && byDefault?.translations[target];
+  return (
+    <div className={"term-unfold" + (folding ? " folding" : "")}>
+      <form
+        noValidate
+        inert={folding}
+        aria-label={adding ? "새 용어" : draft.sourceText + " 고치기"}
+        onSubmit={onSubmit}
+      >
+        {adding && (
+          <>
+            <div className="term-form-title">
+              <b>새 용어</b>
+              <LanguageChoice
+                label="용어 언어"
+                name="term_lang"
+                langs={newTermLanguages}
+                value={source}
+                disabled={locked}
+                onChange={(sourceLang) => {
+                  // 이미 고른 언어를 눌렀을 때 AI가 만든 번역을 지우지 않는다.
+                  if (sourceLang !== source)
+                    onChangeSource({ sourceLang, seen: undefined });
+                }}
+              />
+            </div>
+            <Field
+              label={languages[source] + " 용어"}
+              name="source_text"
+              error={blank(draft.sourceText, languages[source] + " 용어를")}
+              required
+              maxLength={100}
+              placeholder={examples[source]}
+              value={draft.sourceText}
+              readOnly={locked}
+              onChange={(event) =>
+                onChangeSource({
+                  sourceText: event.target.value,
+                  seen: undefined,
+                })
+              }
+            />
+          </>
+        )}
+        <Field
+          label="뜻"
+          name="meaning"
+          maxLength={200}
+          placeholder="예: 창문이 많은 2층 건물"
+          value={draft.meaning}
+          readOnly={locked}
+          onChange={(event) => onChangeSource({ meaning: event.target.value })}
+        />
+        <Field
+          label={languages[target] + " 번역"}
+          name="translation"
+          error={blank(draft.translation, languages[target] + " 번역을")}
+          required
+          maxLength={100}
+          placeholder={examples[target]}
+          value={draft.translation}
+          readOnly={locked}
+          onChange={(event) =>
+            onChange({
+              translation: event.target.value,
+              fromAi: false,
+              // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
+              seen: shown ?? { translations: {}, meaning: null },
+            })
+          }
+        >
+          <button
+            type="button"
+            className="term-make"
+            disabled={!!busy}
+            aria-disabled={!canPreview}
+            onClick={(event) => {
+              if (canPreview) return onPreview();
+              // 번역은 용어와 뜻을 보고 만든다. 비어 있는 칸을 먼저 적게 한다.
+              const { elements } = event.currentTarget.form!;
+              for (const name of ["source_text", "meaning"]) {
+                const input = elements.namedItem(name);
+                if (input instanceof HTMLInputElement && !input.value.trim())
+                  return input.focus();
+              }
+            }}
+          >
+            {busy === "previewing"
+              ? "만드는 중"
+              : previewFailed
+                ? "다시 시도"
+                : "번역 만들기"}
+          </button>
+        </Field>
+        {showNow && current && <p>지금 번역: {current}</p>}
+        {showNow && shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
+        {onlyMeaningChanged && (
+          <p>
+            {languages[target]} 번역은 그대로예요. 바꾸려면 다시 만들거나 직접
+            고쳐 주세요.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="term-form-actions">
+          {defaultTranslation && (
+            <span title={defaultTranslation}>
+              기본<i> 번역</i> {defaultTranslation}
+            </span>
+          )}
+          {inRoom && (
+            <button
+              type="button"
+              className="term-remove"
+              aria-label={
+                inRoom.sourceText + (byDefault ? " 되돌리기" : " 삭제")
+              }
+              // 번역을 만드는 동안 지우면, 지우기 전 번역이 뒤늦게 와서 저장이 거절된다.
+              disabled={!!busy}
+              onClick={() => onRemove(inRoom)}
+            >
+              {byDefault ? "되돌리기" : "삭제"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="term-cancel"
+            disabled={locked}
+            onClick={onCancel}
+          >
+            취소
+          </button>
+          <button
+            type="submit"
+            className="term-save"
+            disabled={!!busy || !loaded}
+            aria-disabled={!filled}
+          >
+            {busy === "saving" ? "저장 중" : "저장"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  error,
+  children,
+  ...input
+}: {
+  label: string;
+  error?: string;
+  children?: ReactNode;
+} & ComponentProps<"input">) {
+  const id = useId();
+  return (
+    <div className="term-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        {...input}
+        id={id}
+        aria-invalid={!!error}
+        aria-describedby={error ? id + "-error" : undefined}
+      />
+      {children}
+      {error && (
+        <p className="term-error" id={id + "-error"}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

@@ -1,20 +1,22 @@
-# P0 요청·응답: 로그인·내 정보·통화 (지호, 17개)
+# P0 요청·응답: 로그인·내 정보·통화 (지호, 19개)
 
 > 팀 노션 문서(2026-12-24 16:53 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
-P0 API 17개다.
+P0 API 19개다.
 
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
 | GET | `/auth/google` | Google 로그인 시작 | 302 | 없음 |
-| GET | `/auth/google/callback` | Google 로그인 결과 처리. 신규 사용자는 가입 처리 | 302 | 없음 |
+| GET | `/auth/google/callback` | Google 로그인 결과 처리. 처음 온 사람은 가입 화면으로 이동 | 302 | 없음 |
+| GET | `/auth/google/signup` | 가입 대기 중인 이메일 조회 | 200 | 있음 |
+| POST | `/auth/google/signup` | Google 가입 완료 | 201 | 있음 |
 | POST | `/auth/email/code` | 인증번호 이메일 발송 | 202 | 있음 |
 | POST | `/auth/signup` | 이메일 가입 | 201 | 있음 |
 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | 200 | 있음 |
 | POST | `/auth/password/reset` | 인증번호로 비밀번호 재설정 | 204 | 없음 |
 | POST | `/auth/logout` | 로그아웃 | 204 | 없음 |
 | GET | `/me` | 내 정보 조회 | 200 | 있음 |
-| PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정 | 200 | 있음 |
+| PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정 | 200 | 있음 |
 | PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
 | PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어와 통역 설정 변경(초안) | 200 | 있음 |
@@ -36,29 +38,143 @@ Google 로그인 시작. 인증: Public
 
 **참고**
 
-- `Location` 헤더에 Google 인증 주소를 담는다. 요청 위조를 막기 위해 `state` 값을 만들어 함께 보낸다.
 - 브라우저 주소 이동으로 호출한다. `fetch`로 호출하지 않는다.
+- `Location` 헤더에 Google 인증 주소를 담는다. 요청 위조를 막기 위해 `state` 값을 만들어 함께 보낸다.
+- Google에는 `openid email`만 요청한다. 이름과 사진은 받지 않는다. 로그아웃한 뒤 다른 계정을 고를 수 있게 항상 Google 계정 선택 화면을 띄운다.
+- 시작하지 못하면 Google 대신 [로그인 화면으로 돌려보낸다](#google-로그인-실패).
 
 ### GET /auth/google/callback
 
-Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Public
+Google 로그인 결과 처리. 처음 온 사람은 가입 화면으로 이동. 인증: Public
 
 **성공**
 
-- `302` 웹 앱으로 이동. `Set-Cookie`로 로그인 세션 발급. 응답 본문 없음
+| 상황 | 302로 이동하는 웹 주소 | 세션 |
+|---|---|---|
+| 기존 회원 | `/screens/login` | 로그인됨. 웹은 `GET /me`로 회원임을 확인하고 보던 초대나 `/screens/home`으로 보낸다 |
+| 처음 온 사람 | `/screens/profile-setup` | 가입 대기 30분. 아직 회원이 아니라 로그인이 필요한 API는 401 |
+
+<a id="google-로그인-실패"></a>
+
+**실패**
+
+화면 이동 중이라 JSON 오류를 보여 줄 수 없다. 302로 `/screens/login?error=코드`에 보낸다. 로그인 시작(`GET /auth/google`)도 같다.
+
+| `error` | 발생하는 경우 |
+|---|---|
+| `LOGIN_FAILED` | 사용자가 취소함, `state` 불일치, Google이 확인하지 않은 이메일, Google 응답 실패, 서버에 Google 키가 없음 |
+| `EMAIL_TAKEN` | 같은 이메일의 다른 계정이 있음. 자동으로 연결하지 않는다 |
+| `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중. 로그인하면 세션이 바뀌어 그 방으로 돌아갈 수 없으므로 먼저 막는다 |
 
 ## 쿼리 파라미터
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `code` | string | X | Google이 보내는 인증 코드. 성공할 때만 있음 | 제안 |
-| `state` | string | O | 로그인 시작 때 만든 값. 일치하지 않으면 거부 | 제안 |
-| `error` | string | X | Google이 보내는 실패 사유. 예: `access_denied` | 제안 |
+| `code` | string | X | Google이 보내는 인증 코드. 성공할 때만 있음 | 현재 구현 |
+| `state` | string | X | 로그인 시작 때 만든 값. 없거나 일치하지 않으면 `LOGIN_FAILED` | 현재 구현 |
+| `error` | string | X | Google이 보내는 실패 사유. 예: `access_denied` | 현재 구현 |
 
 **참고**
 
-- 사용자가 취소했거나 `state`가 일치하지 않으면 로그인에 실패한 것이다. 화면 이동 중이라 JSON 오류를 보여 줄 수 없으므로, 이때도 302로 로그인 화면에 보내고 주소에 `error=LOGIN_FAILED`를 붙이는 방식을 제안한다.
 - `code`, `state`, `error`는 Google이 정한 이름이다. [Google OAuth 2.0 문서](https://developers.google.com/identity/protocols/oauth2/web-server)
+- `code`가 주소에 붙으므로 이 요청의 주소를 로그에 남기지 않는다.
+
+### GET /auth/google/signup
+
+가입 대기 중인 이메일 조회. 인증: 가입 대기 세션
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `signup_id` | string | O | 이 가입 시도의 ID. 가입을 마칠 때 그대로 보낸다 | 현재 구현 |
+| `email` | string | O | Google이 확인한 이메일. 가입 화면에 보여 주며 바꿀 수 없다 | 현재 구현 |
+
+```json
+{
+  "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
+  "email": "user@example.com"
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지남. Google 로그인부터 다시 한다 |
+
+### POST /auth/google/signup
+
+Google 가입 완료. 인증: 가입 대기 세션
+
+**성공**
+
+- `201` 계정 생성과 로그인 완료. `Set-Cookie`로 세션 교체
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `signup_id` | string | O | 가입 대기 조회에서 받은 ID. 지금의 가입 대기와 다르면 가입하지 않는다 | 현재 구현 |
+| `nickname` | string | O | 앞뒤 공백을 뺀 1~20자. 식별번호는 서버가 정함 | 현재 구현 |
+| `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
+| `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v1` | 현재 구현 |
+
+[공용 예시](../../../contracts/account/google-signup.request.json)
+
+```json
+{
+  "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
+  "nickname": "민수",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "terms_accepted": true,
+  "ai_processing": true,
+  "notice_version": "account-v1"
+}
+```
+
+**응답**
+
+[`MyProfile`](README.md#myprofile) 객체를 반환한다.
+
+```json
+{
+  "user_id": "u_1",
+  "nickname": "민수",
+  "tag": "0427",
+  "avatar_url": null,
+  "has_password": false,
+  "email": "user@example.com",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "ai_processing": true
+}
+```
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지났거나 `signup_id`가 지금의 가입 대기와 다름. Google 로그인부터 다시 한다 |
+| 409 | `EMAIL_TAKEN` | 가입하는 사이 같은 이메일의 다른 계정이 생김 |
+| 409 | `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중 |
+| 409 | `NICKNAME_TAKEN` | 그 닉네임의 번호 1만 개가 거의 차서 빈 번호를 찾지 못함 |
+| 422 | `CONSENT_REQUIRED` | `terms_accepted` 또는 `ai_processing`이 `false` |
+| 422 | `INVALID_REQUEST` | 닉네임 길이, 언어, 안내 버전 등 형식 오류 |
+
+**참고**
+
+- 같은 요청이 겹쳐도 계정은 하나다. 뒤에 처리한 요청은 이미 만든 계정으로 로그인한다.
+- 두 탭에서 서로 다른 Google 계정으로 가입을 시작하면 마지막에 시작한 계정만 가입할 수 있다. 먼저 연 화면의 입력과 동의는 저장하지 않는다.
+- 목소리 등록은 이 요청에 넣지 않는다. 가입한 뒤 선택해서 등록하고 건너뛸 수 있다.
 
 ### POST /auth/email/code
 
@@ -241,9 +357,17 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 
 - `204` 세션 삭제. 응답 본문 없음
 
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+
 **참고**
 
 - 요청 본문은 없다. 서버는 세션을 지우고 쿠키를 만료시킨다.
+- 이 기기의 세션만 지운다. 다른 기기의 로그인은 유지한다.
+- 이 기기에서 참여 중인 방이 있으면 퇴장시킨다. 진행 중인 입장이 있으면 끝나기를 기다렸다가 퇴장시키고, 로그아웃이 먼저 끝나면 그 입장은 저장하지 않고 500을 반환한다. 다른 참여자에게는 직접 나간 것과 같은 `participant.left`를 보낸다.
 
 ## 내 정보
 
@@ -257,7 +381,7 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 
 **응답**
 
-`User` 객체를 반환한다.
+[`MyProfile`](README.md#myprofile) 객체를 반환한다.
 
 ```json
 {
@@ -265,8 +389,11 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
   "nickname": "민수",
   "tag": "0427",
   "avatar_url": null,
-  "status": "online",
-  "has_password": true
+  "has_password": false,
+  "email": "user@example.com",
+  "speak_lang": "ko",
+  "listen_lang": "en",
+  "ai_processing": true
 }
 ```
 
@@ -279,10 +406,12 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 **참고**
 
 - 앱을 열 때 로그인 여부를 확인하는 용도로도 쓴다.
+- 하루에 한 번 세션 ID를 바꾸고 쿠키를 다시 준다. 바뀐 뒤에는 이전 ID로 보낸 요청이 거절되므로, 앱을 열 때 이 응답을 받은 다음에 세션 쿠키를 쓰는 다른 요청을 보낸다.
+- 회원 세션은 마지막으로 쓴 때부터 30일 동안 유지한다. 게스트 세션은 24시간이다.
 
 ### PATCH /me
 
-닉네임, 프로필 사진, 활동 상태 수정. 인증: User
+닉네임, 마지막 언어, AI 처리 동의 수정. 인증: User
 
 **성공**
 
@@ -292,9 +421,12 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `nickname` | string | X | 새 닉네임 | 명세 |
-| `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제 | 제안 |
-| `status` | string | X | 활동 상태. 값 목록은 미정 | 명세 |
+| `nickname` | string | X | 새 닉네임. 앞뒤 공백을 뺀 1~20자. 식별번호는 그대로 | 현재 구현 |
+| `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
+| `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
+| `status` | string | X | 활동 상태. 값 목록은 미정. 아직 지원하지 않아 보내면 422 | 명세 |
 
 ```json
 {
@@ -304,7 +436,7 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 
 **응답**
 
-`User` 객체를 반환한다.
+[`MyProfile`](README.md#myprofile) 객체를 반환한다.
 
 ```json
 {
@@ -312,8 +444,11 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
   "nickname": "민수",
   "tag": "0427",
   "avatar_url": null,
-  "status": "online",
-  "has_password": true
+  "has_password": false,
+  "email": "user@example.com",
+  "speak_lang": "ko",
+  "listen_lang": "en",
+  "ai_processing": true
 }
 ```
 
@@ -321,12 +456,15 @@ Google 로그인 결과 처리. 신규 사용자는 가입 처리. 인증: Publi
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 알 수 없는 활동 상태 |
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+| 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, `avatar_file_id`나 `status`를 보냄 |
 
 **참고**
 
 - 바꿀 필드만 보낸다.
-- 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
+- 언어를 바꿔도 이미 들어간 방의 언어는 그대로다. 다음 입장 화면의 처음 값으로 쓴다.
+- 활동 상태를 지원하면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
 
 ### PUT /me/password
 

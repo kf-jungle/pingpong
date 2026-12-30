@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "source_text": "뚝배기",
+      "source_lang": "ko",
+      "meaning": "머리에 쓰는 방어구",
+      "translations": {
+        "en": "helmet",
+        "zh": "头盔"
+      }
+    },
+    {
+      "source_text": "one shot",
+      "source_lang": "en",
+      "meaning": null,
+      "translations": {
+        "ko": "개피"
+      }
+    }
+  ]
+}

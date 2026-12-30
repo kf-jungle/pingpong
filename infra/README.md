@@ -64,10 +64,12 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 
 | 경로 | SecureString | String 또는 SecureString |
 |---|---|---|
-| `/pingpong/dev/backend/` | DB_URL, DB_USERNAME, DB_PASSWORD, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | |
+| `/pingpong/dev/backend/` | DB_URL, DB_USERNAME, DB_PASSWORD, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL, GOOGLE_CLIENT_SECRET(선택) | GOOGLE_CLIENT_ID(선택) |
 | `/pingpong/dev/worker/` | LIVEKIT_API_KEY, LIVEKIT_API_SECRET, REDIS_URL | LIVEKIT_URL, API_BASE_URL, STT_PROVIDER, STT_URL, TRANSLATION_PROVIDER, TRANSLATION_URL |
 
 각각의 `REDIS_URL`에 백엔드용 쓰기 계정과 워커용 읽기 전용 계정을 따로 지정한다. 공개 웹 번들에는 이 설정을 넣지 않는다.
+
+`GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 등록하지 않아도 배포된다. 하나라도 없으면 Google 로그인만 실패한다. 배포용 Google 클라이언트에는 `https://api.ping-pong.tech/api/v1/auth/google/callback`을 승인된 리디렉션 URI로 등록한다. 처음 추가할 때는 서버 A 역할의 읽기 권한에 두 이름을 넣고, [서버 A의 설치 파일](#서버-a-배포-준비와-장애-대응)도 갱신한 뒤 다시 배포한다. 권한이나 설치 파일이 빠져도 서버는 뜨지만 두 값이 전달되지 않는다.
 
 ## 서버 A에서 수동 실행
 

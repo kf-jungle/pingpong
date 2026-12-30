@@ -20,7 +20,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 장 | 분류 | P0 | P1 | P2 | P3 | 합계 | 담당 |
 |---|---|---|---|---|---|---|---|
-| 2 | 인증 · 계정 | 11 | 10 | - | - | 21 |  |
+| 2 | 인증 · 계정 | 13 | 10 | - | - | 23 |  |
 | 3 | 파티방 · 초대 | 16 | - | - | - | 16 |  |
 | 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
 | 5 | 용어집 | 5 | 7 | - | - | 12 |  |
@@ -31,7 +31,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 76 | 41 | 22 | - | 139 |  |
+|  | **합계** | 78 | 41 | 22 | - | 141 |  |
 
 **인증 표기**
 
@@ -40,6 +40,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | Public | 인증 불필요 |
 | User / Guest | 로그인 사용자 / 초대받은 비로그인 사용자 |
 | Session | 기존 회원 또는 게스트의 세션 쿠키. 참여 조회 자체는 세션을 만들지 않는다. |
+| 가입 대기 세션 | Google 인증은 마쳤지만 아직 회원이 아닌 브라우저의 세션 쿠키. 30분 동안 유효 |
 | Participant / Host | 방 참여자 (게스트 포함) / 방장 |
 | Member / Owner | 서버 멤버 / 서버 소유자 |
 | Channel | 해당 채널이나 DM에 접근할 수 있는 사용자 |
@@ -51,15 +52,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P0 | GET | `/auth/google` | Google OAuth 시작 (302) | Public |
-| P0 | GET | `/auth/google/callback` | Google OAuth 콜백, 신규면 가입 처리 | Public |
+| P0 | GET | `/auth/google/callback` | Google OAuth 콜백. 회원은 로그인, 처음 온 사람은 가입 화면으로 이동 (302) | Public |
+| P0 | GET | `/auth/google/signup` | 가입 대기 중인 Google 이메일 조회 | 가입 대기 세션 |
+| P0 | POST | `/auth/google/signup` | Google 가입 완료와 로그인 | 가입 대기 세션 |
 | P0 | POST | `/auth/email/code` | 인증번호 발송 (가입, 비밀번호 재설정) | Public |
 | P0 | POST | `/auth/signup` | 이메일 가입 | Public |
 | P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
 | P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
-| P0 | POST | `/auth/logout` | 로그아웃 | User |
+| P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
-| P0 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
@@ -111,7 +114,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P0 | GET | `/games` | 지원 게임·맵 목록 | Public |
-| P0 | GET | `/glossary` | 기본 용어 검색 (`q`, `game`, `map`, `lang`) | Public |
+| P0 | GET | `/glossary` | 게임의 기본 용어 목록 (`game`, `map`) | Public |
 | P0 | GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정. 방에 이미 등록된 용어를 고칠 때는`glossary_edit` 권한 확인 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary/preview` | 모국어로 쓴 뜻을 참여자 언어별 표현으로 변환. 저장하지 않음 | Participant |
@@ -300,6 +303,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 ```
 
 - 세 동의 필드는 모두 보낸다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 통화 중 음성 사용과 실시간 AI 통역 처리에 동의하지 않으면(`ai_processing: false`) `422 CONSENT_REQUIRED`를 반환한다.
+- 회원이 계정에서 AI 처리 동의를 껐으면 요청 본문이 `true`여도 `422 CONSENT_REQUIRED`다. 다시 동의를 받아 `PATCH /me`로 켠 뒤 입장한다. 계정 동의를 받은 적이 없으면(`null`) 요청 본문으로 판정한다.
+- 회원이 `POST /rooms`나 `POST /invites/{code}/join`으로 입장하면 `speak_lang`과 `listen_lang`을 마지막 언어로 계정에 저장한다.
+- 회원이 다른 기기에서 방에 참여 중이면 `409 IN_ROOM_ON_OTHER_DEVICE`로 거절한다.
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
@@ -621,10 +627,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **인증 · 계정**
 
-- 로그인 유지 방식: 쿠키 세션 / 토큰
+- 로그인 유지 방식은 서버 세션과 쿠키로 정했다. [Google 로그인 설계](../features/login/design.md)
 - 로그인·인증번호 시도 횟수 제한 기준
 - 인증 메일 발송 서비스 선정
-- 동일 이메일의 Google 계정과 이메일 계정 연결 여부
+- 동일 이메일의 Google 계정과 이메일 계정 연결 여부. 지금은 연결하지 않고 `EMAIL_TAKEN`을 반환한다. 이메일 가입(PP-34)에서 다시 확인
 
 **파티방 · 초대**
 

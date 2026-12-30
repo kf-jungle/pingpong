@@ -56,11 +56,13 @@ function Waveform({ level }: { level: number }) {
 export function VoiceEnrollScreen({
   notice,
   inRoom = false,
+  skipLabel = "기본 목소리로 계속",
   onContinue,
   onDelete,
 }: {
   notice?: string;
   inRoom?: boolean;
+  skipLabel?: string;
   onContinue?: () => void;
   onDelete?: () => void;
 }) {
@@ -357,11 +359,7 @@ export function VoiceEnrollScreen({
                 onClick={onContinue}
                 disabled={saving}
               >
-                {inRoom
-                  ? "방으로 돌아가기"
-                  : uploaded
-                    ? "계속"
-                    : "기본 목소리로 계속"}
+                {inRoom ? "방으로 돌아가기" : uploaded ? "계속" : skipLabel}
               </button>
               {!uploaded && editing && (
                 <button

@@ -515,6 +515,8 @@ class RoomEntryTests {
     }
 
     private void assertEntryHistory(String roomId, String participant, int days) {
+        // 회원은 가입할 때 약관에 동의했으므로 입장 이력에 새 동의처럼 남지 않아야 한다.
+        boolean guest = days == 1;
         // queryForMap은 이력이 없거나 중복이어도 실패한다.
         var row =
                 db.queryForMap(
@@ -528,8 +530,8 @@ class RoomEntryTests {
                         participant);
         assertThat(row)
                 .containsEntry("action", "SPEAK")
-                .containsEntry("notice_version", "room-entry-v1")
-                .containsEntry("terms_accepted", true)
+                .containsEntry("notice_version", guest ? "room-entry-v1" : null)
+                .containsEntry("terms_accepted", guest ? true : null)
                 .containsEntry("terms_checked", null)
                 .containsEntry("ai_checked", null)
                 .containsEntry("ai_processing", true)
@@ -990,11 +992,11 @@ class RoomEntryTests {
         assertThat(repository.activeCount(room.roomId())).isEqualTo(2);
         var request = new ResumeRoomRequest(room.participantId(), 0, false, code);
         assertThat(assertThrows(ApiException.class, () -> recovery.current(other)).errorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCode.IN_ROOM_ON_OTHER_DEVICE);
         assertThat(
                         assertThrows(ApiException.class, () -> recovery.resume(other, request))
                                 .errorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCode.IN_ROOM_ON_OTHER_DEVICE);
         assertThat(recovery.current(owner).state()).isEqualTo("ready");
         var result = recovery.resume(owner, request);
         assertThat(result.participantId()).isEqualTo(room.participantId());

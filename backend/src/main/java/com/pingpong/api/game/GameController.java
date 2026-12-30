@@ -26,7 +26,7 @@ class GameController {
             useReturnTypeSchema = true)
     @GetMapping("/games")
     ItemsResponse<GameResponse> list() {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return new ItemsResponse<>(Games.ALL);
     }
 
     @Operation(

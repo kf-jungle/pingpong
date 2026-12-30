@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
+import { GoogleLogin } from "../account/GoogleLogin";
+import { LoginNotice } from "../account/LoginNotice";
 import { RoomHome } from "../room/RoomHome";
 export function LoginScreen({ children }: { children?: ReactNode }) {
   return (
@@ -18,26 +20,33 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                 {import.meta.env.DEV ? (
                   <p className="sy-feedback" role="alert" />
                 ) : (
-                  <p className="mut web-note">
-                    회원 로그인은 준비 중이에요. 게스트로 바로 시작할 수 있어요.
-                  </p>
+                  <>
+                    <p className="mut web-note">
+                      이메일 로그인은 준비 중이에요. Google로 로그인하거나
+                      게스트로 바로 시작할 수 있어요.
+                    </p>
+                    <LoginNotice />
+                  </>
                 )}
-                <button
-                  className="btn big blk"
-                  type="button"
-                  data-go="consent"
-                  disabled={!import.meta.env.DEV}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="18"
-                    height="18"
-                    aria-hidden="true"
+                {import.meta.env.DEV ? (
+                  <button
+                    className="btn big blk"
+                    type="button"
+                    data-go="consent"
                   >
-                    <use href="/game-icons.svg#g4fe74563fe" />
-                  </svg>
-                  Google로 계속하기
-                </button>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      aria-hidden="true"
+                    >
+                      <use href="/game-icons.svg#g4fe74563fe" />
+                    </svg>
+                    Google로 계속하기
+                  </button>
+                ) : (
+                  <GoogleLogin>Google로 계속하기</GoogleLogin>
+                )}
                 <div
                   className="day"
                   style={{

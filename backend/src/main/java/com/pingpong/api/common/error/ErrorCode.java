@@ -16,6 +16,8 @@ public enum ErrorCode {
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "로그인하지 못했습니다."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "인증번호가 맞지 않거나 만료되었습니다."),
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
+    NICKNAME_TAKEN(HttpStatus.CONFLICT, "다른 닉네임을 골라 주세요."),
+    LEAVE_ROOM_FIRST(HttpStatus.CONFLICT, "방에서 나온 뒤 로그인해 주세요."),
 
     // 방, 통화
     ROOM_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "방 입장 정보가 유효하지 않습니다. 다시 입장해 주세요."),
@@ -23,6 +25,7 @@ public enum ErrorCode {
     INVITE_EXPIRED(HttpStatus.GONE, "만료된 초대입니다."),
     ROOM_SESSION_CHANGED(HttpStatus.CONFLICT, "참여 상태가 바뀌었습니다. 다시 확인해 주세요."),
     ROOM_SESSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "연결 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    IN_ROOM_ON_OTHER_DEVICE(HttpStatus.CONFLICT, "다른 기기에서 이 계정으로 방에 참여 중입니다."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),
     CONSENT_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "필수 동의가 필요합니다."),
     CALL_ENDED(HttpStatus.GONE, "이미 끝난 통화입니다."),
