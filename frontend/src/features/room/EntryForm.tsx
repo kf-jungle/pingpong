@@ -1,14 +1,8 @@
 import { AvailableRoom } from "./RoomRecovery";
+import { RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ComponentProps,
-} from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
@@ -77,32 +71,6 @@ type FieldState = {
   clearError: (...names: FieldName[]) => void;
 };
 
-function NameField({
-  label,
-  error,
-  ...input
-}: { label: string; error?: string } & ComponentProps<"input">) {
-  const id = useId();
-  return (
-    <div className="room-wide">
-      <label>
-        <span className="room-required">{label}</span>
-        <input
-          {...input}
-          required
-          aria-invalid={!!error}
-          aria-describedby={error ? id : undefined}
-        />
-      </label>
-      {error && (
-        <p className="room-error" id={id}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 const minCapacity = 2;
 const maxCapacity = 10;
 
@@ -148,7 +116,7 @@ function RoomSettings({
   return (
     <fieldset className="room-fields room-settings">
       <legend>방 설정</legend>
-      <NameField
+      <RequiredField
         label="방 이름"
         name="room"
         placeholder="예) 듀오 연습"
@@ -269,7 +237,7 @@ function Profile({
     <>
       <fieldset className="room-fields">
         <legend className="sr-only">내 프로필</legend>
-        <NameField
+        <RequiredField
           label="닉네임"
           name="nickname"
           error={errors.nickname}

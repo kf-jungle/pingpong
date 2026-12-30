@@ -71,6 +71,8 @@ async function write(word: string, translation: string) {
 }
 const submit = () =>
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
+const choose = (language: "한국어" | "English") =>
+  fireEvent.click(screen.getByRole("radio", { name: language }));
 
 test("저장이 끝난 뒤에만 성공을 알리고 목록을 새로 읽는다", async () => {
   let finish: (response: Response) => void = () => {};
@@ -303,23 +305,61 @@ test("AI가 만든 번역은 용어, 뜻, 언어를 바꾸면 지우고, 직접 
   const change = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   // 상대 언어를 모르면 남아 있는 번역이 바뀐 용어와 맞지 않는 것을 알 수 없다.
-  for (const [name, value] of [
-    ["한국어 용어", "딸피"],
-    ["뜻", "체력이 거의 없음"],
-    ["용어 언어", "en"],
+  for (const edit of [
+    () => change("한국어 용어", "딸피"),
+    () => change("뜻", "체력이 거의 없음"),
+    () => choose("English"),
   ]) {
     makePreview();
     await screen.findByLabelText("영어 번역");
-    change(name, value);
+    edit();
     expect(screen.queryByLabelText(/번역$/)).toBeNull();
     expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
   }
 
-  change("용어 언어", "ko");
+  choose("한국어");
   writeDirectly();
   change("영어 번역", "one shot");
   change("뜻", "한 대만 맞으면 죽음");
   expect(field("영어 번역").value).toBe("one shot");
+});
+
+test("이미 고른 언어를 다시 눌러도 AI가 만든 번역은 남는다", async () => {
+  onPreview = () => Promise.resolve(previewed("finish him", {}));
+  await writeMeaning("확킬", "마무리");
+  makePreview();
+  await screen.findByLabelText("영어 번역");
+  choose("한국어");
+  expect(field("영어 번역").value).toBe("finish him");
+});
+
+test("용어나 번역을 비우고 저장하면 보내지 않고, 빈칸 바로 아래에 이유를 보여 준다", async () => {
+  onSave = () => Promise.resolve(Response.json(term("finish him")));
+  await write(" ", "");
+  expect(field("한국어 용어").required).toBe(true);
+  expect(field("한국어 용어").getAttribute("aria-invalid")).toBe("false");
+  submit();
+
+  const reason = (name: string) =>
+    document.getElementById(field(name).getAttribute("aria-describedby") ?? "")
+      ?.textContent;
+  expect(reason("한국어 용어")).toBe("한국어 용어를 입력해 주세요.");
+  expect(reason("영어 번역")).toBe("영어 번역을 입력해 주세요.");
+  expect(document.activeElement).toBe(field("한국어 용어"));
+
+  fireEvent.change(field("한국어 용어"), { target: { value: "확킬" } });
+  expect(reason("한국어 용어")).toBeUndefined();
+  submit();
+  expect(document.activeElement).toBe(field("영어 번역"));
+  expect(saves()).toEqual([]);
+
+  fireEvent.change(field("영어 번역"), { target: { value: "finish him" } });
+  submit();
+  await screen.findByText(/저장했어요/);
+  // 저장하고 비운 칸은 다시 빈칸이지만, 새로 적기 전에는 틀렸다고 하지 않는다.
+  expect(field("한국어 용어").value).toBe("");
+  expect(reason("한국어 용어")).toBeUndefined();
+  expect(saves()).toHaveLength(1);
 });
 
 test("고치던 용어에서 AI가 만든 번역이 지워져도 취소할 수 있다", async () => {
@@ -657,6 +697,8 @@ test("저장하는 동안에는 입력을 바꿀 수 없어, 새로 쓴 내용�
   await screen.findByRole("button", { name: "저장 중" });
   for (const name of ["한국어 용어", "뜻", "영어 번역"])
     expect(field(name).readOnly).toBe(true);
+  for (const language of screen.getAllByRole<HTMLInputElement>("radio"))
+    expect(language.disabled).toBe(true);
 });
 
 test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 등록한다", async () => {
