@@ -1,6 +1,5 @@
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
-import { leaveRoomCall } from "../room/roomCall";
 import { useSession } from "../room/session";
 import { saveSample } from "../voice/sample";
 import { setGuest, updateMember } from "./account";
@@ -29,7 +28,6 @@ export function withdrawAiConsent() {
 }
 
 export async function logout() {
-  if (useSession.getState().current) leaveRoomCall();
   await closingRoom(async () => {
     try {
       await postLogout();
