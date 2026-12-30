@@ -70,9 +70,9 @@
 | X | R021 | P0 | `POST /rooms/draft` | `party-confirm` | 자연어 입력으로 방 설정 초안 받기 | — |
 | X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 초대 문구 번역 생성 | — |
 | X | R040 | P0 | `GET /games` | `home` | 지원 게임·맵 목록 | — |
-| X | R041 | P0 | `GET /glossary` | `glossary` | 기본 용어 검색 (q, game, map, lang) | — |
-| X | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | — |
-| X | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | — |
+| O | R041 | P0 | `GET /glossary` | `glossary` | 게임의 기본 용어 목록 (game, map) | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 로그인 없이 배틀그라운드 용어 80개를 읽어 목록과 찾기에 표시, `game` 누락 시 422 |
+| O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |
+| O | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 기본 용어 교정, 먼저 고친 사람이 있으면 409와 지금 번역 표시 후 다시 저장. 워커 적용은 미검증 |
 | X | R044 | P0 | `POST /rooms/{room_id}/glossary/preview` | `call-fix` | 저장 전 의미 변환 미리보기 | — |
 | X | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | — |
 | X | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | — |
@@ -89,7 +89,7 @@
 | X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
 | X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
-| X | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | — |
+| O | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 되돌리면 기본 번역으로 복귀. 권한 거절은 화면 테스트로만 확인 |
 | X | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집·공유받은 용어집 목록 | — |
 | X | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | — |
 | X | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 적용 | — |

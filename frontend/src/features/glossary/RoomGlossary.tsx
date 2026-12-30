@@ -1,62 +1,66 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil, Plus, Search } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
-import { LanguageChoice, RequiredField } from "../room/formFields";
+import { gameName } from "../room/roomApi";
 import type { Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
+import { headingHeight, IndexRail } from "./IndexRail";
 import {
+  isSameWord,
+  lookup,
+  matchOf,
+  targetOf,
+  toRows,
+  wordKey,
+  type Draft,
+  type Row,
+} from "./termList";
+import { TermForm } from "./TermForm";
+import {
+  defaultTermsKey,
   deleteErrorMessage,
   deleteRoomTerm,
+  listDefaultTerms,
   listRoomTerms,
   previewErrorMessage,
   previewRoomTerm,
   roomTermsKey,
   saveErrorMessage,
   saveRoomTerm,
+  type GlossaryTerm,
   type RoomTermInput,
   type RoomTermSession,
 } from "./roomTerms";
 import "./roomGlossary.css";
 
-const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
-type Language = Term["sourceLang"];
-// MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
-const newTermLanguages = ["ko", "en"] as const;
-/** 화면에서 본 지금 번역과 뜻 */
-type Seen = Pick<Term, "translations" | "meaning">;
-type Draft = {
-  sourceText: string;
-  sourceLang: Language;
-  translation: string;
-  meaning: string;
-  /** 화면에 보여 준 지금 값. 번역은 저장할 때 서버의 값과 비교한다. */
-  seen?: Seen;
-  /** 목록에서 골라 고치는 용어. 있으면 용어를 바꾸지 못하게 한다. */
-  editing?: Term;
-  /** 상대 언어를 모르면 번역을 적을 수 없다. 번역이 생겼거나 직접 적겠다고 할 때만 칸을 보여 준다. */
-  showTranslation?: boolean;
-  /** AI가 만든 번역을 손대지 않은 상태 */
-  fromAi?: boolean;
-};
-// 서버와 워커는 띄어쓰기와 대소문자만 다르면 같은 용어로 본다.
-const sameWord = (text: string) => text.replace(/\s+/g, "").toLowerCase();
-const emptyDraft = (sourceLang: Language): Draft => ({
-  sourceText: "",
-  sourceLang,
-  translation: "",
-  meaning: "",
-});
-const targetOf = (source: Language): Language =>
-  source === "ko" ? "en" : "ko";
+const NEW = "";
+// 용어가 적으면 제목이 용어만큼 많아져서, 열 개부터 첫 글자로 나누고 옆줄을 붙인다.
+const enoughToIndex = 10;
+// roomGlossary.css에서 칸이 접히는 시간과 같다.
+const foldingMs = 170;
+const moves = () =>
+  !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** 이 방에서만 쓰는 용어를 보고 고친다. */
+/** 이 방에서 쓰는 용어를 찾아보고, 이 방에서만 쓸 번역으로 고친다. */
 export function RoomGlossary({
   session,
   speakLang,
+  game,
+  map,
 }: {
   session: RoomTermSession;
-  speakLang: Language;
+  speakLang: Term["sourceLang"];
+  game: string;
+  map: string | null;
 }) {
   const client = useQueryClient();
   const queryKey = roomTermsKey(session.roomId);
@@ -64,6 +68,14 @@ export function RoomGlossary({
     queryKey,
     queryFn: ({ signal }) => listRoomTerms(session, signal),
     // 기본값이면 오프라인일 때 멈춘다. 저장에 실패한 뒤 다시 읽기를 기다리느라 입력이 계속 잠긴다.
+    networkMode: "always",
+    retry: false,
+  });
+  const defaults = useQuery({
+    queryKey: defaultTermsKey(game, map),
+    queryFn: ({ signal }) => listDefaultTerms(game, map, signal),
+    // 기본 용어는 서버를 새로 배포할 때만 바뀐다.
+    staleTime: Infinity,
     networkMode: "always",
     retry: false,
   });
@@ -77,47 +89,64 @@ export function RoomGlossary({
       }),
     [client, roomId],
   );
-  const [draft, setDraft] = useState(() =>
-    emptyDraft(speakLang === "en" ? "en" : "ko"),
+
+  const viewer = speakLang === "en" ? "en" : "ko";
+  const roomRows = useMemo(
+    () => toRows(terms.data ?? [], viewer),
+    [terms.data, viewer],
   );
-  const clear = () => setDraft((now) => emptyDraft(now.sourceLang));
-  // 빈칸으로 저장을 눌렀을 때만 이유를 보여 준다.
-  const [tried, setTried] = useState(false);
-  const blank = (text: string, reason: string) =>
-    tried && !text.trim() ? reason : undefined;
-  // 저장, 취소, 삭제로 적던 칸이나 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 그때만 목록 제목으로 옮긴다.
-  const list = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (!draft.showTranslation && document.activeElement === document.body)
-      list.current?.focus();
-  }, [draft.showTranslation]);
-  const target = targetOf(draft.sourceLang);
-  const find = (
-    items: Term[] | undefined,
-    { sourceText, sourceLang }: { sourceText: string; sourceLang: string },
-  ) =>
-    items?.find(
-      (item) =>
-        item.sourceLang === sourceLang &&
-        sameWord(item.sourceText) === sameWord(sourceText),
+  // 방에서 고친 용어는 방 묶음에만 보여 준다.
+  const gameRows = useMemo(() => {
+    const inRoom = new Set((terms.data ?? []).map(wordKey));
+    return toRows(
+      (defaults.data ?? []).filter((term) => !inRoom.has(wordKey(term))),
+      viewer,
     );
+  }, [defaults.data, terms.data, viewer]);
+
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string>();
+  const [draft, setDraft] = useState<Draft>();
+  // 닫은 칸은 접히는 동안만 남겨 둔다.
+  const [folding, setFolding] = useState<Draft>();
+  const foldTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(foldTimer.current), []);
+  const [tried, setTried] = useState(false);
+  const openings = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  /** 마지막으로 적던 칸의 이름 */
+  const lastField = useRef("");
+  const searching = !!query.trim();
 
   const save = useMutation({
     // 기본값이면 오프라인일 때 실패하지 않고 멈춰서, 저장 중 표시가 끝나지 않는다.
     networkMode: "always",
     mutationFn: (term: RoomTermInput) => saveRoomTerm(session, term),
-    onSuccess: () => {
-      clear();
-      return client.invalidateQueries({ queryKey });
+    onSuccess: async (saved) => {
+      await client.invalidateQueries({ queryKey });
+      // 찾던 말과 맞지 않는 용어면 찾기를 비워야 저장한 용어가 보인다.
+      finish(wordKey(saved), matchOf(saved, query) ? query : "");
     },
     onError: async (error, term) => {
       // 응답만 받지 못하고 저장됐을 수도 있어, 어떤 실패든 목록을 다시 읽는다.
       const { data } = await terms.refetch();
       if (!(error instanceof ApiError) || error.code !== "TERM_CONFLICT")
         return;
-      // 입력한 번역은 남기고, 비교할 기준만 지금 번역으로 바꾼다. 지워진 용어면 새로 적는 상태로 돌린다.
-      const seen = find(data, term);
-      setDraft((now) => ({ ...now, seen, editing: seen && now.editing }));
+      // 입력한 번역은 남기고, 비교할 기준만 지금 번역으로 바꾼다.
+      const key = wordKey(term);
+      const inRoom = lookup(data, key);
+      const seen = inRoom ?? lookup(defaults.data, key);
+      setDraft(
+        (now) =>
+          now && {
+            ...now,
+            seen,
+            // 새 용어 칸에서는 용어를 바꿀 수 있어, 앞서 부딪힌 용어를 지우게 하지 않는다.
+            termId: now.id === NEW ? undefined : inRoom?.termId,
+            conflicted: true,
+          },
+      );
     },
   });
 
@@ -131,7 +160,8 @@ export function RoomGlossary({
       }),
     onSuccess: (made, asked) =>
       setDraft((now) =>
-        // 기다리는 동안 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
+        // 기다리는 동안 칸을 닫거나 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
+        now?.opening !== asked.opening ||
         now.sourceText !== asked.sourceText ||
         now.sourceLang !== asked.sourceLang ||
         now.meaning !== asked.meaning ||
@@ -141,7 +171,6 @@ export function RoomGlossary({
               ...now,
               translation: made.translations[targetOf(asked.sourceLang)] ?? "",
               seen: made.old,
-              showTranslation: true,
               fromAi: true,
             },
       ),
@@ -150,18 +179,14 @@ export function RoomGlossary({
   const remove = useMutation({
     networkMode: "always",
     mutationFn: (term: Term) => deleteRoomTerm(session, term.termId),
-    onSuccess: (_, term) =>
-      setDraft((now) => {
-        if (!find([term], now)) return now;
-        // 새로 적던 용어면 입력은 남기고, 지워진 번역과 비교하지 않게 한다.
-        return now.editing
-          ? emptyDraft(now.sourceLang)
-          : { ...now, seen: undefined };
-      }),
+    onSuccess: async (_, term) => {
+      await client.invalidateQueries({ queryKey });
+      finish(wordKey(term), query);
+    },
     // 실패해도 이미 지워졌을 수 있어 목록을 다시 읽는다.
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onError: () => client.invalidateQueries({ queryKey }),
   });
-  const changing = save.isPending || remove.isPending;
+  const locked = save.isPending || remove.isPending;
 
   function resetResults() {
     setTried(false);
@@ -170,43 +195,159 @@ export function RoomGlossary({
     remove.reset();
   }
 
-  /** 용어, 뜻, 언어를 바꾼다. AI가 만든 번역은 더는 맞지 않으므로 지우고 다시 만들게 한다. */
-  function changeSource(change: Partial<Draft>) {
-    setDraft({
-      ...draft,
-      ...(draft.fromAi && {
-        translation: "",
-        fromAi: false,
-        showTranslation: !!draft.editing,
-      }),
-      ...change,
-    });
+  const itemOf = (key: string) =>
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find(
+      (item) => item.dataset.key === key,
+    );
+  /** 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 고치던 줄, 목록 맨 위의 추가 버튼, 찾기 칸 순서로 옮긴다. */
+  function focusRow(key?: string) {
+    const row = key ? itemOf(key) : undefined;
+    // 접히는 칸에는 초점을 둘 수 없다.
+    const button = (row ?? list.current)?.querySelector<HTMLElement>(
+      "button:not([inert] *)",
+    );
+    (button ?? searchInput.current)?.focus({ preventScroll: true });
   }
 
-  function edit(term: Term) {
+  /** 펼친 칸을 바꾼다. 저장하거나 지우는 동안에는 결과를 보여 줄 칸을 그대로 둔다. */
+  function turn(next: Draft | undefined, pick?: string) {
+    if (locked) return;
     resetResults();
-    setDraft({
-      sourceText: term.sourceText,
-      sourceLang: term.sourceLang,
-      translation: term.translations[targetOf(term.sourceLang)] ?? "",
-      meaning: term.meaning ?? "",
-      seen: term,
-      editing: term,
-      showTranslation: true,
+    clearTimeout(foldTimer.current);
+    const closed =
+      draft && draft.id !== next?.id && moves() ? draft : undefined;
+    if (closed)
+      foldTimer.current = setTimeout(() => setFolding(undefined), foldingMs);
+    // 초점을 옮기려면 바뀐 화면이 먼저 있어야 한다.
+    flushSync(() => {
+      setDraft(next);
+      setPicked(pick);
+      setFolding(closed);
+    });
+    if (!next) return;
+    const inputs = [
+      ...(itemOf(next.id)?.querySelectorAll<HTMLInputElement>(
+        "input:not([type=radio])",
+      ) ?? []),
+    ];
+    (inputs.find((input) => !input.value) ?? inputs[0])?.focus({
+      preventScroll: true,
     });
   }
 
-  // 직접 적은 용어가 목록에 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
-  const shown = draft.seen ?? find(terms.data, draft);
-  const current = shown?.translations[target];
-  const meaning = draft.meaning.trim();
-  // 저장이 거절된 뒤에는 지금 뜻이 바뀌어 있을 수 있다. 처음 연 값과 비교해야 사용자가 바꾼 것만 안다.
-  const meaningEdited = meaning !== (draft.editing?.meaning ?? "");
+  /** 저장하거나 지운 뒤 칸을 닫고 그 용어를 보여 준다. */
+  function finish(key: string, nextQuery: string) {
+    flushSync(() => {
+      setDraft(undefined);
+      setPicked(key);
+      setQuery(nextQuery);
+    });
+    const item = itemOf(key);
+    if (item && list.current)
+      list.current.scrollTop =
+        item.offsetTop + item.offsetHeight <= list.current.clientHeight
+          ? 0
+          : item.offsetTop - headingHeight;
+    focusRow(key);
+  }
+
+  function edit({ key, term }: Row) {
+    turn(
+      {
+        id: key,
+        opening: ++openings.current,
+        termId: lookup(terms.data, key)?.termId,
+        sourceText: term.sourceText,
+        sourceLang: term.sourceLang,
+        translation: term.translations[targetOf(term.sourceLang)] ?? "",
+        meaning: term.meaning ?? "",
+        openedMeaning: term.meaning ?? "",
+        seen: term,
+      },
+      key,
+    );
+  }
+
+  /** 찾던 말로 추가할 때는 적은 글자를 보고 용어 언어를 고른다. */
+  function add(sourceText = "") {
+    turn({
+      id: NEW,
+      opening: ++openings.current,
+      sourceText,
+      sourceLang: /[ㄱ-힣]/.test(sourceText)
+        ? "ko"
+        : /[a-z]/i.test(sourceText)
+          ? "en"
+          : viewer,
+      translation: "",
+      meaning: "",
+      openedMeaning: "",
+    });
+  }
+
+  /** 처음 누르면 고르고, 고른 줄을 한 번 더 누르면 펼친다. 펼친 줄을 누르면 접는다. */
+  function press(row: Row) {
+    if (draft?.id !== row.key && picked === row.key) edit(row);
+    else turn(undefined, row.key);
+  }
+
+  function search(text: string) {
+    setQuery(text);
+    setDraft(undefined);
+    setFolding(undefined);
+    setPicked(undefined);
+    resetResults();
+    if (list.current) list.current.scrollTop = 0;
+  }
+
+  // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
+  const isListed = (key: string) =>
+    [...roomRows, ...gameRows].some((row) => row.key === key);
+  // 옮긴 뒤에는 용어도 바꿀 수 있으므로, 같은 용어가 다시 생겨도 그 줄로 돌아가지 않는다.
+  if (draft && draft.id !== NEW && !isListed(draft.id))
+    setDraft({ ...draft, id: NEW, termId: undefined });
+  const adding = draft?.id === NEW;
+  // 다른 사람이 용어를 바꿔 칸이 다른 묶음으로 옮겨져도, 적던 칸에서 키보드로 이어 적게 한다.
+  const place =
+    draft && (adding ? "new" : lookup(terms.data, draft.id) ? "room" : "game");
+  useEffect(() => {
+    if (!place || document.activeElement !== document.body) return;
+    const inputs = list.current?.querySelectorAll<HTMLInputElement>(
+      "[data-open] input:not([type=radio])",
+    );
+    [...(inputs ?? [])]
+      .find((input) => input.name === lastField.current)
+      ?.focus({ preventScroll: true });
+  }, [place]);
+
+  // 펼치는 동안이나 오류가 나타날 때 칸이 아래로 잘리지 않게 목록을 함께 올린다.
+  const openId = draft?.id;
+  useEffect(() => {
+    const scrolled = list.current;
+    const item = scrolled?.querySelector<HTMLElement>("[data-open]");
+    if (openId === undefined || !scrolled || !item || !window.ResizeObserver)
+      return;
+    const observer = new ResizeObserver(() => {
+      const lowest =
+        item.offsetTop + item.offsetHeight + 8 - scrolled.clientHeight;
+      scrolled.scrollTop = Math.min(
+        Math.max(scrolled.scrollTop, lowest),
+        Math.max(item.offsetTop - headingHeight, 0),
+      );
+    });
+    observer.observe(item);
+    return () => observer.disconnect();
+  }, [openId, place]);
+
+  // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
+  const nowOf = (of: Draft): Draft["seen"] =>
+    of.seen ??
+    lookup(terms.data, wordKey(of)) ??
+    lookup(defaults.data, wordKey(of));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.showTranslation || changing || preview.isPending || !terms.data)
-      return;
+    if (!draft || locked || preview.isPending || !terms.data) return;
     resetResults();
     if (!draft.sourceText.trim() || !draft.translation.trim()) {
       // 화면 낭독기가 이유까지 읽도록 오류를 먼저 그린 뒤 초점을 옮긴다.
@@ -216,220 +357,299 @@ export function RoomGlossary({
         ?.focus();
       return;
     }
-    const term: RoomTermInput = {
+    const meaning = draft.meaning.trim();
+    // 바꾸지 않은 뜻은 보내지 않아 다른 사람이 쓴 뜻을 남긴다. 방에 없던 용어면 화면에 보인 뜻도 함께 등록한다.
+    // AI 번역은 이 뜻으로 만들었으므로 뜻도 함께 저장한다.
+    const sendMeaning =
+      meaning !== draft.openedMeaning ||
+      draft.fromAi ||
+      (!!meaning && !lookup(terms.data, wordKey(draft)));
+    save.mutate({
       sourceText: draft.sourceText.trim(),
       sourceLang: draft.sourceLang,
-      // 바꾸지 않은 뜻은 보내지 않아 다른 사람이 쓴 뜻을 남긴다. AI 번역은 이 뜻으로 만들었으므로 뜻도 함께 저장한다.
-      meaning: meaningEdited || draft.fromAi ? meaning : undefined,
-      translations: { [target]: draft.translation.trim() },
+      meaning: sendMeaning ? meaning : undefined,
+      translations: {
+        [targetOf(draft.sourceLang)]: draft.translation.trim(),
+      },
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
-      oldTranslations: shown?.translations ?? {},
-    };
-    save.mutate(term);
+      oldTranslations: nowOf(draft)?.translations ?? {},
+    });
   }
 
-  // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
-  const onlyMeaningChanged =
-    meaningEdited &&
-    meaning !== (shown?.meaning ?? "") &&
-    !draft.fromAi &&
-    draft.translation.trim() === current;
-  const made = preview.data?.translations[target];
-  return (
-    <div className="room-terms">
-      <form noValidate onSubmit={submit}>
-        {!draft.editing && (
-          <div className="room-terms-language">
-            <p>용어 언어</p>
-            <LanguageChoice
-              label="용어 언어"
-              name="term_lang"
-              langs={newTermLanguages}
-              value={draft.sourceLang}
-              disabled={changing}
-              onChange={(sourceLang) => {
-                // 이미 고른 언어를 눌렀을 때 AI가 만든 번역을 지우지 않는다.
-                if (sourceLang === draft.sourceLang) return;
-                changeSource({ sourceLang, seen: undefined });
-              }}
-            />
-          </div>
-        )}
-        <RequiredField
-          label={languages[draft.sourceLang] + " 용어"}
-          error={blank(
-            draft.sourceText,
-            languages[draft.sourceLang] + " 용어를 입력해 주세요.",
-          )}
-          maxLength={100}
-          placeholder={draft.sourceLang === "en" ? "예: one shot" : "예: 확킬"}
-          value={draft.sourceText}
-          readOnly={!!draft.editing || save.isPending}
-          onChange={(e) =>
-            changeSource({
-              sourceText: e.target.value,
-              seen: undefined,
-            })
-          }
-        />
-        <label>
-          뜻
-          <input
-            maxLength={200}
-            placeholder="예: 기절한 적을 완전히 처치함"
-            value={draft.meaning}
-            readOnly={save.isPending}
-            onChange={(e) => changeSource({ meaning: e.target.value })}
-          />
-        </label>
+  const formOf = (of: Draft, isFolding: boolean) => {
+    const known: GlossaryTerm | undefined = lookup(defaults.data, wordKey(of));
+    const isAdding = of.id === NEW;
+    return (
+      <TermForm
+        // 접히는 칸과 펼치는 칸이 같은 자리에 와도 새로 펼친다.
+        key={isFolding ? "folding" : "open"}
+        draft={of}
+        adding={isAdding}
+        folding={isFolding}
+        inRoom={terms.data?.find((term) => term.termId === of.termId)}
+        byDefault={known}
+        shown={nowOf(of)}
+        tried={tried}
+        busy={
+          save.isPending
+            ? "saving"
+            : remove.isPending
+              ? "removing"
+              : preview.isPending
+                ? "previewing"
+                : undefined
+        }
+        loaded={!!terms.data}
+        previewFailed={preview.isError}
+        error={
+          save.isError
+            ? saveErrorMessage(save.error)
+            : remove.isError
+              ? deleteErrorMessage(remove.error)
+              : preview.isError
+                ? previewErrorMessage(preview.error)
+                : undefined
+        }
+        onChange={(change) => setDraft({ ...of, ...change })}
+        onChangeSource={(change) =>
+          setDraft({
+            ...of,
+            ...(of.fromAi && { translation: "", fromAi: false }),
+            ...change,
+          })
+        }
+        onPreview={() => {
+          resetResults();
+          preview.mutate(of);
+        }}
+        onRemove={(term) => {
+          resetResults();
+          remove.mutate(term);
+        }}
+        onCancel={() => {
+          turn(undefined, isAdding ? undefined : of.id);
+          focusRow(isAdding ? undefined : of.id);
+        }}
+        onSubmit={submit}
+      />
+    );
+  };
+  const formIn = (id: string) => {
+    if (draft?.id === id) return formOf(draft, false);
+    return folding?.id === id ? formOf(folding, true) : undefined;
+  };
+
+  const heading = (title: string, letter?: string, action?: ReactNode) => (
+    <li key={"heading " + title} className="term-letter" data-letter={letter}>
+      {title}
+      {action}
+    </li>
+  );
+  const renderRow = (row: Row) => {
+    const isOpen = draft?.id === row.key;
+    const isPicked = isOpen || picked === row.key;
+    // 펼친 칸에 번역과 뜻이 들어 있다. 앞에 보이는 말이 번역이면 원래 용어를 남겨 둔다.
+    const showSide = !isOpen || row.side === row.term.sourceText;
+    return (
+      <li
+        key={row.key}
+        className={"term-row" + (isPicked ? " picked" : "")}
+        data-key={row.key}
+        data-letter={row.letter}
+        data-open={isOpen || undefined}
+      >
         <button
           type="button"
-          className={draft.showTranslation ? undefined : "cr-primary"}
-          disabled={
-            changing ||
-            preview.isPending ||
-            !draft.sourceText.trim() ||
-            !draft.meaning.trim()
-          }
-          onClick={() => {
-            resetResults();
-            preview.mutate(draft);
-          }}
+          className="term-pick"
+          aria-pressed={isPicked}
+          aria-expanded={isOpen}
+          onClick={() => press(row)}
         >
-          {preview.isPending
-            ? "번역 만드는 중"
-            : preview.isError
-              ? "다시 시도"
-              : "번역 만들기"}
+          <b>{row.lead}</b>
+          <span>{showSide && row.side}</span>
+          {!isOpen && row.term.meaning && <small>{row.term.meaning}</small>}
         </button>
-        {made && made === draft.translation && (
-          <p role="status">
-            번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요.
-          </p>
-        )}
-        {preview.isError && (
-          <p role="alert">{previewErrorMessage(preview.error)}</p>
-        )}
-        {draft.showTranslation && (
-          <RequiredField
-            label={languages[target] + " 번역"}
-            error={blank(
-              draft.translation,
-              languages[target] + " 번역을 입력해 주세요.",
-            )}
-            maxLength={100}
-            placeholder={target === "en" ? "예: finish him" : "예: 딸피"}
-            value={draft.translation}
-            readOnly={save.isPending}
-            // 직접 적겠다고 누른 버튼은 사라지므로, 키보드로 이어서 적을 수 있게 옮겨 준다.
-            autoFocus={!draft.translation}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                translation: e.target.value,
-                fromAi: false,
-                // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
-                seen: shown ?? { translations: {}, meaning: null },
-              })
-            }
-          />
-        )}
-        {shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
-        {current && <p>지금 번역: {current}</p>}
-        {onlyMeaningChanged && (
-          <p role="status">
-            {languages[target]} 번역은 그대로예요. 바꾸려면 다시 만들거나 직접
-            고쳐 주세요.
-          </p>
-        )}
-        {draft.showTranslation ? (
-          <div className="room-terms-actions">
-            <button
-              type="button"
-              disabled={changing}
-              onClick={() => {
-                resetResults();
-                clear();
-              }}
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              className="cr-primary"
-              disabled={changing || preview.isPending || !terms.data}
-            >
-              {save.isPending ? "저장 중" : "저장"}
-            </button>
-          </div>
-        ) : (
+        {!isOpen && (
           <button
             type="button"
-            className="room-terms-direct"
-            disabled={changing}
-            onClick={() => setDraft({ ...draft, showTranslation: true })}
+            className="term-pen"
+            aria-label={row.lead + " 고치기"}
+            onClick={() => edit(row)}
           >
-            번역을 알면 직접 적기
+            <Pencil size={15} aria-hidden="true" />
           </button>
         )}
-        {save.isSuccess && (
-          <p role="status">저장했어요. 다음 말부터 이 번역을 써요.</p>
-        )}
-        {save.isError && <p role="alert">{saveErrorMessage(save.error)}</p>}
-      </form>
+        {formIn(row.key)}
+      </li>
+    );
+  };
+  const renderRows = (rows: Row[]) =>
+    rows.length < enoughToIndex
+      ? rows.map(renderRow)
+      : rows.flatMap((row, index) =>
+          row.letter === rows[index - 1]?.letter
+            ? [renderRow(row)]
+            : [heading(row.letter, row.letter), renderRow(row)],
+        );
+  const newForm = formIn(NEW);
+  const newRow = newForm && (
+    <li
+      key="new"
+      className={"term-row" + (adding ? " picked" : "")}
+      data-key={adding ? NEW : undefined}
+      data-open={adding || undefined}
+    >
+      {newForm}
+    </li>
+  );
+  const addAction = (
+    <button
+      type="button"
+      className="term-add"
+      aria-expanded={adding}
+      onClick={() => {
+        if (adding) return turn(undefined);
+        // 찾던 말이 이미 있는 용어면 그 말을 채우지 않는다.
+        const exists = [...roomRows, ...gameRows].some(
+          ({ lead, side }) =>
+            isSameWord(query, lead) || isSameWord(query, side),
+        );
+        add(exists ? "" : query.trim());
+      }}
+    >
+      <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
+      추가
+    </button>
+  );
 
-      <h3 ref={list} tabIndex={-1}>
-        이 방에서 고친 용어
-      </h3>
-      {terms.isPending && <p>용어를 불러오고 있어요.</p>}
-      {terms.isError && (
-        <p role="alert">
-          용어를 불러오지 못했어요.{" "}
-          <button type="button" onClick={() => void terms.refetch()}>
-            다시 불러오기
-          </button>
-        </p>
-      )}
-      {remove.isSuccess && (
-        <p role="status">지웠어요. 다음 말부터 고치기 전 번역을 써요.</p>
-      )}
-      {remove.isError && <p role="alert">{deleteErrorMessage(remove.error)}</p>}
-      {terms.data?.length === 0 && <p>아직 고친 용어가 없어요.</p>}
-      <ul>
-        {terms.data?.map((term) => (
-          <li key={term.termId}>
-            <div>
-              <b>{term.sourceText}</b>
-              <span>{Object.values(term.translations).join(" · ")}</span>
-              {term.meaning && <small>{term.meaning}</small>}
-            </div>
-            <div className="room-terms-actions">
-              <button
-                type="button"
-                aria-label={term.sourceText + " 고치기"}
-                disabled={changing}
-                onClick={() => edit(term)}
-              >
-                고치기
+  // 찾는 동안에는 방과 게임 대신 어디에서 맞았는지로 나눈다. 방 용어가 먼저 온다.
+  const found = (["word", "meaning"] as const)
+    .map((where) => ({
+      title: where === "word" ? "단어" : "뜻",
+      rows: searching
+        ? [...roomRows, ...gameRows].filter(
+            // 고치는 사이 용어가 바뀌어 더는 맞지 않아도, 적던 칸은 사라지지 않게 한다.
+            ({ key, term }) =>
+              (matchOf(term, query) ?? (key === draft?.id && "word")) === where,
+          )
+        : [],
+    }))
+    .filter(({ rows }) => rows.length);
+
+  const railGroups = useMemo(() => {
+    const letters = (rows: Row[]) => [
+      ...new Set(rows.map(({ letter }) => letter)),
+    ];
+    return [
+      { id: "room", name: "방", label: "이 방", letters: letters(roomRows) },
+      { id: "game", name: "게임", label: "게임", letters: letters(gameRows) },
+    ].filter(({ id, letters }) => id === "room" || letters.length);
+  }, [roomRows, gameRows]);
+  const status = save.isSuccess
+    ? "저장했어요. 다음 말부터 이 번역을 써요."
+    : remove.isSuccess
+      ? "지웠어요. 다음 말부터 고치기 전 번역을 써요."
+      : preview.isSuccess && draft?.fromAi
+        ? "번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요."
+        : "";
+  const loading = terms.isPending || defaults.isPending;
+  return (
+    <div
+      className={"room-terms" + (viewer === "en" ? " english" : "")}
+      onFocus={({ target }) => {
+        lastField.current = target.getAttribute("name") ?? "";
+      }}
+    >
+      <label className="term-search">
+        <Search size={17} aria-hidden="true" />
+        <input
+          ref={searchInput}
+          type="text"
+          aria-label="용어 찾기"
+          placeholder="용어나 번역으로 찾기"
+          maxLength={100}
+          value={query}
+          readOnly={locked}
+          onChange={(event) => search(event.target.value)}
+        />
+      </label>
+      <div className="term-body">
+        <div className="term-list" ref={list}>
+          {terms.isError && (
+            <p role="alert" className="term-note">
+              방 용어를 불러오지 못했어요.
+              <button type="button" onClick={() => void terms.refetch()}>
+                다시 불러오기
               </button>
-              <button
-                type="button"
-                aria-label={term.sourceText + " 삭제"}
-                // 번역을 만드는 동안 지우면, 지우기 전 번역이 뒤늦게 와서 저장이 거절된다.
-                disabled={changing || preview.isPending}
-                onClick={() => {
-                  resetResults();
-                  // 지운 뒤에 옮기면, 그사이 새 용어를 적기 시작한 칸에서 빠져나온다.
-                  list.current?.focus();
-                  remove.mutate(term);
-                }}
-              >
-                삭제
+            </p>
+          )}
+          {defaults.isError && (
+            <p role="alert" className="term-note">
+              게임 기본 용어를 불러오지 못했어요.
+              <button type="button" onClick={() => void defaults.refetch()}>
+                다시 불러오기
               </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+            </p>
+          )}
+          {loading ? (
+            <p className="term-note">용어를 불러오고 있어요.</p>
+          ) : searching ? (
+            found.length || newRow ? (
+              <ul className="term-found">
+                {!found.length && newRow}
+                {found.flatMap(({ title, rows }, index) => [
+                  heading(title, undefined, index ? undefined : addAction),
+                  index ? undefined : newRow,
+                  ...rows.map(renderRow),
+                ])}
+              </ul>
+            ) : (
+              <div className="term-none">
+                <p>맞는 용어가 없어요</p>
+                <button type="button" onClick={() => add(query.trim())}>
+                  ‘{query.trim()}’ 추가하기
+                </button>
+              </div>
+            )
+          ) : (
+            <>
+              <section data-group="room">
+                <div className="term-heading">
+                  <h3>
+                    이 방 {terms.data && <span>{terms.data.length}</span>}
+                  </h3>
+                  {addAction}
+                </div>
+                <ul>
+                  {newRow}
+                  {renderRows(roomRows)}
+                </ul>
+                {terms.data?.length === 0 && !adding && (
+                  <p className="term-note">아직 고친 용어가 없어요.</p>
+                )}
+              </section>
+              {gameRows.length > 0 && (
+                <section data-group="game">
+                  <div className="term-heading">
+                    <h3>
+                      {gameName(game)} <span>{gameRows.length}</span>
+                    </h3>
+                  </div>
+                  <ul>{renderRows(gameRows)}</ul>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+        {!loading &&
+          !searching &&
+          roomRows.length + gameRows.length >= enoughToIndex && (
+            <IndexRail list={list} groups={railGroups} />
+          )}
+      </div>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
     </div>
   );
 }

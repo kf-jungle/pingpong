@@ -365,7 +365,7 @@ export const endpoints = {
     path: "/glossary",
     priority: "P0",
     owner: "상철",
-    detail: "기본 용어 검색 (q, game, map, lang)",
+    detail: "게임의 기본 용어 목록 (game, map)",
     screen: "glossary",
     auth: "Public",
   },

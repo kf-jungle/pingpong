@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
-import { termSchema } from "../room/roomSchemas";
+import { langSchema, termSchema, type Lang } from "../room/roomSchemas";
 
 export type RoomTermSession = { roomId: string; roomToken: string };
 
 export type RoomTermInput = {
   sourceText: string;
-  sourceLang: string;
+  sourceLang: Lang;
   /** 보내지 않으면 서버에 있던 뜻을 남기고, 빈 글자를 보내면 지운다. */
   meaning?: string;
   translations: Record<string, string>;
@@ -47,6 +47,42 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
       old_translations: term.oldTranslations,
     },
   });
+}
+
+const defaultTermSchema = z
+  .object({
+    source_text: z.string().min(1),
+    source_lang: langSchema,
+    meaning: z.string().nullable(),
+    translations: z.record(z.string(), z.string()),
+  })
+  .transform((v) => ({
+    sourceText: v.source_text,
+    sourceLang: v.source_lang,
+    meaning: v.meaning,
+    translations: v.translations,
+  }));
+/** 기본 용어. 방 용어도 이 값을 모두 갖는다. */
+export type GlossaryTerm = z.infer<typeof defaultTermSchema>;
+
+export const defaultTermsKey = (game: string, map: string | null) => [
+  "default-terms",
+  game,
+  map,
+];
+
+/** 게임의 기본 용어를 한 번에 모두 받는다. 맵을 고르지 않은 방이면 모든 맵의 용어가 온다. */
+export async function listDefaultTerms(
+  game: string,
+  map: string | null,
+  signal?: AbortSignal,
+) {
+  const schema = z.object({ items: z.array(defaultTermSchema) });
+  const { items } = await request("R041", schema, {
+    query: { game, ...(map ? { map } : {}) },
+    signal,
+  });
+  return items;
 }
 
 /** 뜻에 맞는 번역과 지금 쓰는 번역, 뜻을 받는다. 서버에 저장하지는 않는다. */

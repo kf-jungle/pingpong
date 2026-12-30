@@ -1130,7 +1130,7 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
   const server = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     (url) =>
       Promise.resolve(
-        url.endsWith("/glossary") ? Response.json({ items: [] }) : details(),
+        url.includes("/glossary") ? Response.json({ items: [] }) : details(),
       ),
   );
   vi.stubGlobal("fetch", server);
@@ -1143,6 +1143,10 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
 
   await screen.findByRole("heading", { name: "방 용어집" });
   await screen.findByText("아직 고친 용어가 없어요.");
+  // 기본 용어는 이 방의 게임으로 읽는다. 이 방은 맵을 고르지 않았다.
+  expect(server.mock.calls.map(([sent]) => sent)).toContain(
+    "/api/v1/glossary?game=pubg",
+  );
   const [url, init] = server.mock.calls.find(([sent]) =>
     sent.endsWith("/glossary"),
   )!;
