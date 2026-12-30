@@ -9,7 +9,7 @@ P0 API 19개다.
 | POST | `/rooms/draft` | 자연어로 방 설정 초안 생성 | 200 | 있음 |
 | POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | 200 | 있음 |
 | GET | `/games` | 지원 게임·맵 목록 | 200 | 있음 |
-| GET | `/glossary` | 기본 용어 검색 | 200 | 있음 |
+| GET | `/glossary` | 게임의 기본 용어 목록 | 200 | 있음 |
 | GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | 200 | 있음 |
 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정 | 201, 200 | 있음 |
 | POST | `/rooms/{room_id}/glossary/preview` | 용어 번역 미리 보기. 저장하지 않음 | 200 | 있음 |
@@ -163,22 +163,24 @@ P0 API 19개다.
 }
 ```
 
+**참고**
+
+- `POST /rooms`가 받는 게임, 맵과 같은 목록이다. 전체 예시는 [`games.response.json`](../../../contracts/glossary/games.response.json)에 있다.
+
 ### GET /glossary
 
-기본 용어 검색. 인증: Public
+게임의 기본 용어 목록. 인증: Public
 
 **성공**
 
-- `200` 조회 성공. 결과가 없으면 `items`는 빈 배열
+- `200` 조회 성공. 등록된 용어가 없는 게임이면 `items`는 빈 배열
 
 ## 쿼리 파라미터
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `q` | string | X | 검색어 | 명세 |
-| `game` | string | X | 게임 키 | 명세 |
-| `map` | string | X | 맵 키 | 명세 |
-| `lang` | string | X | 검색할 언어 | 명세 |
+| `game` | string | O | 게임 키 | 명세 |
+| `map` | string | X | 맵 키. 생략하면 그 게임의 모든 맵 용어를 넣음 | 명세 |
 
 **응답**
 
@@ -206,8 +208,16 @@ P0 API 19개다.
 }
 ```
 
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | `game`이 없음 |
+
 **참고**
 
+- 그 게임의 용어를 한 번에 모두 준다. 검색은 화면이 받은 목록 안에서 한다. ([이유](../../features/PP-56.md))
+- 같은 말이 여러 범위에 있으면 가장 좁은 범위(맵 > 게임 > 방식 > 장르 > 공통)의 용어만 준다. 워커가 쓰는 용어와 같은 규칙이다.
 - 기본 용어는 참여자가 등록한 것이 아니므로 `term_id`와 `created_by`를 넣지 않는다.
 
 ### GET /rooms/{room_id}/glossary

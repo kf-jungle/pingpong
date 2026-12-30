@@ -9,6 +9,7 @@ import com.pingpong.api.call.InterpretationStatuses;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
+import com.pingpong.api.game.Games;
 import com.pingpong.api.room.RoomRepository.Member;
 import com.pingpong.api.voice.VoiceNotifications;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
@@ -16,8 +17,6 @@ import com.pingpong.api.websocket.RoomEventPublisher;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -33,21 +32,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class PartyRoomService {
     private static final Logger log = LoggerFactory.getLogger(PartyRoomService.class);
 
-    // 게임 목록 API가 연결되기 전까지 방 생성 화면에서 고를 수 있는 게임만 받는다.
-    private static final Map<String, Set<String>> GAME_MAPS =
-            Map.of(
-                    "pubg",
-                    Set.of("erangel"),
-                    "overwatch2",
-                    Set.of(),
-                    "valorant",
-                    Set.of(),
-                    "lol",
-                    Set.of(),
-                    "lostark",
-                    Set.of(),
-                    "minecraft",
-                    Set.of());
     static final String NOTICE_VERSION = "room-entry-v1";
     private static final int MAX_ROOM_NAME_LENGTH = 26;
     private static final int MAX_NICKNAME_LENGTH = 20;
@@ -95,12 +79,10 @@ class PartyRoomService {
     @Transactional
     public CreateRoomResponse create(
             CreateRoomRequest request, Supplier<CurrentUser> identify, String inviteBase) {
-        var maps = GAME_MAPS.get(request.game());
         if (invalidName(request.name(), MAX_ROOM_NAME_LENGTH)
                 || request.capacity() < MIN_CAPACITY
                 || request.capacity() > MAX_CAPACITY
-                || maps == null
-                || (request.map() != null && !maps.contains(request.map()))) {
+                || !Games.supports(request.game(), request.map())) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         var entry =

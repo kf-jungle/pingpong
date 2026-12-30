@@ -111,7 +111,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P0 | GET | `/games` | 지원 게임·맵 목록 | Public |
-| P0 | GET | `/glossary` | 기본 용어 검색 (`q`, `game`, `map`, `lang`) | Public |
+| P0 | GET | `/glossary` | 게임의 기본 용어 목록 (`game`, `map`) | Public |
 | P0 | GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정. 방에 이미 등록된 용어를 고칠 때는`glossary_edit` 권한 확인 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary/preview` | 모국어로 쓴 뜻을 참여자 언어별 표현으로 변환. 저장하지 않음 | Participant |
