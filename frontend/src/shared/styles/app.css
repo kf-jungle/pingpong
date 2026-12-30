@@ -603,6 +603,21 @@ body {
   display: flex;
   align-items: center;
 }
+/* 좁은 화면에서 동의 항목 이름이 내용 보기 버튼에 가려지지 않게 줄을 바꾼다. */
+.sc .consent-row .pp-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: normal;
+}
+.sc .consent-row .pp-check > span {
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
+}
+.sc .consent-row :is(input, .btn) {
+  flex: none;
+}
 .sc .guest-notice p,
 .sc .guest-detail {
   font-size: 13px;

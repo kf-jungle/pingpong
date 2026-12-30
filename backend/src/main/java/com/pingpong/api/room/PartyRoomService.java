@@ -304,12 +304,14 @@ class PartyRoomService {
             @Nullable EntryRequest key) {
         String participantId = "p_" + UUID.randomUUID();
         rooms.addMember(roomId, participantId, number, host, user, nickname, entry);
+        // 회원은 가입할 때 계정에 동의를 남겼다. 입장할 때마다 새로 동의한 것처럼 기록하지 않는다.
+        boolean guest = user.type() == CurrentUser.Type.GUEST;
         history.recordRoomEntry(
                 new RoomParticipant(roomId, participantId),
                 entry.consents(),
-                user.type() == CurrentUser.Type.GUEST,
-                notice.version(),
-                notice.termsAccepted());
+                guest,
+                guest ? notice.version() : null,
+                guest ? notice.termsAccepted() : null);
         rooms.saveEntry(key, participantId);
         state.onParticipantJoined(roomId, participantId);
         // 토큰이 Redis에 기록된 뒤 LiveKit 서명 또는 DB 커밋에 실패할 수 있다.

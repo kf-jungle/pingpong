@@ -7,6 +7,7 @@ import { useSession } from "../room/session";
 import { accountError, updateMember, useAccount, useMember } from "./account";
 import type { Member, MemberChange } from "./accountApi";
 import { accountNotice } from "./accountNotice";
+import { ConsentNotice } from "./ConsentNotice";
 import { LanguageSelects } from "./LanguageSelects";
 import { LogoutButton } from "./LogoutButton";
 import { withdrawAiConsent } from "./logout";
@@ -129,13 +130,19 @@ function AiConsent({ member }: { member: Member }) {
           방에 들어가려면 필요해요. 끄면 다시 동의할 때까지 방에 들어갈 수
           없어요.
         </p>
-        <details className="guest-history">
-          <summary>동의 내용 보기</summary>
-          {accountNotice.ai.map((text) => (
-            <p key={text}>{text}</p>
-          ))}
-        </details>
-        <Result save={save}>동의를 변경했어요.</Result>
+        <ConsentNotice
+          title="음성 사용 및 AI 통역 처리"
+          paragraphs={accountNotice.ai}
+        />
+        {save.isError && save.variables.aiProcessing === false ? (
+          // 응답만 받지 못했다면 이미 꺼졌을 수도 있어 단정하지 않는다.
+          <p role="alert">
+            동의가 꺼지지 않았을 수 있어요. 방에 참여 중이고 마이크가 켜져
+            있으면 음성 통역이 계속될 수 있어요. 동의를 다시 꺼 주세요.
+          </p>
+        ) : (
+          <Result save={save}>동의를 변경했어요.</Result>
+        )}
       </div>
       <button
         type="button"

@@ -12,6 +12,7 @@ import {
 } from "./account";
 import { fetchSignup, postSignup } from "./accountApi";
 import { accountNotice } from "./accountNotice";
+import { ConsentNotice } from "./ConsentNotice";
 import { LanguageSelects } from "./LanguageSelects";
 import { useSignup } from "./signupDraft";
 
@@ -234,8 +235,8 @@ export function SignupConsent() {
           onChange={(change) => useSignup.setState(change)}
         />
         {consents.map(([key, title, paragraphs]) => (
-          <div key={key}>
-            <label className="pp-check">
+          <div key={key} className="row consent-row">
+            <label className="pp-check grow">
               <input
                 type="checkbox"
                 required
@@ -252,12 +253,7 @@ export function SignupConsent() {
                 {title} <span className="mut">(필수)</span>
               </span>
             </label>
-            <details className="guest-history">
-              <summary>{title} 내용 보기</summary>
-              {paragraphs.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
-            </details>
+            <ConsentNotice title={title} paragraphs={paragraphs} />
           </div>
         ))}
         {attempted && missing.length > 0 && (
