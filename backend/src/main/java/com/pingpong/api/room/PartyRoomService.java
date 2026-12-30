@@ -6,7 +6,10 @@ import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.auth.RoomTokens;
 import com.pingpong.api.call.CallConnectionService;
 import com.pingpong.api.call.InterpretationStatuses;
+import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
+import com.pingpong.api.common.PageResponse;
+import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
@@ -21,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -39,6 +43,8 @@ class PartyRoomService {
     private static final int MAX_ROOM_NAME_LENGTH = 26;
     private static final int MIN_CAPACITY = 2;
     private static final int MAX_CAPACITY = 10;
+    static final int DEFAULT_PAGE_SIZE = 20;
+    static final int MAX_PAGE_SIZE = 100;
     private static final int CODE_ATTEMPTS = 16;
     private final SecureRandom random = new SecureRandom();
     private final RoomRepository rooms;
@@ -121,10 +127,7 @@ class PartyRoomService {
         saveMemberEntry(user, entry);
         String roomId = "r_" + UUID.randomUUID();
         rooms.createRoom(roomId, request);
-        String link = UUID.randomUUID().toString().replace("-", "");
-        if (!rooms.insertInvite(roomId, link, true)) {
-            throw new ApiException(ErrorCode.INTERNAL_ERROR);
-        }
+        String link = issueLink(roomId);
         state.onRoomCreated(roomId, request.game(), request.map());
         var response = enter(roomId, user, request.nickname(), entry, notice, 1, 1, true, key);
         return new CreateRoomResponse(
@@ -133,6 +136,24 @@ class PartyRoomService {
                 response.roomToken(),
                 response.livekitToken(),
                 inviteBase + link);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PublicRoomResponse> publicRooms(
+            @Nullable String game,
+            @Nullable Lang lang,
+            @Nullable String before,
+            @Nullable Integer limit) {
+        int size = limit == null ? DEFAULT_PAGE_SIZE : limit;
+        if (size < 1
+                || size > MAX_PAGE_SIZE
+                || (game != null && !Games.supports(game, null))
+                || (before != null && !before.matches("[A-Za-z0-9_-]{1,128}"))) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        var page = rooms.publicRooms(game, lang, before, size + 1);
+        var items = page.stream().limit(size).map(RoomRepository.PublicRoom::item).toList();
+        return new PageResponse<>(items, page.size() > size ? page.get(size - 1).roomId() : null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -153,7 +174,9 @@ class PartyRoomService {
 
     @Transactional
     public JoinRoomResponse join(
-            String code, JoinByInviteRequest request, Supplier<CurrentUser> identify) {
+            String code,
+            JoinByInviteRequest request,
+            Function<Boolean, @Nullable CurrentUser> identify) {
         var entry =
                 new JoinRoomRequest(
                         request.speakLang(),
@@ -171,20 +194,24 @@ class PartyRoomService {
                         .orElseThrow(() -> new ApiException(ErrorCode.INVITE_EXPIRED));
         rooms.resolveInvite(code);
         var members = activeMembers(roomId);
+        // 만석이면 새 게스트 세션을 만들지 않는다. 내보낸 회원은 재시도와 만석보다 먼저 거절한다.
+        boolean full = members.size() >= room.capacity();
+        var user = identify.apply(!full || previous.isPresent());
+        if (user == null) throw new ApiException(ErrorCode.ROOM_FULL);
+        if (user.type() == CurrentUser.Type.MEMBER && rooms.wasRemoved(roomId, user.userId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
         if (previous.isPresent()) {
             var participant = previous.get();
             if (!roomId.equals(participant.roomId()))
                 throw new ApiException(ErrorCode.INVALID_REQUEST);
-            rooms.lockActiveOwner(participant, identify.get(), false);
+            rooms.lockActiveOwner(participant, user, false);
             var issued = retryEntry(participant);
             return new JoinRoomResponse(
                     roomId, participant.participantId(), issued.roomToken(), issued.livekitToken());
         }
-        if (members.size() >= room.capacity()) {
-            throw new ApiException(ErrorCode.ROOM_FULL);
-        }
-        var user = identify.get();
-        requireNoActiveRoom(user, identify);
+        if (full) throw new ApiException(ErrorCode.ROOM_FULL);
+        requireNoActiveRoom(user, () -> identify.apply(true));
         saveMemberEntry(user, entry);
         // 참여자는 번호순이다. 중간에 비어 있는 가장 작은 번호부터 다시 쓴다.
         int number = 1;
@@ -325,10 +352,10 @@ class PartyRoomService {
                 roomId, participantId, issued.roomToken(), issued.livekitToken());
     }
 
-    @Transactional
-    public IssueInviteCodeResponse issueCode(RoomParticipant caller, String token) {
+    private RoomRepository.Room lockHostRoom(RoomParticipant caller, String token) {
         String roomId = caller.roomId();
-        rooms.room(roomId, true).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var room =
+                rooms.room(roomId, true).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (tokens.find(token).filter(caller::equals).isEmpty()) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
@@ -336,7 +363,47 @@ class PartyRoomService {
                 || !rooms.isHost(roomId, caller.participantId())) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
-        rooms.revokeNumber(roomId);
+        return room;
+    }
+
+    @Transactional
+    public RoomResponse updateVisibility(
+            RoomParticipant caller, String token, @Nullable Visibility visibility) {
+        var room = lockHostRoom(caller, token);
+        if (visibility == null || room.visibility() == visibility) {
+            return roomResponse(room, caller.participantId());
+        }
+        rooms.updateVisibility(caller.roomId(), visibility);
+        var changed =
+                new RoomRepository.Room(
+                        room.name(), room.game(), room.map(), room.capacity(), visibility);
+        var response = roomResponse(changed, caller.participantId());
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        publishRoomUpdated(caller.roomId(), response);
+                    }
+                });
+        return response;
+    }
+
+    @Transactional
+    public IssueInviteCodeResponse issueCode(RoomParticipant caller, String token) {
+        String roomId = caller.roomId();
+        lockHostRoom(caller, token);
+        rooms.revokeInvite(roomId, false);
+        return issueNumber(roomId);
+    }
+
+    private String issueLink(String roomId) {
+        String link = UUID.randomUUID().toString().replace("-", "");
+        if (!rooms.insertInvite(roomId, link, true))
+            throw new ApiException(ErrorCode.INTERNAL_ERROR);
+        return link;
+    }
+
+    private IssueInviteCodeResponse issueNumber(String roomId) {
         for (int i = 0; i < CODE_ATTEMPTS; i++) {
             String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
             if (rooms.insertInvite(roomId, code, false)) return new IssueInviteCodeResponse(code);
@@ -398,7 +465,18 @@ class PartyRoomService {
         if (tokens.find(token).filter(caller::equals).isEmpty()) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
-        finalizeDeparture(caller, room);
+        finalizeDeparture(caller, room, ParticipantLeaveReason.LEFT);
+    }
+
+    @Transactional
+    public void removeParticipant(RoomParticipant caller, String token, String participantId) {
+        var room = lockHostRoom(caller, token);
+        if (caller.participantId().equals(participantId))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        finalizeDeparture(
+                new RoomParticipant(caller.roomId(), participantId),
+                room,
+                ParticipantLeaveReason.REMOVED);
     }
 
     /** 로그아웃과 계정 동의 철회처럼 방 토큰 없이 나갈 때 쓴다. 이미 나갔으면 아무 일도 하지 않는다. */
@@ -406,7 +484,7 @@ class PartyRoomService {
     public void leaveWithoutToken(RoomParticipant me) {
         var room = rooms.room(me.roomId(), true);
         if (room.isEmpty() || rooms.recovery(me, true).isEmpty()) return;
-        finalizeDeparture(me, room.get());
+        finalizeDeparture(me, room.get(), ParticipantLeaveReason.LEFT);
     }
 
     @Transactional
@@ -419,35 +497,50 @@ class PartyRoomService {
                 || !state.expired()
                 || state.reserved()
                 || !presence.absent(me)) return;
-        finalizeDeparture(me, room.get());
+        finalizeDeparture(me, room.get(), ParticipantLeaveReason.LEFT);
     }
 
-    private void finalizeDeparture(RoomParticipant caller, RoomRepository.Room room) {
-        String roomId = caller.roomId();
-        boolean wasHost = rooms.markLeft(caller);
+    private void finalizeDeparture(
+            RoomParticipant participant, RoomRepository.Room room, ParticipantLeaveReason reason) {
+        String roomId = participant.roomId();
+        boolean removed = reason == ParticipantLeaveReason.REMOVED;
+        var departure =
+                rooms.markLeft(participant, removed)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        removed ? ErrorCode.NOT_FOUND : ErrorCode.FORBIDDEN));
+        if (removed && departure.guest()) {
+            // 게스트는 계정으로 차단할 수 없어 입장 수단을 퇴장과 함께 교체한다.
+            rooms.revokeInvite(roomId, true);
+            issueLink(roomId);
+            if (rooms.revokeInvite(roomId, false)) issueNumber(roomId);
+        }
         int remaining = rooms.activeCount(roomId);
-        cleanup.enqueue(caller, remaining == 0);
+        cleanup.enqueue(participant, remaining == 0);
         if (remaining == 0) {
             rooms.deleteEmptyParty(roomId);
         }
         var updated =
-                wasHost && remaining > 0
+                departure.host() && remaining > 0
                         ? roomResponse(room, rooms.promotePartyHost(roomId))
                         : null;
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        finishLeave(caller, remaining, updated);
+                        finishLeave(participant, remaining, updated, reason);
                     }
                 });
         state.onParticipantLeft(roomId, remaining == 0);
     }
 
     private void finishLeave(
-            RoomParticipant caller, int remaining, @Nullable RoomResponse updated) {
-        var roomId = caller.roomId();
-        var participantId = caller.participantId();
+            RoomParticipant participant,
+            int remaining,
+            @Nullable RoomResponse updated,
+            ParticipantLeaveReason reason) {
+        var roomId = participant.roomId();
+        var participantId = participant.participantId();
         // 웹소켓 전송이 지연되더라도 방 토큰 폐기와 통화 종료 요청을 먼저 처리한다.
         try {
             calls.disconnect(roomId, participantId);
@@ -455,22 +548,23 @@ class PartyRoomService {
             log.error("퇴장 후 통화 연결 정리 실패: {}", e.getClass().getSimpleName());
         }
         try {
-            presence.clear(caller);
+            presence.clear(participant);
         } catch (RuntimeException e) {
             log.warn("퇴장 후 접속 상태 삭제 실패: {}", e.getClass().getSimpleName());
         }
         try {
-            events.publishParticipantLeft(
-                    roomId, participantId, remaining, ParticipantLeaveReason.LEFT);
+            events.publishParticipantLeft(roomId, participantId, remaining, reason);
         } catch (RuntimeException e) {
             log.warn("참여자 퇴장 알림 전송 실패: {}", e.getClass().getSimpleName());
         }
-        if (updated != null) {
-            try {
-                events.publishRoomUpdated(roomId, updated);
-            } catch (RuntimeException e) {
-                log.warn("방장 승계 알림 전송 실패: {}", e.getClass().getSimpleName());
-            }
+        if (updated != null) publishRoomUpdated(roomId, updated);
+    }
+
+    private void publishRoomUpdated(String roomId, RoomResponse updated) {
+        try {
+            events.publishRoomUpdated(roomId, updated);
+        } catch (RuntimeException e) {
+            log.warn("방 변경 알림 전송 실패: {}", e.getClass().getSimpleName());
         }
     }
 

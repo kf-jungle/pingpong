@@ -24,6 +24,7 @@ import { useSession } from "./session";
 import "./room.css";
 
 function Invite({ code, preview }: { code: string; preview?: Preview }) {
+  const { state } = useLocation();
   const query = useQuery({
     queryKey: ["invite", code],
     // 오프라인에서도 대기 화면에 머물지 않고 재시도 방법을 보여 준다.
@@ -40,6 +41,20 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
     refetchOnWindowFocus: false,
   });
   if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
+  if (
+    state?.partySearch &&
+    query.isError &&
+    !query.data &&
+    query.error instanceof ApiError &&
+    inviteInputError(query.error.code)
+  )
+    return (
+      <Navigate
+        to="/screens/home"
+        replace
+        state={{ partySearch: state.partySearch, partyError: query.error.code }}
+      />
+    );
   if (
     !import.meta.env.DEV &&
     query.isError &&
@@ -190,6 +205,14 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         <EntryForm />
       </>
     );
+  if (pathname === "/rooms/join" && !invite && state?.partySearch)
+    return (
+      <Navigate
+        to="/screens/home"
+        replace
+        state={{ partySearch: state.partySearch }}
+      />
+    );
   if (!import.meta.env.DEV && pathname === "/rooms/join" && !invite)
     return (
       <Navigate
@@ -204,12 +227,22 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         <Link to="/screens/login">
           <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
         </Link>
-        <Link
-          to="/screens/code"
-          state={{ origin: { from: "home", agent: false } }}
-        >
-          다른 초대 코드 입력
-        </Link>
+        {state?.partySearch ? (
+          <Link
+            to="/screens/home"
+            replace
+            state={{ partySearch: state.partySearch }}
+          >
+            파티 목록으로
+          </Link>
+        ) : (
+          <Link
+            to="/screens/code"
+            state={{ origin: { from: "home", agent: false } }}
+          >
+            다른 초대 코드 입력
+          </Link>
+        )}
       </nav>
       {pathname === "/rooms/current" ? (
         <RoomRecovery auto />

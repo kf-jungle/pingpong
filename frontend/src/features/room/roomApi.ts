@@ -6,6 +6,8 @@ import { entryNoticeBody } from "../onboarding/roomEntryNotice";
 import {
   langSchema as language,
   roomDetailSchema,
+  roomInfoSchema,
+  type RoomInfo,
   inviteLink as link,
   invitePath,
   roomCode as code,
@@ -108,6 +110,54 @@ function roomTransport(path: string, init: RequestInit) {
   return fetch(apiOrigin() + path, { ...init, credentials: "omit" });
 }
 const roomRequest = createApi(roomTransport);
+
+const publicParties = z
+  .object({
+    items: z.array(
+      invitePreview
+        .extend({
+          invite_code: id.refine((value) => !code.safeParse(value).success),
+        })
+        .refine(
+          (item) => item.participants > 0 && item.participants < item.capacity,
+        )
+        .transform(({ invite_code, ...item }) => ({
+          ...item,
+          inviteCode: invite_code,
+        })),
+    ),
+    next_before: z.string().min(1).nullable(),
+  })
+  .transform(({ items, next_before }) => ({ items, nextBefore: next_before }));
+
+export function searchPublicParties(
+  game: string,
+  lang: string,
+  before: string | null,
+  signal: AbortSignal,
+) {
+  requireRoomConnection();
+  return api("R023", publicParties, {
+    query: {
+      ...(game && { game }),
+      ...(lang && { lang }),
+      ...(before && { before }),
+    },
+    signal,
+  });
+}
+
+export function updateRoomVisibility(
+  session: RoomSession,
+  visibility: RoomInfo["visibility"],
+) {
+  requireRoomConnection();
+  return roomRequest("R031", roomInfoSchema, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    body: { visibility },
+  });
+}
 
 export function previewInvite(code: string, signal?: AbortSignal) {
   if (!invitePath.test("/i/" + code))
@@ -252,6 +302,13 @@ export function leaveRoom(session: RoomSession) {
     headers: { Authorization: "Bearer " + session.roomToken },
   });
 }
+export function removeParticipant(session: RoomSession, participantId: string) {
+  requireRoomConnection();
+  return roomRequest("R033", z.undefined(), {
+    params: { room_id: session.roomId, participant_id: participantId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+  });
+}
 export function issueCode(session: RoomSession) {
   return roomRequest(
     "R032",
@@ -281,7 +338,7 @@ export function roomEntryError(error: unknown) {
     error.status === 403 &&
     error.code === "FORBIDDEN"
   )
-    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중이라면 그 탭을 확인해 주세요. 참여 중인 방이 없다면 접근 권한이나 입장 정보 복구에 문제가 있을 수 있어요.";
+    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중인지 확인해 주세요. 방장이 내보낸 회원은 방이 끝날 때까지 다시 입장할 수 없어요.";
   return roomError(error);
 }
 

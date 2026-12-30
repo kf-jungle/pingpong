@@ -11,7 +11,7 @@ import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
 import { read, servers, switchServer, update } from "../../app/store";
@@ -444,6 +444,29 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       ?.focus({ preventScroll: true });
   }, [invite, serverParty, settings, confirmation, uncertain]);
 
+  // 만석 미리보기에서 같은 초대의 응답이 유실된 경우만 재시도를 보호한다.
+  // 다른 초대의 경고나 서버가 확정한 거절은 목록 갱신을 막지 않는다.
+  const checkPreviousJoin =
+    full && !errorCode && unconfirmed && (recovery.isPending || recovery.data);
+  if (
+    invite &&
+    state?.partySearch &&
+    !busy &&
+    !checkPreviousJoin &&
+    !uncertain &&
+    (full || invalid)
+  )
+    return (
+      <Navigate
+        to="/screens/home"
+        replace
+        state={{
+          partySearch: state.partySearch,
+          partyError: full ? "ROOM_FULL" : errorCode,
+        }}
+      />
+    );
+
   const fields: FieldState = {
     errors,
     clearError: (...names) =>
@@ -590,7 +613,11 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>
-          {!member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>}
+          {state?.partySearch ? (
+            <p>참여할 때 빈자리를 다시 확인해요.</p>
+          ) : (
+            !member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>
+          )}
           {!import.meta.env.DEV && !member && (
             <GoogleLogin inviteCode={invite.code}>
               Google로 로그인하고 입장

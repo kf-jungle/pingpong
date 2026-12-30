@@ -641,6 +641,29 @@
 .cr-room-heading small {
   flex: none;
 }
+.cr-ui header .cr-room-heading .cr-manage {
+  flex: none;
+  margin-left: 0;
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--cr-accent);
+  background: var(--cr-soft);
+}
+.cr-manage-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+}
+.cr-manage-list li + li {
+  border-top: 1px solid var(--cr-line);
+}
+.cr-manage-list li button {
+  flex: none;
+  color: #b22235;
+}
 .cr-room-heading .cr-game {
   max-width: 50%;
 }

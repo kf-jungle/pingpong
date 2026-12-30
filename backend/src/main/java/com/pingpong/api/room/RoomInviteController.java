@@ -64,11 +64,18 @@ class RoomInviteController {
                     - 목소리 복제가 끝나기를 기다리지 않고 입장한다. 준비되기 전에는 기본 음성을 쓰고, 진행 상태는 WebSocket `voice_clone.status`로 알린다.\
                     """)
     @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 중복 참여 또는 기존 요청의 활성 본인이 아님")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 방장이 내보낸 회원의 재입장, 중복 참여 또는 기존 요청의 활성 본인이 아님")
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(
             responseCode = "409",
-            description = "`ROOM_FULL`: 정원이 참. `ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
+            description =
+                    """
+                    - `ROOM_FULL`: 정원이 참
+                    - `ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요
+                    - `IN_ROOM_ON_OTHER_DEVICE`: 회원이 다른 기기에서 방에 참여 중\
+                    """)
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 초대, 종료된 방")
     @ApiResponse(
             responseCode = "422",
@@ -87,6 +94,12 @@ class RoomInviteController {
                     String code,
             @Valid @RequestBody JoinByInviteRequest request,
             HttpServletRequest http) {
-        return rooms.join(code, request, () -> sessions.live(http));
+        return rooms.join(
+                code,
+                request,
+                allowNewGuest ->
+                        allowNewGuest
+                                ? sessions.live(http)
+                                : CurrentUser.existing(http).orElse(null));
     }
 }

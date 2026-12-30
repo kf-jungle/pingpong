@@ -15,6 +15,7 @@ import {
 import { useMember } from "../account/account";
 import { LogoutButton } from "../account/LogoutButton";
 import { GameDirectory } from "../party/GameDirectory";
+import { PublicParties } from "../party/PublicParties";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
 import { useSession } from "../room/session";
@@ -226,6 +227,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <>
                   {current && !backdrop && id === "home" && (
                     <ActiveRoomHome session={current} />
+                  )}
+                  {member && !current && !backdrop && id === "home" && (
+                    <PublicParties />
                   )}
                   <div className="mk2 directory-intro home-party">
                     <div>

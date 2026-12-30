@@ -1,8 +1,11 @@
 package com.pingpong.api.room;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.Consents;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -42,6 +45,24 @@ public class RoomParticipation {
                 .param(participantId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    /** 인증된 방장의 현재 숫자 코드를 조회한다. 미발급이면 새로 발급하지 않고 null을 반환한다. */
+    public @Nullable String currentInviteCode(RoomParticipant caller) {
+        // 권한과 코드를 같은 시점에 읽고, 방장이 아닌 경우와 코드가 없는 경우를 구분한다.
+        return jdbc.sql(
+                        """
+                        SELECT i.code FROM participants p
+                        LEFT JOIN room_invites i
+                          ON i.room_id = p.room_id AND NOT i.is_link AND i.revoked_at IS NULL
+                        WHERE p.room_id = ? AND p.participant_id = ? AND p.is_host AND p.left_at IS NULL
+                        """)
+                .params(caller.roomId(), caller.participantId())
+                .query(rs -> {
+                    if (!rs.next()) throw new ApiException(ErrorCode.FORBIDDEN);
+                    return Optional.ofNullable(rs.getString("code"));
+                })
+                .orElse(null);
     }
 
     // 퇴장과 동의 변경이 겹쳐도 이미 나간 참여자의 상태를 바꾸지 않으며, 게스트 여부를 함께 반환한다.

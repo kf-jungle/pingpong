@@ -956,6 +956,7 @@ test("입장을 처리하는 동안 기존 방으로 돌아가기를 숨기지 �
   expect((await screen.findByRole("alert")).textContent).toContain(
     "한 번에 한 방에만",
   );
+  expect(screen.getByRole("alert").textContent).toContain("방장이 내보낸 회원");
   expect(back.isConnected).toBe(true);
   expect(back).toHaveProperty("disabled", false);
 });
@@ -1441,3 +1442,233 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
     }
   },
 );
+
+test("방장이 공개 범위를 바꿀 때 방 토큰만 보내고 중복 요청 없이 기존 초대를 유지한다", async () => {
+  useSession.setState({ current });
+  const info = await details("012345").json();
+  const changed = delayedResponse();
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(info))
+    .mockReturnValueOnce(changed.promise);
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "설정" }));
+  const button = screen.getByRole("button", { name: "공개로 변경" });
+  fireEvent.click(button);
+  expect(button.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(button);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/rooms/" + current.roomId,
+    expect.objectContaining({
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + current.roomToken,
+      },
+      credentials: "omit",
+      body: JSON.stringify({ visibility: "public" }),
+    }),
+  );
+  changed.resolve(Response.json({ ...info.room, visibility: "public" }));
+  await screen.findByRole("button", { name: "비공개로 변경" });
+  const dialog = within(screen.getByRole("dialog", { name: "방 설정" }));
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
+  fireEvent.click(screen.getByRole("button", { name: "참여자 초대" }));
+  expect(screen.getByLabelText("초대 링크")).toBeDefined();
+  expect(
+    screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
+  ).toBe("012345");
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("공개 전환이 거절되면 새 방장을 다시 조회하고 이전 방장의 변경 버튼을 숨긴다", async () => {
+  useSession.setState({ current });
+  const next = await details().json();
+  next.room.host_participant_id = "p_new";
+  next.participants.push({
+    participant_id: "p_new",
+    number: 2,
+    nickname: "새 방장",
+    speak_lang: "en",
+  });
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(details("012345"))
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    )
+    .mockResolvedValueOnce(Response.json(next));
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "설정" }));
+  fireEvent.click(screen.getByRole("button", { name: "공개로 변경" }));
+  await screen.findAllByText("새 방장");
+  expect(screen.getByText("공개 범위 · 비공개")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /공개로 변경/ })).toBeNull();
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "PATCH",
+    "GET",
+  ]);
+});
+
+async function manageParticipants() {
+  useSession.setState({ current });
+  const info = await details("012345").json();
+  info.participants.push({
+    participant_id: "p_other",
+    number: 2,
+    nickname: "팀원",
+    speak_lang: "ko",
+  });
+  const request = vi.fn().mockResolvedValueOnce(Response.json(info));
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 관리" }));
+  expect(screen.queryByRole("button", { name: "나 내보내기" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "팀원 내보내기" }));
+  return { info, request };
+}
+
+test("통화 전에도 방장이 대상을 확인하고 취소하거나 한 번만 내보낸 뒤 새 초대를 확인한다", async () => {
+  const { request } = await manageParticipants();
+  expect(screen.getByText(/회원은 이 방이 끝날 때까지/).textContent).toContain(
+    "게스트",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "취소" }));
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "팀원 내보내기" }));
+  const result = delayedResponse();
+  request
+    .mockReturnValueOnce(result.promise)
+    .mockResolvedValueOnce(details("098765"));
+  const submit = screen.getByRole("button", { name: "내보내기" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/rooms/r_active/participants/p_other",
+    expect.objectContaining({
+      method: "DELETE",
+      credentials: "omit",
+      headers: { Authorization: "Bearer " + current.roomToken },
+    }),
+  );
+  result.resolve(new Response(null, { status: 204 }));
+  await screen.findByText("다른 참여자가 없어요.");
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
+    ).toBe("098765"),
+  );
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "DELETE",
+    "GET",
+  ]);
+});
+
+test("내보내기 권한이 사라지면 명단을 다시 읽고 관리와 초대 버튼을 숨긴다", async () => {
+  const { info, request } = await manageParticipants();
+  info.room.host_participant_id = "p_other";
+  request
+    .mockResolvedValueOnce(
+      Response.json({ code: "FORBIDDEN" }, { status: 403 }),
+    )
+    .mockResolvedValueOnce(Response.json(info));
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "참여자 관리" })).toBeNull(),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "상단 초대 코드 복사" }),
+  ).toBeNull();
+  expect(useSession.getState().current).toBe(current);
+});
+
+test("내보내기 응답이 유실되면 재전송 없이 목록과 초대만 다시 읽는다", async () => {
+  const { request } = await manageParticipants();
+  request
+    .mockRejectedValueOnce(new TypeError("network"))
+    .mockResolvedValueOnce(details("012789"));
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  await screen.findByText(/내보내기 결과를 확인하지 못했어요/);
+  expect(
+    screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
+  ).toBe("012789");
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    "GET",
+    "DELETE",
+    "GET",
+  ]);
+});
+
+test("내보냄 알림이 먼저 오면 기존 초대를 즉시 숨기고 새 초대를 한 번 조회한다", async () => {
+  const { request } = await manageParticipants();
+  const result = delayedResponse();
+  const refreshed = delayedResponse();
+  request
+    .mockReturnValueOnce(result.promise)
+    .mockReturnValueOnce(refreshed.promise);
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  act(() =>
+    sendRoomEvent({
+      type: "participant.left",
+      data: { participant_id: "p_other", count: 1, reason: "removed" },
+    }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "상단 초대 코드 복사" }),
+  ).toBeNull();
+  result.resolve(new Response(null, { status: 204 }));
+  refreshed.resolve(details("001234"));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
+    ).toBe("001234"),
+  );
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("이미 나간 참여자를 내보내면 명단을 다시 확인하고 방장 세션은 유지한다", async () => {
+  const { request } = await manageParticipants();
+  request
+    .mockResolvedValueOnce(
+      Response.json({ code: "NOT_FOUND" }, { status: 404 }),
+    )
+    .mockResolvedValueOnce(details("012345"));
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  await screen.findByText("이미 방을 나간 참여자예요.");
+  expect(screen.queryByRole("button", { name: "팀원 내보내기" })).toBeNull();
+  expect(useSession.getState().current).toBe(current);
+});
+
+test("내보내기 도중 방 토큰이 만료되면 초대 코드 입력으로 안내한다", async () => {
+  const { request } = await manageParticipants();
+  request.mockResolvedValueOnce(
+    Response.json({ code: "ROOM_TOKEN_INVALID" }, { status: 401 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  await screen.findByRole("button", { name: "초대 코드 입력" });
+  expect(screen.queryByRole("button", { name: "참여자 관리" })).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("소켓 알림도 내보내기 응답도 유실되면 상세 조회가 실패해도 이전 초대를 노출하지 않는다", async () => {
+  const { request } = await manageParticipants();
+  request
+    .mockRejectedValueOnce(new TypeError("network"))
+    .mockResolvedValueOnce(
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+    );
+  fireEvent.click(screen.getByRole("button", { name: "내보내기" }));
+  await screen.findByText(/최신 명단을 불러오지 못했어요/);
+  expect(
+    screen.queryByRole("button", { name: "상단 초대 코드 복사" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "초대" })).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+});
