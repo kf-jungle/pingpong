@@ -17,6 +17,29 @@
 
 **검증**　읽기 전용 채널에는 멤버가 쓰지 못한다. 채널 권한을 잃은 뒤 기존 초대만으로 음성 채널에 들어가지 못한다.
 
+**저장 구조**　[마이그레이션](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)이 테이블 4개를 만든다. 이 구조 위에 코드를 쓰는 AI에게는 [상세 설계](../architecture/server-channels.md)를 읽힌다.
+
+```mermaid
+erDiagram
+    servers ||--|{ server_members : "주인도 포함"
+    servers ||--o{ channel_categories : ""
+    servers |o--o{ channels : "DM은 서버가 없음"
+    channel_categories |o--o{ channels : "선택"
+```
+
+- 서버 명단은 한 사람에 한 줄이다. 채널마다 명단을 두지 않는다. 서버를 만들 때 주인도 같은 트랜잭션에서 명단에 넣는다. 넣지 않으면 커밋이 실패한다.
+- DM은 `server_id`를 비우고 `type`이 `direct`나 `group`인 `channels` 한 줄이다. 메시지는 채널과 DM을 가리지 않고 `channel_id`를 가리킨다.
+
+**접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 지금은 멤버가 읽고 쓰며 공지는 읽기만 한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.
+
+**적용 순서**　이 테이블을 먼저 병합한다. 아래 세 작업은 서로 기다리지 않지만 DM 메시지는 DM 규칙이 들어간 뒤에 열린다.
+
+| 이어서 붙일 것 | 담당 | 붙이는 방법 |
+|---|---|---|
+| 메시지 저장 (PP-41) | 소희 | 메시지 테이블이 `channels(channel_id)`를 참조한다. 읽기와 쓰기 전에 `ChannelAccess.require`를 부른다. |
+| DM 참여자 (PP-50) | 영민 | `channels`에 한 줄을 만들고 참여자 테이블을 더한다. `ChannelAccess`에 DM 규칙을 넣기 전에는 모두 거절된다. |
+| 역할과 채널별 권한 (PP-103, PP-104) | 영민 | 역할은 `server_members` 위에 더한다. 채널별 허용 권한은 `ChannelAccess` 안에서 주인을 통과시킨 다음에 확인한다. 채널에 따로 정한 권한이 있으면 멤버 기본 권한 대신 그것을 쓴다. |
+
 [ServerChannelController.java](../../backend/src/main/java/com/pingpong/api/server/ServerChannelController.java) · [ServerInviteController.java](../../backend/src/main/java/com/pingpong/api/server/ServerInviteController.java) · [glossary-server-translation.md](../api/p0/glossary-server-translation.md)
 
 <a id="social"></a>
