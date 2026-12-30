@@ -139,7 +139,13 @@ export function RoomGlossary({
       const seen = inRoom ?? lookup(defaults.data, key);
       setDraft(
         (now) =>
-          now && { ...now, seen, termId: inRoom?.termId, conflicted: true },
+          now && {
+            ...now,
+            seen,
+            // 새 용어 칸에서는 용어를 바꿀 수 있어, 앞서 부딪힌 용어를 지우게 하지 않는다.
+            termId: now.id === NEW ? undefined : inRoom?.termId,
+            conflicted: true,
+          },
       );
     },
   });
@@ -331,7 +337,7 @@ export function RoomGlossary({
     });
     observer.observe(item);
     return () => observer.disconnect();
-  }, [openId, adding]);
+  }, [openId, place]);
 
   // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
   const nowOf = (of: Draft): Draft["seen"] =>

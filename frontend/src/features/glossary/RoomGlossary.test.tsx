@@ -206,6 +206,8 @@ test("같은 새 용어를 다른 사람이 먼저 등록했으면, 덮어쓰지
   await screen.findByText("지금 번역: secure the kill");
   expect(saves()[0]).toMatchObject({ old_translations: {} });
   expect(field("영어 번역").value).toBe("finish him");
+  // 여기서 용어를 바꿀 수 있으므로, 다른 사람의 용어를 지우는 버튼은 없다.
+  expect(screen.queryByRole("button", { name: /삭제|되돌리기/ })).toBeNull();
 });
 
 test("번역을 적는 사이 다른 사람이 고친 용어는, 목록이 먼저 바뀌어도 덮어쓰지 않는다", async () => {
