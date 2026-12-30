@@ -41,7 +41,16 @@ record QualityRecordedData(
                 @Schema(
                         description = "실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
-                ModelStage failedStage) {
+                ModelStage failedStage,
+        @Nullable
+                @PositiveOrZero
+                @Schema(description = "인식에 보낸 소리 길이(밀리초). 말 앞뒤의 조용한 구간도 들어 있다. 이전 워커는 보내지 않는다 (제안)")
+                Integer audioMs,
+        @Nullable
+                @Schema(
+                        description =
+                                "내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null`. 이전 워커는 보내지 않는다 (제안)")
+                SpokenVoice voice) {
     /** 통역음을 내보냈는데 시간이 빠지면 건수만 늘고 지연에는 드러나지 않는다. */
     @JsonIgnore
     @AssertTrue

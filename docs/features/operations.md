@@ -11,13 +11,23 @@
 - **받음**　[N15 재생 시점 · 영민](../agreements/README.md#n15) / [N16 품질 표본 · 상철](../agreements/README.md#n16) / [N17 배포 환경 · 소희](../agreements/README.md#n17)
 - **공동 검증** [D1 지연](../guide/speech.md#d1)
 
-워커 송출 지연과 실제 청자 기기의 첫 재생 지연을 구분한다. GPU 실행 환경과 모델 연결도 이 경로에서 확인한다. 워커 로그는 발화 종료부터 송출 시작까지를 단계별로 기록한다. 서버 A의 이벤트 수신과 청자 보고 모듈이 있어도 실기기 측정이 연결됐다는 증거는 아니다. 음성 복제 상태 이벤트가 섞이면 AiEventController는 501을 반환한다.
+워커 송출 지연과 실제 청자 기기의 첫 재생 지연을 구분한다. GPU 실행 환경과 모델 연결도 이 경로에서 확인한다. 워커 로그는 발화 종료부터 송출 시작까지를 단계별로 기록하고, 같은 값을 1초마다 서버 A로 보내 DB에 저장한다. 서버 A의 이벤트 수신과 청자 보고 모듈이 있어도 실기기 측정이 연결됐다는 증거는 아니다. 음성 복제 상태 이벤트가 섞이면 AiEventController는 501을 반환한다.
+
+**방별로 보기**　요약은 `interpretation_quality_summary`(평균·P50·P95·최저·최고·느린 원인 단계), 발화별 값은 `interpretation_quality_detail` 뷰에 있다. 방을 지워도 남는다. 시간은 모두 워커 송출까지다. [설계 이력 (PP-25)](PP-25.md)
+
+```sql
+-- 최근에 통화한 방부터
+SELECT * FROM interpretation_quality_summary ORDER BY last_speech_at DESC LIMIT 10;
+-- 한 방에서 느렸던 말과 빨랐던 말
+SELECT speed, total_ms, longest_stage, audio_ms, voice FROM interpretation_quality_detail
+WHERE room_id = '<방 ID>' AND speed IS NOT NULL ORDER BY total_ms DESC;
+```
 
 **책임과 인계**　지호는 측정 지점과 수신을 관리한다. 상철은 실패 분류와 평가, 영민은 재생 순번·부하, 소희는 배포 버전과 관찰을 맡는다. 이벤트 식별자와 측정 종점을 함께 확인한다.
 
 **검증**　같은 발화에서 한 청자만 재생 보고를 누락시킨다. 미보고, 실제 미재생, 늦은 재생을 분리한다.
 
-[latency.py](../../ai-worker/interpretation/latency.py) · [playback_report.py](../../ai-worker/interpretation/playback_report.py) · [AiEventController.java](../../backend/src/main/java/com/pingpong/api/call/AiEventController.java) · [InterpretationQuality.java](../../backend/src/main/java/com/pingpong/api/call/InterpretationQuality.java) · [quality.recorded.json](../../contracts/internal/quality.recorded.json) · [tts-playback.md](../tts-playback.md)
+[latency.py](../../ai-worker/interpretation/latency.py) · [quality_reports.py](../../ai-worker/interpretation/quality_reports.py) · [playback_report.py](../../ai-worker/interpretation/playback_report.py) · [AiEventController.java](../../backend/src/main/java/com/pingpong/api/call/AiEventController.java) · [InterpretationQuality.java](../../backend/src/main/java/com/pingpong/api/call/InterpretationQuality.java) · [quality.recorded.json](../../contracts/internal/quality.recorded.json) · [tts-playback.md](../tts-playback.md)
 
 <a id="observability-quality"></a>
 

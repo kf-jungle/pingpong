@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 # live: 브라우저가 이미 실시간 원음을 들려준 말,
 # skipped: 취소했거나 인식된 글이나 들을 사람이 없어 아무것도 보내지 않은 말
 type Outcome = Literal["interpreted", "original", "live", "skipped"]
+type Stage = Literal["stt", "translation", "tts"]
+type Voice = Literal["clone", "default"]
 
 
 def ms_since(started: float) -> int:
@@ -20,20 +22,29 @@ def ms_since(started: float) -> int:
 @dataclass
 class Latency:
     sequence: int
+    utterance_id: str
     source_lang: str
     target_lang: str
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float
     endpoint: int
+    # 인식에 보낸 소리 길이. 말 앞뒤의 조용한 구간도 들어 있다.
+    audio_ms: int
     # 말끝이 확인된 뒤에 더 기다린 시간. 그 전에 미리 끝냈으면 0이다.
     # 모델이 쓴 시간은 `diagnostics` 기록에 남는다.
     stt: int | None = None
     translate: int | None = None
     # 합성을 시작한 뒤 재생할 만큼 모일 때까지
     tts: int | None = None
+    failed_stage: Stage | None = None
+    # 실제로 내보낸 통역음의 목소리
+    voice: Voice | None = None
 
-    def log(self, outcome: Outcome) -> None:
-        """통역음과 원음은 송출을 시작할 때 부른다. 대화 내용은 남기지 않는다."""
+    def log(self, outcome: Outcome) -> int | None:
+        """통역음과 원음은 송출을 시작할 때 부른다. 대화 내용은 남기지 않는다.
+
+        말끝부터 송출을 시작할 때까지 걸린 시간을 돌려준다. 내보내지 않았으면 `None`이다.
+        """
         total = ms_since(self.ended_at) if outcome in ("interpreted", "original") else None
         queue = None
         # 실패한 말은 제한 시간을 기다린 시간이 섞이므로 통역음만 나눈다.
@@ -52,6 +63,7 @@ class Latency:
             "-" if total is None else f"{total}ms",
             outcome,
         )
+        return total
 
 
 def _cell(value: int | None) -> int | str:
