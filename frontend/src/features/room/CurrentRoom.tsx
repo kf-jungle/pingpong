@@ -1,4 +1,3 @@
-import { AudioSettingsButton } from "../call/AudioSettingsButton";
 import { RoomTermsStatus } from "./RoomPreferences";
 import { ParticipantItem } from "./ParticipantItem";
 import { createPortal } from "react-dom";
@@ -736,7 +735,6 @@ function RoomView({
       </RoomDialog>
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
-        <AudioSettingsButton />
         {session && (
           <button type="button" onClick={() => setPanel("language")}>
             <Languages size={19} aria-hidden="true" />
