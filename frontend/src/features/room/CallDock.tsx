@@ -1,0 +1,368 @@
+import { useId, useState, type ReactNode } from "react";
+import {
+  AudioLines,
+  BookOpen,
+  ChevronDown,
+  Headphones,
+  HeadphoneOff,
+  Languages,
+  Mic,
+  MicOff,
+  MonitorUp,
+  Rss,
+  Settings,
+  Speech,
+} from "lucide-react";
+import { RoomAvatar } from "./RoomAvatar";
+import { RoomDialog } from "./RoomDialog";
+import { gameName, languages } from "./roomApi";
+import { setRoomInterpretationVolume, useRoomCall } from "./roomCall";
+import type { CallView, DemoState } from "./RoomCallDemo";
+import type { Room } from "./useRoom";
+
+export function InterpretationVolume() {
+  const id = useId();
+  const volume = useRoomCall((s) => s.interpretationVolume);
+  return (
+    <div className="cr-volume">
+      <label htmlFor={id}>통역 음량</label>
+      <input
+        type="range"
+        min={0}
+        max={200}
+        step={5}
+        value={volume}
+        id={id}
+        aria-valuetext={volume + "%"}
+        onChange={(event) =>
+          setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
+        }
+      />
+      <output htmlFor={id}>{volume}%</output>
+    </div>
+  );
+}
+
+function DockMenu({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      id={id}
+      className="cr-dock-menu"
+      popover="auto"
+      role="group"
+      aria-label={title}
+      onToggle={(event) => setOpen(event.newState === "open")}
+    >
+      {open && (
+        <>
+          <b>{title}</b>
+          {children}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function CallDock({
+  room,
+  call,
+  change,
+  exit,
+  showConnection,
+  connected,
+  memberCount,
+  openGlossary,
+  openVoice,
+  online,
+  openSettings,
+  restoreSound,
+}: {
+  call: CallView;
+  change: (update: Partial<DemoState>) => void;
+  connected: boolean;
+  memberCount: number;
+  openGlossary?: () => void;
+  openVoice?: () => void;
+  room: Room;
+  exit: ReactNode;
+  showConnection: boolean;
+  online: boolean;
+  openSettings?: () => void;
+  restoreSound?: () => void;
+}) {
+  const me = room.participants.find((p) => p.id === room.myId);
+  const speaker = room.participants.find((p) => p.id === call.speaking[0]);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const info = useId();
+  const input = useId();
+  const output = useId();
+  const micHint = call.mic ? "마이크 끄기" : "마이크 켜기";
+  const toggleMic = () => change({ mic: !call.mic });
+  const listenAction = call.demo
+    ? () => change({ listen: !call.listen })
+    : restoreSound;
+  const listenHint = call.demo
+    ? call.listen
+      ? "듣기 끄기"
+      : "듣기 켜기"
+    : restoreSound
+      ? "브라우저가 차단한 소리 켜기"
+      : "듣기 옵션";
+  const canTranslate = call.demo || room.interpretationOn;
+  const toggleTranslate = () => change({ translate: !call.translate });
+  const tools = showConnection && call.live;
+  return (
+    <section
+      className="cr-dock"
+      aria-label="통화 제어"
+      data-connected={connected}
+    >
+      {showConnection && (
+        <div className="cr-actions cr-connection">
+          {speaker ? (
+            <RoomAvatar nickname={speaker.nickname} />
+          ) : (
+            <span className="cr-signal">
+              <Rss size={18} aria-hidden="true" />
+            </span>
+          )}
+          <div className="cr-status">
+            <b aria-live="polite">{call.status}</b>
+            <small title={room.name}>{room.name}</small>
+          </div>
+          {tools && (
+            <button
+              type="button"
+              aria-label="음성 연결 정보"
+              title="음성 연결 정보"
+              popoverTarget={info}
+            >
+              <AudioLines size={19} aria-hidden="true" />
+            </button>
+          )}
+          {exit}
+        </div>
+      )}
+      {tools && (
+        <>
+          <DockMenu id={info} title="음성 연결 정보">
+            <span>
+              {call.status} · {room.name}
+            </span>
+            {connected && <span>통화 중 {memberCount}명</span>}
+            <span>
+              {speaker
+                ? speaker.nickname + "님이 말하는 중"
+                : call.mic
+                  ? "마이크 켜짐"
+                  : "마이크 꺼짐"}
+            </span>
+          </DockMenu>
+          <div className="cr-controls" role="group" aria-label="통화 도구">
+            <button
+              type="button"
+              disabled={!canTranslate}
+              aria-label="통역"
+              title={
+                !canTranslate
+                  ? "이 방에서 통역을 사용할 수 없어요."
+                  : call.translate
+                    ? "통역 끄기"
+                    : "통역 켜기"
+              }
+              aria-pressed={call.translate}
+              onClick={toggleTranslate}
+            >
+              <Languages size={19} aria-hidden="true">
+                {!call.translate && (
+                  <>
+                    <path
+                      d="M2 2 22 22"
+                      stroke="var(--control-bg)"
+                      strokeWidth={5}
+                    />
+                    <path d="M2 2 22 22" />
+                  </>
+                )}
+              </Languages>
+            </button>
+            <button
+              type="button"
+              disabled
+              aria-label="화면 공유"
+              title="화면 공유는 아직 지원하지 않아요."
+            >
+              <MonitorUp size={19} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="용어집 열기"
+              title="방 용어집"
+              disabled={!openGlossary}
+              aria-haspopup="dialog"
+              onClick={openGlossary}
+            >
+              <BookOpen size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="목소리 설정 열기"
+              title={
+                openVoice ? "내 목소리" : "목소리 설정을 사용할 수 없어요."
+              }
+              disabled={!openVoice}
+              aria-haspopup="dialog"
+              onClick={openVoice}
+            >
+              <Speech size={19} aria-hidden="true" />
+            </button>
+          </div>
+        </>
+      )}
+      {me && (
+        <div className="cr-profile">
+          <button
+            type="button"
+            className="cr-profile-info"
+            aria-label="내 프로필"
+            title="내 프로필"
+            aria-haspopup="dialog"
+            aria-expanded={profileOpen}
+            onClick={() => setProfileOpen(true)}
+          >
+            <span className="cr-presence" data-online={online}>
+              <RoomAvatar nickname={me.nickname} />
+            </span>
+            <span>
+              <b>{me.nickname}</b>
+              <small title={"게스트 · " + gameName(room.game)}>
+                {tools
+                  ? online
+                    ? "온라인"
+                    : "연결 확인 중"
+                  : "게스트 · " + gameName(room.game)}
+              </small>
+            </span>
+          </button>
+          {tools && (
+            <>
+              <div className="cr-split">
+                <button
+                  type="button"
+                  aria-label="마이크"
+                  title={micHint}
+                  aria-pressed={call.mic}
+                  onClick={toggleMic}
+                >
+                  {call.mic ? (
+                    <Mic size={18} aria-hidden="true" />
+                  ) : (
+                    <MicOff size={18} aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="입력 옵션"
+                  title="입력 옵션"
+                  popoverTarget={input}
+                >
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <DockMenu id={input} title="입력 옵션">
+                <span>말하기 · {languages[room.speakLang]}</span>
+                <button type="button" onClick={toggleMic}>
+                  {micHint}
+                </button>
+              </DockMenu>
+              <div className="cr-split">
+                <button
+                  type="button"
+                  aria-label="듣기"
+                  title={listenHint}
+                  onClick={listenAction}
+                  popoverTarget={listenAction ? undefined : output}
+                  aria-pressed={call.demo ? call.listen : undefined}
+                >
+                  {call.listen ? (
+                    <Headphones size={18} aria-hidden="true" />
+                  ) : (
+                    <HeadphoneOff size={18} aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="출력 옵션"
+                  title="출력 옵션"
+                  popoverTarget={output}
+                >
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <DockMenu id={output} title="출력 옵션">
+                <span>듣기 · {languages[room.listenLang]}</span>
+                {restoreSound && (
+                  <button type="button" onClick={restoreSound}>
+                    소리 켜기
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!canTranslate}
+                  onClick={toggleTranslate}
+                >
+                  {call.translate ? "원음으로 듣기" : "번역음으로 듣기"}
+                </button>
+                {!call.demo && call.translate && <InterpretationVolume />}
+              </DockMenu>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={!openSettings}
+            aria-label="설정"
+            title={openSettings ? "방 설정" : "실제 방에서 설정할 수 있어요."}
+            aria-haspopup="dialog"
+            onClick={openSettings}
+          >
+            <Settings size={19} aria-hidden="true" />
+          </button>
+          {profileOpen && (
+            <RoomDialog title="내 프로필" close={() => setProfileOpen(false)}>
+              <div className="cr-actions">
+                <RoomAvatar nickname={me.nickname} />
+                <b>{me.nickname}</b>
+                <small>
+                  {room.hostId === me.id ? "방장" : "참여자"} · {call.status}
+                </small>
+              </div>
+              <p>
+                {gameName(room.game)} · {room.name}
+              </p>
+              <p>
+                말하기 · {languages[room.speakLang]}
+                <br />
+                듣기 · {languages[room.listenLang]}
+              </p>
+              {!call.demo && (
+                <small>
+                  말하기와 듣기 언어는 다음에 방을 만들거나 초대로 입장할 때
+                  변경할 수 있어요.
+                </small>
+              )}
+            </RoomDialog>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

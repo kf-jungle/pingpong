@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import type { Term } from "../room/roomSchemas";
@@ -78,6 +78,12 @@ export function RoomGlossary({
     emptyDraft(speakLang === "en" ? "en" : "ko"),
   );
   const clear = () => setDraft((now) => emptyDraft(now.sourceLang));
+  // 저장, 취소, 삭제로 적던 칸이나 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 그때만 목록 제목으로 옮긴다.
+  const list = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!draft.showTranslation && document.activeElement === document.body)
+      list.current?.focus();
+  }, [draft.showTranslation]);
   const target = targetOf(draft.sourceLang);
   const find = (
     items: Term[] | undefined,
@@ -359,7 +365,9 @@ export function RoomGlossary({
         {save.isError && <p role="alert">{saveErrorMessage(save.error)}</p>}
       </form>
 
-      <h3>이 방에서 고친 용어</h3>
+      <h3 ref={list} tabIndex={-1}>
+        이 방에서 고친 용어
+      </h3>
       {terms.isPending && <p>용어를 불러오고 있어요.</p>}
       {terms.isError && (
         <p role="alert">
@@ -398,6 +406,8 @@ export function RoomGlossary({
                 disabled={changing || preview.isPending}
                 onClick={() => {
                   resetResults();
+                  // 지운 뒤에 옮기면, 그사이 새 용어를 적기 시작한 칸에서 빠져나온다.
+                  list.current?.focus();
                   remove.mutate(term);
                 }}
               >

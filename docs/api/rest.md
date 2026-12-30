@@ -97,12 +97,14 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역 on/off, 목소리 복제 on/off. P2에서 `filter_mode` 추가 | Participant |
+| P0 | PATCH | `/rooms/{room_id}/participants/me/settings` | [발화·수신 언어, 통역 on/off](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings). 현재 501. P2에서 `filter_mode` 추가 | Participant |
 | P0 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | Participant |
 | P0 | POST | `/voice-samples` | 녹음 메타데이터 등록, S3 업로드 URL 발급 | User / Guest |
 | P0 | DELETE | `/voice-samples/{voice_sample_id}` | 녹음·특징값 삭제 | 본인 |
 | P0 | GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | Participant |
 | P1 | GET | `/admin/usage` | 통역 처리량·AI 비용 조회 | Admin |
+
+목소리 복제는 [샘플 전용 명세](voice-sample.md#설정과-보관)를 따른다. 등록·인식·미리 듣기·사용 가능 여부와 방별 `GET`·`PUT /rooms/{room_id}/participants/me/voice-sample`의 필드와 결과를 그곳에서 확인한다.
 
 ## 5. 용어집
 

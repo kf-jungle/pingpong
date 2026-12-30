@@ -1,11 +1,18 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import changed from "../../../../contracts/error.room_session_changed.json";
 import current from "../../../../contracts/room/current.response.json";
 import request from "../../../../contracts/room/resume.request.json";
 import resumed from "../../../../contracts/room/resume.response.json";
-import { RoomRecovery } from "./RoomRecovery";
+import { AvailableRoom, RoomRecovery } from "./RoomRecovery";
 import { useSession } from "./session";
 
 afterEach(() => {
@@ -13,6 +20,39 @@ afterEach(() => {
   useSession.setState({ current: null });
   vi.unstubAllGlobals();
 });
+
+test.each(["none", "no_session"])(
+  "참여 조회 실패 후 다시 확인해 방이 없으면 복귀와 재시도 버튼을 숨긴다 (%s)",
+  async (state) => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(Response.json({ state }));
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <AvailableRoom />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const retry = await screen.findByRole("button", {
+      name: "참여 상태 다시 확인",
+    });
+    expect(screen.queryByText("기존 방으로 돌아가기")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const n of [1, 2])
+      expect(fetch).toHaveBeenNthCalledWith(
+        n,
+        "/api/v1/room-sessions/current",
+        expect.objectContaining({ method: "GET", credentials: "include" }),
+      );
+    expect(useSession.getState().current).toBeNull();
+  },
+);
 
 function recover(state = current.state, code?: string) {
   const fetch = vi

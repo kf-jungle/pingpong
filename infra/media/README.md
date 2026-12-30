@@ -13,7 +13,7 @@
 ## 연속 병합과 재시도
 
 - `main`에서 실행 중인 작업은 마칠 때까지 기다린다. 대기 중이던 작업을 더 최신 실행이 대체해도 배포할 변경이 남아 있는지 서버별로 확인한다.
-- 두 배포 작업만 `deployments: write` 권한으로 GitHub Deployments에 B는 `dev-media`, C는 `dev-worker`로 버전을 기록한다. AWS Systems Manager(SSM) 명령이 성공해야 해당 서버의 배포를 성공으로 기록한다. AWS 권한이나 별도 비밀 키는 추가하지 않는다.
+- 배포 작업만 `deployments: write` 권한으로 GitHub Deployments에 B는 `dev-media`, C는 `dev-worker`로 버전을 기록한다. [서버 A와 웹](../README.md#바뀐-서비스만-배포)도 같은 방식을 쓴다. AWS Systems Manager(SSM) 명령이 성공해야 해당 서버의 배포를 성공으로 기록한다. AWS 권한이나 별도 비밀 키는 추가하지 않는다.
 - 각 서버의 최근 배포가 성공했고 그 버전이 현재와 같으면 AWS에 요청하지 않는다. 첫 실행이거나 최근 시도가 실패·중단됐다면 실제 서버에서 버전을 다시 대조한다. 예를 들어 B만 성공하고 C가 실패했다면 다음 웹 변경 때도 C를 다시 시도한다. GitHub 기록 조회에 실패하면 작업도 실패한다.
 
 ## 자동 배포 연결

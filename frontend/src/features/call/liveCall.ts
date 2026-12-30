@@ -46,8 +46,9 @@ export function createLiveCall(
   participants: Speaker[],
   onChange: (state: CallState) => void,
 ) {
-  // HTML 오디오 요소의 음량 상한은 100%다. 통역 트랙만 더 키울 수 있게 한다.
+  // HTML 오디오 요소의 음량 상한은 100%다. 참여자별 원음과 통역음을 별도로 키울 수 있게 한다.
   const room = new Room({ webAudioMix: true });
+  let personalVolumes: Record<string, number> = {};
   let interpretationEnabled = me.interpretationOn;
   let interpretationGain = 1;
   let speakLangs = byParticipant(participants);
@@ -94,7 +95,11 @@ export function createLiveCall(
         interpreted &&
         (previous[participant.identity] === 0 || !participant.isSpeaking);
       volumes[participant.identity] = replaced ? 0 : 1;
-      participant.setVolume(volumes[participant.identity]);
+      // 사용자가 0%로 맞춰도 통역 대체 상태까지 바뀌면 안 된다.
+      const gain = Object.hasOwn(personalVolumes, participant.identity)
+        ? personalVolumes[participant.identity] / 100
+        : 1;
+      participant.setVolume(replaced ? 0 : gain);
     }
     onChange({
       connection: room.state,
@@ -180,6 +185,10 @@ export function createLiveCall(
     /** 나중에 들어온 사람의 언어를 모르면 원음과 통역음이 함께 들리므로, 참여자가 바뀌면 다시 넣는다. */
     setParticipants(participants: Speaker[]) {
       speakLangs = byParticipant(participants);
+      update();
+    },
+    setParticipantVolumes(levels: Record<string, number>) {
+      personalVolumes = levels;
       update();
     },
     setInterpretationEnabled(enabled: boolean) {

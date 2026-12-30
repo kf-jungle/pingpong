@@ -1,0 +1,8 @@
+{
+  "action_id": "act_1",
+  "server_id": "s_1",
+  "actor_user_id": "u_1",
+  "target_user_id": "u_2",
+  "action": "ban",
+  "applied_at": "2026-12-30T12:05:00Z"
+}

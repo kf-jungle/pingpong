@@ -1,11 +1,21 @@
 import { webcrypto } from "node:crypto";
+import current from "../../contracts/room/current.response.json";
 import createRequest from "../../contracts/room/create.request.json";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { useInvitation } from "./features/onboarding/invitation";
+import * as roomApi from "./features/room/roomApi";
 
 beforeEach(() => {
+  vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
   vi.stubEnv("DEV", false);
   vi.stubGlobal(
     "fetch",
@@ -24,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   useInvitation.setState({ pending: null, failure: null });
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -84,30 +95,42 @@ test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지�
   const click = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
   fireEvent.change(room, { target: { value: createRequest.name } });
-  fireEvent.change(screen.getByLabelText("최대 인원"), {
-    target: { value: String(createRequest.capacity) },
-  });
+  expect(createRequest.capacity).toBe(2);
+  click("한 명 줄이기");
+  click("한 명 줄이기");
   click("다음");
-  const nickname =
-    screen.getByLabelText<HTMLInputElement>("이 방에서 쓸 닉네임");
+  const nickname = screen.getByLabelText<HTMLInputElement>("닉네임");
   fireEvent.change(nickname, { target: { value: createRequest.nickname } });
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "내 언어" })).getByLabelText(
+      "한국어",
+    ),
+  );
   const terms =
     screen.getByLabelText<HTMLInputElement>(/필수.*게스트 이용약관/);
   fireEvent.click(terms);
-  click("설정 확인");
-  expect(screen.queryByRole("button", { name: "방 만들기" })).toBeNull();
-  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
-  click("설정 확인");
-  expect(screen.getByText(/최대 2명 · 초대 전용/)).toBeTruthy();
-  click("이전");
-  expect(nickname.value).toBe(createRequest.nickname);
-  expect(terms.checked).toBe(true);
+  click("만들기");
+  const required = screen.getByLabelText(/필수.*실시간 AI 통역/);
+  expect(screen.getByText("필수 항목에 동의해 주세요.")).toBeTruthy();
+  expect(document.activeElement).toBe(required);
+  expect(terms.getAttribute("aria-invalid")).toBe("false");
+  fireEvent.click(required);
+  expect(screen.queryByText("필수 항목에 동의해 주세요.")).toBeNull();
   click("이전");
   expect(room.value).toBe(createRequest.name);
-  click("다음");
-  click("설정 확인");
+  expect(screen.getByText("2명")).toBeTruthy();
+  // "다음"을 두 번 누르면 두 번째 클릭은 새로 나온 단계에 닿는다.
+  const record = screen.getByLabelText<HTMLInputElement>(/선택.*대화 기록/);
+  fireEvent.click(screen.getByRole("button", { name: "다음" }), { detail: 1 });
+  fireEvent.click(record, { detail: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "만들기" }), {
+    detail: 2,
+  });
+  expect(record.checked).toBe(false);
+  expect(nickname.value).toBe(createRequest.nickname);
+  expect(terms.checked).toBe(true);
   expect(fetch).not.toHaveBeenCalled();
-  const submit = screen.getByRole("button", { name: "방 만들기" });
+  const submit = screen.getByRole("button", { name: "만들기" });
   fireEvent.click(submit);
   fireEvent.click(submit);
   await screen.findByText(/방 이름과 닉네임 등 입력 내용을 확인/);
@@ -130,36 +153,123 @@ test("게스트가 이전 단계로 돌아와도 입력을 유지하고 마지�
   );
 });
 
-test("전체 동의 후 기본 목소리를 선택하거나 기록 동의를 취소해도 필수 동의는 유지한다", async () => {
+test("최대 인원은 2명과 10명에서 멈춘다", async () => {
+  open("/rooms/new");
+  await screen.findByLabelText("방 이름");
+  const count = within(screen.getByRole("group", { name: "최대 인원" }));
+  for (const [name, limit] of [
+    ["한 명 줄이기", "2명"],
+    ["한 명 늘리기", "10명"],
+  ]) {
+    const button = count.getByRole("button", { name });
+    for (let i = 0; i < 10; i++) fireEvent.click(button);
+    expect(count.getByRole("status").textContent).toBe(limit);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+  }
+});
+
+test("이름이 비었거나 길면 칸 바로 아래에 이유를 표시하고 입력하면 지운다", async () => {
+  open("/rooms/new");
+  const room = await screen.findByLabelText<HTMLInputElement>("방 이름");
+  const reason = () =>
+    document.getElementById(room.getAttribute("aria-describedby") ?? "")
+      ?.textContent;
+  const next = screen.getByRole("button", { name: "다음" });
+  expect(room.getAttribute("aria-invalid")).toBe("false");
+  for (const [value, message] of [
+    ["", "방 이름을 입력해 주세요."],
+    ["   ", "방 이름을 입력해 주세요."],
+    ["가".repeat(27), "앞뒤 공백을 제외하고 26자 이내로 입력해 주세요."],
+  ]) {
+    fireEvent.change(room, { target: { value } });
+    fireEvent.click(next);
+    expect(reason()).toBe(message);
+    expect(room.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(room);
+    fireEvent.change(room, { target: { value: value + "나" } });
+    expect(reason()).toBeUndefined();
+    expect(room.getAttribute("aria-invalid")).toBe("false");
+  }
+});
+
+test.each([
+  [["ja-JP", "en"], "ja"],
+  [["fr-FR", "zh-TW"], "zh"],
+  [["fr-FR"], "ko"],
+])("처음 언어는 브라우저 언어 %j에 맞춰 %s로 정한다", async (tags, lang) => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(tags);
+  open("/i/test-link");
+  const nickname = await screen.findByLabelText<HTMLInputElement>("닉네임");
+  const data = new FormData(nickname.form!);
+  expect([data.get("speak_lang"), data.get("listen_lang")]).toEqual([
+    lang,
+    lang,
+  ]);
+});
+
+test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한다", async () => {
   open("/i/test-link");
   await screen.findByLabelText("닉네임");
   const checkbox = (name: RegExp) =>
     screen.getByRole<HTMLInputElement>("checkbox", { name });
   const all = checkbox(/전체 동의/);
-  const sample = checkbox(/음성 샘플 사용/);
   const record = checkbox(/대화 기록 저장/);
-  const register = screen.getByLabelText<HTMLInputElement>("내 목소리 등록");
-  const basic = screen.getByLabelText<HTMLInputElement>("기본 목소리 사용");
-  expect(basic.checked).toBe(true);
-  fireEvent.click(register);
-  expect(sample.checked).toBe(false);
-  expect(sample.checkValidity()).toBe(false);
+  expect(screen.queryByRole("radio", { name: /목소리/ })).toBeNull();
+  expect(screen.queryByLabelText(/음성 샘플 사용/)).toBeNull();
+  expect(record.required).toBe(false);
   fireEvent.click(all);
-  expect(sample.checked).toBe(true);
-  expect(record.checked).toBe(true);
-  fireEvent.click(basic);
-  expect(sample.checked).toBe(false);
-  expect(sample.checkValidity()).toBe(true);
   expect(record.checked).toBe(true);
   fireEvent.click(record);
   expect(all.indeterminate).toBe(true);
   expect(checkbox(/게스트 이용약관/).checked).toBe(true);
   expect(checkbox(/실시간 AI 통역/).checked).toBe(true);
   fireEvent.click(all);
-  expect(register.checked).toBe(true);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(4);
   fireEvent.click(all);
-  expect(basic.checked).toBe(true);
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+});
+
+test("듣기 언어는 따로 고르기 전까지 내 언어를 따라가고 접어도 고른 값을 유지한다", async () => {
+  open("/i/test-link");
+  const nickname = await screen.findByLabelText<HTMLInputElement>("닉네임");
+  const toggle = screen.getByRole("button", { name: /^듣기 언어/ });
+  const pick = (group: string, name: string) =>
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: group })).getByRole(
+        "radio",
+        { name },
+      ),
+    );
+  const languages = () => {
+    const data = new FormData(nickname.form!);
+    return [data.getAll("speak_lang"), data.getAll("listen_lang")];
+  };
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["ja"]]);
+  expect(toggle.textContent).toContain("日本語");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  pick("듣기 언어", "English");
+  pick("내 언어", "中文");
+  expect(languages()).toEqual([["zh"], ["en"]]);
+  fireEvent.click(toggle);
+  expect(languages()).toEqual([["zh"], ["en"]]);
+  expect(toggle.textContent).toContain("English");
+  fireEvent.click(toggle);
+  // 내 언어와 같게 고르면 다시 따라간다.
+  pick("듣기 언어", "中文");
+  pick("내 언어", "한국어");
+  expect(languages()).toEqual([["ko"], ["ko"]]);
+  // 내 언어가 따로 고른 값과 우연히 같아져도 그대로 두고, 그 값을 다시 눌러야 따라간다.
+  pick("듣기 언어", "English");
+  pick("내 언어", "English");
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["en"]]);
+  pick("내 언어", "English");
+  pick("듣기 언어", "English");
+  pick("내 언어", "日本語");
+  expect(languages()).toEqual([["ja"], ["ja"]]);
 });
 
 test.each([
@@ -239,6 +349,79 @@ test.each([
   expect(screen.getByLabelText(/필수.*게스트 이용약관/)).toBeDefined();
 });
 
+test("없는 초대를 로그인 입력란에서 정정하고 바로 붙여 넣어도 조회는 한 번씩만 한다", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ code: "INVITE_NOT_FOUND" }, { status: 404 }),
+  );
+  open("/screens/code");
+  await screen.findByRole("heading", { name: "로그인" });
+  expect(screen.queryByText("초대 코드로 입장")).toBeNull();
+  const field = screen.getByLabelText<HTMLInputElement>("초대 코드 또는 링크");
+  field.focus();
+  const paste = (value: string) =>
+    fireEvent.paste(field, { clipboardData: { getData: () => value } });
+  paste("000-000");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/잘못된/);
+  expect(location.pathname).toBe("/screens/code");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(field.closest(".invite-pin")?.getAttribute("data-error")).toBe("true");
+  expect(document.activeElement).toBe(field);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
+  paste(location.origin + "/012345");
+  await screen.findByLabelText("닉네임");
+  expect(screen.getByLabelText(/필수.*게스트 이용약관/)).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/invites/000000",
+    "/api/v1/invites/012345",
+  ]);
+});
+
+test("초대 조회 중 숫자를 고치면 이전 요청을 취소하고 늦은 성공으로 이동하지 않는다", async () => {
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  open("/");
+  const field = await screen.findByLabelText("초대 코드 또는 링크");
+  fireEvent.change(field, { target: { value: "012345" } });
+  const signal = vi.mocked(fetch).mock.calls[0][1]?.signal;
+  fireEvent.change(field, { target: { value: "01234" } });
+  expect(signal?.aborted).toBe(true);
+  await act(async () => {
+    finish(
+      Response.json({
+        name: "이전 방",
+        game: "pubg",
+        map: null,
+        langs: ["ko"],
+        participants: 1,
+        capacity: 2,
+      }),
+    );
+  });
+  expect(location.pathname).toBe("/");
+  expect(useInvitation.getState().pending).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("직접 연 만료 링크는 로그인 화면에서 다른 코드를 입력할 수 있다", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ code: "INVITE_EXPIRED" }, { status: 410 }),
+  );
+  open("/i/expired-link");
+  await screen.findByRole("heading", { name: "로그인" });
+  expect(screen.getByRole("alert").textContent).toContain("만료");
+  expect(JSON.stringify(history.state)).not.toContain("expired-link");
+  const field = screen.getByLabelText("초대 코드 또는 링크");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  fireEvent.change(field, { target: { value: "012345" } });
+  await screen.findByLabelText("닉네임");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 test("직접 연 초대 링크는 서버에서 확인한 방의 프로필로 연결한다", async () => {
   open("/i/direct-invite");
   await screen.findByLabelText("닉네임");
@@ -285,35 +468,56 @@ test("이전 초대 화면에서 다른 방의 코드를 조회하거나 입장�
 });
 
 test("방에서 새로고침하면 참여 상태를 먼저 확인하고 방이 없을 때만 초대 입력으로 돌아간다", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ state: "none" }));
+  vi.mocked(roomApi.currentRoomSession).mockRestore();
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ state: "none" }),
+  );
   open("/rooms/current");
   await screen.findByText("현재 참여 중인 방이 없어요.");
   expect(screen.queryByText(/초대 코드를 다시 입력해 주세요/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("link", { name: "초대 코드 입력" }));
   await screen.findByLabelText("초대 코드 또는 링크");
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/v1/room-sessions/current",
-    expect.objectContaining({ method: "GET" }),
-  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+  for (const n of [1, 2])
+    expect(fetch).toHaveBeenNthCalledWith(
+      n,
+      "/api/v1/room-sessions/current",
+      expect.objectContaining({ method: "GET" }),
+    );
+  expect(screen.queryByText("기존 방으로 돌아가기")).toBeNull();
 });
 
-test("배포 로그인에서는 기존 방 복귀를 직접 요청할 때만 참여 상태를 확인한다", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ state: "none" }));
-  open("/");
-  fireEvent.click(await screen.findByRole("button", { name: "입장 도움말" }));
-  const resume = await screen.findByRole("button", {
-    name: "기존 방으로 돌아가기",
-  });
-  expect(fetch).not.toHaveBeenCalled();
-  fireEvent.click(resume);
-  await screen.findByText("현재 참여 중인 방이 없어요.");
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/v1/room-sessions/current",
-    expect.objectContaining({ method: "GET" }),
-  );
-});
+test.each(["/", "/i/test-link"])(
+  "로그인과 초대에서 기존 참여를 조회하고 복귀를 눌러야 다시 확인한다 (%s)",
+  async (path) => {
+    vi.mocked(roomApi.currentRoomSession).mockRestore();
+    const preview = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      url === "/api/v1/room-sessions/current"
+        ? Response.json(current)
+        : preview(url, init),
+    );
+    open(path);
+    const resume = await screen.findByRole("button", {
+      name: "기존 방으로 돌아가기",
+    });
+    const calls = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => String(url).includes("/room-sessions/"));
+    const get = [
+      "/api/v1/room-sessions/current",
+      expect.objectContaining({ method: "GET" }),
+    ];
+    expect(calls()).toEqual([get]);
+    expect(screen.queryByText("여기서 이어가기")).toBeNull();
+    fireEvent.click(resume);
+    await screen.findByRole("button", { name: "여기서 이어가기" });
+    expect(calls()).toEqual([get, get]);
+    expect(location.pathname).not.toBe("/rooms/current");
+  },
+);
 
 test("오프라인에서 초대 조회를 중단하고 직접 다시 확인할 수 있다", async () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
