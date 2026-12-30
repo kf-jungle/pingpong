@@ -135,7 +135,7 @@ class PartyRoomService {
                     issued.livekitToken(),
                     inviteBase + link);
         }
-        requireNoActiveRoom(user);
+        requireNoActiveRoom(user, identify);
         saveMemberEntry(user, entry);
         String roomId = "r_" + UUID.randomUUID();
         rooms.createRoom(roomId, request);
@@ -202,7 +202,7 @@ class PartyRoomService {
             throw new ApiException(ErrorCode.ROOM_FULL);
         }
         var user = identify.get();
-        requireNoActiveRoom(user);
+        requireNoActiveRoom(user, identify);
         saveMemberEntry(user, entry);
         // 참여자는 번호순이다. 중간에 비어 있는 가장 작은 번호부터 다시 쓴다.
         int number = 1;
@@ -237,8 +237,10 @@ class PartyRoomService {
         return tokens.replace(me, tokens.currentHash(me), null);
     }
 
-    private void requireNoActiveRoom(CurrentUser user) {
+    private void requireNoActiveRoom(CurrentUser user, Supplier<CurrentUser> identify) {
         rooms.lockEntry(user);
+        // 잠금을 기다리는 동안 로그아웃하거나 로그인했으면 끝난 세션으로 입장하게 된다.
+        if (!user.equals(identify.get())) throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
         // 잠금을 기다리는 동안 커밋된 참여 기록까지 보도록 별도 쿼리로 읽는다.
         var active = rooms.activeParticipations(user);
         if (active.isEmpty()) return;
@@ -421,13 +423,6 @@ class PartyRoomService {
         var room = rooms.room(me.roomId(), true);
         if (room.isEmpty() || rooms.recovery(me, true).isEmpty()) return;
         finalizeDeparture(me, room.get());
-    }
-
-    @Transactional(readOnly = true)
-    public List<RoomParticipant> startedHere(CurrentUser user) {
-        return rooms.activeParticipations(user).stream()
-                .filter(me -> startedHere(user, me))
-                .toList();
     }
 
     @Transactional

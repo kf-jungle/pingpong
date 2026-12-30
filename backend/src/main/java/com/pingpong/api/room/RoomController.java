@@ -1,6 +1,6 @@
 package com.pingpong.api.room;
 
-import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
@@ -33,12 +33,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class RoomController {
     private final PartyRoomService rooms;
+    private final MemberSessions sessions;
     private final String inviteBase;
 
     RoomController(
             PartyRoomService rooms,
+            MemberSessions sessions,
             @Value("${room.web-origin:https://ping-pong.tech}") String webOrigin) {
         this.rooms = rooms;
+        this.sessions = sessions;
         // 초대 링크는 요청 헤더나 API 서버 주소가 아닌 웹 화면으로 연결한다.
         URI origin = URI.create(webOrigin);
         if (!("https".equalsIgnoreCase(origin.getScheme())
@@ -108,7 +111,7 @@ class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     CreateRoomResponse create(
             @Valid @RequestBody CreateRoomRequest request, HttpServletRequest http) {
-        return rooms.create(request, () -> CurrentUser.of(http), inviteBase);
+        return rooms.create(request, () -> sessions.live(http), inviteBase);
     }
 
     @Operation(

@@ -27,7 +27,7 @@ public record CurrentUser(
     }
 
     // 로그인 전용 쿠키를 DB에 복사하지 않는다. 동시에 연 두 탭도 같은 세션이면 참조가 같다.
-    private static UUID sessionRef(HttpSession session) {
+    static UUID sessionRef(HttpSession session) {
         // 회원의 세션 ID 는 주기적으로 바뀐다. 로그인할 때 정한 값을 써야 바뀐 뒤에도 같은 방으로 복귀한다.
         var login = (String) session.getAttribute(MemberSessions.LOGIN_REF);
         var ref = login == null ? session.getId() : login;

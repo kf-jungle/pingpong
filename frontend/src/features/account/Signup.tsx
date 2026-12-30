@@ -113,7 +113,9 @@ export function SignupProfile() {
               ? nameLengthError(nickname, nicknameLimit)
               : "닉네임을 입력해 주세요.";
             setError(wrong);
-            if (!wrong) void navigate("/screens/consent");
+            if (wrong) return;
+            useSignup.setState({ signupId: signup.data.signupId });
+            void navigate("/screens/consent");
           }}
         >
           <p className="mut">{signup.data.email} 계정으로 가입해요.</p>
@@ -213,7 +215,7 @@ export function SignupConsent() {
     },
   });
   if (joined) return <BackToLogin />;
-  if (!draft.nickname.trim())
+  if (!draft.signupId || !draft.nickname.trim())
     return <Navigate to="/screens/profile-setup" replace />;
   return (
     <SignupPage step={2} title="말할 언어와 들을 언어">

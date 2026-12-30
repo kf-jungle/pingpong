@@ -83,15 +83,21 @@ async function signupRequest<T>(schema: z.ZodType<T>, body?: object) {
 }
 
 export function fetchSignup() {
-  return signupRequest(z.object({ email: z.string().min(1) }));
+  return signupRequest(
+    z
+      .object({ signup_id: z.string().min(1), email: z.string().min(1) })
+      .transform((v) => ({ signupId: v.signup_id, email: v.email })),
+  );
 }
 
 export function postSignup(form: {
+  signupId: string;
   nickname: string;
   speakLang: Lang;
   listenLang: Lang;
 }) {
   return signupRequest(memberSchema, {
+    signup_id: form.signupId,
     nickname: form.nickname,
     speak_lang: form.speakLang,
     listen_lang: form.listenLang,

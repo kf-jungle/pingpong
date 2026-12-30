@@ -5,15 +5,23 @@ import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.Serializable;
 import java.time.Duration;
+import java.util.UUID;
 
-/** Google 인증은 마쳤지만 아직 회원이 아닌 사람. 가입을 마칠 때까지 세션에만 둔다. */
-record PendingSignup(String sub, String email, long expiresAt) implements Serializable {
+/**
+ * Google 인증은 마쳤지만 아직 회원이 아닌 사람. 가입을 마칠 때까지 세션에만 둔다.
+ *
+ * @param id 가입 시도마다 다른 값. 두 탭에서 다른 계정으로 가입할 때 화면에 보인 계정인지 확인한다
+ */
+record PendingSignup(String id, String sub, String email, long expiresAt) implements Serializable {
     static final String KEY = "google_signup";
     static final Duration LIFETIME = Duration.ofMinutes(30);
 
     static void save(HttpServletRequest request, String sub, String email) {
         long expiresAt = System.currentTimeMillis() + LIFETIME.toMillis();
-        request.getSession().setAttribute(KEY, new PendingSignup(sub, email, expiresAt));
+        MemberSessions.replace(request)
+                .setAttribute(
+                        KEY,
+                        new PendingSignup(UUID.randomUUID().toString(), sub, email, expiresAt));
     }
 
     static PendingSignup of(HttpServletRequest request) {

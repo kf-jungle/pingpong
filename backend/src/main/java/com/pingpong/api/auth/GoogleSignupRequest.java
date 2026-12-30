@@ -5,6 +5,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 record GoogleSignupRequest(
+        @NotNull
+                @Schema(
+                        description = "가입 대기 확인에서 받은 ID. 화면에 보여 준 계정과 다른 계정으로 가입되는 것을 막는다",
+                        example = "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58")
+                String signupId,
         @NotNull @Schema(description = "닉네임. 식별번호는 서버가 정한다", example = "민수") String nickname,
         @NotNull @Schema(description = "발화 언어") Lang speakLang,
         @NotNull @Schema(description = "수신 언어") Lang listenLang,

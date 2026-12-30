@@ -129,7 +129,8 @@ class AuthController {
     @ApiResponse(responseCode = "401", description = "`LOGIN_FAILED`: 가입 대기가 없거나 30분이 지남")
     @GetMapping("/auth/google/signup")
     GoogleSignupStatus googleSignup(HttpServletRequest request) {
-        return new GoogleSignupStatus(PendingSignup.of(request).email());
+        var pending = PendingSignup.of(request);
+        return new GoogleSignupStatus(pending.id(), pending.email());
     }
 
     @Operation(
@@ -138,13 +139,16 @@ class AuthController {
                     """
                     **우선순위:** P0 · **인증:** Public
 
-                    - 약관과 AI 처리 동의를 계정에 저장하고 바로 로그인한다. 같은 요청이 겹쳐도 계정은 하나만 만든다.\
+                    - 약관과 AI 처리 동의를 계정에 저장하고 바로 로그인한다. 같은 요청이 겹쳐도 계정은 하나만 만든다.
+                    - `signup_id`가 지금의 가입 대기와 다르면 가입하지 않는다. 다른 탭에서 다른 Google 계정으로 가입을 시작한 경우다.\
                     """)
     @ApiResponse(
             responseCode = "201",
             description = "가입과 로그인 완료. `Set-Cookie`로 세션 교체",
             useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "401", description = "`LOGIN_FAILED`: 가입 대기가 없거나 30분이 지남")
+    @ApiResponse(
+            responseCode = "401",
+            description = "`LOGIN_FAILED`: 가입 대기가 없거나 30분이 지났거나 `signup_id`가 다름")
     @ApiResponse(
             responseCode = "409",
             description =
@@ -159,6 +163,10 @@ class AuthController {
             HttpServletRequest http,
             HttpServletResponse response) {
         var pending = PendingSignup.of(http);
+        // 다른 탭에서 다른 Google 계정으로 가입을 시작했다. 이 화면의 입력을 그 계정에 저장하지 않는다.
+        if (!request.signupId().equals(pending.id())) {
+            throw new ApiException(ErrorCode.LOGIN_FAILED);
+        }
         if (!NOTICE_VERSION.equals(request.noticeVersion())) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
@@ -166,20 +174,22 @@ class AuthController {
         if (!request.termsAccepted() || !request.aiProcessing()) {
             throw new ApiException(ErrorCode.CONSENT_REQUIRED);
         }
-        if (CurrentUser.existing(http).filter(rooms::activeHere).isPresent()) {
-            throw new ApiException(ErrorCode.LEAVE_ROOM_FIRST);
-        }
-        var userId =
-                accounts.createFromGoogle(
-                        pending.sub(),
-                        pending.email(),
-                        nickname,
-                        request.speakLang(),
-                        request.listenLang(),
-                        NOTICE_VERSION);
-        http.getSession().removeAttribute(PendingSignup.KEY);
-        sessions.signIn(userId, http, response);
-        return accounts.get(userId);
+        return rooms.changeSession(
+                CurrentUser.sessionRef(http.getSession()),
+                () -> {
+                    var userId =
+                            accounts.createFromGoogle(
+                                    pending.sub(),
+                                    pending.email(),
+                                    nickname,
+                                    request.speakLang(),
+                                    request.listenLang(),
+                                    NOTICE_VERSION);
+                    var profile = accounts.get(userId);
+                    http.getSession().removeAttribute(PendingSignup.KEY);
+                    sessions.signIn(userId, http, response);
+                    return profile;
+                });
     }
 
     @Operation(
@@ -279,8 +289,7 @@ class AuthController {
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(HttpServletRequest request) {
-        // 세션을 지우면 이 방의 주인을 확인할 수 없으므로 먼저 나간다.
-        rooms.leaveHere(CurrentUser.of(request));
-        request.getSession().invalidate();
+        var session = request.getSession();
+        rooms.endSession(CurrentUser.sessionRef(session), session::invalidate);
     }
 }

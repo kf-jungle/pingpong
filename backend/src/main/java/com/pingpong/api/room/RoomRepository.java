@@ -26,6 +26,7 @@ class RoomRepository {
             String name, String game, @Nullable String map, int capacity, Visibility visibility) {}
 
     private static final int ENTRY_LOCK_NAMESPACE = 14;
+    private static final int SESSION_LOCK_NAMESPACE = 15;
 
     record Member(
             RoomParticipantResponse profile,
@@ -253,10 +254,33 @@ class RoomRepository {
     void lockEntry(CurrentUser user) {
         String id = user.type() == CurrentUser.Type.MEMBER ? user.userId() : user.guestId();
         // 요청별 단일 키 잠금과 구분하고, 같은 사용자의 방 생성과 입장만 직렬화한다.
+        advisoryLock(ENTRY_LOCK_NAMESPACE, user.type() + ":" + id);
+        if (user.ownerSessionRef() != null) lockSession(user.ownerSessionRef());
+    }
+
+    /** 로그인과 로그아웃이 같은 세션의 입장과 겹치지 않게 한다. 로그인하기 전에는 게스트 ID 가 없을 수도 있어 세션으로 잠근다. */
+    void lockSession(UUID sessionRef) {
+        advisoryLock(SESSION_LOCK_NAMESPACE, sessionRef.toString());
+    }
+
+    private void advisoryLock(int namespace, String key) {
         db.sql("SELECT pg_advisory_xact_lock(?, hashtext(?))")
-                .params(ENTRY_LOCK_NAMESPACE, user.type() + ":" + id)
+                .params(namespace, key)
                 .query((rs, n) -> true)
                 .single();
+    }
+
+    List<RoomParticipant> activeInSession(UUID sessionRef) {
+        return db.sql(
+                        """
+                        SELECT room_id, participant_id FROM participants
+                        WHERE left_at IS NULL AND owner_session_ref = ?
+                        """)
+                .param(sessionRef)
+                .query((rs, n) ->
+                        new RoomParticipant(
+                                rs.getString("room_id"), rs.getString("participant_id")))
+                .list();
     }
 
     List<RoomParticipant> activeParticipations(CurrentUser user) {

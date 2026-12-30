@@ -148,7 +148,7 @@ sequenceDiagram
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | **계정** |  |  |
-| `LOGIN_FAILED` | 401 | Google 로그인 실패, Google 가입 대기가 없거나 만료됨, 이메일·비밀번호 불일치 |
+| `LOGIN_FAILED` | 401 | Google 로그인 실패, Google 가입 대기가 없거나 만료됐거나 다른 탭의 가입으로 바뀜, 이메일·비밀번호 불일치 |
 | `CODE_INVALID` | 422 | 인증번호 불일치 또는 만료 |
 | `EMAIL_TAKEN` | 409 | 같은 이메일의 다른 계정이 있음. 자동으로 연결하지 않고 기존 방식의 로그인으로 안내 |
 | `NICKNAME_TAKEN` | 409 | 가입할 때 그 닉네임에 남은 번호를 찾지 못했거나, 바꿀 닉네임과 내 번호의 조합을 이미 쓰고 있음 |

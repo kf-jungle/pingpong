@@ -1,5 +1,6 @@
 package com.pingpong.api.auth;
 
+import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.MemberRooms;
@@ -47,6 +48,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
@@ -136,6 +138,9 @@ class GoogleLogin {
                                                     O postProcess(O filter) {
                                                 filter.setSecurityContextRepository(
                                                         new NullSecurityContextRepository());
+                                                // 먼저 세션 ID 를 바꾸면 이전 세션을 바로 지울 수 없다. signIn 에서 바꾼다.
+                                                filter.setSessionAuthenticationStrategy(
+                                                        new NullAuthenticatedSessionStrategy());
                                                 return filter;
                                             }
                                         }));
@@ -155,6 +160,8 @@ class GoogleLogin {
         URI next;
         try {
             next = signIn((OidcUser) auth.getPrincipal(), request, response);
+        } catch (ApiException e) {
+            next = failed(e.errorCode());
         } catch (RuntimeException e) {
             log.error("Google 로그인 처리 실패: {}", e.getClass().getSimpleName());
             next = failed(ErrorCode.LOGIN_FAILED);
@@ -167,15 +174,20 @@ class GoogleLogin {
         if (user.getEmail() == null || !Boolean.TRUE.equals(user.getEmailVerified())) {
             return failed(ErrorCode.LOGIN_FAILED);
         }
-        var member = accounts.findByGoogle(user.getSubject());
-        if (member.isPresent()) {
-            sessions.signIn(member.get(), request, response);
-            return screen("login");
-        }
-        var email = user.getEmail().toLowerCase(Locale.ROOT);
-        if (accounts.emailTaken(email)) return failed(ErrorCode.EMAIL_TAKEN);
-        PendingSignup.save(request, user.getSubject(), email);
-        return screen("profile-setup");
+        // 시작할 때 방에 없었어도 Google 에 다녀오는 동안 다른 탭에서 들어갔을 수 있다.
+        return rooms.changeSession(
+                CurrentUser.sessionRef(request.getSession()),
+                () -> {
+                    var member = accounts.findByGoogle(user.getSubject());
+                    if (member.isPresent()) {
+                        sessions.signIn(member.get(), request, response);
+                        return screen("login");
+                    }
+                    var email = user.getEmail().toLowerCase(Locale.ROOT);
+                    if (accounts.emailTaken(email)) return failed(ErrorCode.EMAIL_TAKEN);
+                    PendingSignup.save(request, user.getSubject(), email);
+                    return screen("profile-setup");
+                });
     }
 
     private void onFailure(
@@ -230,7 +242,7 @@ class GoogleLogin {
                 throws ServletException, IOException {
             var member = SecurityContextHolder.getContext().getAuthentication();
             var user = CurrentUser.existing(request, member);
-            if (user.isPresent() && rooms.activeHere(user.get())) {
+            if (user.isPresent() && rooms.activeHere(user.get().ownerSessionRef())) {
                 response.sendRedirect(failed(ErrorCode.LEAVE_ROOM_FIRST).toString());
                 return;
             }

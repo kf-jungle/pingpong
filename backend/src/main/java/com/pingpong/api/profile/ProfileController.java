@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -64,7 +65,7 @@ class ProfileController {
 
                     - 바꿀 필드만 보낸다.
                     - 닉네임을 바꿔도 식별번호는 그대로다.
-                    - `ai_processing`을 `false`로 바꾸면 모든 기기에서 참여 중인 방을 나간다.
+                    - `ai_processing`을 `false`로 바꾸면 모든 기기에서 참여 중인 방을 나간다. 퇴장하지 못하면 동의도 바꾸지 않고 오류를 반환한다.
                     - 프로필 사진과 활동 상태는 아직 받지 않는다. 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낼 예정이다.
                     - 이후 확장(REST 명세서): 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가\
                     """)
@@ -80,16 +81,19 @@ class ProfileController {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         var user = CurrentUser.of(http);
-        var profile =
-                accounts.update(
-                        user.userId(),
-                        request.nickname() == null ? null : Names.nickname(request.nickname()),
-                        request.speakLang(),
-                        request.listenLang(),
-                        request.aiProcessing());
-        // 동의를 먼저 저장해 새 입장을 막은 뒤 내보낸다. 퇴장이 실패하면 같은 요청을 다시 보내 마칠 수 있다.
-        if (Boolean.FALSE.equals(request.aiProcessing())) rooms.leaveEverywhere(user);
-        return profile;
+        var nickname = request.nickname() == null ? null : Names.nickname(request.nickname());
+        Supplier<MyProfileResponse> save =
+                () ->
+                        accounts.update(
+                                user.userId(),
+                                nickname,
+                                request.speakLang(),
+                                request.listenLang(),
+                                request.aiProcessing());
+        // 동의가 꺼진 채 방에 남아 음성이 계속 처리되지 않도록 퇴장과 함께 저장한다.
+        return Boolean.FALSE.equals(request.aiProcessing())
+                ? rooms.leaveEverywhere(user, save)
+                : save.get();
     }
 
     @Operation(
