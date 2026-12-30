@@ -7,6 +7,7 @@ import {
   type RemoteTrackPublication,
 } from "livekit-client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { useAudio } from "./audioSettings";
 import { createLiveCall, type CallState } from "./liveCall";
 
 const me = {
@@ -205,5 +206,44 @@ test("통화 오버레이는 현재 참여자의 자막만 받고 재연결 시 
     expect(state.overlay?.lines).toEqual([]);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+test("마이크 테스트 동안 원음과 통역음을 끄고 종료하면 현재 음량을 복구한다", () => {
+  const on = vi.spyOn(Room.prototype, "on");
+  const call = createLiveCall(me, [me, speaker], () => {});
+  const room = on.mock.contexts[0] as Room;
+  const original = vi.fn();
+  room.remoteParticipants.set(speaker.participantId, {
+    identity: speaker.participantId,
+    isAgent: false,
+    isSpeaking: false,
+    setVolume: original,
+  } as unknown as RemoteParticipant);
+  const translation = vi.fn();
+  room.emit(RoomEvent.Connected);
+  try {
+    call.setParticipantVolumes({ [speaker.participantId]: 50 });
+    call.setInterpretationVolume(150);
+    useAudio.setState({ monitoring: true });
+    room.emit(
+      RoomEvent.TrackSubscribed,
+      {
+        kind: "audio",
+        attach: vi.fn(),
+        setVolume: translation,
+      } as unknown as RemoteAudioTrack,
+      { trackName: "interpretation:p_1" } as RemoteTrackPublication,
+      { isAgent: true, attributes: {} } as unknown as RemoteParticipant,
+    );
+    useAudio.setState({ listen: 40 });
+    expect(original).toHaveBeenLastCalledWith(0);
+    expect(translation).toHaveBeenLastCalledWith(0);
+    useAudio.setState({ monitoring: false });
+    expect(original).toHaveBeenLastCalledWith(0.2);
+    expect(translation.mock.lastCall?.[0]).toBeCloseTo(0.6);
+  } finally {
+    room.emit(RoomEvent.Disconnected);
+    useAudio.setState({ monitoring: false, listen: 100 });
   }
 });
