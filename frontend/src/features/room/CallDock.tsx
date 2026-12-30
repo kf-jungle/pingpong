@@ -13,6 +13,7 @@ import {
   Settings,
   Speech,
 } from "lucide-react";
+import { useMember } from "../account/account";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomDialog } from "./RoomDialog";
 import { gameName, languages } from "./roomApi";
@@ -101,6 +102,8 @@ export function CallDock({
 }) {
   const me = room.participants.find((p) => p.id === room.myId);
   const speaker = room.participants.find((p) => p.id === call.speaking[0]);
+  const member = useMember();
+  const roleLabel = (member ? "" : "게스트 · ") + gameName(room.game);
   const [profileOpen, setProfileOpen] = useState(false);
   const info = useId();
   const input = useId();
@@ -244,12 +247,8 @@ export function CallDock({
             </span>
             <span>
               <b>{me.nickname}</b>
-              <small title={"게스트 · " + gameName(room.game)}>
-                {tools
-                  ? online
-                    ? "온라인"
-                    : "연결 확인 중"
-                  : "게스트 · " + gameName(room.game)}
+              <small title={roleLabel}>
+                {tools ? (online ? "온라인" : "연결 확인 중") : roleLabel}
               </small>
             </span>
           </button>

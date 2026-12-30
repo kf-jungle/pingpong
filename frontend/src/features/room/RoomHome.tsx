@@ -8,6 +8,7 @@ import {
   requireRoomConnection,
   roomError,
 } from "./roomApi";
+import { useMember } from "../account/account";
 import { useInvitation } from "../onboarding/invitation";
 import { entryWarning, needsConfirmation } from "./entryWarning";
 import { invitePath, normalizeInviteInput, roomCode } from "./roomSchemas";
@@ -24,6 +25,7 @@ function entryError(reason: unknown) {
 
 export function RoomHome() {
   const navigate = useNavigate();
+  const member = useMember();
   const { state, key, pathname } = useLocation();
   const [input, setInput] = useState("");
   const [feedback, setFeedback] = useState(() => ({
@@ -139,7 +141,7 @@ export function RoomHome() {
         </p>
       )}
       <Link className="btn pri blk" to="/rooms/new" state={{ guest: true }}>
-        게스트로 방 만들기
+        {member ? "임시방 만들기" : "게스트로 방 만들기"}
       </Link>
       {pathname !== "/rooms/new" && <AvailableRoom disabled={checking} />}
       <div className="fld">

@@ -21,6 +21,9 @@ import * as roomTerms from "../glossary/roomTerms";
 import * as roomApi from "./roomApi";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import * as liveCall from "../call/liveCall";
+import { useAccount } from "../account/account";
+import * as accountApi from "../account/accountApi";
+import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
 import { reconnectRoomSession } from "./roomSession";
@@ -108,6 +111,7 @@ afterEach(() => {
   useSession.setState({ current: null });
   useRoomCall.setState({ call: null });
   useInvitation.setState({ pending: null });
+  useAccount.setState({ status: "checking" }, true);
   vi.restoreAllMocks();
   localStorage.removeItem("pingpong:room:languages");
   vi.unstubAllGlobals();
@@ -206,13 +210,16 @@ test.each(["직접 접속", "붙여넣기"])(
     vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({
       state: "none",
     });
+    vi.spyOn(accountApi, "fetchMe").mockRejectedValue(
+      new ApiError("LOGIN_REQUIRED", 401),
+    );
     const request = vi.fn().mockResolvedValue(Response.json(preview));
     vi.stubGlobal("fetch", request);
     const code = mode === "직접 접속" ? "012345" : "023456";
     history.replaceState(null, "", mode === "직접 접속" ? "/" + code : "/");
     render(<App />);
     if (mode === "붙여넣기") {
-      const field = screen.getByLabelText("초대 코드 또는 링크");
+      const field = await screen.findByLabelText("초대 코드 또는 링크");
       fireEvent.change(field, {
         target: { value: "https://other.test/" + code },
       });
@@ -1123,7 +1130,7 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
   const server = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     (url) =>
       Promise.resolve(
-        url.endsWith("/glossary") ? Response.json({ items: [] }) : details(),
+        url.includes("/glossary") ? Response.json({ items: [] }) : details(),
       ),
   );
   vi.stubGlobal("fetch", server);
@@ -1136,6 +1143,10 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
 
   await screen.findByRole("heading", { name: "방 용어집" });
   await screen.findByText("아직 고친 용어가 없어요.");
+  // 기본 용어는 이 방의 게임으로 읽는다. 이 방은 맵을 고르지 않았다.
+  expect(server.mock.calls.map(([sent]) => sent)).toContain(
+    "/api/v1/glossary?game=pubg",
+  );
   const [url, init] = server.mock.calls.find(([sent]) =>
     sent.endsWith("/glossary"),
   )!;

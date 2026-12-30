@@ -55,6 +55,40 @@ export const useRoomCall = create<{
   originalOnly: false,
 }));
 
+declare global {
+  interface Window {
+    pingpongDesktop?: { call(active: boolean): void };
+    pingpongOverlay?: (state: unknown) => void;
+  }
+}
+
+if (
+  typeof window !== "undefined" &&
+  (window.pingpongOverlay || window.pingpongDesktop)
+) {
+  useRoomCall.subscribe(({ call }, previous) => {
+    if (call === previous.call) return;
+    try {
+      if (!!call !== !!previous.call) window.pingpongDesktop?.call(!!call);
+      window.pingpongOverlay?.(
+        call?.overlay
+          ? {
+              ...call.overlay,
+              mic: call.micOn,
+              status:
+                call.connection === "connected"
+                  ? call.interpretation
+                  : "reconnecting",
+            }
+          : null,
+      );
+    } catch {
+      // 오버레이 전송 실패가 통화 상태 갱신을 중단하지 않게 한다.
+      console.warn("오버레이 표시를 건너뜁니다.");
+    }
+  });
+}
+
 /** 통화 중이거나 끊김을 안내하는 동안에는 시연용 통화를 함께 보여 주지 않는다. */
 export const hidesDemoCall = (s: { call: CallState | null; error: string }) =>
   !!s.call || !!s.error;
@@ -117,6 +151,8 @@ useRoomSession.subscribe((state, previous) => {
 function speakers(room: Room) {
   return room.participants.map((p) => ({
     participantId: p.id,
+    nickname: p.nickname,
+    ...(p.avatarUrl ? { avatarUrl: p.avatarUrl } : {}),
     speakLang: p.speakLang,
   }));
 }

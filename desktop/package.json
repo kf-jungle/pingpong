@@ -1,0 +1,58 @@
+{
+  "name": "pingpong-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PingPong desktop calls",
+  "author": "PingPong",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "layout": "electron tests/layout/layout.cjs",
+    "test": "node --test *.test.cjs",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "tech.ping-pong.desktop",
+    "productName": "PingPong",
+    "files": [
+      "*.cjs",
+      "!*.test.cjs",
+      "*.html",
+      "*.png"
+    ],
+    "mac": {
+      "target": "dmg",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "파티 통화와 마이크 테스트에 사용합니다."
+      }
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "icon": "tray.png",
+    "dmg": {
+      "title": "PingPong 설치",
+      "background": "installer/background.tiff",
+      "iconSize": 88,
+      "iconTextSize": 12,
+      "contents": [
+        {
+          "x": 150,
+          "y": 208,
+          "type": "file"
+        },
+        {
+          "x": 450,
+          "y": 208,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

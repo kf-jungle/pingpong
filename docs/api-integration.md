@@ -35,14 +35,14 @@
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
 | X | R001 | P0 | `GET /auth/google` | `login` | Google OAuth 시작 (302) | — |
-| X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀 및 신규 가입 | — |
+| X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀, 처음 온 사람은 가입 화면으로 이동 | — |
 | X | R003 | P0 | `POST /auth/email/code` | `login-code` | 인증번호 발송 (가입, 비밀번호 재설정) | — |
 | X | R004 | P0 | `POST /auth/signup` | `profile-setup` | 이메일 가입 | — |
 | X | R005 | P0 | `POST /auth/password/login` | `login` | 이메일·비밀번호 로그인 | — |
 | X | R006 | P0 | `POST /auth/password/reset` | `password` | 비밀번호 재설정 | — |
-| X | R007 | P0 | `POST /auth/logout` | `set-account` | 로그아웃 | — |
+| X | R007 | P0 | `POST /auth/logout` | `set-account` | 이 기기만 로그아웃하고 참여 중인 방에서 퇴장 | — |
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
-| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·사진·상태 수정 | — |
+| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
@@ -70,9 +70,9 @@
 | X | R021 | P0 | `POST /rooms/draft` | `party-confirm` | 자연어 입력으로 방 설정 초안 받기 | — |
 | X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 초대 문구 번역 생성 | — |
 | X | R040 | P0 | `GET /games` | `home` | 지원 게임·맵 목록 | — |
-| X | R041 | P0 | `GET /glossary` | `glossary` | 기본 용어 검색 (q, game, map, lang) | — |
-| X | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | — |
-| X | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | — |
+| O | R041 | P0 | `GET /glossary` | `glossary` | 게임의 기본 용어 목록 (game, map) | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 로그인 없이 배틀그라운드 용어 80개를 읽어 목록과 찾기에 표시, `game` 누락 시 422 |
+| O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |
+| O | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 기본 용어 교정, 먼저 고친 사람이 있으면 409와 지금 번역 표시 후 다시 저장. 워커 적용은 미검증 |
 | X | R044 | P0 | `POST /rooms/{room_id}/glossary/preview` | `call-fix` | 저장 전 의미 변환 미리보기 | — |
 | X | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | — |
 | X | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | — |
@@ -89,7 +89,7 @@
 | X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
 | X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
-| X | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | — |
+| O | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 되돌리면 기본 번역으로 복귀. 권한 거절은 화면 테스트로만 확인 |
 | X | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집·공유받은 용어집 목록 | — |
 | X | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | — |
 | X | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 적용 | — |
@@ -250,6 +250,7 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 `bb54348`에서 별도 행을 찾지 못한 컨트롤러다. 경로 존재만으로 연동 완료나 담당을 확정하지 않는다.
 
 - **게스트 세션과 동의**　[POST /guest-sessions](../backend/src/main/java/com/pingpong/api/auth/GuestSessionController.java#L28) · [POST /guest-consents](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L52) · [PUT /guest-consents/{entryId}/transcript](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L66)
+- **Google 가입**　[GET·POST /auth/google/signup](../backend/src/main/java/com/pingpong/api/auth/AuthController.java) · [명세](api/p0/auth-profile-call.md#get-authgooglesignup)
 - **방의 복제 설정**　[GET /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L34) · [PUT /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L39)
 - **샘플 검증과 미리 듣기**　[POST /voice-samples/{id}/recognize](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L34) · [POST /voice-samples/{id}/preview](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L52) · [POST /internal/voice-clones/check](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L62) · [POST /internal/voice-clones/reference](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L70) · [GET /voice-samples/{id}/availability](../backend/src/main/java/com/pingpong/api/voice/VoiceSampleController.java#L64)
 

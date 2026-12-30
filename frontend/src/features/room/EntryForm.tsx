@@ -1,4 +1,11 @@
-import { AvailableRoom } from "./RoomRecovery";
+import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
+import {
+  noteEntryLanguages,
+  prepareMemberEntry,
+  useMember,
+} from "../account/account";
+import { GoogleLogin } from "../account/GoogleLogin";
+import { clearReturnPath } from "../account/returnPath";
 import { RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
@@ -16,6 +23,7 @@ import {
   entryOutcomeUnknown,
   gameName,
   games,
+  inRoomElsewhere,
   languages,
   nameLengthError,
   nicknameLimit,
@@ -32,7 +40,7 @@ import {
   needsConfirmation,
 } from "./entryWarning";
 import { useSession } from "./session";
-import { langSchema, type Lang } from "./roomSchemas";
+import { rememberLanguages, savedLanguages } from "./savedLanguages";
 
 function options(list: Record<string, string>) {
   return Object.entries(list).map(([key, name]) => (
@@ -148,45 +156,6 @@ function RoomSettings({
   );
 }
 
-const languageKey = "pingpong:room:languages";
-
-function browserLanguage(): Lang {
-  for (const tag of navigator.languages) {
-    const lang = langSchema.safeParse(tag.split("-")[0].toLowerCase());
-    if (lang.success) return lang.data;
-  }
-  return "ko";
-}
-
-function savedLanguages() {
-  const lang = browserLanguage();
-  const defaults = { speakLang: lang, listenLang: lang };
-  try {
-    const raw = localStorage.getItem(languageKey);
-    if (!raw) return defaults;
-    const saved = JSON.parse(raw);
-    return {
-      speakLang: langSchema.parse(saved?.speakLang),
-      listenLang: langSchema.parse(saved?.listenLang),
-    };
-  } catch {
-    // 이전 값이 잘못됐거나 저장소가 차단돼도 새로 입장할 수 있다.
-    return defaults;
-  }
-}
-
-function rememberLanguages(speakLang: Lang, listenLang: Lang) {
-  try {
-    localStorage.setItem(
-      languageKey,
-      JSON.stringify({ speakLang, listenLang }),
-    );
-  } catch {
-    // 언어 저장 실패로 이미 성공한 입장을 재시도하지 않는다.
-    return;
-  }
-}
-
 const consentNotices = [
   {
     name: "terms_accepted",
@@ -230,7 +199,14 @@ function Profile({
   setConsents: (consents: Consents) => void;
   openNotice: (item: ConsentNotice) => void;
 } & FieldState) {
-  const [saved] = useState(savedLanguages);
+  const member = useMember();
+  const [saved] = useState(() => {
+    const local = savedLanguages();
+    return {
+      speakLang: member?.speakLang ?? local.speakLang,
+      listenLang: member?.listenLang ?? local.listenLang,
+    };
+  });
   const errorId = useId();
   const consentError = errors.terms_accepted || errors.ai_processing;
   return (
@@ -240,6 +216,7 @@ function Profile({
         <RequiredField
           label="닉네임"
           name="nickname"
+          defaultValue={member?.nickname}
           error={errors.nickname}
           onChange={() => clearError("nickname")}
         />
@@ -248,6 +225,20 @@ function Profile({
       <fieldset className="room-consents">
         <legend className="sr-only">통역 및 기록 동의</legend>
         {consentNotices.map((item) => {
+          // 회원은 계정에 이미 동의한 항목을 다시 묻지 않고 요청에만 넣는다.
+          if (
+            member &&
+            (item.name === "terms_accepted" ||
+              (item.name === "ai_processing" && member.aiProcessing === true))
+          )
+            return (
+              <input
+                key={item.name}
+                type="hidden"
+                name={item.name}
+                value="on"
+              />
+            );
           const invalid = item.required && !!errors[item.name];
           return (
             <div className="room-consent-row" key={item.name}>
@@ -350,6 +341,7 @@ const reveal = (error: HTMLElement | null) =>
 export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
   const { state } = useLocation();
+  const member = useMember();
   const serverDemo = import.meta.env.DEV && !invite && state?.guest !== true;
   const formRef = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState<ConsentNotice | null>(null);
@@ -385,12 +377,15 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       unconfirmed: boolean;
     }) => {
       requireRoomConnection();
+      await prepareMemberEntry();
       return enterRoom(form, code);
     },
     // 요청 중 다른 화면으로 이동해도 서버에서 확정한 입장 정보는 보존한다.
     onSuccess(current, { code, form }) {
       const profile = roomProfile(form);
       rememberLanguages(profile.speakLang, profile.listenLang);
+      noteEntryLanguages(profile);
+      clearReturnPath();
       useSession.setState({
         current: {
           ...current,
@@ -434,7 +429,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const hideProfile =
     (!invite && !profile) || full || invalid || uncertain || !!confirmation;
   const close = () =>
-    void navigate(serverDemo ? "/screens/home" : "/screens/login", {
+    void navigate(serverDemo || member ? "/screens/home" : "/screens/login", {
       replace: true,
     });
   const stage = settings ? 1 : 2;
@@ -584,13 +579,23 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           </label>
         </fieldset>
       )}
-      {invite && !invalid && !uncertain && !confirmation && !unconfirmed && (
-        <AvailableRoom key={invite.code} code={invite.code} disabled={busy} />
-      )}
+      {invite &&
+        !invalid &&
+        !uncertain &&
+        !confirmation &&
+        !unconfirmed &&
+        !inRoomElsewhere(enter.error) && (
+          <AvailableRoom key={invite.code} code={invite.code} disabled={busy} />
+        )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>
-          <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>
+          {!member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>}
+          {!import.meta.env.DEV && !member && (
+            <GoogleLogin inviteCode={invite.code}>
+              Google로 로그인하고 입장
+            </GoogleLogin>
+          )}
         </header>
       )}
       {entering && !enter.isPending && (
@@ -646,7 +651,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         <>
           <p role="alert">{entryWarning[action]}</p>
           <button type="button" onClick={close}>
-            {serverDemo ? "홈으로" : "로그인 화면으로"}
+            {serverDemo || member ? "홈으로" : "로그인 화면으로"}
           </button>
           <div>
             <button type="button" onClick={() => enter.reset()}>
@@ -691,9 +696,12 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               {roomEntryError(enter.error)}
             </p>
           )}
+          {inRoomElsewhere(enter.error) && (
+            <ElsewhereCheck onLeft={() => enter.reset()} />
+          )}
           {!invalid && (
             <div className="room-actions">
-              {(invite || profile) && (
+              {(invite || profile) && !member && (
                 <AllConsents
                   consents={consents}
                   disabled={busy}

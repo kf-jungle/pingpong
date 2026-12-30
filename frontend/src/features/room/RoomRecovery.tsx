@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { ApiError } from "../../shared/api/client";
 import { RoomDialog } from "./RoomDialog";
 import {
   currentRoomSession,
+  inRoomElsewhere,
   resumeRoom,
   roomError,
   type ActiveRoom,
 } from "./roomApi";
 import { useSession } from "./session";
 import { useInvitation } from "../onboarding/invitation";
+import { noteLoginRequired } from "../account/account";
 
 // 방 화면만 자동 복귀한다. 홈과 초대 화면에서 둘러보는 동안에는 기존 탭의 토큰을 교체하지 않는다.
 export function RoomRecovery({
@@ -82,6 +84,7 @@ export function RoomRecovery({
         if (!auto) void navigate("/rooms/current", { replace: true });
       } catch (error) {
         if (signal.aborted) return;
+        noteLoginRequired(error);
         if (error instanceof ApiError && error.code === "LOGIN_REQUIRED")
           void navigate("/screens/login");
         else setMessage(roomError(error));
@@ -155,6 +158,25 @@ export function RoomRecovery({
   );
 }
 
+/** 다른 기기에서 나왔는지만 확인한다. 나왔으면 막힌 입장 안내를 지워 다시 입장할 수 있게 한다. */
+export function ElsewhereCheck({ onLeft }: { onLeft: () => void }) {
+  const check = useMutation({
+    mutationFn: () => currentRoomSession(AbortSignal.timeout(10000)),
+    networkMode: "always",
+    onSuccess: onLeft,
+  });
+  return (
+    <button
+      type="button"
+      className="room-recheck"
+      disabled={check.isPending}
+      onClick={() => check.mutate()}
+    >
+      {check.isPending ? "확인 중…" : "참여 상태 다시 확인"}
+    </button>
+  );
+}
+
 // 조회만으로 다른 탭의 연결을 넘겨받지 않는다. 복귀를 누르면 최신 상태를 다시 확인한다.
 export function AvailableRoom({
   code,
@@ -180,14 +202,19 @@ export function AvailableRoom({
     );
   if (status.isError)
     return (
-      <button
-        type="button"
-        className="room-recheck"
-        disabled={disabled || status.isFetching}
-        onClick={() => void status.refetch()}
-      >
-        참여 상태 다시 확인
-      </button>
+      <>
+        {inRoomElsewhere(status.error) && (
+          <p role="alert">{roomError(status.error)}</p>
+        )}
+        <button
+          type="button"
+          className="room-recheck"
+          disabled={disabled || status.isFetching}
+          onClick={() => void status.refetch()}
+        >
+          참여 상태 다시 확인
+        </button>
+      </>
     );
   if (!status.data || !("participantId" in status.data)) return null;
   return <RoomRecovery code={code} disabled={disabled} />;

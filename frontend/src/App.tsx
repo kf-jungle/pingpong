@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AccountGate } from "./features/account/AccountGate";
 import { RoomRealtime } from "./features/room/RoomRealtime";
 import "./shared/styles/theme.css";
 import "./shared/styles/design.css";
@@ -62,7 +63,14 @@ export function App() {
             </span>
           }
         >
-          <Routes />
+          {/* 개발 서버의 시안은 예시 회원을 쓰므로 실제 로그인을 확인하지 않는다. */}
+          {import.meta.env.DEV ? (
+            <Routes />
+          ) : (
+            <AccountGate>
+              <Routes />
+            </AccountGate>
+          )}
           <RoomCallBar />
         </Suspense>
       </BrowserRouter>
