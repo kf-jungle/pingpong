@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { accountError } from "./account";
-import { fetchSignup, verifyEmailCode } from "./accountApi";
+import { verifyEmailCode } from "./accountApi";
 import { CodeField, EmailCode } from "./EmailCode";
 
 function VerifyCode({ email }: { email: string }) {
@@ -10,16 +10,7 @@ function VerifyCode({ email }: { email: string }) {
   const [code, setCode] = useState("");
   const [invalid, setInvalid] = useState("");
   const verify = useMutation({
-    mutationFn: async () => {
-      try {
-        await verifyEmailCode(email, code);
-      } catch (error) {
-        // 앞선 응답만 잃었다면 확인은 끝났고 같은 번호를 다시 쓸 수 없다.
-        const pending = await fetchSignup().catch(() => null);
-        if (!pending?.passwordRequired || pending.email !== email.toLowerCase())
-          throw error;
-      }
-    },
+    mutationFn: () => verifyEmailCode(email, code),
     networkMode: "always",
     onSuccess: () => navigate("/screens/profile-setup"),
   });

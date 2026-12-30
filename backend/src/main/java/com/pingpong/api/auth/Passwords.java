@@ -18,6 +18,8 @@ class Passwords {
     private static final int MIN_LENGTH = 10;
     private static final int MAX_LENGTH = 64;
     private static final int MIN_DISTINCT = 4;
+    // 한글을 자모로 나눠 보내는 기기에서도 64자가 들어가고 남는다.
+    private static final int MAX_INPUT = 1000;
     private static final int WAIT_SECONDS = 3;
 
     // 유출 목록에서 자주 나오는 10자 이상의 값과 자판 순서다.
@@ -111,11 +113,13 @@ class Passwords {
     static void check(String password, String email) {
         var value = normalize(password);
         int length = value.codePointCount(0, value.length());
+        if (length < MIN_LENGTH || length > MAX_LENGTH) {
+            throw new ApiException(ErrorCode.PASSWORD_NOT_ALLOWED);
+        }
         var lower = value.toLowerCase(Locale.ROOT);
+        // 걸리는 시간이 길이의 제곱으로 늘어난다. 길이를 확인하기 전에 부르지 않는다.
         var word = lower.replaceAll("^[^a-z]+|[^a-z]+$", "");
-        if (length < MIN_LENGTH
-                || length > MAX_LENGTH
-                || value.codePoints().distinct().count() < MIN_DISTINCT
+        if (value.codePoints().distinct().count() < MIN_DISTINCT
                 || COMMON.contains(lower)
                 || COMMON_WORDS.contains(word)
                 || lower.equals(email)
@@ -126,6 +130,8 @@ class Passwords {
 
     // 한글 등은 기기마다 같은 글자를 다른 바이트로 보낼 수 있다.
     private static String normalize(String password) {
+        // 로그인하지 않은 사람이 아주 긴 값을 보내 서버를 붙잡지 못하게 한다. 빈 값은 규칙에도 해시에도 맞지 않는다.
+        if (password.length() > MAX_INPUT) return "";
         return Normalizer.normalize(password, Normalizer.Form.NFKC);
     }
 }

@@ -266,6 +266,18 @@ function Password({ member }: { member: Member }) {
             changed();
           }}
         />
+      ) : null}
+      {member.hasPassword ? (
+        code !== "PASSWORD_RESET_REQUIRED" && (
+          <p className="sm mut">
+            현재 비밀번호를 잊었다면{" "}
+            {inRoom ? (
+              "방에서 나온 뒤 비밀번호 찾기를 이용해 주세요."
+            ) : (
+              <Link to="/screens/password">비밀번호 찾기</Link>
+            )}
+          </p>
+        )
       ) : (
         <p className="mut">
           비밀번호를 정하면 Google 없이 이메일로도 로그인할 수 있어요.

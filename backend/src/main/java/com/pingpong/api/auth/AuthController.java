@@ -227,7 +227,7 @@ class AuthController {
     SendEmailCodeResponse sendEmailCode(
             @Valid @RequestBody SendEmailCodeRequest request, HttpServletRequest http) {
         return new SendEmailCodeResponse(
-                emailLogin.sendCode(request.purpose(), request.email(), http.getRemoteAddr()));
+                emailLogin.sendCode(request.purpose(), request.email(), http));
     }
 
     @Operation(
@@ -236,6 +236,7 @@ class AuthController {
                     """
                     **우선순위:** P0 · **인증:** Public
 
+                    - 번호를 요청한 브라우저의 세션 쿠키가 필요하다.
                     - 맞으면 30분 동안 가입 대기 상태가 된다. 이어서 `GET /auth/google/signup`으로 `signup_id`를 받아 `POST /auth/signup`으로 가입을 마친다.\
                     """)
     @ApiResponse(responseCode = "204", description = "확인 완료. `Set-Cookie`로 세션 교체. 응답 본문 없음")
@@ -358,8 +359,8 @@ class AuthController {
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 요청이 몰림")
     @PostMapping("/auth/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        emailLogin.reset(request.email(), request.code(), request.newPassword());
+    void resetPassword(@Valid @RequestBody ResetPasswordRequest request, HttpServletRequest http) {
+        emailLogin.reset(request.email(), request.code(), request.newPassword(), http);
     }
 
     @Operation(

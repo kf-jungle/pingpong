@@ -57,13 +57,16 @@ class AccountMail implements AutoCloseable {
      * 받는 사람을 조회해 내용을 고르는 일도 응답과 따로 한다. 응답 시간으로 가입 여부를 알아낼 수 없게 하기 위해서다.
      *
      * @param mail 보낼 메일이 없으면 null
+     * @return 밀린 메일이 너무 많아 받지 못했으면 false
      */
-    void send(String to, Supplier<@Nullable Mail> mail) {
-        if (from.isBlank()) return;
+    boolean send(String to, Supplier<@Nullable Mail> mail) {
+        if (from.isBlank()) return false;
         try {
             worker.execute(() -> deliver(to, mail));
+            return true;
         } catch (RejectedExecutionException e) {
-            throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
+            log.error("계정 메일 발송 실패: 밀린 메일이 너무 많음");
+            return false;
         }
     }
 

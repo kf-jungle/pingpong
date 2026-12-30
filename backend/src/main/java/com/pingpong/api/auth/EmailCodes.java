@@ -7,11 +7,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-/** 이메일 인증번호. 새로 보내면 이전 번호는 쓸 수 없고, 맞힌 번호도 한 번만 쓴다. */
+/**
+ * 이메일 인증번호. 같은 브라우저에서 새로 받으면 이전 번호는 쓸 수 없고, 맞힌 번호도 한 번만 쓴다.
+ *
+ * <p>번호는 요청한 브라우저(owner)만 쓸 수 있다. 이메일로만 구분하면 남이 틀린 번호를 계속 보내 주인의 번호를 없앨 수 있다.
+ */
 @Component
 class EmailCodes {
     private static final Duration LIFETIME = Duration.ofMinutes(10);
@@ -58,7 +63,10 @@ class EmailCodes {
 
     record Issued(String code, Instant expiresAt) {}
 
-    Issued issue(EmailCodePurpose purpose, String email, String ip) {
+    /**
+     * @param owner 요청한 브라우저. 거절할 요청에 새 세션을 만들면 쿠키가 바뀌어 앞서 받은 번호를 못 쓰므로 한도를 확인한 뒤에 부른다.
+     */
+    Issued issue(EmailCodePurpose purpose, String email, Supplier<String> owner, String ip) {
         var id = EmailAddress.hash(email);
         var sent = "email_code:sent:" + purpose + ":" + id;
         if (Boolean.TRUE.equals(redis.hasKey(sent))) refuse();
@@ -72,23 +80,23 @@ class EmailCodes {
         var expiresAt = Instant.now().plus(LIFETIME);
         redis.execute(
                 SAVE,
-                List.of(key(purpose, email)),
+                List.of(key(purpose, email, owner.get())),
                 EmailAddress.sha256(code),
                 String.valueOf(LIFETIME.toMillis()));
         return new Issued(code, expiresAt);
     }
 
-    boolean use(EmailCodePurpose purpose, String email, String code) {
+    boolean use(EmailCodePurpose purpose, String email, String owner, String code) {
         return redis.execute(
                         USE,
-                        List.of(key(purpose, email)),
+                        List.of(key(purpose, email, owner)),
                         EmailAddress.sha256(code.strip()),
                         String.valueOf(WRONG_LIMIT))
                 == 1;
     }
 
-    private static String key(EmailCodePurpose purpose, String email) {
-        return "email_code:" + purpose + ":" + EmailAddress.hash(email);
+    private static String key(EmailCodePurpose purpose, String email, String owner) {
+        return "email_code:" + purpose + ":" + EmailAddress.hash(email) + ":" + owner;
     }
 
     private static void refuse() {

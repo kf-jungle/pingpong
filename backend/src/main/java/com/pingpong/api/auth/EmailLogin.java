@@ -9,10 +9,12 @@ import com.pingpong.api.profile.MyProfileResponse;
 import com.pingpong.api.room.MemberRooms;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 public class EmailLogin {
     private static final Duration HOUR = Duration.ofHours(1);
     private static final int FAILURES_PER_IP = 100;
+    private static final String CODE_OWNER = "email_code_owner";
 
     private final MemberAccounts accounts;
     private final MemberSessions sessions;
@@ -57,32 +60,57 @@ public class EmailLogin {
     }
 
     /** 가입 여부와 관계없이 같은 일을 하고 같은 응답을 준다. 차이는 메일 내용에만 있다. */
-    Instant sendCode(EmailCodePurpose purpose, String to, String ip) {
+    Instant sendCode(EmailCodePurpose purpose, String to, HttpServletRequest request) {
         var email = EmailAddress.normalize(to);
         mail.requireSender();
-        var issued = codes.issue(purpose, email, ip);
-        mail.send(
-                email,
-                () -> {
-                    var account = accounts.findByEmail(email);
-                    return purpose == EmailCodePurpose.SIGNUP
-                            ? signupMail(account, issued.code())
-                            : resetMail(account, issued.code());
-                });
+        var issued = codes.issue(purpose, email, () -> codeOwner(request), request.getRemoteAddr());
+        boolean accepted =
+                mail.send(
+                        email,
+                        () -> {
+                            var account = accounts.findByEmail(email);
+                            return purpose == EmailCodePurpose.SIGNUP
+                                    ? signupMail(account, issued.code())
+                                    : resetMail(account, issued.code());
+                        });
+        if (!accepted) throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
         return issued.expiresAt();
+    }
+
+    /** 인증번호를 요청한 브라우저를 구분하는 값. 세션 ID 가 바뀌어도 그대로다. */
+    private static String codeOwner(HttpServletRequest request) {
+        var session = visitorSession(request);
+        var owner = (String) session.getAttribute(CODE_OWNER);
+        if (owner == null) {
+            owner = UUID.randomUUID().toString();
+            session.setAttribute(CODE_OWNER, owner);
+        }
+        return owner;
+    }
+
+    /** 시작만 하고 떠난 사람의 세션이 회원 세션만큼 남지 않게 한다. */
+    private static HttpSession visitorSession(HttpServletRequest request) {
+        boolean visitor = CurrentUser.existing(request).isEmpty();
+        var session = request.getSession();
+        if (visitor) session.setMaxInactiveInterval((int) PendingSignup.LIFETIME.toSeconds());
+        return session;
+    }
+
+    private void useCode(
+            EmailCodePurpose purpose, String email, String code, HttpServletRequest request) {
+        var session = request.getSession(false);
+        var owner = session == null ? null : (String) session.getAttribute(CODE_OWNER);
+        if (owner == null || !codes.use(purpose, email, owner, code)) {
+            throw new ApiException(ErrorCode.CODE_INVALID);
+        }
     }
 
     /** 이메일 주인인지 확인하고 가입 대기를 시작한다. Google 인증을 마친 것과 같은 상태가 된다. */
     void verifySignup(String address, String code, HttpServletRequest request) {
         var email = EmailAddress.normalize(address);
         requireOutsideRoom(request);
-        if (!codes.use(EmailCodePurpose.SIGNUP, email, code)) {
-            throw new ApiException(ErrorCode.CODE_INVALID);
-        }
-        boolean visitor = CurrentUser.existing(request).isEmpty();
-        var session = request.getSession();
-        // 가입을 시작만 하고 떠난 사람의 세션이 회원 세션만큼 남지 않게 한다.
-        if (visitor) session.setMaxInactiveInterval((int) PendingSignup.LIFETIME.toSeconds());
+        useCode(EmailCodePurpose.SIGNUP, email, code, request);
+        var session = visitorSession(request);
         rooms.changeSession(
                 CurrentUser.sessionRef(session),
                 () -> {
@@ -122,15 +150,13 @@ public class EmailLogin {
     }
 
     /** 비밀번호 찾기. 누가 로그인해 있었는지 알 수 없으므로 모든 기기의 로그인과 방 참여를 끝낸다. */
-    void reset(String address, String code, String newPassword) {
+    void reset(String address, String code, String newPassword, HttpServletRequest request) {
         var email = EmailAddress.normalize(address);
         Passwords.check(newPassword, email);
         record Checked(String userId, String hash) {}
         var checked =
                 passwords.limited(() -> {
-                    if (!codes.use(EmailCodePurpose.PASSWORD_RESET, email, code)) {
-                        throw new ApiException(ErrorCode.CODE_INVALID);
-                    }
+                    useCode(EmailCodePurpose.PASSWORD_RESET, email, code, request);
                     var member =
                             accounts.findByEmail(email)
                                     .filter(PasswordLogin::hasPassword)

@@ -136,7 +136,8 @@ export function fetchSignup() {
       .object({
         signup_id: z.string().min(1),
         email: z.string().min(1),
-        password_required: z.boolean(),
+        // 서버만 이전 버전으로 되돌리면 이 값이 없고, 그때는 Google 가입만 된다.
+        password_required: z.boolean().default(false),
       })
       .transform((v) => ({
         signupId: v.signup_id,
