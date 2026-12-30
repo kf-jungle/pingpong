@@ -1,5 +1,6 @@
 package com.pingpong.api.common.error;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +20,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
-    ResponseEntity<Object> handle(ApiException ex) {
+    ResponseEntity<Object> handle(ApiException ex, HttpServletRequest request) {
+        request.setAttribute(RequestDiagnostics.CODE, ex.errorCode());
         if (ex.errorCode().status().is5xxServerError()) {
             logger.error("요청 처리 실패", ex);
         }
@@ -37,7 +39,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    ResponseEntity<Object> handleUnexpected(Exception ex) {
+    ResponseEntity<Object> handleUnexpected(Exception ex, HttpServletRequest request) {
+        request.setAttribute(RequestDiagnostics.CODE, ErrorCode.INTERNAL_ERROR);
         logger.error("처리하지 못한 예외", ex);
         return ErrorResponse.of(ErrorCode.INTERNAL_ERROR);
     }

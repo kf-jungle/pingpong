@@ -25,12 +25,21 @@ class Trace:
 
     def write(self) -> None:
         try:
-            logger.info("PP45 %s", json.dumps(self.fields, separators=(",", ":")))
+            log = logger.warning if self.fields.get("error_code") else logger.info
+            log("PP45 %s", json.dumps(self.fields, separators=(",", ":")))
         except Exception:  # noqa: BLE001 - 로그 출력 장애가 통역 처리로 전파되지 않게 한다.
             return
 
 
 current: ContextVar[Trace | None] = ContextVar("current", default=None)
+
+
+def note_error(exc: Exception, status: int | None = None) -> None:
+    """예외 메시지에는 URL, 본문 등이 섞이므로 종류와 HTTP 상태만 기록한다."""
+    if trace := current.get():
+        trace.fields["cause_type"] = type(exc).__name__
+        if status is not None:
+            trace.fields["upstream_status"] = status
 
 
 @contextmanager
@@ -48,8 +57,9 @@ def recording(event: str, uid: str, start: float, **fields: Value) -> Iterator[T
     except asyncio.CancelledError:
         trace.fields["outcome"] = "cancelled"
         raise
-    except Exception:
-        trace.fields["outcome"] = "failed"
+    except Exception as exc:
+        note_error(exc)
+        trace.fields.update(outcome="failed", error_code=event.upper() + "_FAILED")
         raise
     finally:
         current.reset(token)

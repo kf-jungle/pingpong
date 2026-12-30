@@ -88,7 +88,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 ## Diagnostics
 
-For read-only investigations follow the [diagnostic runbook](infra/monitoring/runbook.md). Distinguish missing evidence from zero and worker delivery from device playback.
+For read-only investigations follow the [diagnostic runbook](infra/monitoring/runbook.md). Read only the relevant time window and filter PP45 records with [logs.py](infra/monitoring/logs.py) before analysis. Distinguish missing evidence from zero and worker delivery from device playback.
 
 ## Secrets and personal data
 

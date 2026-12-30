@@ -20,6 +20,7 @@ import org.springframework.web.servlet.HandlerMapping;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 final class RequestDiagnostics extends OncePerRequestFilter {
+    static final String CODE = RequestDiagnostics.class.getName() + ".code";
     private static final Logger log = LoggerFactory.getLogger(RequestDiagnostics.class);
 
     @Override
@@ -42,11 +43,17 @@ final class RequestDiagnostics extends OncePerRequestFilter {
                                         + "."
                                         + method.getMethod().getName()
                                 : "unknown";
+                Object code = request.getAttribute(CODE);
+                String error =
+                        code instanceof ErrorCode known && known.status().value() == status
+                                ? known.name()
+                                : "HTTP_" + status;
                 log.warn(
-                        "PP45_HTTP {} {} {} {}",
-                        UUID.randomUUID(),
-                        operation,
+                        "PP45_HTTP error_code={} status={} operation={} request_id={} elapsed_ms={}",
+                        error,
                         status,
+                        operation,
+                        UUID.randomUUID(),
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
             }
         }

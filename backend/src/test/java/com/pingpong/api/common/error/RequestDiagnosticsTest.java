@@ -26,7 +26,18 @@ class RequestDiagnosticsTest {
             var filter = new RequestDiagnostics();
             filter.doFilter(request, response, (req, res) -> {});
             assertThat(events.list).isEmpty();
-            filter.doFilter(request, response, (req, res) -> response.setStatus(503));
+            filter.doFilter(
+                    request,
+                    response,
+                    (req, res) -> {
+                        var result =
+                                new GlobalExceptionHandler()
+                                        .handle(
+                                                new ApiException(
+                                                        ErrorCode.ROOM_SESSION_UNAVAILABLE),
+                                                request);
+                        response.setStatus(result.getStatusCode().value());
+                    });
             assertThatThrownBy(() ->
                             filter.doFilter(
                                     request,
@@ -37,10 +48,13 @@ class RequestDiagnosticsTest {
                     .isInstanceOf(IOException.class);
             assertThat(events.list).hasSize(2);
             assertThat(events.list.get(0).getFormattedMessage())
-                    .contains("unknown 503")
+                    .contains(
+                            "error_code=ROOM_SESSION_UNAVAILABLE status=503 operation=unknown",
+                            "request_id=",
+                            "elapsed_ms=")
                     .doesNotContain("secret");
             assertThat(events.list.get(1).getFormattedMessage())
-                    .contains("unknown 500")
+                    .contains("error_code=HTTP_500 status=500 operation=unknown")
                     .doesNotContain("secret");
         } finally {
             logger.detachAppender(events);

@@ -279,7 +279,14 @@ class Interpreter:
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
             # 재생 도중에 나가거나 통역을 끄면 트랙이 바뀌어 나는 오류라 넘어간다.
             if trace := diagnostics.current.get():
-                trace.fields["outcome"] = "delivery_failed"
+                diagnostics.note_error(error)
+                trace.fields.update(
+                    outcome="delivery_failed",
+                    failed_stage="delivery",
+                    error_code="TRACK_CHANGED"
+                    if self._tracks.sources.get(listener_id) is not source
+                    else "DELIVERY_FAILED",
+                )
             if self._tracks.sources.get(listener_id) is source:
                 self._give_up(error)
 
@@ -531,6 +538,8 @@ class Interpreter:
             latency.translate = translation.duration_ms if translation else None
             if not translation or not translation.text.strip():
                 trace.fields["outcome"] = "failed" if stt else "skipped"
+                if stt and "error_code" not in trace.fields:
+                    trace.fields.update(error_code="TRANSLATION_EMPTY", failed_stage="translation")
                 self._player.skip(
                     sequence, target_lang, snapshot=utterance.start, original=original
                 )
@@ -552,7 +561,11 @@ class Interpreter:
                 "skipped" if not tts else "failed" if tts.error_code else "success"
             )
             if tts and tts.error_code:
-                trace.fields.update(error_code=tts.error_code, failed_stage="tts")
+                trace.fields.update(
+                    error_code=tts.error_code,
+                    failed_stage="tts",
+                    timeout_scope="tts" if tts.error_code == "TTS_TIMEOUT" else None,
+                )
             if not tts or (
                 tts.error_code and not utterance.original_allowed(speaker.participant_id)
             ):
@@ -614,27 +627,30 @@ class Interpreter:
             trace.fields.update(
                 remaining_budget_ms=max(0, round(budget * 1000)), stage_timeout_ms=config.timeout_ms
             )
+        deadline = asyncio.timeout(budget)
         try:
-            async with asyncio.timeout(budget):
+            async with deadline:
                 result = await work
             if result.error_code is None:
                 return result
             error = result.error_code
         except Exception as exception:  # noqa: BLE001
             # 예외 문구에는 대화 내용이 섞일 수 있어 종류만 남긴다.
+            diagnostics.note_error(exception)
             error = type(exception).__name__
         finally:
             if trace:
                 trace.mark(stage + "_end_at_ms")
         if trace:
+            scope = None
+            if error == "TimeoutError":
+                scope = "overall" if deadline.expired() else "unknown"
+            elif error == stage.upper() + "_TIMEOUT":
+                scope = "stage"
             trace.fields.update(
-                error_code=error,
+                error_code=stage.upper() + ("_TIMEOUT" if scope else "_FAILED"),
                 failed_stage=stage,
-                timeout_scope="overall"
-                if error == "TimeoutError"
-                else "stage"
-                if error.endswith("_TIMEOUT")
-                else None,
+                timeout_scope=scope,
             )
         self._log_failure(stage, utterance.utterance_id, error)
         return None

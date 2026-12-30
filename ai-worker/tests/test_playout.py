@@ -182,6 +182,7 @@ def test_진단_출력이_실패해도_송출_결과와_다음_발화를_유지�
 
     log = Mock(side_effect=OSError("log unavailable"))
     monkeypatch.setattr(diagnostics.logger, "info", log)
+    monkeypatch.setattr(diagnostics.logger, "warning", log)
     source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
     output = LiveKitOutput({"p_2": source})
 

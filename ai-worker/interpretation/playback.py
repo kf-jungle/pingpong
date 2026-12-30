@@ -912,7 +912,8 @@ class RoomPlayback:
             return request, result, bytes(speech.pcm)
         except TimeoutError:
             code = "TTS_TIMEOUT"
-        except Exception:  # noqa: BLE001 - 합성기별 예외를 공통 실패 코드로 변환한다.
+        except Exception as exc:  # noqa: BLE001 - 합성기별 예외를 공통 실패 코드로 변환한다.
+            diagnostics.note_error(exc)
             code = "TTS_FAILED"
         finally:
             # 합성기가 콜백을 보관해도 이미 끝난 발화의 조각은 남기지 않는다.

@@ -1,8 +1,14 @@
 # PP-45 개발 환경 모니터링
 
-[설계와 결정 이력](design.md) · [상세 로그와 부하 시험 운영 절차](runbook.md) · [기록 필드와 측정 기준](log-schema.md)
+[설계와 결정 이력](design.md) · [터미널 실시간 조회와 AI 진단](runbook.md) · [오류 코드와 측정 기준](log-schema.md)
 
-PP-45의 서버 진단은 기본 대시보드와 로컬 로그를 사용한다. 아래의 사용자 지정 지표 확장은 보류한다. 백엔드에서 두 수집기가 같은 UDP 포트를 사용하므로 동시에 설치하지 않는다.
+통역 지연과 API 오류는 기존 워커 저널과 백엔드 컨테이너 출력에 남는다. 별도의 로그 수집 서버, 제어 화면, S3 설정은 필요 없다. 아래의 메모리·API 지표 확장은 대시보드 보완용으로만 남겨 두었고 설치를 보류했다.
+
+워커 서버에서 바로 확인하려면 다음 명령을 사용한다. 새 버전 배포 후 발생한 기록만 보인다.
+
+```sh
+journalctl -u pingpong-worker.service --since '5 minutes ago' -f -o cat | grep --line-buffered 'PP45 '
+```
 
 [서울 CloudWatch 대시보드](https://ap-northeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-northeast-2#dashboards:name=pingpong-dev-operations) · [배포와 복구](../README.md) · [부하 시험 담당과 범위](../../docs/features/operations.md#observability-load)
 

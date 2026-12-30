@@ -39,7 +39,7 @@
 
 ### PP-45 모니터링
 
-서버별 최종 저장 한도와 프로젝트 종료 후 보존 범위를 어떻게 정할까? [미결정 사항과 보류 조건](../../infra/monitoring/design.md#open-items)
+시험 요약과 압축 파일을 어디에 얼마나 보관할까? [미결정 사항과 보류 조건](../../infra/monitoring/design.md#open-items)
 
 ## 담당자가 먼저 실험할 것
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import aiohttp
 
+from interpretation import diagnostics
 from interpretation.config import TranslationConfig
 from interpretation.stages.glossary import SimilarTerm, Term, find_terms, terms_between
 
@@ -96,8 +97,10 @@ async def translate(
     except TimeoutError:
         error_code = "TRANSLATION_TIMEOUT"
     except aiohttp.ClientResponseError as error:
+        diagnostics.note_error(error, error.status)
         error_code, reason = "TRANSLATION_FAILED", f"{type(error).__name__}({error.status})"
     except (aiohttp.ClientError, ValueError, _WrongLanguageError) as error:
+        diagnostics.note_error(error)
         error_code, reason = "TRANSLATION_FAILED", type(error).__name__
     duration_ms = round((time.perf_counter() - started) * 1000)
 
