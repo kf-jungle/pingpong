@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import aiohttp
 
+from interpretation import diagnostics
 from interpretation.config import SttConfig
 from interpretation.stages.glossary import Term
 
@@ -89,8 +90,10 @@ async def transcribe(
     except TimeoutError:
         error_code = "STT_TIMEOUT"
     except aiohttp.ClientResponseError as error:
+        diagnostics.note_error(error, error.status)
         error_code, reason = "STT_FAILED", f"{type(error).__name__}({error.status})"
     except (aiohttp.ClientError, ValueError) as error:
+        diagnostics.note_error(error)
         error_code, reason = "STT_FAILED", type(error).__name__
     duration_ms = round((time.perf_counter() - started) * 1000)
 

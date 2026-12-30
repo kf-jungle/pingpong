@@ -11,6 +11,8 @@ import ssl
 import sys
 import time
 
+from collector import ADDRESS, EVENT, ApiMinute
+
 API_HOST = "api.ping-pong.tech"
 ORIGIN = "https://ping-pong.tech"
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -27,6 +29,10 @@ class Upstream(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/api/v1/failure":
+            # 업스트림이 응답 없이 끊어져 프록시가 503으로 바꾸는 상황이다.
+            self.close_connection = True
+            return
         if self.headers.get("Upgrade") == "websocket":
             assert self.headers["Connection"].lower() == "upgrade"
             self.send_response(101)
@@ -94,6 +100,7 @@ def check():
     assert headers["Access-Control-Allow-Credentials"] == "true"
     assert request(route, origin="https://other.invalid")[0] == 403
     assert request(route, method="OPTIONS")[0] == 204
+    assert request("/api/v1/failure")[0] == 503
     for hidden in ("/actuator/health", "/internal/voice-commands", "/ws/unknown"):
         assert request(hidden)[0] == 404
     plain = http.client.HTTPConnection(API_HOST, timeout=5)
@@ -105,7 +112,7 @@ def check():
     print("HTTPS 전환, API 경로, CORS, 내부 경로 차단 확인")
     for path in ("/ws/me", "/ws/rooms/room-1"):
         check_ws(context, path)
-    for _ in range(100):
+    for attempt in range(100):
         status, headers, body = request(route)
         if status == 429:
             break
@@ -118,10 +125,34 @@ def check():
     assert request(route)[0] == 200
     client.close()
     print("429 TOO_MANY_REQUESTS, 재시도 200 확인")
+    # 첫 요청·차단된 출처·503·연속 200·429·재시도. 다른 경로와 OPTIONS는 제외한다.
+    return 5 + attempt
+
+
+def check_metrics(enabled):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(ADDRESS)
+        sock.settimeout(0.3)
+        expected = check()
+        minute = ApiMinute()
+        while True:
+            try:
+                packet = sock.recv(4096)
+            except socket.timeout:
+                break
+            assert enabled and EVENT.fullmatch(packet), "허용하지 않은 프록시 로그"
+            minute.add(packet)
+        if enabled:
+            assert sum(minute.counts.values()) == expected
+            assert minute.errors == 1 and minute.limited == 1
+            print("숫자만 전송, API 요청 수·503·429 집계 확인")
+        else:
+            assert not minute.counts
+            print("기본 설정에서 프록시 로그 비활성 확인")
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "serve":
         http.server.ThreadingHTTPServer(("127.0.0.1", 8080), Upstream).serve_forever()
     else:
-        check()
+        check_metrics(sys.argv[1] == "metrics")

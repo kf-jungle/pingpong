@@ -250,3 +250,21 @@ def test_용어는_켰을_때만_말하는_언어로_보낸다(
     )
 
     assert received.get("prompt") == expected
+
+
+def test_진단에는_실패한_서버의_상태와_예외_종류만_남긴다(caplog: pytest.LogCaptureFixture) -> None:
+    import time
+
+    from interpretation.diagnostics import recording
+
+    async def handler(_: web.Request) -> web.Response:
+        return web.Response(status=503, text="secret payload")
+
+    with recording("utterance", "u_" + "a" * 32, time.monotonic()) as trace:
+        [result] = call(handler)
+        assert result.error_code == "STT_FAILED"
+        assert trace.fields["cause_type"] == "ClientResponseError"
+        assert trace.fields["upstream_status"] == 503
+        trace.fields["error_code"] = result.error_code
+    assert "secret payload" not in caplog.text
+    assert "PP45 " in caplog.text

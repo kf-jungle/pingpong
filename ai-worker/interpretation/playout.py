@@ -7,6 +7,7 @@ import av
 import numpy as np
 from livekit import rtc
 
+from interpretation import diagnostics
 from interpretation.stages.tts import SpeechStream, TtsRequest
 
 SAMPLE_RATE_HZ = 24_000
@@ -59,6 +60,7 @@ class _Voice:
     def __init__(self, speech: SpeechStream) -> None:
         self._speech = speech
         self._position = 0
+        self.trace = diagnostics.current.get()
 
     @property
     def finished(self) -> bool:
@@ -95,10 +97,19 @@ class _Mix:
                 if all(waiting) or (any(waiting) and source.queued_duration > _POLL_SECONDS * 2):
                     await asyncio.sleep(_POLL_SECONDS)
                     continue
+                # 대기용 무음이나 capture 도중 합류한 다른 발화는 포함하지 않는다.
+                first = [
+                    v for v in self.streams.values() if v.trace and not v.waiting and not v.finished
+                ]
+                for v in first:
+                    v.trace.mark("capture_start_at_ms")
                 parts = [voice.read() for voice in self.streams.values() if not voice.finished]
                 if parts:
                     capture = asyncio.ensure_future(source.capture_frame(_mix_frame(parts)))
                     await asyncio.shield(capture)
+                    for v in first:
+                        v.trace.mark("first_frame_accepted_at_ms")
+                        v.trace = None
                 finished = [done for done, voice in self.streams.items() if voice.finished]
                 if len(finished) == len(self.streams):
                     await source.wait_for_playout()

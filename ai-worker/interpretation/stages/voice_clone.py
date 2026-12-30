@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from interpretation import diagnostics
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.translation import TranslationResult
@@ -369,7 +370,10 @@ class VoiceClones:
                         raise ValueError("기본음이 비어 있습니다.")
         except TimeoutError:
             error = "TTS_TIMEOUT"
-        except (InactiveSpeaker, aiohttp.ClientError, OSError, ValueError):
+        except (InactiveSpeaker, aiohttp.ClientError, OSError, ValueError) as exc:
+            diagnostics.note_error(
+                exc, exc.status if isinstance(exc, aiohttp.ClientResponseError) else None
+            )
             error = "TTS_FAILED"
         return TtsResult(
             request.utterance_id,
