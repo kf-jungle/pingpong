@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+  />
+  <style>
+    body {
+      margin: 25px;
+      font:
+        14px -apple-system,
+        sans-serif;
+      color: #211e2b;
+    }
+    h1 {
+      font-size: 19px;
+      letter-spacing: -0.6px;
+      margin: 0 0 22px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+    }
+    #name {
+      font: inherit;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid #d5d3dc;
+      padding: 10px;
+      box-sizing: border-box;
+      margin-top: 8px;
+      outline-color: #7850fa;
+    }
+    main {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    #photo {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #6841bf;
+      color: white;
+      font-weight: bold;
+      font-size: 25px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+    }
+    button {
+      border: none;
+      color: #554788;
+      background: #f0edff;
+      padding: 8px 12px;
+      border-radius: 9px;
+      font: inherit;
+      cursor: pointer;
+    }
+    #remove {
+      color: #64626c;
+      background: #f4f4f6;
+    }
+    small {
+      display: block;
+      color: #656274;
+      margin-top: 15px;
+      line-height: 1.6;
+    }
+  </style>
+  <h1>자막 프로필 미리보기</h1>
+  <main>
+    <div id="photo"></div>
+    <button id="select">사진 선택</button><button id="remove">사진 삭제</button>
+  </main>
+  <label>닉네임<input id="name" maxlength="30" placeholder="Alex" /></label>
+  <small
+    >입력하면 바로 자막에 표시됩니다.<br />이 테스트를 종료하면 사진과 닉네임이
+    사라집니다.</small
+  >
+</html>

@@ -6,6 +6,7 @@ export const speechFrame = z
     stage: z.enum(["partial", "final", "translation"]),
     text: z.string().min(1),
   })
+  .strict()
   .transform((v) => ({
     participantId: v.participant_id,
     utteranceId: v.utterance_id,

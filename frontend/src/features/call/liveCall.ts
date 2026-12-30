@@ -1,4 +1,10 @@
 import {
+  captionBuffer,
+  receiveSpeech,
+  captionLines,
+  speakerLines,
+} from "./overlay";
+import {
   ConnectionState,
   Room,
   RoomEvent,
@@ -19,6 +25,7 @@ export type CallState = {
   participantSid?: string;
   connection: `${ConnectionState}`;
   micOn: boolean;
+  overlay?: { speakers: string[][]; lines: string[][] };
   /** 언어가 다른 상대의 말을 통역음으로 듣는지. 통역할 상대가 없거나 내가 통역을 끄면 off다. */
   interpretation: "ok" | "preparing" | "failed" | "off";
   /** 브라우저가 자동 재생을 막아 소리가 안 나는지 */
@@ -27,7 +34,10 @@ export type CallState = {
   /** 방에 있는 상대의 원음 음량. 통역음으로 대신 듣는 동안에는 0이다. */
   volumes: Record<string, number>;
 };
-type Speaker = Pick<CallParticipant, "participantId" | "speakLang">;
+type Speaker = { nickname?: string; avatarUrl?: string } & Pick<
+  CallParticipant,
+  "participantId" | "speakLang"
+>;
 type Reception = {
   worker: RemoteParticipant;
   packets: number;
@@ -51,6 +61,8 @@ export function createLiveCall(
   let personalVolumes: Record<string, number> = {};
   let interpretationEnabled = me.interpretationOn;
   let interpretationGain = 1;
+  const captions = captionBuffer();
+  let people = participants;
   let speakLangs = byParticipant(participants);
   // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
   const receptions = new Map<RemoteAudioTrack, Reception>();
@@ -101,20 +113,28 @@ export function createLiveCall(
         : 1;
       participant.setVolume(replaced ? 0 : gain);
     }
+    // SDK는 퇴장한 사람을 발화자 목록에 잠시 남겨 둔다.
+    const speaking = room.activeSpeakers
+      .filter(
+        (p) =>
+          !p.isAgent && (p.isLocal || room.remoteParticipants.has(p.identity)),
+      )
+      .map((p) => p.identity);
+    const overlay =
+      typeof window !== "undefined" && window.pingpongOverlay
+        ? {
+            speakers: speakerLines(speaking, people),
+            lines: captionLines(captions.read(Date.now()), people),
+          }
+        : undefined;
     onChange({
+      overlay,
       connection: room.state,
       participantSid: room.localParticipant.sid,
       micOn: room.localParticipant.isMicrophoneEnabled,
       interpretation,
       soundBlocked: !room.canPlaybackAudio,
-      // SDK는 말하던 사람이 나가도 이 목록에서 지우지 않는다.
-      speaking: room.activeSpeakers
-        .filter(
-          (p) =>
-            !p.isAgent &&
-            (p.isLocal || room.remoteParticipants.has(p.identity)),
-        )
-        .map((p) => p.identity),
+      speaking,
       volumes,
     });
   }
@@ -140,6 +160,17 @@ export function createLiveCall(
   }
 
   room
+    .on(RoomEvent.DataReceived, (data, sender, _kind, topic) => {
+      if (typeof window === "undefined" || !window.pingpongOverlay) return;
+      const frame = receiveSpeech(data, sender, topic);
+      if (!frame || !speakLangs.has(frame.participantId)) return;
+      captions.add(frame, Date.now());
+      update();
+    })
+    .on(RoomEvent.Reconnecting, () => {
+      captions.clear();
+      update();
+    })
     .on(RoomEvent.Connected, () => {
       preparingUntil = performance.now() + PREPARE_MS;
       timer = setInterval(() => void checkReception(), CHECK_MS);
@@ -184,6 +215,7 @@ export function createLiveCall(
     join: (url: string, token: string) => room.connect(url, token),
     /** 나중에 들어온 사람의 언어를 모르면 원음과 통역음이 함께 들리므로, 참여자가 바뀌면 다시 넣는다. */
     setParticipants(participants: Speaker[]) {
+      people = participants;
       speakLangs = byParticipant(participants);
       update();
     },

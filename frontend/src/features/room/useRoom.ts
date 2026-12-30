@@ -12,7 +12,12 @@ export type Room = Pick<
   listenLang: Lang;
   interpretationOn: boolean;
   invite: { url: string; code: string | null } | null;
-  participants: { id: string; nickname: string; speakLang: Lang }[];
+  participants: {
+    id: string;
+    nickname: string;
+    avatarUrl?: string;
+    speakLang: Lang;
+  }[];
 };
 
 export function useRoom(
@@ -43,6 +48,7 @@ export function useRoom(
       .map((p) => ({
         id: p.participantId,
         nickname: p.nickname,
+        ...(p.avatarUrl ? { avatarUrl: p.avatarUrl } : {}),
         speakLang: p.speakLang,
       })),
   };

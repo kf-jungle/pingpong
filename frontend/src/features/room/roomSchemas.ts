@@ -48,12 +48,14 @@ export const roomParticipantSchema = z
     participant_id: roomIdSchema,
     number: z.number().int().positive(),
     nickname: z.string().min(1),
+    avatar_url: z.string().max(2048).nullish().catch(null),
     speak_lang: langSchema,
   })
   .transform((v) => ({
     participantId: v.participant_id,
     number: v.number,
     nickname: v.nickname,
+    ...(v.avatar_url ? { avatarUrl: v.avatar_url } : {}),
     speakLang: v.speak_lang,
   }));
 export type RoomParticipant = z.infer<typeof roomParticipantSchema>;
