@@ -17,7 +17,7 @@ P0 API 17개다.
 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정 | 200 | 있음 |
 | PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
-| PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어, 통역, 목소리 복제 설정 변경 | 200 | 있음 |
+| PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어와 통역 설정 변경(초안) | 200 | 있음 |
 | GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | 200 | 있음 |
 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | 204 | 없음 |
 | POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | 201 | 있음 |
@@ -397,11 +397,11 @@ LiveKit 토큰 재발급. 인증: Participant
 
 ### PATCH /rooms/{room_id}/participants/me/settings
 
-발화·수신 언어, 통역, 목소리 복제 설정 변경. 인증: Participant
+발화·수신 언어와 통역 설정 변경(초안). 인증: Participant
 
 **성공**
 
-- `200` 변경한 전체 설정 반환
+- `200` 변경한 전체 설정 반환(목표). [현재 컨트롤러](../../../backend/src/main/java/com/pingpong/api/call/RoomCallController.java)는 `501`을 반환한다. [기존 요청 DTO](../../../backend/src/main/java/com/pingpong/api/call/UpdateInterpretationSettingsRequest.java)에 남은 `voice_clone_on`은 이 경로로 보내지 않는다. 복제 변경은 [전용 PUT](../voice-sample.md#설정과-보관)을 사용한다.
 
 **요청**
 
@@ -410,7 +410,6 @@ LiveKit 토큰 재발급. 인증: Participant
 | `speak_lang` | string | X | 발화 언어 | 명세 |
 | `listen_lang` | string | X | 수신 언어 | 명세 |
 | `interpretation_on` | boolean | X | 통역 사용 여부 | 명세 |
-| `voice_clone_on` | boolean | X | 목소리 복제 사용 여부 | 명세 |
 
 ```json
 {
@@ -436,11 +435,10 @@ LiveKit 토큰 재발급. 인증: Participant
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `INVALID_REQUEST` | 지원하지 않는 언어 |
-| 409 | `VOICE_CLONE_UNAVAILABLE` | 목소리 복제를 준비 중이거나 5회 모두 실패함 |
 
 **참고**
 
-- 바꿀 필드만 보낸다. 변경한 설정은 다음 발화부터 적용한다.
+- 바꿀 필드만 보낸다. 생략하면 기존 값을 유지하고 `null`은 보내지 않는다. 언어는 [공통 코드](README.md#13-형식)를 쓴다. 변경한 설정은 다음 발화부터 적용한다. 응답에는 현재 `voice_clone_on`도 포함한다.
 - 발화 언어가 바뀌면 방 전체에 WebSocket `participant.updated`를 보낸다.
 
 ### GET /rooms/{room_id}/metrics

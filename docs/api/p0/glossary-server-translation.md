@@ -255,10 +255,10 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `source_text` | string | O | 원래 표현 | 명세 |
+| `source_text` | string | O | 최대 100자. 공백을 뺀 내용 필수 | 현재 구현 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
-| `meaning` | string | X | 모국어로 쓴 뜻. 보내지 않으면 전에 쓴 뜻을 남기고, 빈 글자면 지운다 | 명세 |
-| `translations` | object(언어 코드별 string) | O | 언어 코드별 번역 표현 | 명세 |
+| `meaning` | string | X | [등록 요청](../../../backend/src/main/java/com/pingpong/api/glossary/RegisterTermRequest.java) 기준 200자 이하. [웹은 유지할 때 생략](../general/commands.md#p18)하고 삭제할 때 빈 문자열을 보낸다. 서버 내부의 `null`은 기존 뜻 유지 | 현재 구현 |
+| `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지 | 현재 구현 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
 
 ```json
@@ -339,9 +339,9 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `source_text` | string | O | 원래 표현 | 명세 |
+| `source_text` | string | O | 최대 100자. 공백을 뺀 내용 필수 | 현재 구현 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
-| `meaning` | string | O | 모국어로 쓴 뜻 | 명세 |
+| `meaning` | string | O | [미리보기 요청](../../../backend/src/main/java/com/pingpong/api/glossary/PreviewTermRequest.java) 기준 200자 이하. 공백을 뺀 내용 필수 | 현재 구현 |
 
 ```json
 {

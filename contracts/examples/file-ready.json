@@ -1,0 +1,9 @@
+{
+  "file_id": "f_1",
+  "file_name": "route.png",
+  "content_type": "image/png",
+  "size_bytes": 182044,
+  "status": "ready",
+  "download_url": "<S3 다운로드 주소>",
+  "expires_at": "2026-12-30T12:10:00Z"
+}

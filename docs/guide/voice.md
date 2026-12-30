@@ -23,7 +23,7 @@ sequenceDiagram
  R-->>U: 조회 결과와 변경 상태
 ```
 
-[전용 PUT 명세](../api/voice-sample.md)와 [R034 설정 초안](../api/p0/auth-profile-call.md)에 복제 설정이 겹칩니다. 변경 경로는 소희가 담당하는 전용 PUT으로 정해졌습니다. 지호는 R034 요청에서 복제 필드를 제거하고 방 조회와 Redis의 상태 필드는 유지합니다. [통화 설정 PATCH](../../backend/src/main/java/com/pingpong/api/call/RoomCallController.java)는 아직 501을 반환합니다.
+소희가 담당하는 [전용 PUT](../api/voice-sample.md#설정과-보관)에서 복제 설정을 바꿉니다. [R034 설정 초안](../api/p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)은 언어와 통역 설정만 받습니다. 지호가 기존 요청 DTO에 남은 복제 필드를 정리할 때 방 조회와 Redis의 상태 필드는 유지합니다. [통화 설정 PATCH](../../backend/src/main/java/com/pingpong/api/call/RoomCallController.java)는 아직 501을 반환합니다.
 
 <a id="c2"></a>
 
@@ -50,6 +50,6 @@ flowchart TD
 
 **권한과 모델 실패를 구분합니다.**　[복제 확인](../api/voice-sample.md)의 403은 409와 다릅니다. 403 이후에 다시 시작한 검사에서 204가 확인돼야 차단이 풀립니다. 이때도 원음 대체는 새 발화부터 가능합니다. 실시간 원음 통화는 그대로 유지합니다.
 
-**영민 주도**　발화 마감 안에서 복제 대기와 기본음 시도 시간을 조정합니다. 실패 신호나 사용자 안내가 바뀔 때 소희·지호와 맞춥니다. 동의 철회는 장애 재시도와 분리합니다.
+**음색과 호출 분담**　소희가 발화별 음색과 실패 시 기본음 대체 가능 여부를 정합니다. 영민은 이 결정을 받아 발화 마감 안에서 합성 호출과 재시도를 실행합니다. 실패 신호나 사용자 안내가 바뀔 때 소희·지호와 맞춥니다. 동의 철회는 장애 재시도와 분리합니다.
 
 [재생 구현](../../ai-worker/interpretation/playback.py) · [재생 기준](../tts-playback.md) · 노션 TTS 상세 설계 · 2026-12-29 14:11:58 KST 동기화

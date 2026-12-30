@@ -1,0 +1,267 @@
+{
+  "version": "0.6",
+  "flow": {
+    "stt_request": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "speak_lang": "ko",
+      "is_final": true,
+      "terms": [
+        {
+          "term_id": "t_room7",
+          "layer": "ROOM",
+          "source_text": "확킬",
+          "source_lang": "ko",
+          "translations": {
+            "en": "finish off",
+            "ja": "とどめを刺す"
+          }
+        }
+      ]
+    },
+    "stt_result": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "speak_lang": "ko",
+      "is_final": true,
+      "text": "확킬하지 마!",
+      "words": [],
+      "is_urgent": false,
+      "is_cancel": false,
+      "duration_ms": 92,
+      "error_code": null
+    },
+    "directive": {
+      "action": "translate",
+      "is_urgent": true,
+      "is_cancel": false,
+      "cancel_target_id": null
+    },
+    "translation_request": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "source_lang": "ko",
+      "target_lang": "en",
+      "text": "확킬하지 마!",
+      "game": "pubg",
+      "is_urgent": true,
+      "is_cancel": false,
+      "terms": [
+        {
+          "term_id": "t_room7",
+          "layer": "ROOM",
+          "source_text": "확킬",
+          "source_lang": "ko",
+          "translations": {
+            "en": "finish off",
+            "ja": "とどめを刺す"
+          }
+        }
+      ]
+    },
+    "translation_result": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "target_lang": "en",
+      "text": "Don’t finish them off!",
+      "is_urgent": true,
+      "is_cancel": false,
+      "duration_ms": 190,
+      "error_code": null
+    },
+    "voice_state": {
+      "active": true,
+      "clone_consent": true,
+      "voice_clone_on": true,
+      "redis_synced": true,
+      "voice_sample_id": "vs_123",
+      "default_voice_id": "default_01",
+      "ready_ids": [
+        "vs_123"
+      ],
+      "access_denied": false
+    },
+    "voice_plan": {
+      "mode": "clone",
+      "voice_sample_id": "vs_123",
+      "default_voice_id": "default_01",
+      "allow_default_retry": true
+    },
+    "tts_request": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "sequence": 17,
+      "target_lang": "en",
+      "text": "Don’t finish them off!",
+      "is_urgent": true,
+      "is_cancel": false,
+      "voice_sample_id": "vs_123",
+      "default_voice_id": "default_01"
+    },
+    "tts_result": {
+      "utterance_id": "u17",
+      "participant_id": "p_1",
+      "target_lang": "en",
+      "sample_rate_hz": 24000,
+      "is_urgent": true,
+      "is_cancel": false,
+      "duration_ms": 183,
+      "error_code": null
+    },
+    "listeners": [
+      {
+        "participant_id": "p_1",
+        "listen_lang": "ko",
+        "interpretation_on": true
+      },
+      {
+        "participant_id": "p_2",
+        "listen_lang": "en",
+        "interpretation_on": true
+      },
+      {
+        "participant_id": "p_3",
+        "listen_lang": "en",
+        "interpretation_on": true
+      },
+      {
+        "participant_id": "p_4",
+        "listen_lang": "ja",
+        "interpretation_on": true
+      },
+      {
+        "participant_id": "p_5",
+        "listen_lang": "ko",
+        "interpretation_on": true
+      },
+      {
+        "participant_id": "p_6",
+        "listen_lang": "ja",
+        "interpretation_on": false
+      }
+    ],
+    "expected_groups": {
+      "en": [
+        "p_2",
+        "p_3"
+      ],
+      "ja": [
+        "p_4"
+      ]
+    }
+  },
+  "fallback": {
+    "plan": {
+      "mode": "clone",
+      "voice_sample_id": "vs_123",
+      "default_voice_id": "default_01",
+      "allow_default_retry": true
+    },
+    "conditions": {
+      "active": true,
+      "access_denied": false,
+      "cancelled": false,
+      "emitted_bytes": 0,
+      "retries": 0,
+      "remaining_ms": 340,
+      "listener_count": 2
+    },
+    "expected": "default_01"
+  },
+  "directives": [
+    {
+      "name": "기존 지시 정정",
+      "current": {
+        "room_id": "r_1",
+        "worker_epoch": "run_1",
+        "participant_id": "p_1",
+        "speaker_sid": "sid_1",
+        "utterance_id": "u17",
+        "sequence": 17,
+        "text": "아니, 들어가지 마!"
+      },
+      "previous": {
+        "turn": {
+          "room_id": "r_1",
+          "worker_epoch": "run_1",
+          "participant_id": "p_1",
+          "speaker_sid": "sid_1",
+          "utterance_id": "u15",
+          "sequence": 15,
+          "text": "들어가!"
+        },
+        "pending": true
+      },
+      "expected": {
+        "action": "translate",
+        "is_urgent": false,
+        "is_cancel": true,
+        "cancel_target_id": "u15"
+      }
+    },
+    {
+      "name": "취소만 요청",
+      "current": {
+        "room_id": "r_1",
+        "worker_epoch": "run_1",
+        "participant_id": "p_1",
+        "speaker_sid": "sid_1",
+        "utterance_id": "u17",
+        "sequence": 17,
+        "text": "방금 지시 취소"
+      },
+      "previous": {
+        "turn": {
+          "room_id": "r_1",
+          "worker_epoch": "run_1",
+          "participant_id": "p_1",
+          "speaker_sid": "sid_1",
+          "utterance_id": "u15",
+          "sequence": 15,
+          "text": "들어가!"
+        },
+        "pending": true
+      },
+      "expected": {
+        "action": "cancel_only",
+        "is_urgent": false,
+        "is_cancel": true,
+        "cancel_target_id": "u15"
+      }
+    }
+  ],
+  "queue_cases": [
+    {
+      "name": "한 사람만 통역 해제",
+      "before": {
+        "en": [
+          "p_2",
+          "p_3"
+        ],
+        "ja": [
+          "p_4"
+        ]
+      },
+      "disable": "p_2",
+      "expected": {
+        "en": [
+          "p_3"
+        ],
+        "ja": [
+          "p_4"
+        ]
+      }
+    },
+    {
+      "name": "한 언어만 번역 실패",
+      "translation_results": {
+        "en": "ok",
+        "ja": "TRANSLATION_FAILED"
+      },
+      "expected": {
+        "en": "submit",
+        "ja": "skip"
+      }
+    }
+  ]
+}
