@@ -8,7 +8,7 @@ Run and check commands are in `README.md`.
 - Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
 - `docs/api/` is the source of truth for API specs. The Notion API pages are frozen, so change `docs/api/` in the same PR as the code. Team Notion is the source of truth for product requirements, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
-- Append every design, implementation, verification, review and deployment decision to the [decision log](docs/decisions/README.md#design-log) as it happens. Preserve superseded choices, distinguish AI choices from team agreements and link the record in the PR.
+- Append every design, implementation, verification, review and deployment decision to the [decision log](docs/decisions/README.md#design-log) as it happens. Use the [seven-section template](docs/decisions/DESIGN_TEMPLATE.md). Keep open questions and deferred options with revisit conditions in section 6, and unverified checks in section 7. Reuse confirmed decisions and never treat silence or provisional values as approval. Preserve superseded choices, distinguish AI choices from team agreements and link the record in the PR.
 
 ## Work from the shared Markdown
 
