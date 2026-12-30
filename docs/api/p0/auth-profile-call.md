@@ -1,8 +1,8 @@
-# P0 요청·응답: 로그인·내 정보·통화 (지호, 19개)
+# P0 요청·응답: 로그인·내 정보·통화 (지호, 20개)
 
 > 팀 노션 문서(2026-12-24 16:53 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
-P0 API 19개다.
+P0 API 20개다.
 
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
@@ -11,7 +11,8 @@ P0 API 19개다.
 | GET | `/auth/google/signup` | 가입 대기 중인 이메일 조회 | 200 | 있음 |
 | POST | `/auth/google/signup` | Google 가입 완료 | 201 | 있음 |
 | POST | `/auth/email/code` | 인증번호 이메일 발송 | 202 | 있음 |
-| POST | `/auth/signup` | 이메일 가입 | 201 | 있음 |
+| POST | `/auth/email/verify` | 가입용 인증번호 확인과 가입 대기 시작 | 204 | 없음 |
+| POST | `/auth/signup` | 이메일 가입 완료 | 201 | 있음 |
 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | 200 | 있음 |
 | POST | `/auth/password/reset` | 인증번호로 비밀번호 재설정 | 204 | 없음 |
 | POST | `/auth/logout` | 로그아웃 | 204 | 없음 |
@@ -92,12 +93,14 @@ Google 로그인 결과 처리. 처음 온 사람은 가입 화면으로 이동.
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `signup_id` | string | O | 이 가입 시도의 ID. 가입을 마칠 때 그대로 보낸다 | 현재 구현 |
-| `email` | string | O | Google이 확인한 이메일. 가입 화면에 보여 주며 바꿀 수 없다 | 현재 구현 |
+| `email` | string | O | Google 또는 인증번호로 확인한 이메일. 가입 화면에 보여 주며 바꿀 수 없다 | 현재 구현 |
+| `password_required` | boolean | O | 이메일로 가입하는 중이면 `true`. 비밀번호를 받아 `POST /auth/signup`으로 마친다. `false`면 `POST /auth/google/signup`으로 마친다 | 현재 구현 |
 
 ```json
 {
   "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
-  "email": "user@example.com"
+  "email": "user@example.com",
+  "password_required": false
 }
 ```
 
@@ -105,7 +108,7 @@ Google 로그인 결과 처리. 처음 온 사람은 가입 화면으로 이동.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지남. Google 로그인부터 다시 한다 |
+| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지남. Google 로그인이나 이메일 인증부터 다시 한다 |
 
 ### POST /auth/google/signup
 
@@ -163,7 +166,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지났거나 `signup_id`가 지금의 가입 대기와 다름. Google 로그인부터 다시 한다 |
+| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지났거나 `signup_id`가 지금의 가입 대기와 다름. 이메일로 시작한 가입도 여기서는 마칠 수 없다. Google 로그인부터 다시 한다 |
 | 409 | `EMAIL_TAKEN` | 가입하는 사이 같은 이메일의 다른 계정이 생김 |
 | 409 | `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중 |
 | 409 | `NICKNAME_TAKEN` | 그 닉네임의 번호 1만 개가 거의 차서 빈 번호를 찾지 못함 |
@@ -182,14 +185,14 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 **성공**
 
-- `202` 발송 요청 접수
+- `202` 발송 요청 접수. 메일은 응답한 뒤 따로 보내므로 메일 발송에 실패해도 `202`다
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `email` | string | O | 인증번호를 받을 이메일 | 제안 |
-| `purpose` | string | O | `signup`(가입), `password_reset`(비밀번호 재설정) | 제안 |
+| `email` | string | O | 인증번호를 받을 이메일. 영문 주소만 받고 소문자로 바꿔 쓴다 | 현재 구현 |
+| `purpose` | string | O | `signup`(가입), `password_reset`(비밀번호 찾기) | 현재 구현 |
 
 ```json
 {
@@ -202,11 +205,11 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `expires_at` | string(UTC 시각) | O | 인증번호 만료 시각 | 제안 |
+| `expires_at` | string(UTC 시각) | O | 인증번호 만료 시각. 요청한 때부터 10분 | 현재 구현 |
 
 ```json
 {
-  "expires_at": "2026-12-30T12:05:00Z"
+  "expires_at": "2026-12-30T12:10:00Z"
 }
 ```
 
@@ -215,50 +218,43 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `INVALID_REQUEST` | 이메일 형식이 잘못됨 |
-| 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 여러 번 요청함 |
+| 429 | `TOO_MANY_REQUESTS` | 1분 안에 다시 요청했거나 하루 한도를 넘음 |
+| 500 | `INTERNAL_ERROR` | 서버에 보내는 주소(`MAIL_FROM`)가 없음 |
 
 **참고**
 
-- 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다.
+- 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다. 차이는 메일에만 있다.
 
-### POST /auth/signup
+| 용도 | 이메일의 상태 | 받는 메일 |
+|---|---|---|
+| `signup` | 가입하지 않음 | 인증번호 |
+| `signup` | 이미 가입함 | 가입한 방법으로 로그인하라는 안내. 번호는 없다 |
+| `password_reset` | 비밀번호가 있음 | 인증번호 |
+| `password_reset` | Google로만 가입함 | Google로 로그인하라는 안내. 번호는 없다 |
+| `password_reset` | 가입하지 않음 | 보내지 않음 |
 
-이메일 가입. 인증: Public
+- 번호는 숫자 6자리 문자열이고 한 번만 쓸 수 있다. 다섯 번 틀리거나 같은 용도로 새로 받으면 이전 번호는 쓸 수 없다.
+- 하루 한도는 IP마다 100번, 같은 IP의 같은 이메일 5번, 이메일마다 30번이다.
+
+### POST /auth/email/verify
+
+가입용 인증번호 확인과 가입 대기 시작. 인증: Public
 
 **성공**
 
-- `201` 계정 생성. `Set-Cookie`로 로그인 세션 발급
+- `204` 확인 완료. 이 브라우저의 세션에 30분 동안 가입 대기가 생긴다. 아직 회원이 아니다
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `email` | string | O | 인증번호를 받은 이메일 | 제안 |
-| `code` | string | O | 이메일로 받은 인증번호. 앞자리 0을 유지하는 문자열 | 제안 |
-| `password` | string | O | 비밀번호. 길이와 문자 규칙은 미정 | 제안 |
-| `nickname` | string | O | 닉네임. 식별번호는 서버가 정함 | 제안 |
+| `email` | string | O | 인증번호를 받은 이메일 | 현재 구현 |
+| `code` | string | O | 이메일로 받은 인증번호. 앞자리 0을 유지하는 문자열 | 현재 구현 |
 
 ```json
 {
   "email": "user@example.com",
-  "code": "<인증번호>",
-  "password": "<비밀번호>",
-  "nickname": "민수"
-}
-```
-
-**응답**
-
-`User` 객체를 반환한다.
-
-```json
-{
-  "user_id": "u_1",
-  "nickname": "민수",
-  "tag": "0427",
-  "avatar_url": null,
-  "status": "online",
-  "has_password": true
+  "code": "<인증번호>"
 }
 ```
 
@@ -266,9 +262,75 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됨 |
-| 409 | `EMAIL_TAKEN` | 이미 가입한 이메일. Google 가입자는 Google 로그인으로 안내 |
-| 422 | `INVALID_REQUEST` | 비밀번호 또는 닉네임 규칙 위반 |
+| 409 | `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중. 인증번호는 그대로 남는다 |
+| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됐거나 이미 씀 |
+| 422 | `INVALID_REQUEST` | 이메일 형식이 잘못됨 |
+
+**참고**
+
+- 이어서 [가입 대기 조회](#get-authgooglesignup)로 `signup_id`를 받고 `POST /auth/signup`으로 마친다. Google 가입과 같은 순서다.
+- 응답을 받지 못했다면 가입 대기를 조회해 같은 이메일인지 확인한다. 같은 번호를 다시 보내면 거절된다.
+
+### POST /auth/signup
+
+이메일 가입 완료. 인증: 가입 대기 세션
+
+**성공**
+
+- `201` 계정 생성과 로그인 완료. `Set-Cookie`로 세션 교체
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `signup_id` | string | O | 가입 대기 조회에서 받은 ID | 현재 구현 |
+| `password` | string | O | 비밀번호. [비밀번호 규칙](#비밀번호-규칙) | 현재 구현 |
+| `nickname` | string | O | 앞뒤 공백을 뺀 1~20자. 식별번호는 서버가 정함 | 현재 구현 |
+| `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
+| `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v1` | 현재 구현 |
+
+[공용 예시](../../../contracts/account/email-signup.request.json)
+
+```json
+{
+  "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
+  "password": "<비밀번호>",
+  "nickname": "민수",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "terms_accepted": true,
+  "ai_processing": true,
+  "notice_version": "account-email-v1"
+}
+```
+
+**응답**
+
+[`MyProfile`](README.md#myprofile) 객체를 반환한다. `has_password`는 `true`다.
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_FAILED` | 가입 대기가 없거나 30분이 지났거나 `signup_id`가 다름. Google로 시작한 가입도 여기서는 마칠 수 없다. 이메일 인증부터 다시 한다 |
+| 409 | `EMAIL_TAKEN` | 가입하는 사이 같은 이메일의 다른 계정이 생김 |
+| 409 | `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중 |
+| 409 | `NICKNAME_TAKEN` | 그 닉네임의 번호 1만 개가 거의 차서 빈 번호를 찾지 못함 |
+| 422 | `CONSENT_REQUIRED` | `terms_accepted` 또는 `ai_processing`이 `false` |
+| 422 | `PASSWORD_NOT_ALLOWED` | [비밀번호 규칙](#비밀번호-규칙)에 맞지 않음. 가입 대기는 그대로라 비밀번호만 고쳐 다시 보낸다 |
+| 422 | `INVALID_REQUEST` | 닉네임 길이, 언어, 안내 버전 등 형식 오류 |
+| 429 | `TOO_MANY_REQUESTS` | 비밀번호 처리가 몰려 3초 안에 시작하지 못함 |
+
+<a id="비밀번호-규칙"></a>
+
+**비밀번호 규칙**
+
+- 10~64자. 이모지도 한 글자로 센다. 앞뒤 공백도 비밀번호에 포함한다.
+- 숫자, 대문자, 기호를 꼭 넣지 않아도 된다.
+- 서로 다른 글자가 4개보다 적거나, 흔히 쓰는 비밀번호이거나, 이메일과 같으면 거절한다.
 
 ### POST /auth/password/login
 
@@ -276,14 +338,14 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 **성공**
 
-- `200` 로그인 성공. `Set-Cookie`로 로그인 세션 발급
+- `200` 로그인 성공. `Set-Cookie`로 세션 교체
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `email` | string | O | 가입한 이메일 | 제안 |
-| `password` | string | O | 비밀번호 | 제안 |
+| `email` | string | O | 가입한 이메일. 대소문자를 구분하지 않는다 | 현재 구현 |
+| `password` | string | O | 비밀번호 | 현재 구현 |
 
 ```json
 {
@@ -294,41 +356,38 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 **응답**
 
-`User` 객체를 반환한다.
-
-```json
-{
-  "user_id": "u_1",
-  "nickname": "민수",
-  "tag": "0427",
-  "avatar_url": null,
-  "status": "online",
-  "has_password": true
-}
-```
+[`MyProfile`](README.md#myprofile) 객체를 반환한다.
 
 **실패**
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지는 알리지 않음 |
-| 429 | `TOO_MANY_REQUESTS` | 로그인 시도가 너무 많음 |
+| 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지, 가입한 이메일인지 알리지 않는다 |
+| 403 | `PASSWORD_RESET_REQUIRED` | 이 이메일로 연속 5번 틀림. 비밀번호를 새로 정할 때까지 맞는 비밀번호도 거절한다 |
+| 409 | `LEAVE_ROOM_FIRST` | 이 브라우저가 방에 참여 중. 틀린 횟수에 넣지 않는다 |
+| 422 | `INVALID_REQUEST` | 이메일 형식이 잘못됨 |
+| 429 | `TOO_MANY_REQUESTS` | 한 IP에서 1시간에 100번 틀렸거나, 비밀번호 처리가 몰림 |
+
+**참고**
+
+- 틀린 횟수는 이메일마다 센다. 로그인과 `PUT /me/password`를 합쳐 세고, 맞으면 0으로 돌아간다. 가입하지 않은 이메일도 똑같이 세고 같은 응답을 준다.
+- 잠겨도 이미 로그인한 기기와 Google 로그인은 그대로 쓸 수 있다.
 
 ### POST /auth/password/reset
 
-인증번호로 비밀번호 재설정. 인증: Public
+인증번호로 새 비밀번호 설정. 인증: Public
 
 **성공**
 
-- `204` 재설정 완료. 응답 본문 없음
+- `204` 설정 완료. 응답 본문 없음. 자동으로 로그인하지 않는다
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `email` | string | O | 가입한 이메일 | 제안 |
-| `code` | string | O | 이메일로 받은 인증번호 | 제안 |
-| `new_password` | string | O | 새 비밀번호 | 제안 |
+| `email` | string | O | 가입한 이메일 | 현재 구현 |
+| `code` | string | O | `purpose`가 `password_reset`인 인증번호 | 현재 구현 |
+| `new_password` | string | O | 새 비밀번호. [비밀번호 규칙](#비밀번호-규칙) | 현재 구현 |
 
 ```json
 {
@@ -342,12 +401,15 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됨 |
-| 422 | `INVALID_REQUEST` | 비밀번호 규칙 위반 |
+| 422 | `CODE_INVALID` | 인증번호가 다르거나 만료됐거나 이미 씀 |
+| 422 | `PASSWORD_NOT_ALLOWED` | [비밀번호 규칙](#비밀번호-규칙)에 맞지 않음. 인증번호는 그대로라 비밀번호만 고쳐 다시 보낸다 |
+| 422 | `INVALID_REQUEST` | 이메일 형식이 잘못됨 |
+| 429 | `TOO_MANY_REQUESTS` | 비밀번호 처리가 몰림. 인증번호는 그대로 남는다 |
 
 **참고**
 
-- 재설정하면 기존 로그인 세션을 모두 종료하는 방식을 제안한다.
+- 모든 기기에서 로그아웃하고 회원으로 참여 중인 방에서 내보낸다. 로그인 잠금도 풀린다.
+- 비밀번호가 바뀌었다는 메일을 보낸다.
 
 ### POST /auth/logout
 
@@ -478,8 +540,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `current_password` | string | X | 현재 비밀번호. `has_password`가 `true`면 필수 | 제안 |
-| `new_password` | string | O | 새 비밀번호 | 제안 |
+| `current_password` | string | X | 현재 비밀번호. `has_password`가 `true`면 필수 | 현재 구현 |
+| `new_password` | string | O | 새 비밀번호. [비밀번호 규칙](#비밀번호-규칙) | 현재 구현 |
 
 ```json
 {
@@ -492,12 +554,18 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 401 | `LOGIN_FAILED` | 현재 비밀번호가 다름 |
-| 422 | `INVALID_REQUEST` | 비밀번호 규칙 위반 |
+| 401 | `LOGIN_FAILED` | 현재 비밀번호가 다름. 로그인은 그대로다 |
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 다른 기기에서 비밀번호를 바꿔 로그아웃됨 |
+| 403 | `PASSWORD_RESET_REQUIRED` | 로그인과 합쳐 연속 5번 틀림. 비밀번호 찾기로 새로 정해야 한다 |
+| 422 | `PASSWORD_NOT_ALLOWED` | 새 비밀번호가 [비밀번호 규칙](#비밀번호-규칙)에 맞지 않음 |
+| 422 | `INVALID_REQUEST` | `has_password`가 `true`인데 현재 비밀번호를 보내지 않음 |
+| 429 | `TOO_MANY_REQUESTS` | 한 IP에서 1시간에 100번 틀렸거나, 비밀번호 처리가 몰림 |
 
 **참고**
 
-- Google로만 가입한 사용자는 `has_password`가 `false`이므로 현재 비밀번호 없이 처음 설정한다.
+- Google로만 가입한 사용자는 `has_password`가 `false`이므로 현재 비밀번호 없이 처음 설정한다. 그 뒤에는 이메일로도 로그인할 수 있다.
+- 바꾼 기기는 로그인과 참여 중인 방을 유지한다. 다른 기기는 로그아웃하고 방에서 내보낸다.
+- 비밀번호가 바뀌었다는 메일을 보낸다.
 
 ## 통화와 통역 설정
 

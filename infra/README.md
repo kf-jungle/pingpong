@@ -71,6 +71,8 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 
 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 등록하지 않아도 배포된다. 하나라도 없으면 Google 로그인만 실패한다. 배포용 Google 클라이언트에는 `https://api.ping-pong.tech/api/v1/auth/google/callback`을 승인된 리디렉션 URI로 등록한다. 처음 추가할 때는 서버 A 역할의 읽기 권한에 두 이름을 넣고, [서버 A의 설치 파일](#서버-a-배포-준비와-장애-대응)도 갱신한 뒤 다시 배포한다. 권한이나 설치 파일이 빠져도 서버는 뜨지만 두 값이 전달되지 않는다.
 
+이메일 인증번호는 서울 리전의 AWS SES로 보낸다. 서버 A의 역할에 `ping-pong.tech` 자격 증명에 대한 `ses:SendEmail` 권한이 필요하다. 보내는 주소는 코드의 기본값을 쓰므로 Parameter Store에 등록하지 않는다. 권한이 없으면 서버는 뜨지만 메일이 가지 않고, 로그에 `계정 메일 발송 실패`가 남는다. [이메일 로그인 설계](../docs/features/login/email.md)
+
 ## 서버 A에서 수동 실행
 
 공개 프록시가 연결되어 있으므로 기동 전 공개 경로와 인증 적용 범위를 확인한다. [서버용 Compose](compose.backend.yaml)는 호스트의 `127.0.0.1:8080`에만 연결한다. 서버에는 Python 3.12, AWS CLI v2, Docker Compose가 필요하다. RDS의 서울 리전 CA 번들을 검증한 뒤 `/opt/pingpong/certs/ap-northeast-2-bundle.pem`에 설치한다. DB_URL은 `sslmode=verify-full`과 `sslrootcert=/run/rds/ap-northeast-2-bundle.pem`을 사용한다. DB와 캐시 연결을 준비하고, 검증한 이미지의 참조를 `BACKEND_IMAGE`에 지정한 뒤 실행한다. 아래는 로컬에 빌드한 이미지를 사용하는 예시다.

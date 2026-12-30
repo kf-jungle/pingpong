@@ -36,10 +36,10 @@
 |---|---|---|---|---|---|---|
 | X | R001 | P0 | `GET /auth/google` | `login` | Google OAuth 시작 (302) | — |
 | X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀, 처음 온 사람은 가입 화면으로 이동 | — |
-| X | R003 | P0 | `POST /auth/email/code` | `login-code` | 인증번호 발송 (가입, 비밀번호 재설정) | — |
+| X | R003 | P0 | `POST /auth/email/code` | `login-code`, `password` | 인증번호 발송 (가입, 비밀번호 찾기) | — |
 | X | R004 | P0 | `POST /auth/signup` | `profile-setup` | 이메일 가입 | — |
 | X | R005 | P0 | `POST /auth/password/login` | `login` | 이메일·비밀번호 로그인 | — |
-| X | R006 | P0 | `POST /auth/password/reset` | `password` | 비밀번호 재설정 | — |
+| X | R006 | P0 | `POST /auth/password/reset` | `password` | 인증번호로 새 비밀번호 설정 | — |
 | X | R007 | P0 | `POST /auth/logout` | `set-account` | 이 기기만 로그아웃하고 참여 중인 방에서 퇴장 | — |
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
 | X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
