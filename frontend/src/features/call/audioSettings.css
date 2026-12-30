@@ -34,3 +34,8 @@
 .pp-audio [role="alert"] {
   color: #b22937;
 }
+.pp-audio input[type="checkbox"] {
+  grid-column: 2;
+  width: 18px;
+  height: 18px;
+}

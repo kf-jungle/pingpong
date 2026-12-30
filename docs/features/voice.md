@@ -103,3 +103,5 @@
 [기록 방법](../decisions/README.md#discord) · 기능 이름을 포함한다. 다른 기능과의 약속은 [공유 이력](../agreements/README.md#history)에만 남긴다.
 
 [오디오 설정 설계와 검증 (PP-84)](PP-84.md)
+
+[자동 소음 보정 설계와 검증 (PP-85)](PP-85.md)

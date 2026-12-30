@@ -7,7 +7,8 @@ import {
   rms,
   selectDevice,
   useAudio,
-  aboveThreshold,
+  connectInput,
+  setAutoNoise,
 } from "./audioSettings";
 import "./audioSettings.css";
 
@@ -59,11 +60,13 @@ function Controls() {
     const ctx = new AudioContext();
     let stream: MediaStream | undefined;
     let timer = 0;
+    let disconnect: (() => void) | undefined;
     let ended = false;
     const finish = () => {
       if (ended) return;
       ended = true;
       clearInterval(timer);
+      disconnect?.();
       stream?.getTracks().forEach((t) => t.stop());
       void ctx.close();
       if (meter.current) meter.current.value = 0;
@@ -75,7 +78,12 @@ function Controls() {
       if (ended) return;
       if (input) {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: state.input ? { deviceId: { exact: state.input } } : true,
+          audio: {
+            noiseSuppression: true,
+            echoCancellation: true,
+            autoGainControl: true,
+            ...(state.input ? { deviceId: { exact: state.input } } : {}),
+          },
         });
         if (ended) {
           stream.getTracks().forEach((t) => t.stop());
@@ -84,17 +92,20 @@ function Controls() {
         setDevices(await navigator.mediaDevices.enumerateDevices());
         if (ended) return;
         const analyser = ctx.createAnalyser();
-        ctx.createMediaStreamSource(stream).connect(analyser);
+        disconnect = await connectInput(
+          ctx,
+          ctx.createMediaStreamSource(stream),
+          analyser,
+        );
+        if (ended) {
+          disconnect();
+          return;
+        }
         const data = new Float32Array(analyser.fftSize);
         setTesting(true);
         timer = window.setInterval(() => {
           analyser.getFloatTimeDomainData(data);
-          const power = rms(data);
-          const { send, threshold } = useAudio.getState();
-          if (meter.current)
-            meter.current.value = aboveThreshold(power, threshold)
-              ? (power * send) / 10
-              : 0;
+          if (meter.current) meter.current.value = rms(data) * 10;
         }, 50);
       } else {
         if (state.output && outputSupported())
@@ -167,6 +178,18 @@ function Controls() {
       {device("input")}
       {slider("send", "입력 음량")}
       {slider("threshold", "입력 감지 기준")}
+      <label>
+        자동 소음 보정
+        <input
+          type="checkbox"
+          checked={state.autoNoise}
+          onChange={(e) => setAutoNoise(e.target.checked)}
+        />
+      </label>
+      <small>
+        주변 소리에 맞춰 작은 소음과 짧은 키보드 소리를 줄여요. 목소리가 작게
+        들리면 보정을 꺼 보세요.
+      </small>
       <small>
         기준이 높을수록 작은 소리를 줄여요. 마이크 테스트를 허용하면 장치 목록이
         갱신돼요.

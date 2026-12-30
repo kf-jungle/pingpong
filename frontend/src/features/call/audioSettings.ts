@@ -1,3 +1,4 @@
+import processorUrl from "./noiseProcessor?worker&url";
 import { create } from "zustand";
 import { z } from "zod";
 import type { Room, AudioProcessorOptions } from "livekit-client";
@@ -9,6 +10,7 @@ const schema = z.object({
   send: percent,
   listen: percent,
   threshold: percent,
+  autoNoise: z.boolean().default(false),
 });
 type Settings = z.infer<typeof schema>;
 const key = "pingpong.audio.v1";
@@ -19,7 +21,14 @@ export function restore(raw: string | null): Settings {
     } catch {
       /* 손상된 저장값은 기본값으로 복구한다. */
     }
-  return { input: "", output: "", send: 100, listen: 100, threshold: 0 };
+  return {
+    input: "",
+    output: "",
+    send: 100,
+    listen: 100,
+    threshold: 0,
+    autoNoise: false,
+  };
 }
 function read() {
   try {
@@ -44,6 +53,9 @@ function save(change: Partial<Settings>) {
   } catch {
     warn("이 기기에서는 설정이 이번 접속에만 적용돼요.");
   }
+}
+export function setAutoNoise(autoNoise: boolean) {
+  save({ autoNoise });
 }
 export function level(name: "send" | "listen" | "threshold", value: number) {
   save({ [name]: value });
@@ -112,9 +124,92 @@ export function rms(samples: Float32Array) {
   for (const sample of samples) sum += sample * sample;
   return Math.sqrt(sum / samples.length);
 }
-export function aboveThreshold(energy: number, threshold: number) {
-  return threshold === 0 || energy >= 10 ** ((-65 + threshold * 0.55) / 20);
+function thresholdPower(threshold: number) {
+  return threshold === 0 ? 0 : 10 ** ((-65 + threshold * 0.55) / 20);
 }
+export function aboveThreshold(energy: number, threshold: number) {
+  return energy >= thresholdPower(threshold);
+}
+const modules = new WeakMap<AudioContext, Promise<void>>();
+function controls({ send, threshold, autoNoise }: Settings) {
+  return {
+    send: send / 100,
+    manual: thresholdPower(threshold),
+    auto: autoNoise,
+  };
+}
+export async function connectInput(
+  ctx: AudioContext,
+  src: AudioNode,
+  out: AudioNode,
+) {
+  let node: AudioWorkletNode;
+  try {
+    let loading = modules.get(ctx);
+    if (!loading) {
+      loading = ctx.audioWorklet.addModule(processorUrl);
+      modules.set(ctx, loading);
+    }
+    await loading;
+    node = new AudioWorkletNode(ctx, "pingpong-input", {
+      processorOptions: controls(useAudio.getState()),
+      channelCount: 1,
+      channelCountMode: "explicit",
+      outputChannelCount: [1],
+    });
+  } catch {
+    modules.delete(ctx);
+    return manualInput(ctx, src, out);
+  }
+  const unsubscribe = useAudio.subscribe((state) =>
+    node.port.postMessage(controls(state)),
+  );
+  src.connect(node).connect(out);
+  function release() {
+    unsubscribe();
+    node.onprocessorerror = null;
+    node.port.postMessage(null);
+    node.port.close();
+    node.disconnect();
+    src.disconnect();
+  }
+  let cleanup = release;
+  node.onprocessorerror = () => {
+    release();
+    cleanup = manualInput(ctx, src, out);
+  };
+  return () => cleanup();
+}
+
+function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
+  warn("자동 소음 보정을 사용할 수 없어 수동 입력 기준만 적용해요.");
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 2048;
+  const data = new Float32Array(meter.fftSize);
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  src.connect(meter).connect(gain).connect(out);
+  let until = 0;
+  function tick() {
+    const { threshold, send } = useAudio.getState();
+    meter.getFloatTimeDomainData(data);
+    if (aboveThreshold(rms(data), threshold)) until = ctx.currentTime + 0.18;
+    gain.gain.setTargetAtTime(
+      ctx.currentTime < until ? send / 100 : 0,
+      ctx.currentTime,
+      0.005,
+    );
+  }
+  tick();
+  const timer = setInterval(tick, 20);
+  return () => {
+    clearInterval(timer);
+    src.disconnect();
+    meter.disconnect();
+    gain.disconnect();
+  };
+}
+
 function microphoneProcessor() {
   let release = () => {};
   return {
@@ -122,33 +217,11 @@ function microphoneProcessor() {
     processedTrack: undefined as MediaStreamTrack | undefined,
     async init({ track, audioContext: ctx }: AudioProcessorOptions) {
       const src = ctx.createMediaStreamSource(new MediaStream([track]));
-      const meter = ctx.createAnalyser();
-      meter.fftSize = 2048;
-      const data = new Float32Array(meter.fftSize);
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
       const out = ctx.createMediaStreamDestination();
-      src.connect(meter).connect(gain).connect(out);
+      const disconnect = await connectInput(ctx, src, out);
       this.processedTrack = out.stream.getAudioTracks()[0];
-      let until = 0;
-      function tick() {
-        const { threshold, send } = useAudio.getState();
-        meter.getFloatTimeDomainData(data);
-        if (aboveThreshold(rms(data), threshold))
-          until = ctx.currentTime + 0.18;
-        gain.gain.setTargetAtTime(
-          ctx.currentTime < until ? send / 100 : 0,
-          ctx.currentTime,
-          0.005,
-        );
-      }
-      tick();
-      const timer = setInterval(tick, 20);
       release = () => {
-        clearInterval(timer);
-        src.disconnect();
-        meter.disconnect();
-        gain.disconnect();
+        disconnect();
         out.stream.getTracks().forEach((t) => t.stop());
       };
     },
