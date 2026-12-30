@@ -2,7 +2,8 @@ import { expect, test, vi } from "vitest";
 import { NoiseGate } from "./noiseGate";
 import { connectInput, restore, useAudio, setAutoNoise } from "./audioSettings";
 
-test("기존 장치와 수동 감도를 복원하며 자동 보정은 선택한 경우에만 켠다", () => {
+test("새 기기는 자동으로 보정하고 기존 수동 설정과 끄기 선택은 유지한다", () => {
+  expect(restore(null).autoNoise).toBe(true);
   const old = JSON.stringify({
     input: "mic",
     output: "",
@@ -20,6 +21,9 @@ test("기존 장치와 수동 감도를 복원하며 자동 보정은 선택한 
     true,
   );
   setAutoNoise(false);
+  expect(restore(localStorage.getItem("pingpong.audio.v1")).autoNoise).toBe(
+    false,
+  );
 });
 test("배경이 커지거나 다시 조용해지면 같은 크기의 신호 판정이 바뀐다", () => {
   const gate = new NoiseGate();

@@ -8,6 +8,7 @@ import {
   selectDevice,
   useAudio,
   connectInput,
+  microphoneOptions,
   setAutoNoise,
 } from "./audioSettings";
 import "./audioSettings.css";
@@ -33,6 +34,7 @@ function Controls() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
+  const [suppression, setSuppression] = useState("");
   const meter = useRef<HTMLMeterElement>(null);
   const stop = useRef(() => {});
   useEffect(() => {
@@ -78,12 +80,7 @@ function Controls() {
       if (ended) return;
       if (input) {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            noiseSuppression: true,
-            echoCancellation: true,
-            autoGainControl: true,
-            ...(state.input ? { deviceId: { exact: state.input } } : {}),
-          },
+          audio: microphoneOptions(state.input),
         });
         if (ended) {
           stream.getTracks().forEach((t) => t.stop());
@@ -102,6 +99,18 @@ function Controls() {
           return;
         }
         const data = new Float32Array(analyser.fftSize);
+        const settings = stream.getAudioTracks()[0].getSettings();
+        const isolation =
+          "voiceIsolation" in settings && settings.voiceIsolation === true;
+        setSuppression(
+          isolation
+            ? "음성 분리 적용 중"
+            : settings.noiseSuppression === undefined
+              ? "적용 여부 확인 불가"
+              : settings.noiseSuppression
+                ? "적용 중"
+                : "꺼짐",
+        );
         setTesting(true);
         timer = window.setInterval(() => {
           analyser.getFloatTimeDomainData(data);
@@ -200,6 +209,7 @@ function Controls() {
       >
         {testing ? "테스트 중지" : "마이크 테스트"}
       </button>
+      {testing && <small role="status">기기 소음 억제 · {suppression}</small>}
       <meter
         aria-label="입력 레벨"
         ref={meter}

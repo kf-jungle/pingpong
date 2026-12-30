@@ -27,7 +27,7 @@ export function restore(raw: string | null): Settings {
     send: 100,
     listen: 100,
     threshold: 0,
-    autoNoise: false,
+    autoNoise: true,
   };
 }
 function read() {
@@ -234,6 +234,17 @@ function microphoneProcessor() {
     },
   };
 }
+// 장치 선택만 필수로 지정한다. 브라우저가 지원하지 않는 음성 처리는 건너뛴다.
+export function microphoneOptions(input: string) {
+  return {
+    noiseSuppression: true,
+    echoCancellation: true,
+    autoGainControl: true,
+    voiceIsolation: true,
+    ...(input ? { deviceId: { exact: input } } : {}),
+  };
+}
+
 export async function microphone(room: Room, on: boolean) {
   const { Track, isAudioTrack } = await import("livekit-client");
   const local = room.localParticipant;
@@ -243,7 +254,7 @@ export async function microphone(room: Room, on: boolean) {
   }
   const { input } = useAudio.getState();
   const [track] = await local.createTracks({
-    audio: input ? { deviceId: { exact: input } } : true,
+    audio: microphoneOptions(input),
     video: false,
   });
   try {
