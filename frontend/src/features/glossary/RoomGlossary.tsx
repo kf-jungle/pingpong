@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
+import { LanguageChoice, RequiredField } from "../room/formFields";
 import type { Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
 import {
@@ -19,6 +21,8 @@ import "./roomGlossary.css";
 
 const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
 type Language = Term["sourceLang"];
+// MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
+const newTermLanguages = ["ko", "en"] as const;
 /** 화면에서 본 지금 번역과 뜻 */
 type Seen = Pick<Term, "translations" | "meaning">;
 type Draft = {
@@ -73,11 +77,14 @@ export function RoomGlossary({
       }),
     [client, roomId],
   );
-  // MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
   const [draft, setDraft] = useState(() =>
     emptyDraft(speakLang === "en" ? "en" : "ko"),
   );
   const clear = () => setDraft((now) => emptyDraft(now.sourceLang));
+  // 빈칸으로 저장을 눌렀을 때만 이유를 보여 준다.
+  const [tried, setTried] = useState(false);
+  const blank = (text: string, reason: string) =>
+    tried && !text.trim() ? reason : undefined;
   // 저장, 취소, 삭제로 적던 칸이나 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 그때만 목록 제목으로 옮긴다.
   const list = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -157,6 +164,7 @@ export function RoomGlossary({
   const changing = save.isPending || remove.isPending;
 
   function resetResults() {
+    setTried(false);
     save.reset();
     preview.reset();
     remove.reset();
@@ -195,11 +203,19 @@ export function RoomGlossary({
   // 저장이 거절된 뒤에는 지금 뜻이 바뀌어 있을 수 있다. 처음 연 값과 비교해야 사용자가 바꾼 것만 안다.
   const meaningEdited = meaning !== (draft.editing?.meaning ?? "");
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.showTranslation || changing || preview.isPending || !terms.data)
       return;
     resetResults();
+    if (!draft.sourceText.trim() || !draft.translation.trim()) {
+      // 화면 낭독기가 이유까지 읽도록 오류를 먼저 그린 뒤 초점을 옮긴다.
+      flushSync(() => setTried(true));
+      event.currentTarget
+        .querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+      return;
+    }
     const term: RoomTermInput = {
       sourceText: draft.sourceText.trim(),
       sourceLang: draft.sourceLang,
@@ -221,44 +237,41 @@ export function RoomGlossary({
   const made = preview.data?.translations[target];
   return (
     <div className="room-terms">
-      <form onSubmit={submit}>
+      <form noValidate onSubmit={submit}>
         {!draft.editing && (
-          <label>
-            용어 언어
-            <select
+          <div className="room-terms-language">
+            <p>용어 언어</p>
+            <LanguageChoice
+              label="용어 언어"
+              name="term_lang"
+              langs={newTermLanguages}
               value={draft.sourceLang}
               disabled={changing}
-              onChange={(e) =>
-                changeSource({
-                  sourceLang: e.target.value === "en" ? "en" : "ko",
-                  seen: undefined,
-                })
-              }
-            >
-              <option value="ko">한국어</option>
-              <option value="en">영어</option>
-            </select>
-          </label>
+              onChange={(sourceLang) => {
+                // 이미 고른 언어를 눌렀을 때 AI가 만든 번역을 지우지 않는다.
+                if (sourceLang === draft.sourceLang) return;
+                changeSource({ sourceLang, seen: undefined });
+              }}
+            />
+          </div>
         )}
-        <label>
-          {languages[draft.sourceLang]} 용어
-          <input
-            required
-            pattern=".*\S.*"
-            maxLength={100}
-            placeholder={
-              draft.sourceLang === "en" ? "예: one shot" : "예: 확킬"
-            }
-            value={draft.sourceText}
-            readOnly={!!draft.editing || save.isPending}
-            onChange={(e) =>
-              changeSource({
-                sourceText: e.target.value,
-                seen: undefined,
-              })
-            }
-          />
-        </label>
+        <RequiredField
+          label={languages[draft.sourceLang] + " 용어"}
+          error={blank(
+            draft.sourceText,
+            languages[draft.sourceLang] + " 용어를 입력해 주세요.",
+          )}
+          maxLength={100}
+          placeholder={draft.sourceLang === "en" ? "예: one shot" : "예: 확킬"}
+          value={draft.sourceText}
+          readOnly={!!draft.editing || save.isPending}
+          onChange={(e) =>
+            changeSource({
+              sourceText: e.target.value,
+              seen: undefined,
+            })
+          }
+        />
         <label>
           뜻
           <input
@@ -298,28 +311,28 @@ export function RoomGlossary({
           <p role="alert">{previewErrorMessage(preview.error)}</p>
         )}
         {draft.showTranslation && (
-          <label>
-            {languages[target]} 번역
-            <input
-              required
-              pattern=".*\S.*"
-              maxLength={100}
-              placeholder={target === "en" ? "예: finish him" : "예: 딸피"}
-              value={draft.translation}
-              readOnly={save.isPending}
-              // 직접 적겠다고 누른 버튼은 사라지므로, 키보드로 이어서 적을 수 있게 옮겨 준다.
-              autoFocus={!draft.translation}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  translation: e.target.value,
-                  fromAi: false,
-                  // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
-                  seen: shown ?? { translations: {}, meaning: null },
-                })
-              }
-            />
-          </label>
+          <RequiredField
+            label={languages[target] + " 번역"}
+            error={blank(
+              draft.translation,
+              languages[target] + " 번역을 입력해 주세요.",
+            )}
+            maxLength={100}
+            placeholder={target === "en" ? "예: finish him" : "예: 딸피"}
+            value={draft.translation}
+            readOnly={save.isPending}
+            // 직접 적겠다고 누른 버튼은 사라지므로, 키보드로 이어서 적을 수 있게 옮겨 준다.
+            autoFocus={!draft.translation}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                translation: e.target.value,
+                fromAi: false,
+                // 적는 사이 다른 사람이 고치면 목록이 바뀐다. 적기 시작할 때 본 번역과 비교해야 덮어쓰지 않는다.
+                seen: shown ?? { translations: {}, meaning: null },
+              })
+            }
+          />
         )}
         {shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
         {current && <p>지금 번역: {current}</p>}

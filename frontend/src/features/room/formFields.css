@@ -1,0 +1,69 @@
+/* 방 만들기, 초대 입장, 방 용어집이 함께 쓴다. 화면마다 있는 input, label, p의 기본 모양보다 앞서도록 범위를 적는다. */
+.room-required::after {
+  content: " *";
+  content: " *" / "";
+  color: #cd354c;
+}
+:is(.room-page, .cr-dialog) .room-error {
+  margin-top: 6px;
+  color: #cd354c;
+  font-size: 13px;
+}
+:is(.room-page, .cr-dialog) .required-field label input[aria-invalid="true"] {
+  border-color: #cd354c;
+  outline-color: #ec8c99;
+  background: #fff6f7;
+}
+.pp-choice {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+/* 서비스 글꼴에 없는 일본어와 중국어는 더 큰 글꼴로 그려진다. 고를 때 아래가 밀리지 않게 버튼 높이를 고정한다. */
+:is(.room-page, .cr-dialog) .pp-choice label {
+  position: relative;
+  display: block;
+  height: 44px;
+}
+:is(.room-page, .cr-dialog) .pp-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pp-choice input:disabled {
+  pointer-events: none;
+}
+.pp-choice span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.pp-choice input:hover + span {
+  background: #f7f8fa;
+}
+.pp-choice input:checked + span {
+  border-color: #6600ff;
+  background: #6600ff;
+  color: white;
+  /* 고대비 모드가 색을 바꾸면 어느 언어를 골랐는지 보이지 않는다. */
+  forced-color-adjust: none;
+}
+.pp-choice input:focus-visible + span {
+  outline: 2px solid #6600ff;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-choice span {
+    transition: none;
+  }
+}
