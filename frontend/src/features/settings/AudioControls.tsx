@@ -10,7 +10,7 @@ import {
   microphoneOptions,
   setAutoNoise,
   setDeviceSuppression,
-  watchSuppression,
+  suppressionMatches,
   thresholdPower,
 } from "../call/audioSettings";
 export function AudioControls({ children }: { children: ReactNode }) {
@@ -18,6 +18,7 @@ export function AudioControls({ children }: { children: ReactNode }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const [testing, setTesting] = useState(false);
   const [suppression, setSuppression] = useState("");
   const [limit, setLimit] = useState(0);
@@ -70,13 +71,49 @@ export function AudioControls({ children }: { children: ReactNode }) {
     let unwatch: (() => void) | undefined;
     let disconnect: (() => void) | undefined;
     let ended = false;
+    let paused = false;
+    let inputId = "";
+    let outputId = "";
+    function interrupt() {
+      if (ended || paused) return;
+      paused = true;
+      clearInterval(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      monitor.disconnect();
+      setLimit(0);
+      setPower(0);
+      setInterrupted(true);
+      setError(
+        "테스트 장치 연결이 끊겨 재생을 멈췄어요. 테스트를 종료하면 통화가 재개돼요.",
+      );
+    }
+    async function checkDevices() {
+      const list = await navigator.mediaDevices
+        .enumerateDevices()
+        .catch(() => null);
+      if (!list || ended || paused) return;
+      if (
+        (inputId &&
+          !list.some(
+            (d) => d.kind === "audioinput" && d.deviceId === inputId,
+          )) ||
+        (outputId &&
+          !list.some(
+            (d) => d.kind === "audiooutput" && d.deviceId === outputId,
+          ))
+      )
+        interrupt();
+    }
     const finish = () => {
       if (ended) return;
       ended = true;
       clearInterval(timer);
       monitor.disconnect();
       unsubscribe();
-      navigator.mediaDevices?.removeEventListener?.("devicechange", finish);
+      navigator.mediaDevices?.removeEventListener?.(
+        "devicechange",
+        checkDevices,
+      );
       window.removeEventListener("pagehide", finish);
       unwatch?.();
       disconnect?.();
@@ -86,15 +123,17 @@ export function AudioControls({ children }: { children: ReactNode }) {
       setPower(0);
       useAudio.setState({ monitoring: false });
       setTesting(false);
+      if (paused) setError("");
+      setInterrupted(false);
     };
     stop.current = finish;
     window.addEventListener("pagehide", finish);
-    navigator.mediaDevices?.addEventListener?.("devicechange", finish);
     try {
       await ctx.resume();
       if (ended) return;
 
       if (state.output && "setSinkId" in ctx) {
+        outputId = state.output;
         await (
           ctx as AudioContext & { setSinkId(id: string): Promise<void> }
         ).setSinkId(state.output);
@@ -111,22 +150,76 @@ export function AudioControls({ children }: { children: ReactNode }) {
       if (ended) return;
       setDevices(list);
       const analyser = ctx.createAnalyser();
-      disconnect = await connectInput(
-        ctx,
-        ctx.createMediaStreamSource(stream),
-        analyser,
-        setLimit,
-      );
+      let track = stream.getAudioTracks()[0];
+      inputId = track.getSettings().deviceId || state.input;
+      navigator.mediaDevices.addEventListener("devicechange", checkDevices);
+      void checkDevices();
+      track.addEventListener("ended", interrupt, { once: true });
+      const input = ctx.createGain();
+      let source = ctx.createMediaStreamSource(stream);
+      source.connect(input);
+      disconnect = await connectInput(ctx, input, analyser, setLimit);
       if (ended) {
         disconnect();
         return;
       }
       const data = new Float32Array(analyser.fftSize);
-      const track = stream.getAudioTracks()[0];
-      unwatch = watchSuppression(track);
-      track.addEventListener("ended", finish, { once: true });
+      if (paused || track.readyState === "ended") {
+        interrupt();
+        return;
+      }
+      // 테스트를 종료하지 않고 캡처만 교체한다. 늦게 도착한 이전 요청은 즉시 해제한다.
+      let version = 0;
+      async function updateSuppression(enabled: boolean) {
+        const request = ++version;
+        if (ended || paused) return;
+        // Chrome은 같은 장치가 열려 있으면 이전 캡처 설정을 재사용한다.
+        track.removeEventListener("ended", interrupt);
+        source.disconnect();
+        track.stop();
+        if (useAudio.getState().busy) return;
+        try {
+          const next = await navigator.mediaDevices.getUserMedia({
+            audio: microphoneOptions(inputId),
+          });
+          if (ended || paused || version !== request) {
+            next.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          stream = next;
+          track = next.getAudioTracks()[0];
+          track.addEventListener("ended", interrupt, { once: true });
+          source = ctx.createMediaStreamSource(next);
+          source.connect(input);
+          setError(
+            suppressionMatches(track.getSettings(), enabled)
+              ? ""
+              : "테스트 마이크의 잡음 제거 변경을 확인할 수 없어요.",
+          );
+        } catch {
+          if (!ended && !paused && version === request) {
+            interrupt();
+            setError(
+              "테스트 마이크를 다시 열지 못했어요. 테스트를 종료하면 통화가 재개돼요.",
+            );
+          }
+        }
+      }
+      unwatch = useAudio.subscribe((next, prev) => {
+        if (
+          next.suppression !== prev.suppression ||
+          (prev.busy && !next.busy && track.readyState === "ended")
+        )
+          void updateSuppression(next.suppression);
+      });
+      if (state.suppression !== useAudio.getState().suppression)
+        void updateSuppression(useAudio.getState().suppression);
       analyser.connect(monitor).connect(ctx.destination);
       timer = window.setInterval(() => {
+        if (track.readyState === "ended") {
+          setSuppression("변경 중");
+          return;
+        }
         const settings = track.getSettings();
         const isolation =
           "voiceIsolation" in settings && settings.voiceIsolation === true;
@@ -223,9 +316,10 @@ export function AudioControls({ children }: { children: ReactNode }) {
             className="sy-toggle"
             onClick={(event) => {
               event.stopPropagation();
-              setDeviceSuppression(!state.suppression);
+              void setDeviceSuppression(!state.suppression);
             }}
             role="switch"
+            disabled={state.busy || interrupted}
             aria-label="잡음 제거"
             aria-checked={state.suppression}
           >
@@ -303,7 +397,11 @@ export function AudioControls({ children }: { children: ReactNode }) {
           disabled={playing || (!testing && state.monitoring)}
           onClick={() => (testing ? stop.current() : void test())}
         >
-          {testing ? "테스트 중지" : "마이크 테스트"}
+          {interrupted
+            ? "테스트 종료"
+            : testing
+              ? "테스트 중지"
+              : "마이크 테스트"}
         </button>
         <SpeakerTest
           output={state.output}
@@ -316,7 +414,7 @@ export function AudioControls({ children }: { children: ReactNode }) {
         테스트 중에는 통화 송수신을 잠시 멈추고 내 목소리만 들려드려요. 소리가
         울리지 않도록 헤드셋을 사용해 주세요.
       </p>
-      {testing && (
+      {testing && !interrupted && (
         <p role="status" className="mut sm">
           기기 소음 억제 · {suppression}
         </p>

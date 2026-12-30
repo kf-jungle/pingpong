@@ -64,8 +64,63 @@ function save(change: Partial<Settings>) {
 export function setAutoNoise(autoNoise: boolean) {
   save({ autoNoise });
 }
-export function setDeviceSuppression(suppression: boolean) {
+export function suppressionMatches(
+  settings: MediaTrackSettings,
+  enabled: boolean,
+) {
+  const isolation =
+    "voiceIsolation" in settings && settings.voiceIsolation === true;
+  return enabled
+    ? isolation || settings.noiseSuppression === true
+    : !isolation && settings.noiseSuppression === false;
+}
+
+export async function setDeviceSuppression(suppression: boolean) {
+  if (useAudio.getState().busy) return;
+  const room = current;
+  if (room) useAudio.setState({ busy: true, notice: "" });
   save({ suppression });
+  if (!room) return;
+  try {
+    const { Track } = await import("livekit-client");
+    if (current !== room) return;
+    const publication = () =>
+      room.localParticipant.getTrackPublication(Track.Source.Microphone)
+        ?.audioTrack;
+    const track = publication();
+    if (!track) return;
+    const currentTrack = () => current === room && publication() === track;
+    const applied = () =>
+      suppressionMatches(track.getSourceTrackSettings(), suppression);
+    // Chrome은 제약 적용 성공을 반환해도 실제 캡처 설정이 유지될 수 있다.
+    await track
+      .applyConstraints({
+        noiseSuppression: suppression,
+        voiceIsolation: suppression,
+      })
+      .catch(() => {});
+    if (!currentTrack() || applied()) return;
+    if (track.isMuted) {
+      warn(
+        "마이크가 꺼져 있어 잡음 제거 변경은 다음 마이크 연결부터 적용돼요.",
+      );
+      return;
+    }
+    try {
+      await track.restartTrack(microphoneOptions(useAudio.getState().input));
+    } catch {
+      if (currentTrack())
+        await disableMicrophone(
+          room,
+          "잡음 제거를 변경하다 마이크 연결이 끊겼어요. 입력 장치를 다시 선택해 주세요.",
+        );
+      return;
+    }
+    if (currentTrack() && !applied())
+      warn("통화 마이크의 잡음 제거 변경을 확인할 수 없어요.");
+  } finally {
+    if (current === room) useAudio.setState({ busy: false });
+  }
 }
 export function level(name: "send" | "listen" | "threshold", value: number) {
   save({ [name]: value });
@@ -271,33 +326,6 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
   };
 }
 
-export function watchSuppression(track: MediaStreamTrack) {
-  let active = true;
-  async function apply(enabled: boolean) {
-    try {
-      const constraints = {
-        ...track.getConstraints(),
-        noiseSuppression: enabled,
-        voiceIsolation: enabled,
-      };
-      await track.applyConstraints(constraints);
-    } catch {
-      if (active) warn("이 기기에서는 소음 억제를 변경하지 못했어요.");
-    }
-  }
-  const unsubscribe = useAudio.subscribe((state, last) => {
-    if (state.suppression !== last.suppression) void apply(state.suppression);
-  });
-  if (
-    track.getConstraints().noiseSuppression !== useAudio.getState().suppression
-  )
-    void apply(useAudio.getState().suppression);
-  return () => {
-    active = false;
-    unsubscribe();
-  };
-}
-
 function microphoneProcessor() {
   let release = () => {};
   return {
@@ -316,12 +344,10 @@ function microphoneProcessor() {
       }
       sync();
       const unsubscribe = useAudio.subscribe(sync);
-      const stopWatching = watchSuppression(track);
       this.processedTrack = out.stream.getAudioTracks()[0];
       release = () => {
         unsubscribe();
         src.disconnect();
-        stopWatching();
         disconnect();
         out.stream.getTracks().forEach((t) => t.stop());
       };

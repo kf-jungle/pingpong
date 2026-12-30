@@ -92,6 +92,11 @@ test("입장 화면에 별도 설정 버튼 없이 마이크와 스피커 설정
   await expect.poll(value, { intervals: [50, 100] }).toBeGreaterThan(0);
   await expect(page.getByText(/자동 입력 기준/)).toBeVisible();
   await toggle.click();
+  await expect(page.getByText("기기 소음 억제 · 꺼짐")).toBeVisible();
+  await toggle.click();
+  await expect(page.getByText("기기 소음 억제 · 적용 중")).toBeVisible();
+  await toggle.click();
+  await expect(page.getByText("기기 소음 억제 · 꺼짐")).toBeVisible();
   await expect(auto).toBeChecked();
   await auto.click();
   await slider.press("End");
@@ -181,6 +186,21 @@ test("권한 거부와 장치 변경 후 테스트를 종료하고 통화 음량
   await page.evaluate(() => {
     navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
   });
+  await page.waitForFunction(
+    async () => (await navigator.mediaDevices.enumerateDevices()).length > 0,
+  );
+  await expect(page.getByRole("button", { name: "테스트 중지" })).toBeVisible();
+  expect(await callVolume()).toBe(0);
+  await page.evaluate(() => {
+    const devices = navigator.mediaDevices;
+    const list = devices.enumerateDevices.bind(devices);
+    devices.enumerateDevices = async () =>
+      (await list()).filter((d) => d.kind !== "audioinput");
+    devices.dispatchEvent(new Event("devicechange"));
+  });
+  await expect(page.getByText(/테스트 장치 연결이 끊겨/)).toBeVisible();
+  expect(await callVolume()).toBe(0);
+  await page.getByRole("button", { name: "테스트 종료" }).click();
   await expect(start).toBeEnabled();
   expect(await callVolume()).toBe(1);
 });
@@ -193,6 +213,7 @@ test("마이크 전환 실패 후 신호를 복구하고 이전 장치까지 실
     const path = "/e2e/noiseRoom.ts";
     return (await import(path)).checkDeviceRecovery();
   });
+  expect(result.applied).toEqual([false, true]);
   expect(result.restored).toEqual(
     Array(3).fill({ attempts: 2, signal: true, enabled: true }),
   );

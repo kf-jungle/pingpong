@@ -7,6 +7,7 @@ import {
 import {
   bindAudio,
   selectDevice,
+  setDeviceSuppression,
   microphone,
   useAudio,
 } from "../src/features/call/audioSettings";
@@ -122,6 +123,11 @@ export async function checkDeviceRecovery() {
       src.disconnect();
       return signal;
     }
+    const applied = [];
+    for (const enabled of [false, true]) {
+      await setDeviceSuppression(enabled);
+      applied.push(track.getSourceTrackSettings().noiseSuppression);
+    }
     const restored = [];
     for (const failure of [
       "NotFoundError",
@@ -147,7 +153,7 @@ export async function checkDeviceRecovery() {
     await selectDevice("input", "");
     await microphone(room, true);
     const resumed = local.isMicrophoneEnabled && (await signalPresent());
-    return { restored, enabled, notice, resumed };
+    return { applied, restored, enabled, notice, resumed };
   } finally {
     devices.getUserMedia = capture;
     local.trackPublications.clear();
