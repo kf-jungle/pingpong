@@ -43,6 +43,9 @@
 
 ## 데스크톱과 오버레이
 
+[웹·앱 파티 통화 설계 이력 (PP-40)](PP-40.md)
+[게임 오버레이 설계 이력 (PP-83)](PP-83.md)
+
 [소희](../guide/responsibilities.md#소희) · 설계 중심
 
 - **전달**　[N14 음량 제어 · 지호](../agreements/README.md#n14)
