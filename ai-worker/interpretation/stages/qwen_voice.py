@@ -10,6 +10,7 @@ from array import array
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 
+from interpretation import diagnostics
 from interpretation.stages.tts import PLAYABLE_BYTES, TtsRequest, TtsResult, lift_limit
 from interpretation.stages.voice import DEFAULT_VOICE_POOL
 
@@ -118,7 +119,8 @@ async def synthesize_default(
             raise TimeoutError
     except TimeoutError:
         error_code = "TTS_TIMEOUT"
-    except (KeyError, ValueError, OSError, EOFError, wave.Error):
+    except (KeyError, ValueError, OSError, EOFError, wave.Error) as exc:
+        diagnostics.note_error(exc)
         error_code = "TTS_FAILED"
     duration_ms = round((time.monotonic() - start) * 1000)
     if error_code is None and stream_pcm is None:
