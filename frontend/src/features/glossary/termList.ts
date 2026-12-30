@@ -38,6 +38,10 @@ export const targetOf = (source: Language): Language =>
 export type Draft = {
   /** 펼친 줄의 용어. 새 용어면 비어 있다. */
   id: string;
+  /** 펼칠 때마다 다른 번호. 닫은 칸이 기다리던 AI 번역을 다시 연 칸에 넣지 않게 한다. */
+  opening: number;
+  /** 펼쳤을 때 방에 있던 용어. 그사이 다른 사람이 지우고 새로 등록한 용어를 지우지 않게 한다. */
+  termId?: string;
   sourceText: string;
   sourceLang: Language;
   translation: string;

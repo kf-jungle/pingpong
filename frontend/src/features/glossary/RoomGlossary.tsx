@@ -112,7 +112,11 @@ export function RoomGlossary({
   const foldTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(foldTimer.current), []);
   const [tried, setTried] = useState(false);
+  const openings = useRef(0);
   const list = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  /** 마지막으로 적던 칸의 이름 */
+  const lastField = useRef("");
   const searching = !!query.trim();
 
   const save = useMutation({
@@ -131,8 +135,12 @@ export function RoomGlossary({
         return;
       // 입력한 번역은 남기고, 비교할 기준만 지금 번역으로 바꾼다.
       const key = wordKey(term);
-      const seen = lookup(data, key) ?? lookup(defaults.data, key);
-      setDraft((now) => now && { ...now, seen, conflicted: true });
+      const inRoom = lookup(data, key);
+      const seen = inRoom ?? lookup(defaults.data, key);
+      setDraft(
+        (now) =>
+          now && { ...now, seen, termId: inRoom?.termId, conflicted: true },
+      );
     },
   });
 
@@ -147,7 +155,7 @@ export function RoomGlossary({
     onSuccess: (made, asked) =>
       setDraft((now) =>
         // 기다리는 동안 칸을 닫거나 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
-        now?.id !== asked.id ||
+        now?.opening !== asked.opening ||
         now.sourceText !== asked.sourceText ||
         now.sourceLang !== asked.sourceLang ||
         now.meaning !== asked.meaning ||
@@ -185,12 +193,14 @@ export function RoomGlossary({
     [...(list.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find(
       (item) => item.dataset.key === key,
     );
-  /** 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 고치던 줄로, 줄이 없으면 목록 맨 위의 추가 버튼으로 옮긴다. */
+  /** 누른 버튼이 사라지면 키보드 위치가 창 밖으로 빠진다. 고치던 줄, 목록 맨 위의 추가 버튼, 찾기 칸 순서로 옮긴다. */
   function focusRow(key?: string) {
     const row = key ? itemOf(key) : undefined;
-    (row ?? list.current)
-      ?.querySelector("button")
-      ?.focus({ preventScroll: true });
+    // 접히는 칸에는 초점을 둘 수 없다.
+    const button = (row ?? list.current)?.querySelector<HTMLElement>(
+      "button:not([inert] *)",
+    );
+    (button ?? searchInput.current)?.focus({ preventScroll: true });
   }
 
   /** 펼친 칸을 바꾼다. 저장하거나 지우는 동안에는 결과를 보여 줄 칸을 그대로 둔다. */
@@ -239,6 +249,8 @@ export function RoomGlossary({
     turn(
       {
         id: key,
+        opening: ++openings.current,
+        termId: lookup(terms.data, key)?.termId,
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
         translation: term.translations[targetOf(term.sourceLang)] ?? "",
@@ -254,6 +266,7 @@ export function RoomGlossary({
   function add(sourceText = "") {
     turn({
       id: NEW,
+      opening: ++openings.current,
       sourceText,
       sourceLang: /[ㄱ-힣]/.test(sourceText)
         ? "ko"
@@ -284,12 +297,22 @@ export function RoomGlossary({
   // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
   const isListed = (key: string) =>
     [...roomRows, ...gameRows].some((row) => row.key === key);
-  const adding = !!draft && !isListed(draft.id);
-  // 옮겨진 칸에서도 키보드로 이어 적을 수 있게 한다.
+  // 옮긴 뒤에는 용어도 바꿀 수 있으므로, 같은 용어가 다시 생겨도 그 줄로 돌아가지 않는다.
+  if (draft && draft.id !== NEW && !isListed(draft.id))
+    setDraft({ ...draft, id: NEW, termId: undefined });
+  const adding = draft?.id === NEW;
+  // 다른 사람이 용어를 바꿔 칸이 다른 묶음으로 옮겨져도, 적던 칸에서 키보드로 이어 적게 한다.
+  const place =
+    draft && (adding ? "new" : lookup(terms.data, draft.id) ? "room" : "game");
   useEffect(() => {
-    if (adding && document.activeElement === document.body)
-      list.current?.querySelector<HTMLElement>("form input")?.focus();
-  }, [adding]);
+    if (!place || document.activeElement !== document.body) return;
+    const inputs = list.current?.querySelectorAll<HTMLInputElement>(
+      "[data-open] input:not([type=radio])",
+    );
+    [...(inputs ?? [])]
+      .find((input) => input.name === lastField.current)
+      ?.focus({ preventScroll: true });
+  }, [place]);
 
   // 펼치는 동안이나 오류가 나타날 때 칸이 아래로 잘리지 않게 목록을 함께 올린다.
   const openId = draft?.id;
@@ -349,7 +372,7 @@ export function RoomGlossary({
 
   const formOf = (of: Draft, isFolding: boolean) => {
     const known: GlossaryTerm | undefined = lookup(defaults.data, wordKey(of));
-    const isAdding = isFolding ? of.id === NEW : adding;
+    const isAdding = of.id === NEW;
     return (
       <TermForm
         // 접히는 칸과 펼치는 칸이 같은 자리에 와도 새로 펼친다.
@@ -357,7 +380,7 @@ export function RoomGlossary({
         draft={of}
         adding={isAdding}
         folding={isFolding}
-        inRoom={isAdding ? undefined : lookup(terms.data, of.id)}
+        inRoom={terms.data?.find((term) => term.termId === of.termId)}
         byDefault={known}
         shown={nowOf(of)}
         tried={tried}
@@ -406,8 +429,7 @@ export function RoomGlossary({
     );
   };
   const formIn = (id: string) => {
-    if (draft && (id === NEW ? adding : draft.id === id))
-      return formOf(draft, false);
+    if (draft?.id === id) return formOf(draft, false);
     return folding?.id === id ? formOf(folding, true) : undefined;
   };
 
@@ -468,7 +490,7 @@ export function RoomGlossary({
     <li
       key="new"
       className={"term-row" + (adding ? " picked" : "")}
-      data-key={adding ? draft.id : undefined}
+      data-key={adding ? NEW : undefined}
       data-open={adding || undefined}
     >
       {newForm}
@@ -500,7 +522,9 @@ export function RoomGlossary({
       title: where === "word" ? "단어" : "뜻",
       rows: searching
         ? [...roomRows, ...gameRows].filter(
-            ({ term }) => matchOf(term, query) === where,
+            // 고치는 사이 용어가 바뀌어 더는 맞지 않아도, 적던 칸은 사라지지 않게 한다.
+            ({ key, term }) =>
+              (matchOf(term, query) ?? (key === draft?.id && "word")) === where,
           )
         : [],
     }))
@@ -513,7 +537,7 @@ export function RoomGlossary({
     return [
       { id: "room", name: "방", label: "이 방", letters: letters(roomRows) },
       { id: "game", name: "게임", label: "게임", letters: letters(gameRows) },
-    ];
+    ].filter(({ id, letters }) => id === "room" || letters.length);
   }, [roomRows, gameRows]);
   const status = save.isSuccess
     ? "저장했어요. 다음 말부터 이 번역을 써요."
@@ -524,10 +548,16 @@ export function RoomGlossary({
         : "";
   const loading = terms.isPending || defaults.isPending;
   return (
-    <div className={"room-terms" + (viewer === "en" ? " english" : "")}>
+    <div
+      className={"room-terms" + (viewer === "en" ? " english" : "")}
+      onFocus={({ target }) => {
+        lastField.current = target.getAttribute("name") ?? "";
+      }}
+    >
       <label className="term-search">
         <Search size={17} aria-hidden="true" />
         <input
+          ref={searchInput}
           type="text"
           aria-label="용어 찾기"
           placeholder="용어나 번역으로 찾기"
@@ -605,9 +635,11 @@ export function RoomGlossary({
             </>
           )}
         </div>
-        {!loading && !searching && gameRows.length >= enoughToIndex && (
-          <IndexRail list={list} groups={railGroups} />
-        )}
+        {!loading &&
+          !searching &&
+          roomRows.length + gameRows.length >= enoughToIndex && (
+            <IndexRail list={list} groups={railGroups} />
+          )}
       </div>
       <p role="status" className="sr-only">
         {status}

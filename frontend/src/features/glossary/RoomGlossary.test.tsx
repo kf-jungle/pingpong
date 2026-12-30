@@ -543,6 +543,108 @@ test("번역을 만드는 동안 칸을 닫고 다른 용어를 열면, 늦게 �
   expect(field("영어 번역").value).toBe("holding");
 });
 
+test("번역을 만드는 동안 칸을 닫고 같은 용어를 다시 열어도, 늦게 온 번역을 넣지 않는다", async () => {
+  items = [{ ...term("camping"), meaning: "마무리" }];
+  reopen();
+  await startEditing();
+  let finish: (response: Response) => void = () => {};
+  onPreview = () => new Promise((resolve) => (finish = resolve));
+  makePreview();
+  await screen.findByRole("button", { name: "만드는 중" });
+  click("취소");
+  await startEditing();
+  finish(previewed("finish him", { en: "camping" }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(field("영어 번역").value).toBe("camping");
+});
+
+test("번역을 만든 뒤 저장하지 않고 지워도 그 용어만 지운다", async () => {
+  items = [{ ...term("camping"), meaning: "마무리" }];
+  reopen();
+  await startEditing();
+  onPreview = () => Promise.resolve(previewed("finish him", { en: "camping" }));
+  makePreview();
+  await waitFor(() => expect(field("영어 번역").value).toBe("finish him"));
+  onDelete = () => {
+    items = [];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  click("확킬 삭제");
+  await screen.findByText("아직 고친 용어가 없어요.");
+  expect(saves()).toEqual([]);
+});
+
+test("고치는 사이 다른 사람이 지우고 새로 등록한 용어는 지우지 못한다", async () => {
+  items = [term("camping")];
+  const client = reopen();
+  await startEditing();
+  items = [{ ...term("holding"), term_id: "t_9" }];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "확킬 삭제" })).toBeNull(),
+  );
+  expect(field("영어 번역").value).toBe("camping");
+
+  // 지금 번역을 보여 준 뒤에는 그 용어를 지울 수 있다.
+  onSave = conflict;
+  submit();
+  await screen.findByText("지금 번역: holding");
+  onDelete = () => {
+    items = [];
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  click("확킬 삭제");
+  await screen.findByText("아직 고친 용어가 없어요.");
+  expect(
+    server.mock.calls.find(([, init]) => init.method === "DELETE")![0],
+  ).toBe(path + "/t_9");
+});
+
+test("기본 용어를 고치는 사이 다른 사람이 방에 등록해도, 적던 칸에서 이어 적는다", async () => {
+  defaults = defaultTerms;
+  const client = reopen();
+  await startEditing("뚝배기");
+  field("영어 번역").focus();
+  change("영어 번역", "my li");
+  items = [{ ...term("pot"), source_text: "뚝배기" }];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await screen.findByRole("heading", { name: "이 방 1" });
+  expect(field("영어 번역").value).toBe("my li");
+  expect(document.activeElement).toBe(field("영어 번역"));
+  // 보지 못한 다른 사람의 용어를 지우는 버튼은 보여 주지 않는다.
+  expect(screen.queryByRole("button", { name: "뚝배기 되돌리기" })).toBeNull();
+});
+
+test("찾은 용어를 고치는 사이 번역이 바뀌어 찾던 말과 맞지 않아도, 적던 칸은 남는다", async () => {
+  items = [term("camping")];
+  const client = reopen();
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  search("camping");
+  await startEditing();
+  change("영어 번역", "mine");
+  items = [term("different")];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(field("영어 번역").value).toBe("mine");
+  click("취소");
+  screen.getByText("맞는 용어가 없어요");
+});
+
+test("새 용어 칸으로 옮긴 뒤 용어를 바꾸면, 전의 용어가 다시 생겨도 그 줄에 붙지 않는다", async () => {
+  items = [term("camping")];
+  const client = reopen();
+  await startEditing();
+  items = [];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await screen.findByLabelText("한국어 용어");
+  change("한국어 용어", "존버");
+  items = [term("camping")];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  await screen.findByRole("button", { name: "확킬 고치기" });
+  expect(field("한국어 용어").value).toBe("존버");
+  expect(row("확킬").getAttribute("aria-expanded")).toBe("false");
+});
+
 test("용어를 지우면 목록에서 사라지고, 고치던 칸도 닫힌다", async () => {
   items = [term("finish him")];
   reopen();
@@ -940,6 +1042,17 @@ test("맞는 용어가 없으면 찾던 말을 지우지 않고 그 자리에서
   await waitFor(() => expect(words()).toEqual(["민수집"]));
   // 저장한 용어가 찾던 말과 맞으면 찾기를 그대로 둔다.
   expect(field("용어 찾기").value).toBe("민수집");
+});
+
+test("찾던 말로 추가하다 취소하면, 칸이 접히는 동안에도 키보드 위치가 창 안에 남는다", async () => {
+  reduceMotion(false);
+  await screen.findByText("아직 고친 용어가 없어요.");
+  search("민수집");
+  click("‘민수집’ 추가하기");
+  click("취소");
+  expect(document.activeElement).toBe(field("용어 찾기"));
+  await screen.findByText("맞는 용어가 없어요");
+  expect(document.activeElement).toBe(field("용어 찾기"));
 });
 
 test("찾던 말과 다른 용어로 저장하면 찾기를 비우고 그 용어를 보여 준다", async () => {
