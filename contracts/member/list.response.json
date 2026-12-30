@@ -1,0 +1,10 @@
+{
+  "server_id": "s_1",
+  "server_name": "연습 서버",
+  "can_assign_admin": true,
+  "members": [
+    { "user_id": "u_1", "nickname": "하늘", "tag": "0001", "role": "owner" },
+    { "user_id": "u_2", "nickname": "바다", "tag": "0002", "role": "admin" },
+    { "user_id": "u_3", "nickname": "구름", "tag": "0003", "role": "member" }
+  ]
+}
