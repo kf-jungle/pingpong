@@ -24,6 +24,7 @@ record StageDurations(
         @Nullable
                 @PositiveOrZero
                 @Schema(
-                        description = "음성 합성 시간. 실행하지 않았으면 `null` (제안)",
+                        description =
+                                "합성을 맡긴 때부터 재생할 만큼 모일 때까지 걸린 시간. 실패했으면 실패할 때까지, 실행하지 않았으면 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
                 Integer tts) {}

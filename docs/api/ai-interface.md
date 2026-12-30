@@ -349,7 +349,7 @@ sequenceDiagram
 | `quality.recorded` | `stage_ms` | object | O | 단계별 처리 시간(밀리초). 0 이상 | 제안 |
 | `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 말끝이 확인된 뒤 음성 인식을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 인식 결과가 나온 뒤 번역을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` | 제안 |
-| `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 음성 합성 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 합성을 맡긴 때부터 재생할 만큼 모일 때까지 걸린 시간. 실패했으면 실패할 때까지, 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `total_ms` | integer 또는 null | O | 말끝 추정 시각부터 워커가 첫 소리를 내보낸 때까지의 시간(밀리초). 내보내지 않았으면 `null`. `result`가 `interpreted`면 필수. 청자 기기까지의 전송과 재생은 빠져 있음 | 제안 |
 | `quality.recorded` | `result` | string | O | 청자가 들은 것. `interpreted`(통역음), `original`(늦게 대신 들려준 원음), `live`(실시간 원음), `skipped`(내보내지 않음) | 제안 |
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |

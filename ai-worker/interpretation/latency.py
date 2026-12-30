@@ -34,18 +34,18 @@ class Latency:
     # 모델이 쓴 시간은 `diagnostics` 기록에 남는다.
     stt: int | None = None
     translate: int | None = None
-    # 합성을 시작한 뒤 재생할 만큼 모일 때까지
+    # 합성을 맡긴 때부터 재생할 만큼 모일 때까지. 실패했으면 실패할 때까지
     tts: int | None = None
     failed_stage: Stage | None = None
     # 실제로 내보낸 통역음의 목소리
     voice: Voice | None = None
 
-    def log(self, outcome: Outcome) -> int | None:
-        """통역음과 원음은 송출을 시작할 때 부른다. 대화 내용은 남기지 않는다.
+    def log(self, outcome: Outcome, output_at: float | None = None) -> int | None:
+        """대화 내용은 남기지 않는다. `output_at`은 송출을 시작한 시각(`time.monotonic()`)이다.
 
         말끝부터 송출을 시작할 때까지 걸린 시간을 돌려준다. 내보내지 않았으면 `None`이다.
         """
-        total = ms_since(self.ended_at) if outcome in ("interpreted", "original") else None
+        total = None if output_at is None else round((output_at - self.ended_at) * 1000)
         queue = None
         # 실패한 말은 제한 시간을 기다린 시간이 섞이므로 통역음만 나눈다.
         if outcome == "interpreted":

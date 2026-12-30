@@ -1,6 +1,7 @@
 """통역 품질 기록이 빠지거나 겹치지 않고, 전송이 실패해도 통역이 그대로인지 검증한다."""
 
 import asyncio
+import itertools
 import json
 import logging
 import time
@@ -8,6 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
@@ -240,3 +242,47 @@ def test_records_voice_actually_played(clone_failed: bool) -> None:
             assert event["data"]["voice"] == ("default" if clone_failed else "clone")
 
     _run(check)
+
+
+@pytest.mark.parametrize("tts_failed", [False, True])
+def test_diagnostic_log_and_record_share_timings(
+    tts_failed: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """같은 순간을 두 번 재면 값이 어긋나도록, 진단 로그의 시계를 읽을 때마다 50ms씩 앞당긴다."""
+    reads = itertools.count(1)
+    clock = SimpleNamespace(monotonic=lambda: time.monotonic() + next(reads) * 0.05)
+    played = asyncio.Event()
+
+    async def voice(
+        request: TtsRequest, play: Callable[[bytes], None], **options: object
+    ) -> TtsResult:
+        result = await _voice(request, play, fetch_wav=None, timeout_ms=0)
+        if tts_failed:
+            return replace(result, sample_rate_hz=None, error_code="TTS_FAILED")
+        return result
+
+    async def check() -> None:
+        async with _reports() as (reports, _), _call(voice) as (app, room):
+            app._reports = reports
+            app._tracks.sources["one"].capture_frame.side_effect = lambda _: played.set()
+            _say(app)
+            room.name = "r_1"
+            await played.wait()
+            [record] = [event["data"] for event in reports._pending.values()]
+            await app.close()
+        logs: dict[str, dict] = {}
+        for message in caplog.messages:
+            if message.startswith("PP45 "):
+                fields = json.loads(message.removeprefix("PP45 "))
+                logs.setdefault(fields["event"], fields)
+        synthesis, delivery = logs["synthesis"], logs["delivery"]
+        ended = synthesis["tts_end_at_ms" if tts_failed else "tts_ready_at_ms"]
+        assert record["stage_ms"]["tts"] == ended - synthesis["tts_submit_at_ms"]
+        assert record["total_ms"] == delivery["output_attempt_at_ms"]
+
+    with (
+        patch("interpretation.diagnostics.time", clock),
+        patch("interpretation.worker._to_playback_rate", return_value=PCM),
+        caplog.at_level("INFO"),
+    ):
+        _run(check)
