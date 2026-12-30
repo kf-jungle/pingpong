@@ -1,4 +1,3 @@
-import { AudioSettingsButton } from "../call/AudioSettingsButton";
 import { AvailableRoom } from "./RoomRecovery";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
@@ -724,7 +723,6 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               {roomEntryError(enter.error)}
             </p>
           )}
-          {!invalid && <AudioSettingsButton />}
           {!invalid && (
             <div className="room-actions">
               {(invite || profile) && (

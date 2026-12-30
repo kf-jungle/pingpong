@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("배경음과 타건음을 줄이고 짧은 지시의 시작과 입력 음량을 유지한다", async ({
+test("배경음과 타건음을 줄이고 짧은 지시의 시작과 마이크 음량을 유지한다", async ({
   page,
 }) => {
   await page.goto("/");
@@ -41,7 +41,7 @@ test.use({
     ],
   },
 });
-test("입장 전 보정 상태 확인과 음량 변경, 중지와 설정 복원", async ({
+test("입장 화면에 별도 설정 버튼 없이 마이크와 스피커 설정에서 보정과 음량을 바꾸고 복원한다", async ({
   page,
 }) => {
   await page.route("**/api/v1/invites/test-link", (route) =>
@@ -60,24 +60,28 @@ test("입장 전 보정 상태 확인과 음량 변경, 중지와 설정 복원"
     route.fulfill({ json: { state: "none" } }),
   );
   await page.goto("/i/test-link");
-  const open = page.getByRole("button", { name: "오디오 설정" });
-  await open.click();
-  const toggle = page.getByRole("checkbox", { name: "자동 소음 보정" });
+  await expect(page.getByLabel("닉네임")).toBeVisible();
+  await expect(page.getByRole("button", { name: "오디오 설정" })).toHaveCount(
+    0,
+  );
+  await page.goto("/screens/set-voice");
+  const toggle = page.getByRole("switch", { name: "잡음 제거" });
   await expect(toggle).toBeChecked();
   await page.getByRole("button", { name: "마이크 테스트" }).click();
   await expect(page.getByText(/기기 소음 억제/)).toBeVisible();
-  const meter = page.getByLabel("입력 레벨");
-  const value = () => meter.evaluate((el) => (el as HTMLMeterElement).value);
-  await expect.poll(value).toBeGreaterThan(0);
-  await toggle.uncheck();
-  await page.getByRole("slider", { name: "입력 음량" }).press("Home");
-  await expect.poll(value).toBe(0);
-  await page.getByRole("slider", { name: "입력 음량" }).press("End");
-  await expect.poll(value).toBeGreaterThan(0);
+  const meter = page.getByLabel("입력 크기");
+  const value = () =>
+    meter.evaluate((el) => Number(el.getAttribute("aria-valuenow")));
+  await expect.poll(value, { intervals: [50, 100] }).toBeGreaterThan(0);
+  await toggle.click();
+  await page.getByRole("slider", { name: "마이크 음량" }).press("Home");
+  await expect.poll(value, { intervals: [50, 100] }).toBe(0);
+  await page.getByRole("slider", { name: "마이크 음량" }).press("End");
+  await expect.poll(value, { intervals: [50, 100] }).toBeGreaterThan(0);
   await page.getByRole("button", { name: "테스트 중지" }).click();
-  await expect.poll(value).toBe(0);
+  await expect.poll(value, { intervals: [50, 100] }).toBe(0);
   await page.reload();
-  await open.click();
+  await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
 });
 
