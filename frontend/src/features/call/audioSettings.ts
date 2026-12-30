@@ -101,9 +101,7 @@ export async function setDeviceSuppression(suppression: boolean) {
       .catch(() => {});
     if (!currentTrack() || applied()) return;
     if (track.isMuted) {
-      warn(
-        "마이크가 꺼져 있어 잡음 제거 변경은 다음 마이크 연결부터 적용돼요.",
-      );
+      warn("음소거 중에 바꾼 잡음 제거 설정은 통화에 다시 들어오면 적용돼요.");
       return;
     }
     try {

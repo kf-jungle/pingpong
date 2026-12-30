@@ -4,6 +4,7 @@ import {
   bindAudio,
   microphone,
   selectDevice,
+  setDeviceSuppression,
   restore,
   useAudio,
   level,
@@ -167,5 +168,26 @@ test("이전 장치로 복구하는 동안 퇴장하면 새 통화에 영향을 
     expect(useAudio.getState().notice).toBe("");
   } finally {
     next();
+  }
+});
+
+test("음소거 중 잡음 제거가 바뀌지 않으면 마이크를 열지 않고 통화 재입장을 안내한다", async () => {
+  const audioTrack = {
+    isMuted: true,
+    applyConstraints: vi.fn().mockResolvedValue(undefined),
+    getSourceTrackSettings: () => ({ noiseSuppression: true }),
+    restartTrack: vi.fn(),
+  };
+  const localParticipant = { getTrackPublication: () => ({ audioTrack }) };
+  const end = bindAudio({ localParticipant } as unknown as Room, vi.fn());
+  try {
+    await setDeviceSuppression(false);
+    expect(audioTrack.restartTrack).not.toHaveBeenCalled();
+    expect(useAudio.getState().notice).toContain(
+      "통화에 다시 들어오면 적용돼요",
+    );
+    expect(useAudio.getState().suppression).toBe(false);
+  } finally {
+    end();
   }
 });
