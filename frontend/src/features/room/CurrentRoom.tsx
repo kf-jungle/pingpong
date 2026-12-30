@@ -763,7 +763,12 @@ function RoomView({
     ) : panel === "glossary" ? (
       session && (
         <RoomDialog title="방 용어집" close={close}>
-          <RoomGlossary session={session} speakLang={room.speakLang} />
+          <RoomGlossary
+            session={session}
+            speakLang={room.speakLang}
+            game={room.game}
+            map={room.map}
+          />
         </RoomDialog>
       )
     ) : panel === "voice" ? (

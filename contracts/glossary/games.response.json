@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "game": "pubg",
+      "name": "배틀그라운드",
+      "maps": [
+        {
+          "map": "erangel",
+          "name": "에란겔"
+        }
+      ]
+    },
+    {
+      "game": "valorant",
+      "name": "발로란트",
+      "maps": []
+    },
+    {
+      "game": "overwatch2",
+      "name": "오버워치 2",
+      "maps": []
+    },
+    {
+      "game": "lol",
+      "name": "리그 오브 레전드",
+      "maps": []
+    },
+    {
+      "game": "lostark",
+      "name": "로스트아크",
+      "maps": []
+    },
+    {
+      "game": "minecraft",
+      "name": "마인크래프트",
+      "maps": []
+    }
+  ]
+}

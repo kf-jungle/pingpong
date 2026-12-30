@@ -847,7 +847,7 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
   const detail = loadContract("room/detail.response.json");
   const request = vi.fn((url: string) =>
     Promise.resolve(
-      url.endsWith("/glossary")
+      url.includes("/glossary")
         ? Response.json({ items: [] })
         : new Response(detail),
     ),
@@ -867,7 +867,7 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RoomRealtime />
-        <RoomGlossary session={session} speakLang="ko" />
+        <RoomGlossary session={session} speakLang="ko" game="pubg" map={null} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
