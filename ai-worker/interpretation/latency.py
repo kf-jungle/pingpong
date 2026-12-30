@@ -30,6 +30,8 @@ class Latency:
     endpoint: int
     # 인식에 보낸 소리 길이. 말 앞뒤의 조용한 구간도 들어 있다.
     audio_ms: int
+    # 말끝이 확인된 뒤에 더 기다린 시간. 그 전에 미리 끝냈으면 0이다.
+    # 모델이 쓴 시간은 `diagnostics` 기록에 남는다.
     stt: int | None = None
     translate: int | None = None
     # 합성을 시작한 뒤 재생할 만큼 모일 때까지
