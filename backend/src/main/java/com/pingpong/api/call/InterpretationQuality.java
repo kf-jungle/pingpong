@@ -25,9 +25,11 @@ class InterpretationQuality {
                         """
                         INSERT INTO interpretation_quality
                             (event_id, room_id, utterance_id, source_lang, target_lang, speech_ended_at,
-                             endpoint_detected_at, stt_ms, translation_ms, tts_ms, total_ms, result, failed_stage)
+                             endpoint_detected_at, stt_ms, translation_ms, tts_ms, total_ms, result, failed_stage,
+                             audio_ms, voice)
                         SELECT :event, room_id, :utterance, :source, :target, :ended,
-                               :detected, :stt, :translation, :tts, :total, :result, :failed
+                               :detected, :stt, :translation, :tts, :total, :result, :failed,
+                               :audio, :voice
                         FROM rooms WHERE room_id = :room
                         ON CONFLICT (event_id) DO NOTHING
                         """)
@@ -44,12 +46,13 @@ class InterpretationQuality {
                 .param("total", data.totalMs(), Types.INTEGER)
                 .param("result", code(data.result()))
                 .param("failed", code(data.failedStage()), Types.VARCHAR)
+                .param("audio", data.audioMs(), Types.INTEGER)
+                .param("voice", code(data.voice()), Types.VARCHAR)
                 .update();
     }
 
     List<RoomMetricsResponse.Direction> summarize(String roomId) {
-        // shortcut: 20초를 넘겨 중간에 끊은 말은 말끝이 아니라서 판정 시간이 0에 가깝다. 100ms 미만이면
-        // 지연 계산에서 뺀다. 말끝 판단이 100ms보다 빨라지면 끊은 말을 따로 표시해야 한다.
+        // 지연 계산에 넣을 말(measured)은 뷰가 정한다.
         return jdbc.sql(
                         """
                         SELECT source_lang, target_lang,
@@ -60,13 +63,8 @@ class InterpretationQuality {
                             count(*) FILTER (WHERE result = 'skipped') AS skipped,
                             percentile_disc(0.5) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE measured) AS p50,
                             percentile_disc(0.95) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE measured) AS p95
-                        FROM (
-                            SELECT source_lang, target_lang, result, total_ms,
-                                result = 'interpreted' AND total_ms IS NOT NULL
-                                    AND endpoint_detected_at - speech_ended_at >= interval '100 milliseconds'
-                                    AS measured
-                            FROM interpretation_quality WHERE room_id = ?
-                        ) records
+                        FROM interpretation_quality_detail
+                        WHERE room_id = ?
                         GROUP BY source_lang, target_lang
                         ORDER BY source_lang, target_lang
                         """)
