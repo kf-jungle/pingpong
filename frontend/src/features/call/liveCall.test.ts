@@ -164,3 +164,46 @@ test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량�
   expect(reconnected.setVolume).toHaveBeenLastCalledWith(2);
   expect(first.setVolume).toHaveBeenLastCalledWith(0);
 });
+
+test("통화 오버레이는 현재 참여자의 자막만 받고 재연결 시 지운다", () => {
+  vi.stubGlobal("pingpongOverlay", vi.fn());
+  try {
+    const on = vi.spyOn(Room.prototype, "on");
+    let state!: CallState;
+    const call = createLiveCall(me, [me, speaker], (next) => {
+      state = next;
+    });
+    const room = on.mock.contexts[0] as Room;
+    const worker = { isAgent: true } as RemoteParticipant;
+    function send(id: string) {
+      room.emit(
+        RoomEvent.DataReceived,
+        new TextEncoder().encode(
+          JSON.stringify({
+            participant_id: id,
+            utterance_id: "sample",
+            stage: "translation",
+            text: "왼쪽",
+          }),
+        ),
+        worker,
+        undefined,
+        "speech.v1",
+      );
+    }
+    call.setParticipants([me, speaker]);
+    send("gone");
+    expect(state.overlay?.lines).toEqual([]);
+    send(speaker.participantId);
+    expect(state.overlay?.lines).toEqual([
+      [speaker.nickname, "", "왼쪽", "", speaker.participantId],
+    ]);
+    room.emit(RoomEvent.Reconnecting);
+    expect(state.overlay?.lines).toEqual([]);
+    send(speaker.participantId);
+    call.setParticipants([me]);
+    expect(state.overlay?.lines).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
