@@ -20,7 +20,23 @@ PATHS = {
         "ai-worker/uv.lock",
         WORKER_LOADER,
     ),
+    # 테스트만 바뀌면 서버 A를 다시 띄우지 않는다. 환경변수 이름은 새 컨테이너부터 적용된다.
+    "backend": (
+        "backend/.dockerignore",
+        "backend/Dockerfile",
+        "backend/build.gradle",
+        "backend/gradle",
+        "backend/gradlew",
+        "backend/settings.gradle",
+        "backend/src/main",
+        "infra/compose.backend.yaml",
+        "infra/parameters.py",
+    ),
+    # 화면은 contracts의 동의 문구를 가져다 쓴다. 웹은 다시 올려도 끊기지 않으므로 넓게 잡는다.
+    "web": ("contracts", "frontend"),
 }
+# 환경변수 값처럼 저장소 밖의 변경은 비교로 알 수 없어 수동 실행으로 다시 배포한다.
+MANUAL = ("backend", "worker")
 
 
 def git(repo: Path, *args: str) -> bytes:
@@ -104,8 +120,18 @@ def already_deployed(service: str, version: str) -> bool:
     return bool(statuses) and statuses[0]["state"] == "success"
 
 
-def deploy(service: str, version: str) -> None:
+def deploy_command(service: str, version: str) -> list[str]:
+    # A와 웹은 검사한 이미지와 빌드 파일을 그대로 배포한다. B와 C는 서버가 버전으로 파일을 받는다.
+    if service == "backend":
+        return ["bash", "infra/request-backend.sh", os.environ["IMAGE_DIGEST"]]
+    if service == "web":
+        return ["bash", "infra/deploy-web.sh", os.environ["WEB_DIST"]]
     instance = os.environ["INSTANCE_ID"]
+    return ["bash", "infra/request-deploy.sh", service, instance, version]
+
+
+def deploy(service: str, version: str) -> None:
+    command = deploy_command(service, version)
     # 워크플로의 네 가지 필수 검사 이후에만 호출한다. 검사한 커밋에 다른 변경을 자동 병합하지 않는다.
     record = deployments(
         "",
@@ -118,7 +144,7 @@ def deploy(service: str, version: str) -> None:
     statuses = f"/{record['id']}/statuses"
     try:
         subprocess.run(
-            ["bash", "infra/request-deploy.sh", service, instance, version],
+            command,
             env={k: v for k, v in os.environ.items() if k != "GH_TOKEN"},
             check=True,
             timeout=960,
@@ -126,7 +152,7 @@ def deploy(service: str, version: str) -> None:
     except (OSError, subprocess.SubprocessError):
         deployments(statuses, state="failure")
         raise
-    # SSM에서 서버 B의 연결 또는 서버 C의 워커 등록을 확인한 뒤에만 성공으로 남긴다.
+    # 서버 기동이나 연결, 워커 등록, 웹 게시를 확인한 뒤에만 성공으로 남긴다.
     deployments(statuses, state="success")
 
 
@@ -137,7 +163,7 @@ def main() -> None:
     args = parser.parse_args()
     service = args.service
     event = os.environ["GITHUB_EVENT_NAME"]
-    if event != "push" and not (service == "worker" and event == "workflow_dispatch"):
+    if event != "push" and not (service in MANUAL and event == "workflow_dispatch"):
         return
     if service == "worker" and not Path("ai-worker/interpretation/worker.py").is_file():
         return

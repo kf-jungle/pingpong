@@ -10,6 +10,7 @@ from unittest.mock import patch
 from infra import release
 
 INFRA = Path(__file__).resolve().parents[1]
+RECORD_IDS = {"media": 1, "worker": 2, "backend": 3, "web": 4}
 
 
 class DeploymentActionTests(unittest.TestCase):
@@ -29,12 +30,16 @@ class DeploymentActionTests(unittest.TestCase):
 case "$2" in
   'repos/test/pingpong/deployments?environment=dev-media&per_page=1') cat media.json ;;
   'repos/test/pingpong/deployments?environment=dev-worker&per_page=1') cat worker.json ;;
+  'repos/test/pingpong/deployments?environment=dev-backend&per_page=1') cat backend.json ;;
+  'repos/test/pingpong/deployments?environment=dev-web&per_page=1') cat web.json ;;
   'repos/test/pingpong/deployments/1/statuses?per_page=1') cat media-status.json ;;
   'repos/test/pingpong/deployments/2/statuses?per_page=1') cat worker-status.json ;;
+  'repos/test/pingpong/deployments/3/statuses?per_page=1') cat backend-status.json ;;
+  'repos/test/pingpong/deployments/4/statuses?per_page=1') cat web-status.json ;;
   *) exit 2 ;;
 esac""",
         )
-        for service in ("media", "worker"):
+        for service in RECORD_IDS:
             (self.root / f"{service}.json").write_text("[]")
         self.fake("sleep", "exit 0")
 
@@ -86,7 +91,7 @@ esac""",
     def record(self, service, output, state="success"):
         self.assertRegex(output, rb"^digest=[a-f0-9]{64}\n$")
         version = output.decode().strip().split("=")[1]
-        record = {"id": 1 if service == "media" else 2, "payload": {"digest": version}}
+        record = {"id": RECORD_IDS[service], "payload": {"digest": version}}
         (self.root / f"{service}.json").write_text(json.dumps([record]))
         statuses = [{"state": state}] if state else []
         (self.root / f"{service}-status.json").write_text(json.dumps(statuses))
@@ -139,15 +144,86 @@ esac""",
             self.commit()
             self.record("media", self.target("media"))
 
+    def push(self, path, value):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(value)
+        self.commit()
+
+    def test_A와_웹은_실행에_쓰는_파일이_바뀔_때만_배포한다(self):
+        self.git("init", "-q", "-b", "main")
+        for path in ("backend/src/main/App.java", "frontend/index.html"):
+            self.push(path, "initial")
+        for service in ("backend", "web"):
+            self.record(service, self.target(service))
+
+        def changed(path):
+            self.push(path, "updated")
+            services = [s for s in ("backend", "web") if self.target(s)]
+            for service in services:
+                self.record(service, self.target(service))
+            return services
+
+        for path, expected in {
+            "docs/qa/report.md": [],
+            "README.md": [],
+            "backend/src/test/AppTests.java": [],
+            "ai-worker/interpretation/worker.py": [],
+            "infra/README.md": [],
+            "backend/src/main/App.java": ["backend"],
+            "backend/src/main/resources/db/migration/V1__test.sql": ["backend"],
+            "backend/build.gradle": ["backend"],
+            "backend/Dockerfile": ["backend"],
+            "infra/parameters.py": ["backend"],
+            "infra/compose.backend.yaml": ["backend"],
+            "frontend/src/App.tsx": ["web"],
+            "contracts/examples/notice.json": ["web"],
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(changed(path), expected)
+
+    def test_배포할_파일_목록은_실제_저장소에_있다(self):
+        # 이름이 바뀐 경로를 그대로 두면 그 파일이 바뀌어도 배포하지 않는다.
+        for service, paths in release.PATHS.items():
+            for path in paths:
+                with self.subTest(service=service, path=path):
+                    self.assertTrue((INFRA.parent / path).exists())
+
+    def test_수동_실행은_같은_버전도_다시_배포하지만_B와_웹은_제외한다(self):
+        self.fake("git", "echo fixture")
+        for service, manual in (("backend", True), ("web", False), ("media", False)):
+            with self.subTest(service=service):
+                self.env["GITHUB_EVENT_NAME"] = "push"
+                version = self.target(service)
+                self.record(service, version)
+                self.assertEqual(self.target(service), b"")
+                self.env["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+                self.assertEqual(self.target(service), version if manual else b"")
+
+    def test_대기하던_A와_웹의_배포가_문서_병합으로_취소돼도_다음에_배포한다(self):
+        self.git("init", "-q", "-b", "main")
+        files = {"backend": "backend/src/main/App.java", "web": "frontend/index.html"}
+        for path in files.values():
+            self.push(path, "initial")
+        for service in files:
+            self.record(service, self.target(service))
+        for path in files.values():
+            self.push(path, "updated")
+        pending = {service: self.target(service) for service in files}
+        # 두 배포가 실행되기 전에 문서만 병합돼 대기열의 자리를 차지했다.
+        self.push("docs/README.md", "docs")
+        for service, version in pending.items():
+            self.assertTrue(version)
+            self.assertEqual(self.target(service), version)
+            self.record(service, version, "failure")
+            self.assertEqual(self.target(service), version)
+            self.record(service, version)
+            self.assertEqual(self.target(service), b"")
+
     def test_연속_병합으로_대기하던_배포가_취소돼도_각_서버의_미배포_변경을_찾는다(
         self,
     ):
-        def push(path, value):
-            file = self.root / path
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(value)
-            self.commit()
-
+        push = self.push
         self.git("init", "-q", "-b", "main")
         worker = "ai-worker/interpretation/worker.py"
         media = "infra/media/livekit.yaml"
@@ -237,6 +313,42 @@ esac""",
                         [service, "i-" + "2" * 17, "a" * 64],
                     )
                     self.assertEqual(result.args, ("/123/statuses",))
+                    self.assertEqual(
+                        result.kwargs["state"], "success" if success else "failure"
+                    )
+
+    @patch.dict(
+        os.environ,
+        GITHUB_SHA="1" * 40,
+        GH_TOKEN="test-token",
+        IMAGE_DIGEST="sha256:" + "3" * 64,
+        WEB_DIST="/tmp/web",
+    )
+    def test_A와_웹은_검사한_결과물을_배포하고_결과를_기록한다(self):
+        commands = {
+            "backend": ["infra/request-backend.sh", "sha256:" + "3" * 64],
+            "web": ["infra/deploy-web.sh", "/tmp/web"],
+        }
+        for service, command in commands.items():
+            for success in (True, False):
+                with (
+                    self.subTest(service=service, success=success),
+                    patch.object(
+                        release, "deployments", return_value={"id": 123}
+                    ) as api,
+                    patch.object(subprocess, "run") as request,
+                ):
+                    if success:
+                        release.deploy(service, "a" * 64)
+                    else:
+                        request.side_effect = subprocess.CalledProcessError(1, "bash")
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            release.deploy(service, "a" * 64)
+                    create, result = api.call_args_list
+                    self.assertEqual(create.kwargs["environment"], f"dev-{service}")
+                    self.assertEqual(create.kwargs["payload"], {"digest": "a" * 64})
+                    self.assertEqual(request.call_args.args[0], ["bash", *command])
+                    self.assertNotIn("GH_TOKEN", request.call_args.kwargs["env"])
                     self.assertEqual(
                         result.kwargs["state"], "success" if success else "failure"
                     )

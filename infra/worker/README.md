@@ -10,7 +10,7 @@
 - 배포를 활성화했고 `ai-worker/interpretation/worker.py`가 있다.
 - `main` 푸시에서 `ai-worker/interpretation/`, `ai-worker/pyproject.toml`, `ai-worker/uv.lock`, `infra/parameters.py`를 기준으로 버전을 계산한다. GitHub Deployments의 `dev-worker`에서 최근 배포가 성공했고 버전이 같을 때만 요청을 생략한다. [연속 병합과 재시도](../media/README.md#연속-병합과-재시도) 기준은 B와 C에 각각 적용한다.
 
-PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버가 꺼져 있으면 켜지 않는다. 다음 푸시 전에 재시도하려면 C를 켜고 **Actions → PingPong CI → Run workflow → main**을 사용한다. 수동 실행은 C의 이전 배포 기록과 비교하는 단계만 건너뛴다.
+PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버가 꺼져 있으면 켜지 않는다. 다음 푸시 전에 재시도하려면 C를 켜고 **Actions → PingPong CI → Run workflow**에서 `main`과 `worker`를 고른다. 수동 실행은 C의 이전 배포 기록과 비교하는 단계만 건너뛴다.
 
 ## 처음 연결할 때
 
