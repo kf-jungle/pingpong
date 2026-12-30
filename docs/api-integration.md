@@ -170,13 +170,13 @@
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
-| X | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | — |
+| O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 |
 | X | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | — |
 | X | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | — |
 | X | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | — |
 | X | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | — |
-| X | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | — |
-| X | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | — |
+| O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 |
+| O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
 | X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |

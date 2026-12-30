@@ -10,6 +10,7 @@ import "./shared/styles/app.css";
 import { RoomCallBar } from "./features/room/RoomCallBar";
 // 통화 도중 네트워크가 끊겨도 설정과 방을 오가며 마이크를 제어할 수 있어야 한다.
 import { RoomScreen } from "./features/room/RoomScreen";
+import { ServerMembers } from "./features/moderation/ServerMembers";
 import VoiceScreen from "./features/voice/VoiceScreen";
 
 // 시안의 화면 목록과 샘플 저장소는 개발 서버에서만 불러온다.
@@ -18,7 +19,15 @@ const DevRoutes = import.meta.env.DEV
   : null;
 
 function Routes() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  if (pathname === "/screens/members") {
+    const ids = new URLSearchParams(search).getAll("server_id");
+    // 서버가 선택되지 않은 개발 화면만 기존 시안을 사용한다.
+    if (ids.length || !import.meta.env.DEV) {
+      const serverId = ids.length === 1 ? ids[0] : "";
+      return <ServerMembers key={serverId} serverId={serverId} />;
+    }
+  }
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;
   if (
     [

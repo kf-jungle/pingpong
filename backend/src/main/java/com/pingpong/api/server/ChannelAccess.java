@@ -32,10 +32,9 @@ public class ChannelAccess {
     public boolean can(String userId, String channelId, ChannelPermission permission) {
         return jdbc.sql(
                         """
-                        SELECT c.type, s.owner_user_id = m.user_id AS owner
+                        SELECT c.type, m.owner
                         FROM channels c
-                        JOIN servers s ON s.server_id = c.server_id
-                        JOIN server_members m ON m.server_id = c.server_id
+                        JOIN server_member_access m ON m.server_id = c.server_id
                         WHERE c.channel_id = :channel AND m.user_id = :user
                         """)
                 .param("channel", channelId)
