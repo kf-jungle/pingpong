@@ -99,7 +99,10 @@ class RoomController {
                     - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 약관 동의 또는 안내 버전 누락, 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치\
                     """)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 방에 참여 중이거나 기존 요청의 활성 방장이 아님")
-    @ApiResponse(responseCode = "409", description = "`ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요. `IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중")
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 같은 요청 처리 중")
     @PostMapping("/rooms")
     @ResponseStatus(HttpStatus.CREATED)

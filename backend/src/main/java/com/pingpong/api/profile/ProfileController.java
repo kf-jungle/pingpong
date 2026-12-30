@@ -1,9 +1,16 @@
 package com.pingpong.api.profile;
 
+import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.MemberSessions;
+import com.pingpong.api.common.Names;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.MemberRooms;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +27,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class ProfileController {
+    private final MemberAccounts accounts;
+    private final MemberSessions sessions;
+    private final MemberRooms rooms;
+
+    ProfileController(MemberAccounts accounts, MemberSessions sessions, MemberRooms rooms) {
+        this.accounts = accounts;
+        this.sessions = sessions;
+        this.rooms = rooms;
+    }
 
     @Operation(
             summary = "내 정보 조회",
@@ -27,32 +43,53 @@ class ProfileController {
                     """
                     **우선순위:** P0 · **인증:** User
 
-                    - 앱을 열 때 로그인 여부를 확인하는 용도로도 쓴다.\
+                    - 앱을 열 때 로그인 여부를 확인하는 용도로도 쓴다.
+                    - 하루에 한 번 세션 ID 를 바꾸고 쿠키를 다시 준다. 화면은 이 응답을 받은 뒤 다른 세션 요청을 보낸다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`: 로그인하지 않았거나 세션이 만료됨")
     @GetMapping("/me")
-    UserResponse getMe() {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    MyProfileResponse getMe(HttpServletRequest request) {
+        var profile = accounts.get(request.getUserPrincipal().getName());
+        sessions.renewDaily(request);
+        return profile;
     }
 
     @Operation(
-            summary = "닉네임, 프로필 사진, 활동 상태 수정",
+            summary = "닉네임, 언어, AI 처리 동의 수정",
             description =
                     """
                     **우선순위:** P0 · **인증:** User
 
                     - 바꿀 필드만 보낸다.
-                    - 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
+                    - 닉네임을 바꿔도 식별번호는 그대로다.
+                    - `ai_processing`을 `false`로 바꾸면 모든 기기에서 참여 중인 방을 나간다.
+                    - 프로필 사진과 활동 상태는 아직 받지 않는다. 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낼 예정이다.
                     - 이후 확장(REST 명세서): 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 내 정보 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 닉네임 규칙 위반, 알 수 없는 활동 상태")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 닉네임 규칙 위반, 아직 받지 않는 필드")
+    @ApiResponse(responseCode = "409", description = "`NICKNAME_TAKEN`: 같은 닉네임과 식별번호를 쓰는 회원이 있음")
     @PatchMapping("/me")
-    UserResponse updateMe(@Valid @RequestBody UpdateProfileRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    MyProfileResponse updateMe(
+            @Valid @RequestBody UpdateProfileRequest request, HttpServletRequest http) {
+        // 저장하지 못하는 값을 받고 성공으로 답하지 않는다.
+        if (request.avatarFileId() != null || request.status() != null) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        var user = CurrentUser.of(http);
+        var profile =
+                accounts.update(
+                        user.userId(),
+                        request.nickname() == null ? null : Names.nickname(request.nickname()),
+                        request.speakLang(),
+                        request.listenLang(),
+                        request.aiProcessing());
+        // 동의를 먼저 저장해 새 입장을 막은 뒤 내보낸다. 퇴장이 실패하면 같은 요청을 다시 보내 마칠 수 있다.
+        if (Boolean.FALSE.equals(request.aiProcessing())) rooms.leaveEverywhere(user);
+        return profile;
     }
 
     @Operation(

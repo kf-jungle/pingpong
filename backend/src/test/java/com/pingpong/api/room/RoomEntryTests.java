@@ -990,11 +990,11 @@ class RoomEntryTests {
         assertThat(repository.activeCount(room.roomId())).isEqualTo(2);
         var request = new ResumeRoomRequest(room.participantId(), 0, false, code);
         assertThat(assertThrows(ApiException.class, () -> recovery.current(other)).errorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCode.IN_ROOM_ON_OTHER_DEVICE);
         assertThat(
                         assertThrows(ApiException.class, () -> recovery.resume(other, request))
                                 .errorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN);
+                .isEqualTo(ErrorCode.IN_ROOM_ON_OTHER_DEVICE);
         assertThat(recovery.current(owner).state()).isEqualTo("ready");
         var result = recovery.resume(owner, request);
         assertThat(result.participantId()).isEqualTo(room.participantId());

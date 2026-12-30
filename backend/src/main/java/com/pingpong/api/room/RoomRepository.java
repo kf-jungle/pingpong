@@ -4,6 +4,7 @@ import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.call.InterpretationSettingsResponse;
 import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.Names;
 import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -163,7 +164,7 @@ class RoomRepository {
                         """)
                 .params(
                         id,
-                        EntryRequest.trimName(request.name()),
+                        Names.trim(request.name()),
                         request.game(),
                         request.map(),
                         request.capacity(),
@@ -334,7 +335,7 @@ class RoomRepository {
                         user.userId(),
                         user.guestId(),
                         number,
-                        EntryRequest.trimName(nickname),
+                        Names.trim(nickname),
                         host,
                         request.speakLang().name().toLowerCase(Locale.ROOT),
                         request.listenLang().name().toLowerCase(Locale.ROOT),
