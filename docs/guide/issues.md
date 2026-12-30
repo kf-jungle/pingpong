@@ -41,6 +41,10 @@
 
 시험 요약과 압축 파일을 어디에 얼마나 보관할까? [미결정 사항과 보류 조건](../../infra/monitoring/design.md#open-items)
 
+### PP-33 Google 로그인
+
+계정의 AI 처리 동의 저장은 소희, `users` 테이블과 방 입장 변경은 영민의 확인이 필요하다. [미결정 사항과 보류 조건](../features/login/design.md#open-items)
+
 ## 담당자가 먼저 실험할 것
 
 | ID | 처리 방식 | 관련 연결 | 확인할 질문 | 흐름 |

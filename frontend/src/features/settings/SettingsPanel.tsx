@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 import type { settings } from "../workspace/pages";
+import { useMember } from "../account/account";
+import { AccountSettings } from "../account/AccountSettings";
 import { AudioControls } from "./AudioControls";
 import { RoomConsentSettings } from "./RoomConsentSettings";
 import { languages } from "../room/roomApi";
@@ -49,7 +51,16 @@ const options: Record<Setting, Record<string, string[]>> = {
   },
 };
 
+// 회원이면 계정 설정에서 실제로 바꾸는 항목이라 잠긴 칸으로 다시 보여 주지 않는다.
+const accountFields = [
+  "닉네임",
+  "이메일",
+  "내가 말할 언어",
+  "통역을 들을 언어",
+];
+
 export function SettingsPanel({ id }: { id: Setting }) {
+  const member = useMember();
   if (id === "set-voice")
     return (
       <div className="pg-s web-content">
@@ -67,19 +78,23 @@ export function SettingsPanel({ id }: { id: Setting }) {
         </div>
       </div>
     );
+  const locked = Object.entries(options[id]).filter(
+    ([label]) => !member || !accountFields.includes(label),
+  );
   return (
     <div className="pg-s web-content">
+      <AccountSettings id={id} />
       {id === "set-privacy" && <RoomConsentSettings target="room" />}
-
       {id === "set-camera" && <div className="web-empty">카메라 미리보기</div>}
       <div className="web-settings">
         <p className="mut">
-          설정 저장은 준비 중이에요.{" "}
+          {member ? "아래 설정은" : "설정 저장은"} 준비 중이에요.{" "}
           {id === "set-translate" &&
+            !member &&
             "실제 통역 언어는 방 입장 전에 선택할 수 있어요."}
         </p>
         <fieldset className="pp-stack" disabled>
-          {Object.entries(options[id]).map(([label, items]) => (
+          {locked.map(([label, items]) => (
             <label className="fld" key={label}>
               {label}
               {items.length ? (
@@ -100,7 +115,6 @@ export function SettingsPanel({ id }: { id: Setting }) {
             변경사항 저장
           </button>
         </fieldset>
-        {id === "set-account" && <Link to="/screens/login">로그인</Link>}
         {id === "set-privacy" && <Link to="/screens/blocked">차단 목록</Link>}
       </div>
     </div>

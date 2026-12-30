@@ -1,6 +1,7 @@
 package com.pingpong.api.room;
 
 import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.MemberSessions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class RoomInviteController {
     private final PartyRoomService rooms;
+    private final MemberSessions sessions;
 
-    RoomInviteController(PartyRoomService rooms) {
+    RoomInviteController(PartyRoomService rooms, MemberSessions sessions) {
         this.rooms = rooms;
+        this.sessions = sessions;
     }
 
     @Operation(
@@ -84,6 +87,6 @@ class RoomInviteController {
                     String code,
             @Valid @RequestBody JoinByInviteRequest request,
             HttpServletRequest http) {
-        return rooms.join(code, request, () -> CurrentUser.of(http));
+        return rooms.join(code, request, () -> sessions.live(http));
     }
 }

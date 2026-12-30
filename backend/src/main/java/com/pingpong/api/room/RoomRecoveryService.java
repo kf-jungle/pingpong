@@ -45,8 +45,13 @@ public class RoomRecoveryService {
     private Recovery owned(CurrentUser user, RoomParticipant me, boolean lock) {
         var state =
                 rooms.recovery(me, lock).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
-        if (state.owner() == null || !state.owner().equals(user.ownerSessionRef())) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
+        if (state.owner() == null) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (!state.owner().equals(user.ownerSessionRef())) {
+            // 게스트 ID 는 세션마다 다르므로 다른 기기에서 참여 중일 수 있는 사람은 회원뿐이다.
+            throw new ApiException(
+                    user.type() == CurrentUser.Type.MEMBER
+                            ? ErrorCode.IN_ROOM_ON_OTHER_DEVICE
+                            : ErrorCode.FORBIDDEN);
         }
         return state;
     }

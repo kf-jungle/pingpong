@@ -54,6 +54,18 @@
 .room-page header p {
   margin-top: 8px;
 }
+/* 초대 화면은 .sc 밖이라 공통 버튼 모양이 적용되지 않는다. */
+.room-page header a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  margin-top: 16px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  text-decoration: none;
+}
 .room-banner h1 {
   margin-top: 6px;
   font-size: 28px;

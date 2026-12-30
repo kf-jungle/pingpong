@@ -128,8 +128,11 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain sessionChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository)
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            GoogleLogin googleLogin)
             throws Exception {
+        googleLogin.configure(http);
         return common(http)
                 .securityContext(
                         context -> context.securityContextRepository(securityContextRepository))
@@ -167,6 +170,7 @@ class SecurityConfig {
                                         "/api/v1/auth/email/code",
                                         "/api/v1/room-sessions/resume",
                                         "/api/v1/auth/signup",
+                                        "/api/v1/auth/google/signup",
                                         "/api/v1/auth/password/login",
                                         "/api/v1/auth/password/reset",
                                         "/api/v1/invites/{code}/join",

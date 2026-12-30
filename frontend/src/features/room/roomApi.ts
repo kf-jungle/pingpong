@@ -285,6 +285,10 @@ export function roomEntryError(error: unknown) {
   return roomError(error);
 }
 
+export function inRoomElsewhere(error: unknown) {
+  return error instanceof ApiError && error.code === "IN_ROOM_ON_OTHER_DEVICE";
+}
+
 export function inviteInputError(code: unknown) {
   if (code === "INVITE_EXPIRED")
     return "만료된 초대입니다. 방장에게 새 초대 링크를 요청해 주세요.";
@@ -306,9 +310,14 @@ export function roomError(error: unknown) {
       "참여 상태가 바뀌었거나 다른 방의 초대예요. 현재 방을 다시 확인해 주세요.",
     ROOM_SESSION_UNAVAILABLE:
       "연결 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    IN_ROOM_ON_OTHER_DEVICE:
+      "다른 기기에서 이 계정으로 방에 참여 중이에요. 그 기기에서 나온 뒤 다시 시도해 주세요.",
+    LOGIN_REQUIRED:
+      "로그인이 풀렸어요. 다시 로그인하거나 게스트로 입장해 주세요.",
+    ACCOUNT_UNAVAILABLE:
+      "로그인 상태를 확인하지 못해 입장하지 않았어요. 다시 시도해 주세요.",
     ROOM_FULL: "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.",
-    CONSENT_REQUIRED:
-      "게스트 이용약관과 음성 사용 및 AI 통역 처리에 동의해 주세요.",
+    CONSENT_REQUIRED: "이용약관과 음성 사용 및 AI 통역 처리에 동의해 주세요.",
     FORBIDDEN: "접근 권한이 없어요.",
     INVALID_REQUEST: "방 이름과 닉네임 등 입력 내용을 확인해 주세요.",
     ROOM_TOKEN_INVALID: "입장 정보가 만료됐어요. 새 초대로 다시 입장해 주세요.",

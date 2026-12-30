@@ -15,8 +15,8 @@ spring:
       timeout: 2s
       connect-timeout: 2s
   session:
-    # 기본값은 30분이다. 통화만 하고 있어도 로그인이 풀리지 않게 길게 둔다.
-    timeout: 14d
+    # 회원 세션이다. 마지막으로 쓴 때부터 30일 동안 로그인을 유지한다. 게스트는 CurrentUser 가 24시간으로 줄인다.
+    timeout: 30d
     servlet:
       # 기본값에 있는 ERROR 를 뺀다. Redis 가 멈췄을 때 오류 응답을 만들면서 세션을 또 읽다가 실패한다.
       filter-dispatcher-types: request, async
@@ -39,6 +39,17 @@ server:
       cookie:
         # 다른 사이트에서 보낸 쓰기 요청에는 쿠키가 실리지 않는다. CrossSiteWriteFilter 와 함께 CSRF 를 막는다.
         same-site: lax
+
+google:
+  # 비워 두면 서버는 뜨고 Google 로그인만 실패한다.
+  client-id: ${GOOGLE_CLIENT_ID:}
+  client-secret: ${GOOGLE_CLIENT_SECRET:}
+  # Google 콘솔에 등록한 주소와 글자까지 같아야 한다.
+  redirect-uri: ${GOOGLE_REDIRECT_URI:https://api.ping-pong.tech/api/v1/auth/google/callback}
+  issuer: https://accounts.google.com
+  authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+  token-uri: https://oauth2.googleapis.com/token
+  jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
 
 livekit:
   # 비밀 값이 아니다. 로컬에서는 .env 의 주소를 쓰고, 배포 환경에는 이 변수가 없어 기본값을 쓴다.

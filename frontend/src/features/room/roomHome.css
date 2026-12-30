@@ -22,6 +22,9 @@
 .web .sc.v2 .gt-c .lgc {
   gap: 20px;
 }
+.web .sc.v2 .gt-c a.btn {
+  text-decoration: none;
+}
 .web .sc.v2 .gt-c .web-note {
   text-align: center;
   font-size: 14px;

@@ -25,6 +25,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-session-data-redis'
+    // Google 로그인의 state·nonce·ID 토큰 서명 검사를 직접 만들지 않는다. 키가 없어도 서버가 뜨도록 자동 설정이 든 starter 는 쓰지 않는다.
+    implementation 'org.springframework.security:spring-security-oauth2-client'
+    implementation 'org.springframework.security:spring-security-oauth2-jose'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
@@ -60,6 +63,7 @@ tasks.register('generateErrorContracts', JavaExec) {
 
 tasks.named('bootRun') {
     environment 'ROOM_WEB_ORIGIN', providers.environmentVariable('ROOM_WEB_ORIGIN').getOrElse('http://localhost:5173')
+    environment 'GOOGLE_REDIRECT_URI', providers.environmentVariable('GOOGLE_REDIRECT_URI').getOrElse('http://localhost:5173/api/v1/auth/google/callback')
 }
 
 tasks.named('test') {
