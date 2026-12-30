@@ -30,13 +30,18 @@ test("장치 전환은 기존 트랙을 사용하고 실패하면 이전 설정�
   const switchActiveDevice = vi
     .fn()
     .mockResolvedValueOnce(true)
-    .mockRejectedValueOnce(Error());
+    .mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce(true);
   const refresh = vi.fn();
   const end = bindAudio({ switchActiveDevice } as unknown as Room, refresh);
   try {
     await selectDevice("input", "one");
     await selectDevice("input", "gone");
-    expect(switchActiveDevice).toHaveBeenCalledWith("audioinput", "one", true);
+    expect(switchActiveDevice.mock.calls).toEqual([
+      ["audioinput", "one", true],
+      ["audioinput", "gone", true],
+      ["audioinput", "one", true],
+    ]);
     expect(useAudio.getState().input).toBe("one");
     expect(useAudio.getState().notice).toContain("권한");
     level("listen", 0);
@@ -103,5 +108,64 @@ test("저장된 장치 대신 다른 마이크가 열리면 송출하지 않고 
     expect(useAudio.getState().notice).toContain("다시 선택");
   } finally {
     end();
+  }
+});
+
+test("기본 마이크 복구도 실패하면 송출을 끄고 다시 선택하도록 안내한다", async () => {
+  const switchActiveDevice = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockRejectedValueOnce(Error());
+  const setMicrophoneEnabled = vi.fn().mockResolvedValue(undefined);
+  const end = bindAudio(
+    {
+      switchActiveDevice,
+      localParticipant: { setMicrophoneEnabled },
+    } as unknown as Room,
+    vi.fn(),
+  );
+  try {
+    await selectDevice("input", "gone");
+    expect(switchActiveDevice).toHaveBeenLastCalledWith(
+      "audioinput",
+      "default",
+      false,
+    );
+    expect(setMicrophoneEnabled).toHaveBeenCalledWith(false);
+    expect(useAudio.getState()).toMatchObject({ input: "", busy: false });
+    expect(useAudio.getState().notice).toContain("마이크를 껐어요");
+  } finally {
+    end();
+  }
+});
+
+test("이전 장치로 복구하는 동안 퇴장하면 새 통화에 영향을 주지 않는다", async () => {
+  let finish!: (ok: boolean) => void;
+  const pending = new Promise<boolean>((resolve) => {
+    finish = resolve;
+  });
+  const switchActiveDevice = vi
+    .fn()
+    .mockRejectedValueOnce(Error())
+    .mockReturnValueOnce(pending);
+  const setMicrophoneEnabled = vi.fn();
+  const end = bindAudio(
+    {
+      switchActiveDevice,
+      localParticipant: { setMicrophoneEnabled },
+    } as unknown as Room,
+    vi.fn(),
+  );
+  const change = selectDevice("input", "gone");
+  await vi.waitFor(() => expect(switchActiveDevice).toHaveBeenCalledTimes(2));
+  end();
+  const next = bindAudio({} as Room, vi.fn());
+  try {
+    finish(false);
+    await change;
+    expect(setMicrophoneEnabled).not.toHaveBeenCalled();
+    expect(useAudio.getState().notice).toBe("");
+  } finally {
+    next();
   }
 });

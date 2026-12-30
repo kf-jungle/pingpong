@@ -76,6 +76,7 @@ let current: Room | undefined;
 export async function selectDevice(kind: "input" | "output", id: string) {
   if (useAudio.getState().busy) return;
   const room = current;
+  const previous = useAudio.getState().input;
   useAudio.setState({ busy: true, notice: "" });
   try {
     if (
@@ -89,10 +90,39 @@ export async function selectDevice(kind: "input" | "output", id: string) {
       throw Error();
     if (current === room) save({ [kind]: id });
   } catch {
-    if (current === room)
+    if (!room || current !== room) return;
+    if (kind === "output") {
       warn("장치를 바꾸지 못했어요. 연결과 권한을 확인해 주세요.");
+      return;
+    }
+    // LiveKit은 새 입력을 열기 전에 이전 캡처를 중단하므로 저장값만 유지해선 복구되지 않는다.
+    const restored = await room
+      .switchActiveDevice("audioinput", previous || "default", !!previous)
+      .catch(() => false);
+    if (current !== room) return;
+    if (restored) {
+      warn(
+        "마이크를 바꾸지 못해 이전 장치로 돌아갔어요. 연결과 권한을 확인해 주세요.",
+      );
+      return;
+    }
+    await disableMicrophone(
+      room,
+      "이전 마이크도 복구하지 못해 마이크를 껐어요. 입력 장치를 다시 선택해 주세요.",
+    );
   } finally {
     if (current === room) useAudio.setState({ busy: false });
+  }
+}
+async function disableMicrophone(room: Room, message: string) {
+  try {
+    await room.localParticipant.setMicrophoneEnabled(false);
+    if (current === room) warn(message);
+  } catch {
+    if (current === room)
+      warn(
+        "마이크 연결과 음소거 상태를 확인할 수 없어요. 통화에 다시 연결해 주세요.",
+      );
   }
 }
 export function callVolume() {
@@ -119,12 +149,12 @@ export function bindAudio(room: Room, refresh: () => void) {
       input &&
       !list.some((d) => d.kind === "audioinput" && d.deviceId === input)
     ) {
-      warn("마이크 연결이 끊겼어요. 입력 장치를 다시 선택해 주세요.");
-      await room.localParticipant
-        .setMicrophoneEnabled(false)
-        .catch(() => warn("마이크 상태를 확인해 주세요."));
+      await disableMicrophone(
+        room,
+        "마이크 연결이 끊겼어요. 입력 장치를 다시 선택해 주세요.",
+      );
+      return;
     }
-    if (current !== room) return;
     if (
       output &&
       !list.some((d) => d.kind === "audiooutput" && d.deviceId === output)

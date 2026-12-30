@@ -184,3 +184,19 @@ test("권한 거부와 장치 변경 후 테스트를 종료하고 통화 음량
   await expect(start).toBeEnabled();
   expect(await callVolume()).toBe(1);
 });
+
+test("마이크 전환 실패 후 신호를 복구하고 이전 장치까지 실패하면 마이크를 끈다", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const path = "/e2e/noiseRoom.ts";
+    return (await import(path)).checkDeviceRecovery();
+  });
+  expect(result.restored).toEqual(
+    Array(3).fill({ attempts: 2, signal: true, enabled: true }),
+  );
+  expect(result.enabled).toBe(false);
+  expect(result.resumed).toBe(true);
+  expect(result.notice).toContain("마이크를 껐어요");
+});
