@@ -6,6 +6,12 @@
 
 아직 팀 검토 전인 항목이 많다. 구현하면서 정한 내용은 담당자가 이 폴더에 반영한다.
 
+## Google 로그인과 내 정보 (2026-12-30, PP-33)
+
+[로그인·가입·로그아웃](p0/auth-profile-call.md#로그인)과 [내 정보](p0/auth-profile-call.md#내-정보)를 구현에 맞췄다. 예시는 [가입 요청](../../contracts/account/google-signup.request.json)과 [내 정보 응답](../../contracts/account/me.response.json)이다. 선택 이유와 남은 질문은 [설계 기록](../features/login/design.md)에 있다.
+
+**기존 화면이 바꿀 점**　회원이 다른 기기에서 방에 참여 중일 때 방 조회, 복귀, 생성, 초대 입장이 403 `FORBIDDEN` 대신 409 `IN_ROOM_ON_OTHER_DEVICE`를 반환한다. 게스트의 응답은 그대로다. 내 정보에서 `status`가 빠지고 이메일, 마지막 언어, AI 처리 동의가 추가됐다.
+
 ## 임시방 복귀 (2026-12-28, PP-24)
 
 [방 조회와 복귀 API](p0/room-friend-dm-file.md#임시방-복귀)는 기존 세션 쿠키를 사용한다. 방 입장 요청의 응답만 잃은 경우에는 아래 `request_id` 재시도를 먼저 사용한다. 통화만 끊으면 자리를 유지하고 방에서 나갈 때만 퇴장 API를 사용한다.
@@ -28,8 +34,8 @@ R022·R026 요청의 선택 필드 `request_id`와 R025에서의 게스트 세�
 | [REST API 명세서](rest.md) | 브라우저와 Spring Boot가 주고받는 HTTP API 목록 | 2026-12-24 17:01 |
 | [WebSocket 이벤트 명세서](websocket.md) | 브라우저와 Spring Boot가 주고받는 실시간 이벤트 | 2026-12-24 17:27 |
 | [AI 인터페이스 명세서](ai-interface.md) | Spring Boot, 통역 워커, LiveKit 사이의 형식 | 2026-12-24 17:55 |
-| [P0 요청·응답 초안 (팀 검토 전)](p0/README.md) | P0 API 75개의 공통 규칙, 공통 객체, 확인할 것 | 2026-12-24 16:57 |
-| [P0 요청·응답: 로그인·내 정보·통화 (지호, 17개)](p0/auth-profile-call.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:53 |
+| [P0 요청·응답 초안 (팀 검토 전)](p0/README.md) | P0 API 77개의 공통 규칙, 공통 객체, 확인할 것 | 2026-12-24 16:57 |
+| [P0 요청·응답: 로그인·내 정보·통화 (지호, 19개)](p0/auth-profile-call.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:53 |
 | [P0 요청·응답: 방·초대·친구·DM·파일 (영민, 27개)](p0/room-friend-dm-file.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:54 |
 | [P0 요청·응답: 동의·목소리 샘플·메시지 (소희, 12개)](p0/consent-voice-message.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:55 |
 | [P0 요청·응답: 용어집·서버·채널·번역 (상철, 19개)](p0/glossary-server-translation.md) | 담당 API의 요청·응답 필드 | 2026-12-24 16:56 |
@@ -50,7 +56,7 @@ REST API를 Controller와 요청·응답 DTO로 옮겨 두었다. API 서버를 
 
 | 담당 | 패키지(`backend/src/main/java/com/pingpong/api/`) | P0 | P1 | P2 | 내부 API |
 |---|---|---|---|---|---|
-| 지호 | `auth`, `profile`, `call`, `audit` | 17 | 8 | 3 | 1 |
+| 지호 | `auth`, `profile`, `call`, `audit` | 19 | 8 | 3 | 1 |
 | 영민 | `room`, `friend`, `dm`, `file`, `member`, `report`, `usage` | 24 | 10 | 10 | - |
 | 소희 | `consent`, `voice`, `chat`, `notification` | 12 | 8 | 3 | - |
 | 상철 | `game`, `glossary`, `server`, `translation`, `agent` | 19 | 15 | 6 | 1 |
