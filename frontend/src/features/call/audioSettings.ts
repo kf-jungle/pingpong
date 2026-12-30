@@ -10,6 +10,7 @@ const schema = z.object({
   send: percent,
   listen: percent,
   threshold: percent,
+  suppression: z.boolean().default(true),
   autoNoise: z.boolean().default(false),
 });
 type Settings = z.infer<typeof schema>;
@@ -17,7 +18,12 @@ const key = "pingpong.audio.v1";
 export function restore(raw: string | null): Settings {
   if (raw)
     try {
-      return schema.parse(JSON.parse(raw));
+      const saved = JSON.parse(raw);
+      const settings = schema.parse(saved);
+      // 분리 전 두 기준을 함께 쓰던 기기는 사용자가 정한 차단 기준을 보존한다.
+      if (!("suppression" in saved) && settings.threshold > 0)
+        settings.autoNoise = false;
+      return settings;
     } catch {
       /* 손상된 저장값은 기본값으로 복구한다. */
     }
@@ -28,6 +34,7 @@ export function restore(raw: string | null): Settings {
     listen: 100,
     threshold: 0,
     autoNoise: true,
+    suppression: true,
   };
 }
 function read() {
@@ -37,9 +44,9 @@ function read() {
     return restore(null);
   }
 }
-export const useAudio = create<Settings & { notice: string; busy: boolean }>(
-  () => ({ ...read(), notice: "", busy: false }),
-);
+export const useAudio = create<
+  Settings & { notice: string; busy: boolean; monitoring: boolean }
+>(() => ({ ...read(), notice: "", busy: false, monitoring: false }));
 function warn(notice: string) {
   useAudio.setState({ notice });
 }
@@ -56,6 +63,9 @@ function save(change: Partial<Settings>) {
 }
 export function setAutoNoise(autoNoise: boolean) {
   save({ autoNoise });
+}
+export function setDeviceSuppression(suppression: boolean) {
+  save({ suppression });
 }
 export function level(name: "send" | "listen" | "threshold", value: number) {
   save({ [name]: value });
@@ -85,13 +95,18 @@ export async function selectDevice(kind: "input" | "output", id: string) {
     if (current === room) useAudio.setState({ busy: false });
   }
 }
+export function callVolume() {
+  const { monitoring, listen } = useAudio.getState();
+  return monitoring ? 0 : listen / 100;
+}
 export function bindAudio(room: Room, refresh: () => void) {
   current = room;
   useAudio.setState({ busy: false, notice: "" });
   const { output } = useAudio.getState();
   if (output && outputSupported()) void selectDevice("output", output);
   const unsub = useAudio.subscribe((state, last) => {
-    if (state.listen !== last.listen) refresh();
+    if (state.listen !== last.listen || state.monitoring !== last.monitoring)
+      refresh();
   });
   async function devices() {
     if (current !== room) return;
@@ -132,17 +147,18 @@ export function rms(samples: Float32Array) {
   for (const sample of samples) sum += sample * sample;
   return Math.sqrt(sum / samples.length);
 }
-function thresholdPower(threshold: number) {
+export function thresholdPower(threshold: number) {
   return threshold === 0 ? 0 : 10 ** ((-65 + threshold * 0.55) / 20);
 }
 export function aboveThreshold(energy: number, threshold: number) {
   return energy >= thresholdPower(threshold);
 }
 const modules = new WeakMap<AudioContext, Promise<void>>();
-function controls({ send, threshold, autoNoise }: Settings) {
+function controls({ send, threshold, autoNoise }: Settings, report: boolean) {
   return {
     send: send / 100,
-    manual: thresholdPower(threshold),
+    report,
+    manual: autoNoise ? 0 : thresholdPower(threshold),
     auto: autoNoise,
   };
 }
@@ -150,6 +166,7 @@ export async function connectInput(
   ctx: AudioContext,
   src: AudioNode,
   out: AudioNode,
+  onThreshold?: (value: number) => void,
 ) {
   let node: AudioWorkletNode;
   try {
@@ -160,7 +177,7 @@ export async function connectInput(
     }
     await loading;
     node = new AudioWorkletNode(ctx, "pingpong-input", {
-      processorOptions: controls(useAudio.getState()),
+      processorOptions: controls(useAudio.getState(), !!onThreshold),
       channelCount: 1,
       channelCountMode: "explicit",
       outputChannelCount: [1],
@@ -169,14 +186,16 @@ export async function connectInput(
     modules.delete(ctx);
     return manualInput(ctx, src, out);
   }
+  if (onThreshold) node.port.onmessage = ({ data }) => onThreshold(data);
   const unsubscribe = useAudio.subscribe((state) =>
-    node.port.postMessage(controls(state)),
+    node.port.postMessage(controls(state, !!onThreshold)),
   );
   src.connect(node).connect(out);
   function release() {
     unsubscribe();
     node.onprocessorerror = null;
     node.port.postMessage(null);
+    node.port.onmessage = null;
     node.port.close();
     node.disconnect();
     src.disconnect();
@@ -184,13 +203,16 @@ export async function connectInput(
   let cleanup = release;
   node.onprocessorerror = () => {
     release();
+    onThreshold?.(0);
     cleanup = manualInput(ctx, src, out);
   };
   return () => cleanup();
 }
 
 function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
-  warn("자동 소음 보정을 사용할 수 없어 수동 입력 기준만 적용해요.");
+  warn(
+    "고급 입력 처리를 사용할 수 없어 기본 처리로 전환했어요. 수동 입력 기준은 수동 모드에서만 적용돼요.",
+  );
   const meter = ctx.createAnalyser();
   meter.fftSize = 2048;
   const data = new Float32Array(meter.fftSize);
@@ -199,9 +221,10 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
   src.connect(meter).connect(gain).connect(out);
   let until = 0;
   function tick() {
-    const { threshold, send } = useAudio.getState();
+    const { threshold, send, autoNoise } = useAudio.getState();
     meter.getFloatTimeDomainData(data);
-    if (aboveThreshold(rms(data), threshold)) until = ctx.currentTime + 0.18;
+    if (autoNoise || aboveThreshold(rms(data), threshold))
+      until = ctx.currentTime + 0.18;
     gain.gain.setTargetAtTime(
       ctx.currentTime < until ? send / 100 : 0,
       ctx.currentTime,
@@ -218,6 +241,33 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
   };
 }
 
+export function watchSuppression(track: MediaStreamTrack) {
+  let active = true;
+  async function apply(enabled: boolean) {
+    try {
+      const constraints = {
+        ...track.getConstraints(),
+        noiseSuppression: enabled,
+        voiceIsolation: enabled,
+      };
+      await track.applyConstraints(constraints);
+    } catch {
+      if (active) warn("이 기기에서는 소음 억제를 변경하지 못했어요.");
+    }
+  }
+  const unsubscribe = useAudio.subscribe((state, last) => {
+    if (state.suppression !== last.suppression) void apply(state.suppression);
+  });
+  if (
+    track.getConstraints().noiseSuppression !== useAudio.getState().suppression
+  )
+    void apply(useAudio.getState().suppression);
+  return () => {
+    active = false;
+    unsubscribe();
+  };
+}
+
 function microphoneProcessor() {
   let release = () => {};
   return {
@@ -226,9 +276,22 @@ function microphoneProcessor() {
     async init({ track, audioContext: ctx }: AudioProcessorOptions) {
       const src = ctx.createMediaStreamSource(new MediaStream([track]));
       const out = ctx.createMediaStreamDestination();
-      const disconnect = await connectInput(ctx, src, out);
+      // 통화 트랙은 유지하되 테스트 음성이 30ms 버퍼에 남지 않도록 처리 전에 차단한다.
+      const input = ctx.createGain();
+      input.gain.value = 0;
+      src.connect(input);
+      const disconnect = await connectInput(ctx, input, out);
+      function sync() {
+        input.gain.value = useAudio.getState().monitoring ? 0 : 1;
+      }
+      sync();
+      const unsubscribe = useAudio.subscribe(sync);
+      const stopWatching = watchSuppression(track);
       this.processedTrack = out.stream.getAudioTracks()[0];
       release = () => {
+        unsubscribe();
+        src.disconnect();
+        stopWatching();
         disconnect();
         out.stream.getTracks().forEach((t) => t.stop());
       };
@@ -245,10 +308,10 @@ function microphoneProcessor() {
 // 장치 선택만 필수로 지정한다. 브라우저가 지원하지 않는 음성 처리는 건너뛴다.
 export function microphoneOptions(input: string) {
   return {
-    noiseSuppression: true,
+    noiseSuppression: useAudio.getState().suppression,
     echoCancellation: true,
     autoGainControl: true,
-    voiceIsolation: true,
+    voiceIsolation: useAudio.getState().suppression,
     ...(input ? { deviceId: { exact: input } } : {}),
   };
 }
