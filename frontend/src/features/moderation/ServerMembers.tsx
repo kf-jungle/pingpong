@@ -69,7 +69,9 @@ function MemberList({ serverId }: { serverId: string }) {
       await client.invalidateQueries({ queryKey });
     },
   });
-  const { data, error, isFetching } = roster;
+  // 같은 서버를 곧바로 다시 열어도 이전 세션의 명단이나 만료 응답을 사용하지 않는다.
+  const { data, isFetching } = roster;
+  const error = roster.isFetchedAfterMount ? roster.error : null;
   if (
     [error, change.error].some(
       (e) => e instanceof ApiError && e.code === "LOGIN_REQUIRED",
@@ -85,7 +87,6 @@ function MemberList({ serverId }: { serverId: string }) {
         </button>
       </>
     );
-  // 같은 서버를 곧바로 다시 열어도 이전 세션의 목록과 권한을 노출하지 않는다.
   if (!data || !roster.isFetchedAfterMount)
     return <p role="status">멤버 목록을 불러오는 중이에요.</p>;
 

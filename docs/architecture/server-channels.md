@@ -100,7 +100,7 @@ PP-32의 서버 명단에는 소유자와 일반 멤버만 구분된다. 문자 
 
 ### 4. 최종 결정과 선택 이유
 
-[마이그레이션](../../backend/src/main/resources/db/migration/V20261230_1711__server_member_roles.sql)은 서버·회원 복합 외래 키로 역할 배정을 명단에 연결한다. 소속과 소유자 판정은 `server_member_access` 뷰에서 공유한다. [지정·회수](../api/rest.md#member-admin)는 같은 트랜잭션에서 소유권과 대상 멤버를 잠근 뒤 실행한다. 실패하면 롤백하고 웹은 명단을 다시 조회한다. 배포를 되돌릴 때는 웹과 API를 이전 버전으로 복구하고 새 테이블과 뷰는 보존한다. 재배포 전 남아 있는 배정을 점검한다.
+[마이그레이션](../../backend/src/main/resources/db/migration/V20261230_2215__server_member_roles.sql)은 서버·회원 복합 외래 키로 역할 배정을 명단에 연결한다. 소속과 소유자 판정은 `server_member_access` 뷰에서 공유한다. [지정·회수](../api/rest.md#member-admin)는 같은 트랜잭션에서 소유권과 대상 멤버를 잠근 뒤 실행한다. 실패하면 롤백하고 웹은 명단을 다시 조회한다. 배포를 되돌릴 때는 웹과 API를 이전 버전으로 복구하고 새 테이블과 뷰는 보존한다. 재배포 전 남아 있는 배정을 점검한다.
 
 [ServerAccess](../../backend/src/main/java/com/pingpong/api/member/ServerAccess.java)의 `requireManageChannel(userId, channelId)`은 기존 채널의 서버를 조회한다. `requireManageMember(userId, serverId, targetId)`는 같은 서버의 대상까지 검사한다. 관리 API가 변경 직전에 호출해야 한다. 읽기·쓰기에는 계속 `ChannelAccess`를 사용한다.
 
