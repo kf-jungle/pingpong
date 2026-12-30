@@ -274,7 +274,9 @@ function Password({ member }: { member: Member }) {
             {inRoom ? (
               "방에서 나온 뒤 비밀번호 찾기를 이용해 주세요."
             ) : (
-              <Link to="/screens/password">비밀번호 찾기</Link>
+              <Link className="pp-link" to="/screens/password">
+                비밀번호 찾기
+              </Link>
             )}
           </p>
         )
@@ -309,7 +311,9 @@ function Password({ member }: { member: Member }) {
           {inRoom ? (
             "방에서 나온 뒤 비밀번호 찾기를 이용해 주세요."
           ) : (
-            <Link to="/screens/password">비밀번호 찾기로 이동</Link>
+            <Link className="pp-link" to="/screens/password">
+              비밀번호 찾기로 이동
+            </Link>
           )}
         </p>
       ) : (

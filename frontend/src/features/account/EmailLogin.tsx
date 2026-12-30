@@ -65,7 +65,9 @@ export function EmailLogin() {
             <>
               비밀번호를 5번 틀려 로그인을 잠갔어요. 비밀번호 찾기로 새
               비밀번호를 정하면 다시 로그인할 수 있어요.{" "}
-              <Link to="/screens/password">비밀번호 찾기로 이동</Link>
+              <Link className="pp-link" to="/screens/password">
+                비밀번호 찾기로 이동
+              </Link>
             </>
           ) : code === "LOGIN_FAILED" ? (
             "이메일 또는 비밀번호가 맞지 않아요."
@@ -85,8 +87,12 @@ export function EmailLogin() {
         {login.isPending ? "로그인하는 중…" : "로그인"}
       </button>
       <p className="row sm">
-        <Link to="/screens/login-code">이메일로 가입</Link>
-        <Link to="/screens/password">비밀번호 찾기</Link>
+        <Link className="pp-link" to="/screens/login-code">
+          이메일로 가입
+        </Link>
+        <Link className="pp-link" to="/screens/password">
+          비밀번호 찾기
+        </Link>
       </p>
     </form>
   );
