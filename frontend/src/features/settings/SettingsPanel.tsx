@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { settings } from "../workspace/pages";
-import { SpeakerTest } from "../voice/SpeakerTest";
+import { AudioControls } from "./AudioControls";
 import { RoomConsentSettings } from "./RoomConsentSettings";
 import { languages } from "../room/roomApi";
 
@@ -17,12 +17,7 @@ const options: Record<Setting, Record<string, string[]>> = {
     "친구 요청": ["모두", "친구의 친구", "받지 않기"],
     "개인 메시지": ["친구만", "받지 않기"],
   },
-  "set-voice": {
-    "입력 장치": ["시스템 기본값"],
-    "출력 장치": ["시스템 기본값"],
-    "마이크 전송 방식": ["음성 감지", "눌러서 말하기"],
-    "잡음 제거": ["켜기", "끄기"],
-  },
+  "set-voice": {},
   "set-translate": {
     "내가 말할 언어": Object.values(languages),
     "통역을 들을 언어": Object.values(languages),
@@ -55,10 +50,27 @@ const options: Record<Setting, Record<string, string[]>> = {
 };
 
 export function SettingsPanel({ id }: { id: Setting }) {
+  if (id === "set-voice")
+    return (
+      <div className="pg-s web-content">
+        <div className="web-settings">
+          <AudioControls>
+            <label className="fld">
+              마이크 전송 방식
+              <select className="rev-input" disabled>
+                <option>음성 감지</option>
+                <option>눌러서 말하기</option>
+              </select>
+            </label>
+          </AudioControls>
+          <Link to="/screens/set-myvoice">내 목소리 관리</Link>
+        </div>
+      </div>
+    );
   return (
     <div className="pg-s web-content">
       {id === "set-privacy" && <RoomConsentSettings target="room" />}
-      {id === "set-voice" && <SpeakerTest />}
+
       {id === "set-camera" && <div className="web-empty">카메라 미리보기</div>}
       <div className="web-settings">
         <p className="mut">
@@ -90,9 +102,6 @@ export function SettingsPanel({ id }: { id: Setting }) {
         </fieldset>
         {id === "set-account" && <Link to="/screens/login">로그인</Link>}
         {id === "set-privacy" && <Link to="/screens/blocked">차단 목록</Link>}
-        {id === "set-voice" && (
-          <Link to="/screens/set-myvoice">내 목소리 관리</Link>
-        )}
       </div>
     </div>
   );
