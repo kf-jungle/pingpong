@@ -93,7 +93,7 @@ jobs:
         run: python3 infra/release.py worker --deploy "$WORKER_DIGEST"
 
   changes:
-    # PR이 아니어도 작업은 실행해 성공으로 끝낸다. 작업을 건너뛰면 이어지는 배포까지 건너뛴다.
+    # PR이 아니어도 작업은 실행해 성공으로 끝낸다. 작업을 건너뛰면 main에서 서버 A와 B의 배포까지 건너뛴다.
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:

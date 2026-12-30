@@ -36,7 +36,7 @@ class DocsOnlyTests(unittest.TestCase):
 
     def commit(self):
         self.git("add", "-A")
-        self.git("commit", "-qm", "test")
+        self.git("commit", "-qm", "test", "--allow-empty")
 
     def run_check(self):
         return subprocess.run(
@@ -97,6 +97,9 @@ class DocsOnlyTests(unittest.TestCase):
             lambda: self.git("mv", code, "docs/App.java"),
         ):
             self.assertEqual(self.pull_request(change=change), "docs_only=false")
+
+    def test_바뀐_파일이_없으면_모두_검사한다(self):
+        self.assertEqual(self.pull_request(), "docs_only=false")
 
     def test_비교할_커밋이_없으면_결과를_쓰지_않고_실패한다(self):
         # 결과가 비어 있으면 워크플로가 모두 검사한다.
