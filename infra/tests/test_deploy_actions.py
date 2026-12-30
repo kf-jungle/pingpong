@@ -106,7 +106,7 @@ esac""",
         initial = self.target("worker")
         self.record("worker", initial)
         self.assertEqual(self.target("worker"), b"")
-        self.env["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+        self.env.update(GITHUB_EVENT_NAME="workflow_dispatch", REDEPLOY="worker")
         self.assertEqual(self.target("worker"), initial)
         self.env["GITHUB_EVENT_NAME"] = "push"
         self.fake("git", "echo fixture")
@@ -189,16 +189,41 @@ esac""",
                 with self.subTest(service=service, path=path):
                     self.assertTrue((INFRA.parent / path).exists())
 
-    def test_수동_실행은_같은_버전도_다시_배포하지만_B와_웹은_제외한다(self):
+    def test_수동_실행은_고른_서버만_비교_없이_다시_배포한다(self):
+        entry = self.root / "ai-worker/interpretation/worker.py"
+        entry.parent.mkdir(parents=True)
+        entry.touch()
         self.fake("git", "echo fixture")
-        for service, manual in (("backend", True), ("web", False), ("media", False)):
-            with self.subTest(service=service):
-                self.env["GITHUB_EVENT_NAME"] = "push"
-                version = self.target(service)
-                self.record(service, version)
-                self.assertEqual(self.target(service), b"")
-                self.env["GITHUB_EVENT_NAME"] = "workflow_dispatch"
-                self.assertEqual(self.target(service), version if manual else b"")
+        version = self.target("backend")
+        for service in RECORD_IDS:
+            self.record(service, version)
+        self.env["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+        for selected in ("backend", "worker"):
+            self.env["REDEPLOY"] = selected
+            for service in RECORD_IDS:
+                with self.subTest(selected=selected, service=service):
+                    expected = version if service == selected else b""
+                    self.assertEqual(self.target(service), expected)
+        # 고른 서버가 남아 있어도 PR과 병합 대기열, 푸시에서는 다시 배포하지 않는다.
+        for event in ("pull_request", "merge_group", "push"):
+            self.env["GITHUB_EVENT_NAME"] = event
+            with self.subTest(event=event):
+                self.assertEqual(self.target("worker"), b"")
+
+    def test_수동_실행이_대기하던_푸시를_대신해도_남은_변경을_배포한다(self):
+        self.git("init", "-q", "-b", "main")
+        files = {"backend": "backend/src/main/App.java", "web": "frontend/index.html"}
+        for path in files.values():
+            self.push(path, "initial")
+        for service in files:
+            self.record(service, self.target(service))
+        for path in files.values():
+            self.push(path, "updated")
+        pending = {service: self.target(service) for service in files}
+        self.env.update(GITHUB_EVENT_NAME="workflow_dispatch", REDEPLOY="worker")
+        for service, version in pending.items():
+            self.assertTrue(version)
+            self.assertEqual(self.target(service), version)
 
     def test_대기하던_A와_웹의_배포가_문서_병합으로_취소돼도_다음에_배포한다(self):
         self.git("init", "-q", "-b", "main")

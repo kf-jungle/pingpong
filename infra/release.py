@@ -35,8 +35,6 @@ PATHS = {
     # 화면은 contracts의 동의 문구를 가져다 쓴다. 웹은 다시 올려도 끊기지 않으므로 넓게 잡는다.
     "web": ("contracts", "frontend"),
 }
-# 환경변수 값처럼 저장소 밖의 변경은 비교로 알 수 없어 수동 실행으로 다시 배포한다.
-MANUAL = ("backend", "worker")
 
 
 def git(repo: Path, *args: str) -> bytes:
@@ -163,7 +161,9 @@ def main() -> None:
     args = parser.parse_args()
     service = args.service
     event = os.environ["GITHUB_EVENT_NAME"]
-    if event != "push" and not (service in MANUAL and event == "workflow_dispatch"):
+    # 수동 실행이 대기 중이던 푸시를 대신할 수 있어 고르지 않은 서비스도 비교한다. B는 푸시에서만 배포한다.
+    manual = event == "workflow_dispatch" and service != "media"
+    if event != "push" and not manual:
         return
     if service == "worker" and not Path("ai-worker/interpretation/worker.py").is_file():
         return
@@ -172,7 +172,10 @@ def main() -> None:
         if args.deploy != version:
             raise ValueError("검사한 버전과 배포 요청 버전이 다릅니다.")
         deploy(service, version)
-    elif event == "workflow_dispatch" or not already_deployed(service, version):
+        return
+    # 환경변수 값처럼 저장소 밖의 변경은 비교로 알 수 없어 수동 실행에서 고른 서버는 다시 배포한다.
+    forced = manual and os.environ.get("REDEPLOY") == service
+    if forced or not already_deployed(service, version):
         print(f"digest={version}")
 
 
