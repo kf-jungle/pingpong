@@ -8,11 +8,12 @@ Run and check commands are in `README.md`.
 - Check "지금 상태" in `README.md` for provisional code, tools and configuration. Adapt these to the task. File names and libraries in folder sections are examples.
 - `docs/api/` is the source of truth for API specs. The Notion API pages are frozen, so change `docs/api/` in the same PR as the code. Team Notion is the source of truth for product requirements, architecture decisions and code conventions. `CONTRIBUTING.md` is the source of truth for Git collaboration rules. Link to relevant decisions instead of maintaining duplicate specs.
 - Follow clear decisions when updating a mockup. Make routine implementation choices locally. Ask the owner only when an unresolved decision affects shared behavior, compatibility or data safety. Continue independent work.
+- Append every design, implementation, verification, review and deployment decision to the [decision log](docs/decisions/README.md#design-log) as it happens. Use the [seven-section template](docs/decisions/DESIGN_TEMPLATE.md). Keep open questions and deferred options with revisit conditions in section 6, and unverified checks in section 7. Reuse confirmed decisions and never treat silence or provisional values as approval. Preserve superseded choices, distinguish AI choices from team agreements and link the record in the PR.
 
 ## Work from the shared Markdown
 
 - Open only the relevant [feature](docs/features/README.md), its keys in [agreements](docs/agreements/README.md), callers, consumers and tests. Check [decisions](docs/decisions/README.md) and [open questions](docs/guide/issues.md). If code conflicts with a decision, show both sources, the proposed change and who it affects. Silence is not approval.
-- Follow the [workflow](docs/guide/process.md). Keep plans on the issue. Map each acceptance criterion to a test or an explicit gap. Use the highest [review tier](docs/COLLABORATION.md), including T1 for cascading outages. State the tier and evidence. For T1/T2, name [who checks what](docs/guide/responsibilities.md). Update only the [source](docs/README.md) of changed facts.
+- Follow the [workflow](docs/guide/process.md). Keep plans on the issue. Map each acceptance criterion to a test or an explicit gap. Use the highest [review tier](docs/COLLABORATION.md), including T1 for cascading outages. State the tier and evidence. For T1/T2, name [who checks what](docs/guide/responsibilities.md) only when required. Update only the [source](docs/README.md) of changed facts.
 
 ## Architecture rules
 
@@ -85,6 +86,10 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Annotate argument and return types on async functions. Set timeouts on model calls and cancel pending work when the room ends.
 - Centralize environment settings (currently `interpretation/config.py`) and pass them to stages.
 
+## Diagnostics
+
+For read-only investigations follow the [diagnostic runbook](infra/monitoring/runbook.md). Read only the relevant time window and filter PP45 records with [logs.py](infra/monitoring/logs.py) before analysis. Distinguish missing evidence from zero and worker delivery from device playback.
+
 ## Secrets and personal data
 
 - This repository is public. Never commit keys, tokens, `.env` or voice recordings.
@@ -100,7 +105,7 @@ This folder only handles live voice interpretation during calls. The AI agent an
 - Before any issue, branch, commit, push, PR, review or merge work, read `CONTRIBUTING.md` and follow it over your default Git habits. Fill in the PR template and issue forms even when using the CLI.
 - Before opening a PR, handle the review requests already waiting for the author first.
 - Follow [AI review](CONTRIBUTING.md#ai-리뷰). Review the full diff once against required behavior, try to reproduce suspected defects safely and distinguish reproduced findings from code-only observations. After fixes review the corrected parts and run related regression checks. Stop when only minor suggestions remain. Never report unverified criteria as passed.
-- The author classifies impact first. Check [all groups](CONTRIBUTING.md#review-scope), permissions, consent, audio and rules regardless of path. Verify required confirmations or flag missing evidence. For every explicit [Discord agreement](docs/decisions/README.md#discord), choose exactly one [record location](docs/README.md#record) by scope and append one line under its #history anchor. Use docs/features/<area>.md for internal behavior, docs/agreements/README.md with the key for cross-feature contracts, or docs/decisions/README.md for team policy. Link the record from the PR. Never infer assent or publish private messages or links.
+- Classify impact and reviewer needs first using the actual diff, callers and failure paths. Run feasible success, failure and recovery checks yourself. Omit unaffected owners, share informational changes and request only mandatory checks or unresolved human decisions. Check [all groups](CONTRIBUTING.md#review-scope), permissions, consent, audio and rules regardless of path. Verify required confirmations or flag missing evidence. For every explicit [Discord agreement](docs/decisions/README.md#discord), choose exactly one [record location](docs/README.md#record) by scope and append one line under its #history anchor. Use docs/features/<area>.md for internal behavior, docs/agreements/README.md with the key for cross-feature contracts, or docs/decisions/README.md for team policy. Link the record from the PR. Never infer assent or publish private messages or links.
 - When reviewing a PR, focus on core features, integration between parts, and basic failure handling.
 - Follow the PR workflow below. Flag risky changes to API or event formats, database tables, Redis keys, auth, secrets, deployment and shared components under 위험 변경. Notify affected owners as required.
 - When an API or event format changes, update its spec in `docs/api/`, its example in `contracts/` and the affected producer and consumer tests in the same PR. If one side is still missing, use the example as a fixture and note the gap.
@@ -109,11 +114,11 @@ This folder only handles live voice interpretation during calls. The AI agent an
 
 1. 작성 전 실제 변경 전체를 기본 브랜치와 대조한다. [기능](docs/features/README.md)과 [연결 표](docs/agreements/README.md)의 입력·결과·실패 처리, 권한, 책임이 달라졌는지 확인한다. 설계와 충돌하면 차이를 먼저 알린다. 합의된 변경은 [원본](docs/README.md#record)에 반영하고 PR에 해당 절을 연결한다. 동작이 그대로인 내부 수정은 명시적인 디스코드 합의가 없으면 별도 이력을 만들지 않는다. 모든 등급에서 명시적 합의는 해당 MD에 한 줄 남기고 PR에 연결한다. 새 커밋도 같은 절차로 재판정한다.
 2. [PR 양식](.github/pull_request_template.md)의 순서로 짧은 한국어를 쓴다. 무엇이 왜 달라졌는지부터 쓴다. 첫 두 제목과 항목 이름은 Discord가 읽으므로 유지한다. 표·코드 블록·긴 설명은 두 섹션 밖에 둔다. 숨은 데이터나 별도 PR 문서를 만들지 않는다.
-3. **팀원에게 알릴 것**에는 `- **등급** T2 · 이유` 형식으로 최고 등급 하나를 적는다. 필요한 사람만 `- **확인 요청** @로그인 · 파일과 확인할 결과`, `- **공유** @로그인 · 영향`, `- **확인 완료** @로그인 · 실제 근거` 중 맞는 줄에 쓴다. 한 명당 한 줄로 합치고 미확인 요청을 우선한다. 요청은 기다리기, 공유는 알리기만이다. 로그인을 양식에서 찾는다. Discord 알림은 처음 열 때만 발송되므로 이후 추가 요청은 직접 전달이 필요한지 작성자에게 알린다.
+3. **팀원에게 알릴 것**에는 `- **등급** T2 · 이유` 형식으로 최고 등급 하나를 적는다. 영향 없는 담당자는 생략하고, 필요한 사람만 `- **확인 요청** @로그인 · 파일과 확인할 결과`, `- **공유** @로그인 · 영향`, `- **확인 완료** @로그인 · 실제 근거` 중 맞는 줄에 쓴다. 한 명당 한 줄로 합치고 미확인 요청을 우선한다. 요청은 기다리기, 공유는 알리기만이다. 로그인을 양식에서 찾는다. Discord 알림은 처음 열 때만 발송되므로 이후 추가 요청은 직접 전달이 필요한지 작성자에게 알린다.
 4. [협업 규칙](CONTRIBUTING.md#승인)에 따라 필요한 줄만 남긴다.
    - **T1**은 직접 재현한 결과와 복구·차단 방법을 적는다. 본인만 담당하면 본인 검증을 적고, 다른 영역은 해당 담당자의 확인을 받는다. 직접 확인하지 못했으면 미확인으로 남기고 병합 가능하다고 쓰지 않는다.
    - **T2**는 [실제 영향](docs/COLLABORATION.md#같은-화면에서-등급을-나누는-예)을 기준으로 바뀐 동작, 기존 사용처의 호환성, 실패 시 복구 근거를 적는다. 다른 담당자의 코드 변경이 필요 없어도 [묶음별 판정과 항상 기다리기](CONTRIBUTING.md#review-scope)를 따른다. 같은 PR에 확인 요청과 공유가 함께 있을 수 있다.
-   - **T3 단독**은 변경 요약, 등급 근거, 동작을 유지한 검증과 작성자 체크만 남긴다. T3도 명시적 합의가 있으면 이력과 링크를, 연결된 이슈가 있으면 `Closes #번호`를 유지한다. 동작 유지가 불분명하거나 사람 확인이 필요하면 등급부터 다시 판단한다.
+   - **T3 단독**은 변경 요약, 등급 근거, 동작을 유지한 검증, 결정 이력 링크와 작성자 체크만 남긴다. T3도 명시적 합의가 있으면 이력과 링크를, 연결된 이슈가 있으면 `Closes #번호`를 유지한다. 동작 유지가 불분명하거나 사람 확인이 필요하면 등급부터 다시 판단한다.
 5. 리뷰할 때는 본문의 등급·수신자·확인 상태를 그대로 믿지 말고 diff와 소비자 코드, 실제 테스트, 최신 합의에서 빠진 영향을 찾는다. 누락된 문서, 검증하지 않은 조건과 이유를 표시한다. 실행 결과와 코드로만 확인한 내용을 구분한다. AI가 직접 검증·CI 성공·상대방 동의·작성자 체크를 대신 표시하지 않는다. 사용하지 않는 항목, 안내 주석, 빈 접기 영역은 삭제한다.
 
 ## Before saying it is done

@@ -159,21 +159,6 @@
 .room-consents strong {
   color: #6600ff;
 }
-.room-required::after {
-  content: " *";
-  content: " *" / "";
-  color: #cd354c;
-}
-.room-page .room-error {
-  margin-top: 6px;
-  color: #cd354c;
-  font-size: 13px;
-}
-.room-page .room-fields label input[aria-invalid="true"] {
-  border-color: #cd354c;
-  outline-color: #ec8c99;
-  background: #fff6f7;
-}
 .room-consents input[aria-invalid="true"] {
   border-radius: 3px;
   box-shadow: 0 0 0 1.5px #cd354c;
@@ -424,7 +409,6 @@
   font-weight: 650;
   cursor: pointer;
 }
-/* 서비스 글꼴에 없는 일본어와 중국어는 더 큰 글꼴로 그려진다. 고를 때 아래가 밀리지 않게 버튼 높이를 고정한다. */
 .pp-languages {
   grid-column: 1/-1;
 }
@@ -433,47 +417,6 @@
   color: inherit;
   font-size: inherit;
   font-weight: 600;
-}
-.pp-choice {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.pp-choice label {
-  position: relative;
-  display: block;
-  height: 44px;
-}
-.room-page .pp-choice input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.pp-choice span {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  border: 1px solid #d8dde5;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  transition: background 0.15s;
-}
-.pp-choice input:hover + span {
-  background: #f7f8fa;
-}
-.pp-choice input:checked + span {
-  border-color: #6600ff;
-  background: #6600ff;
-  color: white;
-}
-.pp-choice input:focus-visible + span {
-  outline: 2px solid #6600ff;
-  outline-offset: 2px;
 }
 .room-page .pp-languages button {
   display: flex;
@@ -521,7 +464,6 @@
   padding: 4px 4px 8px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pp-choice span,
   .pp-listen,
   .pp-languages button svg {
     transition: none;

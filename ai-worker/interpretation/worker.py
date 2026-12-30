@@ -18,6 +18,7 @@ from livekit.agents import AgentServer, AutoSubscribe, JobContext, cli, inferenc
 from livekit.agents.vad import VADEventType
 from redis.asyncio import Redis
 
+from interpretation import diagnostics
 from interpretation.config import Settings, load_settings, voice_clone_token
 from interpretation.connections import check_connections
 from interpretation.dispatch import rejoin_rooms
@@ -79,6 +80,7 @@ class Utterance:
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float = 0
     cancelled: bool = False
+    forced_end: bool = False
 
 
 class DeadlineClones(VoiceClones):
@@ -102,6 +104,8 @@ class DeadlineClones(VoiceClones):
         # 재생을 기다리던 복제음을 기본음으로 다시 만들 때는 마감이 없어 처음부터 다시 잰다.
         if deadline := self.deadlines.get((request.sequence, request.target_lang)):
             timeout_ms = min(timeout_ms, -ms_since(deadline))
+        if trace := diagnostics.current.get():
+            trace.fields["tts_budget_ms"] = max(0, timeout_ms)
         return await super().synthesize(request, play, default=default, timeout_ms=timeout_ms)
 
 
@@ -266,11 +270,23 @@ class Interpreter:
         source = self._tracks.sources.get(listener_id)
         if not source:
             return  # 차례를 기다리는 사이에 나갔거나 통역을 껐다.
+        if trace := diagnostics.current.get():
+            trace.fields["path"] = outcome
+            trace.mark("output_attempt_at_ms")
         self._log_latency(request.sequence, request.target_lang, outcome)
         try:
             await self._output(listener_id, request, pcm)
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
             # 재생 도중에 나가거나 통역을 끄면 트랙이 바뀌어 나는 오류라 넘어간다.
+            if trace := diagnostics.current.get():
+                diagnostics.note_error(error)
+                trace.fields.update(
+                    outcome="delivery_failed",
+                    failed_stage="delivery",
+                    error_code="TRACK_CHANGED"
+                    if self._tracks.sources.get(listener_id) is not source
+                    else "DELIVERY_FAILED",
+                )
             if self._tracks.sources.get(listener_id) is source:
                 self._give_up(error)
 
@@ -339,6 +355,7 @@ class Interpreter:
                 elif event.type == VADEventType.INFERENCE_DONE:
                     pcm += event.frames[0].data
                     if len(pcm) >= MAX_UTTERANCE_SECONDS * STT_SAMPLE_RATE_HZ * 2:
+                        utterance.forced_end = True
                         self._end(utterance, pcm, time.monotonic())
                         utterance = self._begin(participant_id)
                         pcm = bytearray()
@@ -410,22 +427,41 @@ class Interpreter:
         # 통역할 필요가 없는 언어는 인식을 기다리지 않고 바로 알린다(K4). 실패가 아니다.
         for language in {listener.listen_lang for listener in listeners} - targets:
             self._player.skip(sequence, language, snapshot=utterance.start)
-        stt = await self._run_stage(
-            "stt",
-            utterance,
-            transcribe(
-                SttRequest(
-                    utterance_id=utterance.utterance_id,
-                    participant_id=speaker.participant_id,
-                    speak_lang=speaker.speak_lang,
-                    is_final=True,
-                    terms=utterance.room.terms,
+        with diagnostics.recording(
+            "utterance",
+            utterance.utterance_id,
+            utterance.ended_at,
+            source_lang=speaker.speak_lang,
+            endpoint_at_ms=endpoint_ms,
+            end_reason="length_limit" if utterance.forced_end else "vad",
+            target_count=len(targets),
+            provider_mode=self._stt_config.provider,
+        ) as trace:
+            stt = await self._run_stage(
+                "stt",
+                utterance,
+                transcribe(
+                    SttRequest(
+                        utterance_id=utterance.utterance_id,
+                        participant_id=speaker.participant_id,
+                        speak_lang=speaker.speak_lang,
+                        is_final=True,
+                        terms=utterance.room.terms,
+                    ),
+                    audio,
+                    config=self._stt_config,
+                    session=self._model_session,
                 ),
-                audio,
-                config=self._stt_config,
-                session=self._model_session,
-            ),
-        )
+            )
+            trace.fields["outcome"] = (
+                "failed"
+                if stt is None
+                else "cancelled"
+                if stt.is_cancel
+                else "empty"
+                if not stt.text
+                else "success"
+            )
         if stt and stt.is_cancel and previous:
             # 합성을 이미 시작한 언어는 재생기가 버리고, 아직인 언어는 `_speak`가 건너뛴다.
             previous.cancelled = True
@@ -468,46 +504,72 @@ class Interpreter:
     ) -> None:
         """재생기의 `submit`과 `skip` 중 하나를 반드시 부른다. 빠지면 뒷말이 그만큼 기다린다."""
         speaker = utterance.speaker
-        translation = stt and await self._run_stage(
-            "translation",
-            utterance,
-            translate(
-                TranslationRequest(
-                    utterance_id=utterance.utterance_id,
-                    participant_id=speaker.participant_id,
-                    source_lang=speaker.speak_lang,
-                    target_lang=target_lang,
-                    text=stt.text,
-                    game=utterance.room.game,
-                    is_urgent=stt.is_urgent,
-                    is_cancel=stt.is_cancel,
-                    terms=utterance.room.terms,
+        with diagnostics.recording(
+            "synthesis",
+            utterance.utterance_id,
+            utterance.ended_at,
+            target_lang=target_lang,
+            provider_mode=self._translation_config.provider,
+        ) as trace:
+            translation = stt and await self._run_stage(
+                "translation",
+                utterance,
+                translate(
+                    TranslationRequest(
+                        utterance_id=utterance.utterance_id,
+                        participant_id=speaker.participant_id,
+                        source_lang=speaker.speak_lang,
+                        target_lang=target_lang,
+                        text=stt.text,
+                        game=utterance.room.game,
+                        is_urgent=stt.is_urgent,
+                        is_cancel=stt.is_cancel,
+                        terms=utterance.room.terms,
+                    ),
+                    config=self._translation_config,
+                    session=self._model_session,
                 ),
-                config=self._translation_config,
-                session=self._model_session,
-            ),
-        )
-        if utterance.cancelled:  # 취소한 말은 실패가 아니다(C5).
-            self._skip(utterance, sequence, target_lang)
-            return
-        latency = self._latencies[sequence, target_lang]
-        latency.translate = translation.duration_ms if translation else None
-        if not translation or not translation.text.strip():
-            self._player.skip(sequence, target_lang, snapshot=utterance.start, original=original)
-            self._record(speaker.participant_id, sequence, target_lang, failed=True)
-            return
-        key = sequence, target_lang
-        self._clones.deadlines[key] = utterance.ended_at + self._limit_seconds
-        try:
-            # 합성에 실패하면 재생기가 같은 차례에 원음을 넣는다. 여기서 또 넣으면 두 번 들린다.
-            tts = await self._player.submit(
-                translation, utterance.start, sequence=sequence, original=original
             )
-        finally:
-            self._clones.deadlines.pop(key, None)
-        # 그사이 취소했거나 들을 사람이 모두 나갔거나, 동의가 없어 원음도 보내지 않는 말이다.
-        if not tts or (tts.error_code and not utterance.original_allowed(speaker.participant_id)):
-            self._log_latency(sequence, target_lang, "skipped")
+            if utterance.cancelled:  # 취소한 말은 실패가 아니다(C5).
+                trace.fields["outcome"] = "cancelled"
+                self._skip(utterance, sequence, target_lang)
+                return
+            latency = self._latencies[sequence, target_lang]
+            latency.translate = translation.duration_ms if translation else None
+            if not translation or not translation.text.strip():
+                trace.fields["outcome"] = "failed" if stt else "skipped"
+                if stt and "error_code" not in trace.fields:
+                    trace.fields.update(error_code="TRANSLATION_EMPTY", failed_stage="translation")
+                self._player.skip(
+                    sequence, target_lang, snapshot=utterance.start, original=original
+                )
+                self._record(speaker.participant_id, sequence, target_lang, failed=True)
+                return
+            key = sequence, target_lang
+            self._clones.deadlines[key] = utterance.ended_at + self._limit_seconds
+            try:
+                # 합성에 실패하면 재생기가 같은 차례에 원음을 넣는다. 여기서 또 넣으면 두 번 들린다.
+                trace.mark("tts_submit_at_ms")
+                tts = await self._player.submit(
+                    translation, utterance.start, sequence=sequence, original=original
+                )
+            finally:
+                self._clones.deadlines.pop(key, None)
+            # 그사이 취소했거나 들을 사람이 모두 나갔거나, 동의가 없어 원음도 보내지 않는 말이다.
+            trace.mark("tts_end_at_ms")
+            trace.fields["outcome"] = (
+                "skipped" if not tts else "failed" if tts.error_code else "success"
+            )
+            if tts and tts.error_code:
+                trace.fields.update(
+                    error_code=tts.error_code,
+                    failed_stage="tts",
+                    timeout_scope="tts" if tts.error_code == "TTS_TIMEOUT" else None,
+                )
+            if not tts or (
+                tts.error_code and not utterance.original_allowed(speaker.participant_id)
+            ):
+                self._log_latency(sequence, target_lang, "skipped")
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
         """재생을 시작할 만큼 합성했을 때와, 그 전이나 재생 도중에 합성이 실패했을 때 불린다."""
@@ -557,15 +619,39 @@ class Interpreter:
         self, stage: str, utterance: Utterance, work: Awaitable[T]
     ) -> T | None:
         """오류 코드, 예외, 시간 초과를 모두 실패로 보고 `None`을 돌려준다."""
+        trace = diagnostics.current.get()
+        budget = utterance.ended_at + self._limit_seconds - time.monotonic()
+        if trace:
+            trace.mark(stage + "_start_at_ms")
+            config = self._stt_config if stage == "stt" else self._translation_config
+            trace.fields.update(
+                remaining_budget_ms=max(0, round(budget * 1000)), stage_timeout_ms=config.timeout_ms
+            )
+        deadline = asyncio.timeout(budget)
         try:
-            async with asyncio.timeout(utterance.ended_at + self._limit_seconds - time.monotonic()):
+            async with deadline:
                 result = await work
             if result.error_code is None:
                 return result
             error = result.error_code
         except Exception as exception:  # noqa: BLE001
             # 예외 문구에는 대화 내용이 섞일 수 있어 종류만 남긴다.
+            diagnostics.note_error(exception)
             error = type(exception).__name__
+        finally:
+            if trace:
+                trace.mark(stage + "_end_at_ms")
+        if trace:
+            scope = None
+            if error == "TimeoutError":
+                scope = "overall" if deadline.expired() else "unknown"
+            elif error == stage.upper() + "_TIMEOUT":
+                scope = "stage"
+            trace.fields.update(
+                error_code=stage.upper() + ("_TIMEOUT" if scope else "_FAILED"),
+                failed_stage=stage,
+                timeout_scope=scope,
+            )
         self._log_failure(stage, utterance.utterance_id, error)
         return None
 
