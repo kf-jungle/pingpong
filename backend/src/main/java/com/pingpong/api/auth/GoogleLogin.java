@@ -185,7 +185,7 @@ class GoogleLogin {
                     }
                     var email = user.getEmail().toLowerCase(Locale.ROOT);
                     if (accounts.emailTaken(email)) return failed(ErrorCode.EMAIL_TAKEN);
-                    PendingSignup.save(request, user.getSubject(), email);
+                    PendingSignup.save(sessions.replace(request), user.getSubject(), email);
                     return screen("profile-setup");
                 });
     }

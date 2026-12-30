@@ -3,6 +3,7 @@ package com.pingpong.api.auth;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.time.Duration;
 import java.util.UUID;
@@ -16,12 +17,10 @@ record PendingSignup(String id, String sub, String email, long expiresAt) implem
     static final String KEY = "google_signup";
     static final Duration LIFETIME = Duration.ofMinutes(30);
 
-    static void save(HttpServletRequest request, String sub, String email) {
+    static void save(HttpSession session, String sub, String email) {
         long expiresAt = System.currentTimeMillis() + LIFETIME.toMillis();
-        MemberSessions.replace(request)
-                .setAttribute(
-                        KEY,
-                        new PendingSignup(UUID.randomUUID().toString(), sub, email, expiresAt));
+        session.setAttribute(
+                KEY, new PendingSignup(UUID.randomUUID().toString(), sub, email, expiresAt));
     }
 
     static PendingSignup of(HttpServletRequest request) {
