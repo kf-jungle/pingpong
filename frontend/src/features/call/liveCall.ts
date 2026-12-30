@@ -1,3 +1,4 @@
+import { bindAudio, microphone, useAudio } from "./audioSettings";
 import {
   ConnectionState,
   Room,
@@ -60,7 +61,11 @@ export function createLiveCall(
 
   // 원음으로 듣는 동안에도 내 통역 트랙과 사용자가 고른 음량은 유지한다.
   function applyGain(track: RemoteAudioTrack) {
-    track.setVolume(interpretationEnabled ? interpretationGain : 0);
+    track.setVolume(
+      interpretationEnabled
+        ? (interpretationGain * useAudio.getState().listen) / 100
+        : 0,
+    );
   }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
@@ -99,7 +104,9 @@ export function createLiveCall(
       const gain = Object.hasOwn(personalVolumes, participant.identity)
         ? personalVolumes[participant.identity] / 100
         : 1;
-      participant.setVolume(replaced ? 0 : gain);
+      participant.setVolume(
+        replaced ? 0 : (gain * useAudio.getState().listen) / 100,
+      );
     }
     onChange({
       connection: room.state,
@@ -139,12 +146,21 @@ export function createLiveCall(
     update();
   }
 
+  let unbind = () => {};
+  let pending = Promise.resolve();
   room
     .on(RoomEvent.Connected, () => {
+      unbind = bindAudio(room, () => {
+        for (const track of receptions.keys()) applyGain(track);
+        update();
+      });
       preparingUntil = performance.now() + PREPARE_MS;
       timer = setInterval(() => void checkReception(), CHECK_MS);
     })
-    .on(RoomEvent.Disconnected, () => clearInterval(timer))
+    .on(RoomEvent.Disconnected, () => {
+      unbind();
+      clearInterval(timer);
+    })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (!isAudio(track) || receptions.has(track)) return;
       if (participant.isAgent) {
@@ -203,7 +219,10 @@ export function createLiveCall(
     async setMicrophone(on: boolean) {
       const { sid } = room.localParticipant;
       try {
-        await room.localParticipant.setMicrophoneEnabled(on);
+        pending = pending
+          .catch(() => undefined)
+          .then(() => microphone(room, on));
+        await pending;
       } catch (error) {
         // 마이크를 여는 사이에 퇴장한 것은 오류가 아니다. 그새 다시 입장했으면(sid가 바뀜) 취소된 마이크를 새로 켠다.
         if (room.state === ConnectionState.Disconnected) return;
