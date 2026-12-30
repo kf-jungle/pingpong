@@ -26,6 +26,23 @@
   justify-content: space-between;
   border-top: 1px solid var(--ln);
 }
+/* 방에 있는 회원은 닉네임과 번호가 잘리지 않도록 돌아가기 링크를 윗줄에 둔다. */
+.web .web-account:has(.web-return) {
+  flex-wrap: wrap;
+}
+.web .web-account .web-return {
+  flex-basis: 100%;
+}
+.web .web-account .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.web .web-grid .web-settings-form p {
+  justify-self: start;
+  align-self: start;
+  margin-inline: 0;
+  text-align: left;
+}
 .web .web-grid .sy-tree a.sy-item {
   display: flex;
   gap: 12px;

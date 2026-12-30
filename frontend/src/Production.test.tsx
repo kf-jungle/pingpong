@@ -11,10 +11,16 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { useAccount } from "./features/account/account";
+import * as accountApi from "./features/account/accountApi";
 import { useInvitation } from "./features/onboarding/invitation";
 import * as roomApi from "./features/room/roomApi";
+import { ApiError } from "./shared/api/client";
 
 beforeEach(() => {
+  vi.spyOn(accountApi, "fetchMe").mockRejectedValue(
+    new ApiError("LOGIN_REQUIRED", 401),
+  );
   vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
   vi.stubEnv("DEV", false);
   vi.stubGlobal(
@@ -36,6 +42,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   useInvitation.setState({ pending: null, failure: null });
+  useAccount.setState({ status: "checking" }, true);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   history.replaceState(null, "", "/");
@@ -540,11 +547,17 @@ test("게스트가 회원 홈을 직접 열어도 예시 계정과 인증 요청
   const email = screen.getByLabelText<HTMLInputElement>("이메일");
   expect(email.value).toBe("");
   expect(email.disabled).toBe(true);
-  for (const name of ["Google로 계속하기", "인증번호 받기"]) {
-    const button = screen.getByRole<HTMLButtonElement>("button", { name });
-    expect(button.disabled).toBe(true);
-    fireEvent.click(button);
-  }
+  // Google 로그인은 요청이 아니라 주소 이동이고, 이메일 로그인은 아직 잠겨 있다.
+  expect(
+    screen
+      .getByRole("link", { name: "Google로 계속하기" })
+      .getAttribute("href"),
+  ).toBe("/api/v1/auth/google");
+  const button = screen.getByRole<HTMLButtonElement>("button", {
+    name: "인증번호 받기",
+  });
+  expect(button.disabled).toBe(true);
+  fireEvent.click(button);
   expect(screen.queryByRole("link", { name: "홈 둘러보기" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "파티 찾기" })).toBeNull();
   expect(screen.queryByRole("button", { name: "초대 확인" })).toBeNull();

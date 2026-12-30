@@ -6,6 +6,7 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useNavigate } from "react-router";
+import { isClosingRoom } from "../account/logout";
 import { move, notify, read } from "../../app/store";
 import { roomCode } from "./roomSchemas";
 import { joinRoomCall, useRoomCall } from "./roomCall";
@@ -101,6 +102,7 @@ export function RoomRealtime() {
       return;
     if (import.meta.env.DEV && invited) move(null);
     useSession.setState({ current: null });
+    if (isClosingRoom()) return;
     const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."
