@@ -6,10 +6,12 @@ import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.auth.RoomTokens;
 import com.pingpong.api.call.CallConnectionService;
 import com.pingpong.api.call.InterpretationStatuses;
+import com.pingpong.api.common.Names;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.game.Games;
+import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomRepository.Member;
 import com.pingpong.api.voice.VoiceNotifications;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
@@ -17,6 +19,7 @@ import com.pingpong.api.websocket.RoomEventPublisher;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +37,6 @@ class PartyRoomService {
 
     static final String NOTICE_VERSION = "room-entry-v1";
     private static final int MAX_ROOM_NAME_LENGTH = 26;
-    private static final int MAX_NICKNAME_LENGTH = 20;
     private static final int MIN_CAPACITY = 2;
     private static final int MAX_CAPACITY = 10;
     private static final int CODE_ATTEMPTS = 16;
@@ -50,6 +52,7 @@ class PartyRoomService {
     private final CallConnectionService calls;
     private final RoomPresence presence;
     private final RoomCleanupJobs cleanup;
+    private final MemberAccounts accounts;
 
     PartyRoomService(
             RoomRepository rooms,
@@ -62,7 +65,9 @@ class PartyRoomService {
             VoiceNotifications voices,
             CallConnectionService calls,
             RoomPresence presence,
-            RoomCleanupJobs cleanup) {
+            RoomCleanupJobs cleanup,
+            MemberAccounts accounts) {
+        this.accounts = accounts;
         this.cleanup = cleanup;
         this.presence = presence;
         this.calls = calls;
@@ -79,7 +84,7 @@ class PartyRoomService {
     @Transactional
     public CreateRoomResponse create(
             CreateRoomRequest request, Supplier<CurrentUser> identify, String inviteBase) {
-        if (invalidName(request.name(), MAX_ROOM_NAME_LENGTH)
+        if (Names.invalid(request.name(), MAX_ROOM_NAME_LENGTH)
                 || request.capacity() < MIN_CAPACITY
                 || request.capacity() > MAX_CAPACITY
                 || !Games.supports(request.game(), request.map())) {
@@ -112,7 +117,8 @@ class PartyRoomService {
                     issued.livekitToken(),
                     inviteBase + link);
         }
-        requireNoActiveRoom(user);
+        requireNoActiveRoom(user, identify);
+        saveMemberEntry(user, entry);
         String roomId = "r_" + UUID.randomUUID();
         rooms.createRoom(roomId, request);
         String link = UUID.randomUUID().toString().replace("-", "");
@@ -178,7 +184,8 @@ class PartyRoomService {
             throw new ApiException(ErrorCode.ROOM_FULL);
         }
         var user = identify.get();
-        requireNoActiveRoom(user);
+        requireNoActiveRoom(user, identify);
+        saveMemberEntry(user, entry);
         // 참여자는 번호순이다. 중간에 비어 있는 가장 작은 번호부터 다시 쓴다.
         int number = 1;
         for (var member : members) {
@@ -212,11 +219,30 @@ class PartyRoomService {
         return tokens.replace(me, tokens.currentHash(me), null);
     }
 
-    private void requireNoActiveRoom(CurrentUser user) {
+    private void requireNoActiveRoom(CurrentUser user, Supplier<CurrentUser> identify) {
         rooms.lockEntry(user);
+        // 잠금을 기다리는 동안 로그아웃하거나 로그인했으면 끝난 세션으로 입장하게 된다.
+        if (!user.equals(identify.get())) throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
         // 잠금을 기다리는 동안 커밋된 참여 기록까지 보도록 별도 쿼리로 읽는다.
-        if (!rooms.activeParticipations(user).isEmpty()) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
+        var active = rooms.activeParticipations(user);
+        if (active.isEmpty()) return;
+        throw new ApiException(
+                active.stream().anyMatch(me -> startedHere(user, me))
+                        ? ErrorCode.FORBIDDEN
+                        : ErrorCode.IN_ROOM_ON_OTHER_DEVICE);
+    }
+
+    private boolean startedHere(CurrentUser user, RoomParticipant me) {
+        return user.type() == CurrentUser.Type.GUEST
+                || rooms.recovery(me, false)
+                        .filter(state -> Objects.equals(state.owner(), user.ownerSessionRef()))
+                        .isPresent();
+    }
+
+    // 회원은 화면이 보낸 동의가 아니라 계정에 저장된 동의로 판정한다. 다른 기기에서 동의를 끈 뒤에도 이 화면은 켜진 줄 알 수 있다.
+    private void saveMemberEntry(CurrentUser user, JoinRoomRequest entry) {
+        if (user.type() == CurrentUser.Type.MEMBER) {
+            accounts.enterRoom(user.userId(), entry.speakLang(), entry.listenLang());
         }
     }
 
@@ -228,13 +254,8 @@ class PartyRoomService {
         return members;
     }
 
-    private static boolean invalidName(String value, int maxLength) {
-        var name = EntryRequest.trimName(value);
-        return name.isEmpty() || name.length() > maxLength || name.indexOf('\0') >= 0;
-    }
-
     private static void validateEntry(String nickname, JoinRoomRequest entry) {
-        if (invalidName(nickname, MAX_NICKNAME_LENGTH)) {
+        if (Names.invalid(nickname, Names.MAX_NICKNAME_LENGTH)) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         entry.consents().requireAiProcessing();
@@ -265,12 +286,14 @@ class PartyRoomService {
             @Nullable EntryRequest key) {
         String participantId = "p_" + UUID.randomUUID();
         rooms.addMember(roomId, participantId, number, host, user, nickname, entry);
+        // 회원은 가입할 때 계정에 동의를 남겼다. 입장할 때마다 새로 동의한 것처럼 기록하지 않는다.
+        boolean guest = user.type() == CurrentUser.Type.GUEST;
         history.recordRoomEntry(
                 new RoomParticipant(roomId, participantId),
                 entry.consents(),
-                user.type() == CurrentUser.Type.GUEST,
-                notice.version(),
-                notice.termsAccepted());
+                guest,
+                guest ? notice.version() : null,
+                guest ? notice.termsAccepted() : null);
         rooms.saveEntry(key, participantId);
         state.onParticipantJoined(roomId, participantId);
         // 토큰이 Redis에 기록된 뒤 LiveKit 서명 또는 DB 커밋에 실패할 수 있다.
@@ -282,7 +305,7 @@ class PartyRoomService {
                                 new RoomParticipantResponse(
                                         participantId,
                                         number,
-                                        EntryRequest.trimName(nickname),
+                                        Names.trim(nickname),
                                         entry.speakLang());
                         try {
                             events.publishParticipantJoined(roomId, profile, count);
@@ -376,6 +399,14 @@ class PartyRoomService {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
         finalizeDeparture(caller, room);
+    }
+
+    /** 로그아웃과 계정 동의 철회처럼 방 토큰 없이 나갈 때 쓴다. 이미 나갔으면 아무 일도 하지 않는다. */
+    @Transactional
+    public void leaveWithoutToken(RoomParticipant me) {
+        var room = rooms.room(me.roomId(), true);
+        if (room.isEmpty() || rooms.recovery(me, true).isEmpty()) return;
+        finalizeDeparture(me, room.get());
     }
 
     @Transactional

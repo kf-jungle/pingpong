@@ -111,8 +111,10 @@ P0 API 27개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 403 | `FORBIDDEN` | 같은 세션으로 이미 방에 참여 중 |
 | 409 | `ROOM_SESSION_CHANGED` | 이전 요청 재시도 중 기존 참여가 변경되었거나 이미 연결됨. 현재 참여를 다시 확인 |
-| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
+| 409 | `IN_ROOM_ON_OTHER_DEVICE` | 회원이 다른 기기에서 방에 참여 중 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의. 회원이 [계정에서 동의](auth-profile-call.md#patch-me)를 껐으면 요청이 `true`여도 거절 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
 | 422 | `INVALID_REQUEST` | 없는 게임·맵, 정원 범위 초과 |
 
@@ -451,10 +453,11 @@ P0 API 27개다.
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
 | 410 | `INVITE_EXPIRED` | 만료된 초대, 종료된 방 |
 | 409 | `ROOM_SESSION_CHANGED` | 이전 요청 재시도 중 기존 참여가 변경되었거나 이미 연결됨. 현재 참여를 다시 확인 |
+| 409 | `IN_ROOM_ON_OTHER_DEVICE` | 회원이 다른 기기에서 방에 참여 중 |
 | 409 | `ROOM_FULL` | 정원이 참 |
-| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
+| 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의. 회원이 [계정에서 동의](auth-profile-call.md#patch-me)를 껐으면 요청이 `true`여도 거절 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
-| 403 | `FORBIDDEN` | 방장이 내보낸 회원의 재입장 |
+| 403 | `FORBIDDEN` | 방장이 내보낸 회원의 재입장, 같은 세션으로 이미 다른 방에 참여 중 |
 | 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 너무 많이 시도함 |
 
 **참고**
@@ -504,7 +507,8 @@ P0 API 27개다.
 
 ### 실패와 재접속
 
-- 기존 세션으로 복귀할 수 없으면 403, 무효한 방 토큰이면 401이다. 초대 없음은 404, 만료는 410이다.
+- 회원이 다른 기기에서 참여 중이면 현재 상태 조회와 복귀 모두 409 `IN_ROOM_ON_OTHER_DEVICE`다. 다시 조회해도 결과가 같으므로 그 기기에서 나온 뒤 입장하도록 안내한다.
+- 그 밖에 기존 세션으로 복귀할 수 없으면 403, 무효한 방 토큰이면 401이다. 초대 없음은 404, 만료는 410이다.
 - 409 `ROOM_SESSION_CHANGED`면 현재 참여와 연결 상태를 다시 확인한다. 사용자의 이전 이동 승인을 새 버전에 적용하지 않는다. 422는 잘못된 입력이다.
 - 503 `ROOM_SESSION_UNAVAILABLE`은 연결 상태를 확인할 수 없는 경우다. 서버는 조회 장애를 퇴장으로 확정하지 않는다.
 - 현재 토큰의 방 WebSocket과 LiveKit 통화가 모두 끊겼을 때만 기본 60초간 자리를 유지한다. 같은 단절 통지가 다시 와도 기한을 연장하지 않는다. 만료 후에도 두 연결과 참여 상태를 재검사하고 조회에 실패하면 퇴장을 보류한다. 단순 단절이나 탭 이동만으로는 `left_at`을 기록하거나 `participant.left`를 보내지 않는다. 사용자가 직접 방을 나가면 유예 없이 아래 절차를 따른다.

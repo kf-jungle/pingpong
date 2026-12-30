@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 
 export function SpeakerTest({
   disabled = false,
+  output = "",
+  volume = 100,
   onPlaying,
 }: {
   disabled?: boolean;
+  output?: string;
+  volume?: number;
   onPlaying?: (playing: boolean) => void;
 }) {
   const active = useRef<AbortController | null>(null);
@@ -44,16 +48,21 @@ export function SpeakerTest({
         },
         { once: true },
       );
+      if (output && "setSinkId" in audio)
+        await (
+          audio as AudioContext & { setSinkId(id: string): Promise<void> }
+        ).setSinkId(output);
+      if (signal.aborted) return;
       await audio.resume();
       if (signal.aborted) return;
       const tone = audio.createOscillator();
-      const volume = audio.createGain();
+      const gain = audio.createGain();
       const now = audio.currentTime;
       tone.frequency.value = 520;
-      volume.gain.setValueAtTime(0, now);
-      volume.gain.linearRampToValueAtTime(0.08, now + 0.04);
-      volume.gain.linearRampToValueAtTime(0, now + 0.8);
-      tone.connect(volume).connect(audio.destination);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime((0.08 * volume) / 100, now + 0.04);
+      gain.gain.linearRampToValueAtTime(0, now + 0.8);
+      tone.connect(gain).connect(audio.destination);
       tone.onended = () => finish(true);
       tone.start();
       tone.stop(now + 0.85);
@@ -69,7 +78,11 @@ export function SpeakerTest({
         disabled={disabled || playing}
         onClick={test}
       >
-        {playing ? "재생 중…" : "기본 스피커 시험음 재생"}
+        {playing
+          ? "재생 중…"
+          : output
+            ? "스피커 시험음 재생"
+            : "기본 스피커 시험음 재생"}
       </button>
       {message && (
         <p className="mut sm" role="status">

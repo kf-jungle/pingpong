@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { ServerCreateScreen } from "../features/channel/ServerCreateScreen";
+import { useMember } from "../features/account/account";
+import { MemberRedirect } from "../features/account/MemberRedirect";
+import { SignupConsent, SignupProfile } from "../features/account/Signup";
 import { LoginScreen } from "../features/onboarding/LoginScreen";
 import { useSession } from "../features/room/session";
 import { SpeakerTest } from "../features/voice/SpeakerTest";
@@ -24,6 +27,8 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
   }, [id]);
   if (id === "server-create") return <ServerCreateScreen />;
   if (id === "login") return <LoginScreen />;
+  if (id === "profile-setup") return <SignupProfile />;
+  if (id === "consent") return <SignupConsent />;
   return (
     <div className="gt gt-c">
       <section className="gt-l t-b">
@@ -45,8 +50,8 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
           ) : (
             <>
               <p className="mut">
-                회원 기능을 준비하고 있어요. 게스트로 방을 만들거나 초대를 받을
-                수 있어요.
+                이메일 로그인은 준비하고 있어요. Google로 로그인하거나 게스트로
+                방을 만들 수 있어요.
               </p>
               <fieldset disabled className="pp-stack">
                 {id === "password" && (
@@ -70,22 +75,6 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
                       maxLength={6}
                     />
                   </label>
-                )}
-                {id === "profile-setup" && (
-                  <label>
-                    닉네임
-                    <input className="rev-input" />
-                  </label>
-                )}
-                {id === "consent" && (
-                  <>
-                    <label>
-                      <input type="checkbox" /> 서비스 이용약관
-                    </label>
-                    <label>
-                      <input type="checkbox" /> 통화 중 음성 처리 및 통역
-                    </label>
-                  </>
                 )}
                 <button className="btn pri blk" type="button">
                   {id === "password" ? "로그인" : "계속하기"}
@@ -123,16 +112,22 @@ const entryPaths: Partial<Record<ScreenId, keyof typeof entryTitles>> = {
 export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
   const { pathname } = useLocation();
   const current = useSession((s) => s.current);
-  const path =
-    backdrop || pathname === "/" ? "login" : pathname.slice("/screens/".length);
+  const member = useMember();
+  const path = backdrop
+    ? member
+      ? "home"
+      : "login"
+    : pathname === "/"
+      ? "login"
+      : pathname.slice("/screens/".length);
   const id = Object.hasOwn(parents, path)
     ? parents[path as keyof typeof parents]
     : path;
   const entry = Object.hasOwn(entryPaths, id)
     ? entryPaths[id as ScreenId]
     : undefined;
-  // 회원 세션 연동 전에는 배포 화면의 방 참여자도 게스트다.
-  if (!backdrop && id === "home")
+  // 방에 있으면 회원도 게스트처럼 현재 방으로 돌아간다. 방이 없는 홈은 회원만 볼 수 있다.
+  if (!backdrop && id === "home" && (current || !member))
     return (
       <Navigate to={current ? "/rooms/current" : "/screens/login"} replace />
     );
@@ -142,6 +137,12 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
     (id === "party-call" || (entry && id !== "server-create"))
   )
     return <Navigate to="/rooms/current" replace />;
+  if (
+    !backdrop &&
+    member &&
+    (entry === "login" || entry === "login-code" || entry === "password")
+  )
+    return <MemberRedirect />;
   return (
     <div id="big" className="web">
       {entry ? (

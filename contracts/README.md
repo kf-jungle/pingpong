@@ -21,10 +21,13 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 | 파일 | HTTP | 경우 |
 |---|---|---|
 | `room.entry.response.json` | 201 | 방 입장 성공. 이후 `/rooms/{room_id}` API에 `Authorization: Bearer <room_token>`을 보낸다 |
+| `account/google-signup.request.json` | - | Google 인증 뒤 가입을 마치는 `POST /auth/google/signup` 요청 |
+| `account/me.response.json` | 200, 201 | 내 정보. `GET /me`, `PATCH /me`, Google 가입 완료가 같은 형식으로 응답한다. 본인에게만 보낸다 |
 | `error.invalid_request.json` | 422 | 필수 값 누락, 형식 오류 |
 | `error.login_required.json` | 401 | 로그인 세션이 없거나 만료됨 |
 | `error.room_token_invalid.json` | 401 | `/rooms/{room_id}` API에 보낸 `room_token`이 없거나 유효하지 않음. 화면은 로그인이 아니라 초대 코드 재입장으로 보낸다 |
 | `error.forbidden.json` | 403 | 다른 방의 `room_token`, 권한 없음, 다른 사이트에서 보낸 쓰기 요청 |
+| `error.in_room_on_other_device.json` | 409 | 회원이 다른 기기에서 방에 참여 중. 화면은 다시 조회하지 않고 안내한다 |
 | `error.not_found.json` | 404 | 대상이나 경로가 없음 |
 | `error.internal_error.json` | 500 | 서버 내부 오류 |
 
