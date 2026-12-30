@@ -1,70 +1,533 @@
-.room-terms,
-.room-terms form,
-.room-terms label {
-  display: grid;
-  gap: 8px;
+.cr-dialog[open]:has(> .room-terms) {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  height: min(620px, 100dvh - 32px);
+  padding: 20px 24px 16px 20px;
+  overflow: hidden;
 }
-.room-terms,
-.room-terms form {
-  gap: 16px;
+.cr-dialog:has(> .room-terms) > header {
+  min-height: 36px;
+  padding-left: 8px;
 }
-.room-terms label,
-.room-terms .room-terms-language p {
+.cr-dialog:has(> .room-terms) h2 {
+  font-size: 19px;
   font-weight: 650;
 }
-.room-terms .room-terms-language p {
-  margin-bottom: 8px;
+.room-terms {
+  --row: 36px;
+  --tap: 32px;
+  --field: 36px;
+  --action: 34px;
+  --stop: 26px;
+  --columns: 88px 146px minmax(0, 1fr);
+  --label: 90px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  font-size: 14px;
+  word-break: keep-all;
 }
-.room-terms input {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid #e4e6ec;
-  border-radius: 9px;
-  font: inherit;
-  font-weight: 400;
-}
-/* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
-@media (max-width: 540px) {
-  .room-terms input {
-    font-size: 16px;
-  }
-}
-.room-terms input:read-only {
-  background: #f7f8fa;
-  color: #606777;
-}
-.room-terms .room-terms-direct {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #606777;
-  text-decoration: underline;
-}
-.room-terms-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.room-terms.english {
+  --columns: 150px 84px minmax(0, 1fr);
+  --label: 152px;
 }
 .room-terms ul {
-  display: grid;
-  max-height: 240px;
-  overflow-y: auto;
   list-style: none;
 }
-.room-terms li {
+/* 방 화면의 버튼은 테두리와 흰 바탕이 기본이다. 목록 안에서는 글자만 두고 필요한 버튼만 색을 준다. */
+.cr-ui .room-terms button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+.cr-ui .room-terms button:hover:not(:disabled) {
+  background: var(--hover, var(--fill, transparent));
+}
+.cr-ui .room-terms button:disabled {
+  opacity: 1;
+}
+
+.term-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #f4f5f8;
+  color: var(--cr-muted);
+}
+.cr-ui .term-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #111318;
+  font: inherit;
+}
+.cr-ui .term-search input:focus-visible {
+  outline: 0;
+}
+.room-terms input::placeholder {
+  color: #7b8190;
+  opacity: 1;
+}
+
+.term-body {
+  position: relative;
+  min-height: 0;
+  container-type: size;
+}
+/* 스크롤 막대 자리에는 첫 글자 줄이 있다. */
+.term-list {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+/* 화면 배율이 100%가 아니면 제목 위로 1px 미만의 틈이 생겨 지나간 용어가 비친다. 위쪽 그림자로 덮는다. */
+.term-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 8px 6px;
+  background: white;
+  box-shadow: 0 -4px 0 white;
+  color: var(--cr-muted);
+}
+.term-heading h3 {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.term-heading span {
+  font-variant-numeric: tabular-nums;
+}
+.term-letter {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid #e4e6ec;
+  margin: 8px 8px 4px;
+  padding: 6px 0 4px;
+  border-bottom: 1px solid var(--cr-line);
+  color: var(--cr-muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
 }
-.room-terms li > div:first-child {
+.term-letter:first-child {
+  margin-top: 0;
+}
+.cr-ui .term-found {
+  padding-top: 12px;
+}
+.cr-ui .room-terms .term-add {
+  --hover: #f3ecff;
+  gap: 4px;
+  height: 28px;
+  margin: 0 -8px -4px 0;
+  padding: 0 8px;
+  color: var(--cr-accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+.cr-ui .room-terms .term-letter .term-add {
+  margin: -8px -8px -6px 0;
+}
+.cr-ui .room-terms .term-note {
+  padding: 8px;
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-note button {
+  display: inline;
+  margin-left: 6px;
+  color: var(--cr-accent);
+}
+.term-none {
   display: grid;
-  min-width: 0;
+  justify-items: center;
+  gap: 12px;
+  padding-top: 72px;
+  color: var(--cr-muted);
 }
-.room-terms li .room-terms-actions {
+.cr-ui .room-terms .term-none button {
+  --hover: #f7f8fa;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--cr-line);
+  border-radius: 10px;
+  color: #111318;
+}
+
+.term-row {
+  position: relative;
+  border-radius: 10px;
+  transition:
+    margin-bottom 0.24s,
+    background-color 0.2s;
+}
+.term-row.picked {
+  background: #f1f2f6;
+}
+.term-row[data-open] {
+  margin-bottom: 8px;
+}
+.cr-ui .room-terms .term-pick {
+  display: grid;
+  grid-template-columns: var(--columns);
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--row);
+  padding: 1px 40px 1px 8px;
+  border-radius: 10px;
+  font-weight: 400;
+  text-align: left;
+}
+.term-pick b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.cr-ui .term-pick small {
+  font-size: 13px;
+}
+/* 연필이 줄마다 보이면 어지럽다. 고른 줄과 마우스를 올린 줄에만 보여 준다. */
+.cr-ui .room-terms .term-pen {
+  --hover: #e5e7ed;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+  width: var(--tap);
+  height: var(--tap);
+}
+.cr-ui .room-terms .term-row:is(.picked, :focus-within) > .term-pen {
+  display: flex;
+}
+@media (hover: hover) {
+  .term-row:not(.picked):hover {
+    background: #f9f9fb;
+  }
+  .cr-ui .room-terms .term-row:hover > .term-pen {
+    display: flex;
+  }
+}
+.cr-ui .room-terms :is(.term-pick, .term-pen):focus-visible {
+  outline-offset: -2px;
+}
+
+.term-unfold {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: term-unfold 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.term-unfold.folding {
+  animation: term-fold 0.17s ease-in forwards;
+}
+@keyframes term-unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes term-fold {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+/* 칸의 위아래 여백까지 접히도록, 여백은 form이 아니라 안쪽 줄에 준다. */
+.term-unfold form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 8px;
+}
+.term-unfold form > :first-child {
+  margin-top: 2px;
+}
+.term-unfold form > :last-child {
+  margin-bottom: 8px;
+}
+.term-form-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  font-size: 15px;
+}
+.term-form-title b {
+  font-weight: 600;
+}
+.cr-ui .room-terms .pp-choice {
+  gap: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: #e3e5eb;
+}
+.cr-ui .room-terms .pp-choice label {
+  height: 28px;
+}
+.cr-ui .room-terms .pp-choice span {
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .room-terms .pp-choice input:checked + span {
+  background: white;
+  box-shadow: 0 1px 2px #11131824;
+  color: #111318;
+}
+/* 칸의 글자가 목록의 번역 줄과 같은 자리에서 시작한다. */
+.term-field {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  align-items: center;
+}
+.term-field label {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.term-field input {
+  grid-area: 1 / 2;
+  width: 100%;
+  min-width: 0;
+  height: var(--field);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  outline: 0;
+  background: white;
+  color: #111318;
+  font: inherit;
+  transition: box-shadow 0.15s;
+}
+.cr-ui .room-terms .term-field input:focus {
+  outline: 0;
+  /* 접고 펴는 칸이 넘치는 부분을 자르므로 테두리를 안쪽에 그린다. */
+  box-shadow: inset 0 0 0 1.5px var(--cr-accent);
+}
+.term-field input:read-only {
+  color: var(--cr-muted);
+}
+.cr-ui .room-terms .term-field input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px #cd354c;
+}
+.term-field:has(.term-make) input {
+  padding-right: 94px;
+}
+.cr-ui .room-terms .term-make {
+  --fill: #efe6ff;
+  --hover: #e6d9ff;
+  grid-area: 1 / 2;
+  justify-self: end;
+  width: 82px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--cr-accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cr-ui .room-terms .term-make[aria-disabled="true"] {
+  --fill: #f1f2f6;
+  --hover: #f1f2f6;
+  color: #6b7180;
+}
+.term-unfold p {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-field .term-error {
+  grid-column: 2;
+  padding: 3px 10px 0;
+  color: #cd354c;
+}
+.term-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
+.term-form-actions span {
+  overflow: hidden;
+  color: var(--cr-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-form-actions i {
+  font-style: normal;
+}
+.cr-ui .room-terms .term-form-actions button {
+  --hover: #e5e7ed;
   flex: none;
+  height: var(--action);
+  padding: 0 12px;
+}
+.cr-ui .room-terms .term-form-actions .term-remove {
+  padding: 0 8px;
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-form-actions .term-remove:first-child {
+  margin-left: -8px;
+  color: var(--cr-muted);
+}
+.cr-ui .room-terms .term-form-actions .term-cancel {
+  margin-left: auto;
+}
+.cr-ui .room-terms .term-form-actions .term-save {
+  --fill: var(--cr-accent);
+  --hover: #4920ad;
+  padding: 0 16px;
+  color: white;
+}
+.cr-ui
+  .room-terms
+  .term-form-actions
+  .term-save:is(:disabled, [aria-disabled="true"]) {
+  --fill: #e3e5eb;
+  --hover: #e3e5eb;
+  color: #6b7180;
+}
+
+.term-rail {
+  position: absolute;
+  top: 14px;
+  right: -23px;
+  width: 22px;
+  touch-action: none;
+  user-select: none;
+}
+.cr-ui .room-terms .term-rail button {
+  display: block;
+  width: 22px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--cr-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cr-ui .room-terms .term-rail-group > button {
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.cr-ui .room-terms .term-rail button[aria-current] {
+  color: var(--cr-accent);
+}
+.term-rail-letters {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0.22s;
+}
+.term-rail-letters.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.term-rail-letters > div {
+  min-height: 0;
+  overflow: hidden;
+}
+/* 글자가 많으면 창 높이에 맞춰 칸을 줄인다. 78px은 묶음 이름 두 개와 위아래 여백이다. */
+.cr-ui .room-terms .term-rail-letters button {
+  height: min(var(--stop), (100cqh - 78px) / var(--letters));
+}
+.cr-ui .room-terms .term-rail-letters button[aria-current] {
+  --fill: #f3ecff;
+  font-weight: 700;
+}
+
+@media (max-width: 540px) {
+  .cr-dialog[open]:has(> .room-terms) {
+    width: calc(100% - 32px);
+    height: min(780px, 100dvh - 32px);
+    padding: 16px 12px 12px;
+  }
+  .room-terms,
+  .room-terms.english {
+    --row: 48px;
+    --tap: 44px;
+    --field: 44px;
+    --action: 44px;
+    --stop: 30px;
+    --columns: auto minmax(0, 1fr);
+  }
+  .term-body {
+    margin-right: 12px;
+  }
+  .term-search {
+    height: 44px;
+  }
+  /* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
+  .cr-ui .room-terms input {
+    font-size: 16px;
+  }
+  .cr-ui .room-terms .term-pick {
+    padding: 3px 48px 3px 8px;
+  }
+  .term-pick small {
+    grid-column: 1 / 3;
+  }
+  .term-unfold form {
+    gap: 10px;
+  }
+  .term-field {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 5px;
+  }
+  .term-field input {
+    grid-area: 2 / 1 / 3 / 3;
+    padding: 0 12px;
+  }
+  .term-field:has(.term-make) input {
+    padding-right: 12px;
+  }
+  .cr-ui .room-terms .term-make {
+    height: 32px;
+    margin-right: 0;
+  }
+  .cr-ui .room-terms .term-field .term-error {
+    grid-column: 1 / 3;
+  }
+  .cr-ui .room-terms .pp-choice label {
+    height: 36px;
+  }
+  .term-form-actions i {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-row,
+  .term-rail-letters {
+    transition: none;
+  }
+  .term-unfold {
+    animation: none;
+  }
 }
