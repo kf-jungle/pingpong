@@ -25,6 +25,8 @@ class Latency:
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float
     endpoint: int
+    # 말끝이 확인된 뒤에 더 기다린 시간. 그 전에 미리 끝냈으면 0이다.
+    # 모델이 쓴 시간은 `diagnostics` 기록에 남는다.
     stt: int | None = None
     translate: int | None = None
     # 합성을 시작한 뒤 재생할 만큼 모일 때까지
