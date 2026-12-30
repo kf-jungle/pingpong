@@ -57,14 +57,19 @@ export const useRoomCall = create<{
 
 declare global {
   interface Window {
+    pingpongDesktop?: { call(active: boolean): void };
     pingpongOverlay?: (state: unknown) => void;
   }
 }
 
-if (typeof window !== "undefined" && window.pingpongOverlay) {
+if (
+  typeof window !== "undefined" &&
+  (window.pingpongOverlay || window.pingpongDesktop)
+) {
   useRoomCall.subscribe(({ call }, previous) => {
     if (call === previous.call) return;
     try {
+      if (!!call !== !!previous.call) window.pingpongDesktop?.call(!!call);
       window.pingpongOverlay?.(
         call?.overlay
           ? {
