@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Room } from "livekit-client";
 import {
   bindAudio,
+  microphone,
   selectDevice,
   restore,
   useAudio,
@@ -49,4 +50,58 @@ test("입력 기준과 실제 신호 크기를 비교한다", () => {
   expect(aboveThreshold(energy, 0)).toBe(true);
   expect(aboveThreshold(energy, 90)).toBe(false);
   expect(aboveThreshold(0.7, 90)).toBe(true);
+});
+
+test("퇴장한 방에서 늦게 끝난 전환이 새 방의 설정을 덮어쓰지 않는다", async () => {
+  let finish!: (ok: boolean) => void;
+  const old = bindAudio(
+    {
+      switchActiveDevice: () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        }),
+    } as unknown as Room,
+    vi.fn(),
+  );
+  const pending = selectDevice("input", "stale");
+  old();
+  const next = bindAudio(
+    { switchActiveDevice: async () => true } as unknown as Room,
+    vi.fn(),
+  );
+  try {
+    await selectDevice("input", "new");
+    finish(true);
+    await pending;
+    expect(useAudio.getState().input).toBe("new");
+  } finally {
+    next();
+  }
+});
+
+test("저장된 장치 대신 다른 마이크가 열리면 송출하지 않고 반환한다", async () => {
+  await selectDevice("input", "headset");
+  const track = {
+    kind: "audio",
+    mediaStreamTrack: { getSettings: () => ({ deviceId: "built-in" }) },
+    stop: vi.fn(),
+    setProcessor: vi.fn(),
+  };
+  const localParticipant = {
+    getTrackPublication: () => undefined,
+    createTracks: async () => [track],
+    publishTrack: vi.fn(),
+  };
+  const room = { localParticipant } as unknown as Room;
+  const end = bindAudio(room, vi.fn());
+  try {
+    await expect(microphone(room, true)).rejects.toThrow(
+      "input device changed",
+    );
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(localParticipant.publishTrack).not.toHaveBeenCalled();
+    expect(useAudio.getState().notice).toContain("다시 선택");
+  } finally {
+    end();
+  }
 });

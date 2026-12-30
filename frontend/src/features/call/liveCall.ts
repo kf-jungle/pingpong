@@ -1,4 +1,3 @@
-import { bindAudio, microphone, useAudio } from "./audioSettings";
 import {
   ConnectionState,
   Room,
@@ -9,6 +8,7 @@ import {
   type RemoteTrack,
 } from "livekit-client";
 
+import { bindAudio, microphone, useAudio } from "./audioSettings";
 export type CallParticipant = {
   participantId: string;
   nickname: string;

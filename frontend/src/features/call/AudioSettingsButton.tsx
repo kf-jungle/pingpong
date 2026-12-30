@@ -56,7 +56,13 @@ function Controls() {
   async function test(input: boolean) {
     stop.current();
     setError("");
-    const ctx = new AudioContext();
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioContext();
+    } catch {
+      setError("오디오를 시작하지 못했어요. 기기 소리 설정을 확인해 주세요.");
+      return;
+    }
     let stream: MediaStream | undefined;
     let timer = 0;
     let ended = false;
@@ -81,8 +87,9 @@ function Controls() {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        setDevices(await navigator.mediaDevices.enumerateDevices());
+        const list = await navigator.mediaDevices.enumerateDevices();
         if (ended) return;
+        setDevices(list);
         const analyser = ctx.createAnalyser();
         ctx.createMediaStreamSource(stream).connect(analyser);
         const data = new Float32Array(analyser.fftSize);

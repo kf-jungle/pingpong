@@ -53,32 +53,36 @@ export const outputSupported = () =>
 let current: Room | undefined;
 export async function selectDevice(kind: "input" | "output", id: string) {
   if (useAudio.getState().busy) return;
+  const room = current;
   useAudio.setState({ busy: true, notice: "" });
   try {
     if (
-      current &&
-      !(await current.switchActiveDevice(
+      room &&
+      !(await room.switchActiveDevice(
         kind === "input" ? "audioinput" : "audiooutput",
         id || "default",
         !!id,
       ))
     )
       throw Error();
-    save({ [kind]: id });
+    if (current === room) save({ [kind]: id });
   } catch {
-    warn("장치를 바꾸지 못했어요. 연결과 권한을 확인해 주세요.");
+    if (current === room)
+      warn("장치를 바꾸지 못했어요. 연결과 권한을 확인해 주세요.");
   } finally {
-    useAudio.setState({ busy: false });
+    if (current === room) useAudio.setState({ busy: false });
   }
 }
 export function bindAudio(room: Room, refresh: () => void) {
   current = room;
+  useAudio.setState({ busy: false, notice: "" });
   const { output } = useAudio.getState();
   if (output && outputSupported()) void selectDevice("output", output);
   const unsub = useAudio.subscribe((state, last) => {
     if (state.listen !== last.listen) refresh();
   });
   async function devices() {
+    if (current !== room) return;
     const list = await navigator.mediaDevices
       .enumerateDevices()
       .catch(() => null);
@@ -93,6 +97,7 @@ export function bindAudio(room: Room, refresh: () => void) {
         .setMicrophoneEnabled(false)
         .catch(() => warn("마이크 상태를 확인해 주세요."));
     }
+    if (current !== room) return;
     if (
       output &&
       !list.some((d) => d.kind === "audiooutput" && d.deviceId === output)
@@ -102,7 +107,10 @@ export function bindAudio(room: Room, refresh: () => void) {
   navigator.mediaDevices?.addEventListener?.("devicechange", devices);
   return () => {
     unsub();
-    if (current === room) current = undefined;
+    if (current === room) {
+      current = undefined;
+      useAudio.setState({ busy: false, notice: "" });
+    }
     navigator.mediaDevices?.removeEventListener?.("devicechange", devices);
   };
 }
@@ -163,6 +171,7 @@ function microphoneProcessor() {
 }
 export async function microphone(room: Room, on: boolean) {
   const { Track, isAudioTrack } = await import("livekit-client");
+  if (current !== room) return;
   const local = room.localParticipant;
   if (!on || local.getTrackPublication(Track.Source.Microphone)) {
     await local.setMicrophoneEnabled(on);
@@ -174,9 +183,18 @@ export async function microphone(room: Room, on: boolean) {
     video: false,
   });
   try {
-    if (!isAudioTrack(track) || current !== room) throw Error();
+    if (
+      !isAudioTrack(track) ||
+      current !== room ||
+      useAudio.getState().input !== input
+    )
+      throw Error();
+    if (input && track.mediaStreamTrack.getSettings().deviceId !== input) {
+      warn("저장한 마이크를 찾지 못했어요. 입력 장치를 다시 선택해 주세요.");
+      throw Error("input device changed");
+    }
     await track.setProcessor(microphoneProcessor());
-    if (current !== room) throw Error();
+    if (current !== room || useAudio.getState().input !== input) throw Error();
     await local.publishTrack(track);
   } catch (error) {
     track.stop();
