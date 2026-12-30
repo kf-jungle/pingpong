@@ -92,6 +92,23 @@ jobs:
           WORKER_DIGEST: ${{ steps.worker.outputs.digest }}
         run: python3 infra/release.py worker --deploy "$WORKER_DIGEST"
 
+  changes:
+    # PR이 아니어도 작업은 실행해 성공으로 끝낸다. 작업을 건너뛰면 이어지는 배포까지 건너뛴다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - if: github.event_name == 'pull_request'
+        id: changes
+        name: 문서만 바꾼 PR인지 확인
+        run: python3 infra/docs_only.py >> "$GITHUB_OUTPUT"
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -121,6 +138,9 @@ jobs:
           retention-days: 1
 
   backend:
+    needs: changes
+    # 건너뛴 검사는 통과로 처리된다. 문서만 바꿨다고 확인된 때만 건너뛰고, 확인에 실패하면 검사한다.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -153,6 +173,8 @@ jobs:
           retention-days: 1
 
   ai-worker:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
