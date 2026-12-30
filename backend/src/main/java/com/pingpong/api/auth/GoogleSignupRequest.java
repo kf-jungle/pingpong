@@ -15,5 +15,5 @@ record GoogleSignupRequest(
         @NotNull @Schema(description = "수신 언어") Lang listenLang,
         @NotNull @Schema(description = "이용약관 동의 (필수)") Boolean termsAccepted,
         @NotNull @Schema(description = "통화 중 음성 사용과 실시간 AI 통역 처리 동의 (필수)") Boolean aiProcessing,
-        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-v1")
-                String noticeVersion) {}
+        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-v1") String noticeVersion)
+        implements SignupForm {}

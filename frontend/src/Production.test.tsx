@@ -546,18 +546,23 @@ test("게스트가 회원 홈을 직접 열어도 예시 계정과 인증 요청
   await screen.findByRole("heading", { name: "로그인" });
   const email = screen.getByLabelText<HTMLInputElement>("이메일");
   expect(email.value).toBe("");
-  expect(email.disabled).toBe(true);
-  // Google 로그인은 요청이 아니라 주소 이동이고, 이메일 로그인은 아직 잠겨 있다.
+  expect(email.disabled).toBe(false);
+  // Google 로그인은 요청이 아니라 주소 이동이고, 이메일 로그인은 입력을 확인한 뒤에만 요청한다.
   expect(
     screen
       .getByRole("link", { name: "Google로 계속하기" })
       .getAttribute("href"),
   ).toBe("/api/v1/auth/google");
-  const button = screen.getByRole<HTMLButtonElement>("button", {
-    name: "인증번호 받기",
-  });
-  expect(button.disabled).toBe(true);
-  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+  expect(screen.getByText("이메일 주소를 확인해 주세요.")).toBeTruthy();
+  expect(screen.getByText("비밀번호를 입력해 주세요.")).toBeTruthy();
+  expect(email.getAttribute("aria-invalid")).toBe("true");
+  expect(
+    screen.getByRole("link", { name: "이메일로 가입" }).getAttribute("href"),
+  ).toBe("/screens/login-code");
+  expect(
+    screen.getByRole("link", { name: "비밀번호 찾기" }).getAttribute("href"),
+  ).toBe("/screens/password");
   expect(screen.queryByRole("link", { name: "홈 둘러보기" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "파티 찾기" })).toBeNull();
   expect(screen.queryByRole("button", { name: "초대 확인" })).toBeNull();
@@ -588,7 +593,7 @@ test.each([
   ["set-account", "계정과 로그인"],
   ["set-voice", "마이크와 스피커"],
   ["channel-text", "텍스트 채널"],
-  ["login-code", "이메일 인증번호"],
+  ["login-code", "이메일로 가입"],
 ])(
   "배포 화면 %s 에서 목업 데이터와 가짜 성공 상태를 제외한다",
   async (path, title) => {

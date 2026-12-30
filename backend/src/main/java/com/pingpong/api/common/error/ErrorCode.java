@@ -14,6 +14,9 @@ public enum ErrorCode {
 
     // 계정
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "로그인하지 못했습니다."),
+    PASSWORD_RESET_REQUIRED(HttpStatus.FORBIDDEN, "비밀번호를 여러 번 틀렸습니다. 비밀번호 찾기로 새 비밀번호를 정해 주세요."),
+    PASSWORD_NOT_ALLOWED(
+            HttpStatus.UNPROCESSABLE_CONTENT, "너무 짧거나 길거나 흔한 비밀번호입니다. 다른 비밀번호를 정해 주세요."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "인증번호가 맞지 않거나 만료되었습니다."),
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "다른 닉네임을 골라 주세요."),

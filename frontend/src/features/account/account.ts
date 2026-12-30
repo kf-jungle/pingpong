@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
-import { fetchMe, patchMe, type Member, type MemberChange } from "./accountApi";
+import {
+  fetchMe,
+  patchMe,
+  putPassword,
+  type Member,
+  type MemberChange,
+} from "./accountApi";
 
 type Account =
   | { status: "checking" }
@@ -50,8 +56,11 @@ export function setGuest(expired = false) {
   }
 }
 
+// 비밀번호가 틀려도 401이지만 로그인은 그대로다.
 const loggedOut = (error: unknown) =>
-  error instanceof ApiError && error.status === 401;
+  error instanceof ApiError &&
+  error.status === 401 &&
+  error.code !== "LOGIN_FAILED";
 
 /** 회원 기능이 로그인 만료로 거절되면 이후 화면도 게스트로 맞춘다. */
 export function noteLoginRequired(error: unknown) {
@@ -107,6 +116,21 @@ export async function updateMember(change: MemberChange) {
   }
 }
 
+/** 비밀번호가 없는 Google 회원은 현재 비밀번호 없이 처음 정한다. */
+export async function updatePassword(change: {
+  current?: string;
+  next: string;
+}) {
+  try {
+    await putPassword(change.next, change.current);
+  } catch (error) {
+    noteLoginRequired(error);
+    throw error;
+  }
+  const member = currentMember();
+  if (member) setMember({ ...member, hasPassword: true });
+}
+
 /**
  * 회원으로 입장하기 직전에 로그인과 동의를 다시 확인한다.
  * 세션이 끝난 채 입장을 요청하면 서버가 오류 없이 새 게스트로 입장시킨다.
@@ -140,11 +164,22 @@ export function noteEntryLanguages(
     replace({ status: "member", member: { ...member, ...languages } });
 }
 
-export function accountError(error: unknown) {
+export const leaveRoomFirst =
+  "이 브라우저가 방에 참여 중이에요. 기존 방으로 돌아가 나온 뒤 다시 로그인해 주세요.";
+
+export function accountError(
+  error: unknown,
+  fallback = "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+) {
   const messages: Record<string, string> = {
     NICKNAME_TAKEN: "이미 쓰고 있는 닉네임이에요. 다른 닉네임을 골라 주세요.",
     INVALID_REQUEST: "입력 내용을 확인해 주세요.",
     CONSENT_REQUIRED: "필수 항목에 동의해 주세요.",
+    CODE_INVALID:
+      "인증번호가 맞지 않거나 만료됐어요. 다시 확인하거나 새로 받아 주세요.",
+    PASSWORD_NOT_ALLOWED:
+      "너무 흔하거나 이메일과 같아서 쓸 수 없는 비밀번호예요. 다른 비밀번호를 정해 주세요.",
+    LEAVE_ROOM_FIRST: leaveRoomFirst,
     LOGIN_REQUIRED: "로그인이 풀렸어요. 다시 로그인해 주세요.",
     TOO_MANY_REQUESTS: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
   };
@@ -152,6 +187,6 @@ export function accountError(error: unknown) {
     (error instanceof ApiError &&
       Object.hasOwn(messages, error.code) &&
       messages[error.code]) ||
-    "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    fallback
   );
 }

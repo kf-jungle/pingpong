@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -107,7 +108,13 @@ class WorkerTokenTests {
 
     @Test
     @DisplayName("로그인 세션과 워커 토큰은 서로 대신할 수 없다")
-    void separatesSessionAndWorker() throws Exception {
+    void separatesSessionAndWorker(@Autowired JdbcTemplate db) throws Exception {
+        // 서버는 세션의 회원이 실제로 있는지도 확인한다.
+        db.update(
+                """
+                INSERT INTO users (user_id, nickname, tag) VALUES ('test-user', '워커시험', '0001')
+                ON CONFLICT DO NOTHING
+                """);
         var session = new MockHttpSession();
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(

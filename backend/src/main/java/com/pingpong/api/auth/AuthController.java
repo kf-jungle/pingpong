@@ -5,7 +5,6 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.profile.MyProfileResponse;
-import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.MemberRooms;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "로그인")
 @RestController
@@ -35,20 +33,26 @@ class AuthController {
     /** 가입 화면의 약관과 AI 처리 안내 버전. 문구가 바뀌면 함께 올린다. */
     private static final String NOTICE_VERSION = "account-v1";
 
+    // 이메일 가입은 받는 정보가 달라 안내 문구와 버전을 따로 둔다.
+    private static final String EMAIL_NOTICE_VERSION = "account-email-v1";
+
     private final GoogleLogin google;
     private final MemberAccounts accounts;
     private final MemberSessions sessions;
     private final MemberRooms rooms;
+    private final EmailLogin emailLogin;
 
     AuthController(
             GoogleLogin google,
             MemberAccounts accounts,
             MemberSessions sessions,
-            MemberRooms rooms) {
+            MemberRooms rooms,
+            EmailLogin emailLogin) {
         this.google = google;
         this.accounts = accounts;
         this.sessions = sessions;
         this.rooms = rooms;
+        this.emailLogin = emailLogin;
     }
 
     @Operation(
@@ -118,19 +122,19 @@ class AuthController {
     }
 
     @Operation(
-            summary = "Google 가입 대기 확인",
+            summary = "가입 대기 확인",
             description =
                     """
                     **우선순위:** P0 · **인증:** Public
 
-                    - Google 인증을 마치고 가입하지 않은 사람인지 확인한다. 가입 화면을 새로 고쳐도 이어서 쓸 수 있다.\
+                    - Google 이나 이메일 인증을 마치고 가입하지 않은 사람인지 확인한다. 가입 화면을 새로 고쳐도 이어서 쓸 수 있다.\
                     """)
     @ApiResponse(responseCode = "200", description = "가입 대기 중", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "401", description = "`LOGIN_FAILED`: 가입 대기가 없거나 30분이 지남")
     @GetMapping("/auth/google/signup")
     GoogleSignupStatus googleSignup(HttpServletRequest request) {
         var pending = PendingSignup.of(request);
-        return new GoogleSignupStatus(pending.id(), pending.email());
+        return new GoogleSignupStatus(pending.id(), pending.email(), pending.sub() == null);
     }
 
     @Operation(
@@ -163,17 +167,9 @@ class AuthController {
             HttpServletRequest http,
             HttpServletResponse response) {
         var pending = PendingSignup.of(http);
-        // 다른 탭에서 다른 Google 계정으로 가입을 시작했다. 이 화면의 입력을 그 계정에 저장하지 않는다.
-        if (!request.signupId().equals(pending.id())) {
-            throw new ApiException(ErrorCode.LOGIN_FAILED);
-        }
-        if (!NOTICE_VERSION.equals(request.noticeVersion())) {
-            throw new ApiException(ErrorCode.INVALID_REQUEST);
-        }
-        var nickname = Names.nickname(request.nickname());
-        if (!request.termsAccepted() || !request.aiProcessing()) {
-            throw new ApiException(ErrorCode.CONSENT_REQUIRED);
-        }
+        // 이메일로 시작한 가입을 여기서 마치면 로그인할 방법이 없는 계정이 된다.
+        if (pending.sub() == null) throw new ApiException(ErrorCode.LOGIN_FAILED);
+        var nickname = checkSignup(request, pending, NOTICE_VERSION);
         return rooms.changeSession(
                 CurrentUser.sessionRef(http.getSession()),
                 () -> {
@@ -196,88 +192,174 @@ class AuthController {
                 });
     }
 
+    private static String checkSignup(SignupForm form, PendingSignup pending, String notice) {
+        // 다른 탭에서 다른 계정으로 가입을 시작했다. 이 화면의 입력을 그 계정에 저장하지 않는다.
+        if (!form.signupId().equals(pending.id())) {
+            throw new ApiException(ErrorCode.LOGIN_FAILED);
+        }
+        if (!notice.equals(form.noticeVersion())) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        var nickname = Names.nickname(form.nickname());
+        if (!form.termsAccepted() || !form.aiProcessing()) {
+            throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+        }
+        return nickname;
+    }
+
     @Operation(
             summary = "인증번호 이메일 발송",
             description =
                     """
                     **우선순위:** P0 · **인증:** Public
 
-                    - 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다.\
+                    - 가입 여부와 관계없이 같은 응답을 보낸다. 다른 사람의 가입 여부를 알아낼 수 없게 하기 위해서다. 이미 가입한 사람이 가입하려고 하면 인증번호 대신 로그인 안내 메일을 보낸다.
+                    - 번호는 10분 동안 한 번 쓸 수 있다. 다섯 번 틀리거나 새로 보내면 쓸 수 없다.
+                    - 1분 뒤에 다시 보낼 수 있다. 같은 IP에서 이메일 하나에 하루 5번, 이메일 하나에 모두 합쳐 하루 30번까지 보낸다.\
                     """)
     @ApiResponse(responseCode = "202", description = "발송 요청 접수", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 이메일 형식이 잘못됨")
-    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 짧은 시간에 여러 번 요청함")
+    @ApiResponse(
+            responseCode = "429",
+            description = "`TOO_MANY_REQUESTS`: 1분 안에 다시 요청했거나 하루 한도를 넘음")
     @PostMapping("/auth/email/code")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    SendEmailCodeResponse sendEmailCode(@Valid @RequestBody SendEmailCodeRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(summary = "이메일 가입", description = "**우선순위:** P0 · **인증:** Public")
-    @ApiResponse(
-            responseCode = "201",
-            description = "계정 생성. `Set-Cookie`로 로그인 세션 발급",
-            useReturnTypeSchema = true,
-            headers =
-                    @Header(
-                            name = "Set-Cookie",
-                            description = "로그인 세션 쿠키",
-                            schema = @Schema(type = "string")))
-    @ApiResponse(
-            responseCode = "409",
-            description = "`EMAIL_TAKEN`: 이미 가입한 이메일. Google 가입자는 Google 로그인으로 안내")
-    @ApiResponse(
-            responseCode = "422",
-            description =
-                    """
-                    - `CODE_INVALID`: 인증번호가 다르거나 만료됨
-                    - `INVALID_REQUEST`: 비밀번호 또는 닉네임 규칙 위반\
-                    """)
-    @PostMapping("/auth/signup")
-    @ResponseStatus(HttpStatus.CREATED)
-    UserResponse signup(@Valid @RequestBody SignupRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(summary = "이메일·비밀번호 로그인", description = "**우선순위:** P0 · **인증:** Public")
-    @ApiResponse(
-            responseCode = "200",
-            description = "로그인 성공. `Set-Cookie`로 로그인 세션 발급",
-            useReturnTypeSchema = true,
-            headers =
-                    @Header(
-                            name = "Set-Cookie",
-                            description = "로그인 세션 쿠키",
-                            schema = @Schema(type = "string")))
-    @ApiResponse(
-            responseCode = "401",
-            description = "`LOGIN_FAILED`: 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지는 알리지 않음")
-    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 로그인 시도가 너무 많음")
-    @PostMapping("/auth/password/login")
-    UserResponse login(@Valid @RequestBody LoginRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    SendEmailCodeResponse sendEmailCode(
+            @Valid @RequestBody SendEmailCodeRequest request, HttpServletRequest http) {
+        return new SendEmailCodeResponse(
+                emailLogin.sendCode(request.purpose(), request.email(), http.getRemoteAddr()));
     }
 
     @Operation(
-            summary = "인증번호로 비밀번호 재설정",
+            summary = "가입용 인증번호 확인",
             description =
                     """
                     **우선순위:** P0 · **인증:** Public
 
-                    - 재설정하면 기존 로그인 세션을 모두 종료하는 방식을 제안한다.\
+                    - 맞으면 30분 동안 가입 대기 상태가 된다. 이어서 `GET /auth/google/signup`으로 `signup_id`를 받아 `POST /auth/signup`으로 가입을 마친다.\
                     """)
-    @ApiResponse(responseCode = "204", description = "재설정 완료. 응답 본문 없음")
+    @ApiResponse(responseCode = "204", description = "확인 완료. `Set-Cookie`로 세션 교체. 응답 본문 없음")
+    @ApiResponse(responseCode = "409", description = "`LEAVE_ROOM_FIRST`: 방에 참여 중")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`CODE_INVALID`: 인증번호가 다르거나 만료됨. `INVALID_REQUEST`: 이메일 형식이 잘못됨")
+    @PostMapping("/auth/email/verify")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void verifyEmailCode(
+            @Valid @RequestBody VerifyEmailCodeRequest request, HttpServletRequest http) {
+        emailLogin.verifySignup(request.email(), request.code(), http);
+    }
+
+    @Operation(
+            summary = "이메일 가입 완료",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - `POST /auth/email/verify`로 이메일을 확인한 뒤 부른다. 약관과 AI 처리 동의를 계정에 저장하고 바로 로그인한다.
+                    - 비밀번호는 10~64자다. 문자 종류는 강제하지 않고 흔한 비밀번호는 거절한다.\
+                    """)
+    @ApiResponse(
+            responseCode = "201",
+            description = "가입과 로그인 완료. `Set-Cookie`로 세션 교체",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "401",
+            description = "`LOGIN_FAILED`: 가입 대기가 없거나 30분이 지났거나 `signup_id`가 다름")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`EMAIL_TAKEN`: 그사이 같은 이메일로 가입한 계정이 생김. `NICKNAME_TAKEN`: 남은 식별번호를 찾지 못함. `LEAVE_ROOM_FIRST`: 방에 참여 중")
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "`PASSWORD_NOT_ALLOWED`: 비밀번호 규칙 위반. `CONSENT_REQUIRED`: 필수 동의 거절. `INVALID_REQUEST`: 닉네임 규칙 위반 등")
+    @PostMapping("/auth/signup")
+    @ResponseStatus(HttpStatus.CREATED)
+    MyProfileResponse signup(
+            @Valid @RequestBody SignupRequest request,
+            HttpServletRequest http,
+            HttpServletResponse response) {
+        var pending = PendingSignup.of(http);
+        // Google 로 시작한 가입을 여기서 마치면 다음에 Google 로 로그인할 수 없다.
+        if (pending.sub() != null) throw new ApiException(ErrorCode.LOGIN_FAILED);
+        var nickname = checkSignup(request, pending, EMAIL_NOTICE_VERSION);
+        var hash = emailLogin.newPassword(request.password(), pending.email());
+        return rooms.changeSession(
+                CurrentUser.sessionRef(http.getSession()),
+                () -> {
+                    // 기다리는 사이 다른 탭에서 로그인했거나 같은 가입이 먼저 끝났다.
+                    if (sessions.ended(http.getSession())) {
+                        throw new ApiException(ErrorCode.LOGIN_FAILED);
+                    }
+                    var userId =
+                            accounts.createFromEmail(
+                                    pending.email(),
+                                    hash,
+                                    nickname,
+                                    request.speakLang(),
+                                    request.listenLang(),
+                                    EMAIL_NOTICE_VERSION);
+                    emailLogin.forgetFailures(pending.email());
+                    var profile = accounts.get(userId);
+                    sessions.signIn(userId, http, response);
+                    return profile;
+                });
+    }
+
+    @Operation(
+            summary = "이메일·비밀번호 로그인",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - 이메일마다 연속 5회 틀리면 비밀번호 로그인이 잠긴다. 비밀번호 찾기로 새 비밀번호를 정해야 풀린다. 이미 로그인한 기기와 Google 로그인은 그대로 쓴다.
+                    - 가입하지 않은 이메일도 똑같이 세고 똑같이 응답한다.\
+                    """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "로그인 성공. `Set-Cookie`로 세션 교체",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "401",
+            description = "`LOGIN_FAILED`: 이메일 또는 비밀번호가 다름. 어느 쪽이 틀렸는지는 알리지 않음")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`PASSWORD_RESET_REQUIRED`: 5회 틀려 잠김. 비밀번호 찾기로 새로 정해야 함")
+    @ApiResponse(responseCode = "409", description = "`LEAVE_ROOM_FIRST`: 방에 참여 중")
+    @ApiResponse(
+            responseCode = "429",
+            description = "`TOO_MANY_REQUESTS`: 같은 IP에서 너무 많이 틀렸거나 요청이 몰림")
+    @PostMapping("/auth/password/login")
+    MyProfileResponse login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest http,
+            HttpServletResponse response) {
+        return emailLogin.signIn(request.email(), request.password(), http, response);
+    }
+
+    @Operation(
+            summary = "비밀번호 찾기: 인증번호로 새 비밀번호 설정",
+            description =
+                    """
+                    **우선순위:** P0 · **인증:** Public
+
+                    - 잠긴 계정도 풀린다. 모든 기기에서 로그아웃하고 참여 중인 방에서도 나간다. 바로 로그인하지 않으므로 새 비밀번호로 로그인한다.
+                    - Google로만 가입한 이메일에는 인증번호 대신 Google 로그인 안내를 보낸다.\
+                    """)
+    @ApiResponse(responseCode = "204", description = "변경 완료. 응답 본문 없음")
     @ApiResponse(
             responseCode = "422",
             description =
                     """
                     - `CODE_INVALID`: 인증번호가 다르거나 만료됨
-                    - `INVALID_REQUEST`: 비밀번호 규칙 위반\
+                    - `PASSWORD_NOT_ALLOWED`: 비밀번호 규칙 위반. 인증번호는 그대로 다시 쓸 수 있음\
                     """)
+    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 요청이 몰림")
     @PostMapping("/auth/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        emailLogin.reset(request.email(), request.code(), request.newPassword());
     }
 
     @Operation(

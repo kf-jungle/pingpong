@@ -18,7 +18,12 @@ import org.springframework.stereotype.Repository;
 public class MemberAccounts {
     private static final int TAG_ATTEMPTS = 32;
     private static final String PROFILE =
-            "user_id, nickname, tag, email, speak_lang, listen_lang, ai_processing_consent";
+            """
+            user_id, nickname, tag, email, speak_lang, listen_lang, ai_processing_consent,
+            password_hash IS NOT NULL AS has_password
+            """;
+    private static final String PASSWORD_LOGIN =
+            "SELECT user_id, email, password_hash, login_version FROM users WHERE email IS NOT NULL AND ";
     private final SecureRandom random = new SecureRandom();
     private final JdbcClient db;
 
@@ -41,9 +46,114 @@ public class MemberAccounts {
                 .single();
     }
 
+    /**
+     * 비밀번호로 로그인하는 데 필요한 값.
+     *
+     * @param passwordHash Google 로만 가입했으면 null
+     */
+    public record PasswordLogin(
+            String userId, String email, @Nullable String passwordHash, int loginVersion) {
+        public boolean hasPassword() {
+            return passwordHash != null;
+        }
+
+        // 로그에 찍혀도 이메일과 해시가 남지 않게 한다.
+        @Override
+        public String toString() {
+            return "PasswordLogin[userId=" + userId + "]";
+        }
+    }
+
+    public Optional<PasswordLogin> findByEmail(String email) {
+        return passwordLogin("email = ?", email);
+    }
+
+    public Optional<PasswordLogin> findPasswordLogin(String userId) {
+        return passwordLogin("user_id = ?", userId);
+    }
+
+    private Optional<PasswordLogin> passwordLogin(String condition, String value) {
+        return db.sql(PASSWORD_LOGIN + condition)
+                .param(value)
+                .query((rs, row) ->
+                        new PasswordLogin(
+                                rs.getString("user_id"),
+                                rs.getString("email"),
+                                rs.getString("password_hash"),
+                                rs.getInt("login_version")))
+                .optional();
+    }
+
+    public int loginVersion(String userId) {
+        return db.sql("SELECT login_version FROM users WHERE user_id = ?")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 로그인한 뒤 비밀번호가 바뀌지 않았거나, 비밀번호를 직접 바꾼 기기인지. */
+    public boolean isCurrentLogin(String userId, int loginVersion, UUID sessionRef) {
+        return db.sql(
+                        """
+                        SELECT EXISTS (SELECT 1 FROM users
+                            WHERE user_id = ? AND (login_version = ? OR kept_session_ref = ?))
+                        """)
+                .params(userId, loginVersion, sessionRef)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** 확인한 비밀번호가 그대로일 때만 바꾼다. keptSession 만 로그인을 유지한다. */
+    public boolean changePassword(PasswordLogin checked, String hash, UUID keptSession) {
+        return db.sql(
+                                """
+                                UPDATE users SET password_hash = ?, login_version = login_version + 1,
+                                    kept_session_ref = ?
+                                WHERE user_id = ?
+                                  AND password_hash IS NOT DISTINCT FROM CAST(? AS text)
+                                """)
+                        .params(hash, keptSession, checked.userId(), checked.passwordHash())
+                        .update()
+                == 1;
+    }
+
+    /** 이메일로 본인을 확인한 뒤 바꾼다. 로그인을 유지하는 기기가 없다. */
+    public void resetPassword(String userId, String hash) {
+        db.sql(
+                        """
+                        UPDATE users SET password_hash = ?, login_version = login_version + 1,
+                            kept_session_ref = NULL
+                        WHERE user_id = ?
+                        """)
+                .params(hash, userId)
+                .update();
+    }
+
     /** 같은 가입 요청이 겹치면 먼저 만든 계정을 돌려준다. 약관과 AI 처리에 동의했는지는 부르는 쪽이 확인한다. */
     public String createFromGoogle(
             String sub,
+            String email,
+            String nickname,
+            Lang speakLang,
+            Lang listenLang,
+            String termsVersion) {
+        return create(sub, null, email, nickname, speakLang, listenLang, termsVersion);
+    }
+
+    /** 이메일 주인인지와 약관·AI 처리 동의는 부르는 쪽이 확인한다. */
+    public String createFromEmail(
+            String email,
+            String passwordHash,
+            String nickname,
+            Lang speakLang,
+            Lang listenLang,
+            String termsVersion) {
+        return create(null, passwordHash, email, nickname, speakLang, listenLang, termsVersion);
+    }
+
+    private String create(
+            @Nullable String sub,
+            @Nullable String passwordHash,
             String email,
             String nickname,
             Lang speakLang,
@@ -54,10 +164,11 @@ public class MemberAccounts {
             int created =
                     db.sql(
                                     """
-                                    INSERT INTO users (user_id, nickname, tag, google_sub, email,
-                                        speak_lang, listen_lang, terms_accepted_at, terms_version,
+                                    INSERT INTO users (user_id, nickname, tag, google_sub,
+                                        password_hash, email, speak_lang, listen_lang,
+                                        terms_accepted_at, terms_version,
                                         ai_processing_consent, ai_processing_changed_at)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, true,
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, true,
                                         clock_timestamp())
                                     ON CONFLICT DO NOTHING
                                     """)
@@ -66,13 +177,14 @@ public class MemberAccounts {
                                     nickname,
                                     String.format(Locale.ROOT, "%04d", random.nextInt(10_000)),
                                     sub,
+                                    passwordHash,
                                     email,
                                     key(speakLang),
                                     key(listenLang),
                                     termsVersion)
                             .update();
             if (created == 1) return userId;
-            var existing = findByGoogle(sub);
+            var existing = sub == null ? Optional.<String>empty() : findByGoogle(sub);
             if (existing.isPresent()) return existing.get();
             if (emailTaken(email)) throw new ApiException(ErrorCode.EMAIL_TAKEN);
         }
@@ -150,7 +262,7 @@ public class MemberAccounts {
                 rs.getString("nickname"),
                 rs.getString("tag"),
                 null,
-                false,
+                rs.getBoolean("has_password"),
                 rs.getString("email"),
                 lang(rs.getString("speak_lang")),
                 lang(rs.getString("listen_lang")),

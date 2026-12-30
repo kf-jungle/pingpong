@@ -6,9 +6,11 @@ import { accountNotice } from "./accountNotice";
 export function ConsentNotice({
   title,
   paragraphs,
+  version = accountNotice.version,
 }: {
   title: string;
   paragraphs: readonly string[];
+  version?: string;
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -29,7 +31,7 @@ export function ConsentNotice({
             {paragraphs.map((text) => (
               <p key={text}>{text}</p>
             ))}
-            <small>동의문 버전 {accountNotice.version}</small>
+            <small>동의문 버전 {version}</small>
           </div>
           <button type="button" className="cr-primary" onClick={close}>
             확인

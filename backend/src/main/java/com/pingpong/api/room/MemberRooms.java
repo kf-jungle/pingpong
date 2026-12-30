@@ -56,6 +56,19 @@ public class MemberRooms {
                 () -> rooms.activeParticipations(user), () -> rooms.lockEntry(user), change);
     }
 
+    /** 이 기기로 들어간 방만 남기고 다른 기기의 방에서 나간다. */
+    public <T> T leaveOtherDevices(CurrentUser user, Supplier<T> change) {
+        return leaveThen(
+                () -> {
+                    var here = rooms.activeInSession(user.ownerSessionRef());
+                    return rooms.activeParticipations(user).stream()
+                            .filter(room -> !here.contains(room))
+                            .toList();
+                },
+                () -> rooms.lockEntry(user),
+                change);
+    }
+
     private <T> T leaveThen(
             Supplier<List<RoomParticipant>> active, Runnable lockEntry, Supplier<T> change) {
         for (int i = 0; i < LEAVE_ATTEMPTS; i++) {
