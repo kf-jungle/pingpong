@@ -41,7 +41,7 @@ public class MemberSessions {
         return user;
     }
 
-    private boolean ended(HttpSession session) {
+    boolean ended(HttpSession session) {
         // 이 요청이 만든 세션은 응답을 보낼 때 저장된다. 다른 요청이 끝낼 수도 없다.
         return !session.isNew() && stored.findById(session.getId()) == null;
     }
@@ -74,6 +74,8 @@ public class MemberSessions {
         // 로그인 전에 알려졌을 수 있는 세션 ID 로 회원이 되지 않게 한다.
         var session = replace(request);
         session.removeAttribute(CurrentUser.GUEST_ID);
+        // 다른 탭에 남은 가입 화면이 지금 로그인한 계정을 바꾸지 못하게 한다.
+        session.removeAttribute(PendingSignup.KEY);
         session.setAttribute(LOGIN_REF, UUID.randomUUID().toString());
         noteNewId(request);
         var member =

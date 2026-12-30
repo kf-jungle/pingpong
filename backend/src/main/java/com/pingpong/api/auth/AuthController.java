@@ -177,6 +177,11 @@ class AuthController {
         return rooms.changeSession(
                 CurrentUser.sessionRef(http.getSession()),
                 () -> {
+                    // 기다리는 사이 다른 탭에서 로그인했으면 가입하지 않는다. 같은 가입을 겹쳐 보낸 것이면 그 계정으로 이어 간다.
+                    if (sessions.ended(http.getSession())
+                            && accounts.findByGoogle(pending.sub()).isEmpty()) {
+                        throw new ApiException(ErrorCode.LOGIN_FAILED);
+                    }
                     var userId =
                             accounts.createFromGoogle(
                                     pending.sub(),
@@ -186,7 +191,6 @@ class AuthController {
                                     request.listenLang(),
                                     NOTICE_VERSION);
                     var profile = accounts.get(userId);
-                    http.getSession().removeAttribute(PendingSignup.KEY);
                     sessions.signIn(userId, http, response);
                     return profile;
                 });
