@@ -19,6 +19,7 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 | 파일 | HTTP | 경우 |
 |---|---|---|
+| [member/list.response.json](member/list.response.json) | 200 | [R072 서버 멤버 목록](../docs/api/rest.md#member-admin). R077·R078 관리자 지정·회수는 요청·응답 본문 없이 성공 시 204 |
 | `room.entry.response.json` | 201 | 방 입장 성공. 이후 `/rooms/{room_id}` API에 `Authorization: Bearer <room_token>`을 보낸다 |
 | `error.invalid_request.json` | 422 | 필수 값 누락, 형식 오류 |
 | `error.login_required.json` | 401 | 로그인 세션이 없거나 만료됨 |

@@ -1,0 +1,74 @@
+.server-members {
+  width: min(720px, 100%);
+  margin: auto;
+  padding: 88px 24px 220px;
+}
+.server-members header {
+  gap: 18px;
+  margin-bottom: 32px;
+}
+.server-members header img {
+  display: block;
+}
+.server-members .cr-actions {
+  justify-content: space-between;
+}
+.server-members label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 18px 0 10px;
+  padding: 12px;
+  color: var(--cr-muted);
+  background: var(--cr-soft);
+  border-radius: 10px;
+}
+.server-members input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  font: inherit;
+  border: 0;
+}
+.server-members ul {
+  margin-top: 16px;
+}
+.server-members li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0;
+  min-height: 68px;
+  border-top: 1px solid var(--cr-line);
+}
+.server-members li span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.server-members .member-role {
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--cr-soft);
+}
+.server-members .member-role-owner {
+  background: #191c26;
+  color: white;
+}
+.server-members .member-role-admin {
+  background: #f2edff;
+  color: var(--cr-accent);
+}
+@media (max-width: 520px) {
+  .server-members {
+    padding: 26px 16px 220px;
+  }
+  .server-members li {
+    gap: 8px;
+  }
+  .server-members li button {
+    font-size: 14px;
+    padding: 8px;
+  }
+}

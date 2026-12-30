@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-24 |
+| 최종 수정 | 2026-12-30 |
 | 구간 | 브라우저 → Spring Boot |
 | Base URL | `/api/v1` (표에서는 생략) |
 | 상태 | 팀 검토 전. P1~P3 경로는 설계 후보 |
@@ -170,6 +170,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ## 7. 멤버 · 역할
 
+PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#member-admin)을 따른다. 사용자 정의 역할과 순서는 PP-103에서 다룬다.
+
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P1 | GET | `/servers/{server_id}/members` | 멤버 목록 (역할 포함) | Member |
@@ -177,8 +179,27 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | 권한 |
 | P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | 권한 |
 | P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | 권한 |
-| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | 권한 |
-| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | 권한 |
+| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner (admin) |
+| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner (admin) |
+
+<a id="member-admin"></a>
+
+### 기본 역할과 관리자 변경
+
+**R072** 로그인한 회원이 자신이 속한 서버의 멤버 목록을 조회한다. 요청 본문은 없다. 성공하면 200과 [목록 예시](../../contracts/member/list.response.json) 형식의 JSON을 받는다. 아래 값은 모두 필수다.
+
+| 필드 | 형식 | 의미 |
+|---|---|---|
+| `server_id`, `server_name` | 문자열 | 조회한 서버의 ID와 표시 이름 |
+| `can_assign_admin` | 불리언 | 요청자가 이 서버의 소유자이면 true. 화면 표시용이며 서버가 변경 때 다시 검사한다. |
+| `members` | 배열 | 소유자를 포함한 현재 멤버 목록 |
+| `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
+| `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
+| `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
+
+**R077·R078** 서버 소유자가 다른 멤버의 관리자 권한을 지정하거나 회수한다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
+
+세 경로 모두 요청자를 로그인 세션으로 식별한다. 로그인하지 않았으면 401 `LOGIN_REQUIRED`, 서버에 속하지 않으면 403 `FORBIDDEN`이다. 소유자가 아닌 사람의 변경과 소유자 본인에 대한 변경도 403이다. 소유자가 서버에 없는 대상을 지정하거나 지원하지 않는 역할 ID를 사용하면 404 `NOT_FOUND`다.
 
 ## 8. 채팅 · 파일
 
