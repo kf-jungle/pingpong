@@ -22,10 +22,11 @@ from interpretation import diagnostics
 from interpretation.config import Settings, load_settings, voice_clone_token
 from interpretation.connections import check_connections
 from interpretation.dispatch import rejoin_rooms
-from interpretation.latency import Latency, Outcome, ms_since
+from interpretation.latency import Latency, Outcome, Voice, ms_since
 from interpretation.listener_tracks import ListenerTracks
 from interpretation.playback import OriginalAudio, RoomPlayback, Synthesizer, UtteranceStart
 from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput
+from interpretation.quality_reports import QualityReports
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.room_state import Participant, RoomState, watch_room_state
 from interpretation.stages.qwen_voice import synthesize_default
@@ -130,6 +131,9 @@ class Interpreter:
         self._played_state: RoomState | None = None
         self._listeners_lock = asyncio.Lock()
         self._latencies: dict[tuple[int, str], Latency] = {}
+        self._reports = QualityReports(
+            self._model_session, settings.api_base_url, voice_clone_token()
+        )
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
         self._state: RoomState | None = None
         self._sequence = 0
@@ -150,6 +154,7 @@ class Interpreter:
 
     def watch(self, redis: Redis) -> None:
         self._start(watch_room_state(redis, self._room.name, self._set_state))
+        self._start(self._reports.run())
 
     def _set_state(self, state: RoomState | None) -> None:
         self._state = state
@@ -161,6 +166,7 @@ class Interpreter:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         if self._player:
             await self._player.close()
+        await self._reports.close()
         await self._tracks.close()
         await self._model_session.close()
 
@@ -273,7 +279,10 @@ class Interpreter:
         if trace := diagnostics.current.get():
             trace.fields["path"] = outcome
             trace.mark("output_attempt_at_ms")
-        self._log_latency(request.sequence, request.target_lang, outcome)
+        voice = None
+        if outcome == "interpreted":
+            voice = "clone" if request.voice_sample_id else "default"
+        self._log_latency(request.sequence, request.target_lang, outcome, voice)
         try:
             await self._output(listener_id, request, pcm)
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
@@ -469,10 +478,12 @@ class Interpreter:
         for language in targets:
             self._latencies[sequence, language] = Latency(
                 sequence,
+                utterance.utterance_id,
                 speaker.speak_lang,
                 language,
                 utterance.ended_at,
                 endpoint_ms,
+                len(audio) // (STT_SAMPLE_RATE_HZ * 2 // 1000),
                 stt.duration_ms if stt else None,
             )
         if utterance.cancelled or (stt and not stt.text):
@@ -537,6 +548,7 @@ class Interpreter:
             latency = self._latencies[sequence, target_lang]
             latency.translate = translation.duration_ms if translation else None
             if not translation or not translation.text.strip():
+                latency.failed_stage = "translation" if stt else "stt"
                 trace.fields["outcome"] = "failed" if stt else "skipped"
                 if stt and "error_code" not in trace.fields:
                     trace.fields.update(error_code="TRANSLATION_EMPTY", failed_stage="translation")
@@ -578,6 +590,7 @@ class Interpreter:
         self._clones.deadlines.pop(key, None)
         if latency := self._latencies.get(key):
             latency.tts = result.duration_ms
+            latency.failed_stage = "tts" if result.error_code else None
         if result.error_code:
             self._log_failure("tts", request.utterance_id, result.error_code)
         else:
@@ -610,10 +623,13 @@ class Interpreter:
             self._log_latency(sequence, target_lang, "skipped")  # 앞 음성을 기다리다 늦었다.
         return heard
 
-    def _log_latency(self, sequence: int, target_lang: str, outcome: Outcome) -> None:
+    def _log_latency(
+        self, sequence: int, target_lang: str, outcome: Outcome, voice: Voice | None = None
+    ) -> None:
         # 같은 언어를 듣는 사람이 여럿이면 가장 먼저 들은 사람만 남긴다.
         if latency := self._latencies.pop((sequence, target_lang), None):
-            latency.log(outcome)
+            latency.voice = voice
+            self._reports.add(self._room.name, latency, outcome, latency.log(outcome))
 
     async def _run_stage[T: (SttResult, TranslationResult)](
         self, stage: str, utterance: Utterance, work: Awaitable[T]
