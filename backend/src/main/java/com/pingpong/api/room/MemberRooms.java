@@ -82,9 +82,11 @@ public class MemberRooms {
                                 .sorted()
                                 .forEach(id -> rooms.room(id, true));
                         lockEntry.run();
+                        // 잠그기 전 목록에는 조회하는 사이에 들어온 이 기기의 참여가 섞일 수 있다. 잠근 뒤의 목록으로만 나간다.
+                        var leaving = active.get();
                         // 기다리는 동안 새로 들어간 방은 잠그지 않았으므로 처음부터 다시 한다.
-                        if (!found.containsAll(active.get())) return Optional.<T>empty();
-                        found.forEach(party::leaveWithoutToken);
+                        if (!found.containsAll(leaving)) return Optional.<T>empty();
+                        leaving.forEach(party::leaveWithoutToken);
                         return Optional.of(change.get());
                     });
             if (done.isPresent()) return done.get();
