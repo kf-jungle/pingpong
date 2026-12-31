@@ -18,7 +18,12 @@ afterEach(() => {
 
 async function openStream(user: string, newChannel = false) {
   vi.useFakeTimers();
-  const socket = { onopen: vi.fn(), onmessage: vi.fn(), close: vi.fn() };
+  const socket = {
+    onopen: vi.fn(),
+    onmessage: vi.fn(),
+    onclose: vi.fn(),
+    close: vi.fn(),
+  };
   vi.stubGlobal(
     "WebSocket",
     class {
@@ -37,14 +42,21 @@ async function openStream(user: string, newChannel = false) {
   const popup = vi.fn();
   const chat = vi.fn();
   cleanups.push(subscribeMessages(chat));
-  cleanups.push(
-    listen(user, () => settings, refresh, popup, vi.fn(), vi.fn(), vi.fn()),
+  const stop = listen(
+    user,
+    () => settings,
+    refresh,
+    popup,
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
   );
+  cleanups.push(stop);
   const send = (event: unknown) =>
     socket.onmessage({ data: JSON.stringify(event) });
   socket.onopen();
   await vi.advanceTimersByTimeAsync(0);
-  return { settings, target, refresh, popup, chat, focus, send };
+  return { settings, target, refresh, popup, chat, focus, send, socket, stop };
 }
 
 test("데스크톱 알림을 끄면 먼저 받은 백그라운드 탭은 채널과 DM의 중복 키를 선점하지 않는다", async () => {
@@ -172,4 +184,84 @@ test("복구 도중 무음으로 바꾸면 재시도 전 집계한 메시지도 
   await vi.advanceTimersByTimeAsync(5000);
   expect(fetch).toHaveBeenCalledTimes(4);
   expect(popup).not.toHaveBeenCalled();
+});
+
+test.each(["ALL", "MUTE", "REVOKED"] as const)(
+  "설정 재조회 중 연결이 끊겨도 같은 계정의 보류 알림은 재연결 설정 %s에 따라 한 번만 판정한다",
+  async (mode) => {
+    const { settings, target, refresh, send, popup, chat, socket } =
+      await openStream("reconnect-" + mode);
+    let finish!: (value: typeof settings) => void;
+    refresh.mockImplementationOnce(
+      () =>
+        new Promise<typeof settings>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    send(created);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(popup).not.toHaveBeenCalled();
+    // 메시지는 이미 서버 순번 1에 도달했으며 설정 조회 응답보다 먼저 소켓이 종료된다.
+    target.latestSeq = "1";
+    await socket.onclose({ code: 1006 });
+    if (mode === "REVOKED") settings.targets.splice(1, 1);
+    else settings.mode = mode;
+    await vi.advanceTimersByTimeAsync(2000);
+    socket.onopen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    // 종료된 소켓의 늦은 응답이 새로운 연결의 판단을 바꾸지 않는다.
+    finish(settings);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
+    if (mode === "ALL")
+      expect(popup).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "해솔 · 테스트 서버 #일반" }),
+      );
+    if (mode !== "REVOKED") {
+      send(created);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
+    }
+  },
+);
+
+test("재접속은 기존 계정의 서버 채널 보류만 복구하고 DM 또는 종료한 구독은 재생하지 않는다", async () => {
+  const { settings, target, refresh, send, popup, socket, stop } =
+    await openStream("reconnect-dm");
+  refresh.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(150);
+  send(created);
+  send(direct);
+  expect(popup).not.toHaveBeenCalled();
+  target.latestSeq = "1";
+  await socket.onclose({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(2000);
+  socket.onopen();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(popup).toHaveBeenCalledTimes(1);
+  expect(popup).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "해솔 · 테스트 서버 #일반" }),
+  );
+
+  // 로그아웃으로 구독이 끝나면 같은 회원으로 다시 로그인하더라도 이전 보류를 옮기지 않는다.
+  refresh.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(150);
+  send({
+    ...created,
+    data: {
+      message: { ...created.data.message, message_id: "m2", channel_seq: "2" },
+    },
+  });
+  stop();
+  settings.targets[1].latestSeq = "2";
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(popup).toHaveBeenCalledTimes(1);
 });

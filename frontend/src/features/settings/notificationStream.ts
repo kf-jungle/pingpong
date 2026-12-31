@@ -312,7 +312,11 @@ export function listen(
         const beforeRefresh = waiting.length;
         settingsReady = false;
         const p = await refresh();
-        if (signal.aborted || p.userId !== user) return;
+        if (signal.aborted) return;
+        if (p.userId !== user) {
+          waiting.length = 0;
+          return;
+        }
         settingsReady = true;
         const active = new Set(p.targets.map((t) => t.channelId));
         for (const id of positions.keys())
@@ -384,16 +388,26 @@ export function listen(
     ws.onclose = async (event) => {
       abort.abort();
       settingsReady = false;
-      waiting.length = 0;
+      // 같은 계정의 채널 수신 순번과 함께 보류 알림도 유지한다.
+      // 재접속 후 최신 설정과 채널 접근 권한으로 다시 판정하며 이미 전달한 채팅은 반복하지 않는다.
+      // DM은 설정 목록에서 접근 권한을 재검사할 수 없어 기존처럼 연결이 끊기면 비운다.
+      for (let i = waiting.length - 1; i >= 0; i--)
+        if (parseCreated(waiting[i].value)?.direct) waiting.splice(i, 1);
       sync = () => {};
       window.clearTimeout(retry);
       if (stopped) return;
       // 거절된 핸드셰이크는 상태 코드를 주지 않는다. HTTP 401이면 기존 로그인 만료 처리가 구독을 끝낸다.
       if (!ready || event.code === 1008) {
         try {
-          if ((await refresh()).userId !== user) return;
+          if ((await refresh()).userId !== user) {
+            waiting.length = 0;
+            return;
+          }
         } catch (error) {
-          if (error instanceof ApiError && error.status === 401) return;
+          if (error instanceof ApiError && error.status === 401) {
+            waiting.length = 0;
+            return;
+          }
           // 일시적인 통신 실패는 아래의 재연결로 복구한다.
         }
         if (stopped) return;

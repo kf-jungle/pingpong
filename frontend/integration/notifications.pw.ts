@@ -514,3 +514,96 @@ test("파티 초대는 한 번만 알리고 수신자의 DM에서 현재 상태�
     .poll(() => page.evaluate(() => localStorage.getItem("pingpong:member")))
     .toBeNull();
 });
+
+test("설정 재조회 중 소켓이 끊겨도 새 설정으로 보류한 채널 알림을 한 번만 표시한다", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "Notification", {
+      value: class {
+        static permission = "granted";
+        constructor(title: string, options: NotificationOptions) {
+          document.body.dataset.last = title + " / " + options.body;
+          document.body.dataset.popups = String(
+            Number(document.body.dataset.popups || 0) + 1,
+          );
+        }
+      },
+    });
+  });
+  const server = { server_id: "s", server_name: "연습" };
+  const target = {
+    ...server,
+    channel_id: "c",
+    channel_name: "일반",
+    latest_seq: "9",
+  };
+  const pref = {
+    user_id: recipient.user_id,
+    mode: "ALL",
+    mentions: true,
+    allow_mentions_when_muted: false,
+    targets: [server, target],
+  };
+  await page.route("**/api/v1/me", (r) => r.fulfill({ json: recipient }));
+  let holdNext = false;
+  let release: (() => void) | undefined;
+  await page.route("**/api/v1/me/notification-settings", async (r) => {
+    if (holdNext) {
+      holdNext = false;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    }
+    await r.fulfill({ json: pref });
+  });
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket("**/ws/me", (ws) => {
+    sockets.push(ws);
+  });
+  await page.goto("/screens/set-notify");
+  await expect.poll(() => sockets.length).toBe(1);
+  const send = (seq: number) =>
+    sockets.at(-1)!.send(
+      JSON.stringify({
+        type: "message.created",
+        data: {
+          message: {
+            message_id: "m" + seq,
+            channel_id: "c",
+            channel_seq: String(seq),
+            author: { user_id: "other", nickname: "보낸이" },
+            text: "메시지 " + seq,
+            created_at: "2026-12-31T12:00:00Z",
+          },
+        },
+      }),
+    );
+  const count = () => page.locator("body").getAttribute("data-popups");
+  send(10);
+  await expect.poll(count).toBe("1");
+  target.latest_seq = "10";
+  holdNext = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => !!release).toBe(true);
+  send(11);
+  target.latest_seq = "11";
+  // JS 이벤트 큐를 거쳐 보류 알림이 들어간 뒤에도 아직 팝업이 없어야 한다.
+  await page.waitForTimeout(150);
+  expect(await count()).toBe("1");
+  await sockets[0].close();
+  release?.();
+  await expect.poll(() => sockets.length, { timeout: 9000 }).toBe(2);
+  await expect.poll(count).toBe("2");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-last",
+    "보낸이 · 연습 #일반 / 메시지 11",
+  );
+  send(11);
+  send(12);
+  await expect.poll(count).toBe("3");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-last",
+    "보낸이 · 연습 #일반 / 메시지 12",
+  );
+});
