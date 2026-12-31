@@ -725,7 +725,19 @@ P0 API 19개다.
 
 ### POST /servers/{server_id}/invites
 
-서버 초대 링크 생성. 인증: Member
+서버 초대 링크 생성. 인증: 소유자와 관리자
+
+**요청 본문**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `expires_in` | string | O | 쓸 수 있는 기간. `day` 1일, `week` 7일, `never` 지울 때까지 | 결정 |
+
+```json
+{
+  "expires_in": "week"
+}
+```
 
 **성공**
 
@@ -740,7 +752,8 @@ P0 API 19개다.
   "code": "Qm4Zt8",
   "invite_url": "https://<서비스 주소>/s/Qm4Zt8",
   "created_by": "u_1",
-  "expires_at": null
+  "expires_at": "2027-01-07T11:30:00Z",
+  "can_delete": true
 }
 ```
 
@@ -748,15 +761,17 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+| 403 | `FORBIDDEN` | 서버 소유자나 관리자가 아님 |
+| 422 | `INVALID_REQUEST` | 기간이 없거나 정한 값이 아님 |
 
 **참고**
 
-- 요청 본문은 없다. 만료 기한을 고르는 기능은 명세서에 없어 넣지 않았다.
+- 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
+- 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.
 
 ### GET /servers/{server_id}/invites
 
-유효한 초대 링크 목록. 인증: Member
+유효한 초대 링크 목록. 인증: 소유자와 관리자
 
 **성공**
 
@@ -766,7 +781,7 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `ServerInvite` 배열 | O | 만료되지 않은 초대 링크 | 제안 |
+| `items` | `ServerInvite` 배열 | O | 유효한 초대 링크. 만든 순서로 정렬 | 결정 |
 
 ```json
 {
@@ -775,7 +790,8 @@ P0 API 19개다.
       "code": "Qm4Zt8",
       "invite_url": "https://<서비스 주소>/s/Qm4Zt8",
       "created_by": "u_1",
-      "expires_at": null
+      "expires_at": "2027-01-07T11:30:00Z",
+      "can_delete": true
     }
   ]
 }
@@ -785,7 +801,7 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+| 403 | `FORBIDDEN` | 서버 소유자나 관리자가 아님 |
 
 ### DELETE /servers/{server_id}/invites/{code}
 
@@ -793,7 +809,7 @@ P0 API 19개다.
 
 **성공**
 
-- `204` 만료 완료. 응답 본문 없음
+- `204` 만료 완료. 이미 만료된 링크도 같은 응답이다. 응답 본문 없음
 
 **실패**
 
@@ -867,7 +883,8 @@ P0 API 19개다.
 
 **참고**
 
-- 요청 본문은 없다. 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+- 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.
+- 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ## 메시지 번역
 

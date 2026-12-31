@@ -43,9 +43,27 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
+    /** 지금은 소유자와 관리자가 초대한다. 역할에 초대 권한이 생기면 여기만 고친다. */
+    public boolean canInvite(String userId, String serverId) {
+        return allowed(
+                jdbc.sql(
+                                """
+                                SELECT owner OR administrator FROM server_member_access
+                                WHERE server_id = :server AND user_id = :actor
+                                """)
+                        .param("server", serverId)
+                        .param("actor", userId));
+    }
+
+    public void requireInvite(String userId, String serverId) {
+        if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
     private static void requireAllowed(JdbcClient.StatementSpec query) {
-        if (!query.query(Boolean.class).optional().orElse(false)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        if (!allowed(query)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
+    private static boolean allowed(JdbcClient.StatementSpec query) {
+        return query.query(Boolean.class).optional().orElse(false);
     }
 }

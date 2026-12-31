@@ -151,8 +151,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |
 | P0 | POST | `/servers/{server_id}/channels` | 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가 | Owner |
 | P0 | POST | `/channels/{channel_id}/join` | 음성 채널 입장 (응답은 파티방 입장과 동일) | Member |
-| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | Member |
-| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | Member |
+| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | 소유자·관리자 |
+| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 소유자·관리자 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
