@@ -17,6 +17,7 @@ import { CallDevPage } from "../features/call/CallDevPage";
 import { MicPermissionHelp } from "../features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "../features/call/SpeechDemo";
 import { DevPages } from "./DevPages";
+import { ScreenCanvas } from "./ScreenCanvas";
 function Screen() {
   const id = useScreen(),
     go = useGo(),
@@ -236,6 +237,7 @@ export default function DevRoutes() {
     );
   if (pathname === "/dev/speech") return <SpeechDemo />;
   if (pathname === "/dev/call") return <CallDevPage />;
+  if (pathname === "/dev/canvas") return <ScreenCanvas />;
   if (pathname.startsWith("/dev/"))
     return <DevPages api={pathname === "/dev/api"} />;
   if (inviteCodeFromPath(pathname) !== null || pathname.startsWith("/rooms/"))
