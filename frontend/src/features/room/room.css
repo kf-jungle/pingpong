@@ -55,7 +55,7 @@
   margin-top: 8px;
 }
 /* 초대 화면은 .sc 밖이라 공통 버튼 모양이 적용되지 않는다. */
-.room-page header a.btn {
+:is(.room-page header, .server-join) a.btn {
   display: flex;
   align-items: center;
   justify-content: center;

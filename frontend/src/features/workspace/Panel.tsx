@@ -3,11 +3,13 @@ import { MessageSquare, Search, Users } from "lucide-react";
 import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
 import { useSession } from "../room/session";
+import { ServerInvites } from "../channel/ServerInvites";
 
 export function Panel({ id }: { id: keyof typeof panels }) {
   const current = useSession((s) => s.current);
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
+  if (id === "server-invites") return <ServerInvites />;
   return (
     <div className="pg-s web-content">
       {page.links && (

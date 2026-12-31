@@ -3,13 +3,12 @@ import { z } from "zod";
 const key = "pingpong:return";
 // 가입 대기 시간과 같다. 한참 뒤의 로그인이 잊고 있던 초대로 이어지지 않게 한다.
 const lifetime = 30 * 60 * 1000;
-// 초대 화면만 허용한다. 저장소 값이 바뀌어도 다른 사이트로 이동하지 않는다.
-const allowed = /^\/(?:i\/[A-Za-z0-9_-]+|\d{6})$/;
+// 방과 서버의 초대 화면만 허용한다. 저장소 값이 바뀌어도 다른 사이트로 이동하지 않는다.
+const allowed = /^\/(?:[is]\/[A-Za-z0-9_-]+|\d{6})$/;
 const saved = z.object({ path: z.string().regex(allowed), at: z.number() });
 
-/** 숫자 코드로 연 화면은 주소에 코드가 없으므로 같은 초대의 링크 경로로 저장한다. */
-export function rememberInvite(code: string) {
-  const path = "/i/" + code;
+/** 로그인한 뒤 돌아올 초대 화면을 저장한다. */
+export function rememberReturnPath(path: string) {
   if (!allowed.test(path)) return;
   try {
     sessionStorage.setItem(key, JSON.stringify({ path, at: Date.now() }));
