@@ -1614,6 +1614,7 @@ class RoomEntryTests {
         var cookie = memberCookie(sessions, user.userId());
         var link = "/invites/" + search(cookie, "").at("/items/0/invite_code").asString();
         var body = example("invite-join");
+        expect(send(guest, link, null, null, "Cookie", cookie), 200);
         var first = success(send(guest, link + "/join", body, null, "Cookie", cookie));
         assertThat(leave(room, first.required("room_token").asString()).statusCode())
                 .isEqualTo(204);
@@ -1625,20 +1626,28 @@ class RoomEntryTests {
         assertThat(result.statusCode()).isEqualTo(204);
         assertThat(result.body()).isEmpty();
         assertThat(tokens.find(target.required("room_token").asString())).isEmpty();
-        error(send(guest, retryPath, keyedBody, null, "Cookie", cookie), 403, "FORBIDDEN");
+        var denied = "ROOM_REENTRY_DENIED";
+        error(send(guest, retryPath, keyedBody, null, "Cookie", cookie), 403, denied);
         var next = memberCookie(sessions, user.userId());
+        var other = memberCookie(sessions, member().userId());
         for (var path : List.of(link, numeric)) {
-            error(send(guest, path + "/join", body, null, "Cookie", next), 403, "FORBIDDEN");
+            error(send(guest, path, null, null, "Cookie", cookie), 403, denied);
+            error(send(guest, path, null, null, "Cookie", next), 403, denied);
+            expect(send(guest, path, null, null, "Cookie", other), 200);
+            error(send(guest, path + "/join", body, null, "Cookie", next), 403, denied);
         }
         // 회원 세션이 없으면 같은 사람이 보낸 요청인지 구별할 수 없다.
         try (var signedOut = browser()) {
+            expect(send(signedOut, link, null, null), 200);
             var joined = success(send(signedOut, link + "/join", body, null));
             assertThat(leave(room, joined.required("room_token").asString()).statusCode())
                     .isEqualTo(204);
         }
         try (var newcomer = browser()) {
             success(send(newcomer, numeric + "/join", body, null));
-            error(send(guest, retryPath, body, null, "Cookie", next), 403, "FORBIDDEN");
+            error(send(guest, numeric, null, null, "Cookie", next), 403, denied);
+            expect(send(guest, numeric, null, null, "Cookie", other), 200);
+            error(send(guest, retryPath, body, null, "Cookie", next), 403, denied);
         }
         var another = independentRoom();
         success(send(guest, another.invite() + "/join", body, null, "Cookie", next));

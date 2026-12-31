@@ -370,8 +370,18 @@ export function roomEntryError(error: unknown) {
     error.status === 403 &&
     error.code === "FORBIDDEN"
   )
-    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중인지 확인해 주세요. 방장이 내보낸 회원은 방이 끝날 때까지 같은 계정으로 다시 입장할 수 없어요.";
+    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중이라면 그 탭을 확인해 주세요. 참여 중인 방이 없다면 접근 권한이나 입장 정보 복구에 문제가 있을 수 있어요.";
   return roomError(error);
+}
+
+export function isReentryDenied(
+  error: unknown,
+): error is ApiError & { code: "ROOM_REENTRY_DENIED" } {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.code === "ROOM_REENTRY_DENIED"
+  );
 }
 
 export function inRoomElsewhere(error: unknown) {
@@ -406,6 +416,8 @@ export function roomError(error: unknown) {
     ACCOUNT_UNAVAILABLE:
       "로그인 상태를 확인하지 못해 입장하지 않았어요. 다시 시도해 주세요.",
     ROOM_FULL: "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.",
+    ROOM_REENTRY_DENIED:
+      "방장이 회원님을 내보냈어요. 이 방이 끝날 때까지 같은 계정으로 다시 입장할 수 없어요.",
     CONSENT_REQUIRED: "이용약관과 음성 사용 및 AI 통역 처리에 동의해 주세요.",
     FORBIDDEN: "접근 권한이 없어요.",
     INVALID_REQUEST: "방 이름과 닉네임 등 입력 내용을 확인해 주세요.",

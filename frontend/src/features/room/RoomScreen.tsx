@@ -6,6 +6,7 @@ import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { WebScreen } from "../../app/WebScreen";
+import { ReentryDenied } from "./ReentryDenied";
 import { RoomDialog } from "./RoomDialog";
 import { useRoomSession } from "./roomSession";
 import { useRoom } from "./useRoom";
@@ -14,6 +15,7 @@ import { entryWarning, needsConfirmation } from "./entryWarning";
 import { EntryForm } from "./EntryForm";
 import {
   inviteInputError,
+  isReentryDenied,
   previewInvite,
   requireRoomConnection,
   roomError,
@@ -40,6 +42,9 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  // 재조회가 거절되면 이전 성공 응답으로 입장 폼을 다시 열지 않는다.
+  if (isReentryDenied(query.error))
+    return <ReentryDenied code={code} error={query.error} />;
   if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
   if (
     state?.partySearch &&
@@ -205,6 +210,8 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         <EntryForm />
       </>
     );
+  if (pathname === "/rooms/join" && invite?.denial)
+    return <ReentryDenied code={invite.code} error={invite.denial} />;
   if (pathname === "/rooms/join" && !invite && state?.partySearch)
     return (
       <Navigate

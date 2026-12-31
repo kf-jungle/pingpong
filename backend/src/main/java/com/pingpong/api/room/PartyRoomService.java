@@ -154,11 +154,12 @@ class PartyRoomService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public RoomSummaryResponse preview(String code) {
+    public RoomSummaryResponse preview(String code, @Nullable CurrentUser user) {
         var roomId = rooms.resolveInvite(code);
         var room =
                 rooms.room(roomId, false)
                         .orElseThrow(() -> new ApiException(ErrorCode.INVITE_EXPIRED));
+        if (user != null) checkReentry(roomId, user);
         var members = activeMembers(roomId);
         return new RoomSummaryResponse(
                 room.name(),
@@ -195,9 +196,7 @@ class PartyRoomService {
         boolean full = members.size() >= room.capacity();
         var user = identify.apply(!full || previous.isPresent());
         if (user == null) throw new ApiException(ErrorCode.ROOM_FULL);
-        if (user.type() == CurrentUser.Type.MEMBER && rooms.wasRemoved(roomId, user.userId())) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        checkReentry(roomId, user);
         if (previous.isPresent()) {
             var participant = previous.get();
             if (!roomId.equals(participant.roomId()))
@@ -226,6 +225,12 @@ class PartyRoomService {
                 members.size() + 1,
                 false,
                 key);
+    }
+
+    private void checkReentry(String roomId, CurrentUser user) {
+        if (user.type() == CurrentUser.Type.MEMBER && rooms.wasRemoved(roomId, user.userId())) {
+            throw new ApiException(ErrorCode.ROOM_REENTRY_DENIED);
+        }
     }
 
     // 입장 응답 유실만 복구한다. 다른 화면이나 통화가 시작된 후에는 이동 확인을 거친다.

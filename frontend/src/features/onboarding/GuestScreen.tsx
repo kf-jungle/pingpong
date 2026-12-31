@@ -7,6 +7,7 @@ import { enterGuestRoom, move, read, update, useDemo } from "../../app/store";
 import { useSession } from "../room/session";
 import {
   entryOutcomeUnknown,
+  isReentryDenied,
   nameLengthError,
   nicknameLimit,
   previewInvite,
@@ -22,6 +23,7 @@ import { joinByInvite } from "./consentApi";
 import { emptyConsent, prepareEntry } from "./consent";
 import { LanguageFields } from "./LanguageFields";
 import { isPartyInvite } from "./invitation";
+import { ReentryDenied } from "../room/ReentryDenied";
 
 import demoNotice from "../../../../contracts/examples/guest-consent-v6.json";
 import { roomEntryNotice } from "./roomEntryNotice";
@@ -85,6 +87,10 @@ export function GuestScreen() {
   const [error, setError] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  const [denial, setDenial] = useState<{
+    invite: typeof invite;
+    error: ApiError;
+  } | null>(null);
   const [rejectedFull, setRejectedFull] = useState(false);
   const [retryCode, setRetryCode] = useState<string | null>(null);
   const atCapacity = !!invite && invite.participants >= invite.capacity;
@@ -109,6 +115,9 @@ export function GuestScreen() {
   if (go.current === "code-ok" && !invite && state?.numericInvite === true) {
     return <Navigate replace to="/screens/code" />;
   }
+  if (invite && denial?.invite === invite)
+    return <ReentryDenied code={code} error={denial.error} />;
+
   async function refreshInvite() {
     if (!invite || pending) return;
     const request = new AbortController();
@@ -126,7 +135,9 @@ export function GuestScreen() {
       setRejectedFull(preview.participants >= preview.capacity);
       setError(null);
     } catch (e) {
-      if (!request.signal.aborted) setError(roomError(e));
+      if (request.signal.aborted) return;
+      if (isReentryDenied(e)) setDenial({ invite, error: e });
+      else setError(roomError(e));
     } finally {
       if (!request.signal.aborted) setPending(false);
     }
@@ -230,6 +241,7 @@ export function GuestScreen() {
       );
     } catch (e) {
       if (invite && !request.signal.aborted) {
+        if (isReentryDenied(e)) return setDenial({ invite, error: e });
         if (e instanceof ApiError && e.code === "ROOM_FULL")
           setRejectedFull(true);
         const messages: Record<string, string> = {

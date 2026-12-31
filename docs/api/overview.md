@@ -143,7 +143,7 @@ sequenceDiagram
 | **공통** |  |  |
 | `INVALID_REQUEST` | 422 | 필수 값 누락, 형식·범위 오류 |
 | `LOGIN_REQUIRED` | 401 | 로그인 세션이 없거나 만료됨. 로그인 화면으로 안내 |
-| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 내보낸 계정으로 같은 방 재입장 |
+| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 같은 세션에서 중복으로 방 입장 |
 | `NOT_FOUND` | 404 | 대상이 없거나 삭제됨 |
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
@@ -154,7 +154,8 @@ sequenceDiagram
 | `NICKNAME_TAKEN` | 409 | 가입할 때 그 닉네임에 남은 번호를 찾지 못했거나, 바꿀 닉네임과 내 번호의 조합을 이미 쓰고 있음 |
 | `LEAVE_ROOM_FIRST` | 409 | 이 브라우저가 방에 참여 중이라 로그인할 수 없음. 방에서 나온 뒤 로그인하도록 안내 |
 | **방 · 통화** |  |  |
-| `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내하며, 내보낸 계정으로 재입장하면 `FORBIDDEN`으로 거절 |
+| `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내 |
+| `ROOM_REENTRY_DENIED` | 403 | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회하거나 재입장을 요청함. 방이 끝날 때까지 재입장할 수 없음 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
 | `INVITE_EXPIRED` | 410 | 초대 만료, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |

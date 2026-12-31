@@ -3,6 +3,9 @@ import { App } from "../../App";
 import VoiceScreen from "../voice/VoiceScreen";
 import { markReady, saveSample } from "../voice/sample";
 import glossaryUpdated from "../../../../contracts/websocket/glossary.updated.json";
+import deniedFixture from "../../../../contracts/error.room_reentry_denied.json";
+import memberFixture from "../../../../contracts/account/me.response.json";
+import partiesFixture from "../../../../contracts/room/public-rooms.response.json";
 import detailFixture from "../../../../contracts/room/detail.response.json";
 import messageRequest from "../../../../contracts/agent/invite-message.request.json";
 import messageResponse from "../../../../contracts/agent/invite-message.response.json";
@@ -32,6 +35,7 @@ import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
 import { reconnectRoomSession } from "./roomSession";
 import { RoomScreen } from "./RoomScreen";
+import { beginEntry, canRetryInvite, needsConfirmation } from "./entryWarning";
 import { useRoomCall } from "./roomCall";
 import { useSession } from "./session";
 
@@ -1093,12 +1097,328 @@ test("입장을 처리하는 동안 기존 방으로 돌아가기를 숨기지 �
   expect((await screen.findByRole("alert")).textContent).toContain(
     "한 번에 한 방에만",
   );
-  expect(screen.getByRole("alert").textContent).toContain(
-    "방장이 내보낸 회원은 방이 끝날 때까지 같은 계정으로",
-  );
+  expect(screen.getByRole("alert").textContent).not.toContain("내보");
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(back.isConnected).toBe(true);
   expect(back).toHaveProperty("disabled", false);
 });
+
+function prepareMember() {
+  const member = {
+    userId: memberFixture.user_id,
+    nickname: "연습회원",
+    tag: "1234",
+    email: null,
+    speakLang: "ko" as const,
+    listenLang: "en" as const,
+    aiProcessing: true,
+  };
+  useAccount.setState({ status: "member", member }, true);
+  vi.spyOn(accountApi, "fetchMe").mockResolvedValue(member);
+  vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
+  return member;
+}
+
+test("태그와 이메일이 같아도 계정이 바뀌면 입력하던 방 별명을 지운다", () => {
+  const member = prepareMember();
+  openRoom("/rooms/join");
+  const field = () => screen.getByRole("textbox", { name: "닉네임" });
+  fireEvent.change(field(), { target: { value: "이전별명" } });
+  expect(field()).toHaveProperty("value", "이전별명");
+
+  const next = { ...member, userId: "other-member", nickname: "다른회원" };
+  act(() => {
+    useAccount.setState({ status: "member", member: next }, true);
+  });
+  expect(field()).toHaveProperty("value", next.nickname);
+});
+
+test.each([
+  ["방장", "기본값"],
+  ["방장", "별명"],
+  ["참여자", "기본값"],
+  ["참여자", "별명"],
+])(
+  "회원 %s의 임시방 닉네임에 %s 적용 후 계정에는 언어만 반영한다",
+  async (role, mode) => {
+    vi.stubEnv("DEV", false);
+    const member = prepareMember();
+    const enter = vi.spyOn(roomApi, "enterRoom").mockResolvedValue(current);
+    mockCurrentRoom();
+    mockVoiceConnection();
+    const host = role === "방장";
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const submit = host ? "만들기" : "임시방 입장";
+    try {
+      openRoom(host ? "/rooms/new" : "/rooms/join");
+      if (host) {
+        change("방 이름", "연습방");
+        click("다음");
+      }
+      const field = screen.getByRole("textbox", { name: "닉네임" });
+      expect(field).toHaveProperty("value", member.nickname);
+      expect(field).toHaveProperty("readOnly", false);
+      expect(field).toHaveProperty("disabled", false);
+      expect(
+        screen.queryByRole("button", {
+          name: /^(닉네임 변경|변경|계정 닉네임 사용)$/,
+        }),
+      ).toBeNull();
+      pickLanguage("내 언어", "日本語");
+      fireEvent.click(screen.getByRole("checkbox", { name: /대화 기록 저장/ }));
+      if (mode === "별명") {
+        for (const invalid of ["   ", "가".repeat(21)]) {
+          change("닉네임", invalid);
+          click(submit);
+          expect(field.getAttribute("aria-invalid")).toBe("true");
+          expect(enter).not.toHaveBeenCalled();
+        }
+        change("닉네임", "방별명");
+        expect(field.getAttribute("aria-invalid")).toBe("false");
+      }
+      click(submit);
+      await waitFor(() => expect(useSession.getState().current).toBeTruthy());
+      expect(enter).toHaveBeenCalledTimes(1);
+      const [form, code] = enter.mock.calls[0];
+      expect(code).toBe(host ? undefined : "012345");
+      expect(form.getAll("nickname")).toEqual([
+        mode === "별명" ? "방별명" : member.nickname,
+      ]);
+      expect(form.has("transcript")).toBe(true);
+      expect(useAccount.getState()).toEqual({
+        status: "member",
+        member: { ...member, speakLang: "ja" },
+      });
+    } finally {
+      localStorage.removeItem("pingpong:member");
+    }
+  },
+);
+
+test.each(["기본값", "별명"])(
+  "입장 직전 계정 이름이 갱신돼도 응답 유실 후 %s 및 요청 ID를 유지한다",
+  async (mode) => {
+    vi.stubGlobal("crypto", webcrypto);
+    const member = prepareMember();
+    const nickname = mode === "별명" ? "방별명" : member.nickname;
+    const updated = { ...member, nickname: "새계정이름" };
+    vi.mocked(accountApi.fetchMe).mockResolvedValue(updated);
+    const requests: unknown[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (!path.endsWith("/join")) return details();
+      requests.push(JSON.parse(String(init.body)));
+      if (requests.length === 1) throw new TypeError("응답 유실");
+      return Response.json(
+        {
+          room_id: current.roomId,
+          participant_id: current.participantId,
+          room_token: current.roomToken,
+          livekit_token: current.livekitToken,
+        },
+        { status: 201 },
+      );
+    });
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    try {
+      openRoom("/rooms/join");
+      const field = screen.getByRole("textbox", { name: "닉네임" });
+      expect(field).toHaveProperty("value", member.nickname);
+      if (mode === "별명")
+        fireEvent.change(field, { target: { value: nickname } });
+      click("임시방 입장");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "입력 내용 다시 보기" }),
+      );
+      const restored = await screen.findByRole("textbox", { name: "닉네임" });
+      expect(restored).toHaveProperty("value", nickname);
+      click("임시방 입장");
+      click("그래도 입장하기");
+      await waitFor(() => expect(useSession.getState().current).toBeTruthy());
+      expect(requests[0]).toMatchObject({
+        nickname,
+        request_id: expect.any(String),
+      });
+      expect(requests).toEqual([requests[0], requests[0]]);
+      expect(useAccount.getState()).toEqual({
+        status: "member",
+        member: updated,
+      });
+      expect(needsConfirmation("join")).toBe(false);
+    } finally {
+      localStorage.removeItem("pingpong:member");
+    }
+  },
+);
+
+test("회원의 중복 참여 거절에는 내보내기 창을 표시하지 않는다", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  prepareMember();
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.endsWith("/join"))
+      return Response.json({ code: "FORBIDDEN" }, { status: 403 });
+    return Response.json(preview);
+  });
+  openRoom("/i/test-link");
+  fireEvent.click(await screen.findByRole("button", { name: "임시방 입장" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "한 번에 한 방에만",
+  );
+  expect(screen.getByRole("alert").textContent).not.toContain("내보");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  localStorage.removeItem("pingpong:member");
+});
+
+test("공개 파티의 참여하기에서 내보낸 회원에게 입력 없이 즉시 거절하고 필터를 유지한다", async () => {
+  await checkPartyDenial("미리보기");
+});
+
+test("미리보기 후 내보낸 회원도 입장 시 거절 사유를 확인하고 같은 필터로 돌아간다", async () => {
+  await checkPartyDenial("입장");
+});
+
+async function checkPartyDenial(stage: "미리보기" | "입장") {
+  vi.stubEnv("DEV", false);
+  vi.stubGlobal("crypto", webcrypto);
+  vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
+  const party = partiesFixture.items[0];
+  const invite = "/api/v1/invites/" + party.invite_code;
+  const join = vi.fn(() => Response.json(deniedFixture, { status: 403 }));
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/v1/me") return Response.json(memberFixture);
+    if (path === "/api/v1/servers") return Response.json({ items: [] });
+    if (path === invite)
+      return stage === "미리보기"
+        ? Response.json(deniedFixture, { status: 403 })
+        : Response.json(party);
+    if (path === invite + "/join" && init.method === "POST") return join();
+    if (path.startsWith("/api/v1/rooms")) return Response.json(partiesFixture);
+    throw new Error("예상하지 않은 요청");
+  });
+  history.replaceState(null, "", "/screens/home");
+  try {
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("게임 필터"), {
+      target: { value: party.game },
+    });
+    fireEvent.change(screen.getByLabelText("말하기 언어 필터"), {
+      target: { value: "ko" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: party.name + " 참여하기" }),
+    );
+    if (stage === "입장")
+      fireEvent.click(
+        await screen.findByRole("button", { name: "임시방 입장" }),
+      );
+    const dialog = await screen.findByRole("dialog", {
+      name: "이 방에 입장할 수 없어요",
+    });
+    expect(dialog.textContent).toContain(
+      "방장이 회원님을 내보냈어요. 이 방이 끝날 때까지 같은 계정으로 다시 입장할 수 없어요.",
+    );
+    expect(dialog.textContent).not.toContain("한 번에 한 방");
+    expect(screen.queryByLabelText("닉네임")).toBeNull();
+    expect(screen.queryByRole("button", { name: "임시방 입장" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "확인" }));
+    expect(await screen.findByLabelText("게임 필터")).toHaveProperty(
+      "value",
+      party.game,
+    );
+    expect(screen.getByLabelText("말하기 언어 필터")).toHaveProperty(
+      "value",
+      "ko",
+    );
+    expect(location.pathname).toBe("/screens/home");
+    expect(useInvitation.getState().pending).toBeNull();
+    expect(join).toHaveBeenCalledTimes(stage === "미리보기" ? 0 : 1);
+  } finally {
+    history.replaceState(null, "", "/");
+    localStorage.removeItem("pingpong:member");
+  }
+}
+
+test.each(["숫자 코드", "링크", "만석 재조회"])(
+  "%s에서 내보낸 계정은 양식과 재시도 없이 거절 안내만 본다",
+  async (route) => {
+    vi.stubEnv("DEV", false);
+    vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({
+      state: "none",
+    });
+    const code = route === "숫자 코드" ? "012345" : "test-link";
+    const invite = "/api/v1/invites/" + code;
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path === "/api/v1/me") return Response.json(memberFixture);
+      if (path === "/api/v1/servers") return Response.json({ items: [] });
+      if (path.startsWith("/api/v1/rooms"))
+        return Response.json(partiesFixture);
+      requests.push(init.method + " " + path);
+      if (route === "만석 재조회" && requests.length === 1)
+        return Response.json({ ...preview, participants: preview.capacity });
+      return Response.json(deniedFixture, { status: 403 });
+    });
+    const path = route === "숫자 코드" ? "/screens/home" : "/i/" + code;
+    history.replaceState(null, "", path);
+    try {
+      render(<App />);
+      if (route === "숫자 코드")
+        fireEvent.change(await screen.findByLabelText("초대 코드 또는 링크"), {
+          target: { value: code },
+        });
+      if (route === "만석 재조회")
+        fireEvent.click(
+          await screen.findByRole("button", { name: "빈자리 다시 확인" }),
+        );
+      const dialog = await screen.findByRole("dialog", {
+        name: "이 방에 입장할 수 없어요",
+      });
+      expect(dialog.textContent).toContain("방장이 회원님을 내보냈어요");
+      expect(screen.queryByLabelText("닉네임")).toBeNull();
+      expect(screen.queryByText("빈자리 다시 확인")).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await screen.findByLabelText("게임 필터");
+      expect(useInvitation.getState().pending).toBeNull();
+      expect(requests).toEqual(
+        Array(route === "만석 재조회" ? 2 : 1).fill("GET " + invite),
+      );
+    } finally {
+      history.replaceState(null, "", "/");
+      localStorage.removeItem("pingpong:member");
+    }
+  },
+);
+
+test.each([
+  ["같은", "test-link", false],
+  ["다른", "other-link", true],
+] as const)(
+  "재입장 거절 안내가 열리면 %s 초대의 응답 유실 경고를 구분한다",
+  async (_, code, keepWarning) => {
+    vi.stubGlobal("crypto", webcrypto);
+    const pending = await beginEntry({ nickname: "연습회원" }, code);
+    try {
+      expect(await canRetryInvite(code)).toBe(true);
+      vi.stubGlobal("fetch", async () =>
+        Response.json(deniedFixture, { status: 403 }),
+      );
+      openRoom("/i/test-link");
+      const dialog = await screen.findByRole("dialog", {
+        name: "이 방에 입장할 수 없어요",
+      });
+      await waitFor(() => expect(needsConfirmation("join")).toBe(keepWarning));
+      fireEvent.click(within(dialog).getByRole("button", { name: "확인" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(needsConfirmation("join")).toBe(keepWarning);
+      expect(await canRetryInvite(code)).toBe(keepWarning);
+    } finally {
+      pending.rejected();
+    }
+  },
+);
 
 test.each(["test-link", "045678", "guest-link"])(
   "현재 방의 초대 %s는 경고와 재입장 없이 연결한다",

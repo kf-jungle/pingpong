@@ -143,7 +143,7 @@
 | O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/28 로컬](room-entry.md) `POST /guest-sessions` 204 후 약관·버전을 포함해 생성, 정원 검증, 응답 유실 후 같은 요청 복구와 세션 유실 시 거절 |
 | O | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | [12/30 로컬](room-entry.md#pp38-check) 회원 홈에서 게임·언어 검색과 입장, 만석 후 필터 유지·목록 갱신, 세션 만료 시 로그인 이동 확인. Google만 시험용 인증 서버 사용 |
 | O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
-| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
+| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력. [12/31 로컬](room-entry.md#pp38-check) 내보낸 계정은 403 안내 후 입장 요청 없이 홈 복귀 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
 | O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인 |
