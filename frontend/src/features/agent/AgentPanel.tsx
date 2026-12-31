@@ -1,0 +1,359 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { ArrowUp, Bot, Lock, X } from "lucide-react";
+import { ApiError } from "../../shared/api/client";
+import { noteLoginRequired } from "../account/account";
+import type { Member } from "../account/accountApi";
+import { Capacity, Choice } from "../room/formFields";
+import { needsConfirmation } from "../room/entryWarning";
+import {
+  entryOutcomeUnknown,
+  gameMaps,
+  games,
+  nameLengthError,
+  roomEntryError,
+  roomNameLimit,
+} from "../room/roomApi";
+import {
+  draftRoom,
+  partySize,
+  type RoomDraft,
+  type Visibility,
+} from "../room/roomDraft";
+import { savedLanguages } from "../room/savedLanguages";
+import { useRoomEntry } from "../room/useRoomEntry";
+import "./agentPanel.css";
+
+const examples = [
+  "바람칼 4/5 아무나",
+  "배그 스쿼드 한 명",
+  "아섭 발로 듀오 구함",
+];
+const maxSentence = 200;
+
+type Turn = { text: string } & (
+  { status: "waiting" | "failed" } | { status: "draft"; draft: RoomDraft }
+);
+
+/** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
+function Unsaid({ children }: { children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="ai-unsaid" role="group" aria-labelledby={id}>
+      <b id={id}>안 적은 항목</b>
+      {children}
+    </div>
+  );
+}
+
+function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
+  const navigate = useNavigate();
+  const enter = useRoomEntry();
+  const [name, setName] = useState(draft.name);
+  const [game, setGame] = useState(draft.game);
+  const [map, setMap] = useState(draft.map);
+  // 고르기 전까지는 비워 두고 게임의 파티 인원을 따라간다.
+  const [chosenCapacity, setCapacity] = useState(draft.capacity);
+  const [visibility, setVisibility] = useState<Visibility>(
+    draft.visibility ?? "private",
+  );
+  const capacity = chosenCapacity ?? partySize(game);
+  const maps = (game && gameMaps[game]) ?? {};
+  const nameError = name.trim()
+    ? nameLengthError(name, roomNameLimit)
+    : "방 이름을 입력해 주세요.";
+
+  async function create() {
+    if (!game || nameError || enter.isPending) return;
+    const settings = { name: name.trim(), game, map, capacity, visibility };
+    // 동의나 이전 요청 확인이 필요하면 이미 그 일을 하는 방 만들기 창에 설정을 채워 넘긴다.
+    const prepare = () =>
+      void navigate("/rooms/new", { state: { guest: true, draft: settings } });
+    if (member.aiProcessing !== true || needsConfirmation("create"))
+      return prepare();
+    const saved = savedLanguages();
+    const form = new FormData();
+    form.set("room", settings.name);
+    form.set("game", game);
+    if (map) form.set("map", map);
+    form.set("capacity", String(capacity));
+    form.set("visibility", visibility);
+    form.set("nickname", member.nickname);
+    form.set("speak_lang", member.speakLang ?? saved.speakLang);
+    form.set("listen_lang", member.listenLang ?? saved.listenLang);
+    form.set("terms_accepted", "on");
+    form.set("ai_processing", "on");
+    try {
+      await enter.mutateAsync({ form, unconfirmed: false });
+      void navigate("/rooms/current");
+    } catch (error) {
+      if (
+        entryOutcomeUnknown(error) ||
+        (error instanceof ApiError && error.code === "CONSENT_REQUIRED")
+      )
+        prepare();
+    }
+  }
+
+  const seats = <Capacity value={capacity} onChange={setCapacity} />;
+  const audience = (
+    <div className="ai-row">
+      <span>공개 범위</span>
+      <Choice
+        soft
+        label="공개 범위"
+        name="visibility"
+        value={visibility}
+        onChange={setVisibility}
+        options={[
+          { value: "private", text: "비공개 · 초대만" },
+          { value: "public", text: "공개" },
+        ]}
+      />
+    </div>
+  );
+  return (
+    <form
+      className="ai-bubble"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void create();
+      }}
+    >
+      <p role="status">{game ? "이렇게 만들까요?" : "게임을 골라 주세요."}</p>
+      <fieldset disabled={enter.isPending}>
+        <legend className="sr-only">방 초안</legend>
+        <label className="ai-row">
+          방 이름
+          <input
+            value={name}
+            aria-invalid={!!nameError}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        {nameError && <p className="ai-error">{nameError}</p>}
+        <label className="ai-row">
+          게임
+          <select
+            required
+            value={game ?? ""}
+            onChange={(event) => {
+              setGame(event.target.value as RoomDraft["game"]);
+              setMap(null);
+            }}
+          >
+            {!game && (
+              <option value="" disabled>
+                게임 선택
+              </option>
+            )}
+            {Object.entries(games).map(([key, title]) => (
+              <option key={key} value={key}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {draft.map && game === draft.game && (
+          <label className="ai-row">
+            맵
+            <select
+              value={map ?? ""}
+              onChange={(event) => setMap(event.target.value || null)}
+            >
+              <option value="">선택 안 함</option>
+              {Object.entries(maps).map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {draft.capacity === null && draft.visibility === null ? (
+          <Unsaid>
+            {seats}
+            {audience}
+          </Unsaid>
+        ) : (
+          <>
+            {draft.capacity === null ? <Unsaid>{seats}</Unsaid> : seats}
+            {draft.visibility === null ? <Unsaid>{audience}</Unsaid> : audience}
+          </>
+        )}
+      </fieldset>
+      {enter.isError && (
+        <p className="ai-error" role="alert">
+          {roomEntryError(enter.error)}
+        </p>
+      )}
+      <button
+        type="submit"
+        className="ai-primary"
+        disabled={!game || !!nameError || enter.isPending}
+      >
+        {enter.isPending ? "만드는 중…" : "이대로 방 만들기"}
+      </button>
+    </form>
+  );
+}
+
+/** 하고 싶은 것을 문장으로 적으면 확인할 초안을 보여 주는 AI 창. 지금은 방 만들기만 안다. */
+export function AgentPanel({
+  id,
+  member,
+  close,
+}: {
+  id: string;
+  member: Member;
+  close: () => void;
+}) {
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController>(null);
+  const waiting = turn?.status === "waiting";
+
+  useEffect(() => {
+    input.current?.focus();
+    return () => request.current?.abort();
+  }, []);
+  // 낮은 창에서도 초안의 만들기 버튼까지 보이게 한다.
+  useEffect(() => {
+    answer.current?.scrollIntoView?.({ block: "nearest" });
+  }, [turn]);
+
+  async function ask(sentence: string) {
+    request.current?.abort();
+    const current = new AbortController();
+    request.current = current;
+    setTurn({ text: sentence, status: "waiting" });
+    try {
+      const draft = await draftRoom(sentence, current.signal);
+      if (current.signal.aborted) return;
+      setTurn({ text: sentence, status: "draft", draft });
+    } catch (error) {
+      if (current.signal.aborted) return;
+      noteLoginRequired(error);
+      setTurn({ text: sentence, status: "failed" });
+    }
+  }
+
+  return (
+    <aside
+      className="ai-panel"
+      id={id}
+      aria-label="PingPong AI"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") close();
+      }}
+    >
+      <header>
+        <Bot size={20} aria-hidden="true" />
+        <h2>PingPong AI</h2>
+        <button type="button" aria-label="PingPong AI 닫기" onClick={close}>
+          <X size={19} aria-hidden="true" />
+        </button>
+        <p>
+          <Lock size={13} aria-hidden="true" />
+          나에게만 보여요
+        </p>
+      </header>
+      <div className="ai-talk">
+        {!turn ? (
+          <div className="ai-intro">
+            <h3>어떤 방을 만들까요?</h3>
+            <p>
+              게임과 인원을 편하게 적어 주세요. 초안을 보여 드리고, 확인한 뒤에
+              만들어요.
+            </p>
+            {examples.map((example) => (
+              <button
+                key={example}
+                type="button"
+                onClick={() => {
+                  setText(example);
+                  input.current?.focus();
+                }}
+              >
+                {example}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <>
+            <p className="ai-mine">{turn.text}</p>
+            <div ref={answer}>
+              {turn.status === "draft" ? (
+                <DraftCard draft={turn.draft} member={member} />
+              ) : turn.status === "waiting" ? (
+                <div className="ai-bubble">
+                  <p role="status">방 초안을 만들고 있어요.</p>
+                  <div className="ai-skeleton" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                </div>
+              ) : (
+                <div className="ai-bubble">
+                  <p role="alert">초안을 만들지 못했어요.</p>
+                  <div className="ai-choices">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void navigate("/rooms/new", { state: { guest: true } })
+                      }
+                    >
+                      직접 만들기
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-primary"
+                      onClick={() => void ask(turn.text)}
+                    >
+                      다시 시도
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      <form
+        className="ai-input"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const sentence = text.trim();
+          if (!sentence || waiting) return;
+          setText("");
+          void ask(sentence);
+        }}
+      >
+        <input
+          ref={input}
+          aria-label="만들고 싶은 방"
+          value={text}
+          maxLength={maxSentence}
+          placeholder={
+            turn?.status === "draft"
+              ? "다시 적으면 새 초안을 만들어요"
+              : "만들고 싶은 방을 적어 주세요"
+          }
+          onChange={(event) => setText(event.target.value)}
+        />
+        <button
+          type="submit"
+          aria-label="보내기"
+          disabled={!text.trim() || waiting}
+        >
+          <ArrowUp size={18} aria-hidden="true" />
+        </button>
+      </form>
+    </aside>
+  );
+}

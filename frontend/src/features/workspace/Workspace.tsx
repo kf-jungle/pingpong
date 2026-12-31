@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, Navigate } from "react-router";
 import {
   Bell,
+  Bot,
   CircleUserRound,
   Compass,
   Gamepad2,
@@ -13,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMember } from "../account/account";
+import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
 import { GameDirectory } from "../party/GameDirectory";
 import { RoomHome } from "../room/RoomHome";
@@ -43,13 +46,22 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       ? panels[id as keyof typeof panels].title
       : null;
   const directory = id === "home" || id === "explore";
+  const agentId = useId();
+  const agentButton = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  // 지금은 방 만들기만 하므로 방을 만들 수 있는 회원의 홈에만 둔다.
+  const agent = id === "home" && !backdrop && !current && member;
   useEffect(() => {
     if (title && !backdrop) document.title = title + " · PingPong";
   }, [title, backdrop]);
   if (!title) return <Navigate to="/" replace />;
   return (
     <div
-      className={"sc t-b v2 sy-ui" + (folded ? " sy-fold" : "")}
+      className={
+        "sc t-b v2 sy-ui" +
+        (folded ? " sy-fold" : "") +
+        (agent && asking ? " ai-open" : "")
+      }
       data-screen={id}
       data-edge="none"
       data-bt="fill"
@@ -203,6 +215,33 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   <h1>{title}</h1>
                 </div>
                 <div className="ph-x">
+                  {agent && (
+                    <button
+                      type="button"
+                      className="ai-toggle"
+                      ref={agentButton}
+                      aria-expanded={asking}
+                      aria-controls={asking ? agentId : undefined}
+                      onClick={() => setAsking(!asking)}
+                    >
+                      <Bot size={18} aria-hidden="true" />
+                      AI
+                    </button>
+                  )}
+                  {/* 와이어프레임 공통 모양(.sc)이 섞이지 않게 body에 그린다. */}
+                  {agent &&
+                    asking &&
+                    createPortal(
+                      <AgentPanel
+                        id={agentId}
+                        member={agent}
+                        close={() => {
+                          setAsking(false);
+                          agentButton.current?.focus();
+                        }}
+                      />,
+                      document.body,
+                    )}
                   <Link className="ib" aria-label="친구" to="/screens/friends">
                     <Users size={20} />
                   </Link>
