@@ -67,8 +67,8 @@
 
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
-| X | R021 | P0 | `POST /rooms/draft` | `party-confirm` | 자연어 입력으로 방 설정 초안 받기 | — |
-| X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 초대 문구 번역 생성 | — |
+| X | R021 | P0 | `POST /rooms/draft` | `home` | 자연어 입력으로 방 설정 초안 받기 | — |
+| X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 고른 언어와 말투로 초대 문구 만들기 | — |
 | X | R040 | P0 | `GET /games` | `home` | 지원 게임·맵 목록 | — |
 | O | R041 | P0 | `GET /glossary` | `glossary` | 게임의 기본 용어 목록 (game, map) | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 로그인 없이 배틀그라운드 용어 80개를 읽어 목록과 찾기에 표시, `game` 누락 시 422 |
 | O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |

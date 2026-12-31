@@ -1,22 +1,28 @@
 package com.pingpong.api.agent;
 
+import com.pingpong.api.auth.RoomParticipant;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "방 초안과 초대 문구")
 @RestController
 @RequestMapping("/api/v1")
 class RoomDraftController {
+
+    private final RoomDraftService drafts;
+
+    RoomDraftController(RoomDraftService drafts) {
+        this.drafts = drafts;
+    }
 
     @Operation(
             summary = "자연어로 방 설정 초안 생성",
@@ -25,7 +31,8 @@ class RoomDraftController {
                     **우선순위:** P0 · **인증:** User
 
                     - 사용자가 초안을 확인하고 `POST /rooms`를 호출해야 방이 만들어진다.
-                    - 문장에 공개 여부가 없을 때 `private`로 두는 것은 의도하지 않은 공개를 막기 위한 제안이다.\
+                    - 문장에 없는 값은 `null`이다. 화면이 기본값을 채우고 따로 묶어 보여 준다. 공개 여부의 기본값은 의도하지 않은 공개를 막게 `private`다.
+                    - 티어, 게임 서버, 게임 방식처럼 칸이 없는 조건은 `name`에 남긴다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(
@@ -35,7 +42,7 @@ class RoomDraftController {
     @ApiResponse(responseCode = "502", description = "`AI_FAILED`: 초안 생성 실패")
     @PostMapping("/rooms/draft")
     DraftRoomResponse draftRoom(@Valid @RequestBody DraftRoomRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return drafts.draft(request.text());
     }
 
     @Operation(
@@ -52,7 +59,8 @@ class RoomDraftController {
     @PostMapping("/rooms/{room_id}/invite-message")
     CreateInviteMessageResponse createInviteMessage(
             @PathVariable("room_id") String roomId,
+            @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody CreateInviteMessageRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return drafts.inviteMessage(me, request.lang(), request.tone());
     }
 }

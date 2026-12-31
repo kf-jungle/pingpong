@@ -7,7 +7,7 @@ P0 API 19개다.
 | 메서드 | 경로 | 설명 | 성공 | 응답 본문 |
 |---|---|---|---|---|
 | POST | `/rooms/draft` | 자연어로 방 설정 초안 생성 | 200 | 있음 |
-| POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | 200 | 있음 |
+| POST | `/rooms/{room_id}/invite-message` | 고른 언어와 말투로 초대 문구 생성 | 200 | 있음 |
 | GET | `/games` | 지원 게임·맵 목록 | 200 | 있음 |
 | GET | `/glossary` | 게임의 기본 용어 목록 | 200 | 있음 |
 | GET | `/rooms/{room_id}/glossary` | 방 용어 목록 | 200 | 있음 |
@@ -40,13 +40,11 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `text` | string | O | 원하는 방을 설명한 문장 | 제안 |
-| `lang` | string | O | 문장의 언어 | 제안 |
+| `text` | string | O | 원하는 방을 설명한 문장. 최대 200자. 언어는 따로 보내지 않음 | 명세 |
 
 ```json
 {
-  "text": "에란겔 갈 사람 4명 모아줘",
-  "lang": "ko"
+  "text": "칼바람 할 사람"
 }
 ```
 
@@ -54,19 +52,19 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `name` | string | O | 방 이름 | 명세 |
+| `name` | string | O | 방 이름. 티어, 게임 서버, 게임 방식처럼 칸이 없는 조건도 여기에 남김 | 명세 |
 | `game` | string 또는 null | O | 게임 키. 문장에서 찾지 못하면 `null` | 명세 |
 | `map` | string 또는 null | O | 맵 키. 문장에서 찾지 못하면 `null` | 명세 |
 | `capacity` | integer 또는 null | O | 정원. 문장에서 찾지 못하면 `null` | 명세 |
-| `visibility` | string | O | 공개 범위. 문장에 없으면 `private` | 명세 |
+| `visibility` | string 또는 null | O | 공개 범위. 문장에서 알 수 없으면 `null` | 명세 |
 
 ```json
 {
-  "name": "에란겔 스쿼드",
-  "game": "pubg",
-  "map": "erangel",
-  "capacity": 4,
-  "visibility": "private"
+  "name": "칼바람 할 사람",
+  "game": "lol",
+  "map": null,
+  "capacity": null,
+  "visibility": null
 }
 ```
 
@@ -74,16 +72,17 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 422 | `INVALID_REQUEST` | 문장이 비었거나 200자를 넘음 |
 | 502 | `AI_FAILED` | 초안 생성 실패 |
 
 **참고**
 
 - 사용자가 초안을 확인하고 `POST /rooms`를 호출해야 방이 만들어진다.
-- 문장에 공개 여부가 없을 때 `private`로 두는 것은 의도하지 않은 공개를 막기 위한 제안이다.
+- 서버는 문장에서 찾은 값만 준다. `null`인 값은 화면이 기본값으로 채우고 `안 적은 항목`으로 묶어 보인다. 공개 범위의 기본값은 의도하지 않은 공개를 막기 위해 `private`이다. 게임은 기본값 없이 고르게 한다.
 
 ### POST /rooms/{room_id}/invite-message
 
-초대 문구 번역 생성. 인증: Participant
+방 이름과 게임으로 한 줄 초대 문구 생성. 인증: Participant
 
 **성공**
 
@@ -93,11 +92,13 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `lang` | string | O | 문구를 만들 언어 | 제안 |
+| `lang` | string | O | 문구를 만들 언어 | 명세 |
+| `tone` | string | O | 말투. `friendly`는 친근하게, `plain`은 담백하게 | 명세 |
 
 ```json
 {
-  "lang": "en"
+  "lang": "en",
+  "tone": "friendly"
 }
 ```
 
@@ -105,13 +106,13 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `lang` | string | O | 문구의 언어 | 제안 |
-| `text` | string | O | 초대 문구 | 제안 |
+| `lang` | string | O | 문구의 언어 | 명세 |
+| `text` | string | O | 초대 문구. 한 줄, 최대 120자 | 명세 |
 
 ```json
 {
   "lang": "en",
-  "text": "Join our Erangel squad!"
+  "text": "ARAM, anyone's welcome. Hop in!"
 }
 ```
 
@@ -119,11 +120,13 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 422 | `INVALID_REQUEST` | 언어나 말투가 없거나 모르는 값 |
 | 502 | `AI_FAILED` | 문구 생성 실패 |
 
 **참고**
 
-- 방 이름과 게임은 서버가 `room_id`로 조회한다. 초대 링크는 화면에서 문구 뒤에 붙인다.
+- 방 이름과 게임은 서버가 `room_id`로 조회한다. 초대 링크는 AI에 보내지 않고, 화면이 문구 다음 줄에 붙여 복사한다.
+- 문구는 저장하지 않는다.
 
 ## 게임과 용어집
 

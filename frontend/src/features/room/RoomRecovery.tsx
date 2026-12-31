@@ -163,14 +163,14 @@ export function ElsewhereCheck({ onLeft }: { onLeft: () => void }) {
   const check = useMutation({
     mutationFn: () => currentRoomSession(AbortSignal.timeout(10000)),
     networkMode: "always",
-    onSuccess: onLeft,
   });
   return (
     <button
       type="button"
       className="room-recheck"
       disabled={check.isPending}
-      onClick={() => check.mutate()}
+      // 확인하는 사이 다시 입장을 요청하면 이 버튼은 사라진다. 늦은 결과가 새 요청을 지우지 않게 여기서 넘긴다.
+      onClick={() => check.mutate(undefined, { onSuccess: onLeft })}
     >
       {check.isPending ? "확인 중…" : "참여 상태 다시 확인"}
     </button>
