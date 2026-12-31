@@ -1,0 +1,8 @@
+{
+  "type": "settings.updated",
+  "version": 3,
+  "data": {
+    "participant_id": "p_1",
+    "listen_lang": "ja"
+  }
+}

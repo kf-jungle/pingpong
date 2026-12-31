@@ -3,6 +3,7 @@ package com.pingpong.api.room;
 import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.call.InterpretationSettingsResponse;
+import com.pingpong.api.call.UpdateInterpretationSettingsRequest;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
 import com.pingpong.api.common.Visibility;
@@ -43,6 +44,8 @@ class RoomRepository {
             boolean expired,
             boolean reserved,
             boolean consented) {}
+
+    record SavedSettings(InterpretationSettingsResponse settings, boolean speakLangChanged) {}
 
     private final JdbcClient db;
 
@@ -308,8 +311,7 @@ class RoomRepository {
                         """)
                 .param(roomId)
                 .query((rs, n) -> {
-                    var language =
-                            Lang.valueOf(rs.getString("speak_lang").toUpperCase(Locale.ROOT));
+                    var language = lang(rs.getString("speak_lang"));
                     var profile =
                             new RoomParticipantResponse(
                                     rs.getString("participant_id"),
@@ -319,8 +321,7 @@ class RoomRepository {
                     var settings =
                             new InterpretationSettingsResponse(
                                     language,
-                                    Lang.valueOf(
-                                            rs.getString("listen_lang").toUpperCase(Locale.ROOT)),
+                                    lang(rs.getString("listen_lang")),
                                     rs.getBoolean("interpretation_on"),
                                     rs.getBoolean("voice_clone_on"));
                     var consents =
@@ -336,6 +337,48 @@ class RoomRepository {
                             rs.getLong("session_version"));
                 })
                 .list();
+    }
+
+    /** 참여자 행만 잠근다. 방까지 잠그면 Redis가 느릴 때 설정 저장도 함께 밀린다. */
+    Optional<SavedSettings> updateSettings(
+            RoomParticipant me, UpdateInterpretationSettingsRequest change) {
+        return db.sql(
+                        """
+                        UPDATE participants p
+                        SET speak_lang = COALESCE(CAST(:speak AS text), p.speak_lang),
+                            listen_lang = COALESCE(CAST(:listen AS text), p.listen_lang),
+                            interpretation_on = COALESCE(CAST(:on AS boolean), p.interpretation_on)
+                        FROM (
+                            SELECT participant_id, speak_lang FROM participants
+                            WHERE room_id = :room AND participant_id = :me AND left_at IS NULL
+                            FOR UPDATE
+                        ) before
+                        WHERE p.participant_id = before.participant_id
+                        RETURNING p.speak_lang, p.listen_lang, p.interpretation_on, p.voice_clone_on,
+                                  p.speak_lang <> before.speak_lang AS speak_lang_changed
+                        """)
+                .param("speak", key(change.speakLang()))
+                .param("listen", key(change.listenLang()))
+                .param("on", change.interpretationOn())
+                .param("room", me.roomId())
+                .param("me", me.participantId())
+                .query((rs, n) ->
+                        new SavedSettings(
+                                new InterpretationSettingsResponse(
+                                        lang(rs.getString("speak_lang")),
+                                        lang(rs.getString("listen_lang")),
+                                        rs.getBoolean("interpretation_on"),
+                                        rs.getBoolean("voice_clone_on")),
+                                rs.getBoolean("speak_lang_changed")))
+                .optional();
+    }
+
+    private static @Nullable String key(@Nullable Lang lang) {
+        return lang == null ? null : lang.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Lang lang(String key) {
+        return Lang.valueOf(key.toUpperCase(Locale.ROOT));
     }
 
     void addMember(
