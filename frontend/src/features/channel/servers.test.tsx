@@ -36,6 +36,7 @@ const member: accountApi.Member = {
   nickname: "민수",
   tag: "0427",
   email: null,
+  hasPassword: false,
   speakLang: null,
   listenLang: null,
   aiProcessing: null,

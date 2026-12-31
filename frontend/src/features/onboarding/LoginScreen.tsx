@@ -1,5 +1,5 @@
-import { Link } from "react-router";
 import type { ReactNode } from "react";
+import { EmailLogin } from "../account/EmailLogin";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { LoginNotice } from "../account/LoginNotice";
 import { RoomHome } from "../room/RoomHome";
@@ -20,13 +20,7 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                 {import.meta.env.DEV ? (
                   <p className="sy-feedback" role="alert" />
                 ) : (
-                  <>
-                    <p className="mut web-note">
-                      이메일 로그인은 준비 중이에요. Google로 로그인하거나
-                      게스트로 바로 시작할 수 있어요.
-                    </p>
-                    <LoginNotice />
-                  </>
+                  <LoginNotice />
                 )}
                 {import.meta.env.DEV ? (
                   <button
@@ -58,42 +52,40 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                 >
                   또는
                 </div>
-                <div className="fld">
-                  <span className="lb">이메일</span>
-                  <input
-                    className="rev-input"
-                    name="email"
-                    type="email"
-                    aria-label="이메일"
-                    placeholder="name@example.com"
-                    defaultValue={
-                      import.meta.env.DEV ? "doyun@example.com" : ""
-                    }
-                    disabled={!import.meta.env.DEV}
-                  />
-                </div>
-                <button
-                  className="btn pri big blk"
-                  type="button"
-                  data-go="login-code"
-                  disabled={!import.meta.env.DEV}
-                >
-                  인증번호 받기
-                </button>
-                <p className="sm mut">
-                  {"비밀번호를 쓰는 계정인가요? "}
-                  {import.meta.env.DEV ? (
+                {import.meta.env.DEV ? (
+                  <>
+                    <div className="fld">
+                      <span className="lb">이메일</span>
+                      <input
+                        className="rev-input"
+                        name="email"
+                        type="email"
+                        aria-label="이메일"
+                        placeholder="name@example.com"
+                        defaultValue="doyun@example.com"
+                      />
+                    </div>
                     <button
-                      className="btn lnk sm"
+                      className="btn pri big blk"
                       type="button"
-                      data-go="password"
+                      data-go="login-code"
                     >
-                      비밀번호로 로그인
+                      인증번호 받기
                     </button>
-                  ) : (
-                    <Link to="/screens/password">비밀번호로 로그인</Link>
-                  )}
-                </p>
+                    <p className="sm mut">
+                      {"비밀번호를 쓰는 계정인가요? "}
+                      <button
+                        className="btn lnk sm"
+                        type="button"
+                        data-go="password"
+                      >
+                        비밀번호로 로그인
+                      </button>
+                    </p>
+                  </>
+                ) : (
+                  <EmailLogin />
+                )}
               </div>
               <section className="lgc">
                 <h2>초대 코드를 받았나요?</h2>

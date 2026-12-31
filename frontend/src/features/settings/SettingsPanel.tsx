@@ -55,6 +55,7 @@ const options: Record<Setting, Record<string, string[]>> = {
 const accountFields = [
   "닉네임",
   "이메일",
+  "비밀번호",
   "내가 말할 언어",
   "통역을 들을 언어",
 ];
@@ -86,37 +87,39 @@ export function SettingsPanel({ id }: { id: Setting }) {
       <AccountSettings id={id} />
       {id === "set-privacy" && <RoomConsentSettings target="room" />}
       {id === "set-camera" && <div className="web-empty">카메라 미리보기</div>}
-      <div className="web-settings">
-        <p className="mut">
-          {member ? "아래 설정은" : "설정 저장은"} 준비 중이에요.{" "}
-          {id === "set-translate" &&
-            !member &&
-            "실제 통역 언어는 방 입장 전에 선택할 수 있어요."}
-        </p>
-        <fieldset className="pp-stack" disabled>
-          {locked.map(([label, items]) => (
-            <label className="fld" key={label}>
-              {label}
-              {items.length ? (
-                <select className="rev-input">
-                  {items.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="rev-input"
-                  type={label === "비밀번호" ? "password" : "text"}
-                />
-              )}
-            </label>
-          ))}
-          <button type="button" className="btn pri">
-            변경사항 저장
-          </button>
-        </fieldset>
-        {id === "set-privacy" && <Link to="/screens/blocked">차단 목록</Link>}
-      </div>
+      {locked.length > 0 && (
+        <div className="web-settings">
+          <p className="mut">
+            {member ? "아래 설정은" : "설정 저장은"} 준비 중이에요.{" "}
+            {id === "set-translate" &&
+              !member &&
+              "실제 통역 언어는 방 입장 전에 선택할 수 있어요."}
+          </p>
+          <fieldset className="pp-stack" disabled>
+            {locked.map(([label, items]) => (
+              <label className="fld" key={label}>
+                {label}
+                {items.length ? (
+                  <select className="rev-input">
+                    {items.map((item) => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="rev-input"
+                    type={label === "비밀번호" ? "password" : "text"}
+                  />
+                )}
+              </label>
+            ))}
+            <button type="button" className="btn pri">
+              변경사항 저장
+            </button>
+          </fieldset>
+          {id === "set-privacy" && <Link to="/screens/blocked">차단 목록</Link>}
+        </div>
+      )}
     </div>
   );
 }

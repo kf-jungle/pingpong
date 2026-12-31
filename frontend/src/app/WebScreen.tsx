@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { ServerCreateScreen } from "../features/channel/ServerCreateScreen";
 import { useMember } from "../features/account/account";
+import { EmailSignup } from "../features/account/EmailSignup";
 import { MemberRedirect } from "../features/account/MemberRedirect";
+import { PasswordReset } from "../features/account/PasswordReset";
 import { SignupConsent, SignupProfile } from "../features/account/Signup";
 import { LoginScreen } from "../features/onboarding/LoginScreen";
 import { useSession } from "../features/room/session";
@@ -13,14 +15,15 @@ import type { ScreenId } from "./screens";
 
 const entryTitles = {
   login: "로그인",
-  "login-code": "이메일 인증번호",
-  password: "비밀번호로 로그인",
+  "login-code": "이메일로 가입",
+  password: "비밀번호 찾기",
   "profile-setup": "프로필 만들기",
   consent: "언어와 음성 처리 동의",
   "device-check": "마이크와 스피커 점검",
 } satisfies Partial<Record<ScreenId, string>>;
 
 function Entry({ id }: { id: keyof typeof entryTitles }) {
+  const member = useMember();
   useEffect(() => {
     document.title = entryTitles[id] + " · PingPong";
   }, [id]);
@@ -45,42 +48,20 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
               </p>
               <SpeakerTest />
             </>
+          ) : id === "password" ? (
+            <PasswordReset />
           ) : (
-            <>
-              <p className="mut">
-                이메일 로그인은 준비하고 있어요. Google로 로그인하거나 게스트로
-                방을 만들 수 있어요.
-              </p>
-              <fieldset disabled className="pp-stack">
-                {id === "password" && (
-                  <>
-                    <label>
-                      이메일
-                      <input className="rev-input" type="email" />
-                    </label>
-                    <label>
-                      비밀번호
-                      <input className="rev-input" type="password" />
-                    </label>
-                  </>
-                )}
-                {id === "login-code" && (
-                  <label>
-                    이메일 인증번호
-                    <input
-                      className="rev-input"
-                      inputMode="numeric"
-                      maxLength={6}
-                    />
-                  </label>
-                )}
-                <button className="btn pri blk" type="button">
-                  {id === "password" ? "로그인" : "계속하기"}
-                </button>
-              </fieldset>
-            </>
+            <EmailSignup />
           )}
-          <Link to="/screens/login">로그인으로 돌아가기</Link>
+          {id === "password" && member ? (
+            <Link className="pp-link" to="/screens/set-account">
+              계정 설정으로 돌아가기
+            </Link>
+          ) : (
+            <Link className="pp-link" to="/screens/login">
+              로그인으로 돌아가기
+            </Link>
+          )}
         </div>
       </section>
     </div>
@@ -130,11 +111,8 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
     );
   if (!backdrop && current && (id === "party-call" || entry))
     return <Navigate to="/rooms/current" replace />;
-  if (
-    !backdrop &&
-    member &&
-    (entry === "login" || entry === "login-code" || entry === "password")
-  )
+  // 비밀번호 찾기는 회원도 연다. 로그인된 채 비밀번호만 잊었을 수 있다.
+  if (!backdrop && member && (entry === "login" || entry === "login-code"))
     return <MemberRedirect />;
   if (id === "server-create")
     return (

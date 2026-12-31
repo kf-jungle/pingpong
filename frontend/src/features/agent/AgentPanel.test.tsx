@@ -23,6 +23,7 @@ const member = {
   nickname: "연습회원",
   tag: "1234",
   email: null,
+  hasPassword: false,
   speakLang: "ko" as const,
   listenLang: "en" as const,
   aiProcessing: true,

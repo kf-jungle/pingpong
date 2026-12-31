@@ -11,10 +11,12 @@ import {
   setMember,
 } from "./account";
 import { fetchSignup, postSignup } from "./accountApi";
-import { accountNotice } from "./accountNotice";
+import { accountNotice, emailAccountNotice } from "./accountNotice";
 import { ConsentNotice } from "./ConsentNotice";
 import { LanguageSelects } from "./LanguageSelects";
-import { useSignup } from "./signupDraft";
+import { PasswordField } from "./PasswordField";
+import { passwordError } from "./accountRules";
+import { forgetSignupPassword, useSignup } from "./signupDraft";
 
 const steps = ["프로필", "언어와 동의", "목소리"];
 
@@ -70,10 +72,15 @@ export function SignupProfile() {
   const { state } = useLocation();
   // 이미 가입했다면 로그인 화면이 복귀할 곳으로 보낸다.
   const [joined] = useState(() => !!currentMember());
-  const nickname = useSignup((s) => s.nickname);
+  const { nickname, password } = useSignup();
   const [error, setError] = useState(
     state?.nicknameTaken
       ? accountError(new ApiError("NICKNAME_TAKEN", 409))
+      : "",
+  );
+  const [weak, setWeak] = useState(
+    state?.passwordRejected
+      ? accountError(new ApiError("PASSWORD_NOT_ALLOWED", 422))
       : "",
   );
   const signup = useQuery({
@@ -113,9 +120,12 @@ export function SignupProfile() {
             const wrong = nickname.trim()
               ? nameLengthError(nickname, nicknameLimit)
               : "닉네임을 입력해 주세요.";
+            const { signupId, passwordRequired } = signup.data;
+            const badPassword = passwordRequired ? passwordError(password) : "";
             setError(wrong);
-            if (wrong) return;
-            useSignup.setState({ signupId: signup.data.signupId });
+            setWeak(badPassword);
+            if (wrong || badPassword) return;
+            useSignup.setState({ signupId, passwordRequired });
             void navigate("/screens/consent");
           }}
         >
@@ -152,6 +162,19 @@ export function SignupProfile() {
             같은 이름이 있어도 뒤에 붙는 번호로 구분해요. 번호는 가입할 때
             정해져요.
           </p>
+          {signup.data.passwordRequired && (
+            <PasswordField
+              label="비밀번호"
+              account={signup.data.email}
+              isNew
+              value={password}
+              error={weak}
+              onChange={(password) => {
+                useSignup.setState({ password });
+                setWeak("");
+              }}
+            />
+          )}
           <div className="gt-f">
             <button className="btn pri big" type="submit">
               다음
@@ -163,16 +186,22 @@ export function SignupProfile() {
   );
 }
 
-const consents = [
-  ["terms", "서비스 이용약관", accountNotice.terms],
-  ["ai", "음성 사용 및 AI 통역 처리", accountNotice.ai],
-] as const;
-
 export function SignupConsent() {
   const navigate = useNavigate();
   // 가입에 성공하면 회원이 되지만 목소리 등록으로 넘어갈 때까지는 이 화면을 유지한다.
   const [joined] = useState(() => !!currentMember());
   const draft = useSignup();
+  // 가입에 성공하면 비밀번호를 바로 지우므로 화면을 열 때만 확인한다.
+  const [ready] = useState(
+    !!draft.signupId &&
+      !!draft.nickname.trim() &&
+      (!draft.passwordRequired || !!draft.password),
+  );
+  const notice = draft.passwordRequired ? emailAccountNotice : accountNotice;
+  const consents = [
+    ["terms", "서비스 이용약관", notice.terms],
+    ["ai", "음성 사용 및 AI 통역 처리", notice.ai],
+  ] as const;
   const [accepted, setAccepted] = useState({ terms: false, ai: false });
   const [attempted, setAttempted] = useState(false);
   const missing = consents.filter(([key]) => !accepted[key]);
@@ -194,6 +223,7 @@ export function SignupConsent() {
         state: { signup: true },
       });
       setMember(member);
+      forgetSignupPassword();
     },
     onError(error) {
       if (!(error instanceof ApiError)) return;
@@ -201,6 +231,11 @@ export function SignupConsent() {
         void navigate("/screens/profile-setup", {
           replace: true,
           state: { nicknameTaken: true },
+        });
+      else if (error.code === "PASSWORD_NOT_ALLOWED")
+        void navigate("/screens/profile-setup", {
+          replace: true,
+          state: { passwordRejected: true },
         });
       else if (
         error.status === 401 ||
@@ -216,8 +251,7 @@ export function SignupConsent() {
     },
   });
   if (joined) return <BackToLogin />;
-  if (!draft.signupId || !draft.nickname.trim())
-    return <Navigate to="/screens/profile-setup" replace />;
+  if (!ready) return <Navigate to="/screens/profile-setup" replace />;
   return (
     <SignupPage step={2} title="말할 언어와 들을 언어">
       <form
@@ -253,7 +287,11 @@ export function SignupConsent() {
                 {title} <span className="mut">(필수)</span>
               </span>
             </label>
-            <ConsentNotice title={title} paragraphs={paragraphs} />
+            <ConsentNotice
+              title={title}
+              paragraphs={paragraphs}
+              version={notice.version}
+            />
           </div>
         ))}
         {attempted && missing.length > 0 && (
