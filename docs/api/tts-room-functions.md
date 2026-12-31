@@ -517,7 +517,7 @@ U1과 U17은 임시방에서 아래와 같이 구현했다. 다른 방 유형은
 | U2 | TTS의 제한 시간 | 복제 합성과 T3의 재합성이 [발화 마감](../agreements/fields.md#v16)을 함께 쓴다. | 실제 모델의 지연을 측정한 뒤 |
 | U4 | TTS 합성 함수의 이름과 Python 타입 | [V10·V11](../agreements/fields.md#v10)의 `VoiceClones.synthesize` 인수와 반환값을 따른다. | 현재 구현 기준. [음색 선택·대체 함수](../agreements/fields.md#plan) 분리는 제안 |
 | U5 | 입장 함수의 실패 | [임시방](../../backend/src/main/java/com/pingpong/api/room/PartyRoomService.java)은 입력·동의·정원 위반 시 `ApiException`에 오류 코드를 담는다. [공개 오류 형식](p0/README.md#12-실패-응답)으로 변환한다. | 다른 방의 `joinRoom`은 제안 |
-| U6 | 품질 기록의 `stage_ms.tts`가 TTS 출력의 `duration_ms`와 같은 값인지 | `stage_ms.tts`는 "음성 합성 시간"이고, 첫 조각까지인지는 적혀 있지 않다 ([`ai-interface.md`](ai-interface.md) 5장) | 정해지지 않음 |
+| U6 | 품질 기록의 `stage_ms.tts`가 TTS 출력의 `duration_ms`와 같은 값인지 | `stage_ms.tts`는 합성을 맡긴 때부터 재생할 만큼 모일 때까지다 ([`ai-interface.md`](ai-interface.md) 5장) | `duration_ms`를 쓰지 않고 [진단 로그의 시각](../../infra/monitoring/log-schema.md#측정-범위)으로 계산 |
 | U8 | 최대 대기 시간(T12) | 값은 환경 변수로 둔다 | 실제 모델의 지연을 측정한 뒤 |
 | U12 | 1:1 통화와 음성 채널의 방을 만드는 함수 | 영민이 만들고 지호와 상철이 부른다. 1:1 통화는 DM 대화방 ID를 받아 정원 2명의 방을 만들고 `room_id`를 돌려준다. 방 상태의 필수 필드 `game`에 넣을 값과, 통화를 수락할 때 `room_id`로 DM 대화방을 찾는 방법도 정해야 한다 (추측) | 1:1 통화는 12/28 구현 전 |
 | U13 | 에이전트의 답변을 요청한 사람에게만 재생하는 방법 | 없음. TTS 입력에는 듣는 사람을 정하는 필드가 없고, 같은 언어를 듣는 모두에게 나눈다 (T1). 듣는 사람을 정하는 필드와 이 답변의 `sequence`를 매기는 방법을 상철, 영민, 지호가 함께 정한다 | 음성 명령을 구현하기 전 |
