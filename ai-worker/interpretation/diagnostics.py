@@ -20,8 +20,9 @@ class Trace:
     start: float
     fields: dict[str, Value] = field(default_factory=dict)
 
-    def mark(self, name: str) -> None:
-        self.fields[name] = round((time.monotonic() - self.start) * 1000)
+    def mark(self, name: str, at: float | None = None) -> None:
+        """`at`은 이미 읽은 `time.monotonic()` 값이다. 같은 순간을 다른 곳에도 적을 때 넘긴다."""
+        self.fields[name] = round(((time.monotonic() if at is None else at) - self.start) * 1000)
 
     def write(self) -> None:
         try:
