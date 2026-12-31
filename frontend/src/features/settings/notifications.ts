@@ -94,6 +94,17 @@ const event = z.discriminatedUnion("type", [
     }),
   }),
 ]);
+export function noticeChannel(raw: unknown) {
+  const data = event.safeParse(raw).data?.data;
+  if (data)
+    return "message" in data ? data.message.channel_id : data.channel_id;
+}
+export function allows(p: Preferences, target: Target, mention: boolean) {
+  const mode = target.mode ?? inherited(p, target);
+  return mention
+    ? p.mentions && (mode !== "MUTE" || p.allowMuted)
+    : mode === "ALL";
+}
 export function notice(raw: unknown, p: Preferences) {
   const parsed = event.safeParse(raw);
   if (!parsed.success) return;
@@ -142,16 +153,12 @@ function decision(
 ) {
   const target = p.targets.find((t) => t.channelId === channelId);
   if (!target || authorId === p.userId) return;
-  const current = target.mode ?? inherited(p, target);
-  const allowed = mention
-    ? p.mentions && (current !== "MUTE" || p.allowMuted)
-    : current === "ALL";
   return {
     key: JSON.stringify([p.userId, channelId, messageId]),
     channelId,
     nickname,
     text,
-    allowed,
+    allowed: allows(p, target, mention),
     mention,
   };
 }

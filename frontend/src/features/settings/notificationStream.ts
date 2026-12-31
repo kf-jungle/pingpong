@@ -2,8 +2,10 @@ import { emitMessages, parseCreated, recover } from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
 import {
+  allows,
   compact,
   notice,
+  noticeChannel,
   preview,
   recoveredNotice,
   type Preferences,
@@ -66,6 +68,13 @@ export async function claim(key: string) {
 function focused() {
   return document.visibilityState === "visible" && document.hasFocus();
 }
+function desktopAvailable(user: string) {
+  return (
+    desktopEnabled(user) &&
+    typeof Notification !== "undefined" &&
+    Notification.permission === "granted"
+  );
+}
 function viewing(channel: string) {
   return (
     focused() &&
@@ -81,7 +90,7 @@ function viewing(channel: string) {
 export type Popup = { title?: string; body: string; directChannel?: string };
 export function listen(
   user: string,
-  read: () => Preferences | undefined,
+  read: (purpose: "chat" | "popup") => Preferences | undefined,
   refresh: () => Promise<Preferences>,
   toast: (popup: Popup) => void,
   nameFor: (server: string, id: string) => string | undefined,
@@ -96,20 +105,18 @@ export function listen(
   let controller: AbortController | undefined;
   const positions = new Map<string, string>();
   const summaries = new Map<string, { total: number; mentions: number }>();
-  const current = () => {
-    const p = read();
+  let settingsReady = false;
+  const current = (purpose: "chat" | "popup" = "chat") => {
+    if (purpose === "popup" && !settingsReady) return;
+    const p = read(purpose);
     return !stopped && p?.userId === user ? p : undefined;
   };
   for (const t of current()?.targets ?? [])
     if (t.channelId && t.latestSeq) positions.set(t.channelId, t.latestSeq);
 
   function show({ body, title, directChannel }: Popup) {
-    if (!current()) return;
-    if (
-      desktopEnabled(user) &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted"
-    ) {
+    if (!current("popup")) return;
+    if (desktopAvailable(user)) {
       try {
         const notification = new Notification(title ?? "PingPong", { body });
         if (directChannel)
@@ -162,7 +169,9 @@ export function listen(
       emitMessages(user, channel, items);
       for (const item of items) {
         signal.throwIfAborted();
-        const n = recoveredNotice(p, item);
+        const latest = current("popup");
+        if (!latest || !canDisplay()) continue;
+        const n = recoveredNotice(latest, item);
         if (n && (await claim(n.key)) && n.allowed && !viewing(channel)) {
           counts.total++;
           if (n.mention) counts.mentions++;
@@ -177,36 +186,81 @@ export function listen(
       positions.set(channel, through);
     summaries.delete(channel);
     const target = p.targets.find((t) => t.channelId === channel);
-    if (counts.total && target && !viewing(channel)) {
-      const extra = counts.mentions
-        ? " · 그중 내 멘션 " + counts.mentions + "개"
-        : "";
-      show({
-        body:
-          "#" +
-          target.channelName +
-          " · 새 메시지 " +
-          counts.total +
-          "개" +
-          extra,
-      });
-    }
+    if (!target || !counts.total || viewing(channel)) return;
+    // 이전 페이지 복구 후 재시도하는 동안 무음으로 바뀔 수 있다.
+    const mentions = allows(p, target, true) ? counts.mentions : 0;
+    const ordinary = allows(p, target, false)
+      ? counts.total - counts.mentions
+      : 0;
+    const total = ordinary + mentions;
+    if (!total) return;
+    const extra = mentions ? " · 그중 내 멘션 " + mentions + "개" : "";
+    show({
+      body: "#" + target.channelName + " · 새 메시지 " + total + "개" + extra,
+    });
+  }
+  // 표시할 수 없는 탭은 다른 탭의 실시간 알림과 복구 요약을 선점하지 않는다.
+  function canDisplay() {
+    return focused() || desktopAvailable(user);
   }
   let sync: () => void = () => {};
-  function receive(value: unknown) {
+  type Pending = { value: unknown; chatDelivered?: boolean };
+  const waiting: Pending[] = [];
+  const limit = 500;
+  function receive({ value, chatDelivered }: Pending, rechecked = false) {
     const p = current();
     if (!p) return;
     const m = parseCreated(value);
+    const channel = m?.channelId ?? noticeChannel(value);
+    if (!channel) return;
+    if (!m?.direct && !p.targets.some((t) => t.channelId === channel)) {
+      // 새 채널은 수신 후 시작한 조회에서 접근이 확인된 경우에만 전달한다.
+      if (!rechecked && !chatDelivered && waiting.length < limit) {
+        waiting.push({ value });
+        if (waiting.length === 1) sync();
+      }
+      return;
+    }
+    if (m && !chatDelivered) {
+      emitMessages(user, channel, [m]);
+      if (m.authorId === user && m.direct) return;
+      if (!m.direct) {
+        const prev = positions.get(channel);
+        if (prev === undefined || BigInt(m.seq) === BigInt(prev) + 1n)
+          positions.set(channel, m.seq);
+        else if (BigInt(m.seq) > BigInt(prev)) sync();
+      }
+    }
+    if (!canDisplay()) return;
+    const verified = current("popup");
+    if (!verified) {
+      // 채팅은 계속 전달하고, 재조회 후에는 알림만 새 정책으로 판정한다.
+      if (waiting.length < limit && !viewing(channel)) {
+        waiting.push({ value, chatDelivered: true });
+        if (waiting.length === 1 && settingsReady) sync();
+      }
+      return;
+    }
+    notify(value, m, verified);
+  }
+  function notify(
+    value: unknown,
+    m: ReturnType<typeof parseCreated>,
+    p: Preferences,
+  ) {
     // 1:1 DM은 서버별 설정 대상에 포함되지 않는다. 본문은 인증된 개인 소켓에서만 받는다.
     if (m?.direct) {
-      emitMessages(user, m.channelId, [m]);
-      if (m.authorId === user) return;
       const skip = viewing(m.channelId) || p.mode !== "ALL";
       const body = m.roomInvite
         ? compact(m.roomInvite.roomName, 80) + " 파티에 초대했어요."
         : compact(m.text.replace(/<@[^<>\s]+>/g, "@멤버"), 100);
       void claim(JSON.stringify([user, m.channelId, m.id])).then((first) => {
-        if (!first || skip || current()?.mode !== "ALL" || viewing(m.channelId))
+        if (
+          !first ||
+          skip ||
+          current("popup")?.mode !== "ALL" ||
+          viewing(m.channelId)
+        )
           return;
         show({
           title: compact(m.nickname, 32) + " · 개인 메시지",
@@ -216,26 +270,16 @@ export function listen(
       });
       return;
     }
-    if (m) {
-      if (!p.targets.some((t) => t.channelId === m.channelId)) {
-        sync();
-        return;
-      }
-      emitMessages(user, m.channelId, [m]);
-      const prev = positions.get(m.channelId);
-      if (prev !== undefined && BigInt(m.seq) === BigInt(prev) + 1n)
-        positions.set(m.channelId, m.seq);
-      else if (prev === undefined || BigInt(m.seq) > BigInt(prev)) sync();
-    }
     const n = notice(value, p);
     if (!n) return;
     const skip = viewing(n.channelId);
     void claim(n.key).then((first) => {
-      const target = current()?.targets.find(
-        (t) => t.channelId === n.channelId,
-      );
-      if (!first || skip || !n.allowed || !target || viewing(n.channelId))
+      const latest = current("popup");
+      if (!first || skip || !n.allowed || !latest || viewing(n.channelId))
         return;
+      if (latest !== p && !notice(value, latest)?.allowed) return;
+      const target = latest.targets.find((t) => t.channelId === n.channelId);
+      if (!target) return;
       show(preview(n, target, (id) => nameFor(target.serverId, id)));
     });
   }
@@ -253,7 +297,6 @@ export function listen(
     let running = false;
     let again = false;
     let failures = 0;
-    const pending: unknown[] = [];
     function schedule(ms: number) {
       window.clearTimeout(retry);
       retry = window.setTimeout(() => void synchronize(), ms);
@@ -266,8 +309,11 @@ export function listen(
       }
       running = true;
       try {
+        const beforeRefresh = waiting.length;
+        settingsReady = false;
         const p = await refresh();
         if (signal.aborted || p.userId !== user) return;
+        settingsReady = true;
         const active = new Set(p.targets.map((t) => t.channelId));
         for (const id of positions.keys())
           if (!active.has(id)) {
@@ -278,7 +324,10 @@ export function listen(
         if (!ready && attempt > 0) refreshDirect();
         ready = true;
         attempt = 0;
-        pending.splice(0).forEach(receive);
+        // 조회 중 도착한 새 채널은 이번 응답에 빠질 수 있어 한 번 더 확인한다.
+        waiting
+          .splice(0)
+          .forEach((item, index) => receive(item, index < beforeRefresh));
         let failed = false;
         for (const t of p.targets) {
           if (signal.aborted) return;
@@ -321,16 +370,21 @@ export function listen(
       } catch {
         return;
       }
-      if (ready) receive(value);
-      else if (pending.length < 500) pending.push(value);
+      if (ready) receive({ value });
+      else if (waiting.length < limit) waiting.push({ value });
       else ws.close();
     };
     ws.onopen = () => {
-      sync = () => schedule(120);
+      sync = () => {
+        if (running) again = true;
+        else schedule(120);
+      };
       void synchronize();
     };
     ws.onclose = async (event) => {
       abort.abort();
+      settingsReady = false;
+      waiting.length = 0;
       sync = () => {};
       window.clearTimeout(retry);
       if (stopped) return;
@@ -358,6 +412,7 @@ export function listen(
   connect();
   return () => {
     stopped = true;
+    waiting.length = 0;
     document.removeEventListener("visibilitychange", resume);
     window.removeEventListener("online", resume);
     controller?.abort();

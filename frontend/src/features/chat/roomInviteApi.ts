@@ -13,10 +13,10 @@ const state = z.object({ status: inviteStatus });
 const resolved = z.union([
   z
     .object({
-      status: z.literal("ACTIVE").optional(),
+      status: z.literal("ACTIVE"),
       invite_code: roomIdSchema,
     })
-    .transform((v) => ({ status: "ACTIVE" as const, code: v.invite_code })),
+    .transform((v) => ({ status: v.status, code: v.invite_code })),
   z.object({ status: inviteStatus.exclude(["ACTIVE"]) }),
 ]);
 

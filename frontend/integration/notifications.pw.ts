@@ -3,16 +3,16 @@ import invitation from "../../contracts/websocket/room-invite.created.json" with
 import { test, expect, type WebSocketRoute } from "@playwright/test";
 
 // 별도로 실행 중인 개발 서버의 로그인 상태가 브라우저 시나리오를 바꾸지 않게 한다.
-test.beforeEach(async ({ page }) => {
-  await page.route("**/api/v1/**", async (route) => {
+test.beforeEach(async ({ context }) => {
+  await context.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     await route.abort();
     throw new Error("테스트에서 처리하지 않은 API " + path);
   });
-  await page.route("**/api/v1/servers", (route) =>
+  await context.route("**/api/v1/servers", (route) =>
     route.fulfill({ json: { items: [] } }),
   );
-  await page.route("**/api/v1/room-sessions/current", (route) =>
+  await context.route("**/api/v1/room-sessions/current", (route) =>
     route.fulfill({ status: 204 }),
   );
 });
@@ -312,6 +312,64 @@ test("서버 목록 오류를 복구하고 음성·채팅·공지와 기존 알�
   );
 });
 
+const recipient = {
+  user_id: "u_b",
+  nickname: "수신인",
+  tag: "0001",
+  email: null,
+  has_password: false,
+  speak_lang: null,
+  listen_lang: null,
+  ai_processing: null,
+};
+const recipientSettings = {
+  user_id: recipient.user_id,
+  mode: "ALL",
+  mentions: true,
+  allow_mentions_when_muted: false,
+  targets: [],
+};
+
+test("데스크톱 알림을 끄고 다른 탭이 DM을 먼저 받아도 활성 탭에서 알린다", async ({
+  page,
+  context,
+}) => {
+  const background = await context.newPage();
+  const sockets: WebSocketRoute[] = [];
+  await context.routeWebSocket("**/ws/me", (ws) => {
+    sockets.push(ws);
+  });
+  await context.route("**/api/v1/me", (r) => r.fulfill({ json: recipient }));
+  await context.route("**/api/v1/me/notification-settings", (r) =>
+    r.fulfill({ json: recipientSettings }),
+  );
+  await background.route("**/api/v1/channels/dm_41/messages*", (r) =>
+    r.fulfill({
+      json: { items: [], through: "0", next_before: null, next_after: null },
+    }),
+  );
+  // 헤드리스에서는 두 탭이 모두 보일 수 있으므로 포커스만 고정한다.
+  await background.addInitScript(() => {
+    localStorage.setItem("pingpong:notifications:u_b", "off");
+    Object.defineProperty(document, "hasFocus", { value: () => false });
+  });
+  await background.goto("/screens/dm?channel_id=dm_41");
+  await expect.poll(() => sockets.length).toBe(1);
+  await page.bringToFront();
+  await page.goto("/screens/set-notify");
+  await expect.poll(() => sockets.length).toBe(2);
+  const frame = JSON.stringify(direct);
+  sockets[0].send(frame);
+  await expect(
+    background.getByText(direct.data.message.text, { exact: true }),
+  ).toBeVisible();
+  sockets[1].send(frame);
+  await expect(
+    page.getByRole("link", { name: direct.data.message.text }),
+  ).toBeVisible();
+  await expect(background.locator(".notify-preview")).toHaveCount(0);
+});
+
 test("파티 초대는 한 번만 알리고 수신자의 DM에서 현재 상태를 확인한다", async ({
   page,
 }) => {
@@ -337,30 +395,9 @@ test("파티 초대는 한 번만 알리고 수신자의 DM에서 현재 상태�
       },
     });
   });
-  await page.route("**/api/v1/me", (r) =>
-    r.fulfill({
-      json: {
-        user_id: "u_b",
-        nickname: "수신인",
-        tag: "0001",
-        email: null,
-        has_password: false,
-        speak_lang: null,
-        listen_lang: null,
-        ai_processing: null,
-      },
-    }),
-  );
+  await page.route("**/api/v1/me", (r) => r.fulfill({ json: recipient }));
   await page.route("**/api/v1/me/notification-settings", (r) =>
-    r.fulfill({
-      json: {
-        user_id: "u_b",
-        mode: "ALL",
-        mentions: true,
-        allow_mentions_when_muted: false,
-        targets: [],
-      },
-    }),
+    r.fulfill({ json: recipientSettings }),
   );
   const original = invitation.data.message;
   const other = (id: string, own = false) => ({

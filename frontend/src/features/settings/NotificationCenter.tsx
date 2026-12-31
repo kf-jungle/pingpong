@@ -103,7 +103,18 @@ export function NotificationCenter() {
     window.addEventListener("storage", sync);
     const stop = listen(
       user,
-      () => client.getQueryData<Preferences>(queryKey),
+      (purpose) => {
+        const state = client.getQueryState<Preferences>(queryKey);
+        // 다른 탭의 저장으로 시작된 재조회도 실패하면 이전 설정으로 알리지 않는다.
+        if (
+          purpose === "popup" &&
+          (state?.status !== "success" ||
+            state.isInvalidated ||
+            state.fetchStatus !== "idle")
+        )
+          return;
+        return state?.data;
+      },
       refresh,
       (popup) => setToast({ ...popup, owner: user }),
       (server, id) => {

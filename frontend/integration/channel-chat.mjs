@@ -358,9 +358,13 @@ try {
   await dm.route("**/api/v1/room-invites/inv_1/resolve", (route) => {
     expect(route.request().method()).toBe("POST");
     exchanges++;
-    return exchanges === 1
-      ? route.fulfill({ status: 409, json: { code: "ROOM_FULL" } })
-      : route.fulfill({ json: { invite_code: "test-participation" } });
+    if (exchanges === 1)
+      return route.fulfill({ status: 409, json: { code: "ROOM_FULL" } });
+    if (exchanges === 2)
+      return route.fulfill({ json: { invite_code: "test-participation" } });
+    return route.fulfill({
+      json: { status: "ACTIVE", invite_code: "test-participation" },
+    });
   });
   await dm.route("**/api/v1/invites/test-participation", (route) =>
     route.fulfill({
@@ -453,9 +457,13 @@ try {
   await expect(dm.getByText("정원이 찼어요")).toBeVisible();
   await refresh.click();
   await join.click();
+  await expect(dm.getByText("초대를 확인하지 못했어요")).toBeVisible();
+  await expect(dm).toHaveURL(origin + "/screens/dm?channel_id=dm_41");
+  await refresh.click();
+  await join.click();
   await expect(dm).toHaveURL(origin + "/rooms/join");
   await expect(dm.getByRole("button", { name: "임시방 입장" })).toBeVisible();
-  expect(exchanges).toBe(2);
+  expect(exchanges).toBe(3);
   expect(await dm.evaluate(() => JSON.stringify(history.state))).not.toContain(
     "test-participation",
   );
