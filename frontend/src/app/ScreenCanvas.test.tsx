@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { screens } from "./screens";
 import { ScreenCanvas } from "./ScreenCanvas";
 import {
@@ -75,5 +75,36 @@ describe("ScreenCanvas 화면 동작", () => {
     expect(zoomPct.textContent).toBe("30%");
     fireEvent.click(zoomPct);
     expect(zoomPct.textContent).toBe("24%");
+  });
+
+  it("단순 클릭에서는 포인터를 캡처하지 않고 4px 넘게 드래그할 때 한 번만 캡처한다", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/dev/canvas"]}>
+        <ScreenCanvas />
+      </MemoryRouter>,
+    );
+    const stage = container.querySelector(".dev-canvas-stage") as HTMLElement;
+    const capture = vi.fn();
+    const release = vi.fn();
+    stage.setPointerCapture = capture;
+    stage.releasePointerCapture = release;
+    stage.hasPointerCapture = () => capture.mock.calls.length > 0;
+
+    fireEvent.pointerDown(stage, {
+      button: 0,
+      pointerId: 1,
+      clientX: 100,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 103, clientY: 102 });
+    expect(capture).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 120, clientY: 115 });
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 140, clientY: 130 });
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith(1);
+
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 140, clientY: 130 });
+    expect(release).toHaveBeenCalledWith(1);
   });
 });

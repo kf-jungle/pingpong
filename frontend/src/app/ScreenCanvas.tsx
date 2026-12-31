@@ -247,7 +247,7 @@ export function ScreenCanvas() {
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button !== 0 && e.button !== 1) return;
     if ((e.target as Element).closest("a, button, input, select")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // 누르는 즉시 포인터를 캡처하면 카드 클릭·더블클릭이 바깥 스테이지로 가로채이므로 드래그 판정 후 캡처한다.
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -256,7 +256,6 @@ export function ScreenCanvas() {
       originY: camera.y,
       moved: false,
     };
-    setDragging(true);
   }
 
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -264,8 +263,11 @@ export function ScreenCanvas() {
     if (!drag || drag.pointerId !== e.pointerId) return;
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+    if (!drag.moved) {
+      if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
       drag.moved = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setDragging(true);
     }
     setCamera((prev) => ({
       ...prev,
@@ -277,7 +279,7 @@ export function ScreenCanvas() {
   function onPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     const moved = drag.moved;
