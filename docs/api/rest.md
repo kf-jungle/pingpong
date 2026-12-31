@@ -85,7 +85,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/rooms/{room_id}` | 방 상태·참여자·내 설정 조회 (재접속 시 복구용) | Participant |
 | P0 | GET | `/invites/{code}` | 초대 정보 조회. 링크 코드와 6자리 코드 공용 | Public |
 | P0 | POST | `/invites/{code}/join` | 입장, `room_token`·`livekit_token` 발급 | Public |
-| P0 | POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | Participant |
+| P0 | POST | `/rooms/{room_id}/invite-message` | 고른 언어와 말투로 초대 문구 생성 | Participant |
 | P0 | GET | `/room-sessions/current` | 세션에 연결된 현재 참여 조회 | Session |
 | P0 | POST | `/room-sessions/resume` | 기존 참여자로 복귀, 방·통화 토큰 교체 | Session |
 | P0 | PUT | `/rooms/{room_id}/participants/me/call` | 통화 연결 확인 또는 방 대기 전환 | Participant |

@@ -6,7 +6,7 @@
 |---|---|
 | 버전 | v0.10 (Draft) |
 | 최종 수정 | 2026-12-24 |
-| 구간 | Spring Boot ↔ Python 워커 ↔ LiveKit, Spring Boot ↔ Amazon Bedrock |
+| 구간 | Spring Boot ↔ Python 워커 ↔ LiveKit, Spring Boot ↔ OpenAI |
 | 상태 | 팀 검토 전. 구현과 실행 시험 전 |
 | 기준 | 노션 `기술 설계 및 ADR` (2026-12-23 확인) |
 
@@ -27,7 +27,7 @@
 | 통역 시작·종료 | Spring Boot가 워커에 HTTP 요청 | 워커가 LiveKit 방에 들어가고, 설정은 Redis에서 읽음 |
 | 워커의 웹 서버 | 내부 API 11개 | 없음. 워커는 요청을 보내기만 함 |
 | 워커 → Spring Boot | Redis Stream, HTTP | HTTP만 사용. Redis는 Spring Boot만 씀 |
-| 채팅 번역, 초대 문구, 방 초안, 용어 변환 | 워커 | Spring Boot가 Bedrock 호출 |
+| 채팅 번역, 초대 문구, 방 초안, 용어 변환 | 워커 | Spring Boot가 OpenAI 호출 |
 | 에이전트 명령 해석 | 워커 | Spring Boot 내부 모듈 |
 
 ## 1. 구조
@@ -48,7 +48,7 @@ flowchart LR
     W <-->|"음성 · 자막"| L["LiveKit"]
     L -->|"입장 · 퇴장<br/>webhook"| S
     W <-->|"추론 요청"| G["GPU 또는 상용 음성 API"]
-    S <-->|"텍스트 AI"| B["Amazon Bedrock"]
+    S <-->|"텍스트 AI"| B["OpenAI"]
 ```
 
 **통신 방식**
@@ -60,7 +60,7 @@ flowchart LR
 | 내부 HTTP | 워커 → Spring Boot | 통역·복제 상태와 품질 기록 | 같은 `event_id`로 재전송 |
 | 내부 HTTP | 워커 → Spring Boot | 음성 명령과 확인 응답 | 요청은 `event_id`로 중복 제거. 실행은 `command_id`당 한 번 |
 | LiveKit | 브라우저 ↔ 워커 | 음성, 자막 | LiveKit 재연결 |
-| HTTPS | Spring Boot → Bedrock | 텍스트 AI | `AI_FAILED` |
+| HTTPS | Spring Boot → OpenAI | 텍스트 AI | `AI_FAILED` |
 
 **공통 약속**
 
@@ -431,14 +431,16 @@ sequenceDiagram
 - 화면에서 먼저 답했거나 시간이 지나면 `agent.pending_ended`를 받아 다시 통역
 - 같은 `event_id`는 한 번만 처리한다. 다시 받으면 앞의 응답을 돌려준다. 같은 발화를 재시도할 때는 같은 `event_id`를 사용하고, 새 명령과 확인 발화에는 새 `event_id`를 부여한다.
 
-## 6. 텍스트 AI (Spring Boot → Bedrock)
+## 6. 텍스트 AI (Spring Boot → OpenAI)
+
+모델은 `TEXT_AI_MODEL`, 키는 `OPENAI_API_KEY`로 정한다. 둘 중 하나라도 비우면 호출하지 않고 `AI_FAILED`로 답한다. 요청과 응답이 OpenAI에 저장되지 않게 `store: false`로 보내고, 8초 안에 답이 없으면 실패로 처리한다. 초대 링크, 참여자, 토큰은 보내지 않는다.
 
 Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰는 API는 **REST API 명세서** 참고.
 
 | 우선순위 | 기능 | 호출 경로 | AI에 보내는 것 | AI에서 받는 것 | 실패 시 |
 |---|---|---|---|---|---|
-| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장, 언어 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED` |
-| P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어 | 문구 | `AI_FAILED` |
+| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED` |
+| P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`. 직접 입력으로 등록 |
 | P1 | 역번역 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | 보관 중인 원문과 번역문 | 역번역, 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED` |
@@ -454,12 +456,11 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 방향 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|---|
 | 입력 | `text` | string | O | 원하는 방을 설명한 문장 |
-| 입력 | `lang` | string | O | 문장의 언어 |
 | 출력 | `name` | string | O | 방 이름 |
 | 출력 | `game` | string 또는 null | O | 게임 키. 문장에서 찾지 못하면 `null` |
 | 출력 | `map` | string 또는 null | O | 맵 키. 문장에서 찾지 못하면 `null` |
 | 출력 | `capacity` | integer 또는 null | O | 정원. 문장에서 찾지 못하면 `null` |
-| 출력 | `visibility` | string | O | `public`, `private`. 문장에 없으면 `private` |
+| 출력 | `visibility` | string 또는 null | O | `public`, `private`. 문장에서 알 수 없으면 `null` |
 
 초대 문구
 
@@ -468,6 +469,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 입력 | `room_name` | string | O | 방 이름 |
 | 입력 | `game` | string | O | 게임 키 |
 | 입력 | `lang` | string | O | 문구를 만들 언어 |
+| 입력 | `tone` | string | O | 말투. `friendly`, `plain` |
 | 출력 | `text` | string | O | 초대 문구 |
 
 채팅 번역
@@ -678,7 +680,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | GPU | 원음 통화, 채팅 | 통역 | 상용 음성 API로 주소 교체 |
 | Spring Boot | 진행 중인 통화와 통역 (마지막 설정) | 입장, 채팅, 명령 | 워커가 최근 이벤트를 재전송 |
 | Redis | 통화, 통역 (마지막 설정) | 바뀐 설정 반영 | 스냅샷 다시 읽기 |
-| Bedrock | 통화, 통역 | 채팅 번역, 방 초안, 에이전트 | 다시 시도, 직접 입력 |
+| OpenAI | 통화, 통역 | 채팅 번역, 방 초안, 에이전트 | 다시 시도, 직접 입력 |
 
 ## 9. 미정
 
