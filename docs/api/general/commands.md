@@ -11,7 +11,7 @@
 | 기기 → 지호 | R034 `PATCH /rooms/{room_id}/participants/me/settings` | [설정 변경](#patch) | [현재 설정](#settings) |
 | 기기 → 소희 | `PUT /rooms/{room_id}/participants/me/voice-sample` | [샘플 선택](#selection) | [선택 결과](#selected) |
 
-[기존 결정](../../decisions/README.md)에 따라 R034의 이전 예시와 Java 초안에 남은 `voice_clone_on`은 PATCH 입력에서 제외합니다. 예를 들어 `{"listen_lang":"en"}`만 보내면 다른 값은 그대로 둡니다. [선택 요청](../../../contracts/voice/bind.request.json) · [선택 응답](../../../contracts/voice/bind.response.json)
+[기존 결정](../../decisions/README.md)에 따라 R034는 `voice_clone_on`을 받지 않습니다. 예를 들어 `{"listen_lang":"ja"}`만 보내면 다른 값은 그대로 둡니다. [설정 요청](../../../contracts/room/settings.request.json) · [설정 응답](../../../contracts/room/settings.response.json) · [워커 알림](../../../contracts/redis/settings.updated.json) · [선택 요청](../../../contracts/voice/bind.request.json) · [선택 응답](../../../contracts/voice/bind.response.json)
 
 <a id="patch"></a>
 
@@ -205,7 +205,7 @@
 | `mode` | string | 필수 | 상철 | `scale` |
 | `value` | integer | 필수 | 상철 | 현재 음량에 대한 비율. 50은 절반 |
 
-오버레이에서 소희가 적용할 음량을 계산하면 지호의 [`setParticipantVolumes(levels: Record<string, number>)`](../../../frontend/src/features/call/liveCall.ts)에 `{"p_2":40}`처럼 참여자 ID별 **적용 후 음량(%)**을 넘깁니다. 현재 80에서 `scale=50`이면 결과는 40입니다. 기존 통화의 전체 개인 음량 목록을 갱신하므로 다른 사람의 값도 유지합니다. 대상이 불명확하면 실행하지 않습니다.
+브라우저는 지호의 [`scaleRoomParticipantVolume(target_participant_id, value)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 지금 음량에 비율을 곱해 원음과 통역음에 함께 적용하고 [변경 전후 음량](#levels)을 돌려줍니다. 현재 80에서 `value=50`이면 `{ before: 80, after: 40 }`입니다. 결과는 0~200%로 제한합니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `null`을 돌려줍니다. 음소거한 사람은 음량만 바뀌고 음소거는 풀리지 않습니다.
 
 <a id="original"></a>
 
@@ -215,6 +215,8 @@
 |---|---|---|---|---|
 | `lang` | string | 필수 | 상철 | 원음 언어 |
 | `on` | boolean | 필수 | 상철 | 원음 청취 여부 |
+
+브라우저는 지호의 [`setOriginalAudio(lang, on)`](../../../frontend/src/features/room/roomCall.ts)를 부릅니다. 그 언어로 말하는 사람의 원음을 통역음과 함께 들려줍니다. 처음 켜면 원음 비율은 30%이고, 이미 정한 비율이 있으면 바꾸지 않습니다. 끄면 통역음만 들립니다.
 
 <a id="result"></a>
 
