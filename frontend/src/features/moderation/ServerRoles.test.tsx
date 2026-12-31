@@ -33,6 +33,7 @@ function setup(serverId = "s_1") {
     nickname: "하늘",
     tag: "0001",
     email: null,
+    hasPassword: false,
     speakLang: null,
     listenLang: null,
     aiProcessing: null,
