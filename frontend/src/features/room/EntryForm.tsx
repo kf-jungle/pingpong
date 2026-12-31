@@ -11,6 +11,7 @@ import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
 import { servers, switchServer } from "../../app/store";
 import { ApiError } from "../../shared/api/client";
+import { PrivacyLink } from "../account/PrivacyNotice";
 import { roomEntryNotice } from "../onboarding/roomEntryNotice";
 import {
   entryOutcomeUnknown,
@@ -718,6 +719,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
             {notice.paragraphs.map((text) => (
               <p key={text}>{text}</p>
             ))}
+            <PrivacyLink />
             <small>동의문 버전 {roomEntryNotice.version}</small>
           </div>
           <button
