@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -75,6 +76,26 @@ class RoomDraftTests {
     @Nested
     @DisplayName("방 초안")
     class DraftRoom {
+
+        @BeforeEach
+        void signUp() {
+            consent(true);
+        }
+
+        @AfterEach
+        void removeMember() {
+            db.update("DELETE FROM users WHERE user_id = 'u_56'");
+        }
+
+        private void consent(@Nullable Boolean value) {
+            db.update(
+                    """
+                    INSERT INTO users (user_id, nickname, tag, ai_processing_consent)
+                    VALUES ('u_56', '플레이어', '0056', ?)
+                    ON CONFLICT (user_id) DO UPDATE SET ai_processing_consent = EXCLUDED.ai_processing_consent
+                    """,
+                    value);
+        }
 
         private static MockHttpSession member() {
             var session = new MockHttpSession();
@@ -195,6 +216,20 @@ class RoomDraftTests {
         void rejectsInvalidText(int length) throws Exception {
             draft("{\"text\":\"%s\"}".formatted(length == 1 ? " " : "a".repeat(length)))
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+            verifyNoInteractions(ai);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(booleans = false)
+        @DisplayName("AI 처리 동의를 끄거나 아직 하지 않은 회원의 문장은 AI 로 보내지 않는다")
+        void requiresAiConsent(@Nullable Boolean value) throws Exception {
+            consent(value);
+
+            draft("{\"text\":\"한 판\"}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
 
             verifyNoInteractions(ai);
         }

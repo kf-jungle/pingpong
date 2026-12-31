@@ -3,8 +3,13 @@ import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
 import { ArrowUp, Bot, Lock, X } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
-import { noteLoginRequired } from "../account/account";
+import {
+  currentMember,
+  noteLoginRequired,
+  setMember,
+} from "../account/account";
 import type { Member } from "../account/accountApi";
+import { AiConsentDialog } from "../account/AiConsentDialog";
 import { Capacity, Choice } from "../room/formFields";
 import { needsConfirmation } from "../room/entryWarning";
 import {
@@ -233,6 +238,8 @@ export function AgentPanel({
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [turn, setTurn] = useState<Turn | null>(null);
+  // 동의를 기다리는 문장. 동의하기 전에는 서버로 보내지 않는다.
+  const [unsent, setUnsent] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController>(null);
@@ -249,7 +256,14 @@ export function AgentPanel({
     answer.current?.scrollIntoView?.({ block: "nearest" });
   }, [turn]);
 
-  async function ask(sentence: string) {
+  function ask(sentence: string) {
+    if (member.aiProcessing === true) void send(sentence);
+    else setUnsent(sentence);
+  }
+
+  async function send(sentence: string) {
+    // 다시 시도하는 동안 새로 적던 글은 지우지 않는다.
+    setText((now) => (now.trim() === sentence ? "" : now));
     request.current?.abort();
     const current = new AbortController();
     request.current = current;
@@ -262,6 +276,16 @@ export function AgentPanel({
       if (current.signal.aborted) return;
       noteLoginRequired(error);
       setTurn({ text: sentence, status: "failed" });
+      const now = currentMember();
+      if (
+        now &&
+        error instanceof ApiError &&
+        error.code === "CONSENT_REQUIRED"
+      ) {
+        // 다른 기기에서 동의를 껐다. 보낸 문장은 화면에 둔 채 다시 묻는다.
+        setMember({ ...now, aiProcessing: false });
+        setUnsent(sentence);
+      }
     }
   }
 
@@ -340,7 +364,7 @@ export function AgentPanel({
                     <button
                       type="button"
                       className="ai-primary"
-                      onClick={() => void ask(turn.text)}
+                      onClick={() => ask(turn.text)}
                     >
                       다시 시도
                     </button>
@@ -357,8 +381,7 @@ export function AgentPanel({
           event.preventDefault();
           const sentence = text.trim();
           if (!sentence || busy) return;
-          setText("");
-          void ask(sentence);
+          ask(sentence);
         }}
       >
         <input
@@ -381,6 +404,15 @@ export function AgentPanel({
           <ArrowUp size={18} aria-hidden="true" />
         </button>
       </form>
+      {unsent !== null && (
+        <AiConsentDialog
+          close={() => setUnsent(null)}
+          onAgreed={() => {
+            setUnsent(null);
+            void send(unsent);
+          }}
+        />
+      )}
     </aside>
   );
 }

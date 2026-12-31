@@ -439,7 +439,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 | 우선순위 | 기능 | 호출 경로 | AI에 보내는 것 | AI에서 받는 것 | 실패 시 |
 |---|---|---|---|---|---|
-| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED` |
+| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED`, `CONSENT_REQUIRED` |
 | P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`. 직접 입력으로 등록 |
