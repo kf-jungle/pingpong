@@ -19,12 +19,6 @@ export type MicStatus =
 export const consentOptions = [
   ["aiProcessing", "음성 사용 및 AI 통역 처리", translation, true],
   [
-    "voiceEnrollment",
-    "내 목소리 등록 및 복제",
-    "선택하지 않으면 기본 합성 음성을 사용해요.",
-    false,
-  ],
-  [
     "transcript",
     "대화 기록 저장",
     "참여자 전원이 동의한 경우에만 기록해요.",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { previewSample } from "./voiceApi";
+import { useReadySample } from "./sample";
 
 export function ClonePreview({
   id,
@@ -11,6 +12,7 @@ export function ClonePreview({
   auto: boolean;
   onReady: (id: string) => void;
 }) {
+  const ready = useReadySample() === id;
   const [attempt, setAttempt] = useState(auto ? 1 : 0);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
@@ -77,7 +79,11 @@ export function ClonePreview({
             setAttempt((n) => n + 1);
           }}
         >
-          {error ? "복제 다시 시도" : "복제에 동의하고 미리 듣기"}
+          {error
+            ? "복제 다시 시도"
+            : ready
+              ? "복제음 다시 듣기"
+              : "복제에 동의하고 미리 듣기"}
         </button>
       )}
     </div>

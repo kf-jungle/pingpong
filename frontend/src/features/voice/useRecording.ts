@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { decodeClip, splitRecording } from "./recording";
+import { decodeClip } from "./recording";
 
-export const fullTakeSeconds = 18;
-export const singleLineSeconds = 12;
+export const recordingSeconds = 12;
 
-export function useRecording(count: number) {
-  const [clips, setClips] = useState<(Float32Array | null)[]>(
-    Array(count).fill(null),
-  );
-  const [index, setIndex] = useState<number | null>(null);
+export function useRecording() {
+  const [clip, setClip] = useState<Float32Array | null>(null);
+  const [busy, setBusy] = useState(false);
   const [level, setLevel] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -17,11 +14,6 @@ export function useRecording(count: number) {
   const recorder = useRef<MediaRecorder | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
-  function replace(i: number, clip: Float32Array | null) {
-    setClips((previous) =>
-      previous.map((value, j) => (j === i ? clip : value)),
-    );
-  }
   function stop() {
     if (recorder.current?.state === "recording") recorder.current.stop();
   }
@@ -29,22 +21,22 @@ export function useRecording(count: number) {
     active.current?.abort();
     active.current = null;
     recorder.current = null;
-    setIndex(null);
+    setBusy(false);
     setRecording(false);
   }
   function reset() {
     cancel();
-    setClips(Array(count).fill(null));
+    setClip(null);
     setError("");
   }
-  async function start(i: number) {
+  async function start() {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
     setElapsedMs(0);
     setLevel(0);
-    setIndex(i);
+    setBusy(true);
     setError("");
     try {
       if (
@@ -103,7 +95,7 @@ export function useRecording(count: number) {
         meter();
       }
       const device = new MediaRecorder(stream);
-      const limit = (i === -1 ? fullTakeSeconds : singleLineSeconds) * 1000;
+      const limit = recordingSeconds * 1000;
       recorder.current = device;
       const parts: Blob[] = [];
       const blob = await new Promise<Blob>((resolve, reject) => {
@@ -138,15 +130,14 @@ export function useRecording(count: number) {
       setRecording(false);
       const clip = await decodeClip(blob);
       if (signal.aborted) return;
-      if (i === -1) setClips(splitRecording(clip));
-      else replace(i, clip);
+      setClip(clip);
     } catch (e) {
       if (!signal.aborted)
         setError(
           e instanceof Error && e.message === "UNSUPPORTED"
             ? "HTTPS 또는 녹음이 지원되는 브라우저에서 다시 시도해 주세요."
-            : e instanceof Error && e.message === "NO_PAUSES"
-              ? "세 문장을 나누기 어려워요. 문장 사이에 0.5초씩 쉬고 다시 녹음해 주세요."
+            : e instanceof Error && e.message === "TOO_SHORT"
+              ? "녹음이 너무 짧아요. 2초 이상 천천히 읽어 주세요."
               : e instanceof Error && e.message === "NO_INPUT"
                 ? "목소리가 잘 들리지 않아요. 마이크에 조금 더 가까이 말해 주세요."
                 : "녹음을 확인할 수 없어요. 마이크 권한과 음소거를 확인하고 문장을 다시 읽어 주세요.",
@@ -157,16 +148,15 @@ export function useRecording(count: number) {
         active.current = null;
         recorder.current = null;
         setRecording(false);
-        setIndex(null);
+        setBusy(false);
       }
     }
   }
   return {
-    clips,
+    clip,
     elapsedMs,
-    startAll: () => start(-1),
     level,
-    index,
+    busy,
     recording,
     cancel,
     start,
@@ -174,6 +164,5 @@ export function useRecording(count: number) {
     reset,
     error,
     clearError: () => setError(""),
-    remove: (i: number) => replace(i, null),
   };
 }

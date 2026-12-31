@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -59,6 +60,11 @@ public class VoiceSampleService {
     }
 
     CreateVoiceSampleResponse create(CurrentUser user, CreateVoiceSampleRequest input) {
+        return reserve(user, input, null);
+    }
+
+    CreateVoiceSampleResponse reserve(
+            CurrentUser user, CreateVoiceSampleRequest input, String participant) {
         String id = "vs_" + UUID.randomUUID();
         var result = storage.sign(id, input);
         transactions.executeWithoutResult(status -> {
@@ -71,8 +77,8 @@ public class VoiceSampleService {
                     db.sql(
                                     """
                                     INSERT INTO voice_uploads
-                                        (sample_id, owner_type, owner_id, content_type, size_bytes, expires_at, purge_at)
-                                    SELECT ?, ?, ?, ?, ?, ?, now() + interval '1 hour'
+                                        (sample_id, owner_type, owner_id, content_type, size_bytes, expires_at, purge_at, automatic_participant_id)
+                                    SELECT ?, ?, ?, ?, ?, ?, now() + interval '1 hour', ?
                                     WHERE (SELECT count(*) FROM voice_uploads
                                         WHERE owner_type = ? AND owner_id = ? AND expires_at > now()) < 10
                                     """)
@@ -83,6 +89,7 @@ public class VoiceSampleService {
                                     input.contentType(),
                                     input.sizeBytes(),
                                     result.expiresAt().atOffset(ZoneOffset.UTC),
+                                    participant,
                                     user.type().name(),
                                     owner(user))
                             .update();
@@ -99,13 +106,13 @@ public class VoiceSampleService {
         activeUpload(user, id);
     }
 
-    private record Upload(long size, String type) {}
+    record Upload(long size, String type) {}
 
     private Upload activeUpload(CurrentUser user, String id) {
         return db.sql(
                         """
                         SELECT size_bytes, content_type FROM voice_uploads
-                        WHERE sample_id = ? AND owner_type = ? AND owner_id = ? AND voice_sample_available(voice_uploads)
+                        WHERE sample_id = ? AND owner_type = ? AND owner_id = ? AND automatic_participant_id IS NULL AND voice_sample_available(voice_uploads)
                         """)
                 .params(id, user.type().name(), owner(user))
                 .query((rs, row) -> new Upload(rs.getLong(1), rs.getString(2)))
@@ -138,7 +145,12 @@ public class VoiceSampleService {
     }
 
     byte[] preview(CurrentUser user, String id) {
-        var upload = activeUpload(user, id);
+        return prepare(id, () -> activeUpload(user, id), null);
+    }
+
+    // 자동 등록은 미리 듣기와 같은 검증을 거치되 결과를 돌려주지 않고 준비와 방 적용을 함께 커밋한다.
+    byte[] prepare(String id, Supplier<Upload> active, Runnable activate) {
+        var upload = active.get();
         if (!"audio/wav".equals(upload.type()))
             throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
         UUID attempt = UUID.randomUUID();
@@ -146,7 +158,7 @@ public class VoiceSampleService {
                 db.sql(
                                 """
                                 UPDATE voice_uploads v SET clone_ready=(%s),preview_attempts = preview_attempts + 1, preview_request=?,preview_after=now()+interval '30 seconds'
-                                WHERE sample_id=? AND voice_sample_available(v) AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
+                                WHERE sample_id=? AND voice_sample_available(v) AND (automatic_participant_id IS NULL OR NOT clone_ready) AND preview_attempts < 5 AND (preview_after IS NULL OR preview_after <= now()) RETURNING NOT clone_ready
                                 """
                                         .formatted(profiles.readyCondition()))
                         .params(attempt, id)
@@ -154,24 +166,27 @@ public class VoiceSampleService {
                         .optional()
                         .orElseThrow(() -> new ApiException(ErrorCode.TOO_MANY_REQUESTS));
         if (registration) notifications.ifPresent(n -> n.notifyOwners(id));
+        // 방 등록은 사용자가 듣지 않으므로 화자 준비와 소리 확인만 짧게 한다.
+        String prompt = activate == null ? "안녕하세요. 준비되면 함께 출발해요." : "안녕하세요.";
         byte[] wav;
         boolean registered = false;
         try {
             var current = profiles.active(id);
             boolean prepare = current.isEmpty() && profiles.enabled();
             if (current.isPresent()) {
-                wav = model.previewProfile(current.get());
+                wav = model.previewProfile(current.get(), prompt);
             } else {
                 byte[] reference = storage.reference(id, upload.size());
-                activeUpload(user, id);
+                if (activate != null) VoiceAudio.validateAutomatic(reference);
+                active.get();
                 if (prepare) {
                     profiles.prepare(id, attempt, reference);
                     registered = true;
-                    activeUpload(user, id);
+                    active.get();
                     // WAV 등록만으로는 추출되지 않는다. 첫 합성으로 L40S의 화자 캐시를 준비한다.
-                    wav = model.previewProfile(attempt);
+                    wav = model.previewProfile(attempt, prompt);
                 } else {
-                    wav = model.synthesize(reference, "안녕하세요. 준비되면 함께 출발해요.", "ko");
+                    wav = model.synthesize(reference, prompt, "ko");
                 }
             }
             transactions.executeWithoutResult(tx -> {
@@ -185,8 +200,9 @@ public class VoiceSampleService {
                                 .update()
                         != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
                 if (prepare) profiles.activate(attempt);
+                if (activate != null) activate.run();
             });
-        } catch (ApiException ex) {
+        } catch (RuntimeException ex) {
             if (registered) profiles.remove(attempt);
             int updated =
                     db.sql(
@@ -207,7 +223,8 @@ public class VoiceSampleService {
                           CASE WHEN p.voice_sample_id IS NULL THEN 'none'
                                WHEN v.sample_id IS NULL OR NOT voice_sample_available(v) OR NOT p.voice_sample_consent OR NOT p.ai_processing_consent THEN 'failed'
                                WHEN %s THEN 'ready'
-                               WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'failed' ELSE 'collecting' END,p.voice_sample_consent,p.ai_processing_consent,p.transcript_consent
+                               WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'failed' ELSE 'collecting' END,p.voice_sample_consent,p.ai_processing_consent,p.transcript_consent,
+                          v.automatic_participant_id=p.participant_id
                         FROM participants p LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id) OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                         WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL
@@ -221,7 +238,8 @@ public class VoiceSampleService {
                                 rs.getString(3),
                                 rs.getBoolean(4),
                                 rs.getBoolean(5),
-                                rs.getBoolean(6)))
+                                rs.getBoolean(6),
+                                rs.getBoolean(7)))
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
     }
@@ -237,7 +255,7 @@ public class VoiceSampleService {
                         var found =
                                 db.sql(
                                                 """
-                                                SELECT sample_id FROM voice_uploads v WHERE sample_id=? AND NOT deleted
+                                                SELECT sample_id FROM voice_uploads v WHERE sample_id=? AND NOT deleted AND automatic_participant_id IS NULL
                                                     AND %s AND voice_sample_available(v) FOR NO KEY UPDATE
                                                 """
                                                         .formatted(profiles.readyCondition()))
@@ -249,7 +267,13 @@ public class VoiceSampleService {
                         // 철회 트리거가 샘플 외래 키를 확인할 수 있도록 샘플에는 NO KEY UPDATE만 사용한다.
                         boolean consented =
                                 db.sql(
-                                                "SELECT voice_sample_consent FROM participants WHERE room_id=? AND participant_id=? AND left_at IS NULL FOR UPDATE")
+                                                """
+                                                SELECT p.voice_sample_consent AND NOT EXISTS(
+                                                   SELECT FROM voice_uploads v WHERE v.sample_id=p.voice_sample_id
+                                                      AND v.automatic_participant_id IS NOT NULL)
+                                                FROM participants p WHERE p.room_id=? AND p.participant_id=?
+                                                   AND p.left_at IS NULL FOR UPDATE
+                                                """)
                                         .params(me.roomId(), me.participantId())
                                         .query(Boolean.class)
                                         .optional()
@@ -275,11 +299,29 @@ public class VoiceSampleService {
                         if (count != 1) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
                         if (!consented) recordConsent(me.participantId(), true);
                     } else {
-                        db.sql(
-                                        "UPDATE participants SET voice_clone_on=false WHERE room_id=? AND participant_id=? AND left_at IS NULL")
-                                .params(me.roomId(), me.participantId())
-                                .update();
+                        // 이전 클라이언트도 끄기를 요청하면 수집 중인 임시 등록까지 철회한다.
+                        boolean cancelled =
+                                db.sql(
+                                                """
+                                                WITH current AS (
+                                                    SELECT p.participant_id,EXISTS (
+                                                        SELECT FROM voice_uploads v WHERE v.sample_id=p.voice_sample_id
+                                                        AND v.automatic_participant_id=p.participant_id
+                                                    ) AS automatic
+                                                    FROM participants p
+                                                    WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL FOR UPDATE
+                                                )
+                                                UPDATE participants p SET voice_clone_on=false,
+                                                    voice_sample_id=CASE WHEN c.automatic THEN NULL ELSE p.voice_sample_id END
+                                                FROM current c WHERE p.participant_id=c.participant_id
+                                                RETURNING c.automatic
+                                                """)
+                                        .params(me.roomId(), me.participantId())
+                                        .query(Boolean.class)
+                                        .optional()
+                                        .orElse(false);
                         requireCurrent(me, token);
+                        if (cancelled) recordConsent(me.participantId(), false);
                     }
                     return status(me);
                 });
@@ -290,14 +332,14 @@ public class VoiceSampleService {
     }
 
     // 복귀가 인증 필터를 통과한 요청보다 먼저 완료될 수 있어 참여자 행 잠금 뒤에 확인한다.
-    private void requireCurrent(RoomParticipant me, String token) {
+    void requireCurrent(RoomParticipant me, String token) {
         if (tokens.find(token).filter(me::equals).isEmpty()) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
     }
 
     // PP-13의 동의 이력과 보관 기한을 따른다. 같은 트랜잭션에서 현재 값을 기록해 다른 동의를 덮어쓰지 않는다.
-    private void recordConsent(String participant, boolean grant) {
+    void recordConsent(String participant, boolean grant) {
         if (!db.sql("SELECT to_regclass('consent_history') IS NOT NULL")
                 .query(Boolean.class)
                 .single()) {
@@ -334,6 +376,7 @@ public class VoiceSampleService {
                         SELECT v.size_bytes FROM participants p
                         LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id AND v.sample_id=?
                           AND p.voice_clone_on AND p.voice_sample_consent
+                          AND (v.automatic_participant_id IS NULL OR v.automatic_participant_id=p.participant_id)
                           AND %s AND voice_sample_available(v)
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id)
                             OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
@@ -399,7 +442,7 @@ public class VoiceSampleService {
                                         .isEmpty()) return null;
                     } else if (lock.isEmpty()
                             || db.sql(
-                                            "SELECT sample_id FROM voice_uploads WHERE sample_id=? AND owner_type=? AND owner_id=?")
+                                            "SELECT sample_id FROM voice_uploads WHERE sample_id=? AND owner_type=? AND owner_id=? AND automatic_participant_id IS NULL")
                                     .params(id, user.type().name(), owner(user))
                                     .query(String.class)
                                     .optional()

@@ -4,6 +4,8 @@
 
 ## C1 · 미리 듣기와 방 적용은 별개
 
+통화방의 **내 목소리**에서 직접 등록할 때는 한 문장을 읽고 아래 절차를 따른다. 가입 중 녹음은 없다. [자동 등록](../PP-144.md)을 선택하면 1분 안에 본인이 말한 부분 6초를 골라 이 방에서만 한 번 사용한다. 준비를 마친 다음 발화부터 자동으로 적용하고, 끄거나 방을 나가면 폐기한다.
+
 ```mermaid
 sequenceDiagram
  autonumber
@@ -14,7 +16,7 @@ sequenceDiagram
  U->>A: POST /voice-samples
  A-->>U: 샘플 ID와 서명 URL
  U->>S: 녹음 직접 PUT
- U->>A: recognize → preview
+ U->>A: POST /voice-samples/{id}/preview
  A-->>U: 미리 듣기 음성
  Note over U,R: 미리 듣기만으로 복제는 켜지지 않음
  U->>A: 방 토큰으로 PUT participants/me/voice-sample

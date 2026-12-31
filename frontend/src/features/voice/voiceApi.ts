@@ -15,7 +15,7 @@ export function voiceFetch(path: string, init: RequestInit) {
 }
 
 const request = createApi(voiceFetch);
-const ticket = z
+export const ticket = z
   .object({
     voice_sample_id: z.string().regex(/^vs_[\w-]+$/),
     upload_url: z.url(),
@@ -76,18 +76,7 @@ export async function uploadSample(
     signal,
   });
   try {
-    if (Date.parse(target.expiresAt) <= Date.now()) throw new Error("EXPIRED");
-    const response = await fetch(target.url, {
-      method: "PUT",
-      body: file,
-      credentials: "omit",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      headers: { "Content-Type": file.type, "If-None-Match": "*" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-    });
-    if (!response.ok) throw new ApiError("UPLOAD_FAILED", response.status);
-    signal.throwIfAborted();
+    await putRecording(target, file, signal);
     // 서명 유효시간 5분, 방 연결에 따른 보관 연장 여부는 발급 한 시간 뒤 확인한다.
     onExpiry?.(
       Math.min(Date.now() + 3600000, Date.parse(target.expiresAt) + 55 * 60000),
@@ -139,28 +128,22 @@ export async function previewSample(id: string, signal: AbortSignal) {
   return audio;
 }
 
-export async function recognizeSample(
-  id: string,
-  clips: Float32Array[],
+export async function putRecording(
+  target: z.infer<typeof ticket>,
+  file: Blob,
   signal: AbortSignal,
 ) {
-  if (!/^vs_[\w-]+$/.test(id)) throw new ApiError("VOICE_SAMPLE_INVALID", 0);
-  const response = await voiceFetch(`/api/v1/voice-samples/${id}/recognize`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      consent: true,
-      clip_samples: clips.map((c) => c.length),
-    }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
-    cache: "no-store",
+  signal.throwIfAborted();
+  if (Date.parse(target.expiresAt) <= Date.now()) throw new Error("EXPIRED");
+  const response = await fetch(target.url, {
+    method: "PUT",
+    body: file,
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    headers: { "Content-Type": file.type, "If-None-Match": "*" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   });
-  const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiError(
-      typeof data?.code === "string" ? data.code : "RECOGNITION_FAILED",
-      response.status,
-    );
-  return z.object({ texts: z.array(z.string().max(512)).length(3) }).parse(data)
-    .texts;
+  if (!response.ok) throw new ApiError("UPLOAD_FAILED", response.status);
+  signal.throwIfAborted();
 }

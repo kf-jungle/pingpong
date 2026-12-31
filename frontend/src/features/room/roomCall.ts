@@ -383,6 +383,19 @@ export function startRoomSound() {
   void active?.live?.startSound();
 }
 
+export function collectRoomVoice(
+  session: RoomSession,
+  signal: AbortSignal,
+  progress: (seconds: number) => void,
+) {
+  if (
+    !active?.live ||
+    useSession.getState().current?.entry?.session !== session
+  )
+    throw new Error("CALL_CHANGED");
+  return active.live.collectVoice(signal, progress);
+}
+
 /** 음성 연결만 끊고 남은 오류 안내도 지운다. 방에는 계속 참여한다. */
 export function leaveRoomCall() {
   if (awaitingCallRestore(useRoomCall.getState())) return;

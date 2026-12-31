@@ -1,82 +1,17 @@
 import { useState, useEffect, useRef } from "react";
-import { z } from "zod";
+import type { z } from "zod";
+import { useRoomCall } from "../room/roomCall";
+import {
+  useEnrollment,
+  startEnrollment,
+  stopEnrollment,
+} from "./roomEnrollment";
 import type { RoomSession } from "../room/roomApi";
 import { useRoomConsentEntry } from "../room/session";
 import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
-import { voiceFetch } from "./voiceApi";
+import { selection, type status } from "./roomVoiceApi";
 import { useReadySample, useSample } from "./sample";
-import { readOrChangeVoice } from "./roomVoiceSession";
-
-const status = z
-  .object({
-    voice_sample_id: z.string().nullable(),
-    voice_clone_on: z.boolean(),
-    voice_sample_consent: z.boolean(),
-    ai_processing_consent: z.boolean(),
-    transcript_consent: z.boolean(),
-    state: z.enum(["none", "ready", "collecting", "failed"]),
-  })
-  .transform((s) => ({
-    id: s.voice_sample_id,
-    enabled: s.voice_clone_on,
-    state: s.state,
-    voiceConsent: s.voice_sample_consent,
-    aiConsent: s.ai_processing_consent,
-    transcript: s.transcript_consent,
-  }));
-
-type VoiceChange = { id: string | null; enabled: boolean; grant: boolean };
-
-async function requestVoice(
-  session: RoomSession,
-  change?: VoiceChange,
-  signal?: AbortSignal,
-) {
-  const timeout = AbortSignal.timeout(10000);
-  const path =
-    "/api/v1/rooms/" +
-    encodeURIComponent(session.roomId) +
-    "/participants/me/voice-sample";
-  const response = await voiceFetch(path, {
-    method: change ? "PUT" : "GET",
-    headers: {
-      Authorization: "Bearer " + session.roomToken,
-      "Content-Type": "application/json",
-    },
-    body: change
-      ? JSON.stringify({
-          voice_sample_id: change.id,
-          voice_clone_on: change.enabled,
-          grant_voice_consent: change.grant,
-        })
-      : undefined,
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    cache: "no-store",
-  });
-  if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
-  const result = status.parse(await response.json());
-  signal?.throwIfAborted();
-  return result;
-}
-
-function selection(
-  session: RoomSession,
-  signal: AbortSignal,
-  change?: VoiceChange,
-) {
-  // 화면이 닫혀도 이미 요청한 저장은 세션의 동의 큐에서 끝까지 처리한다.
-  if (change)
-    return readOrChangeVoice(
-      session,
-      () => requestVoice(session, change),
-      () => requestVoice(session),
-    );
-  return readOrChangeVoice(session, () => {
-    signal.throwIfAborted();
-    return requestVoice(session, undefined, signal);
-  });
-}
 
 export function RoomVoice({ onReturn }: { onReturn?: () => void }) {
   const sample = useSample();
@@ -113,13 +48,27 @@ function RoomControls({
   onReturn?: () => void;
 }) {
   const sample = useSample();
+  const { phase, seconds, issue, revision } = useEnrollment();
+  const mic = useRoomCall(
+    (s) => s.call?.connection === "connected" && s.call.micOn,
+  );
+  const active = phase !== "idle";
   const clone = useRoomSession((s) =>
     s.roomId === session.roomId && s.myParticipantId === session.participantId
       ? s.voiceCloneStatus
       : null,
   );
   const pending = useRef<AbortController | null>(null);
-  const [current, setCurrent] = useState<z.infer<typeof status>>();
+  const [loaded, setLoaded] = useState<{
+    room: RoomSession;
+    revision: number;
+    value: z.infer<typeof status>;
+  }>();
+  // 등록이나 철회 직후에는 새 상태가 오기 전에 이전 버튼이 다시 보이지 않게 한다.
+  const current =
+    loaded?.room === session && loaded.revision === revision
+      ? loaded.value
+      : undefined;
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -134,12 +83,13 @@ function RoomControls({
       .then((s) => {
         if (!controller.signal.aborted) {
           setError("");
-          setCurrent(s);
+          setLoaded({ room: session, revision, value: s });
+          if (s.enabled && !s.automatic) useEnrollment.setState({ issue: "" });
         }
       })
       .catch((e) => {
         if (controller.signal.aborted) return;
-        setCurrent(undefined);
+        setLoaded(undefined);
         setError(
           e instanceof ApiError && e.status === 401
             ? "입장 정보가 만료됐어요. 다시 입장해 주세요."
@@ -150,7 +100,7 @@ function RoomControls({
       controller.abort();
       pending.current?.abort();
     };
-  }, [session, sample, revoked, retry]);
+  }, [session, sample, revoked, retry, revision]);
 
   const cloneState =
     clone && clone.voiceSampleId === current?.id ? clone.state : current?.state;
@@ -180,7 +130,7 @@ function RoomControls({
     const controller = new AbortController();
     pending.current = controller;
     function accept(result: z.infer<typeof status>) {
-      setCurrent(result);
+      setLoaded({ room: session, revision, value: result });
       if (enabled !== result.enabled) return false;
       if (
         enabled &&
@@ -191,7 +141,10 @@ function RoomControls({
       )
         return false;
       void refreshRoomSession();
-      if (enabled) onReturn?.();
+      if (enabled) {
+        useEnrollment.setState({ issue: "" });
+        onReturn?.();
+      }
       return true;
     }
     try {
@@ -223,17 +176,85 @@ function RoomControls({
       setBusy(false);
     }
   }
+  const offer =
+    !onReturn && !active && current?.aiConsent && !current.id && !sample;
+  const operating = active || current?.automatic;
+  const heading = {
+    idle:
+      current?.automatic && !current.enabled
+        ? "자동 등록이 끝나지 않았어요"
+        : "",
+    starting: "자동 등록을 시작하고 있어요",
+    collecting: mic
+      ? "내 목소리를 모으고 있어요"
+      : "마이크를 켜면 등록을 이어가요",
+    preparing: "통역에 쓸 목소리를 준비하고 있어요",
+    stopping: "자동 등록을 취소하고 있어요",
+  }[phase];
   return (
-    <div className={onReturn ? "voice-room-controls" : undefined}>
+    <div className={onReturn ? "voice-room-controls" : "room-voice-controls"}>
       <p className="h2" role="status">
-        {!current || revoked
-          ? error
-            ? "방 목소리 확인 실패"
-            : "방 목소리 확인 중"
-          : current.enabled
-            ? "이 방에서 복제 목소리 사용 중"
-            : "기본 목소리 사용 중"}
+        {heading ||
+          (!current || revoked
+            ? error
+              ? "방 목소리 확인 실패"
+              : "방 목소리 확인 중"
+            : current.enabled
+              ? "이 방에서 복제 목소리 사용 중"
+              : "기본 목소리 사용 중")}
       </p>
+      {issue && <p role="alert">{issue}</p>}
+      {offer && (
+        <>
+          <small id="auto-voice-notice">
+            {!mic && "마이크를 켜면 시작할 수 있어요. "}
+            평소처럼 말씀해 주세요. 1분 동안 말소리 6초를 모아 이 방에서만
+            목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을
+            삭제해요.
+          </small>
+          <button
+            type="button"
+            className="cr-primary"
+            disabled={!mic || busy}
+            aria-describedby="auto-voice-notice"
+            onClick={() => void startEnrollment(session)}
+          >
+            동의하고 자동 등록
+          </button>
+        </>
+      )}
+      {operating && (
+        <>
+          {phase === "collecting" && (
+            <div className="cr-voice-progress">
+              <progress
+                aria-label="모은 목소리"
+                aria-valuetext={seconds.toFixed(1) + "초 / 6초"}
+                max={6}
+                value={seconds}
+              />
+              <small aria-hidden="true">{seconds.toFixed(1)} / 6초</small>
+            </div>
+          )}
+          <small>
+            {active
+              ? "준비될 때까지 기본 목소리로 통역해요. 이 창은 닫아도 돼요."
+              : current?.enabled
+                ? "이 방에서만 사용해요. 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."
+                : "이 기기에서 모은 음성은 이어서 쓸 수 없어요. 취소한 뒤 다시 시작해 주세요."}
+          </small>
+          <button
+            type="button"
+            className="btn"
+            disabled={phase === "stopping"}
+            onClick={() => void stopEnrollment(session, current?.id)}
+          >
+            {current?.enabled && !active
+              ? "복제 끄고 임시 목소리 삭제"
+              : "자동 등록 취소"}
+          </button>
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {!current && error && (
         <button
@@ -259,7 +280,7 @@ function RoomControls({
             : "방으로 돌아가기"}
         </button>
       )}
-      {current && !revoked && (current.enabled || selectedId) && (
+      {current && !operating && !revoked && (current.enabled || selectedId) && (
         <button
           type="button"
           role={applying ? undefined : "switch"}

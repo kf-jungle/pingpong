@@ -34,9 +34,8 @@ class QwenCloneClient {
                 lang);
     }
 
-    byte[] previewProfile(java.util.UUID registration) {
-        return synthesizeInput(
-                "voice", VoiceProfileClient.name(registration), "안녕하세요. 준비되면 함께 출발해요.", "ko");
+    byte[] previewProfile(java.util.UUID registration, String text) {
+        return synthesizeInput("voice", VoiceProfileClient.name(registration), text, "ko");
     }
 
     private byte[] synthesizeInput(String key, String source, String text, String lang) {

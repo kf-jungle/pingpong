@@ -39,6 +39,7 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useRoom, type Room } from "./useRoom";
+import { useEnrollment } from "../voice/roomEnrollment";
 import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
@@ -660,11 +661,24 @@ function RoomView({
   const cloneOn = useRoomSession(
     (s) => s.mySettings?.voiceCloneOn && s.voiceCloneStatus?.state !== "failed",
   );
-  const cloneLabel = consentEntry?.consent.voiceEnrollment
-    ? cloneOn
-      ? "복제 켜짐"
-      : "복제 꺼짐"
-    : undefined;
+  const enrollment = useEnrollment((s) => s.phase);
+  const enrollmentIssue = useEnrollment((s) => s.issue);
+  const cloneLabel =
+    enrollment === "starting"
+      ? "등록 시작 중"
+      : enrollment === "collecting"
+        ? "목소리 수집 중"
+        : enrollment === "preparing"
+          ? "복제 준비 중"
+          : enrollment === "stopping"
+            ? "등록 취소 중"
+            : enrollmentIssue
+              ? "등록 확인"
+              : consentEntry?.consent.voiceEnrollment
+                ? cloneOn
+                  ? "복제 켜짐"
+                  : "복제 꺼짐"
+                : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
   const canInvite = host && !!room.invite && !!session;
 
@@ -820,7 +834,9 @@ function RoomView({
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
-          <Link to="/screens/voice-enroll">목소리 등록 및 샘플 관리</Link>
+          {enrollment === "idle" && (
+            <Link to="/screens/voice-enroll">직접 녹음 및 샘플 관리</Link>
+          )}
         </RoomDialog>
       )
     ) : panel === "consent" ? (

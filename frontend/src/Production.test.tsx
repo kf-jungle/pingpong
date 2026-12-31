@@ -442,7 +442,7 @@ test("직접 연 초대 링크는 서버에서 확인한 방의 프로필로 연
 test("배포본에서도 목소리를 관리하고 기본 목소리로 로그인 화면에 돌아올 수 있다", async () => {
   open("/screens/set-myvoice");
   const back = await screen.findByRole("button", {
-    name: "기본 목소리로 계속",
+    name: "돌아가기",
   });
   expect(screen.queryByLabelText("4단계 중 4단계")).toBeNull();
   fireEvent.click(back);
@@ -456,7 +456,7 @@ test("삭제 결과를 확인할 수 없을 때 녹음 화면 안에 안내를 �
   render(<App />);
   const notice = await screen.findByText(message);
   expect(notice.closest(".voice-enrollment")).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "기본 목소리로 계속" }));
+  fireEvent.click(screen.getByRole("button", { name: "돌아가기" }));
   await screen.findByLabelText("초대 코드 또는 링크");
   expect(screen.queryByText(message)).toBeNull();
 });

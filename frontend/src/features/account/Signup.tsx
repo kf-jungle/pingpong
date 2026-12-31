@@ -18,7 +18,7 @@ import { PasswordField } from "./PasswordField";
 import { passwordError } from "./accountRules";
 import { forgetSignupPassword, useSignup } from "./signupDraft";
 
-const steps = ["프로필", "언어와 동의", "목소리"];
+const steps = ["프로필", "언어와 동의"];
 
 function SignupPage({
   step,
@@ -36,7 +36,10 @@ function SignupPage({
           <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
         </p>
         <div className="x-gp">
-          <ol className="gt-steps" aria-label={`3단계 중 ${step}단계`}>
+          <ol
+            className="gt-steps"
+            aria-label={`${steps.length}단계 중 ${step}단계`}
+          >
             {steps.map((name, i) => (
               <li
                 key={name}
@@ -188,7 +191,7 @@ export function SignupProfile() {
 
 export function SignupConsent() {
   const navigate = useNavigate();
-  // 가입에 성공하면 회원이 되지만 목소리 등록으로 넘어갈 때까지는 이 화면을 유지한다.
+  // 가입에 성공하면 회원이 되지만 홈으로 넘어갈 때까지는 이 화면을 유지한다.
   const [joined] = useState(() => !!currentMember());
   const draft = useSignup();
   // 가입에 성공하면 비밀번호를 바로 지우므로 화면을 열 때만 확인한다.
@@ -218,11 +221,8 @@ export function SignupConsent() {
     },
     networkMode: "always",
     onSuccess(member) {
-      void navigate("/screens/voice-enroll", {
-        replace: true,
-        state: { signup: true },
-      });
       setMember(member);
+      void navigate("/screens/home", { replace: true });
       forgetSignupPassword();
     },
     onError(error) {
