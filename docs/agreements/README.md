@@ -55,7 +55,7 @@
 
 | 키 | 담당·방향 | 호출·이벤트·근거 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|---|
-| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 차단이 불확실하면 지호가 보류. 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
+| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 명령인지 불확실하면 지호가 명령으로 넘기지 않음. 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
 | <a id="n02"></a>N02 [타입·값](fields.md#n02) | [상철 명령](../features/permissions.md#agent) → [영민 방](../features/entry.md#room) | [get_invite_code](../api/ai-interface.md#7-에이전트) | 방·요청자와 room_code_view 권한 확인 | 현재 유효한 6자리 코드를 요청자에게만 반환 | 영민이 무권한 조회 거부. 미발급이면 상철이 안내만 하는 안. 새 코드 생성 금지 |
 | <a id="n03"></a>N03 [타입·값](fields.md#n03) | [상철 승인](../features/permissions.md#agent) ↔ [소희 소켓](../features/client.md#client) | [agent.confirm_request · agent.confirm · agent.reply](../api/websocket.md#4-에이전트-이벤트) | 명령 ID·변경값과 요청자의 승인 여부 | 상철이 권한 재확인 후 실행 결과 반환. 소희가 개인 화면에 표시 | 거절·만료 시 상철이 변경 중지. 소희가 끝난 명령의 늦은 응답 제외 |
 | <a id="n04"></a>N04 [타입·값](fields.md#n04) | [상철 채널](../features/chat.md#server) → [영민 참여](../features/entry.md#room) | [POST /channels/{channel_id}/join](../api/p0/glossary-server-translation.md#서버와-채널) · [joinRoom](../api/tts-room-functions.md#67-joinroom) | 채널·회원, 발화/청취 언어·동의 | 방·참여자 ID와 [지호의 두 토큰](#e02) | 상철이 채널 접근 거부 시 입장 중지. 영민이 중복·정원·동의 위반 차단 |
@@ -79,3 +79,5 @@
 ## 합의 이력
 
 [기록 방법](../decisions/README.md#discord) · 관련 연결 키를 붙인다. 같은 기능 문서 안의 두 기능이라도 주고받는 값이나 실패 처리에 대한 합의는 여기에 남긴다.
+
+- 2026-12-30 · N01 · 비공개 명령이 들리는 범위(D2) · 소희·지호·영민·상철 · 명령하는 원음은 막지 않는다. 통역음과 자막에서는 빼고 응답은 요청자만 듣는다. 음량 조절 같은 명령은 들려도 곤란하지 않고, 원음까지 막으려면 버튼을 누르거나 원음을 늦춰야 해서다. QA에서 써 본 뒤 다시 정한다 · 디스코드에서 제안 후 합의

@@ -1,0 +1,385 @@
+import { webcrypto } from "node:crypto";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import draftRequest from "../../../../contracts/agent/draft.request.json";
+import draftResponse from "../../../../contracts/agent/draft.response.json";
+import { App } from "../../App";
+import { ApiError } from "../../shared/api/client";
+import { useAccount } from "../account/account";
+import * as accountApi from "../account/accountApi";
+import * as roomApi from "../room/roomApi";
+import { useSession } from "../room/session";
+
+const member = {
+  nickname: "연습회원",
+  tag: "1234",
+  email: null,
+  hasPassword: false,
+  speakLang: "ko" as const,
+  listenLang: "en" as const,
+  aiProcessing: true,
+};
+const everything = {
+  name: "바람칼 4/5 아무나",
+  game: "lol",
+  map: null,
+  capacity: 5,
+  visibility: "public",
+};
+
+const created = () =>
+  Response.json({
+    room_id: "r_new",
+    participant_id: "p_new",
+    room_token: "<room_token>",
+    livekit_token: "<livekit_token>",
+    invite_url: "https://example.test/i/new-link",
+  });
+
+const answer = vi.fn<() => Promise<Response>>();
+const create = vi.fn<() => Promise<Response>>();
+let sent: { path: string; body: Record<string, unknown> }[] = [];
+
+beforeEach(() => {
+  sent = [];
+  answer.mockReset().mockResolvedValue(Response.json(draftResponse));
+  create
+    .mockReset()
+    .mockResolvedValue(
+      Response.json({ code: "INVALID_REQUEST" }, { status: 422 }),
+    );
+  vi.spyOn(accountApi, "fetchMe").mockResolvedValue(member);
+  vi.spyOn(accountApi, "patchMe").mockResolvedValue(member);
+  vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
+  vi.stubEnv("DEV", false);
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (init.body) sent.push({ path, body: JSON.parse(String(init.body)) });
+    if (path === "/api/v1/rooms/draft") return answer();
+    if (path === "/api/v1/rooms") return create();
+    return new Response(null, { status: 204 });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  useAccount.setState({ status: "checking" }, true);
+  useSession.setState({ current: null });
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  sessionStorage.clear();
+  history.replaceState(null, "", "/");
+});
+
+const button = (name: string) =>
+  screen.getByRole<HTMLButtonElement>("button", { name });
+const panel = () =>
+  within(screen.getByRole("complementary", { name: "PingPong AI" }));
+const field = (name: string) =>
+  panel().getByLabelText<HTMLInputElement | HTMLSelectElement>(name);
+const chosen = (name: string) =>
+  screen.getByRole<HTMLInputElement>("radio", { name }).checked;
+const drafts = () => sent.filter(({ path }) => path.endsWith("/draft"));
+const creations = () => sent.filter(({ path }) => path === "/api/v1/rooms");
+
+async function ask(text: string) {
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "AI" }));
+  fireEvent.change(field("만들고 싶은 방"), { target: { value: text } });
+  fireEvent.click(button("보내기"));
+}
+
+test("문장에 없던 값만 기본값으로 채워 묶고, 누르기 전에는 방을 만들지 않는다", async () => {
+  await ask(draftRequest.text);
+  await screen.findByText("이렇게 만들까요?");
+  expect(drafts().map(({ body }) => body)).toEqual([draftRequest]);
+  expect(field("방 이름").value).toBe(draftResponse.name);
+  expect(field("게임").value).toBe("lol");
+  const unsaid = within(screen.getByRole("group", { name: "안 적은 항목" }));
+  expect(unsaid.getByText("5명")).toBeTruthy();
+  expect(unsaid.getByRole("radio", { name: "비공개 · 초대만" })).toBeTruthy();
+  expect(unsaid.queryByLabelText("게임")).toBeNull();
+  expect(chosen("비공개 · 초대만")).toBe(true);
+  expect(creations()).toEqual([]);
+
+  fireEvent.click(button("한 명 줄이기"));
+  fireEvent.click(screen.getByRole("radio", { name: "공개" }));
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(1));
+  expect(creations()[0].body).toMatchObject({
+    name: draftResponse.name,
+    game: "lol",
+    capacity: 4,
+    visibility: "public",
+    nickname: member.nickname,
+    speak_lang: "ko",
+    listen_lang: "en",
+    consents: { ai_processing: true, voice_sample: false, transcript: false },
+  });
+  // 실패하면 고친 값을 그대로 두고 이유를 알린다.
+  await screen.findByText("방 이름과 닉네임 등 입력 내용을 확인해 주세요.");
+  expect(screen.getByText("4명")).toBeTruthy();
+});
+
+test("방을 만들면 바로 그 방으로 들어간다", async () => {
+  create.mockResolvedValue(created());
+  await ask("바람칼 4/5 아무나");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await waitFor(() => expect(location.pathname).toBe("/rooms/current"));
+  expect(useSession.getState().current).toMatchObject({
+    roomId: "r_new",
+    freshHost: true,
+  });
+  expect(
+    screen.queryByRole("complementary", { name: "PingPong AI" }),
+  ).toBeNull();
+});
+
+test("방이 만들어졌는지 모르면 같은 설정으로 다시 확인하게 한다", async () => {
+  create
+    .mockResolvedValueOnce(
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+    )
+    .mockResolvedValueOnce(created());
+  answer.mockResolvedValue(Response.json(everything));
+  await ask(everything.name);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
+  expect(
+    screen.getByText(/^이전 방 생성 결과를 확인할 수 없어요/),
+  ).toBeTruthy();
+  fireEvent.click(button("만들기"));
+  fireEvent.click(button("그래도 방 만들기"));
+  await waitFor(() => expect(location.pathname).toBe("/rooms/current"));
+  // 같은 요청 번호로 보내야 서버가 방을 두 개 만들지 않는다.
+  const [first, second] = creations().map(({ body }) => body);
+  expect(second).toEqual(first);
+});
+
+test("다른 기기에서 방에 있으면 이유를 알리고 다시 확인할 수 있다", async () => {
+  create.mockResolvedValue(
+    Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
+  fireEvent.click(button("참여 상태 다시 확인"));
+  await waitFor(() => expect(panel().queryByRole("alert")).toBeNull());
+  expect(creations()).toHaveLength(1);
+});
+
+test("늦게 끝난 참여 확인이 새로 보낸 방 만들기를 지우지 않는다", async () => {
+  create.mockResolvedValueOnce(
+    Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
+  let left!: (state: { state: "none" }) => void;
+  vi.mocked(roomApi.currentRoomSession).mockReturnValueOnce(
+    new Promise((done) => {
+      left = done;
+    }),
+  );
+  let finish!: (response: Response) => void;
+  create.mockReturnValueOnce(
+    new Promise((done) => {
+      finish = done;
+    }),
+  );
+  fireEvent.click(button("참여 상태 다시 확인"));
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(2));
+  await act(async () => {
+    left({ state: "none" });
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  finish(Response.json({ code: "INVALID_REQUEST" }, { status: 422 }));
+  await panel().findByRole("alert");
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(3));
+});
+
+test("휴대폰에서는 AI 창에 가려진 홈으로 초점이 가지 않는다", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 760px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  const toggle = await screen.findByRole("button", { name: "AI" });
+  const home = toggle.closest("[data-screen]");
+  expect(home?.hasAttribute("inert")).toBe(false);
+  fireEvent.click(toggle);
+  expect(home?.hasAttribute("inert")).toBe(true);
+  fireEvent.click(button("PingPong AI 닫기"));
+  expect(home?.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+});
+
+test("모두 적은 문장에는 기본값 상자를 보이지 않는다", async () => {
+  answer.mockResolvedValue(Response.json(everything));
+  await ask(everything.name);
+  await screen.findByText("이렇게 만들까요?");
+  expect(screen.queryByText("안 적은 항목")).toBeNull();
+  expect(screen.getByText("5명")).toBeTruthy();
+  expect(chosen("공개")).toBe(true);
+});
+
+test("게임을 찾지 못하면 고를 때까지 만들 수 없고 인원은 고른 게임을 따른다", async () => {
+  answer.mockResolvedValue(
+    Response.json({ ...draftResponse, name: "가볍게 한 판", game: null }),
+  );
+  await ask("가볍게 한 판");
+  await screen.findByText("게임을 골라 주세요.");
+  expect(button("이대로 방 만들기").disabled).toBe(true);
+  expect(screen.getByText("4명")).toBeTruthy();
+  fireEvent.change(field("게임"), { target: { value: "valorant" } });
+  expect(screen.getByText("이렇게 만들까요?")).toBeTruthy();
+  expect(screen.getByText("5명")).toBeTruthy();
+  expect(button("이대로 방 만들기").disabled).toBe(false);
+});
+
+test("맵은 찾았을 때만 보이고 게임을 바꾸면 보내지 않는다", async () => {
+  answer.mockResolvedValue(
+    Response.json({ ...everything, game: "pubg", map: "erangel", capacity: 4 }),
+  );
+  await ask("에란겔 스쿼드");
+  await screen.findByText("이렇게 만들까요?");
+  expect(field("맵").value).toBe("erangel");
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(1));
+  expect(creations()[0].body.map).toBe("erangel");
+  await screen.findByRole("alert");
+  fireEvent.change(field("게임"), { target: { value: "lol" } });
+  expect(panel().queryByLabelText("맵")).toBeNull();
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(2));
+  expect(creations()[1].body).not.toHaveProperty("map");
+});
+
+test("초안에 실패하면 같은 문장으로 다시 시도하거나 직접 만들 수 있다", async () => {
+  answer.mockResolvedValueOnce(
+    Response.json({ code: "AI_FAILED" }, { status: 502 }),
+  );
+  await ask("칼바람 할 사람");
+  await screen.findByText("초안을 만들지 못했어요.");
+  fireEvent.click(button("다시 시도"));
+  await screen.findByText("이렇게 만들까요?");
+  expect(drafts().map(({ body }) => body.text)).toEqual([
+    "칼바람 할 사람",
+    "칼바람 할 사람",
+  ]);
+  cleanup();
+  answer.mockResolvedValueOnce(
+    Response.json({ code: "AI_FAILED" }, { status: 502 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(await screen.findByRole("button", { name: "직접 만들기" }));
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
+  expect(screen.getByText("방 설정", { selector: ".room-step" })).toBeTruthy();
+});
+
+test("AI 처리에 동의한 적이 없으면 초안을 채운 채 동의부터 받는다", async () => {
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: null,
+  });
+  answer.mockResolvedValue(Response.json(everything));
+  await ask(everything.name);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
+  expect(creations()).toEqual([]);
+  fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
+  fireEvent.click(button("만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(1));
+  expect(creations()[0].body).toMatchObject({
+    name: everything.name,
+    game: "lol",
+    capacity: 5,
+    visibility: "public",
+  });
+});
+
+test("AI 버튼은 회원의 홈에만 있고, 닫으면 버튼으로 초점이 돌아온다", async () => {
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  const toggle = await screen.findByRole("button", { name: "AI" });
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(field("만들고 싶은 방"));
+  fireEvent.click(button("바람칼 4/5 아무나"));
+  expect(field("만들고 싶은 방").value).toBe("바람칼 4/5 아무나");
+  expect(drafts()).toEqual([]);
+  fireEvent.keyDown(field("만들고 싶은 방"), { key: "Escape" });
+  expect(
+    screen.queryByRole("complementary", { name: "PingPong AI" }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(toggle);
+  cleanup();
+
+  history.replaceState(null, "", "/screens/explore");
+  render(<App />);
+  await screen.findByRole("heading", { name: "게임별 서버 찾기" });
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+});
+
+test("게스트에게는 AI 버튼을 보이지 않는다", async () => {
+  vi.mocked(accountApi.fetchMe).mockRejectedValue(
+    new ApiError("LOGIN_REQUIRED", 401),
+  );
+  history.replaceState(null, "", "/screens/explore");
+  render(<App />);
+  await screen.findByRole("heading", { name: "게임별 서버 찾기" });
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  cleanup();
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  await screen.findByRole("heading", { name: "로그인" });
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+});
+
+test("만드는 중에는 새 문장을 보낼 수 없고, 다른 화면으로 가면 실패해도 다시 데려오지 않는다", async () => {
+  let finish!: (response: Response) => void;
+  create.mockReturnValue(
+    new Promise((done) => {
+      finish = done;
+    }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await waitFor(() => expect(creations()).toHaveLength(1));
+  fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
+  expect(button("보내기").disabled).toBe(true);
+  fireEvent.click(screen.getAllByRole("link", { name: "친구" })[0]);
+  await waitFor(() => expect(location.pathname).toBe("/screens/friends"));
+  await act(async () => {
+    finish(Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }));
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  expect(location.pathname).toBe("/screens/friends");
+  expect(drafts()).toHaveLength(1);
+});

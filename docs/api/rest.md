@@ -86,7 +86,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/rooms/{room_id}` | 방 상태·참여자·내 설정 조회 (재접속 시 복구용) | Participant |
 | P0 | GET | `/invites/{code}` | 초대 정보 조회. 링크 코드와 6자리 코드 공용 | Public |
 | P0 | POST | `/invites/{code}/join` | 입장, `room_token`·`livekit_token` 발급 | Public |
-| P0 | POST | `/rooms/{room_id}/invite-message` | 초대 문구 번역 생성 | Participant |
+| P0 | POST | `/rooms/{room_id}/invite-message` | 고른 언어와 말투로 초대 문구 생성 | Participant |
 | P0 | GET | `/room-sessions/current` | 세션에 연결된 현재 참여 조회 | Session |
 | P0 | POST | `/room-sessions/resume` | 기존 참여자로 복귀, 방·통화 토큰 교체 | Session |
 | P0 | PUT | `/rooms/{room_id}/participants/me/call` | 통화 연결 확인 또는 방 대기 전환 | Participant |
@@ -636,7 +636,7 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 | P2 | 신고 · 제재 | 의심스러운 DM 경고 | 메시지 응답의 경고 표시 값 |
 | P2 | 개인 통화 · 화면 공유 | 영상 통화 | LiveKit SDK (통화 API 공용) |
 | P2 | 개인 통화 · 화면 공유 | 카메라 설정 | 클라이언트 |
-| P0 | AI 에이전트 | 비공개 음성 호출과 확인 | Python 워커 → Spring Boot `POST /internal/voice-commands`. 명령 원음·번역음은 팀에 송출하지 않음 |
+| P0 | AI 에이전트 | 비공개 음성 호출과 확인 | Python 워커 → Spring Boot `POST /internal/voice-commands`. 명령은 팀 통역음과 자막에 내보내지 않음. 원음은 막지 않음 |
 | P0 | AI 에이전트 | 팀원별 음량·원음 청취 | 요청자에게만 `client.command` 전달. 해당 기기가 실행 후 결과 회신 |
 | P0 | AI 에이전트 | 방 코드 조회·방 용어 교정 | 코드 조회는 재발급 없이 본인에게만 응답. 용어 교정은 권한 검사와 승인 후 이 방에만 반영 |
 | P1 | AI 에이전트 | 방 생성 명령 | 확인 후 기존 방 생성 로직 실행 |
