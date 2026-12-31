@@ -37,7 +37,7 @@ export function ServerTree({ onSelect }: { onSelect: () => void }) {
         )}
       </h3>
       {servers.isPending && <p role="status">불러오는 중…</p>}
-      {servers.isError && !servers.data && (
+      {servers.isError && (
         <Retry
           text="서버 목록을 불러오지 못했어요."
           retry={() => void servers.refetch()}
@@ -134,9 +134,13 @@ function ServerItem({
       </div>
       <div id={id} hidden={!open}>
         {open && server.isPending && <p role="status">불러오는 중…</p>}
-        {open && server.isError && !data && (
+        {open && server.error && (
           <Retry
-            text="채널을 불러오지 못했어요."
+            text={
+              server.denied
+                ? "이 서버를 볼 수 없어요."
+                : "채널을 불러오지 못했어요."
+            }
             retry={() => void server.refetch()}
           />
         )}

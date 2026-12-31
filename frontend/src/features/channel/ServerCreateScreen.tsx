@@ -34,9 +34,11 @@ export function ServerCreateScreen() {
   async function create(name: string) {
     const { serverId } = await createServer({ name, template });
     await client.invalidateQueries({ queryKey: ["servers"] });
-    openServer(serverId);
-    // 휴대폰은 메뉴가 접혀 있어 새 서버가 보이지 않는다.
-    await navigate("/screens/home", { state: { openMenu: true } });
+    return () => {
+      openServer(serverId);
+      // 휴대폰은 메뉴가 접혀 있어 새 서버가 보이지 않는다.
+      void navigate("/screens/home", { state: { openMenu: true } });
+    };
   }
   useEffect(() => {
     document.title = title + " · PingPong";

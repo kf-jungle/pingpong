@@ -64,6 +64,8 @@ beforeEach(() => {
     if (init.body) sent.push({ path, body: JSON.parse(String(init.body)) });
     if (path === "/api/v1/rooms/draft") return answer();
     if (path === "/api/v1/rooms") return create();
+    // 홈 메뉴가 내 서버를 읽는다.
+    if (path === "/api/v1/servers") return Response.json({ items: [] });
     return new Response(null, { status: 204 });
   });
 });

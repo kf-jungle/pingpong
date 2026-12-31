@@ -76,13 +76,14 @@ export function createChannel(
   return request("R056", channel, { params: { server_id: serverId }, body });
 }
 
-/** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 보관한다. */
+/** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
 function useServerKey() {
   const member = useMember();
   return ["servers", member && member.nickname + "#" + member.tag];
 }
 
-const options = { networkMode: "always", retry: false } as const;
+// 닉네임은 바꿀 수 있어 다른 회원이 같은 키를 쓸 수 있다. 서버를 보는 화면이 없으면 받은 내용을 바로 지운다.
+const options = { networkMode: "always", retry: false, gcTime: 0 } as const;
 
 export function useServers() {
   const key = useServerKey();
@@ -98,7 +99,7 @@ export function useServers() {
 
 export function useServer(serverId: string | null) {
   const key = useServerKey();
-  return useQuery({
+  const { data, error, isPending, refetch } = useQuery({
     ...options,
     queryKey: [...key, "detail", serverId],
     queryFn: ({ signal }) =>
@@ -108,6 +109,9 @@ export function useServer(serverId: string | null) {
       }),
     enabled: key[1] !== null && serverId !== null,
   });
+  // 다시 읽다가 실패해도 전에 받은 내용은 남는다. 볼 권한을 잃었으면 숨긴다.
+  const denied = error instanceof ApiError && error.code === "FORBIDDEN";
+  return { data: denied ? undefined : data, denied, error, isPending, refetch };
 }
 
 /** 주소에 적힌 채널. 새로고침하거나 주소를 다시 열어도 같은 채널을 고른다. */
@@ -119,15 +123,23 @@ export function useSelectedChannel() {
   };
 }
 
-export type OpenChannel = { pending: boolean; channel: Channel | undefined };
+export type OpenChannel = {
+  guest: boolean;
+  pending: boolean;
+  failed: boolean;
+  channel: Channel | undefined;
+};
 
 /** 주소에 채널이 적혀 있을 때만 값이 있다. */
 export function useOpenChannel(): OpenChannel | null {
   const { serverId, channelId } = useSelectedChannel();
+  const member = useMember();
   const server = useServer(serverId);
   if (serverId === null || channelId === null) return null;
   return {
+    guest: !member,
     pending: server.isPending,
+    failed: !!server.error && !server.denied,
     channel: server.data?.channels.find((c) => c.channelId === channelId),
   };
 }

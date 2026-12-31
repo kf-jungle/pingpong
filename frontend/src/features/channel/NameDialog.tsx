@@ -1,4 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { useMutation } from "@tanstack/react-query";
 import { RequiredField } from "../room/formFields";
 import { RoomDialog } from "../room/RoomDialog";
@@ -20,8 +26,8 @@ export function NameDialog({
   placeholder: string;
   submitText: string;
   close: () => void;
-  /** 새 목록을 보여 주고 창을 닫는 일까지 마친다. 실패하면 입력을 남기고 이유를 보여 준다. */
-  submit: (name: string) => Promise<void>;
+  /** 저장한 뒤, 창이 아직 열려 있을 때 할 일을 돌려준다. */
+  submit: (name: string) => Promise<() => void>;
   before?: ReactNode;
   after?: ReactNode;
 }) {
@@ -29,16 +35,32 @@ export function NameDialog({
   const [missing, setMissing] = useState(false);
   // isPending은 다음 렌더링에야 바뀐다. 그 전에 두 번 누르면 두 개가 만들어지므로 누르는 순간 막는다.
   const sent = useRef(false);
+  // 저장하는 동안 뒤로 가면 보고 있던 화면에 그대로 둔다.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const save = useMutation({
-    mutationFn: submit,
+    mutationFn: async (value: string) => {
+      const finish = await submit(value);
+      if (shown.current) finish();
+    },
     networkMode: "always",
     onError: () => {
       sent.current = false;
     },
   });
   const busy = save.isPending || save.isSuccess;
+  // 저장하는 동안 닫고 다시 만들면 같은 것이 두 개 생긴다. 요청은 10초 안에 끝난다.
+  const leave = (event?: SyntheticEvent) => {
+    if (sent.current) event?.preventDefault();
+    else close();
+  };
   return (
-    <RoomDialog title={title} close={close}>
+    <RoomDialog title={title} close={leave}>
       <div className="room-page room-create">
         <form
           className="room-card"
@@ -75,7 +97,7 @@ export function NameDialog({
           </fieldset>
           {save.isError && <p role="alert">{serverError(save.error)}</p>}
           <div className="room-actions">
-            <button type="button" onClick={close}>
+            <button type="button" disabled={busy} onClick={leave}>
               취소
             </button>
             <button type="submit" disabled={busy}>

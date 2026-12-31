@@ -39,7 +39,7 @@ export function ChannelCreateDialog({
         category_id: categoryId,
       });
     await client.invalidateQueries({ queryKey: ["servers"] });
-    close();
+    return close;
   }
   const category = kind === "category";
   return (

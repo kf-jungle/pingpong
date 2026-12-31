@@ -184,9 +184,9 @@ class ServerServiceTests {
         db.sql(
                         """
                         INSERT INTO channels (channel_id, server_id, category_id, name, type)
-                        VALUES ('c_1', 's_1', NULL, '공지', 'announcement'),
-                               ('c_2', 's_1', 'cat_1', '모집', 'text'),
-                               ('c_3', 's_1', 'cat_1', '음성 1', 'voice')
+                        VALUES ('c_1', 's_1', 'cat_1', '모집', 'text'),
+                               ('c_2', 's_1', 'cat_1', '음성 1', 'voice'),
+                               ('c_3', 's_1', NULL, '공지', 'announcement')
                         """)
                 .update();
         for (var user : List.of("u_1", "u_2")) {

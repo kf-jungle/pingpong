@@ -508,14 +508,6 @@ P0 API 19개다.
   "channels": [
     {
       "channel_id": "c_1",
-      "category_id": null,
-      "name": "공지",
-      "type": "announcement",
-      "participants": null,
-      "langs": null
-    },
-    {
-      "channel_id": "c_2",
       "category_id": "cat_1",
       "name": "모집",
       "type": "text",
@@ -523,12 +515,20 @@ P0 API 19개다.
       "langs": null
     },
     {
-      "channel_id": "c_3",
+      "channel_id": "c_2",
       "category_id": "cat_1",
       "name": "음성 1",
       "type": "voice",
       "participants": 0,
       "langs": []
+    },
+    {
+      "channel_id": "c_3",
+      "category_id": null,
+      "name": "공지",
+      "type": "announcement",
+      "participants": null,
+      "langs": null
     }
   ],
   "members": [
