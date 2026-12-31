@@ -119,11 +119,11 @@ test("고른 기간으로 링크를 만들고 새 목록을 보여 준다", asyn
   ).toBeTruthy();
 });
 
-test("지울 수 있는 링크에만 지우기를 두고 확인한 뒤 지운다", async () => {
-  let items = [mine, { ...other, can_delete: false }];
+test("내 링크를 맨 위에 두고, 지울 수 있는 링크만 확인한 뒤 지운다", async () => {
+  let items = [{ ...other, can_delete: false }, mine];
   answers["GET /servers/s_1/invites"] = () => Response.json({ items });
   answers["DELETE /servers/s_1/invites/Qm4Zt8"] = () => {
-    items = items.slice(1);
+    items = items.slice(0, 1);
     return new Response(null, { status: 204 });
   };
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

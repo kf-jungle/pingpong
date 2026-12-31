@@ -115,7 +115,10 @@ function Invites({
     );
   const busy = create.isPending || remove.isPending;
   const error = create.error ?? remove.error;
-  const mine = data.some((invite) => invite.createdBy === userId);
+  const isMine = (invite: ServerInvite) => invite.createdBy === userId;
+  const mine = data.some(isMine);
+  // 새 링크로 바꾸면 만든 순서가 맨 뒤가 되므로, 방금 만든 내 링크를 위로 올린다.
+  const ordered = data.toSorted((a, b) => +isMine(b) - +isMine(a));
   return (
     <>
       <section aria-label="새 초대 링크">
@@ -154,11 +157,11 @@ function Invites({
       </section>
       {data.length ? (
         <ul aria-label="사용 중인 초대 링크" aria-busy={invites.isFetching}>
-          {data.map((invite) => (
+          {ordered.map((invite) => (
             <InviteRow
               key={invite.code}
               invite={invite}
-              mine={invite.createdBy === userId}
+              mine={isMine(invite)}
               busy={busy}
               remove={() => {
                 if (
