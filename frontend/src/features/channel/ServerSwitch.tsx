@@ -2,11 +2,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Compass, House, Plus, Users } from "lucide-react";
 import { Link } from "react-router";
 import { Retry } from "./Retry";
-import { serverPath, useServers } from "./serverApi";
+import { serverPath, useServers, type OpenServer } from "./serverApi";
 import "./servers.css";
 
-/** 맨 위 이름을 누르면 홈과 내 서버를 오간다. serverId가 null이면 홈이다. */
-export function ServerSwitch({ serverId }: { serverId: string | null }) {
+/** 맨 위 이름을 누르면 홈과 내 서버를 오간다. current가 null이면 홈이다. */
+export function ServerSwitch({
+  current,
+}: {
+  current: Pick<OpenServer, "serverId" | "name"> | null;
+}) {
   const servers = useServers();
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -35,10 +39,6 @@ export function ServerSwitch({ serverId }: { serverId: string | null }) {
       window.removeEventListener("focusin", leave);
     };
   }, [open]);
-  const name = serverId
-    ? (servers.data?.find((server) => server.serverId === serverId)?.name ??
-      "서버")
-    : "홈";
   return (
     <>
       <button
@@ -50,7 +50,7 @@ export function ServerSwitch({ serverId }: { serverId: string | null }) {
         onClick={() => setOpen(!open)}
       >
         <img className="sy-mark" src="/pingpong.svg" alt="" />
-        <b className="t">{name}</b>
+        <b className="t">{current ? (current.name ?? "서버") : "홈"}</b>
         <ChevronDown className="ic" aria-hidden="true" />
       </button>
       {open && (
@@ -63,7 +63,7 @@ export function ServerSwitch({ serverId }: { serverId: string | null }) {
           <Link
             className="sy-item"
             to="/screens/home"
-            aria-current={serverId ? undefined : "true"}
+            aria-current={current ? undefined : "true"}
             onClick={close}
           >
             <House className="ic" aria-hidden="true" />
@@ -78,23 +78,24 @@ export function ServerSwitch({ serverId }: { serverId: string | null }) {
             />
           )}
           {servers.data?.length === 0 && <p>아직 서버가 없어요.</p>}
-          {servers.data?.map((server) => (
-            <Link
-              className="sy-item"
-              key={server.serverId}
-              to={serverPath(server.serverId)}
-              // 휴대폰은 메뉴가 접혀 있어 고른 서버의 채널이 보이지 않는다.
-              state={{ openMenu: true }}
-              aria-current={server.serverId === serverId ? "true" : undefined}
-              onClick={close}
-            >
-              <Users className="ic" aria-hidden="true" />
-              <span className="t">{server.name}</span>
-              {server.serverId === serverId && (
-                <Check className="ic" aria-hidden="true" />
-              )}
-            </Link>
-          ))}
+          {servers.data?.map((server) => {
+            const chosen = server.serverId === current?.serverId;
+            return (
+              <Link
+                className="sy-item"
+                key={server.serverId}
+                to={serverPath(server.serverId)}
+                // 휴대폰은 메뉴가 접혀 있어 고른 서버의 채널이 보이지 않는다.
+                state={{ openMenu: true }}
+                aria-current={chosen ? "true" : undefined}
+                onClick={close}
+              >
+                <Users className="ic" aria-hidden="true" />
+                <span className="t">{server.name}</span>
+                {chosen && <Check className="ic" aria-hidden="true" />}
+              </Link>
+            );
+          })}
           <hr />
           <Link className="sy-item" to="/screens/server-create" onClick={close}>
             <Plus className="ic" aria-hidden="true" />

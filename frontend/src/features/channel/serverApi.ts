@@ -132,7 +132,7 @@ export type OpenServer = {
   guest: boolean;
   pending: boolean;
   failed: boolean;
-  /** 채널이 하나도 없다. */
+  /** 채널이 하나도 없는 서버를 열었다. 사라진 채널의 주소와 구분한다. */
   empty: boolean;
   canCreateChannel: boolean;
   name: string | undefined;
@@ -153,7 +153,7 @@ export function useOpenServer(): OpenServer | null {
     guest: !member,
     pending: server.isPending,
     failed: server.failed,
-    empty: channels?.length === 0,
+    empty: channelId === null && channels?.length === 0,
     canCreateChannel: !!server.data?.canCreateChannel,
     name: server.data?.server.name,
     // 서버만 고르면 첫 글 채널을 연다.

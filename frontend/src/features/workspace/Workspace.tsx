@@ -106,7 +106,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
             <aside className="sy-side">
               <div className="sy-server">
                 {member && !setting ? (
-                  <ServerSwitch serverId={server?.serverId ?? null} />
+                  <ServerSwitch
+                    // 뒤로 가기로 서버가 바뀌어도 열려 있던 목록을 닫는다.
+                    key={server?.serverId}
+                    current={server}
+                  />
                 ) : (
                   <Link
                     to={

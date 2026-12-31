@@ -140,7 +140,8 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
     return (
       <>
         <WebScreen backdrop />
-        <ServerCreateScreen />
+        {/* 창을 연 채 계정이 바뀌면 앞 회원이 적은 내용을 지운다. */}
+        <ServerCreateScreen key={member?.userId} />
       </>
     );
   return (

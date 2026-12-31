@@ -142,6 +142,12 @@ test("서버 목록에서 지금 서버를 표시하고 다른 서버로 바꾼�
   const menu = within(await channels());
   expect(menu.getByText("아직 채널이 없어요.")).toBeTruthy();
   expect(menu.queryByRole("link", { name: "공지" })).toBeNull();
+
+  // 목록을 연 채 뒤로 가면 앞 서버로 돌아가고 목록은 닫힌다.
+  await openMenu("길드 연합");
+  history.back();
+  await screen.findByRole("heading", { name: "모집" });
+  expect(screen.queryByRole("navigation", { name: "서버 전환" })).toBeNull();
 });
 
 test("서버 목록은 Esc나 바깥을 누르면 닫힌다", async () => {
@@ -259,6 +265,21 @@ test("서버 목록을 불러오지 못하면 다시 시도할 수 있다", asyn
   await servers.findByRole("link", { name: "새벽 스쿼드" });
 });
 
+test("서버 목록을 불러오지 못해도 보고 있는 서버의 이름은 보인다", async () => {
+  delete answers["GET /servers"];
+  setup(serverPage);
+  await screen.findByRole("button", { name: "새벽 스쿼드" });
+});
+
+test("서버 만들기 창을 연 채 회원이 바뀌면 적은 내용을 지운다", async () => {
+  setup("/screens/server-create");
+  const name = () => screen.getByLabelText<HTMLInputElement>("서버 이름");
+  await screen.findByRole("dialog", { name: "새 서버 만들기" });
+  fireEvent.change(name(), { target: { value: "앞 회원의 서버" } });
+  act(() => setMember({ ...member, userId: "u_2" }));
+  expect(name().value).toBe("");
+});
+
 test("다른 회원으로 바뀌면 닉네임과 번호가 같아도 앞 회원의 서버를 바로 숨긴다", async () => {
   setup(serverPage);
   const servers = await openMenu("새벽 스쿼드");
@@ -336,6 +357,17 @@ test("만드는 동안에는 창을 닫지 못하고 다른 화면으로 가면 
 });
 
 test("볼 수 없거나 사라진 채널 주소는 찾을 수 없다고 알린다", async () => {
+  setup("/screens/channel-text?server_id=s_1&channel_id=c_absent");
+  await screen.findByText("채널을 찾을 수 없어요.");
+});
+
+test("마지막 채널이 사라진 주소를 새 서버처럼 안내하지 않는다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, channels: [] });
+  setup("/screens/channel-text?server_id=s_1&channel_id=c_absent");
+  await within(await channels()).findByRole("button", { name: "채널 추가" });
+  expect(screen.getByText("채널을 찾을 수 없어요.")).toBeTruthy();
+});
   setup("/screens/channel-text?server_id=s_1&channel_id=c_absent");
   await screen.findByText("채널을 찾을 수 없어요.");
 });
