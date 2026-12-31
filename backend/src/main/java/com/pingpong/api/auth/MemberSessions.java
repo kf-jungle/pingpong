@@ -2,6 +2,7 @@ package com.pingpong.api.auth;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.profile.MemberAccounts;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -20,22 +21,36 @@ import org.springframework.stereotype.Component;
 @Component
 public class MemberSessions {
     static final String LOGIN_REF = "login_ref";
+    private static final String LOGIN_VERSION = "login_version";
     private static final String ID_CHANGED_AT = "id_changed_at";
     private static final Duration ID_LIFETIME = Duration.ofDays(1);
 
     private final SecurityContextRepository contexts;
     private final SessionRepository<?> stored;
+    private final MemberAccounts accounts;
 
-    MemberSessions(SecurityContextRepository contexts, SessionRepository<?> stored) {
+    MemberSessions(
+            SecurityContextRepository contexts,
+            SessionRepository<?> stored,
+            MemberAccounts accounts) {
         this.contexts = contexts;
         this.stored = stored;
+        this.accounts = accounts;
     }
 
-    /** 요청을 받은 뒤 다른 탭에서 로그아웃하거나 로그인했으면 거절한다. 잠금을 기다린 뒤에는 다시 불러 확인한다. */
+    /** 로그인한 뒤 다른 기기에서 비밀번호를 바꿨으면 false. 번호가 없는 세션은 비밀번호 기능이 생기기 전의 로그인이다. */
+    static boolean current(MemberAccounts accounts, String userId, HttpSession session) {
+        var version = (Integer) session.getAttribute(LOGIN_VERSION);
+        return accounts.isCurrentLogin(
+                userId, version == null ? 0 : version, CurrentUser.sessionRef(session));
+    }
+
+    /** 요청을 받은 뒤 로그아웃하거나 로그인하거나 비밀번호가 바뀌었으면 거절한다. 잠금을 기다린 뒤에는 다시 불러 확인한다. */
     public CurrentUser live(HttpServletRequest request) {
         var user = CurrentUser.of(request);
         var session = request.getSession();
-        if (ended(session)) {
+        boolean member = user.type() == CurrentUser.Type.MEMBER;
+        if (ended(session) || (member && !current(accounts, user.userId(), session))) {
             throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
         }
         return user;
@@ -69,14 +84,23 @@ public class MemberSessions {
         return session;
     }
 
-    /** 응답을 보내기 전에 불러야 한다. 쿠키는 응답이 나갈 때 함께 쓰인다. */
     void signIn(String userId, HttpServletRequest request, HttpServletResponse response) {
+        signIn(userId, accounts.loginVersion(userId), request, response);
+    }
+
+    /** 응답을 보내기 전에 불러야 한다. 쿠키는 응답이 나갈 때 함께 쓰인다. */
+    void signIn(
+            String userId,
+            int loginVersion,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         // 로그인 전에 알려졌을 수 있는 세션 ID 로 회원이 되지 않게 한다.
         var session = replace(request);
         session.removeAttribute(CurrentUser.GUEST_ID);
         // 다른 탭에 남은 가입 화면이 지금 로그인한 계정을 바꾸지 못하게 한다.
         session.removeAttribute(PendingSignup.KEY);
         session.setAttribute(LOGIN_REF, UUID.randomUUID().toString());
+        session.setAttribute(LOGIN_VERSION, loginVersion);
         noteNewId(request);
         var member =
                 UsernamePasswordAuthenticationToken.authenticated(

@@ -1109,6 +1109,7 @@ function prepareMember() {
     nickname: "연습회원",
     tag: "1234",
     email: null,
+    hasPassword: memberFixture.has_password,
     speakLang: "ko" as const,
     listenLang: "en" as const,
     aiProcessing: true,

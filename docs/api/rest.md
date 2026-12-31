@@ -53,17 +53,18 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 |---|---|---|---|---|
 | P0 | GET | `/auth/google` | Google OAuth 시작 (302) | Public |
 | P0 | GET | `/auth/google/callback` | Google OAuth 콜백. 회원은 로그인, 처음 온 사람은 가입 화면으로 이동 (302) | Public |
-| P0 | GET | `/auth/google/signup` | 가입 대기 중인 Google 이메일 조회 | 가입 대기 세션 |
+| P0 | GET | `/auth/google/signup` | 가입 대기 중인 이메일 조회. Google과 이메일 가입이 함께 쓴다 | 가입 대기 세션 |
 | P0 | POST | `/auth/google/signup` | Google 가입 완료와 로그인 | 가입 대기 세션 |
 | P0 | POST | `/auth/email/code` | 인증번호 발송 (가입, 비밀번호 재설정) | Public |
-| P0 | POST | `/auth/signup` | 이메일 가입 | Public |
-| P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
-| P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
+| P0 | POST | `/auth/email/verify` | 가입용 인증번호 확인과 가입 대기 시작 | Public |
+| P0 | POST | `/auth/signup` | 이메일 가입 완료와 로그인 | 가입 대기 세션 |
+| P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인. 연속 5번 틀리면 잠금 | Public |
+| P0 | POST | `/auth/password/reset` | 인증번호로 새 비밀번호 설정. 모든 기기에서 로그아웃하고 방에서 퇴장 | Public |
 | P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
 | P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
-| P0 | PUT | `/me/password` | 비밀번호 변경 | User |
+| P0 | PUT | `/me/password` | 비밀번호 변경. 다른 기기에서 로그아웃하고 방에서 퇴장 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
 | P1 | GET | `/me/privacy` | 개인정보·수신 범위 조회 | User |
@@ -650,9 +651,7 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 **인증 · 계정**
 
 - 로그인 유지 방식은 서버 세션과 쿠키로 정했다. [Google 로그인 설계](../features/login/design.md)
-- 로그인·인증번호 시도 횟수 제한 기준
-- 인증 메일 발송 서비스 선정
-- 동일 이메일의 Google 계정과 이메일 계정 연결 여부. 지금은 연결하지 않고 `EMAIL_TAKEN`을 반환한다. 이메일 가입(PP-34)에서 다시 확인
+- 로그인·인증번호 횟수 제한, 메일 발송 서비스(AWS SES), 같은 이메일의 계정 처리는 정했다. [이메일 로그인 설계](../features/login/email.md)
 
 **파티방 · 초대**
 

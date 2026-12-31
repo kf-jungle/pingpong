@@ -6,6 +6,7 @@ import static org.springframework.security.web.util.matcher.RequestMatchers.not;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.profile.MemberAccounts;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -25,7 +27,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.DeferredSecurityContext;
 import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
@@ -107,9 +111,43 @@ class SecurityConfig {
     /** 로그인 API 는 이 빈의 saveContext 로 로그인을 저장한다. 직접 만들어 쓰면 게스트였던 회원의 세션이 24시간으로 남는다. */
     @Bean
     SecurityContextRepository securityContextRepository(
-            @Value("${spring.session.timeout}") Duration memberSessionTimeout) {
+            @Value("${spring.session.timeout}") Duration memberSessionTimeout,
+            MemberAccounts accounts) {
         var sessionRepository =
                 new HttpSessionSecurityContextRepository() {
+                    /** 다른 기기에서 비밀번호를 바꿔 끝난 로그인이면 로그인하지 않은 것으로 본다. */
+                    @Override
+                    public DeferredSecurityContext loadDeferredContext(HttpServletRequest request) {
+                        var stored = super.loadDeferredContext(request);
+                        return new DeferredSecurityContext() {
+                            private @Nullable SecurityContext checked;
+
+                            @Override
+                            public SecurityContext get() {
+                                if (checked == null) {
+                                    var context = stored.get();
+                                    var session = request.getSession(false);
+                                    checked =
+                                            context.getAuthentication() == null
+                                                            || session == null
+                                                            || MemberSessions.current(
+                                                                    accounts,
+                                                                    context.getAuthentication()
+                                                                            .getName(),
+                                                                    session)
+                                                    ? context
+                                                    : new SecurityContextImpl();
+                                }
+                                return checked;
+                            }
+
+                            @Override
+                            public boolean isGenerated() {
+                                return stored.isGenerated();
+                            }
+                        };
+                    }
+
                     @Override
                     public void saveContext(
                             SecurityContext context,
@@ -168,6 +206,7 @@ class SecurityConfig {
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/v1/auth/email/code",
+                                        "/api/v1/auth/email/verify",
                                         "/api/v1/room-sessions/resume",
                                         "/api/v1/auth/signup",
                                         "/api/v1/auth/google/signup",

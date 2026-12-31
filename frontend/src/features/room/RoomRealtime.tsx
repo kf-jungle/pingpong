@@ -6,6 +6,7 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useNavigate } from "react-router";
+import { checkAccount, currentMember } from "../account/account";
 import { isClosingRoom } from "../account/logout";
 import { move, notify, read } from "../../app/store";
 import { roomCode } from "./roomSchemas";
@@ -103,6 +104,8 @@ export function RoomRealtime() {
     if (import.meta.env.DEV && invited) move(null);
     useSession.setState({ current: null });
     if (isClosingRoom()) return;
+    // 다른 기기에서 비밀번호를 바꿨다면 로그인도 끝났다. 회원 화면에 남지 않게 다시 확인한다.
+    if (left && currentMember()) void checkAccount();
     const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."

@@ -1,6 +1,7 @@
 package com.pingpong.api.profile;
 
 import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.EmailLogin;
 import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.common.Names;
 import com.pingpong.api.common.error.ApiException;
@@ -31,11 +32,17 @@ class ProfileController {
     private final MemberAccounts accounts;
     private final MemberSessions sessions;
     private final MemberRooms rooms;
+    private final EmailLogin emailLogin;
 
-    ProfileController(MemberAccounts accounts, MemberSessions sessions, MemberRooms rooms) {
+    ProfileController(
+            MemberAccounts accounts,
+            MemberSessions sessions,
+            MemberRooms rooms,
+            EmailLogin emailLogin) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.rooms = rooms;
+        this.emailLogin = emailLogin;
     }
 
     @Operation(
@@ -102,16 +109,25 @@ class ProfileController {
                     """
                     **우선순위:** P0 · **인증:** User
 
-                    - Google로만 가입한 사용자는 `has_password`가 `false`이므로 현재 비밀번호 없이 처음 설정한다.\
+                    - Google로만 가입한 사용자는 `has_password`가 `false`이므로 현재 비밀번호 없이 처음 설정한다.
+                    - 이 기기만 로그인을 유지한다. 다른 기기는 로그아웃되고 그 기기로 들어간 방에서도 나간다.
+                    - 현재 비밀번호를 연속 5회 틀리면 로그인과 같은 규칙으로 잠긴다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "변경 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "401", description = "`LOGIN_FAILED`: 현재 비밀번호가 다름")
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 비밀번호 규칙 위반")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`PASSWORD_RESET_REQUIRED`: 5회 틀려 잠김. 비밀번호 찾기로 새로 정해야 함")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`PASSWORD_NOT_ALLOWED`: 새 비밀번호 규칙 위반. `INVALID_REQUEST`: 현재 비밀번호 누락")
+    @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 비밀번호 확인 요청이 너무 많음")
     @PutMapping("/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    void changePassword(
+            @Valid @RequestBody ChangePasswordRequest request, HttpServletRequest http) {
+        emailLogin.change(request.currentPassword(), request.newPassword(), http);
     }
 
     @Operation(
