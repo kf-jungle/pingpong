@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -332,11 +333,13 @@ class ServerInviteTests {
     void roleGrantsInvite() throws Exception {
         var body =
                 Files.readString(Path.of("../contracts/member/role.create.request.json"))
+                        .replace("\"manage_members\": true", "\"manage_members\": false")
                         .replace("\"create_invites\": false", "\"create_invites\": true");
         var roles = "/api/v1/servers/is_1/roles";
         var role =
                 read(send("i_1", post(roles).contentType(MediaType.APPLICATION_JSON).content(body))
                                 .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.manage_members").value(false))
                                 .andExpect(jsonPath("$.create_invites").value(true)))
                         .get("role_id")
                         .asString();
@@ -345,13 +348,16 @@ class ServerInviteTests {
         send("i_1", put(assignment)).andExpect(status().isNoContent());
         var code = link("i_3");
         preview(code).andExpect(status().isOk());
+        send("i_3", get(INVITES))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].code").value(code));
 
-        // 멤버 관리처럼 다른 권한이 남아 있어도 초대하기를 끄면 초대할 수 없다.
+        // 멤버 관리처럼 다른 권한이 있어도 초대하기를 끄면 초대할 수 없다.
         send(
                         "i_1",
                         patch(roles + "/" + role)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"create_invites\":false}"))
+                                .content("{\"create_invites\":false,\"manage_members\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.manage_members").value(true))
                 .andExpect(jsonPath("$.create_invites").value(false));
@@ -390,6 +396,53 @@ class ServerInviteTests {
         } finally {
             // 이 시험만 실제로 저장하므로 직접 지운다.
             transaction.executeWithoutResult(status -> deleteServers());
+        }
+    }
+
+    @Test
+    @DisplayName("초대 권한을 끄는 중에 온 가입과 만들기는 기다렸다가 거절된다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void waitsForPermissionChange() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            db.sql(
+                            """
+                            INSERT INTO server_custom_roles
+                                (server_id, role_id, name, color, position, create_invites)
+                            VALUES ('is_1', 'ir_1', '모집 담당', '#6100ff', 1, true)
+                            """)
+                    .update();
+            db.sql("INSERT INTO server_custom_role_assignments VALUES ('is_1', 'i_3', 'ir_1')")
+                    .update();
+            var code = link("i_3");
+            var results =
+                    transaction.execute(status -> {
+                        // 역할 수정과 같은 순서로 서버를 잠그고, 두 요청이 멈춘 것을 본 뒤 저장한다.
+                        db.sql("SELECT 1 FROM servers WHERE server_id = 'is_1' FOR UPDATE")
+                                .query(Integer.class)
+                                .single();
+                        db.sql("UPDATE server_custom_roles SET create_invites = false").update();
+                        var sent =
+                                List.of(
+                                        pool.submit(() -> join("i_4", code)),
+                                        pool.submit(() -> create("i_3", "week")));
+                        waitForBlocked(2);
+                        return sent;
+                    });
+            results.get(0).get(20, TimeUnit.SECONDS).andExpect(status().isGone());
+            results.get(1).get(20, TimeUnit.SECONDS).andExpect(status().isForbidden());
+        } finally {
+            transaction.executeWithoutResult(status -> deleteServers());
+        }
+    }
+
+    private void waitForBlocked(int requests) {
+        var deadline = Instant.now().plusSeconds(10);
+        while (db.sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                        .query(Integer.class)
+                        .single()
+                < requests) {
+            assertThat(Instant.now()).isBefore(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
         }
     }
 

@@ -28,6 +28,7 @@ class ServerInviteService {
 
     @Transactional
     Invite create(String userId, String serverId, InviteExpiry expiry) {
+        access.holdPermissions(serverId);
         // 같은 사람이 동시에 두 번 만들면 뒤의 요청이 앞 링크를 보고 끝내도록 차례로 처리한다.
         jdbc.sql(
                         """
@@ -124,6 +125,12 @@ class ServerInviteService {
 
     @Transactional
     Joined join(String userId, String code) {
+        // 만들기와 같은 순서로 서버를 먼저 잠근다.
+        jdbc.sql("SELECT server_id FROM server_invites WHERE code = :code")
+                .param("code", code)
+                .query(String.class)
+                .optional()
+                .ifPresent(access::holdPermissions);
         // 가입하는 사이에 링크를 지우면 어느 쪽이 먼저인지 정해지도록 잠근다.
         var serverId = activeServer(code, "FOR SHARE");
         boolean created =

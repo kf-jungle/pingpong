@@ -64,6 +64,14 @@ public class ServerAccess {
         if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
+    /** 권한을 확인한 뒤 저장할 때까지 역할 변경을 기다리게 한다. 역할 변경 중이면 끝난 뒤의 권한으로 확인한다. */
+    public void holdPermissions(String serverId) {
+        jdbc.sql("SELECT 1 FROM servers WHERE server_id = :server FOR SHARE")
+                .param("server", serverId)
+                .query(Integer.class)
+                .optional();
+    }
+
     // 소유자 확인과 서버별 순서 변경·배정을 하나의 트랜잭션으로 묶는다.
     void lockOwner(String actor, String serverId) {
         requireAllowed(
