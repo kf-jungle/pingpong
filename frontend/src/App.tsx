@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AccountGate } from "./features/account/AccountGate";
+import { PrivacyNotice } from "./features/account/PrivacyNotice";
 import { RoomRealtime } from "./features/room/RoomRealtime";
 import "./shared/styles/theme.css";
 import "./shared/styles/design.css";
@@ -50,29 +51,40 @@ function Routes() {
     );
   return <RoomScreen key={pathname} />;
 }
+
+function Pages() {
+  // 안내만 읽는 화면이다. 로그인 확인이나 방 연결을 시작하지 않는다.
+  if (useLocation().pathname === "/privacy") return <PrivacyNotice />;
+  return (
+    <>
+      <RoomRealtime />
+      <Suspense
+        fallback={
+          <span className="sr-only" role="status">
+            화면을 여는 중
+          </span>
+        }
+      >
+        {/* 개발 서버의 시안은 예시 회원을 쓰므로 실제 로그인을 확인하지 않는다. */}
+        {import.meta.env.DEV ? (
+          <Routes />
+        ) : (
+          <AccountGate>
+            <Routes />
+          </AccountGate>
+        )}
+        <RoomCallBar />
+      </Suspense>
+    </>
+  );
+}
+
 const client = new QueryClient();
 export function App() {
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <RoomRealtime />
-        <Suspense
-          fallback={
-            <span className="sr-only" role="status">
-              화면을 여는 중
-            </span>
-          }
-        >
-          {/* 개발 서버의 시안은 예시 회원을 쓰므로 실제 로그인을 확인하지 않는다. */}
-          {import.meta.env.DEV ? (
-            <Routes />
-          ) : (
-            <AccountGate>
-              <Routes />
-            </AccountGate>
-          )}
-          <RoomCallBar />
-        </Suspense>
+        <Pages />
       </BrowserRouter>
     </QueryClientProvider>
   );
