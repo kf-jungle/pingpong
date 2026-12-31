@@ -22,10 +22,11 @@ from interpretation import diagnostics
 from interpretation.config import Settings, load_settings, voice_clone_token
 from interpretation.connections import check_connections
 from interpretation.dispatch import rejoin_rooms
-from interpretation.latency import Latency, Outcome, ms_since
+from interpretation.latency import Latency, Outcome, Voice, ms_since
 from interpretation.listener_tracks import ListenerTracks
 from interpretation.playback import OriginalAudio, RoomPlayback, Synthesizer, UtteranceStart
 from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput
+from interpretation.quality_reports import QualityReports
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.room_state import Participant, RoomState, watch_room_state
 from interpretation.stages.qwen_voice import synthesize_default
@@ -41,6 +42,9 @@ logger = logging.getLogger(__name__)
 STT_SAMPLE_RATE_HZ = 16_000
 # 말끝을 무음 길이로만 정한다. 중간 인식을 함께 보는 판단은 PP-20에서 만든다.
 END_OF_SPEECH_SILENCE_SECONDS = 0.5
+# 말끝인지 확인하는 동안 인식과 번역을 미리 한다. 이보다 짧으면 낱말 사이에 쉴 때마다 모델을
+# 부른다.
+PREPARE_SILENCE_SECONDS = 0.2
 # 쉬지 않고 말해도 이 길이마다 끊어 통역한다. 말끝까지 기다리면 듣는 사람은 그동안 아무 소리도
 # 듣지 못하고, VAD는 60초 뒤의 소리를 버린다.
 # shortcut: 낱말 중간에서도 끊긴다. PP-20에서 문장이 끝난 곳을 찾아 먼저 끊는다.
@@ -62,6 +66,22 @@ class _Connection:
     sid: str
 
 
+# 단계의 결과와, 그동안 남긴 진단 기록
+type _Traced[T] = tuple[T | None, dict[str, diagnostics.Value]]
+
+
+@dataclass
+class _Draft:
+    """말이 이어지면 버린다. 말끝이 확인될 때까지 재생기와 브라우저에는 아무것도 알리지 않는다."""
+
+    stt: asyncio.Task[_Traced[SttResult]]
+    translations: dict[str, asyncio.Task[_Traced[TranslationResult]]]
+
+    def discard(self) -> None:
+        for task in (self.stt, *self.translations.values()):
+            task.cancel()
+
+
 @dataclass
 class Utterance:
     """말을 시작할 때의 방 상태와 용어집을 고정한다. 바뀐 설정은 다음 발화부터 쓴다."""
@@ -81,6 +101,8 @@ class Utterance:
     ended_at: float = 0
     cancelled: bool = False
     forced_end: bool = False
+    # 말끝을 확인하기 전에 미리 시작한 인식과 번역
+    draft: _Draft | None = None
 
 
 class DeadlineClones(VoiceClones):
@@ -130,6 +152,9 @@ class Interpreter:
         self._played_state: RoomState | None = None
         self._listeners_lock = asyncio.Lock()
         self._latencies: dict[tuple[int, str], Latency] = {}
+        self._reports = QualityReports(
+            self._model_session, settings.api_base_url, voice_clone_token()
+        )
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
         self._state: RoomState | None = None
         self._sequence = 0
@@ -137,7 +162,7 @@ class Interpreter:
         # 화자와 언어마다 가장 최근 발화의 번호와 실패 여부
         self._results: dict[str, dict[str, tuple[int, bool]]] = {}
         self._results_lock = asyncio.Lock()
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: set[asyncio.Task[object]] = set()
         self._connections: dict[str, _Connection] = {}
         self._microphones: dict[str, tuple[rtc.Track, rtc.AudioStream]] = {}
         self._interpreting: dict[asyncio.Task[None], Utterance] = {}
@@ -150,6 +175,7 @@ class Interpreter:
 
     def watch(self, redis: Redis) -> None:
         self._start(watch_room_state(redis, self._room.name, self._set_state))
+        self._start(self._reports.run())
 
     def _set_state(self, state: RoomState | None) -> None:
         self._state = state
@@ -161,16 +187,17 @@ class Interpreter:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         if self._player:
             await self._player.close()
+        await self._reports.close()
         await self._tracks.close()
         await self._model_session.close()
 
-    def _start(self, work: Coroutine[None, None, None]) -> asyncio.Task[None]:
+    def _start[T](self, work: Coroutine[None, None, T]) -> asyncio.Task[T]:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._finish)
         return task
 
-    def _finish(self, task: asyncio.Task[None]) -> None:
+    def _finish(self, task: asyncio.Task[object]) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and (error := task.exception()):
             self._give_up(error)
@@ -273,7 +300,10 @@ class Interpreter:
         if trace := diagnostics.current.get():
             trace.fields["path"] = outcome
             trace.mark("output_attempt_at_ms")
-        self._log_latency(request.sequence, request.target_lang, outcome)
+        voice = None
+        if outcome == "interpreted":
+            voice = "clone" if request.voice_sample_id else "default"
+        self._log_latency(request.sequence, request.target_lang, outcome, voice)
         try:
             await self._output(listener_id, request, pcm)
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
@@ -354,6 +384,7 @@ class Interpreter:
                     continue
                 elif event.type == VADEventType.INFERENCE_DONE:
                     pcm += event.frames[0].data
+                    self._prepare(utterance, pcm, event.raw_accumulated_silence)
                     if len(pcm) >= MAX_UTTERANCE_SECONDS * STT_SAMPLE_RATE_HZ * 2:
                         utterance.forced_end = True
                         self._end(utterance, pcm, time.monotonic())
@@ -361,11 +392,13 @@ class Interpreter:
                         pcm = bytearray()
                 else:
                     # 끊은 뒤로 말이 없었으면 남은 것은 말끝의 무음뿐이라 버린다.
-                    if len(pcm) > round(event.silence_duration * STT_SAMPLE_RATE_HZ) * 2:
+                    if _has_speech(pcm, event.silence_duration):
                         # 말끝은 조용해지고 0.5초 뒤에 알 수 있으므로 그만큼 뺀다.
                         self._end(utterance, pcm, time.monotonic() - event.silence_duration)
                     utterance = None
         finally:
+            if utterance and utterance.draft:
+                utterance.draft.discard()
             feeding.cancel()
             await asyncio.gather(feeding, return_exceptions=True)
             await speech.aclose()
@@ -395,8 +428,46 @@ class Interpreter:
             self._original_langs(participant_id),
         )
 
+    def _is_connected(self, utterance: Utterance) -> bool:
+        return self._connections.get(utterance.speaker.participant_id) is utterance.connection
+
+    def _prepare(self, utterance: Utterance, pcm: bytearray, silence: float) -> None:
+        """잠깐 쉬면 인식과 번역을 미리 시작하고, 말이 이어지면 버린다."""
+        connected = self._is_connected(utterance)
+        if utterance.draft:
+            if not silence or not connected:
+                utterance.draft.discard()
+                utterance.draft = None
+            return
+        # 명단에서 빠진 사람의 소리는 모델 서버로 보내지 않는다.
+        if not connected or silence < PREPARE_SILENCE_SECONDS or not _has_speech(pcm, silence):
+            return
+        languages = _target_langs(utterance)
+        if not languages:
+            return
+        utterance.ended_at = time.monotonic() - silence
+        stt = self._start(_traced(utterance, partial(self._recognize, utterance, bytes(pcm))))
+        utterance.draft = _Draft(
+            stt,
+            {
+                language: self._start(
+                    _traced(utterance, partial(self._translate_draft, utterance, stt, language))
+                )
+                for language in languages
+            },
+        )
+
+    async def _translate_draft(
+        self, utterance: Utterance, recognition: asyncio.Task[_Traced[SttResult]], target_lang: str
+    ) -> TranslationResult | None:
+        # 번역 하나를 버려도 다른 언어가 함께 쓰는 인식은 멈추지 않는다.
+        stt, _ = await asyncio.shield(recognition)
+        return await self._translate(utterance, stt, target_lang) if stt and stt.text else None
+
     def _end(self, utterance: Utterance, pcm: bytearray, ended_at: float) -> None:
-        if self._connections.get(utterance.speaker.participant_id) is not utterance.connection:
+        if not self._is_connected(utterance):
+            if utterance.draft:
+                utterance.draft.discard()
             return
         self._sequence += 1
         utterance.ended_at = ended_at
@@ -406,6 +477,8 @@ class Interpreter:
 
     def _interpreted(self, sequence: int, task: asyncio.Task[None]) -> None:
         utterance = self._interpreting.pop(task)
+        if utterance.draft:
+            utterance.draft.discard()  # 쓰지 않은 번역이 남아 있으면 멈춘다.
         if task.cancelled():
             # 번호를 비워 두면 재생기가 기다리느라 다른 사람의 뒷말이 늦어진다.
             for language in {person.listen_lang for person in utterance.room.participants.values()}:
@@ -417,13 +490,7 @@ class Interpreter:
         previous = self._last_utterances.get(speaker.participant_id)
         self._last_utterances[speaker.participant_id] = utterance
         listeners = utterance.room.participants.values()
-        targets = {
-            listener.listen_lang
-            for listener in listeners
-            if listener.interpretation_on
-            and listener.listen_lang != speaker.speak_lang
-            and listener.participant_id != speaker.participant_id
-        }
+        targets = _target_langs(utterance)
         # 통역할 필요가 없는 언어는 인식을 기다리지 않고 바로 알린다(K4). 실패가 아니다.
         for language in {listener.listen_lang for listener in listeners} - targets:
             self._player.skip(sequence, language, snapshot=utterance.start)
@@ -437,22 +504,13 @@ class Interpreter:
             target_count=len(targets),
             provider_mode=self._stt_config.provider,
         ) as trace:
-            stt = await self._run_stage(
-                "stt",
-                utterance,
-                transcribe(
-                    SttRequest(
-                        utterance_id=utterance.utterance_id,
-                        participant_id=speaker.participant_id,
-                        speak_lang=speaker.speak_lang,
-                        is_final=True,
-                        terms=utterance.room.terms,
-                    ),
-                    audio,
-                    config=self._stt_config,
-                    session=self._model_session,
-                ),
-            )
+            waiting_since = time.monotonic()
+            if utterance.draft:
+                stt, fields = await utterance.draft.stt
+                trace.fields.update(fields)
+            else:
+                stt = await self._recognize(utterance, audio)
+            stt_ms = ms_since(waiting_since)
             trace.fields["outcome"] = (
                 "failed"
                 if stt is None
@@ -469,11 +527,13 @@ class Interpreter:
         for language in targets:
             self._latencies[sequence, language] = Latency(
                 sequence,
+                utterance.utterance_id,
                 speaker.speak_lang,
                 language,
                 utterance.ended_at,
                 endpoint_ms,
-                stt.duration_ms if stt else None,
+                len(audio) // (STT_SAMPLE_RATE_HZ * 2 // 1000),
+                stt_ms if stt else None,
             )
         if utterance.cancelled or (stt and not stt.text):
             for language in targets:
@@ -511,32 +571,20 @@ class Interpreter:
             target_lang=target_lang,
             provider_mode=self._translation_config.provider,
         ) as trace:
-            translation = stt and await self._run_stage(
-                "translation",
-                utterance,
-                translate(
-                    TranslationRequest(
-                        utterance_id=utterance.utterance_id,
-                        participant_id=speaker.participant_id,
-                        source_lang=speaker.speak_lang,
-                        target_lang=target_lang,
-                        text=stt.text,
-                        game=utterance.room.game,
-                        is_urgent=stt.is_urgent,
-                        is_cancel=stt.is_cancel,
-                        terms=utterance.room.terms,
-                    ),
-                    config=self._translation_config,
-                    session=self._model_session,
-                ),
-            )
+            waiting_since = time.monotonic()
+            if stt and utterance.draft:
+                translation, fields = await utterance.draft.translations[target_lang]
+                trace.fields.update(fields)
+            else:
+                translation = stt and await self._translate(utterance, stt, target_lang)
             if utterance.cancelled:  # 취소한 말은 실패가 아니다(C5).
                 trace.fields["outcome"] = "cancelled"
                 self._skip(utterance, sequence, target_lang)
                 return
             latency = self._latencies[sequence, target_lang]
-            latency.translate = translation.duration_ms if translation else None
+            latency.translate = ms_since(waiting_since) if translation else None
             if not translation or not translation.text.strip():
+                latency.failed_stage = "translation" if stt else "stt"
                 trace.fields["outcome"] = "failed" if stt else "skipped"
                 if stt and "error_code" not in trace.fields:
                     trace.fields.update(error_code="TRANSLATION_EMPTY", failed_stage="translation")
@@ -578,6 +626,7 @@ class Interpreter:
         self._clones.deadlines.pop(key, None)
         if latency := self._latencies.get(key):
             latency.tts = result.duration_ms
+            latency.failed_stage = "tts" if result.error_code else None
         if result.error_code:
             self._log_failure("tts", request.utterance_id, result.error_code)
         else:
@@ -610,10 +659,54 @@ class Interpreter:
             self._log_latency(sequence, target_lang, "skipped")  # 앞 음성을 기다리다 늦었다.
         return heard
 
-    def _log_latency(self, sequence: int, target_lang: str, outcome: Outcome) -> None:
+    def _log_latency(
+        self, sequence: int, target_lang: str, outcome: Outcome, voice: Voice | None = None
+    ) -> None:
         # 같은 언어를 듣는 사람이 여럿이면 가장 먼저 들은 사람만 남긴다.
         if latency := self._latencies.pop((sequence, target_lang), None):
-            latency.log(outcome)
+            latency.voice = voice
+            self._reports.add(self._room.name, latency, outcome, latency.log(outcome))
+
+    async def _recognize(self, utterance: Utterance, audio: bytes) -> SttResult | None:
+        return await self._run_stage(
+            "stt",
+            utterance,
+            transcribe(
+                SttRequest(
+                    utterance_id=utterance.utterance_id,
+                    participant_id=utterance.speaker.participant_id,
+                    speak_lang=utterance.speaker.speak_lang,
+                    is_final=True,
+                    terms=utterance.room.terms,
+                ),
+                audio,
+                config=self._stt_config,
+                session=self._model_session,
+            ),
+        )
+
+    async def _translate(
+        self, utterance: Utterance, stt: SttResult, target_lang: str
+    ) -> TranslationResult | None:
+        return await self._run_stage(
+            "translation",
+            utterance,
+            translate(
+                TranslationRequest(
+                    utterance_id=utterance.utterance_id,
+                    participant_id=utterance.speaker.participant_id,
+                    source_lang=utterance.speaker.speak_lang,
+                    target_lang=target_lang,
+                    text=stt.text,
+                    game=utterance.room.game,
+                    is_urgent=stt.is_urgent,
+                    is_cancel=stt.is_cancel,
+                    terms=utterance.room.terms,
+                ),
+                config=self._translation_config,
+                session=self._model_session,
+            ),
+        )
 
     async def _run_stage[T: (SttResult, TranslationResult)](
         self, stage: str, utterance: Utterance, work: Awaitable[T]
@@ -698,6 +791,30 @@ class Interpreter:
             await self._room.local_participant.set_attributes(
                 {f"{FAILED_ATTRIBUTE_PREFIX}{speaker_id}": failed}
             )
+
+
+async def _traced[T](utterance: Utterance, work: Callable[[], Awaitable[T | None]]) -> _Traced[T]:
+    """발화 기록은 말끝이 확인된 뒤에 시작하므로, 그 전에 잰 시각을 따로 모아 돌려준다."""
+    trace = diagnostics.Trace(utterance.ended_at)
+    diagnostics.current.set(trace)  # 이 작업 안에서만 보인다.
+    return await work(), trace.fields
+
+
+def _target_langs(utterance: Utterance) -> set[str]:
+    """이 말을 통역해 들려줄 언어."""
+    speaker = utterance.speaker
+    return {
+        listener.listen_lang
+        for listener in utterance.room.participants.values()
+        if listener.interpretation_on
+        and listener.listen_lang != speaker.speak_lang
+        and listener.participant_id != speaker.participant_id
+    }
+
+
+def _has_speech(pcm: bytearray, silence: float) -> bool:
+    """강제로 끊은 뒤 말이 없었으면 모인 소리는 말끝의 무음뿐이다."""
+    return len(pcm) > round(silence * STT_SAMPLE_RATE_HZ) * 2
 
 
 def _to_snapshot(room_id: str, state: RoomState) -> RoomSnapshot:

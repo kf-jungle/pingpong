@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-24 |
+| 최종 수정 | 2026-12-30 |
 | 구간 | 브라우저 → Spring Boot |
 | Base URL | `/api/v1` (표에서는 생략) |
 | 상태 | 팀 검토 전. P1~P3 경로는 설계 후보 |
@@ -20,7 +20,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 장 | 분류 | P0 | P1 | P2 | P3 | 합계 | 담당 |
 |---|---|---|---|---|---|---|---|
-| 2 | 인증 · 계정 | 11 | 10 | - | - | 21 |  |
+| 2 | 인증 · 계정 | 13 | 10 | - | - | 23 |  |
 | 3 | 파티방 · 초대 | 16 | - | - | - | 16 |  |
 | 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
 | 5 | 용어집 | 5 | 7 | - | - | 12 |  |
@@ -31,7 +31,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 76 | 41 | 22 | - | 139 |  |
+|  | **합계** | 78 | 41 | 22 | - | 141 |  |
 
 **인증 표기**
 
@@ -40,6 +40,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | Public | 인증 불필요 |
 | User / Guest | 로그인 사용자 / 초대받은 비로그인 사용자 |
 | Session | 기존 회원 또는 게스트의 세션 쿠키. 참여 조회 자체는 세션을 만들지 않는다. |
+| 가입 대기 세션 | Google 인증은 마쳤지만 아직 회원이 아닌 브라우저의 세션 쿠키. 30분 동안 유효 |
 | Participant / Host | 방 참여자 (게스트 포함) / 방장 |
 | Member / Owner | 서버 멤버 / 서버 소유자 |
 | Channel | 해당 채널이나 DM에 접근할 수 있는 사용자 |
@@ -51,15 +52,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P0 | GET | `/auth/google` | Google OAuth 시작 (302) | Public |
-| P0 | GET | `/auth/google/callback` | Google OAuth 콜백, 신규면 가입 처리 | Public |
+| P0 | GET | `/auth/google/callback` | Google OAuth 콜백. 회원은 로그인, 처음 온 사람은 가입 화면으로 이동 (302) | Public |
+| P0 | GET | `/auth/google/signup` | 가입 대기 중인 Google 이메일 조회 | 가입 대기 세션 |
+| P0 | POST | `/auth/google/signup` | Google 가입 완료와 로그인 | 가입 대기 세션 |
 | P0 | POST | `/auth/email/code` | 인증번호 발송 (가입, 비밀번호 재설정) | Public |
 | P0 | POST | `/auth/signup` | 이메일 가입 | Public |
 | P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
 | P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
-| P0 | POST | `/auth/logout` | 로그아웃 | User |
+| P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
-| P0 | PATCH | `/me` | 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
@@ -170,6 +173,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ## 7. 멤버 · 역할
 
+PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#member-admin)을 따른다. 사용자 정의 역할과 순서는 PP-103에서 다룬다.
+
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P1 | GET | `/servers/{server_id}/members` | 멤버 목록 (역할 포함) | Member |
@@ -177,8 +182,27 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | 권한 |
 | P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | 권한 |
 | P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | 권한 |
-| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | 권한 |
-| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | 권한 |
+| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner (admin) |
+| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner (admin) |
+
+<a id="member-admin"></a>
+
+### 기본 역할과 관리자 변경
+
+**R072** 로그인한 회원이 자신이 속한 서버의 멤버 목록을 조회한다. 요청 본문은 없다. 성공하면 200과 [목록 예시](../../contracts/member/list.response.json) 형식의 JSON을 받는다. 아래 값은 모두 필수다.
+
+| 필드 | 형식 | 의미 |
+|---|---|---|
+| `server_id`, `server_name` | 문자열 | 조회한 서버의 ID와 표시 이름 |
+| `can_assign_admin` | 불리언 | 요청자가 이 서버의 소유자이면 true. 화면 표시용이며 서버가 변경 때 다시 검사한다. |
+| `members` | 배열 | 소유자를 포함한 현재 멤버 목록 |
+| `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
+| `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
+| `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
+
+**R077·R078** 서버 소유자가 다른 멤버의 관리자 권한을 지정하거나 회수한다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
+
+세 경로 모두 요청자를 로그인 세션으로 식별한다. 로그인하지 않았으면 401 `LOGIN_REQUIRED`, 서버에 속하지 않으면 403 `FORBIDDEN`이다. 소유자가 아닌 사람의 변경과 소유자 본인에 대한 변경도 403이다. 소유자가 서버에 없는 대상을 지정하거나 지원하지 않는 역할 ID를 사용하면 404 `NOT_FOUND`다.
 
 ## 8. 채팅 · 파일
 
@@ -300,6 +324,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 ```
 
 - 세 동의 필드는 모두 보낸다. 누락 또는 `null`은 `422 INVALID_REQUEST`다. 통화 중 음성 사용과 실시간 AI 통역 처리에 동의하지 않으면(`ai_processing: false`) `422 CONSENT_REQUIRED`를 반환한다.
+- 회원이 계정에서 AI 처리 동의를 껐으면 요청 본문이 `true`여도 `422 CONSENT_REQUIRED`다. 다시 동의를 받아 `PATCH /me`로 켠 뒤 입장한다. 계정 동의를 받은 적이 없으면(`null`) 요청 본문으로 판정한다.
+- 회원이 `POST /rooms`나 `POST /invites/{code}/join`으로 입장하면 `speak_lang`과 `listen_lang`을 마지막 언어로 계정에 저장한다.
+- 회원이 다른 기기에서 방에 참여 중이면 `409 IN_ROOM_ON_OTHER_DEVICE`로 거절한다.
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
@@ -621,10 +648,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **인증 · 계정**
 
-- 로그인 유지 방식: 쿠키 세션 / 토큰
+- 로그인 유지 방식은 서버 세션과 쿠키로 정했다. [Google 로그인 설계](../features/login/design.md)
 - 로그인·인증번호 시도 횟수 제한 기준
 - 인증 메일 발송 서비스 선정
-- 동일 이메일의 Google 계정과 이메일 계정 연결 여부
+- 동일 이메일의 Google 계정과 이메일 계정 연결 여부. 지금은 연결하지 않고 `EMAIL_TAKEN`을 반환한다. 이메일 가입(PP-34)에서 다시 확인
 
 **파티방 · 초대**
 

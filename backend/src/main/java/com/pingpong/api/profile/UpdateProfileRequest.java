@@ -1,11 +1,15 @@
 package com.pingpong.api.profile;
 
+import com.pingpong.api.common.Lang;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 /** 생략한 필드는 그대로 둔다. avatarFileId 는 null 이면 사진 삭제인데, 이 형식으로는 생략과 구분되지 않아 구현할 때 처리해야 한다. */
 record UpdateProfileRequest(
-        @Schema(description = "새 닉네임", example = "민수") String nickname,
-        @Nullable @Schema(description = "`POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제 (제안)")
+        @Nullable @Schema(description = "새 닉네임. 식별번호는 바뀌지 않는다", example = "민수") String nickname,
+        @Nullable @Schema(description = "발화 언어") Lang speakLang,
+        @Nullable @Schema(description = "수신 언어") Lang listenLang,
+        @Nullable @Schema(description = "AI 음성 처리 동의. `false`면 참여 중인 방에서 나간다") Boolean aiProcessing,
+        @Nullable @Schema(description = "`POST /files`로 올린 이미지의 `file_id`. 아직 받지 않는다")
                 String avatarFileId,
-        @Schema(description = "활동 상태. 값 목록은 미정") String status) {}
+        @Nullable @Schema(description = "활동 상태. 아직 받지 않는다") String status) {}

@@ -1,6 +1,6 @@
 package com.pingpong.api.room;
 
-import com.pingpong.api.auth.CurrentUser;
+import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
@@ -33,12 +33,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class RoomController {
     private final PartyRoomService rooms;
+    private final MemberSessions sessions;
     private final String inviteBase;
 
     RoomController(
             PartyRoomService rooms,
+            MemberSessions sessions,
             @Value("${room.web-origin:https://ping-pong.tech}") String webOrigin) {
         this.rooms = rooms;
+        this.sessions = sessions;
         // 초대 링크는 요청 헤더나 API 서버 주소가 아닌 웹 화면으로 연결한다.
         URI origin = URI.create(webOrigin);
         if (!("https".equalsIgnoreCase(origin.getScheme())
@@ -99,13 +102,16 @@ class RoomController {
                     - `INVALID_REQUEST`: 없는 게임·맵, 정원 범위 초과, 약관 동의 또는 안내 버전 누락, 잘못된 안내 버전, 요청 ID 형식 또는 내용 불일치\
                     """)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 이미 방에 참여 중이거나 기존 요청의 활성 방장이 아님")
-    @ApiResponse(responseCode = "409", description = "`ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요. `IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중")
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 같은 요청 처리 중")
     @PostMapping("/rooms")
     @ResponseStatus(HttpStatus.CREATED)
     CreateRoomResponse create(
             @Valid @RequestBody CreateRoomRequest request, HttpServletRequest http) {
-        return rooms.create(request, () -> CurrentUser.of(http), inviteBase);
+        return rooms.create(request, () -> sessions.live(http), inviteBase);
     }
 
     @Operation(

@@ -36,8 +36,11 @@ class RoomRecoveryController {
             responseCode = "200",
             description = "세션이 없으면 no_session, 참여 중이 아니면 none",
             useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "다른 로그인 세션에서 시작한 참여")
-    @ApiResponse(responseCode = "409", description = "활성 참여가 여러 건이어서 자동 선택할 수 없음")
+    @ApiResponse(responseCode = "403", description = "이 세션의 참여가 아님")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중. `ROOM_SESSION_CHANGED`: 활성 참여가 여러 건")
     @ApiResponse(responseCode = "503", description = "통화 또는 참여 상태 확인 불가")
     @GetMapping("/current")
     CurrentRoomResponse current(HttpServletRequest request) {
@@ -56,7 +59,10 @@ class RoomRecoveryController {
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "기존 참여자의 세션이 아님")
     @ApiResponse(responseCode = "404", description = "알 수 없는 초대")
-    @ApiResponse(responseCode = "409", description = "다른 방이거나 상태가 바뀌어 재조회 필요")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중. `ROOM_SESSION_CHANGED`: 다른 방이거나 상태가 바뀜")
     @ApiResponse(responseCode = "410", description = "만료된 초대")
     @ApiResponse(responseCode = "422", description = "잘못된 입력 또는 AI 처리 동의 누락")
     @ApiResponse(responseCode = "503", description = "통화 또는 참여 상태 확인 불가")

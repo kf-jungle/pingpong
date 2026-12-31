@@ -12,6 +12,8 @@ import {
   Settings,
   Users,
 } from "lucide-react";
+import { useMember } from "../account/account";
+import { LogoutButton } from "../account/LogoutButton";
 import { GameDirectory } from "../party/GameDirectory";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
@@ -30,6 +32,7 @@ const nav = [
 
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
+  const member = useMember();
   const [folded, setFolded] = useState(
     () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
   );
@@ -67,7 +70,13 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
             <aside className="sy-side">
               <div className="sy-server">
                 <Link
-                  to={current ? "/rooms/current" : "/screens/login"}
+                  to={
+                    current
+                      ? "/rooms/current"
+                      : member
+                        ? "/screens/home"
+                        : "/screens/login"
+                  }
                   className="web-logo"
                 >
                   <img className="sy-mark" src="/pingpong.svg" alt="PingPong" />
@@ -139,10 +148,27 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <div id="temporary-room-dock" />
               ) : (
                 <div className="web-account">
-                  <Link to={current ? "/rooms/current" : "/screens/login"}>
-                    <CircleUserRound size={24} />
-                    {current ? "방으로 돌아가기" : "로그인"}
-                  </Link>
+                  {current && member && (
+                    <Link className="web-return" to="/rooms/current">
+                      방으로 돌아가기
+                    </Link>
+                  )}
+                  {member ? (
+                    <>
+                      <Link className="grow" to="/screens/set-profile">
+                        <CircleUserRound size={24} />
+                        <span className="t">
+                          {member.nickname}#{member.tag}
+                        </span>
+                      </Link>
+                      <LogoutButton icon />
+                    </>
+                  ) : (
+                    <Link to={current ? "/rooms/current" : "/screens/login"}>
+                      <CircleUserRound size={24} />
+                      {current ? "방으로 돌아가기" : "로그인"}
+                    </Link>
+                  )}
                   <Link
                     className="sy-icon"
                     aria-label="설정"

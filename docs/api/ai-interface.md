@@ -326,7 +326,7 @@ sequenceDiagram
 |---|---|---|---|
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
-| P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
+| P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
 | P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 역번역용으로 Redis에 잠시 보관 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
@@ -347,12 +347,14 @@ sequenceDiagram
 | `quality.recorded` | `speech_ended_at` | string(UTC 시각) | O | 실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각 | 명세(검토 중) |
 | `quality.recorded` | `endpoint_detected_at` | string(UTC 시각) | O | 발화 종료를 판정한 시각 | 명세(검토 중) |
 | `quality.recorded` | `stage_ms` | object | O | 단계별 처리 시간(밀리초). 0 이상 | 제안 |
-| `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 음성 인식 시간. 실행하지 않았으면 `null` | 제안 |
-| `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 번역 시간. 실행하지 않았으면 `null` | 제안 |
+| `quality.recorded` | `stage_ms.stt` | integer 또는 null | O | 말끝이 확인된 뒤 음성 인식을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` | 제안 |
+| `quality.recorded` | `stage_ms.translation` | integer 또는 null | O | 인식 결과가 나온 뒤 번역을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` | 제안 |
 | `quality.recorded` | `stage_ms.tts` | integer 또는 null | O | 음성 합성 시간. 실행하지 않았으면 `null` | 제안 |
 | `quality.recorded` | `total_ms` | integer 또는 null | O | 말끝 추정 시각부터 워커가 첫 소리를 내보낸 때까지의 시간(밀리초). 내보내지 않았으면 `null`. `result`가 `interpreted`면 필수. 청자 기기까지의 전송과 재생은 빠져 있음 | 제안 |
 | `quality.recorded` | `result` | string | O | 청자가 들은 것. `interpreted`(통역음), `original`(늦게 대신 들려준 원음), `live`(실시간 원음), `skipped`(내보내지 않음) | 제안 |
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
+| `quality.recorded` | `audio_ms` | integer 또는 null | X | 인식에 보낸 소리 길이(밀리초). 말 앞뒤의 조용한 구간도 들어 있음 | 제안 |
+| `quality.recorded` | `voice` | string 또는 null | X | 내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null` | 제안 |
 
 **재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
 

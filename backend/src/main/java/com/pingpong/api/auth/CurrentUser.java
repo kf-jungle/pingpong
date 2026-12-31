@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.Principal;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,14 +27,15 @@ public record CurrentUser(
     }
 
     // 로그인 전용 쿠키를 DB에 복사하지 않는다. 동시에 연 두 탭도 같은 세션이면 참조가 같다.
-    private static UUID sessionRef(HttpSession session) {
+    static UUID sessionRef(HttpSession session) {
+        // 회원의 세션 ID 는 주기적으로 바뀐다. 로그인할 때 정한 값을 써야 바뀐 뒤에도 같은 방으로 복귀한다.
+        var login = (String) session.getAttribute(MemberSessions.LOGIN_REF);
+        var ref = login == null ? session.getId() : login;
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             var bytes =
                     ByteBuffer.wrap(
-                            digest.digest(
-                                    ("room-owner:" + session.getId())
-                                            .getBytes(StandardCharsets.UTF_8)));
+                            digest.digest(("room-owner:" + ref).getBytes(StandardCharsets.UTF_8)));
             return new UUID(bytes.getLong(), bytes.getLong());
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
@@ -42,9 +44,13 @@ public record CurrentUser(
 
     /** 복귀 조회로 새 게스트나 새 세션을 만들지 않는다. */
     public static Optional<CurrentUser> existing(HttpServletRequest request) {
+        return existing(request, request.getUserPrincipal());
+    }
+
+    // 필터 안에서는 아직 request 에 회원이 연결되지 않아 직접 받는다.
+    static Optional<CurrentUser> existing(HttpServletRequest request, @Nullable Principal member) {
         var session = request.getSession(false);
         if (session == null) return Optional.empty();
-        var member = request.getUserPrincipal();
         if (member != null) {
             return Optional.of(
                     new CurrentUser(Type.MEMBER, member.getName(), null, sessionRef(session)));
@@ -58,7 +64,7 @@ public record CurrentUser(
         GUEST
     }
 
-    private static final String GUEST_ID = "guest_id";
+    static final String GUEST_ID = "guest_id";
 
     /** room_token 과 같은 24시간이다. 로그인하면 SecurityConfig 가 회원의 유지 시간으로 되돌린다. */
     private static final Duration GUEST_SESSION_TIMEOUT = Duration.ofHours(24);

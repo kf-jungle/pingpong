@@ -10,13 +10,15 @@ record StageDurations(
         @Nullable
                 @PositiveOrZero
                 @Schema(
-                        description = "음성 인식 시간. 실행하지 않았으면 `null` (제안)",
+                        description =
+                                "말끝이 확인된 뒤 음성 인식을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
                 Integer stt,
         @Nullable
                 @PositiveOrZero
                 @Schema(
-                        description = "번역 시간. 실행하지 않았으면 `null` (제안)",
+                        description =
+                                "인식 결과가 나온 뒤 번역을 더 기다린 시간. 그 전에 미리 끝냈으면 0, 결과가 없으면 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
                 Integer translation,
         @Nullable

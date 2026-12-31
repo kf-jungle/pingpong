@@ -25,12 +25,13 @@ public class ConsentHistory {
         recordRoomConsent(participant, value, guest, "ROOM_UPDATE", null, null);
     }
 
+    /** 회원은 입장할 때 안내를 보거나 약관에 동의하지 않으므로 noticeVersion 과 termsAccepted 가 null 이다. */
     public void recordRoomEntry(
             RoomParticipant participant,
             Consents value,
             boolean guest,
-            String noticeVersion,
-            boolean termsAccepted) {
+            @Nullable String noticeVersion,
+            @Nullable Boolean termsAccepted) {
         recordRoomConsent(participant, value, guest, "SPEAK", noticeVersion, termsAccepted);
     }
 

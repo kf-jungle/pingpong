@@ -35,14 +35,14 @@
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
 | X | R001 | P0 | `GET /auth/google` | `login` | Google OAuth 시작 (302) | — |
-| X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀 및 신규 가입 | — |
+| X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀, 처음 온 사람은 가입 화면으로 이동 | — |
 | X | R003 | P0 | `POST /auth/email/code` | `login-code` | 인증번호 발송 (가입, 비밀번호 재설정) | — |
 | X | R004 | P0 | `POST /auth/signup` | `profile-setup` | 이메일 가입 | — |
 | X | R005 | P0 | `POST /auth/password/login` | `login` | 이메일·비밀번호 로그인 | — |
 | X | R006 | P0 | `POST /auth/password/reset` | `password` | 비밀번호 재설정 | — |
-| X | R007 | P0 | `POST /auth/logout` | `set-account` | 로그아웃 | — |
+| X | R007 | P0 | `POST /auth/logout` | `set-account` | 이 기기만 로그아웃하고 참여 중인 방에서 퇴장 | — |
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
-| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·사진·상태 수정 | — |
+| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
@@ -170,13 +170,13 @@
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
-| X | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | — |
+| O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 |
 | X | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | — |
 | X | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | — |
 | X | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | — |
 | X | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | — |
-| X | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | — |
-| X | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | — |
+| O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 |
+| O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
 | X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
@@ -250,6 +250,7 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 `bb54348`에서 별도 행을 찾지 못한 컨트롤러다. 경로 존재만으로 연동 완료나 담당을 확정하지 않는다.
 
 - **게스트 세션과 동의**　[POST /guest-sessions](../backend/src/main/java/com/pingpong/api/auth/GuestSessionController.java#L28) · [POST /guest-consents](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L52) · [PUT /guest-consents/{entryId}/transcript](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L66)
+- **Google 가입**　[GET·POST /auth/google/signup](../backend/src/main/java/com/pingpong/api/auth/AuthController.java) · [명세](api/p0/auth-profile-call.md#get-authgooglesignup)
 - **방의 복제 설정**　[GET /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L34) · [PUT /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L39)
 - **샘플 검증과 미리 듣기**　[POST /voice-samples/{id}/recognize](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L34) · [POST /voice-samples/{id}/preview](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L52) · [POST /internal/voice-clones/check](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L62) · [POST /internal/voice-clones/reference](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L70) · [GET /voice-samples/{id}/availability](../backend/src/main/java/com/pingpong/api/voice/VoiceSampleController.java#L64)
 

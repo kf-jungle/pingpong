@@ -14,7 +14,9 @@
         "stage_ms": { "stt": 110, "translation": 340, "tts": 620 },
         "total_ms": 1575,
         "result": "interpreted",
-        "failed_stage": null
+        "failed_stage": null,
+        "audio_ms": 2400,
+        "voice": "default"
       }
     }
   ]
