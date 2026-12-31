@@ -1,10 +1,17 @@
 import { Link } from "react-router";
 import { MessageSquare, Search, Users } from "lucide-react";
+import { serverPath } from "./serverRooms";
 import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
 import { useSession } from "../room/session";
 
-export function Panel({ id }: { id: keyof typeof panels }) {
+export function Panel({
+  id,
+  serverId,
+}: {
+  id: keyof typeof panels;
+  serverId?: string;
+}) {
   const current = useSession((s) => s.current);
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
@@ -13,7 +20,11 @@ export function Panel({ id }: { id: keyof typeof panels }) {
       {page.links && (
         <nav className="fb" aria-label="관련 화면">
           {page.links.map((key) => (
-            <Link className="btn" key={key} to={"/screens/" + key}>
+            <Link
+              className="btn"
+              key={key}
+              to={serverId ? serverPath(key, serverId) : "/screens/" + key}
+            >
               {panels[key as keyof typeof panels].title}
             </Link>
           ))}

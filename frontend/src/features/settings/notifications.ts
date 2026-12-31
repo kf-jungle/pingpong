@@ -1,0 +1,184 @@
+import { sequence, type ChatMessage } from "../chat/messageApi";
+import { memberPathId } from "../moderation/memberApi";
+import { z } from "zod";
+import { createApi } from "../../shared/api/client";
+import { sessionFetch } from "../../shared/api/session";
+import { noteLoginRequired } from "../account/account";
+
+const id = memberPathId;
+const mode = z.enum(["ALL", "MENTIONS", "MUTE"]);
+export const settingsSchema = z
+  .object({
+    user_id: id,
+    mode,
+    mentions: z.boolean(),
+    allow_mentions_when_muted: z.boolean(),
+    targets: z.array(
+      z.object({
+        server_id: id,
+        server_name: z.string().min(1),
+        channel_id: id.nullish(),
+        channel_name: z.string().min(1).nullish(),
+        latest_seq: sequence.optional(),
+        can_write: z.boolean().nullish(),
+        mode: mode.nullish(),
+      }),
+    ),
+  })
+  .transform((v) => ({
+    userId: v.user_id,
+    mode: v.mode,
+    mentions: v.mentions,
+    allowMuted: v.allow_mentions_when_muted,
+    targets: v.targets.map((t) => ({
+      serverId: t.server_id,
+      serverName: t.server_name,
+      channelId: t.channel_id,
+      channelName: t.channel_name,
+      latestSeq: t.latest_seq,
+      canWrite: t.can_write,
+      mode: t.mode,
+    })),
+  }));
+export type Preferences = z.infer<typeof settingsSchema>;
+export type Target = Preferences["targets"][number];
+export type Change = {
+  mode?: string;
+  mentions?: boolean;
+  allowMentionsWhenMuted?: boolean;
+  serverId?: string;
+  channelId?: string;
+};
+const api = createApi(sessionFetch);
+export async function preferences(change?: Change, signal?: AbortSignal) {
+  try {
+    return await api(change ? "R020" : "R019", settingsSchema, {
+      signal,
+      body: change && {
+        mode: change.mode,
+        mentions: change.mentions,
+        allow_mentions_when_muted: change.allowMentionsWhenMuted,
+        server_id: change.serverId,
+        channel_id: change.channelId,
+      },
+    });
+  } catch (error) {
+    noteLoginRequired(error);
+    throw error;
+  }
+}
+
+export function inherited(p: Preferences, t: Target) {
+  return (
+    (t.channelId &&
+      p.targets.find((s) => !s.channelId && s.serverId === t.serverId)?.mode) ||
+    p.mode
+  );
+}
+const author = z.object({ user_id: id, nickname: z.string().optional() });
+const message = z.object({
+  message_id: id,
+  channel_id: id,
+  author,
+  text: z.string(),
+});
+const event = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("message.created"), data: z.object({ message }) }),
+  z.object({
+    type: z.literal("mention.created"),
+    data: z.object({
+      message_id: id,
+      channel_id: id,
+      from_user: author,
+      text: z.string().optional(),
+    }),
+  }),
+]);
+export function notice(raw: unknown, p: Preferences) {
+  const parsed = event.safeParse(raw);
+  if (!parsed.success) return;
+  const data = parsed.data.data;
+  if ("message" in data) {
+    const m = data.message;
+    return decision(
+      p,
+      m.channel_id,
+      m.message_id,
+      m.author.user_id,
+      m.text.includes("<@" + p.userId + ">"),
+      m.author.nickname,
+      m.text,
+    );
+  }
+  return decision(
+    p,
+    data.channel_id,
+    data.message_id,
+    data.from_user.user_id,
+    true,
+    data.from_user.nickname,
+    data.text,
+  );
+}
+export function recoveredNotice(p: Preferences, m: ChatMessage) {
+  return decision(
+    p,
+    m.channelId,
+    m.id,
+    m.authorId,
+    m.text.includes("<@" + p.userId + ">"),
+    m.nickname,
+    m.text,
+  );
+}
+function decision(
+  p: Preferences,
+  channelId: string,
+  messageId: string,
+  authorId: string,
+  mention: boolean,
+  nickname?: string,
+  text?: string,
+) {
+  const target = p.targets.find((t) => t.channelId === channelId);
+  if (!target || authorId === p.userId) return;
+  const current = target.mode ?? inherited(p, target);
+  const allowed = mention
+    ? p.mentions && (current !== "MUTE" || p.allowMuted)
+    : current === "ALL";
+  return {
+    key: JSON.stringify([p.userId, channelId, messageId]),
+    channelId,
+    nickname,
+    text,
+    allowed,
+    mention,
+  };
+}
+
+function compact(text: string, limit: number) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const chars = Array.from(clean);
+  return chars.length > limit
+    ? chars.slice(0, limit - 1).join("") + "…"
+    : clean;
+}
+
+// 원문은 메모리에서만 다루고 멘션 토큰이 시스템 알림에 노출되지 않게 한다.
+export function preview(
+  n: NonNullable<ReturnType<typeof notice>>,
+  target: Target,
+  nameFor: (id: string) => string | undefined,
+) {
+  const sender = compact(n.nickname ?? "", 32) || "멤버";
+  const server = compact(target.serverName, 32);
+  const channel = compact(target.channelName ?? "", 32);
+  const text = (n.text ?? "").replace(
+    /<@([^<>\s]+)>/g,
+    (_, id: string) => "@" + (nameFor(id) || "멤버"),
+  );
+  return {
+    title: sender + " · " + server + " #" + channel,
+    body: compact(text, 100) || (n.mention ? "나를 멘션했어요." : "새 메시지"),
+  };
+}

@@ -1,0 +1,27 @@
+{
+  "type": "message.created",
+  "data": {
+    "message": {
+      "message_id": "m_41",
+      "channel_id": "dm_41",
+      "channel_seq": "1",
+      "author": { "user_id": "u_a", "nickname": "해솔" },
+      "text": "파티에 초대했어요.",
+      "message_type": "ROOM_INVITE",
+      "room_invite": {
+        "invite_id": "inv_1",
+        "room_id": "r_1",
+        "room_name": "듀오 <@u_b>",
+        "status": "ACTIVE"
+      },
+      "lang": "ko",
+      "reply_to_id": null,
+      "thread_root_id": null,
+      "files": [],
+      "reactions": [],
+      "pinned": false,
+      "edited_at": null,
+      "created_at": "2026-12-31T02:30:00Z"
+    }
+  }
+}

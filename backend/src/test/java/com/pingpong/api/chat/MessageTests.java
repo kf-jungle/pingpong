@@ -1,0 +1,417 @@
+package com.pingpong.api.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.server.ChannelPermission;
+import com.pingpong.api.server.DirectMessageAccess;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "spring.web.resources.static-locations=file:../frontend/dist/",
+            "server.address=127.0.0.1"
+        })
+@Import(TestcontainersConfiguration.class)
+class MessageTests {
+    @LocalServerPort int port;
+    @Autowired JdbcClient db;
+    @Autowired TransactionTemplate tx;
+    @Autowired SessionRepository<?> sessions;
+    @Autowired JsonMapper json;
+    @Autowired MessageService service;
+    @Autowired RoomInviteMessages invites;
+    @MockitoBean DirectMessageAccess dm;
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final List<String> ids = new ArrayList<>();
+    private String a, b, out;
+
+    private <S extends Session> String login(SessionRepository<S> repo, String user) {
+        S session = repo.createSession();
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(
+                        UsernamePasswordAuthenticationToken.authenticated(
+                                user, null, List.of(new SimpleGrantedAuthority("ROLE_USER")))));
+        session.setAttribute("id_changed_at", System.currentTimeMillis());
+        repo.save(session);
+        ids.add(session.getId());
+        return Base64.getEncoder()
+                .encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @BeforeEach
+    void setup() {
+        tx.executeWithoutResult(status -> {
+            db.sql(
+                            "INSERT INTO users(user_id,nickname,tag) VALUES ('u_a','해솔','0041'),('u_b','여름','0114'),('u_out','외부','0099')")
+                    .update();
+            db.sql(
+                            "INSERT INTO servers(server_id,name,owner_user_id) VALUES ('s_41','테스트 서버','u_a')")
+                    .update();
+            db.sql(
+                            "INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_a'),('s_41','u_b')")
+                    .update();
+            db.sql(
+                            "INSERT INTO channels(channel_id,server_id,name,type) VALUES ('c_41','s_41','일반','text'),('c_42','s_41','공지','announcement'),('c_43','s_41','통화','voice'),('dm_41',null,null,'direct')")
+                    .update();
+        });
+        a = login(sessions, "u_a");
+        b = login(sessions, "u_b");
+        out = login(sessions, "u_out");
+    }
+
+    @AfterEach
+    void cleanup() {
+        http.shutdownNow();
+        ids.forEach(sessions::deleteById);
+        tx.executeWithoutResult(status -> {
+            db.sql("DELETE FROM channels WHERE server_id='s_41' OR channel_id='dm_41'").update();
+            db.sql("DELETE FROM server_members WHERE server_id='s_41'").update();
+            db.sql("DELETE FROM servers WHERE server_id='s_41'").update();
+            db.sql("DELETE FROM users WHERE user_id IN ('u_a','u_b','u_out')").update();
+        });
+    }
+
+    private HttpRequest request(String cookie, String path, String body) {
+        String[] parts = path.split("\\?", 2);
+        String url = "http://127.0.0.1:" + port + "/api/v1/channels/" + parts[0] + "/messages";
+        if (parts.length > 1) url += "?" + parts[1];
+        var r =
+                HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Cookie", "SESSION=" + cookie);
+        if (body != null)
+            r.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+        return r.build();
+    }
+
+    private JsonNode call(String cookie, String path, String body, int expected) throws Exception {
+        var result = http.send(request(cookie, path, body), HttpResponse.BodyHandlers.ofString());
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(expected);
+        return json.readTree(result.body());
+    }
+
+    private String input(String id, String text) {
+        return json.writeValueAsString(Map.of("text", text, "client_message_id", id));
+    }
+
+    @Test
+    @DisplayName("동시 재시도는 한 건만 저장하고 새 전송과 다른 작성자는 별개다")
+    void concurrent() throws Exception {
+        var req = request(a, "c_41", input("once", "같은 글"));
+        var responses =
+                java.util.stream.IntStream.range(0, 6)
+                        .mapToObj(i -> http.sendAsync(req, HttpResponse.BodyHandlers.ofString()))
+                        .toList()
+                        .stream()
+                        .map(CompletableFuture::join)
+                        .toList();
+        assertThat(responses)
+                .extracting(HttpResponse::statusCode)
+                .containsExactlyInAnyOrder(201, 200, 200, 200, 200, 200);
+        assertThat(responses)
+                .extracting(HttpResponse::body)
+                .containsOnly(responses.getFirst().body());
+        call(a, "c_41", input("once", "다른 글"), 422);
+        assertThat(call(b, "c_41", input("once", "같은 글"), 201).get("channel_seq").asString())
+                .isEqualTo("2");
+        assertThat(call(a, "c_41", input("twice", "같은 글"), 201).get("channel_seq").asString())
+                .isEqualTo("3");
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("권한 없는 조회와 전송, 잘못된 입력은 저장하지 않는다")
+    void rejects() throws Exception {
+        for (String channel : List.of("c_41", "dm_41", "missing", "c_43")) {
+            String user = channel.equals("c_41") ? out : a;
+            call(user, channel, null, 403);
+            call(user, channel, input("id", "거절"), 403);
+        }
+        call(b, "c_42", input("x", "공지"), 403);
+        call(a, "c_42", input("x", "공지"), 201);
+        call(b, "c_42", null, 200);
+        call(a, "c_41", input("id", " "), 422);
+        call(a, "c_41", input("id", "글".repeat(4001)), 422);
+        call(a, "c_41", "{\"client_message_id\":\"x\",\"text\":\"글\",\"file_ids\":[\"f\"]}", 422);
+        for (String query :
+                List.of(
+                        "before=0",
+                        "limit=101",
+                        "after=1",
+                        "after=0&before=1",
+                        "through=0",
+                        "after=-1",
+                        "after=9999999999999999999")) call(a, "c_41?" + query, null, 422);
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isZero();
+    }
+
+    @Test
+    @DisplayName("삭제된 기준 글과 새 글이 섞여도 고정한 상한까지 순번대로 복구한다")
+    void pages() throws Exception {
+        tx.executeWithoutResult(status -> {
+            db.sql("INSERT INTO channel_message_heads VALUES ('c_41',105)").update();
+            db.sql(
+                            "INSERT INTO messages(channel_id,channel_seq,author_id,client_message_id,body,lang) SELECT 'c_41',n,'u_a',n::text,n::text,'ko' FROM generate_series(1,105)n")
+                    .update();
+        });
+        var page = call(b, "c_41", null, 200);
+        assertThat(page.get("items").size()).isEqualTo(50);
+        assertThat(page.get("next_before").asString()).isEqualTo("56");
+        db.sql(
+                        "UPDATE messages SET body=null,deleted_at=now() WHERE channel_id='c_41' AND channel_seq IN (56,105)")
+                .update();
+        assertThat(call(b, "c_41?before=56", null, 200).at("/items/0/channel_seq").asString())
+                .isEqualTo("55");
+        call(a, "c_41", input("new", "다음 글"), 201);
+        var restored = call(b, "c_41?after=0&through=105&limit=100", null, 200);
+        assertThat(restored.get("next_after").asString()).isEqualTo("101");
+        var tail = call(b, "c_41?after=101&through=105", null, 200);
+        assertThat(tail.get("items").size()).isEqualTo(3);
+        assertThat(tail.at("/items/2/channel_seq").asString()).isEqualTo("104");
+        assertThat(tail.get("next_after").isNull()).isTrue();
+        assertThat(tail.get("through").asString()).isEqualTo("105");
+    }
+
+    // DB가 만든 메시지 ID와 시각만 치환하고 나머지는 웹과 같은 계약 파일로 비교한다.
+    private JsonNode contract(String path, JsonNode saved) throws Exception {
+        String fixture =
+                java.nio.file.Files.readString(
+                        java.nio.file.Path.of("../contracts", path + ".json"));
+        return json.readTree(
+                fixture.replace("\"m_41\"", saved.get("message_id").toString())
+                        .replace("2026-12-31T02:30:00Z", saved.get("created_at").asString()));
+    }
+
+    private WebSocket subscribe(String cookie, LinkedBlockingQueue<String> received)
+            throws Exception {
+        var ready = new CompletableFuture<Boolean>();
+        var ws =
+                http.newWebSocketBuilder()
+                        .header("Cookie", "SESSION=" + cookie)
+                        .buildAsync(
+                                URI.create("ws://127.0.0.1:" + port + "/ws/me"),
+                                new WebSocket.Listener() {
+                                    @Override
+                                    public CompletionStage<?> onText(
+                                            WebSocket ws, CharSequence data, boolean last) {
+                                        received.add(data.toString());
+                                        ws.request(1);
+                                        return null;
+                                    }
+
+                                    @Override
+                                    public CompletionStage<?> onPong(
+                                            WebSocket ws, java.nio.ByteBuffer data) {
+                                        ws.request(1);
+                                        ready.complete(true);
+                                        return null;
+                                    }
+                                })
+                        .get(5, TimeUnit.SECONDS);
+        ws.sendPing(java.nio.ByteBuffer.wrap(new byte[] {1})).join();
+        ready.get(5, TimeUnit.SECONDS);
+        return ws;
+    }
+
+    @Test
+    @DisplayName("커밋된 글만 소켓으로 전달하고 재시도와 탈퇴 후 발송은 제외한다")
+    void live() throws Exception {
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            tx.executeWithoutResult(status -> {
+                service.send(
+                        "u_a",
+                        "c_41",
+                        new SendMessageRequest("discard", "취소", null, null, List.of(), null, null));
+                status.setRollbackOnly();
+            });
+            var body = input("live", "안녕 <@u_b>");
+            var saved = call(a, "c_41", body, 201);
+            assertThat(saved.get("channel_seq").asString()).isEqualTo("1");
+            var created = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(created.at("/data/message")).isEqualTo(saved);
+            assertThat(created).isEqualTo(contract("websocket/message.created", saved));
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/mention.created", saved));
+            assertThat(call(b, "c_41?after=0&through=1", null, 200))
+                    .isEqualTo(contract("chat/recovery.response", saved));
+            var settings =
+                    HttpRequest.newBuilder(
+                                    URI.create(
+                                            "http://127.0.0.1:"
+                                                    + port
+                                                    + "/api/v1/me/notification-settings"))
+                            .timeout(Duration.ofSeconds(10))
+                            .header("Cookie", "SESSION=" + b)
+                            .build();
+            var response = http.send(settings, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(response.body()))
+                    .isEqualTo(contract("account/notification-settings.response", saved));
+            call(a, "c_41", body, 200);
+            db.sql("DELETE FROM server_members WHERE server_id='s_41' AND user_id='u_b'").update();
+            call(b, "c_41", null, 403);
+            call(a, "c_41", input("live2", "접근 철회"), 201);
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    private RoomInviteMessages.Command invitation(String channel, UUID requestId, String invite) {
+        return new RoomInviteMessages.Command(
+                channel, "u_a", requestId, invite, "r_1", "듀오 <@u_b>");
+    }
+
+    private void permit(String channel) {
+        when(dm.peerIfAllowed("u_a", channel, ChannelPermission.WRITE))
+                .thenReturn(Optional.of("u_b"));
+        when(dm.peerIfAllowed("u_a", channel, ChannelPermission.READ))
+                .thenReturn(Optional.of("u_b"));
+        when(dm.peerIfAllowed("u_b", channel, ChannelPermission.READ))
+                .thenReturn(Optional.of("u_a"));
+    }
+
+    @Test
+    @DisplayName("초대는 같은 트랜잭션에서 저장하고 재시도와 멘션 모양의 방 이름에도 DM으로 한 번만 보낸다")
+    void inviteDelivery() throws Exception {
+        permit("dm_41");
+        var received = new LinkedBlockingQueue<String>();
+        var outsider = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        var outside = subscribe(out, outsider);
+        try {
+            var cmd = invitation("dm_41", UUID.randomUUID(), "inv_1");
+            tx.executeWithoutResult(status -> {
+                invites.send(cmd);
+                status.setRollbackOnly();
+            });
+            assertThat(call(b, "dm_41", null, 200).get("items").size()).isZero();
+            var all =
+                    java.util.stream.IntStream.range(0, 6)
+                            .mapToObj(i -> CompletableFuture.supplyAsync(() -> invites.send(cmd)))
+                            .toList()
+                            .stream()
+                            .map(CompletableFuture::join)
+                            .toList();
+            assertThat(all).filteredOn(RoomInviteMessages.Result::created).hasSize(1);
+            var saved = all.getFirst().message();
+            assertThat(all).extracting(RoomInviteMessages.Result::message).containsOnly(saved);
+            assertThat(saved.channelSeq()).isEqualTo("1");
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            var message = event.at("/data/message");
+            assertThat(event).isEqualTo(contract("websocket/room-invite.created", message));
+            assertThat(event.toString())
+                    .doesNotContain("invite_code", "invite_url", "request_id", "room_token");
+            assertThat(call(b, "dm_41?after=0&through=1", null, 200).at("/items/0"))
+                    .isEqualTo(message);
+            call(out, "dm_41", null, 403);
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(outsider).isEmpty();
+        } finally {
+            ws.abort();
+            outside.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("권한과 수신자 확인 전에는 발송하지 않고, 발급 정보나 대상이 바뀐 재시도는 거절한다")
+    void inviteAccess() throws Exception {
+        var key = UUID.randomUUID();
+        var cmd = invitation("dm_41", key, "inv_1");
+        assertThatThrownBy(() -> invites.send(cmd))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("CANNOT_MESSAGE");
+        when(dm.peerIfAllowed("u_a", "dm_41", ChannelPermission.WRITE))
+                .thenReturn(Optional.of("u_b"));
+        assertThatThrownBy(() -> invites.send(cmd)).hasMessage("CANNOT_MESSAGE");
+        permit("dm_41");
+        for (String invalid : List.of("..", " ", "a/b", "a b", "a\\b")) {
+            assertThatThrownBy(() -> invites.send(invitation("dm_41", key, invalid)))
+                    .hasMessage("INVALID_REQUEST");
+        }
+        assertThatThrownBy(() -> invites.send(invitation("c_41", key, "inv_1")))
+                .hasMessage("CANNOT_MESSAGE");
+        call(
+                a,
+                "c_41",
+                "{\"client_message_id\":\"x\",\"text\":\"초대\",\"message_type\":\"ROOM_INVITE\",\"room_invite\":{}}",
+                422);
+        assertThat(invites.send(cmd).created()).isTrue();
+        assertThatThrownBy(() -> invites.send(invitation("dm_41", key, "inv_other")))
+                .hasMessage("INVALID_REQUEST");
+        assertThatThrownBy(() -> invites.send(invitation("dm_41", UUID.randomUUID(), "inv_1")))
+                .hasMessage("INVALID_REQUEST");
+        db.sql("INSERT INTO channels(channel_id,type) VALUES ('dm_extra','direct')").update();
+        try {
+            permit("dm_extra");
+            assertThatThrownBy(() -> invites.send(invitation("dm_extra", key, "inv_other")))
+                    .hasMessage("INVALID_REQUEST");
+            assertThat(call(b, "dm_extra", null, 200).get("through").asString()).isEqualTo("0");
+        } finally {
+            db.sql("DELETE FROM channels WHERE channel_id='dm_extra'").update();
+        }
+        assertThat(call(b, "dm_41", null, 200).get("through").asString()).isEqualTo("1");
+        when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.READ)).thenReturn(Optional.empty());
+        call(b, "dm_41", null, 403);
+        assertThatThrownBy(() -> invites.send(cmd)).hasMessage("CANNOT_MESSAGE");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PP41_BROWSER", matches = "1")
+    @DisplayName("실제 서버와 브라우저 두 계정에서 전송·알림·복구를 확인한다")
+    void browser() throws Exception {
+        permit("dm_41");
+        invites.send(
+                new RoomInviteMessages.Command(
+                        "dm_41", "u_a", UUID.randomUUID(), "inv_1", "r_1", "배그 스쿼드"));
+        var pb =
+                new ProcessBuilder("node", "integration/channel-chat.mjs")
+                        .directory(new java.io.File("../frontend"))
+                        .redirectErrorStream(true);
+        pb.environment().put("TEST_PORT", "" + port);
+        pb.environment().put("TEST_A", a);
+        pb.environment().put("TEST_B", b);
+        var proc = pb.start();
+        try {
+            assertThat(proc.waitFor(110, TimeUnit.SECONDS)).isTrue();
+            assertThat(proc.exitValue())
+                    .as(
+                            new String(
+                                    proc.getInputStream().readAllBytes(),
+                                    java.nio.charset.StandardCharsets.UTF_8))
+                    .isZero();
+        } finally {
+            proc.destroyForcibly();
+        }
+    }
+}

@@ -119,7 +119,7 @@ class FriendController {
                     """
                     **우선순위:** P0 · **인증:** Participant(User)
 
-                    - 친구에게 WebSocket `room.invited`를 보낸다. 이벤트에 초대 링크가 들어 있다.\
+                    - 1:1 DM에 ROOM_INVITE를 저장하고 커밋 후 message.created로 전달한다. 초대 코드는 포함하지 않는다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "204", description = "초대 전송. 응답 본문 없음")

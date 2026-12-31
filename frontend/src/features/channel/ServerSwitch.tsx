@@ -1,6 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Compass, House, Plus, Users } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Compass,
+  House,
+  Plus,
+  Settings,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { Link } from "react-router";
+import { serverPath as serverScreen } from "../workspace/serverRooms";
 import { Retry } from "./Retry";
 import { serverPath, useServers, type OpenServer } from "./serverApi";
 import "./servers.css";
@@ -96,6 +106,27 @@ export function ServerSwitch({
               </Link>
             );
           })}
+          {current?.name && (
+            <>
+              <hr />
+              <Link
+                className="sy-item"
+                to={serverScreen("server-options", current.serverId)}
+                onClick={close}
+              >
+                <Settings className="ic" aria-hidden="true" />
+                서버 설정 및 규칙
+              </Link>
+              <Link
+                className="sy-item"
+                to={serverScreen("server-invites", current.serverId)}
+                onClick={close}
+              >
+                <UserPlus className="ic" aria-hidden="true" />
+                서버에 초대
+              </Link>
+            </>
+          )}
           <hr />
           <Link className="sy-item" to="/screens/server-create" onClick={close}>
             <Plus className="ic" aria-hidden="true" />

@@ -63,14 +63,14 @@ erDiagram
 
 ## 채널과 DM의 공통 메시지
 
-[소희](../guide/responsibilities.md#소희) · 설계 중심
+[소희](../guide/responsibilities.md#소희) · [PP-41 저장·복구 및 시험](../../frontend/src/features/chat/PP-41-design.md) · [PP-114 알림 정책과 검증](../../frontend/src/features/settings/PP-114-design.md)
 
 - **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 영민](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
 - **전달**　[N07 메시지 번역 · 상철](../agreements/README.md#n07)
 
 전송·수정·삭제·답장·스레드·반응·고정·멘션을 한 전송 경로로 설계한다. 메시지 API의 501 응답을 실제 전송으로 세지 않는다. 채널 또는 DM이 대화 공간을 제공한다. 권한 검사를 거쳐 메시지 ID를 발급하고 수신자에게 알린다. 검색·예약·알림·채팅 필터도 같은 식별자를 사용하도록 검토한다.
 
-**책임과 인계**　소희는 공통 메시지와 알림을 맡는다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.
+**책임과 인계**　소희는 공통 메시지와 알림을 맡는다. [파티 초대 DM 연동](../api/general/chat.md#room-invite)에서 친구 초대와 메시지 저장의 경계, 재시도 기준을 확인한다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.
 
 **검증**　응답 유실 후 재요청과 실시간 수신이 겹쳐도 한 번만 표시한다. 번역 실패를 원문 전송 실패로 보여주지 않는다.
 

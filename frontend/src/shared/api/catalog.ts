@@ -936,6 +936,25 @@ export const endpoints = {
     screen: "party-invite",
     auth: "Participant (User)",
   },
+  // PP-42와 연동할 경로 초안. 기존 방 입장 경로는 그대로 사용한다.
+  R139: {
+    method: "GET",
+    path: "/room-invites/{invite_id}/status",
+    priority: "P0",
+    owner: "영민",
+    detail: "DM 초대 최신 상태 확인",
+    screen: "dm",
+    auth: "User",
+  },
+  R140: {
+    method: "POST",
+    path: "/room-invites/{invite_id}/resolve",
+    priority: "P0",
+    owner: "영민",
+    detail: "초대 수신자와 입장 가능 여부를 확인한 뒤 코드 반환",
+    screen: "dm",
+    auth: "User",
+  },
   R105: {
     method: "POST",
     path: "/dms",
@@ -1414,15 +1433,6 @@ export const events = [
     dir: "S→C",
     event: "friend.updated",
     info: "친구 수락·삭제",
-    channel: "me",
-  },
-  {
-    id: "W20",
-    owner: "영민",
-    priority: "P0",
-    dir: "S→C",
-    event: "room.invited",
-    info: "친구가 방으로 초대",
     channel: "me",
   },
   {

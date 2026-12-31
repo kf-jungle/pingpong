@@ -2,6 +2,7 @@ package com.pingpong.api.server;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -17,8 +18,18 @@ public class ChannelAccess {
 
     private final JdbcClient jdbc;
 
-    ChannelAccess(JdbcClient jdbc) {
+    private final Optional<DirectMessageAccess> direct;
+
+    ChannelAccess(JdbcClient jdbc, Optional<DirectMessageAccess> direct) {
         this.jdbc = jdbc;
+        this.direct = direct;
+    }
+
+    /** 호출부에서 direct 채널임을 확인한다. PP-50이 연결되기 전에는 누구에게도 허용하지 않는다. */
+    public Optional<String> directPeer(
+            String userId, String channelId, ChannelPermission permission) {
+        return direct.flatMap(d -> d.peerIfAllowed(userId, channelId, permission))
+                .filter(peer -> !peer.isBlank() && !peer.equals(userId));
     }
 
     /** 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다. */
@@ -28,21 +39,23 @@ public class ChannelAccess {
         }
     }
 
-    /** DM은 참여자를 저장하는 테이블이 아직 없어 모두 거절한다. */
     public boolean can(String userId, String channelId, ChannelPermission permission) {
         return jdbc.sql(
                         """
                         SELECT c.type, m.owner
                         FROM channels c
-                        JOIN server_member_access m ON m.server_id = c.server_id
-                        WHERE c.channel_id = :channel AND m.user_id = :user
+                        LEFT JOIN server_member_access m ON m.server_id = c.server_id AND m.user_id = :user
+                        WHERE c.channel_id = :channel AND (m.user_id IS NOT NULL OR c.type = 'direct')
                         """)
                 .param("channel", channelId)
                 .param("user", userId)
                 .query((row, index) ->
                         new Membership(row.getString("type"), row.getBoolean("owner")))
                 .optional()
-                .filter(member -> allows(member, permission))
+                .filter(member ->
+                        member.channelType().equals("direct")
+                                ? directPeer(userId, channelId, permission).isPresent()
+                                : allows(member, permission))
                 .isPresent();
     }
 

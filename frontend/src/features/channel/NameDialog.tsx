@@ -54,8 +54,10 @@ export function NameDialog({
     onError: (error) => {
       sent.current = false;
       // 저장된 뒤 응답만 끊겼을 수 있다. 아직 지울 수 없으니 목록을 새로 받아 두 번 만들지 않게 한다.
-      if (entryOutcomeUnknown(error))
+      if (entryOutcomeUnknown(error)) {
         void client.invalidateQueries({ queryKey: ["servers"] });
+        void client.invalidateQueries({ queryKey: ["notification-settings"] });
+      }
     },
   });
   const busy = save.isPending || save.isSuccess;

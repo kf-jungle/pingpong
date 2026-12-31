@@ -245,6 +245,19 @@ test('12 채널 전송 응답과 목록의 같은 메시지를 하나로 합칠 
   assert.equal(matches[0].channel_id, created.channel_id);
 });
 
+test('12 DM 초대는 W12로 전달하며 이벤트에 입장 코드와 요청 키를 넣지 않는다', () => {
+  const [request] = rooms('POST /rooms/{room_id}/friend-invites');
+  assert.deepEqual(Object.keys(request).sort(), ['request_id', 'user_id']);
+  assert.match(request.request_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+  const frame = fixture('websocket/room-invite.created');
+  assert.equal(frame.type, 'message.created');
+  const { message } = frame.data;
+  checkFields('chat.message', message);
+  assert.equal(message.message_type, 'ROOM_INVITE');
+  assert.equal(message.room_invite.status, 'ACTIVE');
+  assert.doesNotMatch(JSON.stringify(frame), /"(request_id|invite_code|invite_url|room_token)":/);
+});
+
 test('13 부분 실패한 번역도 모든 요청 ID를 순서대로 반환하고 실패 본문은 null이다', () => {
   const [request, response] = channels('POST /channels/{channel_id}/translations');
   const [, message] = messages('POST');

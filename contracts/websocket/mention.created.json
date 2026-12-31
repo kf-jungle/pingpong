@@ -1,0 +1,9 @@
+{
+  "type": "mention.created",
+  "data": {
+    "channel_id": "c_41",
+    "message_id": "m_41",
+    "text": "안녕 <@u_b>",
+    "from_user": { "user_id": "u_a", "nickname": "해솔", "tag": "0041" }
+  }
+}

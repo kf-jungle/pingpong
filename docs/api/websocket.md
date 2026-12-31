@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-24 |
+| 최종 수정 | 2026-12-31 |
 | 구간 | 브라우저 ↔ Spring Boot |
 | 상태 | 팀 검토 전. `data` 필드는 모두 제안 |
 
@@ -185,6 +185,12 @@
 
 ## 3. 개인 이벤트 `/ws/me`
 
+1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
+
+[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json)
+
+PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세션과 채널 READ 권한을 재확인한다. PP-41 메시지 저장이 커밋되면 [PersonalSocket.deliver](../../backend/src/main/java/com/pingpong/api/notification/PersonalSocket.java)에 수신자 ID, 저장한 메시지, 작성자 태그를 전달한다. 현재 단일 API 프로세스에 연결된 클라이언트만 지원한다. 클라이언트는 먼저 온 이벤트로 알림을 결정하고 계정·채널·메시지 ID로 중복을 제거한다. PP-41의 새 메시지 커밋에서만 발송한다. 재전송된 동일 요청은 새 이벤트를 만들지 않는다. W12의 data.message.channel_seq가 끊기면 [R079](general/chat.md#query)로 누락을 복원한다. W17의 text에는 W12와 같은 저장 본문을 실어 첫 이벤트만으로 발신자와 내용을 미리 보여 준다. 이전 서버가 text를 보내지 않으면 발신자와 위치만으로 알린다. W17만으로는 채팅 복구 위치를 변경하지 않는다.
+
 모두 P0, S→C.
 
 | 분류 | 이벤트 | 언제 | `data` | 받는 사람 |
@@ -194,10 +200,9 @@
 | 채팅 | `message.deleted` | 메시지 삭제 | `channel_id`, `message_id` | 채널을 볼 수 있는 사람 |
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
-| 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user` | 멘션된 사람 |
+| 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
 | 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
-| 친구 | `room.invited` | 친구가 방으로 초대 | `from_user`, `room_name`, `invite_url` | 초대받은 사람 |
 | 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
 | 통화 | `call.accepted` | 상대가 수락 | `room_id` | 거는 사람 |
 | 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
@@ -228,13 +233,11 @@
 | `mention.created` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
 | `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
+| `mention.created` | `text` | string | X | 채널 READ 권한을 확인한 뒤 전달하는 메시지 본문. 구버전 생략 가능 | 제안 |
 | `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
 | `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
 | `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
 | `friend.updated` | `state` | string | O | `added`, `removed` | 명세 |
-| `room.invited` | `from_user` | object | O | 초대한 사용자 | 명세 |
-| `room.invited` | `room_name` | string | O | 방 이름 | 명세 |
-| `room.invited` | `invite_url` | string | O | 초대 링크 | 명세 |
 | `call.incoming` | `room_id` | string | O | 통화방 ID | 명세 |
 | `call.incoming` | `from_user` | object | O | 전화를 건 사용자 | 명세 |
 | `call.accepted` | `room_id` | string | O | 통화방 ID | 명세 |
