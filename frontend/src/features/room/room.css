@@ -387,6 +387,27 @@
   word-break: keep-all;
   text-wrap: pretty;
 }
+.ai-consent {
+  margin: 0;
+}
+.ai-consent dt,
+.ai-consent-all summary {
+  color: #626775;
+  font-size: 13px;
+}
+.ai-consent dd {
+  margin: 2px 0 14px;
+}
+.ai-consent dd:last-child {
+  margin-bottom: 0;
+}
+.ai-consent-all summary {
+  cursor: pointer;
+}
+.ai-consent-all .room-consent-notice {
+  margin-top: 12px;
+  font-size: 14px;
+}
 .room-create .room-actions button[type="submit"]:hover:not(:disabled) {
   background: #5800db;
 }

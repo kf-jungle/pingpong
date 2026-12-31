@@ -1,6 +1,7 @@
 package com.pingpong.api.agent;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
 import com.pingpong.api.common.TextAi;
@@ -8,6 +9,7 @@ import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.game.Games;
+import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomLimits;
 import java.util.Map;
 import java.util.Optional;
@@ -42,7 +44,7 @@ class RoomDraftService {
     /** 모델이 채울 초대 문구 */
     record Message(String message) {}
 
-    private record Room(String name, String game) {}
+    private record Room(String name, String game, String personId) {}
 
     private static final String DRAFT_INSTRUCTIONS =
             """
@@ -71,14 +73,20 @@ class RoomDraftService {
 
     private final TextAi ai;
     private final JdbcClient jdbc;
+    private final MemberAccounts accounts;
+    private final AiQuota quota;
 
-    RoomDraftService(TextAi ai, JdbcClient jdbc) {
+    RoomDraftService(TextAi ai, JdbcClient jdbc, MemberAccounts accounts, AiQuota quota) {
         this.ai = ai;
         this.jdbc = jdbc;
+        this.accounts = accounts;
+        this.quota = quota;
     }
 
     /** 방 만들기가 받지 않는 값은 찾지 못한 것으로 알린다. 화면이 기본값을 채우고 사용자가 확인한다. */
-    DraftRoomResponse draft(String text) {
+    DraftRoomResponse draft(String userId, String text) {
+        accounts.requireAiConsent(userId);
+        quota.use(userId);
         var draft = ai.ask(Draft.class, DRAFT_INSTRUCTIONS, Map.of("sentence", text.strip()));
         var game = draft.game().filter(it -> Games.supports(it, null)).orElse(null);
         var map = draft.map().filter(it -> game != null && Games.supports(game, it)).orElse(null);
@@ -99,6 +107,7 @@ class RoomDraftService {
 
     CreateInviteMessageResponse inviteMessage(RoomParticipant me, Lang lang, InviteTone tone) {
         var room = findRoom(me);
+        quota.use(room.personId());
         var message =
                 ai.ask(
                                 Message.class,
@@ -118,7 +127,8 @@ class RoomDraftService {
     private Room findRoom(RoomParticipant me) {
         return jdbc.sql(
                         """
-                        SELECT r.name, r.game FROM rooms r JOIN participants p USING (room_id)
+                        SELECT r.name, r.game, COALESCE(p.user_id, p.guest_id) AS person_id
+                        FROM rooms r JOIN participants p USING (room_id)
                         WHERE r.room_id = ? AND p.participant_id = ? AND p.left_at IS NULL
                         """)
                 .params(me.roomId(), me.participantId())

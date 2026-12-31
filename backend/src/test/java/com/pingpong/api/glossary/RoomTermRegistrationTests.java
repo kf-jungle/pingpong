@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -72,6 +73,7 @@ class RoomTermRegistrationTests {
     @Autowired RoomGlossarySnapshots snapshots;
     @Autowired DefaultTerms defaultTerms;
     @Autowired RoomSessionRegistry sessions;
+    @Autowired AiQuota quota;
     @MockitoBean TermTranslator translator;
     @LocalServerPort int port;
 
@@ -103,6 +105,7 @@ class RoomTermRegistrationTests {
         tokens.revoke(ROOM, "p_23");
         snapshots.deleteAll(ROOM);
         redis.delete(STATE);
+        redis.delete(redis.keys("ai_usage:*"));
         db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
@@ -675,6 +678,25 @@ class RoomTermRegistrationTests {
         assertThat(json.readTree(response.body()).required("code").stringValue())
                 .isEqualTo("AI_FAILED");
         assertThat(state().required("glossary_version").intValue()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("게스트가 하루 횟수를 다 쓰면 번역하지 않고 AI_LIMIT_REACHED 로 알린다")
+    void limitsPreviewPerDay() throws Exception {
+        for (int i = 0; i < 100; i++) quota.use("g_23");
+
+        var response =
+                send(
+                        "POST",
+                        "/preview",
+                        """
+                        {"source_text": "눕혔다", "source_lang": "ko", "meaning": "기절시켰다"}
+                        """);
+
+        assertThat(response.statusCode()).isEqualTo(429);
+        assertThat(json.readTree(response.body()).required("code").stringValue())
+                .isEqualTo("AI_LIMIT_REACHED");
+        verifyNoInteractions(translator);
     }
 
     @ParameterizedTest(name = "용어 {0}자, 뜻 {1}자")

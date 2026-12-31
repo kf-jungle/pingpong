@@ -2,9 +2,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
 import { ArrowUp, Bot, Lock, X } from "lucide-react";
+import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
-import { noteLoginRequired } from "../account/account";
+import {
+  currentMember,
+  noteLoginRequired,
+  setMember,
+} from "../account/account";
 import type { Member } from "../account/accountApi";
+import { AiConsentDialog } from "../account/AiConsentDialog";
 import { Capacity, Choice } from "../room/formFields";
 import { needsConfirmation } from "../room/entryWarning";
 import {
@@ -35,7 +41,8 @@ const examples = [
 const maxSentence = 200;
 
 type Turn = { text: string } & (
-  { status: "waiting" | "failed" } | { status: "draft"; draft: RoomDraft }
+  | { status: "waiting" | "failed" | "limited" }
+  | { status: "draft"; draft: RoomDraft }
 );
 
 /** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
@@ -233,6 +240,8 @@ export function AgentPanel({
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [turn, setTurn] = useState<Turn | null>(null);
+  // 동의를 기다리는 문장. 동의하기 전에는 서버로 보내지 않는다.
+  const [unsent, setUnsent] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController>(null);
@@ -249,7 +258,14 @@ export function AgentPanel({
     answer.current?.scrollIntoView?.({ block: "nearest" });
   }, [turn]);
 
-  async function ask(sentence: string) {
+  function ask(sentence: string) {
+    if (member.aiProcessing === true) void send(sentence);
+    else setUnsent(sentence);
+  }
+
+  async function send(sentence: string) {
+    // 다시 시도하는 동안 새로 적던 글은 지우지 않는다.
+    setText((now) => (now.trim() === sentence ? "" : now));
     request.current?.abort();
     const current = new AbortController();
     request.current = current;
@@ -261,7 +277,20 @@ export function AgentPanel({
     } catch (error) {
       if (current.signal.aborted) return;
       noteLoginRequired(error);
-      setTurn({ text: sentence, status: "failed" });
+      setTurn({
+        text: sentence,
+        status: aiLimitReached(error) ? "limited" : "failed",
+      });
+      const now = currentMember();
+      if (
+        now &&
+        error instanceof ApiError &&
+        error.code === "CONSENT_REQUIRED"
+      ) {
+        // 다른 기기에서 동의를 껐다. 보낸 문장은 화면에 둔 채 다시 묻는다.
+        setMember({ ...now, aiProcessing: false });
+        setUnsent(sentence);
+      }
     }
   }
 
@@ -327,7 +356,11 @@ export function AgentPanel({
                 </div>
               ) : (
                 <div className="ai-bubble">
-                  <p role="alert">초안을 만들지 못했어요.</p>
+                  <p role="alert">
+                    {turn.status === "limited"
+                      ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
+                      : "초안을 만들지 못했어요."}
+                  </p>
                   <div className="ai-choices">
                     <button
                       type="button"
@@ -337,13 +370,15 @@ export function AgentPanel({
                     >
                       직접 만들기
                     </button>
-                    <button
-                      type="button"
-                      className="ai-primary"
-                      onClick={() => void ask(turn.text)}
-                    >
-                      다시 시도
-                    </button>
+                    {turn.status === "failed" && (
+                      <button
+                        type="button"
+                        className="ai-primary"
+                        onClick={() => ask(turn.text)}
+                      >
+                        다시 시도
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -357,8 +392,7 @@ export function AgentPanel({
           event.preventDefault();
           const sentence = text.trim();
           if (!sentence || busy) return;
-          setText("");
-          void ask(sentence);
+          ask(sentence);
         }}
       >
         <input
@@ -381,6 +415,15 @@ export function AgentPanel({
           <ArrowUp size={18} aria-hidden="true" />
         </button>
       </form>
+      {unsent !== null && (
+        <AiConsentDialog
+          close={() => setUnsent(null)}
+          onAgreed={() => {
+            setUnsent(null);
+            void send(unsent);
+          }}
+        />
+      )}
     </aside>
   );
 }

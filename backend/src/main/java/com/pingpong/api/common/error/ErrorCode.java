@@ -38,6 +38,7 @@ public enum ErrorCode {
     VOICE_CLONE_UNAVAILABLE(HttpStatus.CONFLICT, "목소리 복제를 사용할 수 없습니다."),
     TERM_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 같은 용어를 먼저 바꿨습니다."),
     UTTERANCE_EXPIRED(HttpStatus.GONE, "이미 지워진 발화입니다."),
+    AI_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "오늘 쓸 수 있는 AI 횟수를 다 썼습니다."),
     AI_FAILED(HttpStatus.BAD_GATEWAY, "AI 응답을 받지 못했습니다."),
 
     // 친구, 파일

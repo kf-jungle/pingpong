@@ -137,8 +137,8 @@ function AiConsent({ member }: { member: Member }) {
       <div className="grow">
         <p>음성 사용 및 AI 통역 처리 동의</p>
         <p className="mut">
-          방에 들어가려면 필요해요. 끄면 다시 동의할 때까지 방에 들어갈 수
-          없어요.
+          방에 들어가거나 AI 기능을 쓰려면 필요해요. 끄면 다시 동의할 때까지 둘
+          다 쓸 수 없어요.
         </p>
         <ConsentNotice
           title="음성 사용 및 AI 통역 처리"
@@ -174,7 +174,8 @@ function AiConsent({ member }: { member: Member }) {
           close={() => setConfirming(false)}
         >
           <p>
-            방에 있으면 나가게 되고, 다시 동의할 때까지 방에 들어갈 수 없어요.
+            방에 있으면 나가게 되고, 다시 동의할 때까지 방과 AI 기능을 쓸 수
+            없어요.
           </p>
           <footer className="cr-actions">
             <button type="button" onClick={() => setConfirming(false)}>

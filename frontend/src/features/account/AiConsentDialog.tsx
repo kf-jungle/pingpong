@@ -1,0 +1,48 @@
+import { useMutation } from "@tanstack/react-query";
+import { RoomDialog } from "../room/RoomDialog";
+import { accountError, updateMember } from "./account";
+import { accountNotice } from "./accountNotice";
+import { NoticeText } from "./ConsentNotice";
+
+/** AI 처리 동의를 끈 회원이 AI 기능을 쓰려고 할 때 띄운다. 동의하면 하려던 일을 onAgreed 로 이어서 한다. */
+export function AiConsentDialog({
+  close,
+  onAgreed,
+}: {
+  close: () => void;
+  onAgreed: () => void;
+}) {
+  const save = useMutation({
+    mutationFn: () => updateMember({ aiProcessing: true }),
+    networkMode: "always",
+  });
+  return (
+    <RoomDialog title="AI 처리 동의 필요" close={close}>
+      <dl className="ai-consent">
+        <dt>OpenAI로 전송</dt>
+        <dd>적은 글, 방 이름, 게임 정보</dd>
+        <dt>함께 켜지는 동의</dt>
+        <dd>음성 사용 및 AI 통역 처리</dd>
+      </dl>
+      <details className="ai-consent-all">
+        <summary>동의 내용 전체 보기</summary>
+        <NoticeText paragraphs={accountNotice.ai} />
+      </details>
+      {save.isError && <p role="alert">{accountError(save.error)}</p>}
+      <footer className="cr-actions">
+        <button type="button" onClick={close}>
+          취소
+        </button>
+        <button
+          type="button"
+          className="cr-primary"
+          disabled={save.isPending}
+          // 창을 닫으면 이 콜백은 불리지 않는다. 취소한 뒤에 글을 보내지 않는다.
+          onClick={() => save.mutate(undefined, { onSuccess: onAgreed })}
+        >
+          {save.isPending ? "저장 중" : "동의하고 계속하기"}
+        </button>
+      </footer>
+    </RoomDialog>
+  );
+}

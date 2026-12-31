@@ -256,6 +256,21 @@ public class MemberAccounts {
         if (!consent) throw new ApiException(ErrorCode.CONSENT_REQUIRED);
     }
 
+    /**
+     * 적은 글을 외부 AI 로 보내기 전에 계정 동의를 확인한다.
+     *
+     * <p>방 입장과 달리 요청에 동의가 함께 오지 않으므로, 아직 묻지 않은 계정도 거절한다.
+     */
+    public void requireAiConsent(String userId) {
+        var consent =
+                db.sql("SELECT ai_processing_consent IS TRUE FROM users WHERE user_id = ?")
+                        .param(userId)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
+        if (!consent) throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+    }
+
     private static MyProfileResponse profile(ResultSet rs, int row) throws SQLException {
         return new MyProfileResponse(
                 rs.getString("user_id"),

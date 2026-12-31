@@ -163,13 +163,14 @@ sequenceDiagram
 | `ROOM_SESSION_CHANGED` | 409 | 복귀 대상이나 버전이 바뀌었거나 다른 화면의 연결을 옮길지 확인이 필요하다. 현재 참여를 다시 조회한다. |
 | `IN_ROOM_ON_OTHER_DEVICE` | 409 | 회원이 다른 기기에서 방에 참여 중. 다시 조회해도 같은 응답이므로 안내만 한다. |
 | `ROOM_SESSION_UNAVAILABLE` | 503 | 접속 여부를 확인하지 못했다. 기존 통화를 유지하고 다시 조회한다. |
-| `CONSENT_REQUIRED` | 422 | 음성 사용 및 AI 통역 처리 미동의. 회원이 계정에서 동의를 끈 경우와 가입할 때 약관에 동의하지 않은 경우를 포함 |
+| `CONSENT_REQUIRED` | 422 | 음성 사용 및 AI 통역 처리 미동의. 회원이 계정에서 동의를 끈 채 입장하거나 방 초안을 요청한 경우와 가입할 때 약관에 동의하지 않은 경우를 포함 |
 | `CALL_ENDED` | 410 | 이미 끝난 통화 |
 | **통역 · 용어** |  |  |
 | `VOICE_SAMPLE_INVALID` | 422 | 너무 짧거나 시끄러운 녹음 |
 | `VOICE_CLONE_UNAVAILABLE` | 409 | 목소리 복제 준비 중이거나 5회 모두 실패 |
 | `TERM_CONFLICT` | 409 | 확인하는 사이 다른 사람이 같은 용어를 변경 |
 | `UTTERANCE_EXPIRED` | 410 | 역번역할 발화가 이미 지워짐 |
+| `AI_LIMIT_REACHED` | 429 | 오늘 쓸 수 있는 [AI 횟수](ai-interface.md#ai-daily-limit)를 다 씀 |
 | `AI_FAILED` | 502 | AI 응답 실패 또는 시간 초과 |
 | **친구 · 파일** |  |  |
 | `USER_NOT_FOUND` | 404 | 닉네임과 식별번호가 맞는 사용자 없음 |
