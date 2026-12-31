@@ -16,9 +16,11 @@ import aiohttp
 
 from interpretation import diagnostics
 from interpretation.room_snapshot import RoomSnapshot
+from interpretation.stages.prosody.job import Analysis
+from interpretation.stages.prosody.stream import correct
 from interpretation.stages.qwen_speech import QwenSpeech
 from interpretation.stages.translation import TranslationResult
-from interpretation.stages.tts import TtsRequest, TtsResult, lift_limit
+from interpretation.stages.tts import PlaybackInput, TtsRequest, TtsResult, lift_limit
 
 # 기본음을 나눠 내보내는 동안 화자의 동의를 다시 확인하는 간격(초)
 CONSENT_CHECK_SECONDS = 0.5
@@ -76,6 +78,13 @@ class VoiceClones:
         self._token = token
         self._access: defaultdict[str, _SpeakerAccess] = defaultdict(_SpeakerAccess)
         self.speech = speech or QwenSpeech(session)
+        # 같은 발화의 여러 언어만 분석을 공유한다. 합성기의 버퍼는 공유하지 않는다.
+        self.analyses: dict[tuple[str, str, int], Analysis] = {}
+
+    def _stop_analysis(self, participant_id: str, sample: str | None = None) -> None:
+        for (participant, voice, _), analysis in self.analyses.items():
+            if participant == participant_id and (not sample or sample == voice):
+                analysis.revoke()
 
     def guard_original(
         self, participant_id: str, allowed: Callable[[str], bool]
@@ -115,7 +124,10 @@ class VoiceClones:
             ):
                 status = response.status
                 if status == 403:
+                    self._stop_analysis(participant_id)
                     access.deny()
+                if status == 409 and sample_id:
+                    self._stop_analysis(participant_id, sample_id)
         except (TimeoutError, aiohttp.ClientConnectionError):
             status = None
         except (aiohttp.ClientError, ValueError):
@@ -154,7 +166,10 @@ class VoiceClones:
             ) as response,
         ):
             if response.status == 403:
+                self._stop_analysis(participant_id)
                 self._access[participant_id].deny()
+            if response.status == 409:
+                self._stop_analysis(participant_id, sample_id)
             if response.status != 200 or response.content_type != "application/json":
                 raise ValueError("복제용 화자 조회 실패")
             body = bytearray()
@@ -194,6 +209,7 @@ class VoiceClones:
         emit: Callable[[bytes], None],
         *,
         on_stream_open: Callable[[], None],
+        processed: Callable[[int], None] | None = None,
     ) -> None:
         access = self._access[request.participant_id]
         revocations = access.revocations
@@ -205,17 +221,26 @@ class VoiceClones:
         # 조회가 늦는 사이 다른 언어에서 철회됐다면 GPU로 번역문도 보내지 않는다.
         if access.denied or access.revocations != revocations:
             raise InactiveSpeaker
-        async with aclosing(
-            self.speech.clone(
-                request.text, request.target_lang, reference, on_stream_open=on_stream_open
-            )
-        ) as stream:
+        analysis = self.analyses.get((request.participant_id, sample_id, request.sequence))
+        if analysis and analysis.revoked:
+            raise ValueError("이미 해제된 화자입니다.")
+        async with (
+            aclosing(
+                self.speech.clone(
+                    request.text, request.target_lang, reference, on_stream_open=on_stream_open
+                )
+            ) as raw,
+            aclosing(correct(raw, analysis.start() if analysis else None, processed)) as stream,
+        ):
             async for chunk in stream:
                 if access.revocations != revocations:
                     raise InactiveSpeaker
                 if not await self.ready_ids(request.participant_id, sample_id, timeout_ms=150):
                     raise ValueError("복제 권한을 확인할 수 없습니다.")
-                emit(chunk)
+                if analysis and analysis.revoked:
+                    raise ValueError("이미 해제된 화자입니다.")
+                if chunk:
+                    emit(chunk)
 
     async def synthesize_translation(
         self,
@@ -330,6 +355,9 @@ class VoiceClones:
                                 sample,
                                 emit,
                                 on_stream_open=lambda: lift_limit(opening),
+                                processed=play.processed
+                                if isinstance(play, PlaybackInput)
+                                else None,
                             )
                     except (TimeoutError, aiohttp.ClientError, ValueError) as failure:
                         if sent:
@@ -343,6 +371,8 @@ class VoiceClones:
                             timeout_ms,
                         )
                 if not sent:
+                    if isinstance(play, PlaybackInput):
+                        play.processed(0)
                     # 이전 발화의 대체 요청으로 철회 이후의 권한을 다시 열지 않는다.
                     if access.revocations != revocations or not await self._active(
                         request.participant_id, (timeout_ms - elapsed()) // 4

@@ -44,6 +44,7 @@ class Settings:
     original_delay_limit_seconds: float
     stt: SttConfig = SttConfig()
     translation: TranslationConfig = TranslationConfig()
+    voice_clone_prosody: bool = True
 
 
 _REQUIRED = ("livekit_url", "livekit_api_key", "livekit_api_secret", "redis_url", "api_base_url")
@@ -82,6 +83,7 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             send_terms=_bool(env, "STT_SEND_TERMS", SttConfig.send_terms),
         ),
         translation=TranslationConfig(**_load_model(env, "TRANSLATION", TranslationConfig)),
+        voice_clone_prosody=_bool(env, "VOICE_CLONE_PROSODY", Settings.voice_clone_prosody),
     )
     # 원음 한도가 더 짧으면 시간을 다 쓰고 실패한 말은 원음으로도 들리지 않는다.
     if not 0 < settings.interpretation_limit_seconds < settings.original_delay_limit_seconds:

@@ -14,7 +14,7 @@ from interpretation.playout import SAMPLE_RATE_HZ, speed_up_speech
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import (
-    PLAYABLE_BYTES,
+    PlaybackInput,
     SpeechStream,
     TtsRequest,
     TtsResult,
@@ -840,7 +840,7 @@ class RoomPlayback:
             if job is None or job.task is not task or task.cancelling():
                 return False
             if job.speech is None:
-                if len(speech.pcm) < PLAYABLE_BYTES:
+                if not output.ready(len(speech.pcm), loop.time()):
                     return False
                 lift_limit(limit)
                 heard_at = loop.time() + (len(speech.pcm) - len(pcm)) / (2 * SAMPLE_RATE_HZ)
@@ -883,7 +883,8 @@ class RoomPlayback:
                     raise TimeoutError
                 if trace:
                     trace.mark("tts_start_at_ms")
-                result = await self._synthesize(request, receive, timeout_ms=remaining)
+                output = PlaybackInput(receive)
+                result = await self._synthesize(request, output, timeout_ms=remaining)
                 request = job.request
             if job.speech is not speech and (monotonic() - start) * 1000 >= self._timeout_ms:
                 raise TimeoutError

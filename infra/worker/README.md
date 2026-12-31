@@ -71,3 +71,11 @@ systemctl restart pingpong-worker-config.service pingpong-worker.service
 - 워커 서비스가 활성 상태이고 `http://127.0.0.1:8081/`에서 LiveKit 등록 후 200과 `OK`를 반환해야 성공이다. 등록 실패 시 워커와 로더를 함께 직전 버전으로 되돌려 시작하고 배포는 실패로 기록한다. 첫 배포 전 실행 파일이 없었다면 설정 검사만 실행되는 상태로 복구한다.
 - **확인**은 C에서 `readlink /opt/pingpong/worker-current`, `readlink -f /opt/pingpong/infra/parameters.py`, `systemctl is-active pingpong-worker.service`, `curl -fsS http://127.0.0.1:8081/`로 한다. 등록 성공 후에도 테스트 방에서 원음 유지와 통역 복귀를 따로 확인한다. 로그에 인증 정보나 대화 내용을 붙이지 않는다.
 - **복구도 실패하면** 활성화 설정을 끄고 진행 중인 SSM 명령이 종료됐는지 확인한다. 직전 정상 경로와 서비스 상태를 확인한 뒤 문제 변경을 되돌린 PR을 검증한다. 중지나 복구가 실패하면 사용 중일 수 있는 후보 디렉터리는 남긴다. 서비스 파일이나 로더 문제라면 이전 검증본을 확인하고, 로더는 단독으로 덮어쓰지 말고 정상 워커와 함께 복구한다. 자동 복구 범위는 워커 소스, 의존성, 설정 로더다. Parameter Store 값과 권한은 별도로 복구한다.
+
+## 복제음 운율 보정 확인과 복구
+
+- [PP-161](../../ai-worker/interpretation/stages/prosody/design.md)은 서버 C에서 허용된 X-vector 복제음에만 적용한다. 기본값은 켬이다. 합성 요청과 GPU 설정은 그대로다. 분석은 화자·샘플·발화별로 한 번이고 출력 변환 비용은 목표 언어 수에 따라 늘어난다.
+- 배포 전 같은 CPU 계열의 시험 환경에서 저장소의 `ai-worker`로 이동해 `uv sync --locked --python 3.12` 후 `uv run --frozen python -m scripts.check_prosody`를 실행한다. 이 검사는 합성한 시험 신호로 보정 완료 수, 처리 오류·시간 초과, 버퍼 고갈, 재생 준비 시간과 CPU를 비교한다. 스크립트는 배포 대상이 아니다.
+- 배포 뒤 동의한 시험 계정의 두 기기에서 기본음, 복제음, 발화 중 철회, 다음 발화를 순서대로 듣는다. 워커 CPU와 기존 통역 지연·실패 지표, 운율 보정 중단 경고를 확인한다. 모델 호출 수나 음성 끊김이 늘면 사용 중인 방에 영향을 확인한 뒤 보정을 먼저 끈다. 원음과 측정한 음높이 등은 남기지 않는다.
+- 워커에 `VOICE_CLONE_PROSODY=false`를 지정해 재시작하면 기존 복제음이 유지된다. 운영에서는 담당자가 `pingpong-worker.service`의 systemd 추가 설정에 `[Service]` 아래 `Environment=VOICE_CLONE_PROSODY=false`를 적용하고 서비스를 재시작한다. 등록·상태와 기본음, 복제음을 재확인한다. 재시작은 통역 연결을 끊을 수 있다. 장애가 계속되면 위 절차로 워커와 로더를 함께 복구한다.
+- 네이티브 패키지를 불러올 수 없는 플랫폼은 기존 복제음으로 동작한다. 서버 배포 외에 라이브러리를 포함해 배포할 때는 고정한 버전의 라이선스를 별도로 확인한다.

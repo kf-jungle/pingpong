@@ -1,12 +1,15 @@
 """음성 합성 단계. 실제 오디오 없이 첫 음성 조각까지의 결과만 흉내 낸다."""
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from interpretation.stages.translation import TranslationResult
 
 # 합성 서버의 첫 조각은 아주 짧아 바로 재생하면 끊긴다. 24kHz 모노 PCM16 1초가 모이면 시작한다.
-PLAYABLE_BYTES = 48_000
+_BYTES_PER_SECOND = 24_000 * 2
+PLAYABLE_BYTES = _BYTES_PER_SECOND
+_MIN_CORRECTED_BYTES = _BYTES_PER_SECOND * 840 // 1000
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,43 @@ class TtsResult:
     is_cancel: bool
     duration_ms: int
     error_code: str | None
+
+
+class PlaybackInput:
+    """요청 하나의 합성 입력량과 재생 가능한 출력량을 구분한다."""
+
+    def __init__(self, receive: Callable[[bytes], bool]) -> None:
+        self._receive = receive
+        self._input_bytes = 0
+        self._first: tuple[int, float] | None = None
+
+    def __call__(self, pcm: bytes) -> bool:
+        return self._receive(pcm)
+
+    def processed(self, size: int) -> None:
+        if not size:
+            # 처리 전 실패 시 보정되지 않은 복제음이나 기본음에는 기존 버퍼 기준을 적용한다.
+            self._input_bytes = 0
+            self._first = None
+            return
+        self._input_bytes += size
+
+    def ready(self, size: int, now: float) -> bool:
+        if size >= PLAYABLE_BYTES:
+            return True
+        if not self._input_bytes:
+            return False
+        if self._first is None:
+            self._first = size, now
+            return False
+        first_size, started = self._first
+        # 24 kHz 모노 PCM16. 빨라진 음성도 합성 원본 1초와 출력 840ms를 모두 확보한다.
+        # 첫 조각 이후 실시간보다 충분히 빨리 쌓일 때만 보정기의 지연만큼 일찍 시작한다.
+        return (
+            self._input_bytes >= PLAYABLE_BYTES
+            and size >= _MIN_CORRECTED_BYTES
+            and now - started <= 0.9 * (size - first_size) / _BYTES_PER_SECOND
+        )
 
 
 class SpeechStream:

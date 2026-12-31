@@ -205,7 +205,9 @@ def test_확정_번역만_같은_방의_준비된_화자와_연결한다() -> No
                 emit: Callable[[bytes], None],
                 *,
                 on_stream_open: Callable[[], None],
+                processed: Callable[[int], None] | None = None,
             ) -> None:
+                assert processed is None
                 on_stream_open()
                 emit(b"pcm")
 

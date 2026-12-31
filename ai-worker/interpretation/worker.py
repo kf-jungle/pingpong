@@ -29,6 +29,7 @@ from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput
 from interpretation.quality_reports import QualityReports
 from interpretation.room_snapshot import RoomSnapshot
 from interpretation.room_state import Participant, RoomState, watch_room_state
+from interpretation.stages.prosody.job import Analysis
 from interpretation.stages.qwen_voice import synthesize_default
 from interpretation.stages.stt import SttRequest, SttResult, transcribe
 from interpretation.stages.translation import TranslationRequest, TranslationResult, translate
@@ -137,6 +138,7 @@ class Interpreter:
         self._limit_seconds = settings.interpretation_limit_seconds
         self._original_delay_limit_seconds = settings.original_delay_limit_seconds
         self._stt_config = settings.stt
+        self._prosody_enabled = settings.voice_clone_prosody
         self._translation_config = settings.translation
         self._model_session = aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(keepalive_timeout=MODEL_KEEPALIVE_SECONDS)
@@ -179,6 +181,11 @@ class Interpreter:
 
     def _set_state(self, state: RoomState | None) -> None:
         self._state = state
+        if self._clones:
+            for (participant, sample, _), analysis in self._clones.analyses.items():
+                current = state and state.participants.get(participant)
+                if not current or not current.voice_clone_on or current.voice_sample_id != sample:
+                    analysis.revoke()
         self._update_listeners()
 
     async def close(self) -> None:
@@ -552,9 +559,31 @@ class Interpreter:
             already_heard=partial(self._already_heard, utterance, sequence),
             sink=partial(self._play, "original"),
         )
-        await asyncio.gather(
-            *(self._speak(utterance, sequence, stt, language, original) for language in targets)
-        )
+        # 원음은 언어마다 복사하지 않는다. 실제 분석은 서버 A의 복제 허용을 확인한 뒤에만 한다.
+        analysis = None
+        if (
+            self._prosody_enabled
+            and stt
+            and speaker.voice_clone_on
+            and speaker.voice_sample_id
+            and self._state
+            and (active := self._state.participants.get(speaker.participant_id))
+            and active.voice_clone_on
+            and active.voice_sample_id == speaker.voice_sample_id
+            and self._is_connected(utterance)
+            and utterance.original_allowed(speaker.participant_id)
+        ):
+            key = (speaker.participant_id, speaker.voice_sample_id, sequence)
+            analysis = Analysis(audio, stt.text, speaker.speak_lang)
+            self._clones.analyses[key] = analysis
+        try:
+            await asyncio.gather(
+                *(self._speak(utterance, sequence, stt, language, original) for language in targets)
+            )
+        finally:
+            if analysis:
+                self._clones.analyses.pop(key, None)
+                analysis.cancel()
 
     async def _speak(
         self,
