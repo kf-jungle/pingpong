@@ -5,6 +5,8 @@ Read this before writing code that touches servers, channels, channel messages, 
 - Owner: 상철 (`Shirokuma0704`). Issue: PP-32.
 - Schema: [`V20261229_1710__create_server_channels.sql`](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)
 - Access check: [`ChannelAccess`](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)
+- Create and read servers, categories and channels (PP-57): [`ServerService`](../../backend/src/main/java/com/pingpong/api/server/ServerService.java), tests in [`ServerServiceTests`](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)
+- Web menu: [`ServerSwitch`](../../frontend/src/features/channel/ServerSwitch.tsx) switches servers, [`ServerChannels`](../../frontend/src/features/channel/ServerChannels.tsx) lists the channels. The address (`server_id`, `channel_id`) alone decides what is open
 - Working example and tests: [`ChannelAccessTests`](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)
 
 ## Model
@@ -22,6 +24,8 @@ Read this before writing code that touches servers, channels, channel messages, 
 - A DM is a `channels` row with `server_id` null and `type` `direct` or `group`. Messages therefore reference `channel_id` only and never need to know which kind it is.
 - The database generates the IDs (`s_`, `cat_`, `c_`, `r_`). Read them with `RETURNING`.
 - Create a server and its owner's member row in one transaction. A deferred foreign key rejects the commit if the owner is not in `server_members`, and also if someone removes the owner from it.
+- Categories and channels are listed by `created_at`. Insert them with `clock_timestamp()`. The column default is the start of the transaction, so everything a template creates would share one time and come back in random order.
+- [`ServerTemplate`](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java) holds the starting channels. It is read once, when the server is created, and is not stored.
 
 ## Access rule
 
@@ -30,6 +34,8 @@ Call `ChannelAccess.require(userId, channelId, permission)` before the action. I
 1. No such channel, a DM, or a user who is not a member of the server: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
 2. Server owner: allow everything.
 3. Other members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`.
+
+Creating a category or a channel is for the owner only. `ServerService` checks this through the `server_member_access` view. Managing an existing channel uses `ServerAccess.requireManageChannel` instead. The web shows the add buttons from `can_create_channel` in `GET /servers/{server_id}` and does not work out ownership itself.
 
 ## Do not break these
 
@@ -49,7 +55,7 @@ Call `ChannelAccess.require(userId, channelId, permission)` before the action. I
 | Roles (PP-103) | 영민 | Use [ServerAccess](#pp-103) for management. Its `server_management_access` view combines custom assignments with ownership and administrator status. `server_member_roles` still holds only `admin` |
 | Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the defaults in step 3; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
 | Private channels (PP-105) | 상철 | Uses the rows from PP-104. Losing access must also stop new events on open connections |
-| Voice channels (PP-57) | 상철 | Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
+| Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
 PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
 
@@ -69,6 +75,7 @@ The earlier proposal for a built-in moderator role was superseded by [PP-103](#p
 
 ## Not decided
 
+- `server.updated` after creating a category or a channel. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
 - Whether PP-104 also stores denials, and which rule wins when a user's own setting and a role setting conflict.
 - Leaving or deleting a server. No leave API exists. Removing a membership now cascades to its role assignments only.
 
@@ -80,6 +87,67 @@ Docker must be running.
 cd backend
 .\gradlew.bat test --tests "*ChannelAccessTests"
 ```
+
+<a id="pp-57"></a>
+
+## PP-57 서버와 채널 만들기, 왼쪽 메뉴
+
+### 1. 설계 배경 및 목적
+
+서버와 채널 테이블은 있지만 만들고 볼 방법이 없었다. 회원이 서버를 만들어 고르면 왼쪽 메뉴에 그 서버의 채널이 나타나고, 소유자가 카테고리와 채널을 더할 수 있게 한다. 메시지, 음성 입장, 공지 작성, 변경 알림, 초대, 수정·삭제는 이번에 제외한다.
+
+### 2. 기존 구조와 문제점
+
+`POST /servers` 등 다섯 API는 501이었다. 홈 메뉴의 `파티 모집`과 `텍스트 채널`은 실제 서버와 이어지지 않는 예시였고 `서버 만들기`는 저장되지 않았다. 테이블과 소유자 판정 뷰는 그대로 쓴다.
+
+### 3. 검토한 대안 및 장단점
+
+| 대안 | 기대 효과 | 비용·위험·한계 |
+|---|---|---|
+| 모든 서버에 같은 채널 세 개 | 만들기 창이 단순하다 | 친구끼리 쓰는 서버에 공지가 생기고 아직 지울 수 없다 |
+| 템플릿 세 개 (선택) | 쓰임에 맞게 시작하고 빈 서버도 고를 수 있다 | 템플릿 구성을 코드로 관리한다 |
+| 메뉴 맨 위 이름을 눌러 서버 전환. 시안 05.01 (선택) | 고른 서버의 채널만 보이고 다른 화면을 바꾸지 않는다 | 다른 서버는 눌러야 보인다 |
+| 왼쪽 끝에 서버 줄 | Discord와 같아 익숙하다 | 서버가 한두 개면 비어 보이고 통화 화면 너비도 바꿔야 한다 |
+| 홈 메뉴 안에서 펼치기 | 서버가 모두 보인다 | 다른 메뉴 아래로 밀려 창이 작으면 스크롤해야 보인다 |
+
+### 4. 최종 결정과 선택 이유
+
+- 템플릿은 `empty`, `friends`, `community`다. 서버, 소유자의 명단, 카테고리, 채널을 한 트랜잭션에서 만들어 일부만 남지 않는다.
+- 카테고리와 채널은 소유자만 만든다. 기존 채널을 관리하는 권한과 구분한다. 화면은 `can_create_channel`로 버튼을 숨기고 서버는 요청마다 다시 확인한다.
+- 멤버가 아닌 사람에게는 없는 서버와 같은 403을 준다. 서버가 있는지 알리지 않기 위해서다.
+- 맨 위 이름을 누르면 홈과 내 서버가 나온다. 서버를 고르면 메뉴가 그 서버의 채널로 바뀌고 첫 글 채널이 열린다. 시안의 받은 알림, 서버 설정, 초대는 기능이 없어 넣지 않는다.
+- 연결하지 않은 채널은 입력창 없이 준비 중이라고 알린다.
+- 만든 뒤 응답만 끊기면 만들어졌는지 확인하지 못했다고 알리고 목록을 새로 받는다. 아직 지울 수 없어 다시 만들기 전에 목록을 보게 한다. 방 만들기와 같은 판정을 쓴다.
+- 새 테이블이 없어 PR을 되돌리면 이전 화면으로 돌아간다. 만든 서버는 DB에 남지만 화면에 보이지 않는다.
+
+### 5. 의사결정 변경 이력
+
+| 날짜 | 이전 선택 → 새 선택 | 바꾼 이유와 근거 | 결정 주체 또는 제안 상태 |
+|---|---|---|---|
+| 2026-12-31 | 채널 세 개 자동 생성 → 템플릿 세 개 | 쓰임마다 필요한 채널이 다르다 | 상철 |
+| 2026-12-31 | 상단 메뉴에서 서버 전환 → 메뉴 안에서 펼치기 | 서버가 숨지 않고 다른 화면에 영향이 없다 | 상철 |
+| 2026-12-31 | 메뉴 안에서 펼치기 → 상단 메뉴에서 서버 전환 | 만들어서 써 본 뒤 시안대로 하기로 했다 | 상철 |
+| 2026-12-31 | 없는 서버 404 → 403 | 서버가 있는지 알리지 않는다. 멤버 목록 API와 같다 | PP-57 구현 선택 |
+| 2026-12-31 | 웹에서 받은 서버를 닉네임으로 구분 → 회원 ID로 구분 | 다른 회원이 같은 닉네임과 번호를 쓰면 앞 회원의 서버가 잠깐 보일 수 있다. `GET /me`가 이미 주는 `user_id`를 읽는다 | PP-57 구현 선택, AI 리뷰 지적 |
+| 2026-12-31 | 채널과 카테고리 생성은 소유자만. 제안 → 확정 | PP-102, PP-103의 역할 규칙과 맞다. [PR 253](https://github.com/kf-jungle/pingpong/pull/253)에서 확인 | 영민 |
+| 2026-12-31 | 응답이 끊기면 재시도 안내 → 목록 확인 안내 | 저장은 됐는데 다시 만들면 서버가 두 개 생긴다 | 영민 제안 |
+
+### 6. 미결정 사항 및 보류 사유·재검토 조건
+
+| 상태 | 남은 질문 또는 보류한 대안 | 아직 정하지 못한 이유 또는 보류 사유 | 판단에 필요한 자료와 재검토 조건 |
+|---|---|---|---|
+| 미결정 | `server.updated`를 서버 멤버에게 보내는 방법 | 지금은 방 소켓만 있다 | 소희와 회원 소켓을 정할 때 |
+| 보류 | 왼쪽 끝의 서버 줄 | 서버가 적으면 이점이 작다 | 한 사람이 여러 서버를 쓰기 시작할 때 |
+| 보류 | 서버와 채널의 삭제, 순서 변경 | P1이며 메시지와 음성 방의 처리를 먼저 정해야 한다 | 메시지와 음성 채널을 연결한 뒤 |
+
+### 7. 검증 결과 및 남은 한계
+
+| 상태 | 검증할 동작과 환경 | 관찰 결과와 근거 또는 미검증 사유 | 남은 한계와 다음 검사 |
+|---|---|---|---|
+| 검증 완료 | 템플릿 순서, 권한, 잘못된 입력. [서버 시험](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)과 실제 PostgreSQL | 모두 통과. `clock_timestamp()`를 기본값으로 바꾸면 순서 시험이 실패한다 | 없음 |
+| 검증 완료 | 서버 만들기, 채널·카테고리 추가, 새로고침, 휴대폰 너비, 일반 멤버. 로컬 Chromium·Spring·PostgreSQL·Redis | 두 번 눌러도 서버는 하나만 생기고, 멤버에게는 추가 버튼이 없다 | 시험용 세션으로 로그인했다 |
+| 검증 완료 | 회원 변경, 권한 상실, 저장 중 이동. [화면 시험](../../frontend/src/features/channel/servers.test.tsx) | 앞 회원의 서버와 볼 수 없게 된 채널을 숨긴다. 수정을 되돌리면 각 시험이 실패한다 | 두 탭에서 실제 계정을 바꾸는 것은 확인하지 않았다 |
+| 미검증 | 배포 서버의 실제 Google 로그인 | 병합 전에는 확인할 수 없다 | 배포 후 확인한다. 만든 서버는 지울 수 없어 하나만 만든다 |
 
 <a id="pp-102"></a>
 
@@ -154,10 +222,11 @@ PP-102의 `server_member_roles`는 `admin`만 저장한다. 명단의 `role`도 
 |---|---|---|
 | 2026-12-31 | 겸임한 역할의 권한을 합산하고, 별도 채널 기능은 제외한다. | PP-103 담당자 |
 | 2026-12-31 | PP-102의 두 관리 검사에만 적용하고 역할 편집·배정은 소유자에게 한정한다. 관리 권한을 위임받아도 상위 역할을 부여할 수 없게 한다. | 구현 선택, T1 확인 대상 |
+| 2026-12-31 | [PP-57](#pp-57) 반영 후에도 카테고리·채널 생성은 서버 소유자만 할 수 있다. 겸임으로 얻은 채널 관리 권한은 기존 채널에만 적용한다. | PP-57의 생성 권한 결정 유지 |
 
 ### 6. 미결정 사항 및 보류 사유·재검토 조건
 
-채널별 예외, 초대, 음성 접속·발언은 PP-104에서 별도로 정한다. 채널 생성·편집·삭제와 비공개 채널 접근은 PP-57·105 연동 때 담당자와 확인한다. 기존 [문자 채널 접근 검사](../features/chat.md#server)는 유지한다.
+채널별 예외, 초대, 음성 접속·발언은 PP-104에서 별도로 정한다. 기존 채널 편집·삭제와 비공개 채널 접근은 PP-105 연동 때 담당자와 확인한다. 기존 [문자 채널 접근 검사](../features/chat.md#server)는 유지한다.
 
 ### 7. 검증 결과 및 남은 한계
 

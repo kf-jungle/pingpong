@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class ServerChannelController {
+    private final ServerService servers;
+
+    ServerChannelController(ServerService servers) {
+        this.servers = servers;
+    }
 
     @Operation(
             summary = "카테고리 생성",
@@ -29,17 +35,19 @@ class ServerChannelController {
                     """
                     **우선순위:** P0 · **인증:** Owner
 
-                    - 서버 멤버에게 WebSocket `server.updated`를 보낸다.\
+                    - 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "카테고리 생성", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 소유자가 아님")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 이름 규칙 위반")
     @PostMapping("/servers/{server_id}/categories")
     @ResponseStatus(HttpStatus.CREATED)
     CategoryResponse createCategory(
+            Authentication authentication,
             @PathVariable("server_id") String serverId,
             @Valid @RequestBody CreateCategoryRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return servers.createCategory(authentication.getName(), serverId, request);
     }
 
     @Operation(
@@ -48,19 +56,21 @@ class ServerChannelController {
                     """
                     **우선순위:** P0 · **인증:** Owner
 
-                    - 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+                    - 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
                     - 이후 확장(REST 명세서): 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "채널 생성", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 소유자가 아님")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 이름 규칙 위반")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없는 카테고리")
     @PostMapping("/servers/{server_id}/channels")
     @ResponseStatus(HttpStatus.CREATED)
     ChannelResponse createChannel(
+            Authentication authentication,
             @PathVariable("server_id") String serverId,
             @Valid @RequestBody CreateChannelRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return servers.createChannel(authentication.getName(), serverId, request);
     }
 
     @Operation(

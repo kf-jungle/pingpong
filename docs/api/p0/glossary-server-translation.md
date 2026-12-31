@@ -405,7 +405,7 @@ P0 API 19개다.
 
 ### POST /servers
 
-서버 생성. 인증: User
+서버 생성. 만든 사람이 소유자가 되고 멤버 명단에도 들어간다. 인증: User
 
 **성공**
 
@@ -415,17 +415,27 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `name` | string | O | 서버 이름 | 제안 |
+| `name` | string | O | 서버 이름. 앞뒤 공백을 빼고 1~26자 | 현재 구현 |
+| `template` | string | X | 처음에 만들 채널 구성. `empty`, `friends`, `community`. 생략하면 `empty` | 현재 구현 |
 
 ```json
 {
-  "name": "새벽 스쿼드"
+  "name": "새벽 스쿼드",
+  "template": "friends"
 }
 ```
 
+템플릿은 만들 때 한 번만 적용한다. 템플릿을 고쳐도 이미 만든 서버는 바뀌지 않는다.
+
+| `template` | 만드는 것 |
+|---|---|
+| `empty` | 없음 |
+| `friends` | 카테고리 없이 글 `일반`, 음성 `로비` |
+| `community` | `안내`: 공지 `공지` / `대화`: 글 `일반`, 글 `파티 모집` / `음성`: 음성 `로비`, 음성 `파티 1` |
+
 **응답**
 
-`Server` 객체를 반환한다.
+`Server` 객체를 반환한다. 채널은 `GET /servers/{server_id}`로 읽는다.
 
 ```json
 {
@@ -439,7 +449,7 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `INVALID_REQUEST` | 서버 이름 규칙 위반 |
+| 422 | `INVALID_REQUEST` | 이름 규칙 위반, 모르는 템플릿 |
 
 ### GET /servers
 
@@ -453,7 +463,7 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Server` 배열 | O | 가입한 서버 | 제안 |
+| `items` | `Server` 배열 | O | 가입한 서버. 가입한 순서 | 현재 구현 |
 
 ```json
 {
@@ -479,10 +489,11 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `server` | `Server` | O | 서버 정보 | 제안 |
-| `categories` | `Category` 배열 | O | 카테고리. 없으면 빈 배열 | 제안 |
-| `channels` | `Channel` 배열 | O | 채널. 없으면 빈 배열 | 제안 |
-| `members` | `User` 배열 | O | 멤버. `status`를 포함 | 제안 |
+| `server` | `Server` | O | 서버 정보 | 현재 구현 |
+| `can_create_channel` | boolean | O | 내가 카테고리와 채널을 만들 수 있는지. 지금은 소유자만 `true` | 현재 구현 |
+| `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
+| `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
+| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
 
 ```json
 {
@@ -491,6 +502,7 @@ P0 API 19개다.
     "name": "새벽 스쿼드",
     "owner_user_id": "u_1"
   },
+  "can_create_channel": true,
   "categories": [
     {
       "category_id": "cat_1",
@@ -511,8 +523,16 @@ P0 API 19개다.
       "category_id": "cat_1",
       "name": "음성 1",
       "type": "voice",
-      "participants": 2,
-      "langs": ["ko", "en"]
+      "participants": 0,
+      "langs": []
+    },
+    {
+      "channel_id": "c_3",
+      "category_id": null,
+      "name": "공지",
+      "type": "announcement",
+      "participants": null,
+      "langs": null
     }
   ],
   "members": [
@@ -520,15 +540,13 @@ P0 API 19개다.
       "user_id": "u_1",
       "nickname": "민수",
       "tag": "0427",
-      "avatar_url": null,
-      "status": "online"
+      "avatar_url": null
     },
     {
       "user_id": "u_2",
       "nickname": "Emma",
       "tag": "1183",
-      "avatar_url": null,
-      "status": "online"
+      "avatar_url": null
     }
   ]
 }
@@ -538,12 +556,12 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
-| 404 | `NOT_FOUND` | 없는 서버 |
+| 403 | `FORBIDDEN` | 서버 멤버가 아니거나 없는 서버. 서버가 있는지 알리지 않으려고 구분하지 않는다 |
 
 **참고**
 
-- WebSocket `server.updated`를 받으면 이 API를 다시 호출한다.
+- WebSocket `server.updated`를 받으면 이 API를 다시 호출한다. 이벤트는 아직 보내지 않는다.
+- 음성 채널 입장이 아직 없어 음성 채널의 `participants`는 0, `langs`는 빈 배열이다.
 
 ### POST /servers/{server_id}/categories
 
@@ -557,7 +575,7 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `name` | string | O | 카테고리 이름 | 제안 |
+| `name` | string | O | 카테고리 이름. 앞뒤 공백을 빼고 1~26자 | 현재 구현 |
 
 ```json
 {
@@ -581,10 +599,11 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 서버 소유자가 아님 |
+| 422 | `INVALID_REQUEST` | 이름 규칙 위반 |
 
 **참고**
 
-- 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+- 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ### POST /servers/{server_id}/channels
 
@@ -598,9 +617,9 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `name` | string | O | 채널 이름 | 제안 |
-| `type` | string | O | `text`, `voice`, `announcement` | 제안 |
-| `category_id` | string | X | 넣을 카테고리 ID | 제안 |
+| `name` | string | O | 채널 이름. 앞뒤 공백을 빼고 1~26자 | 현재 구현 |
+| `type` | string | O | `text`, `voice`, `announcement` | 현재 구현 |
+| `category_id` | string | X | 넣을 카테고리 ID. 생략하면 카테고리 없이 만든다 | 현재 구현 |
 
 ```json
 {
@@ -630,11 +649,12 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 서버 소유자가 아님 |
-| 404 | `NOT_FOUND` | 없는 카테고리 |
+| 404 | `NOT_FOUND` | 없거나 다른 서버의 카테고리 |
+| 422 | `INVALID_REQUEST` | 이름 규칙 위반, 모르는 채널 종류 |
 
 **참고**
 
-- 서버 멤버에게 WebSocket `server.updated`를 보낸다.
+- 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ### POST /channels/{channel_id}/join
 
