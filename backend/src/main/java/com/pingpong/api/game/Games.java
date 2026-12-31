@@ -1,6 +1,7 @@
 package com.pingpong.api.game;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -16,6 +17,16 @@ public final class Games {
                     new GameResponse("lol", "리그 오브 레전드", List.of()),
                     new GameResponse("lostark", "로스트아크", List.of()),
                     new GameResponse("minecraft", "마인크래프트", List.of()));
+
+    /** 문장에서 게임을 알아보게 AI 에 알려 주는 별명. 이름만으로는 모델이 자주 틀린다. */
+    private static final Map<String, String> NICKNAMES =
+            Map.of(
+                    "pubg", "배그",
+                    "valorant", "발로",
+                    "overwatch2", "옵치",
+                    "lol", "롤, mode 칼바람 = ARAM",
+                    "lostark", "로아",
+                    "minecraft", "마크");
 
     private Games() {}
 
@@ -37,14 +48,15 @@ public final class Games {
                 .orElse(game);
     }
 
-    /** AI 지시문에 넣을 게임과 맵의 키와 이름. 한 줄에 게임 하나씩이다. */
+    /** AI 지시문에 넣을 게임과 맵의 키, 이름, 별명. 한 줄에 게임 하나씩이다. */
     public static String promptList() {
         return ALL.stream()
                 .map(it ->
-                        "- %s (%s), maps: %s"
+                        "- %s (%s, %s), maps: %s"
                                 .formatted(
                                         it.game(),
                                         it.name(),
+                                        NICKNAMES.get(it.game()),
                                         it.maps().isEmpty()
                                                 ? "none"
                                                 : it.maps().stream()

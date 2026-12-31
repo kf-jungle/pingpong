@@ -3,6 +3,8 @@ package com.pingpong.api.common;
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.errors.OpenAIException;
+import com.openai.models.Reasoning;
+import com.openai.models.ReasoningEffort;
 import com.openai.models.responses.ResponseCreateParams;
 import com.openai.models.responses.ResponseStatus;
 import com.pingpong.api.common.error.ApiException;
@@ -71,6 +73,8 @@ public class TextAi {
                             .maxOutputTokens(2000)
                             // 기본값은 요청과 응답을 OpenAI 에 저장한다.
                             .store(false)
+                            // 정하지 않으면 모델마다 생각하는 정도가 달라 기다리는 시간이 바뀐다. 짧은 글이라 낮게 둔다.
+                            .reasoning(Reasoning.builder().effort(ReasoningEffort.LOW).build())
                             .instructions(instructions)
                             .input(json.writeValueAsString(data))
                             .text(format)

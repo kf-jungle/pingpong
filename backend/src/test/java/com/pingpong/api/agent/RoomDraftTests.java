@@ -127,7 +127,7 @@ class RoomDraftTests {
             verify(ai)
                     .ask(
                             eq(RoomDraftService.Draft.class),
-                            argThat(it -> it.contains("- pubg (배틀그라운드), maps: erangel (에란겔)")),
+                            argThat(it -> it.contains("- pubg (배틀그라운드, 배그), maps: erangel (에란겔)")),
                             eq(Map.of("sentence", "칼바람 할 사람")));
         }
 

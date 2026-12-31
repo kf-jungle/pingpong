@@ -56,13 +56,16 @@ class RoomDraftService {
             map: the key of a map listed for that game, only when the sentence names it.
             capacity: how many people the full party has, counting those who are already in. "4/5" \
             is a party of 5 with 4 people in, so 5. A party type has a fixed size: duo is 2, trio is 3, \
-            squad is 4. How many people are still wanted is not the capacity, so "one more" alone is null.
-            audience: ANYONE when the writer is looking for people they do not know yet, INVITED when \
-            only certain people may join, null when the sentence does not show which.
+            squad is 4. A party size that the sentence names, such as "5인 파티" or "5인큐", is the \
+            capacity. How many people are still wanted is not the capacity, so "one more" alone is null.
+            audience: ANYONE when the writer is recruiting people they do not know yet. INVITED when \
+            the sentence speaks to one person or friends the writer already knows, such as "only you \
+            are missing", or says the room is private. null when the sentence does not show which.
             name: a short room title of at most 20 characters, in the language of the sentence, that \
-            tells players what they will play. Keep conditions that have no field of their own, such as \
-            the game mode, rank or game server. Write swapped syllables and typos correctly. Add \
-            nothing the sentence does not say. No emoji and no quotation marks.\
+            tells players what they will play. Always keep every game mode, rank and game server that \
+            the sentence names, because they have no field of their own. Leave out how many people it \
+            is for and who may join, because those have fields. Write swapped syllables and typos \
+            correctly. Add nothing the sentence does not say. No emoji and no quotation marks.\
             """
                     .formatted(Games.promptList());
 
