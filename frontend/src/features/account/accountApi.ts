@@ -6,6 +6,7 @@ import { accountNotice } from "./accountNotice";
 
 const memberSchema = z
   .object({
+    user_id: z.string().min(1),
     nickname: z.string().min(1),
     tag: z.string().min(1),
     email: z.string().nullable(),
@@ -14,6 +15,7 @@ const memberSchema = z
     ai_processing: z.boolean().nullable(),
   })
   .transform((v) => ({
+    userId: v.user_id,
     nickname: v.nickname,
     tag: v.tag,
     email: v.email,

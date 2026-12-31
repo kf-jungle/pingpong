@@ -79,10 +79,10 @@ export function createChannel(
 /** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
 function useServerKey() {
   const member = useMember();
-  return ["servers", member && member.nickname + "#" + member.tag];
+  return ["servers", member && member.userId];
 }
 
-// 닉네임은 바꿀 수 있어 다른 회원이 같은 키를 쓸 수 있다. 서버를 보는 화면이 없으면 받은 내용을 바로 지운다.
+// 로그아웃하면 서버를 보는 화면이 사라진다. 그때 받은 내용도 지운다.
 const options = { networkMode: "always", retry: false, gcTime: 0 } as const;
 
 export function useServers() {
@@ -99,19 +99,32 @@ export function useServers() {
 
 export function useServer(serverId: string | null) {
   const key = useServerKey();
-  const { data, error, isPending, refetch } = useQuery({
+  const { data, isError, isPending, refetch } = useQuery({
     ...options,
     queryKey: [...key, "detail", serverId],
-    queryFn: ({ signal }) =>
-      request("R054", detail, {
-        params: { server_id: serverId ?? "" },
-        signal,
-      }),
+    queryFn: async ({ signal }) => {
+      try {
+        return await request("R054", detail, {
+          params: { server_id: serverId ?? "" },
+          signal,
+        });
+      } catch (error) {
+        // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
+        if (error instanceof ApiError && error.code === "FORBIDDEN")
+          return null;
+        throw error;
+      }
+    },
     enabled: key[1] !== null && serverId !== null,
   });
-  // 다시 읽다가 실패해도 전에 받은 내용은 남는다. 볼 권한을 잃었으면 숨긴다.
-  const denied = error instanceof ApiError && error.code === "FORBIDDEN";
-  return { data: denied ? undefined : data, denied, error, isPending, refetch };
+  const denied = data === null;
+  return {
+    data: data ?? undefined,
+    denied,
+    failed: isError && !denied,
+    isPending,
+    refetch,
+  };
 }
 
 /** 주소에 적힌 채널. 새로고침하거나 주소를 다시 열어도 같은 채널을 고른다. */
@@ -139,7 +152,7 @@ export function useOpenChannel(): OpenChannel | null {
   return {
     guest: !member,
     pending: server.isPending,
-    failed: !!server.error && !server.denied,
+    failed: server.failed,
     channel: server.data?.channels.find((c) => c.channelId === channelId),
   };
 }

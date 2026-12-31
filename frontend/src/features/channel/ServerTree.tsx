@@ -134,7 +134,7 @@ function ServerItem({
       </div>
       <div id={id} hidden={!open}>
         {open && server.isPending && <p role="status">불러오는 중…</p>}
-        {open && server.error && (
+        {open && (server.denied || server.failed) && (
           <Retry
             text={
               server.denied

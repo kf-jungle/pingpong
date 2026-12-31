@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App";
-import { setGuest, useAccount } from "../account/account";
+import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 import { ApiError } from "../../shared/api/client";
@@ -30,16 +31,19 @@ const detail = contract("detail.response");
 let answers: Record<string, () => Response>;
 const calls: [string, unknown][] = [];
 
+const member: accountApi.Member = {
+  userId: "u_1",
+  nickname: "민수",
+  tag: "0427",
+  email: null,
+  speakLang: null,
+  listenLang: null,
+  aiProcessing: null,
+};
+
 function setup(path: string) {
   history.replaceState(null, "", path);
-  vi.spyOn(accountApi, "fetchMe").mockResolvedValue({
-    nickname: "민수",
-    tag: "0427",
-    email: null,
-    speakLang: null,
-    listenLang: null,
-    aiProcessing: null,
-  });
+  vi.spyOn(accountApi, "fetchMe").mockResolvedValue(member);
   render(<App />);
 }
 
@@ -223,16 +227,16 @@ test("서버 목록을 불러오지 못하면 다시 시도할 수 있다", asyn
   await menu.findByRole("button", { name: "새벽 스쿼드" });
 });
 
-test("같은 닉네임과 번호를 쓰는 다른 회원에게 앞 회원의 서버를 보이지 않는다", async () => {
-  setup("/screens/home");
-  await within(await tree()).findByRole("link", { name: "공지" });
-  cleanup();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+test("다른 회원으로 바뀌면 닉네임과 번호가 같아도 앞 회원의 서버를 바로 숨긴다", async () => {
   setup("/screens/home");
   const menu = within(await tree());
+  await menu.findByRole("link", { name: "공지" });
+  vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+  // 다른 탭에서 계정을 바꾸면 이 탭의 화면은 그대로 있고 회원만 바뀐다.
+  act(() => setMember({ ...member, userId: "u_2" }));
   expect(menu.getByText("불러오는 중…")).toBeTruthy();
   expect(menu.queryByRole("button", { name: "새벽 스쿼드" })).toBeNull();
+  expect(menu.queryByRole("link", { name: "공지" })).toBeNull();
 });
 
 test("보던 서버에서 권한을 잃으면 채널과 추가 버튼을 숨긴다", async () => {
@@ -246,6 +250,17 @@ test("보던 서버에서 권한을 잃으면 채널과 추가 버튼을 숨긴�
   expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
   expect(menu.queryByRole("button", { name: /채널 추가/ })).toBeNull();
   expect(screen.getByText("채널을 찾을 수 없어요.")).toBeTruthy();
+
+  // 다시 시도하다 연결이 끊겨도 숨긴 채널이 돌아오지 않는다.
+  const before = vi.mocked(fetch).mock.calls.length;
+  delete answers["GET /servers/s_1"];
+  fireEvent.click(menu.getByRole("button", { name: "다시 시도" }));
+  await waitFor(() =>
+    expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(before),
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(menu.getByText(/이 서버를 볼 수 없어요/)).toBeTruthy();
+  expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
 });
 
 test("만드는 동안에는 창을 닫지 못하고 다른 화면으로 가면 홈으로 끌려오지 않는다", async () => {
