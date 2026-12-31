@@ -20,6 +20,7 @@ function setup(serverId = "s_1") {
   history.replaceState(null, "", "/screens/members?server_id=" + serverId);
   vi.stubEnv("DEV", false);
   vi.spyOn(accountApi, "fetchMe").mockResolvedValue({
+    userId: "u_1",
     nickname: "하늘",
     tag: "0001",
     email: null,

@@ -1,0 +1,122 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { RequiredField } from "../room/formFields";
+import { entryOutcomeUnknown } from "../room/roomApi";
+import { RoomDialog } from "../room/RoomDialog";
+import { maxNameLength, serverError } from "./serverApi";
+
+/** 이름 하나를 받아 서버나 채널을 만드는 창. 임시방 만들기 창과 같은 모양을 쓴다. */
+export function NameDialog({
+  title,
+  label,
+  placeholder,
+  submitText,
+  close,
+  submit,
+  before,
+  after,
+}: {
+  title: string;
+  label: string;
+  placeholder: string;
+  submitText: string;
+  close: () => void;
+  /** 저장한 뒤, 창이 아직 열려 있을 때 할 일을 돌려준다. */
+  submit: (name: string) => Promise<() => void>;
+  before?: ReactNode;
+  after?: ReactNode;
+}) {
+  const client = useQueryClient();
+  const [name, setName] = useState("");
+  const [missing, setMissing] = useState(false);
+  // isPending은 다음 렌더링에야 바뀐다. 그 전에 두 번 누르면 두 개가 만들어지므로 누르는 순간 막는다.
+  const sent = useRef(false);
+  // 저장하는 동안 뒤로 가면 보고 있던 화면에 그대로 둔다.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  const save = useMutation({
+    mutationFn: async (value: string) => {
+      const finish = await submit(value);
+      if (shown.current) finish();
+    },
+    networkMode: "always",
+    onError: (error) => {
+      sent.current = false;
+      // 저장된 뒤 응답만 끊겼을 수 있다. 아직 지울 수 없으니 목록을 새로 받아 두 번 만들지 않게 한다.
+      if (entryOutcomeUnknown(error))
+        void client.invalidateQueries({ queryKey: ["servers"] });
+    },
+  });
+  const busy = save.isPending || save.isSuccess;
+  // 저장하는 동안 닫고 다시 만들면 같은 것이 두 개 생긴다. 요청은 10초 안에 끝난다.
+  const leave = (event?: SyntheticEvent) => {
+    if (sent.current) event?.preventDefault();
+    else close();
+  };
+  return (
+    <RoomDialog title={title} close={leave}>
+      <div className="room-page room-create">
+        <form
+          className="room-card"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (sent.current) return;
+            const value = name.trim();
+            setMissing(!value);
+            if (value) {
+              sent.current = true;
+              save.mutate(value);
+            } else
+              event.currentTarget
+                .querySelector<HTMLInputElement>("input[required]")
+                ?.focus();
+          }}
+        >
+          <fieldset className="room-fields" disabled={busy}>
+            {before}
+            <RequiredField
+              label={label}
+              placeholder={placeholder}
+              maxLength={maxNameLength}
+              autoComplete="off"
+              value={name}
+              error={missing ? label + "을 입력해 주세요." : undefined}
+              onChange={(event) => {
+                setName(event.target.value);
+                setMissing(false);
+              }}
+            />
+            {after}
+          </fieldset>
+          {save.isError && (
+            <p role="alert">
+              {entryOutcomeUnknown(save.error)
+                ? "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요."
+                : serverError(save.error)}
+            </p>
+          )}
+          <div className="room-actions">
+            <button type="button" disabled={busy} onClick={leave}>
+              취소
+            </button>
+            <button type="submit" disabled={busy}>
+              {busy ? "만드는 중…" : submitText}
+            </button>
+          </div>
+        </form>
+      </div>
+    </RoomDialog>
+  );
+}

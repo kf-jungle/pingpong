@@ -11,7 +11,7 @@
 - **받음**　[N11 채널 권한 · 영민](../agreements/README.md#n11)
 - **전달**　[N04 방 입장 · 영민](../agreements/README.md#n04) / [N05 채널 ID · 소희](../agreements/README.md#n05)
 
-카테고리·채널·서버 초대·탐색을 관리한다. 서버 초대만으로 파티방 입장을 확정하지 않는다. 텍스트 채널은 메시지를 담을 채널을 제공한다. 음성 채널은 기존 방 입장 절차를 사용한다. 채널 컨트롤러의 여러 요청은 아직 501이다.
+카테고리·채널·서버 초대·탐색을 관리한다. 서버 초대만으로 파티방 입장을 확정하지 않는다. 텍스트 채널은 메시지를 담을 채널을 제공한다. 음성 채널은 기존 방 입장 절차를 사용한다. 서버 만들기와 목록, 카테고리·채널 만들기는 동작한다. 음성 채널 입장, 서버 초대, 수정·삭제는 아직 501이다.
 
 **책임과 인계**　상철이 채널 구성과 서버 탐색을 설계한다. 멤버 권한 검사와 방 입장은 영민, 메시지 전송은 소희, 통화 토큰은 지호의 경로를 사용한다.
 
@@ -28,6 +28,7 @@ erDiagram
 ```
 
 - 서버 명단은 한 사람에 한 줄이다. 채널마다 명단을 두지 않는다. 서버를 만들 때 주인도 같은 트랜잭션에서 명단에 넣는다. 넣지 않으면 커밋이 실패한다.
+- 새 서버의 처음 채널은 [ServerTemplate.java](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java)가 정한다. 템플릿은 만들 때 한 번만 쓴다.
 - DM은 `server_id`를 비우고 `type`이 `direct`나 `group`인 `channels` 한 줄이다. 메시지는 채널과 DM을 가리지 않고 `channel_id`를 가리킨다.
 
 **접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 지금은 멤버가 읽고 쓰며 공지는 읽기만 한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.

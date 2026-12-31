@@ -14,7 +14,6 @@ import { parents } from "../features/workspace/pages";
 import type { ScreenId } from "./screens";
 
 const entryTitles = {
-  "server-create": "새 서버 만들기",
   login: "로그인",
   "login-code": "이메일로 가입",
   password: "비밀번호 찾기",
@@ -28,7 +27,6 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
   useEffect(() => {
     document.title = entryTitles[id] + " · PingPong";
   }, [id]);
-  if (id === "server-create") return <ServerCreateScreen />;
   if (id === "login") return <LoginScreen />;
   if (id === "profile-setup") return <SignupProfile />;
   if (id === "consent") return <SignupConsent />;
@@ -72,7 +70,6 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
 
 // 예시 사용자나 서버가 있어야만 성립하는 결과 화면은 실제 기능의 시작 화면을 연다.
 const entryPaths: Partial<Record<ScreenId, keyof typeof entryTitles>> = {
-  "server-create": "server-create",
   login: "login",
   "login-code": "login-code",
   password: "password",
@@ -112,15 +109,19 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
     return (
       <Navigate to={current ? "/rooms/current" : "/screens/login"} replace />
     );
-  if (
-    !backdrop &&
-    current &&
-    (id === "party-call" || (entry && id !== "server-create"))
-  )
+  if (!backdrop && current && (id === "party-call" || entry))
     return <Navigate to="/rooms/current" replace />;
   // 비밀번호 찾기는 회원도 연다. 로그인된 채 비밀번호만 잊었을 수 있다.
   if (!backdrop && member && (entry === "login" || entry === "login-code"))
     return <MemberRedirect />;
+  if (id === "server-create")
+    return (
+      <>
+        <WebScreen backdrop />
+        {/* 창을 연 채 계정이 바뀌면 앞 회원이 적은 내용을 지운다. */}
+        <ServerCreateScreen key={member?.userId} />
+      </>
+    );
   return (
     <div id="big" className="web">
       {entry ? (
