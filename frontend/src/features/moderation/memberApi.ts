@@ -5,14 +5,25 @@ import { noteLoginRequired } from "../account/account";
 
 // 점 경로는 URL 생성 시 상위 경로로 해석될 수 있다.
 export const memberPathId = z.string().regex(/^(?!\.{1,2}$)[^\s/\\]+$/);
+const customId = memberPathId.refine(
+  (id) => !["admin", "owner", "member"].includes(id),
+);
 const member = z
   .object({
     user_id: memberPathId,
     nickname: z.string().regex(/\S/),
     tag: z.string().regex(/^\d{4}$/),
+    role_ids: z
+      .array(customId)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
     role: z.enum(["owner", "admin", "member"]),
   })
-  .transform(({ user_id, ...rest }) => ({ userId: user_id, ...rest }));
+  .transform(({ user_id, role_ids, ...rest }) => ({
+    userId: user_id,
+    roleIds: role_ids,
+    ...rest,
+  }));
 
 const roster = z
   .object({
@@ -53,8 +64,88 @@ export function listMembers(serverId: string, signal: AbortSignal) {
   ).catch(handleMemberError);
 }
 
-export function changeAdmin(serverId: string, userId: string, assign: boolean) {
+export function changeRole(
+  serverId: string,
+  userId: string,
+  assign: boolean,
+  roleId: string,
+) {
   return request(assign ? "R077" : "R078", z.undefined(), {
-    params: { server_id: serverId, user_id: userId, role_id: "admin" },
+    params: { server_id: serverId, user_id: userId, role_id: roleId },
+  }).catch(handleMemberError);
+}
+
+export function changeAdmin(serverId: string, userId: string, assign: boolean) {
+  return changeRole(serverId, userId, assign, "admin");
+}
+
+const role = z
+  .object({
+    role_id: customId,
+    name: z.string().regex(/\S/).max(40),
+    color: z.string().regex(/^#[a-fA-F0-9]{6}$/),
+    position: z.number().int().positive(),
+    manage_members: z.boolean(),
+    manage_channels: z.boolean(),
+  })
+  .transform(
+    ({ role_id, name, color, position, manage_members, manage_channels }) => ({
+      roleId: role_id,
+      name,
+      color,
+      position,
+      manageMembers: manage_members,
+      manageChannels: manage_channels,
+    }),
+  );
+export type Role = z.output<typeof role>;
+export type RoleDetails = Omit<Role, "position" | "roleId">;
+
+export async function listRoleSettings(serverId: string, signal: AbortSignal) {
+  const members = await listMembers(serverId, signal);
+  const { roles } = await request(
+    "R073",
+    z.object({ server_id: z.literal(serverId), roles: z.array(role) }),
+    { params: { server_id: serverId }, signal },
+  ).catch(handleMemberError);
+  const ids = new Set(roles.map((r) => r.roleId));
+  // 두 조회 사이에 역할이 바뀌면 잘못된 배정을 표시하지 않고 새로 읽도록 한다.
+  if (
+    ids.size !== roles.length ||
+    roles.some((r, i) => r.position !== i + 1) ||
+    members.members.some((m) => !m.roleIds?.every((id) => ids.has(id)))
+  ) {
+    throw new ApiError("INVALID_RESPONSE", 200);
+  }
+  return { ...members, roles };
+}
+
+export function saveRole(
+  serverId: string,
+  details: Partial<RoleDetails> | { position: number },
+  roleId?: string,
+) {
+  const body =
+    "position" in details
+      ? details
+      : {
+          name: details.name,
+          color: details.color,
+          manage_members: details.manageMembers,
+          manage_channels: details.manageChannels,
+        };
+  return request(
+    roleId ? "R075" : "R074",
+    role.refine((r) => !roleId || r.roleId === roleId),
+    {
+      params: { server_id: serverId, ...(roleId && { role_id: roleId }) },
+      body,
+    },
+  ).catch(handleMemberError);
+}
+
+export function deleteRole(serverId: string, roleId: string) {
+  return request("R076", z.undefined(), {
+    params: { server_id: serverId, role_id: roleId },
   }).catch(handleMemberError);
 }

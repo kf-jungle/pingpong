@@ -37,7 +37,9 @@ class ServerMemberController {
         return members.list(authentication.getName(), serverId);
     }
 
-    @Operation(summary = "[P1] 관리자 지정", description = "서버 소유자만 다른 멤버에게 적용한다. role_id는 admin만 지원한다.")
+    @Operation(
+            summary = "[P1] 역할 지정",
+            description = "서버 소유자만 다른 멤버에게 적용한다. role_id는 admin 또는 같은 서버의 사용자 정의 역할 ID다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "이미 같은 상태여도 성공")
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
@@ -50,10 +52,12 @@ class ServerMemberController {
             @PathVariable("server_id") String serverId,
             @PathVariable("user_id") String userId,
             @PathVariable("role_id") String roleId) {
-        members.setAdmin(authentication.getName(), serverId, userId, roleId, true);
+        members.setRole(authentication.getName(), serverId, userId, roleId, true);
     }
 
-    @Operation(summary = "[P1] 관리자 회수", description = "서버 소유자만 다른 멤버에게 적용한다. role_id는 admin만 지원한다.")
+    @Operation(
+            summary = "[P1] 역할 회수",
+            description = "서버 소유자만 다른 멤버에게 적용한다. role_id는 admin 또는 같은 서버의 사용자 정의 역할 ID다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "이미 같은 상태여도 성공")
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
@@ -66,7 +70,7 @@ class ServerMemberController {
             @PathVariable("server_id") String serverId,
             @PathVariable("user_id") String userId,
             @PathVariable("role_id") String roleId) {
-        members.setAdmin(authentication.getName(), serverId, userId, roleId, false);
+        members.setRole(authentication.getName(), serverId, userId, roleId, false);
     }
 
     @Operation(

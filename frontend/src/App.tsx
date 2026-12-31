@@ -22,12 +22,18 @@ const DevRoutes = import.meta.env.DEV
 
 function Routes() {
   const { pathname, search } = useLocation();
-  if (pathname === "/screens/members") {
+  if (pathname === "/screens/members" || pathname === "/screens/roles") {
     const ids = new URLSearchParams(search).getAll("server_id");
     // 서버가 선택되지 않은 개발 화면만 기존 시안을 사용한다.
     if (ids.length || !import.meta.env.DEV) {
       const serverId = ids.length === 1 ? ids[0] : "";
-      return <ServerMembers key={serverId} serverId={serverId} />;
+      return (
+        <ServerMembers
+          key={serverId}
+          serverId={serverId}
+          showRoles={pathname === "/screens/roles"}
+        />
+      );
     }
   }
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;

@@ -2,6 +2,7 @@ package com.pingpong.api.member;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 class ServerMemberService {
     private final JdbcClient jdbc;
 
-    ServerMemberService(JdbcClient jdbc) {
+    private final ServerAccess access;
+
+    ServerMemberService(JdbcClient jdbc, ServerAccess access) {
+        this.access = access;
         this.jdbc = jdbc;
     }
 
@@ -20,11 +24,11 @@ class ServerMemberService {
         var rows =
                 jdbc.sql(
                                 """
-                                SELECT a.server_name, a.owner, m.user_id, u.nickname, u.tag,
+                                SELECT a.server_name, a.owner, m.user_id, u.nickname, u.tag, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
                                        CASE WHEN m.owner THEN 'owner' WHEN m.administrator THEN 'admin'
                                             ELSE 'member' END AS role
                                 FROM server_member_access a
-                                JOIN server_member_access m ON m.server_id = a.server_id
+                                JOIN server_management_access m ON m.server_id = a.server_id
                                 JOIN users u ON u.user_id = m.user_id
                                 WHERE a.server_id = :server AND a.user_id = :actor
                                 ORDER BY m.owner DESC, m.user_id
@@ -39,7 +43,11 @@ class ServerMemberService {
                                                 rs.getString("user_id"),
                                                 rs.getString("nickname"),
                                                 rs.getString("tag"),
-                                                rs.getString("role"))))
+                                                rs.getString("role"),
+                                                List.of(
+                                                        (String[])
+                                                                rs.getArray("role_ids")
+                                                                        .getArray()))))
                         .list();
         if (rows.isEmpty()) {
             throw new ApiException(ErrorCode.FORBIDDEN);
@@ -52,47 +60,44 @@ class ServerMemberService {
     }
 
     @Transactional
-    void setAdmin(String actor, String serverId, String userId, String roleId, boolean assign) {
-        // 소유권 변경과 대상 탈퇴가 권한 검사와 배정 사이에 끼어들지 않게 한다.
-        boolean owner =
-                jdbc.sql(
-                                """
-                                SELECT owner FROM server_member_access
-                                WHERE server_id = :server AND user_id = :actor FOR SHARE
-                                """)
-                        .param("server", serverId)
-                        .param("actor", actor)
-                        .query(Boolean.class)
-                        .optional()
-                        .orElse(false);
-        if (!owner || actor.equals(userId)) {
+    void setRole(String actor, String serverId, String userId, String roleId, boolean assign) {
+        access.lockOwner(actor, serverId);
+        if (actor.equals(userId)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
 
-        if (!"admin".equals(roleId)
-                || jdbc.sql(
-                                """
-                                SELECT user_id FROM server_members
-                                WHERE server_id = :server AND user_id = :target FOR UPDATE
-                                """)
-                        .param("server", serverId)
-                        .param("target", userId)
-                        .query(String.class)
-                        .optional()
-                        .isEmpty()) {
+        // 배정 도중 탈퇴하거나 다른 서버의 역할을 연결할 수 없도록 대상을 먼저 확인한다.
+        if (jdbc.sql(
+                        """
+                        SELECT user_id FROM server_members
+                        WHERE server_id = :server AND user_id = :target
+                        AND (:role = 'admin' OR EXISTS (
+                            SELECT 1 FROM server_custom_roles
+                            WHERE server_id = :server AND role_id = :role
+                        )) FOR UPDATE
+                        """)
+                .param("server", serverId)
+                .param("target", userId)
+                .param("role", roleId)
+                .query(String.class)
+                .optional()
+                .isEmpty()) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
 
-        jdbc.sql(
-                        assign
-                                ? """
-                                INSERT INTO server_member_roles (server_id, user_id, role_id)
-                                VALUES (:server, :target, :role) ON CONFLICT DO NOTHING
-                                """
-                                : """
-                                DELETE FROM server_member_roles
-                                WHERE server_id = :server AND user_id = :target AND role_id = :role
-                                """)
+        String table =
+                "admin".equals(roleId) ? "server_member_roles" : "server_custom_role_assignments";
+        String sql =
+                assign
+                        ? """
+                        INSERT INTO %s (server_id, user_id, role_id)
+                        VALUES (:server, :target, :role) ON CONFLICT DO NOTHING
+                        """
+                        : """
+                        DELETE FROM %s
+                        WHERE server_id = :server AND user_id = :target AND role_id = :role
+                        """;
+        jdbc.sql(sql.formatted(table))
                 .param("server", serverId)
                 .param("target", userId)
                 .param("role", roleId)
