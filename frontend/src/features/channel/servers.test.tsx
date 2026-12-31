@@ -368,9 +368,6 @@ test("마지막 채널이 사라진 주소를 새 서버처럼 안내하지 않�
   await within(await channels()).findByRole("button", { name: "채널 추가" });
   expect(screen.getByText("채널을 찾을 수 없어요.")).toBeTruthy();
 });
-  setup("/screens/channel-text?server_id=s_1&channel_id=c_absent");
-  await screen.findByText("채널을 찾을 수 없어요.");
-});
 
 test("게스트가 채널 주소를 열면 로그인하게 한다", async () => {
   vi.spyOn(accountApi, "fetchMe").mockRejectedValue(
