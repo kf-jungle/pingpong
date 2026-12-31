@@ -320,6 +320,16 @@ test("번역을 만들지 못하면 적은 내용을 남기고 다시 시도하�
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("하루 횟수를 다 썼으면 다시 시도하라고 하지 않고 직접 적게 한다", async () => {
+  onPreview = refuse("AI_LIMIT_REACHED", 429);
+  await writeMeaning("확킬", "마무리");
+  makePreview();
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "오늘 쓸 수 있는 AI 횟수를 다 썼어요. 번역을 알면 직접 적어 저장할 수 있어요.",
+  );
+  expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
+});
+
 test("번역을 만들지 못해도 번역을 아는 사람은 직접 적어 저장할 수 있다", async () => {
   onPreview = refuse("AI_FAILED", 502);
   onSave = () =>

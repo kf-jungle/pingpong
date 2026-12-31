@@ -2,6 +2,7 @@ package com.pingpong.api.glossary;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -40,6 +41,7 @@ class RoomTermService {
     private final RoomParticipation participation;
     private final RoomTokenService tokens;
     private final TermTranslator translator;
+    private final AiQuota quota;
 
     RoomTermService(
             RoomTerms roomTerms,
@@ -47,13 +49,15 @@ class RoomTermService {
             RoomGlossarySnapshots snapshots,
             RoomParticipation participation,
             RoomTokenService tokens,
-            TermTranslator translator) {
+            TermTranslator translator,
+            AiQuota quota) {
         this.roomTerms = roomTerms;
         this.defaultTerms = defaultTerms;
         this.snapshots = snapshots;
         this.participation = participation;
         this.tokens = tokens;
         this.translator = translator;
+        this.quota = quota;
     }
 
     List<TermResponse> list(RoomParticipant me) {
@@ -77,7 +81,10 @@ class RoomTermService {
                 roomTerms
                         .findRoom(me.roomId())
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        requireActive(me);
+        var personId =
+                participation
+                        .findPersonId(me.roomId(), me.participantId())
+                        .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
 
         var registered = roomTerms.findAll(me.roomId());
         var current = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
@@ -89,6 +96,7 @@ class RoomTermService {
                         .findFirst()
                         .orElse(null);
 
+        quota.use(personId);
         // MVP 통역은 한국어와 영어만 오간다.
         var to = request.sourceLang() == Lang.KO ? Lang.EN : Lang.KO;
         var expression =

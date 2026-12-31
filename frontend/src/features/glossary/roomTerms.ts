@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError, createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
 import { langSchema, termSchema, type Lang } from "../room/roomSchemas";
@@ -125,6 +126,8 @@ export function deleteRoomTerm(
 const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
 
 export function previewErrorMessage(error: unknown): string {
+  if (aiLimitReached(error))
+    return `${aiLimitNotice} 번역을 알면 직접 적어 저장할 수 있어요.`;
   return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
     ? roomEnded
     : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";

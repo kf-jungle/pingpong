@@ -32,6 +32,19 @@ public class RoomParticipation {
                 .single();
     }
 
+    /** 지금 참여 중인 사람의 회원 ID 또는 게스트 ID. 방을 옮겨도 같다. */
+    public Optional<String> findPersonId(String roomId, String participantId) {
+        return jdbc.sql(
+                        """
+                        SELECT COALESCE(user_id, guest_id) FROM participants
+                        WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
+                        """)
+                .param(roomId)
+                .param(participantId)
+                .query(String.class)
+                .optional();
+    }
+
     /** 지금 참여 중인 방장인지 확인한다. */
     public boolean isHost(String roomId, String participantId) {
         return jdbc.sql(
