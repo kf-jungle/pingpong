@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   Bell,
   Bot,
@@ -23,6 +23,10 @@ import {
 import { useMember } from "../account/account";
 import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
+import { ChannelPanel } from "../channel/ChannelPanel";
+import { useOpenServer } from "../channel/serverApi";
+import { ServerChannels } from "../channel/ServerChannels";
+import { ServerSwitch } from "../channel/ServerSwitch";
 import { GameDirectory } from "../party/GameDirectory";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
@@ -50,13 +54,18 @@ function watchPhone(changed: () => void) {
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
-  const [folded, setFolded] = useState(isPhone);
+  const { state } = useLocation() as { state: { openMenu?: boolean } | null };
+  const [folded, setFolded] = useState(() => isPhone() && !state?.openMenu);
   const setting = Object.hasOwn(settings, id);
   const title = setting
     ? settings[id as keyof typeof settings]
     : Object.hasOwn(panels, id)
       ? panels[id as keyof typeof panels].title
       : null;
+  // 채널 화면은 주소에 서버가 있을 때만 실제 서버를 연다.
+  const opened = useOpenServer();
+  const server = id.startsWith("channel-") ? opened : null;
+  const heading = server?.channel?.name ?? server?.name ?? title;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
@@ -65,8 +74,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const agent = id === "home" && !backdrop && member;
   const phone = useSyncExternalStore(watchPhone, isPhone);
   useEffect(() => {
-    if (title && !backdrop) document.title = title + " · PingPong";
-  }, [title, backdrop]);
+    if (heading && !backdrop) document.title = heading + " · PingPong";
+  }, [heading, backdrop]);
   if (!title) return <Navigate to="/" replace />;
   return (
     <div
@@ -96,19 +105,31 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
           <div className="in">
             <aside className="sy-side">
               <div className="sy-server">
-                <Link
-                  to={
-                    current
-                      ? "/rooms/current"
-                      : member
-                        ? "/screens/home"
-                        : "/screens/login"
-                  }
-                  className="web-logo"
-                >
-                  <img className="sy-mark" src="/pingpong.svg" alt="PingPong" />
-                  <b className="t">PingPong</b>
-                </Link>
+                {member && !setting ? (
+                  <ServerSwitch
+                    // 뒤로 가기로 서버가 바뀌어도 열려 있던 목록을 닫는다.
+                    key={server?.serverId}
+                    current={server}
+                  />
+                ) : (
+                  <Link
+                    to={
+                      current
+                        ? "/rooms/current"
+                        : member
+                          ? "/screens/home"
+                          : "/screens/login"
+                    }
+                    className="web-logo"
+                  >
+                    <img
+                      className="sy-mark"
+                      src="/pingpong.svg"
+                      alt="PingPong"
+                    />
+                    <b className="t">PingPong</b>
+                  </Link>
+                )}
                 <button
                   type="button"
                   className="sy-icon"
@@ -134,6 +155,14 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     내 목소리
                   </Link>
                 </nav>
+              ) : member && server ? (
+                <ServerChannels
+                  // 서버를 바꾸면 열려 있던 채널 추가 창을 닫는다.
+                  key={server.serverId}
+                  serverId={server.serverId}
+                  currentId={server.channel?.channelId}
+                  onSelect={() => setFolded(isPhone())}
+                />
               ) : (
                 <nav className="sy-tree" aria-label="메뉴">
                   <Link className="sy-item" to="/rooms/new">
@@ -159,15 +188,6 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   <Link className="sy-item" to="/screens/dm-group">
                     <Users className="ic" />
                     그룹 대화 만들기
-                  </Link>
-                  <h3>서버</h3>
-                  <Link className="sy-item" to="/screens/party-board">
-                    <Gamepad2 className="ic" />
-                    파티 모집
-                  </Link>
-                  <Link className="sy-item" to="/screens/channel-text">
-                    <MessageSquare className="ic" />
-                    텍스트 채널
                   </Link>
                 </nav>
               )}
@@ -227,7 +247,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </button>
                 <div className="ph-t">
                   {directory && <Gamepad2 className="ic" />}
-                  <h1>{title}</h1>
+                  <h1>{heading}</h1>
                 </div>
                 <div className="ph-x">
                   {agent && (
@@ -294,6 +314,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </>
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
+              ) : server ? (
+                <ChannelPanel {...server} />
               ) : (
                 <Panel id={id as keyof typeof panels} />
               )}
