@@ -215,3 +215,31 @@
 .web .web-grid .web-content .fb {
   gap: 8px;
 }
+.web .web-grid .ph-x .ai-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  margin-right: 6px;
+  padding: 0 13px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+  color: #24262d;
+  font-size: 14px;
+  font-weight: 650;
+}
+.web .web-grid .ph-x .ai-toggle:hover {
+  background: #f7f8fa;
+}
+.web .web-grid .ph-x .ai-toggle[aria-expanded="true"] {
+  border-color: #6600ff;
+  background: #f2edff;
+  color: #5800db;
+}
+/* AI 창(352px)이 본문을 가리지 않게 민다. 이보다 좁으면 본문이 답답해져서 위에 겹친다. */
+@media (min-width: 1360px) {
+  .web .ai-open .pg > :not(.sy-page-head) {
+    margin-right: 368px;
+  }
+}

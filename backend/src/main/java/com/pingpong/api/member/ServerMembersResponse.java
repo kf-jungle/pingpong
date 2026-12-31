@@ -1,0 +1,18 @@
+package com.pingpong.api.member;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
+
+record ServerMembersResponse(
+        @NotNull String serverId,
+        @NotNull String serverName,
+        @Schema(description = "요청자가 관리자 지정·회수 가능") boolean canAssignAdmin,
+        @NotNull List<Member> members) {
+
+    record Member(
+            @NotNull String userId,
+            @NotNull String nickname,
+            @NotNull String tag,
+            @NotNull @Schema(allowableValues = {"owner", "admin", "member"}) String role) {}
+}

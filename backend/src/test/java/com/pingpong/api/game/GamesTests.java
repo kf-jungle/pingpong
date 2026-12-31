@@ -67,4 +67,10 @@ class GamesTests {
         assertThat(Games.supports("lol", "erangel")).isFalse();
         assertThat(Games.supports("unknown", null)).isFalse();
     }
+
+    @Test
+    @DisplayName("게임을 추가하면 AI 가 알아볼 별명도 함께 넣는다")
+    void everyGameHasNickname() {
+        assertThat(Games.promptList()).contains("- lol (리그 오브 레전드, 롤").doesNotContain("null");
+    }
 }

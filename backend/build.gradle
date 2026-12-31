@@ -31,9 +31,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
-    // Bedrock 의 Claude 를 부른다. AWS 서명과 응답 형식 검사를 직접 만들지 않으려고 공식 라이브러리를 쓴다.
-    implementation 'com.anthropic:anthropic-java:3.27.0'
-    implementation 'com.anthropic:anthropic-java-bedrock:3.27.0'
+    // 글을 다루는 AI 를 부른다. 응답 형식 지정과 검사를 직접 만들지 않으려고 공식 라이브러리를 쓴다.
+    implementation 'com.openai:openai-java:5.13.0'
     implementation 'software.amazon.awssdk:s3:2.61.7'
     implementation 'io.livekit:livekit-server:0.17.1'
     implementation 'org.flywaydb:flyway-database-postgresql'

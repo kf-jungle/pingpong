@@ -4,6 +4,7 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 - 파일 하나에 예시 하나를 둔다. 이벤트는 `participant.joined.json`처럼 `type`을 이름으로 쓴다.
 - 게임과 기본 용어 조회 응답 예시는 `glossary/`에 둔다.
+- 방 초안과 초대 문구의 요청·응답 예시는 `agent/`에 둔다.
 - 워커 안의 통역 단계(음성 인식, 번역 등)가 주고받는 예시는 `stages/`에 둔다.
 - 워커가 API 서버의 내부 API로 보내는 예시는 `internal/`에 둔다.
 - 보내는 쪽과 받는 쪽 테스트가 같은 파일을 읽는다. 한쪽만 바뀌면 테스트가 실패한다.
@@ -20,6 +21,7 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 | 파일 | HTTP | 경우 |
 |---|---|---|
+| [member/list.response.json](member/list.response.json) | 200 | [R072 서버 멤버 목록](../docs/api/rest.md#member-admin). R077·R078 관리자 지정·회수는 요청·응답 본문 없이 성공 시 204 |
 | `room.entry.response.json` | 201 | 방 입장 성공. 이후 `/rooms/{room_id}` API에 `Authorization: Bearer <room_token>`을 보낸다 |
 | `account/google-signup.request.json` | - | Google 인증 뒤 가입을 마치는 `POST /auth/google/signup` 요청 |
 | `account/me.response.json` | 200, 201 | 내 정보. `GET /me`, `PATCH /me`, Google 가입 완료가 같은 형식으로 응답한다. 본인에게만 보낸다 |

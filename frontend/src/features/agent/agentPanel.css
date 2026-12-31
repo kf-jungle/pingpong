@@ -1,0 +1,319 @@
+/* 홈의 머리줄(76px) 아래 오른쪽에 붙는다. 창이 넓으면 workspace.css가 본문을 그만큼 민다. */
+.ai-panel {
+  position: fixed;
+  inset: 76px 0 0 auto;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 352px;
+  padding: 16px 18px 18px;
+  border-left: 1px solid #e4e7ed;
+  background: white;
+  color: #181924;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ai-panel * {
+  box-sizing: border-box;
+}
+.ai-panel :is(h2, h3, p, fieldset) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-panel :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+}
+.ai-panel button {
+  cursor: pointer;
+}
+.ai-panel button:disabled {
+  cursor: not-allowed;
+}
+.ai-panel :is(button, input, select):focus-visible {
+  outline: 2px solid #6600ff;
+  outline-offset: 2px;
+}
+.ai-panel > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding-bottom: 14px;
+}
+.ai-panel > header h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.ai-panel > header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -7px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #6b7180;
+}
+.ai-panel > header button:hover {
+  background: #f3f4f7;
+}
+.ai-panel > header p {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #555c6c;
+  font-size: 13px;
+}
+.ai-talk {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -18px;
+  padding: 3px 18px;
+  overflow-y: auto;
+}
+.ai-intro {
+  display: grid;
+  gap: 8px;
+}
+.ai-intro h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.ai-intro p {
+  margin: -2px 0 8px;
+  color: #606777;
+}
+.ai-intro button {
+  padding: 9px 14px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+  text-align: left;
+}
+.ai-intro button:hover {
+  background: #f7f8fa;
+}
+.ai-mine {
+  width: fit-content;
+  max-width: 88%;
+  margin: 0 0 14px auto !important;
+  padding: 9px 13px !important;
+  border-radius: 14px 14px 4px 14px;
+  background: #f2edff;
+}
+/* AI가 하는 말은 모두 이 버블에 담아 내가 쓴 말과 색으로 구분한다. */
+.ai-bubble {
+  display: grid;
+  gap: 12px;
+  padding: 13px 14px 14px;
+  border-radius: 14px 14px 14px 4px;
+  background: #f3f4f7;
+}
+.ai-bubble > p:first-child {
+  font-weight: 600;
+}
+.ai-panel .ai-error {
+  color: #cd354c;
+  font-size: 13px;
+}
+.ai-bubble fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+/* 네 칸 모두 이름은 왼쪽, 고치는 곳은 오른쪽에 둔다. */
+.ai-row,
+.ai-panel .room-capacity {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.ai-row > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+}
+.ai-row > select {
+  padding: 0 7px;
+}
+/* 이 칸을 고르기 전에는 방을 만들 수 없다. */
+.ai-row > select:invalid {
+  outline: 2px solid #6600ff;
+  outline-offset: 2px;
+  color: #5800db;
+  font-weight: 600;
+}
+.ai-row > select:invalid option:not(:disabled) {
+  color: #181924;
+  font-weight: 400;
+}
+.ai-panel .room-capacity > div {
+  grid-template-columns: 40px 60px 40px;
+  height: 40px;
+  margin: 0;
+}
+.ai-panel .room-capacity button {
+  height: 40px;
+  padding: 0;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+}
+.ai-panel .room-capacity [aria-disabled="true"] {
+  color: #a5a9b2;
+  cursor: not-allowed;
+}
+.ai-row .pp-choice {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ai-panel .ai-row .pp-choice label {
+  height: 40px;
+}
+.ai-row .pp-choice span {
+  font-size: 13px;
+}
+.ai-row .pp-choice input:not(:checked) + span {
+  background: white;
+}
+.ai-unsaid {
+  display: grid;
+  gap: 9px;
+  padding: 11px 12px 12px;
+  border: 1px solid #dfe3ea;
+  border-radius: 12px;
+  background: white;
+}
+.ai-unsaid > b {
+  color: #30343f;
+  font-size: 13px;
+  font-weight: 650;
+}
+.ai-panel .ai-bubble > .ai-primary,
+.ai-bubble .room-recheck,
+.ai-choices button {
+  width: 100%;
+  height: 46px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+  font-weight: 650;
+}
+.ai-panel .ai-bubble .ai-primary {
+  border-color: #6600ff;
+  background: #6600ff;
+  color: white;
+}
+.ai-panel .ai-bubble .ai-primary:hover {
+  background: #5800db;
+}
+.ai-panel .ai-bubble .ai-primary:disabled {
+  border-color: #e1e4ea;
+  background: #e1e4ea;
+  color: #606777;
+}
+.ai-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ai-skeleton {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+.ai-skeleton i {
+  width: 72%;
+  height: 11px;
+  border-radius: 6px;
+  background: #e0e3ea;
+  animation: ai-wait 1.4s ease-in-out infinite alternate;
+}
+.ai-skeleton i:first-child {
+  width: 38%;
+}
+.ai-skeleton i:nth-child(2) {
+  width: 100%;
+}
+@keyframes ai-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+.ai-input {
+  position: relative;
+  padding-top: 12px;
+}
+.ai-input input {
+  width: 100%;
+  height: 48px;
+  padding: 0 50px 0 14px;
+  border: 1px solid #d8dde5;
+  border-radius: 12px;
+  background: white;
+}
+.ai-input input::placeholder {
+  color: #767c8b;
+}
+.ai-input button {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #6600ff;
+  color: white;
+}
+.ai-panel .ai-input button:disabled {
+  background: #eceef3;
+  color: #8a90a0;
+}
+/* 본문을 밀 자리가 없으면 위에 겹친다. */
+@media (max-width: 1359px) {
+  .ai-panel {
+    box-shadow: -12px 0 32px #14172b1f;
+  }
+}
+@media (max-width: 760px) {
+  .ai-panel {
+    inset: 0;
+    width: auto;
+    border: 0;
+  }
+  /* 16px보다 작으면 iOS가 칸을 누를 때 화면을 확대한다. */
+  .ai-panel :is(input:not([type="radio"]), select) {
+    font-size: 16px;
+  }
+  .ai-panel > header button {
+    width: 44px;
+    height: 44px;
+    margin-block: -6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-skeleton i {
+    animation: none;
+  }
+}

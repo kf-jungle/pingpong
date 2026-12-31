@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { languages } from "./roomApi";
 import { langSchema, type Lang } from "./roomSchemas";
 import "./formFields.css";
@@ -30,40 +30,104 @@ export function RequiredField({
   );
 }
 
-/** 몇 개뿐인 언어를 바로 눌러 고른다. */
-export function LanguageChoice({
+/** 몇 개뿐인 값을 바로 눌러 고른다. */
+export function Choice<T extends string>({
   label,
   name,
-  langs = langSchema.options,
+  options,
   value,
   disabled,
+  soft,
   onChange,
 }: {
   label: string;
   name: string;
-  langs?: readonly Lang[];
-  value: Lang;
+  options: readonly { value: T; text: ReactNode; lang?: string }[];
+  value: T;
   disabled?: boolean;
-  /** 이미 고른 언어를 다시 눌러도 불린다. */
-  onChange: (lang: Lang) => void;
+  /** 옆에 더 중요한 보라색 버튼이 있으면 고른 값을 옅게 칠한다. */
+  soft?: boolean;
+  /** 이미 고른 값을 다시 눌러도 불린다. */
+  onChange: (value: T) => void;
 }) {
   return (
-    <div className="pp-choice" role="radiogroup" aria-label={label}>
-      {langs.map((lang) => (
-        <label key={lang}>
+    <div
+      className={"pp-choice" + (soft ? " pp-soft" : "")}
+      role="radiogroup"
+      aria-label={label}
+    >
+      {options.map((option) => (
+        <label key={option.value}>
           <input
             type="radio"
             name={name}
-            value={lang}
-            checked={value === lang}
+            value={option.value}
+            checked={value === option.value}
             disabled={disabled}
-            onChange={() => onChange(lang)}
-            // 이미 고른 언어를 다시 누르면 change가 오지 않는다. 듣기 언어는 이때 내 언어를 따라가게 한다.
-            onClick={() => onChange(lang)}
+            onChange={() => onChange(option.value)}
+            // 이미 고른 값을 다시 누르면 change가 오지 않는다. 듣기 언어는 이때 내 언어를 따라가게 한다.
+            onClick={() => onChange(option.value)}
           />
-          <span lang={lang}>{languages[lang]}</span>
+          <span lang={option.lang}>{option.text}</span>
         </label>
       ))}
     </div>
+  );
+}
+
+const minCapacity = 2;
+const maxCapacity = 10;
+
+export function Capacity({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+  // disabled로 막으면 끝 값에 닿는 순간 키보드 위치를 잃으므로 aria-disabled로 알린다.
+  const step = (label: string, sign: string, next: number) => (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={next < minCapacity || next > maxCapacity}
+      onClick={() =>
+        onChange(Math.min(maxCapacity, Math.max(minCapacity, next)))
+      }
+    >
+      {sign}
+    </button>
+  );
+  return (
+    <div className="room-capacity" role="group" aria-labelledby={id}>
+      <span id={id}>최대 인원</span>
+      <div>
+        {step("한 명 줄이기", "−", value - 1)}
+        <output aria-live="polite">{value}명</output>
+        {step("한 명 늘리기", "+", value + 1)}
+      </div>
+      <input type="hidden" name="capacity" value={value} />
+    </div>
+  );
+}
+
+/** 몇 개뿐인 언어를 바로 눌러 고른다. */
+export function LanguageChoice({
+  langs = langSchema.options,
+  ...choice
+}: { langs?: readonly Lang[] } & Omit<
+  ComponentProps<typeof Choice<Lang>>,
+  "options"
+>) {
+  return (
+    <Choice
+      {...choice}
+      options={langs.map((lang) => ({
+        value: lang,
+        text: languages[lang],
+        lang,
+      }))}
+    />
   );
 }

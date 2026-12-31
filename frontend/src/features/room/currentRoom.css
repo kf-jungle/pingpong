@@ -177,6 +177,29 @@
   min-height: 48px;
   width: 140px;
 }
+.cr-message {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cr-line);
+}
+.cr-message .cr-message-text {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--cr-soft);
+  overflow-wrap: anywhere;
+}
+.cr-message-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.cr-message-actions button {
+  min-height: 48px;
+}
 .cr-invite .cr-actions {
   border-top: 1px solid var(--cr-line);
   margin-top: 12px;

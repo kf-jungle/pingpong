@@ -67,8 +67,8 @@
 
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
-| X | R021 | P0 | `POST /rooms/draft` | `party-confirm` | 자연어 입력으로 방 설정 초안 받기 | — |
-| X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 초대 문구 번역 생성 | — |
+| X | R021 | P0 | `POST /rooms/draft` | `home` | 자연어 입력으로 방 설정 초안 받기 | — |
+| X | R027 | P0 | `POST /rooms/{room_id}/invite-message` | `party-invite` | 고른 언어와 말투로 초대 문구 만들기 | — |
 | X | R040 | P0 | `GET /games` | `home` | 지원 게임·맵 목록 | — |
 | O | R041 | P0 | `GET /glossary` | `glossary` | 게임의 기본 용어 목록 (game, map) | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 로그인 없이 배틀그라운드 용어 80개를 읽어 목록과 찾기에 표시, `game` 누락 시 422 |
 | O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |
@@ -170,13 +170,13 @@
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
-| X | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | — |
+| O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 |
 | X | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | — |
 | X | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | — |
 | X | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | — |
 | X | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | — |
-| X | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | — |
-| X | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | — |
+| O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 |
+| O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
 | X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
