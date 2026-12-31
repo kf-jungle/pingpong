@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +41,8 @@ import tools.jackson.databind.ObjectMapper;
 class ServerMemberTests {
     private static final String MEMBERS = "/api/v1/servers/s_1/members";
     private static final String ADMIN = MEMBERS + "/u_2/roles/admin";
+    private static final String ROLES = "/api/v1/servers/s_1/roles";
+    private static final Path EXAMPLES = Path.of("../contracts/member");
 
     @Autowired JdbcClient db;
     @Autowired ServerAccess access;
@@ -161,6 +166,204 @@ class ServerMemberTests {
         db.sql("DELETE FROM server_members WHERE server_id = 's_1' AND user_id = 'u_2'").update();
         db.sql("INSERT INTO server_members (server_id, user_id) VALUES ('s_1','u_2')").update();
         forbidden(() -> access.requireManageChannel("u_2", "c_1"));
+    }
+
+    private String createRole(String body) throws Exception {
+        var response =
+                mvc.perform(
+                                post(ROLES)
+                                        .session(login("u_1"))
+                                        .contentType("application/json")
+                                        .content(body))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse();
+        return json.readTree(response.getContentAsByteArray()).required("role_id").asString();
+    }
+
+    @Test
+    @DisplayName("겸임 권한은 합산하고 순위 변경·회수·삭제를 다음 관리 요청부터 반영한다")
+    void combinesRolesAndChecksRank() throws Exception {
+        var owner = login("u_1");
+        var member = login("u_2");
+        var expected = json.readTree(EXAMPLES.resolve("roles.response.json").toFile());
+        String first = createRole(Files.readString(EXAMPLES.resolve("role.create.request.json")));
+        var secondBody = expected.get("roles").get(1).asObject().deepCopy();
+        secondBody.remove("role_id");
+        secondBody.remove("position");
+        String second = createRole(secondBody.toString());
+        var roles = expected.get("roles");
+        roles.get(0).asObject().put("role_id", first);
+        roles.get(1).asObject().put("role_id", second);
+        var list = mvc.perform(get(ROLES).session(member)).andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(list.getResponse().getContentAsByteArray())).isEqualTo(expected);
+
+        String actor = MEMBERS + "/u_2/roles/";
+        String target = MEMBERS + "/u_3/roles/";
+        mvc.perform(put(actor + first).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(put(target + second).session(owner)).andExpect(status().isNoContent());
+        access.requireManageMember("u_2", "s_1", "u_3");
+        forbidden(() -> access.requireManageChannel("u_2", "c_1"));
+        mvc.perform(
+                        patch(ROLES + "/" + second)
+                                .session(owner)
+                                .contentType("application/json")
+                                .content(
+                                        Files.readString(
+                                                EXAMPLES.resolve("role.update.request.json"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position").value(1));
+        forbidden(() -> access.requireManageMember("u_2", "s_1", "u_3"));
+        mvc.perform(put(actor + second).session(owner)).andExpect(status().isNoContent());
+        forbidden(() -> access.requireManageMember("u_2", "s_1", "u_3"));
+        access.requireManageChannel("u_2", "c_1");
+        forbidden(() -> access.requireManageChannel("u_2", "c_2"));
+        mvc.perform(get(MEMBERS).session(member))
+                .andExpect(jsonPath("$.members[1].role").value("member"))
+                .andExpect(jsonPath("$.members[1].role_ids[0]").value(second))
+                .andExpect(jsonPath("$.members[1].role_ids[1]").value(first));
+        mvc.perform(delete(target + second).session(owner)).andExpect(status().isNoContent());
+        access.requireManageMember("u_2", "s_1", "u_3");
+        mvc.perform(delete(actor + first).session(owner)).andExpect(status().isNoContent());
+        forbidden(() -> access.requireManageMember("u_2", "s_1", "u_3"));
+        access.requireManageChannel("u_2", "c_1");
+        mvc.perform(delete(ROLES + "/" + second).session(owner)).andExpect(status().isNoContent());
+        forbidden(() -> access.requireManageChannel("u_2", "c_1"));
+        mvc.perform(get(MEMBERS).session(member))
+                .andExpect(jsonPath("$.members[1].role_ids").isEmpty());
+        mvc.perform(get(ROLES).session(member))
+                .andExpect(jsonPath("$.roles[0].position").value(1))
+                .andExpect(jsonPath("$.roles[0].role_id").value(first));
+    }
+
+    @Test
+    @DisplayName("다른 서버 배정과 관리자·본인의 역할 변경을 막고 재가입 시 배정을 복원하지 않는다")
+    void isolatesCustomRoles() throws Exception {
+        var owner = login("u_1");
+        String body = Files.readString(EXAMPLES.resolve("role.create.request.json"));
+        String id = createRole(body);
+        String path = MEMBERS + "/u_2/roles/" + id;
+        mvc.perform(get(ROLES)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/servers/s_2/roles").session(owner))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(MEMBERS + "/u_1/roles/" + id).session(owner))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/servers/s_2/members/u_2/roles/" + id).session(login("u_3")))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(ADMIN).session(owner)).andExpect(status().isNoContent());
+        var admin = login("u_2");
+        mvc.perform(post(ROLES).session(admin).contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(ROLES + "/" + id).session(admin)).andExpect(status().isForbidden());
+        mvc.perform(put(MEMBERS + "/u_3/roles/" + id).session(admin))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(delete(ADMIN).session(owner)).andExpect(status().isNoContent());
+        access.requireManageMember("u_2", "s_1", "u_3");
+        forbidden(() -> access.requireManageChannel("u_2", "c_1"));
+        db.sql("DELETE FROM server_members WHERE server_id = 's_1' AND user_id = 'u_2'").update();
+        db.sql("INSERT INTO server_members (server_id, user_id) VALUES ('s_1','u_2')").update();
+        forbidden(() -> access.requireManageMember("u_2", "s_1", "u_3"));
+    }
+
+    @Test
+    @DisplayName("잘못된 수정은 기존 값을 유지하고 올바른 이름과 색상은 함께 저장한다")
+    void validatesRoleUpdates() throws Exception {
+        String id = createRole(Files.readString(EXAMPLES.resolve("role.create.request.json")));
+        var owner = login("u_1");
+        for (String body :
+                List.of(
+                        """
+                        {"name":"   "}
+                        """,
+                        """
+                        {"color":"#xyz"}
+                        """,
+                        """
+                        {"position":2,"name":"오류"}
+                        """)) {
+            mvc.perform(
+                            patch(ROLES + "/" + id)
+                                    .session(owner)
+                                    .contentType("application/json")
+                                    .content(body))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        mvc.perform(get(ROLES).session(owner)).andExpect(jsonPath("$.roles[0].name").value("운영진"));
+        mvc.perform(
+                        patch(ROLES + "/" + id)
+                                .session(owner)
+                                .contentType("application/json")
+                                .content(
+                                        """
+                                        {"name":"  부길드장  ","color":"#123456"}
+                                        """))
+                .andExpect(status().isOk());
+        mvc.perform(get(ROLES).session(owner))
+                .andExpect(jsonPath("$.roles[0].name").value("부길드장"))
+                .andExpect(jsonPath("$.roles[0].color").value("#123456"))
+                .andExpect(jsonPath("$.roles[0].manage_members").value(true));
+    }
+
+    @Test
+    @DisplayName("첫 역할을 맨 아래로 옮기고 중간 역할을 지우면 남은 순위에 빈칸이 없다")
+    void reordersAndCompacts() throws Exception {
+        var owner = login("u_1");
+        String body = Files.readString(EXAMPLES.resolve("role.create.request.json"));
+        String first = createRole(body);
+        String second = createRole(body.replace("운영진", "부길드장"));
+        String third = createRole(body.replace("운영진", "공격대장"));
+        mvc.perform(
+                        patch(ROLES + "/" + first)
+                                .session(owner)
+                                .contentType("application/json")
+                                .content("{\"position\":3}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(ROLES).session(owner))
+                .andExpect(jsonPath("$.roles[0].role_id").value(second))
+                .andExpect(jsonPath("$.roles[1].role_id").value(third))
+                .andExpect(jsonPath("$.roles[2].role_id").value(first));
+        mvc.perform(delete(ROLES + "/" + third).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(get(ROLES).session(owner))
+                .andExpect(jsonPath("$.roles.length()").value(2))
+                .andExpect(jsonPath("$.roles[0].role_id").value(second))
+                .andExpect(jsonPath("$.roles[0].position").value(1))
+                .andExpect(jsonPath("$.roles[1].role_id").value(first))
+                .andExpect(jsonPath("$.roles[1].position").value(2));
+    }
+
+    @Test
+    @DisplayName("멤버 관리 권한으로 역할을 변경하거나 관리자를 관리할 수 없다")
+    void limitsDelegatedManagement() throws Exception {
+        var owner = login("u_1");
+        var member = login("u_3");
+        String id = createRole(Files.readString(EXAMPLES.resolve("role.create.request.json")));
+        mvc.perform(put(MEMBERS + "/u_3/roles/" + id).session(owner))
+                .andExpect(status().isNoContent());
+        access.requireManageMember("u_3", "s_1", "u_2");
+        mvc.perform(put(MEMBERS + "/u_2/roles/" + id).session(member))
+                .andExpect(status().isForbidden());
+        String change = "{\"manage_channels\":true}";
+        mvc.perform(
+                        patch(ROLES + "/" + id)
+                                .session(member)
+                                .contentType("application/json")
+                                .content(change))
+                .andExpect(status().isForbidden());
+        forbidden(() -> access.requireManageChannel("u_3", "c_1"));
+        mvc.perform(
+                        patch(ROLES + "/" + id)
+                                .session(owner)
+                                .contentType("application/json")
+                                .content(change))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.manage_members").value(true))
+                .andExpect(jsonPath("$.manage_channels").value(true));
+        access.requireManageChannel("u_3", "c_1");
+        access.requireManageMember("u_3", "s_1", "u_2");
+        mvc.perform(put(ADMIN).session(owner)).andExpect(status().isNoContent());
+        forbidden(() -> access.requireManageMember("u_3", "s_1", "u_2"));
     }
 
     private void forbidden(Runnable action) {
