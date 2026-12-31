@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
 import { Choice, LanguageChoice } from "./formFields";
 import {
   createInviteMessage,
@@ -45,7 +46,9 @@ export function InviteMessage({
 }) {
   const [choice, setChoice] = useState(savedChoice);
   const [text, setText] = useState("");
-  const [status, setStatus] = useState<"idle" | "waiting" | "failed">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "waiting" | "failed" | "limited"
+  >("idle");
   const content = `${text}\n${link}`;
   const [copied, setCopied] = useState({ content: "", notice: "" });
   // 문구나 링크가 바뀌면 전에 복사한 내용과 달라지므로 안내도 거둔다.
@@ -86,7 +89,7 @@ export function InviteMessage({
       setStatus("idle");
     } catch (error) {
       if (current.signal.aborted) return;
-      setStatus("failed");
+      setStatus(aiLimitReached(error) ? "limited" : "failed");
       // 입장 정보가 만료됐으면 방을 다시 확인해 재입장 안내로 넘긴다.
       if (roomAccessError(error)) void refreshRoomSession();
     }
@@ -145,9 +148,10 @@ export function InviteMessage({
           </button>
         )}
       </div>
-      {status === "failed" && (
+      {(status === "failed" || status === "limited") && (
         <p role="alert">
-          문구를 만들지 못했어요. 초대 링크는 그대로 보낼 수 있어요.
+          {status === "limited" ? aiLimitNotice : "문구를 만들지 못했어요."}{" "}
+          초대 링크는 그대로 보낼 수 있어요.
         </p>
       )}
       {notice && <small role="status">{notice}</small>}

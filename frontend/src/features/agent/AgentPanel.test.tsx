@@ -13,7 +13,7 @@ import draftRequest from "../../../../contracts/agent/draft.request.json";
 import draftResponse from "../../../../contracts/agent/draft.response.json";
 import { App } from "../../App";
 import { ApiError } from "../../shared/api/client";
-import { useAccount } from "../account/account";
+import { currentMember, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 import { useSession } from "../room/session";
@@ -299,13 +299,14 @@ test("초안에 실패하면 같은 문장으로 다시 시도하거나 직접 �
   expect(screen.getByText("방 설정", { selector: ".room-step" })).toBeTruthy();
 });
 
-test("AI 처리에 동의한 적이 없으면 초안을 채운 채 동의부터 받는다", async () => {
-  vi.mocked(accountApi.fetchMe).mockResolvedValue({
-    ...member,
-    aiProcessing: null,
-  });
+test("초안을 받은 뒤 다른 기기에서 동의를 껐으면 초안을 채운 채 동의부터 받는다", async () => {
   answer.mockResolvedValue(Response.json(everything));
   await ask(everything.name);
+  await screen.findByText("이렇게 만들까요?");
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: false,
+  });
   await press("이대로 방 만들기");
   await screen.findByRole("dialog", { name: "임시방 만들기" });
   expect(creations()).toEqual([]);
@@ -318,6 +319,16 @@ test("AI 처리에 동의한 적이 없으면 초안을 채운 채 동의부터 
     capacity: 5,
     visibility: "public",
   });
+});
+
+test("초안을 보는 중에 동의가 꺼진 것을 알았으면 동의를 켜지 않고 방 만들기 창으로 보낸다", async () => {
+  await ask("칼바람 할 사람");
+  await screen.findByText("이렇게 만들까요?");
+  act(() => setMember({ ...member, aiProcessing: false }));
+  await press("이대로 방 만들기");
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
+  expect(accountApi.patchMe).not.toHaveBeenCalled();
+  expect(creations()).toEqual([]);
 });
 
 test("AI 버튼은 회원의 홈에만 있고, 닫으면 버튼으로 초점이 돌아온다", async () => {
@@ -378,4 +389,127 @@ test("만드는 중에는 새 문장을 보낼 수 없고, 다른 화면으로 �
   });
   expect(location.pathname).toBe("/screens/friends");
   expect(drafts()).toHaveLength(1);
+});
+
+const consentDialog = () =>
+  screen.findByRole("dialog", { name: "AI 처리 동의 필요" });
+
+test("동의를 끈 회원의 문장은 동의한 뒤에만 보내고, 취소하면 적은 글을 남긴다", async () => {
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: false,
+  });
+  await ask("칼바람 할 사람");
+  const dialog = within(await consentDialog());
+  expect(dialog.getByText("적은 글, 방 이름, 게임 정보")).toBeTruthy();
+  expect(dialog.getByText("음성 사용 및 AI 통역 처리")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(field("만들고 싶은 방").value).toBe("칼바람 할 사람");
+  expect(accountApi.patchMe).not.toHaveBeenCalled();
+  expect(drafts()).toEqual([]);
+
+  fireEvent.click(button("보내기"));
+  await consentDialog();
+  await press("동의하고 계속하기");
+  await screen.findByText("이렇게 만들까요?");
+  expect(accountApi.patchMe).toHaveBeenCalledExactlyOnceWith({
+    aiProcessing: true,
+  });
+  expect(drafts().map(({ body }) => body.text)).toEqual(["칼바람 할 사람"]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(field("만들고 싶은 방").value).toBe("");
+});
+
+test("동의를 저장하지 못하면 이유를 알리고 문장을 보내지 않는다", async () => {
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: null,
+  });
+  vi.mocked(accountApi.patchMe).mockRejectedValueOnce(
+    new ApiError("INTERNAL_ERROR", 500),
+  );
+  await ask("칼바람 할 사람");
+  await consentDialog();
+  await press("동의하고 계속하기");
+  await screen.findByText(/^저장하지 못했어요/);
+  expect(drafts()).toEqual([]);
+  await press("동의하고 계속하기");
+  await screen.findByText("이렇게 만들까요?");
+  expect(drafts()).toHaveLength(1);
+});
+
+test("저장하는 동안 취소하면 동의가 저장돼도 문장을 보내지 않는다", async () => {
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: false,
+  });
+  let saved!: (value: typeof member) => void;
+  vi.mocked(accountApi.patchMe).mockReturnValueOnce(
+    new Promise((done) => {
+      saved = done;
+    }),
+  );
+  await ask("칼바람 할 사람");
+  await consentDialog();
+  await press("동의하고 계속하기");
+  await screen.findByRole("button", { name: "저장 중" });
+  expect(accountApi.patchMe).toHaveBeenCalledExactlyOnceWith({
+    aiProcessing: true,
+  });
+  fireEvent.click(button("취소"));
+  await act(async () => {
+    saved(member);
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  expect(currentMember()?.aiProcessing).toBe(true);
+  expect(drafts()).toEqual([]);
+  expect(field("만들고 싶은 방").value).toBe("칼바람 할 사람");
+});
+
+test("다른 기기에서 동의를 껐으면 서버가 거절한 뒤 같은 창으로 다시 묻는다", async () => {
+  answer.mockResolvedValueOnce(
+    Response.json({ code: "CONSENT_REQUIRED" }, { status: 422 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
+  await consentDialog();
+  fireEvent.click(button("취소"));
+  // 보낸 문장과 새로 적던 글이 모두 남고, 다시 시도해도 동의부터 묻는다.
+  expect(panel().getByText("칼바람 할 사람")).toBeTruthy();
+  expect(field("만들고 싶은 방").value).toBe("다른 방");
+  await press("다시 시도");
+  await consentDialog();
+  expect(drafts()).toHaveLength(1);
+  await press("동의하고 계속하기");
+  await screen.findByText("이렇게 만들까요?");
+  expect(drafts().map(({ body }) => body.text)).toEqual([
+    "칼바람 할 사람",
+    "칼바람 할 사람",
+  ]);
+});
+
+test("다시 시도해도 새로 적던 글은 지우지 않는다", async () => {
+  answer.mockResolvedValueOnce(
+    Response.json({ code: "AI_FAILED" }, { status: 502 }),
+  );
+  await ask("칼바람 할 사람");
+  await screen.findByText("초안을 만들지 못했어요.");
+  fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
+  await press("다시 시도");
+  await screen.findByText("이렇게 만들까요?");
+  expect(field("만들고 싶은 방").value).toBe("다른 방");
+});
+
+test("하루 횟수를 다 썼으면 다시 시도 없이 직접 만들게 한다", async () => {
+  answer.mockResolvedValue(
+    Response.json({ code: "AI_LIMIT_REACHED" }, { status: 429 }),
+  );
+  await ask("칼바람 할 사람");
+  await screen.findByText(
+    "오늘 쓸 수 있는 AI 횟수를 다 썼어요. 내일 다시 쓸 수 있어요.",
+  );
+  expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
+  await press("직접 만들기");
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
 });
