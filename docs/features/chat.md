@@ -47,6 +47,8 @@ erDiagram
 
 ## 친구 관계·차단과 DM
 
+[친구 요청과 파티 재초대 설계](friends/design.md)
+
 [영민](../guide/responsibilities.md#영민) · 설계 중심
 
 - **전달**　[N06 DM 참여 · 소희](../agreements/README.md#n06) / [N10 통화 초대 · 지호](../agreements/README.md#n10)

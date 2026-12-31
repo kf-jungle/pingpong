@@ -156,12 +156,14 @@ export async function prepareMemberEntry() {
 }
 
 /** 입장하면 서버가 이 언어를 계정의 마지막 언어로 저장한다. */
-export function noteEntryLanguages(
-  languages: Pick<Member, "speakLang" | "listenLang">,
-) {
+export function noteEntryLanguages({
+  speakLang,
+  listenLang,
+}: Pick<Member, "speakLang" | "listenLang">) {
   const member = currentMember();
+  // 방 프로필에는 계정에 반영하지 않는 별명과 이번 입장의 동의도 들어 있다.
   if (member)
-    replace({ status: "member", member: { ...member, ...languages } });
+    replace({ status: "member", member: { ...member, speakLang, listenLang } });
 }
 
 export const leaveRoomFirst =

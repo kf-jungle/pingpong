@@ -7,18 +7,20 @@ import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
 import { servers, switchServer } from "../../app/store";
 import { ApiError } from "../../shared/api/client";
 import { PrivacyLink } from "../account/PrivacyNotice";
+import { ReentryDenied } from "./ReentryDenied";
 import { roomEntryNotice } from "../onboarding/roomEntryNotice";
 import {
   entryOutcomeUnknown,
   gameName,
   games,
   inRoomElsewhere,
+  isReentryDenied,
   languages,
   mapName,
   nameLengthError,
@@ -168,6 +170,24 @@ const consentNotices = [
 type ConsentNotice = (typeof consentNotices)[number];
 type Consents = Record<ConsentNotice["name"], boolean>;
 
+function RoomNickname({
+  initialNickname,
+  errors,
+  clearError,
+}: { initialNickname?: string } & FieldState) {
+  // 입장 직전 계정명이 갱신돼도 응답 유실 후 같은 본문과 요청 ID로 재시도한다.
+  const [nickname] = useState(initialNickname);
+  return (
+    <RequiredField
+      label="닉네임"
+      name="nickname"
+      defaultValue={nickname}
+      error={errors.nickname}
+      onChange={() => clearError("nickname")}
+    />
+  );
+}
+
 function Profile({
   consents,
   setConsents,
@@ -193,12 +213,11 @@ function Profile({
     <>
       <fieldset className="room-fields">
         <legend className="sr-only">내 프로필</legend>
-        <RequiredField
-          label="닉네임"
-          name="nickname"
-          defaultValue={member?.nickname}
-          error={errors.nickname}
-          onChange={() => clearError("nickname")}
+        <RoomNickname
+          key={member ? `member:${member.userId}` : "guest"}
+          initialNickname={member?.nickname}
+          errors={errors}
+          clearError={clearError}
         />
         <RoomLanguages {...saved} />
       </fieldset>
@@ -389,6 +408,33 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       ?.focus({ preventScroll: true });
   }, [invite, serverParty, settings, confirmation, uncertain]);
 
+  if (invite && isReentryDenied(enter.error))
+    return <ReentryDenied code={invite.code} error={enter.error} />;
+
+  // 만석 미리보기에서 같은 초대의 응답이 유실된 경우만 재시도를 보호한다.
+  // 다른 초대의 경고나 서버가 확정한 거절은 목록 갱신을 막지 않는다.
+  const checkPreviousJoin =
+    full && !errorCode && unconfirmed && (recovery.isPending || recovery.data);
+  if (
+    invite &&
+    state?.partySearch &&
+    (import.meta.env.DEV || member) &&
+    !busy &&
+    !checkPreviousJoin &&
+    !uncertain &&
+    (full || invalid)
+  )
+    return (
+      <Navigate
+        to="/screens/home"
+        replace
+        state={{
+          partySearch: state.partySearch,
+          partyError: full ? "ROOM_FULL" : errorCode,
+        }}
+      />
+    );
+
   const fields: FieldState = {
     errors,
     clearError: (...names) =>
@@ -535,7 +581,11 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
           <h2>이 방에서 쓸 프로필</h2>
-          {!member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>}
+          {state?.partySearch ? (
+            <p>참여할 때 빈자리를 다시 확인해요.</p>
+          ) : (
+            !member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>
+          )}
           {!import.meta.env.DEV && !member && (
             <>
               <GoogleLogin inviteCode={invite.code}>

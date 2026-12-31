@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "방")
 @RestController
@@ -70,18 +69,28 @@ class RoomController {
     @SecurityRequirement(name = "session")
     @ApiResponse(
             responseCode = "200",
-            description = "조회 성공. 결과가 없으면 `items`는 빈 배열. 공개 상태이고 빈자리가 있는 방 (제안)",
+            description = "활성 초대 링크와 빈자리가 있는 공개 방. 결과가 없으면 `items`는 빈 배열",
             useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`: 회원 로그인 필요")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 필터 또는 페이지 조건")
     @GetMapping("/rooms")
     PageResponse<PublicRoomResponse> list(
             @Parameter(description = "게임 키로 거르기") @RequestParam(required = false) String game,
-            @Parameter(description = "참여자 언어로 거르기") @RequestParam(required = false) Lang lang,
-            @Parameter(description = "이전 응답의 `next_before` 값. 첫 조회에서는 생략")
+            @Parameter(description = "참여자 중 한 명 이상이 말하는 언어로 거르기") @RequestParam(required = false)
+                    Lang lang,
+            @Parameter(description = "방 ID 내림차순. 이전 응답의 `next_before` 값 미만을 조회하며 첫 조회에서는 생략")
                     @RequestParam(required = false)
                     String before,
-            @Parameter(description = "한 번에 받을 개수. 기본값과 최댓값은 미정") @RequestParam(required = false)
+            @Parameter(
+                            description =
+                                    "한 번에 받을 개수. 현재 기본 "
+                                            + PartyRoomService.DEFAULT_PAGE_SIZE
+                                            + "개, 최대 "
+                                            + PartyRoomService.MAX_PAGE_SIZE
+                                            + "개")
+                    @RequestParam(required = false)
                     Integer limit) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return rooms.publicRooms(game, lang, before, limit);
     }
 
     @Operation(
@@ -142,17 +151,22 @@ class RoomController {
                     """
                     **우선순위:** P0 · **인증:** Host
 
-                    - P0는 `visibility`만 받는다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
+                    - P0는 `visibility`만 받는다. 생략하거나 현재 값과 같으면 변경과 알림 없이 현재 방 정보를 반환한다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
                     - 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다.
                     - 이후 확장(REST 명세서): 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "변경한 방 정보 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아님")
+    @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 방 토큰이 없거나 무효함")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 공개 범위")
     @PatchMapping("/rooms/{room_id}")
     RoomResponse update(
-            @PathVariable("room_id") String roomId, @Valid @RequestBody UpdateRoomRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            @PathVariable("room_id") String roomId,
+            @Valid @RequestBody UpdateRoomRequest request,
+            @AuthenticationPrincipal RoomParticipant caller,
+            HttpServletRequest http) {
+        return rooms.updateVisibility(caller, RoomTokenService.bearer(http), request.visibility());
     }
 
     @Operation(
@@ -203,17 +217,21 @@ class RoomController {
                     **우선순위:** P0 · **인증:** Host
 
                     - 대상의 `room_token`을 무효로 하고 LiveKit 연결을 끊는다. 방 전체와 대상에게 `participant.left`(`reason: removed`)를 보낸다.
-                    - 회원은 같은 방에 다시 들어올 수 없다. 게스트를 내보내면 초대 링크와 6자리 코드를 모두 바꾸며, 방장은 `GET /rooms/{room_id}`로 새 코드를 확인한다.\
+                    - 회원을 내보내면 방이 끝날 때까지 해당 계정의 재입장을 거절한다. 기존 초대는 유지되므로 로그아웃 후 유효한 초대로 게스트 입장이 가능하다.
+                    - 게스트를 내보내면 초대 링크와 발급된 6자리 코드를 바꾸며, 방장은 `GET /rooms/{room_id}`로 새 코드를 확인한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "204", description = "내보내기 완료. 응답 본문 없음")
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아님")
+    @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 방 토큰이 없거나 무효함")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아니거나 자신을 지정함")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 방에 없는 참여자")
     @DeleteMapping("/rooms/{room_id}/participants/{participant_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeParticipant(
             @PathVariable("room_id") String roomId,
-            @PathVariable("participant_id") String participantId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            @PathVariable("participant_id") String participantId,
+            @AuthenticationPrincipal RoomParticipant caller,
+            HttpServletRequest request) {
+        rooms.removeParticipant(caller, RoomTokenService.bearer(request), participantId);
     }
 }

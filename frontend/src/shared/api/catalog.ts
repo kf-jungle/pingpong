@@ -276,7 +276,7 @@ export const endpoints = {
     priority: "P0",
     owner: "영민",
     detail: "방 공개 범위 변경",
-    screen: "party-confirm",
+    screen: "party-call",
     auth: "Host",
   },
   R032: {
@@ -294,7 +294,7 @@ export const endpoints = {
     priority: "P0",
     owner: "영민",
     detail: "참여자 내보내기·재입장 제한",
-    screen: "call-member",
+    screen: "party-call",
     auth: "Host",
   },
   R034: {
@@ -914,7 +914,7 @@ export const endpoints = {
     path: "/friends",
     priority: "P0",
     owner: "영민",
-    detail: "친구 목록 (활동 상태 포함)",
+    detail: "친구 목록 (활동 상태 확인 시 포함)",
     screen: "friends",
     auth: "User",
   },

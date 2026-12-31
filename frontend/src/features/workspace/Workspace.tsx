@@ -32,6 +32,7 @@ import { useOpenServer } from "../channel/serverApi";
 import { ServerChannels } from "../channel/ServerChannels";
 import { ServerSwitch } from "../channel/ServerSwitch";
 import { GameDirectory } from "../party/GameDirectory";
+import { PublicParties } from "../party/PublicParties";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
 import { useSession } from "../room/session";
@@ -357,6 +358,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <>
                   {current && !backdrop && id === "home" && (
                     <ActiveRoomHome session={current} />
+                  )}
+                  {member && !current && !backdrop && id === "home" && (
+                    <PublicParties />
                   )}
                   <div className="mk2 directory-intro home-party">
                     <div>

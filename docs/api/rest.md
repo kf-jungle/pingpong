@@ -103,7 +103,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
 | P0 | PATCH | `/rooms/{room_id}` | 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1 | Host |
 | P0 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급. 이전 6자리 코드만 만료 | Host |
-| P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 재입장 제한, 게스트는 초대 교체 | Host |
+| P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 계정별 재입장 제한, 게스트는 초대 교체 | Host |
 
 ## 4. 통화 · 통역 설정
 
@@ -264,11 +264,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | POST | `/friend-requests` | 친구 요청 (닉네임 + 식별번호) | User |
+| P0 | POST | `/friend-requests` | [친구 요청·역방향 자동 수락](p0/room-friend-dm-file.md#post-friend-requests) (닉네임 + 식별번호) | User |
 | P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
 | P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
 | P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
-| P0 | GET | `/friends` | 친구 목록 (활동 상태 포함) | User |
+| P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
 | P0 | GET | `/room-invites/{invite_id}/status` | [DM 초대 상태](general/chat.md#room-invite) · PP-42 경로 제안 | User |
@@ -372,7 +372,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - **12/30 필수**　방 생성 후 방장이 `POST /rooms/r_7/invite-code`를 빈 본문으로 요청한다. 응답 예시는 `{"room_code":"042731"}`이다. 앞자리 0을 보존하는 문자열을 쓴다. 재발급 시 기존 6자리 코드는 만료되며 링크 코드는 유지한다.
 - **1/6 필수**　로그인한 사용자가 `GET /rooms?game=pubg&lang=ko`로 빈자리가 있는 공개 파티를 조회한다. 목록에는 링크 코드를 넣는다.
 - 두 코드 모두 `POST /invites/{code}/join`으로 입장한다. 입장 시 권한과 정원을 다시 검사한다. 만석은 `409 ROOM_FULL`, 만료된 초대는 `410 INVITE_EXPIRED`다. `visibility`를 public에서 private으로 바꾸면 목록에서만 숨기고 기존 초대는 유지한다.
-- 내보낸 회원은 방이 끝날 때까지 계정 기준으로 `403 FORBIDDEN`을 반환한다. 게스트를 내보내면 링크 코드와 발급된 6자리 코드를 모두 교체한다. 다른 초대자도 새 코드가 필요하며 새 초대를 얻은 게스트의 신원까지 판별할 수는 없다.
+- **회원을 내보내면** 방이 끝날 때까지 같은 계정의 초대 조회와 입장 요청을 모두 `403 ROOM_REENTRY_DENIED`로 거절한다. 기존 초대는 유지한다. 로그아웃 후에는 같은 사람인지 식별할 수 없어 유효한 기존 링크나 6자리 코드로 게스트 입장이 가능하다.
+- **게스트를 내보내면** 초대 링크와 이미 발급한 6자리 코드를 모두 교체한다. 기존 초대를 받은 다른 사람도 새 초대가 필요하다. 새 초대를 받은 게스트는 다시 입장할 수 있다.
 - 내보낸 사람의 `room_token`을 무효로 하고 LiveKit 연결도 끊는다. 방에는 `participant.left`(`reason: removed`)로 알린다.
 - 정원 확인과 입장은 한 번에 처리해, 동시에 들어와도 정원을 넘지 않게 한다.
 - 공개 서버 검색과 가입은 P1이다. 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다.

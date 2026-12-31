@@ -141,14 +141,14 @@
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
 | O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/28 로컬](room-entry.md) `POST /guest-sessions` 204 후 약관·버전을 포함해 생성, 정원 검증, 응답 유실 후 같은 요청 복구와 세션 유실 시 거절 |
-| X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
+| O | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | [12/30 로컬](room-entry.md#pp38-check) 회원 홈에서 게임·언어 검색과 입장, 만석 후 필터 유지·목록 갱신, 세션 만료 시 로그인 이동 확인. Google만 시험용 인증 서버 사용 |
 | O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
-| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
+| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력. [12/31 로컬](room-entry.md#pp38-check) 내보낸 계정은 403 안내 후 입장 요청 없이 홈 복귀 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
-| X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
+| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인 |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
-| X | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `call-member` | 참여자 내보내기·재입장 제한 | — |
+| O | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `party-call` | 참여자 내보내기·재입장 제한 | [12/30 로컬](room-entry.md#pp38-check) 게스트 통화 해제·초대 교체, 권한 거부와 자진 퇴장 경합, 시험 계정 재로그인 후 목록·링크·숫자 코드 입장 거부 확인 |
 | O | R136 | P0 | `GET /room-sessions/current` | `call-reconnect` | 현재 참여 중인 방 조회 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 게스트 참여·활성 탭 조회, 세션이 없을 때 새 입장 없이 안내 |
 | O | R137 | P0 | `POST /room-sessions/resume` | `call-reconnect` | 기존 참여자로 복귀 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 새로고침과 만석 초대에서 동일 참여자 복귀, 이전 통화 이동 취소와 상태 변경 시 409 재확인 |
 | O | R138 | P0 | `PUT /rooms/{room_id}/participants/me/call` | `channel-voice` | 통화 연결 또는 방 대기 전환 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) LiveKit 연결과 방 대기 전환, 같은 변경 번호의 뒤늦은 요청 409 후 재조회·갱신, 첫 연결 보고 503 모의 후 대기 전환·65초 뒤 자리 유지 |
@@ -158,7 +158,7 @@
 | X | R099 | P0 | `GET /friend-requests` | `friend-requests` | 받은·보낸 요청 목록 | — |
 | X | R100 | P0 | `POST /friend-requests/{request_id}/accept` | `friend-requests` | 요청 수락 | — |
 | X | R101 | P0 | `POST /friend-requests/{request_id}/decline` | `friend-requests` | 요청 거절 | — |
-| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 포함) | — |
+| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 확인 시 포함) | — |
 | X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
 | X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
@@ -199,9 +199,9 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
 | O | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | [12/28 로컬](room-entry.md) 신규 입장 시 방장 목록 갱신, 응답 유실 후 재시도 시 중복 알림 없음 |
-| X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | 12/28 자진 퇴장 후 다른 브라우저에서 명단 갱신 확인. 내보내기 미검증 |
+| O | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | [12/30 로컬](room-entry.md#pp38-check) 자진 퇴장 시 명단 갱신, 내보내기 시 양쪽 브라우저에서 removed 수신과 대상 퇴장 확인 |
 | X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
-| X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. 공개 범위 변경 미검증 |
+| O | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. [12/30 로컬](room-entry.md#pp38-check) 공개 전환 시 참여자 화면 갱신, 비방장 변경 거부 확인 |
 | X | W05 | P0 | 상철 | 방 | S→C `glossary.updated` | 방 용어 등록·교정·삭제 | — |
 | X | W06 | P0 | 지호 | 방 | S→C `interpretation.status` | 통역 장애·복구 | — |
 | X | W07 | P0 | 소희 | 방 | S→C `voice_clone.status` | 목소리 복제 상태 변경 | — |

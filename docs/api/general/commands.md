@@ -242,6 +242,8 @@
 
 상철의 `get_invite_code` 요청은 영민이 [방 권한](room.md#permissions)을 확인한 뒤 W29로 답합니다. R032 `POST /rooms/{room_id}/invite-code`는 방장이 별도로 발급할 때만 본문 없이 호출합니다. 200 응답의 `room_code`는 필수 문자열이며 조회와 달리 `null`이 아닙니다.
 
+서버에서는 인증 문맥의 `RoomParticipant`를 [RoomParticipation.currentInviteCode](../../../backend/src/main/java/com/pingpong/api/room/RoomParticipation.java)에 전달합니다. 현재 방장이 아니면 `FORBIDDEN`으로 거절합니다. 현재 방장에게는 발급된 코드 또는 `null`을 반환하며 이 조회로 초대를 바꾸지 않습니다.
+
 <a id="code"></a>
 
 ### W29 코드 조회 values
