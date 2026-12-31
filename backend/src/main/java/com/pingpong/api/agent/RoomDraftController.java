@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,10 +40,18 @@ class RoomDraftController {
             responseCode = "200",
             description = "초안 생성. 방은 아직 만들지 않음",
             useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "`CONSENT_REQUIRED`: 계정의 AI 처리 동의가 꺼져 있거나 아직 동의하지 않음. `PATCH /me`로 동의한 뒤 다시 요청")
+    @ApiResponse(
+            responseCode = "429",
+            description = "`AI_LIMIT_REACHED`: 오늘 쓸 수 있는 AI 횟수를 다 씀. 한국 시간 자정에 다시 쓸 수 있음")
     @ApiResponse(responseCode = "502", description = "`AI_FAILED`: 초안 생성 실패")
     @PostMapping("/rooms/draft")
-    DraftRoomResponse draftRoom(@Valid @RequestBody DraftRoomRequest request) {
-        return drafts.draft(request.text());
+    DraftRoomResponse draftRoom(
+            Authentication authentication, @Valid @RequestBody DraftRoomRequest request) {
+        return drafts.draft(authentication.getName(), request.text());
     }
 
     @Operation(
@@ -55,6 +64,9 @@ class RoomDraftController {
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "문구 생성", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "429",
+            description = "`AI_LIMIT_REACHED`: 오늘 쓸 수 있는 AI 횟수를 다 씀. 한국 시간 자정에 다시 쓸 수 있음")
     @ApiResponse(responseCode = "502", description = "`AI_FAILED`: 문구 생성 실패")
     @PostMapping("/rooms/{room_id}/invite-message")
     CreateInviteMessageResponse createInviteMessage(

@@ -73,6 +73,8 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `INVALID_REQUEST` | 문장이 비었거나 200자를 넘음 |
+| 422 | `CONSENT_REQUIRED` | 계정의 AI 처리 동의가 꺼져 있거나(`false`) 아직 동의하지 않음(`null`). 문장을 AI로 보내지 않는다. `PATCH /me`로 동의한 뒤 다시 요청 |
+| 429 | `AI_LIMIT_REACHED` | 오늘 쓸 수 있는 [AI 횟수](../ai-interface.md#ai-daily-limit)를 다 씀 |
 | 502 | `AI_FAILED` | 초안 생성 실패 |
 
 **참고**
@@ -121,6 +123,7 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `INVALID_REQUEST` | 언어나 말투가 없거나 모르는 값 |
+| 429 | `AI_LIMIT_REACHED` | 오늘 쓸 수 있는 [AI 횟수](../ai-interface.md#ai-daily-limit)를 다 씀 |
 | 502 | `AI_FAILED` | 문구 생성 실패 |
 
 **참고**
@@ -390,6 +393,7 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘음 |
+| 429 | `AI_LIMIT_REACHED` | 오늘 쓸 수 있는 [AI 횟수](../ai-interface.md#ai-daily-limit)를 다 씀 |
 | 502 | `AI_FAILED` | 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음 |
 
 **참고**

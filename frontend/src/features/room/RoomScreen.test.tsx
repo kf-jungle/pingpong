@@ -247,6 +247,13 @@ test("초대 문구는 누를 때만 만들고 고른 언어와 말투를 기억
   await screen.findByText(
     "문구를 만들지 못했어요. 초대 링크는 그대로 보낼 수 있어요.",
   );
+  reply.mockResolvedValueOnce(
+    Response.json({ code: "AI_LIMIT_REACHED" }, { status: 429 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "문구 만들기" }));
+  await screen.findByText(
+    "오늘 쓸 수 있는 AI 횟수를 다 썼어요. 초대 링크는 그대로 보낼 수 있어요.",
+  );
   fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
   await screen.findByText("초대 링크를 복사했어요.");
 });

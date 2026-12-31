@@ -9,6 +9,7 @@ import {
 import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Search } from "lucide-react";
+import { aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
 import { gameName } from "../room/roomApi";
 import type { Term } from "../room/roomSchemas";
@@ -400,7 +401,7 @@ export function RoomGlossary({
                 : undefined
         }
         loaded={!!terms.data}
-        previewFailed={preview.isError}
+        previewFailed={preview.isError && !aiLimitReached(preview.error)}
         error={
           save.isError
             ? saveErrorMessage(save.error)

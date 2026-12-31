@@ -20,7 +20,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 글을 다루는 AI 를 부르는 한 곳. OpenAI 를 부르며, 실패는 모두 {@code AI_FAILED} 로 알린다. */
+/**
+ * 글을 다루는 AI 를 부르는 한 곳. OpenAI 를 부르며, 실패는 모두 {@code AI_FAILED} 로 알린다.
+ *
+ * <p>사용자의 요청으로 부를 때는 먼저 {@link AiQuota} 로 센다.
+ */
 @Component
 public class TextAi {
 
