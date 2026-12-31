@@ -271,28 +271,46 @@ test("가입을 기다리다 화면을 닫으면 나중에 서버 화면으로 �
   expect(location.pathname).toBe("/screens/home");
 });
 
-test("가입하다 로그인이 풀리면 다시 로그인하게 하고, 다른 계정에 앞 결과를 보이지 않는다", async () => {
+test("가입에 실패한 뒤 링크가 지워지면 앞의 오류 대신 만료를 알린다", async () => {
+  answers["POST /server-invites/Qm4Zt8/join"] = fail("INTERNAL_ERROR", 500);
+  setup("/s/Qm4Zt8");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await screen.findByText(/서버에 연결할 수 없어요/);
+  expect(screen.getByRole("button", { name: "서버에 들어가기" })).toBeTruthy();
+
+  // 다른 탭에 다녀오면 초대를 다시 확인한다.
+  answers["GET /server-invites/Qm4Zt8"] = fail("INVITE_EXPIRED", 410);
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByText(/만료된 초대 링크예요/);
+  expect(screen.queryByRole("button", { name: "서버에 들어가기" })).toBeNull();
+});
+
+test("가입하다 로그인이 풀리면 다시 로그인하게 한다", async () => {
   answers["POST /server-invites/Qm4Zt8/join"] = fail("LOGIN_REQUIRED", 401);
   setup("/s/Qm4Zt8");
   fireEvent.click(
     await screen.findByRole("button", { name: "서버에 들어가기" }),
   );
   await screen.findByRole("link", { name: "이메일로 계속하기" });
+});
 
+test("다른 계정으로 바뀌면 앞 계정의 가입 오류를 지운다", async () => {
+  answers["POST /server-invites/Qm4Zt8/join"] = fail("INTERNAL_ERROR", 500);
+  setup("/s/Qm4Zt8");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await screen.findByText(/서버에 연결할 수 없어요/);
   act(() =>
     useAccount.setState(
       { status: "member", member: { ...member, userId: "u_2" } },
       true,
     ),
   );
-  expect(
-    (
-      await screen.findByRole<HTMLButtonElement>("button", {
-        name: "서버에 들어가기",
-      })
-    ).disabled,
-  ).toBe(false);
-  expect(screen.queryByRole("link", { name: "이메일로 계속하기" })).toBeNull();
+  await screen.findByRole("button", { name: "서버에 들어가기" });
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("보고 있는 사이 링크가 지워지면 들어가기를 없애고 만료를 알린다", async () => {

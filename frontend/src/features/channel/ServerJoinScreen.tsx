@@ -38,12 +38,17 @@ function Join({ code, member }: { code: string; member: Member | null }) {
   const join = useMutation({
     mutationFn: () => joinServer(code),
     networkMode: "always",
+    // 화면을 닫으면 초대 코드를 메모리에 남기지 않는다.
+    gcTime: 0,
     onSuccess: () => client.invalidateQueries({ queryKey: ["servers"] }),
   });
   useEffect(() => {
     document.title = title + " · PingPong";
   }, []);
-  const error = join.error ?? server.error;
+  // 가입에 실패한 뒤 링크가 끝났으면 앞의 오류보다 만료를 알린다.
+  const error = inviteEnded(server.error)
+    ? server.error
+    : (join.error ?? server.error);
   const ended = inviteEnded(error);
   const busy = join.isPending || join.isSuccess;
   const path = serverInvitePath(code);
