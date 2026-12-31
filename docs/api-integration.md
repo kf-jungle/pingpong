@@ -158,7 +158,7 @@
 | X | R099 | P0 | `GET /friend-requests` | `friend-requests` | 받은·보낸 요청 목록 | — |
 | X | R100 | P0 | `POST /friend-requests/{request_id}/accept` | `friend-requests` | 요청 수락 | — |
 | X | R101 | P0 | `POST /friend-requests/{request_id}/decline` | `friend-requests` | 요청 거절 | — |
-| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 포함) | — |
+| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 확인 시 포함) | — |
 | X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
 | X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | — |

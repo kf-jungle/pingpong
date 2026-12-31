@@ -256,11 +256,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | POST | `/friend-requests` | 친구 요청 (닉네임 + 식별번호) | User |
+| P0 | POST | `/friend-requests` | [친구 요청·역방향 자동 수락](p0/room-friend-dm-file.md#post-friend-requests) (닉네임 + 식별번호) | User |
 | P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
 | P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
 | P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
-| P0 | GET | `/friends` | 친구 목록 (활동 상태 포함) | User |
+| P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |

@@ -1151,6 +1151,12 @@ function RoomView({
             <Members room={room} participants={members} compact call={call} />
           )}
           {room.map && <p>{room.map}</p>}
+          {session && !import.meta.env.DEV && (
+            <Link to="/screens/friend-requests" className="cr-friend-request">
+              <UserPlus size={17} aria-hidden="true" />
+              친구 요청
+            </Link>
+          )}
         </aside>
         {dock}
       </div>
