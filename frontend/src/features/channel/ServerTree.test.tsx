@@ -243,6 +243,10 @@ test("보던 서버에서 권한을 잃으면 채널과 추가 버튼을 숨긴�
   setup("/screens/channel-text?server_id=s_1&channel_id=c_1");
   const menu = within(await tree());
   await menu.findByRole("link", { name: "모집" });
+  fireEvent.click(
+    menu.getByRole("button", { name: "새벽 스쿼드에 채널 추가" }),
+  );
+  await screen.findByRole("dialog", { name: "채널 추가" });
   answers["GET /servers/s_1"] = () =>
     Response.json({ code: "FORBIDDEN" }, { status: 403 });
   fireEvent(window, new Event("visibilitychange"));
@@ -261,6 +265,12 @@ test("보던 서버에서 권한을 잃으면 채널과 추가 버튼을 숨긴�
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(menu.getByText(/이 서버를 볼 수 없어요/)).toBeTruthy();
   expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
+
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, can_create_channel: false });
+  fireEvent.click(menu.getByRole("button", { name: "다시 시도" }));
+  await menu.findByRole("link", { name: "모집" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("만드는 동안에는 창을 닫지 못하고 다른 화면으로 가면 홈으로 끌려오지 않는다", async () => {

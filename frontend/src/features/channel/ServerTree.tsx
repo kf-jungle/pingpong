@@ -88,6 +88,8 @@ function ServerItem({
   // undefined면 창을 닫은 상태다. null은 카테고리 없이 추가한다.
   const [adding, setAdding] = useState<string | null>();
   const data = open ? server.data : undefined;
+  // 권한을 잃으면 창도 닫는다. 남겨 두면 다시 볼 수 있게 됐을 때 저절로 열린다.
+  if (adding !== undefined && !data?.canCreateChannel) setAdding(undefined);
   const Chevron = open ? ChevronDown : ChevronRight;
   const inside = (categoryId: string | null) =>
     data?.channels.filter((channel) => channel.categoryId === categoryId) ?? [];
