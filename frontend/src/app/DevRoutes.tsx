@@ -17,6 +17,8 @@ import { CallDevPage } from "../features/call/CallDevPage";
 import { MicPermissionHelp } from "../features/onboarding/MicPermissionHelp";
 import { SpeechDemo } from "../features/call/SpeechDemo";
 import { DevPages } from "./DevPages";
+import { ScreenCanvas } from "./ScreenCanvas";
+import { hasCanvasReturnFlag, setCanvasReturnFlag } from "./screenCanvasLayout";
 function Screen() {
   const id = useScreen(),
     go = useGo(),
@@ -220,6 +222,35 @@ function Screen() {
     </div>
   );
 }
+function CanvasReturnBar() {
+  const navigate = useNavigate();
+  const [visible, setVisible] = useState(() => hasCanvasReturnFlag());
+  if (!visible) return null;
+  return (
+    <aside className="dev-canvas-return" aria-label="캔버스 복귀">
+      <button
+        type="button"
+        onClick={() => {
+          setCanvasReturnFlag(false);
+          void navigate("/dev/canvas");
+        }}
+      >
+        ← 캔버스로
+      </button>
+      <button
+        type="button"
+        aria-label="복귀 버튼 닫기"
+        onClick={() => {
+          setCanvasReturnFlag(false);
+          setVisible(false);
+        }}
+      >
+        ✕
+      </button>
+    </aside>
+  );
+}
+
 export default function DevRoutes() {
   const { pathname } = useLocation();
   const inRoom = useSession((s) => !!s.current);
@@ -229,16 +260,30 @@ export default function DevRoutes() {
       pathname === "/screens/voice-delete")
   )
     return (
-      <VoiceScreen
-        key={pathname}
-        deleting={pathname === "/screens/voice-delete"}
-      />
+      <>
+        <VoiceScreen
+          key={pathname}
+          deleting={pathname === "/screens/voice-delete"}
+        />
+        <CanvasReturnBar />
+      </>
     );
   if (pathname === "/dev/speech") return <SpeechDemo />;
   if (pathname === "/dev/call") return <CallDevPage />;
+  if (pathname === "/dev/canvas") return <ScreenCanvas />;
   if (pathname.startsWith("/dev/"))
     return <DevPages api={pathname === "/dev/api"} />;
   if (inviteCodeFromPath(pathname) !== null || pathname.startsWith("/rooms/"))
-    return <RoomScreen key={pathname} home={<Screen />} />;
-  return <Screen key={pathname} />;
+    return (
+      <>
+        <RoomScreen key={pathname} home={<Screen />} />
+        <CanvasReturnBar />
+      </>
+    );
+  return (
+    <>
+      <Screen key={pathname} />
+      <CanvasReturnBar />
+    </>
+  );
 }

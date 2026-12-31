@@ -297,13 +297,15 @@ class Interpreter:
         source = self._tracks.sources.get(listener_id)
         if not source:
             return  # 차례를 기다리는 사이에 나갔거나 통역을 껐다.
+        # 진단 로그와 DB의 송출 시작 시각이 어긋나지 않도록 한 번만 읽는다.
+        output_at = time.monotonic()
         if trace := diagnostics.current.get():
             trace.fields["path"] = outcome
-            trace.mark("output_attempt_at_ms")
+            trace.mark("output_attempt_at_ms", output_at)
         voice = None
         if outcome == "interpreted":
             voice = "clone" if request.voice_sample_id else "default"
-        self._log_latency(request.sequence, request.target_lang, outcome, voice)
+        self._log_latency(request.sequence, request.target_lang, outcome, voice, output_at)
         try:
             await self._output(listener_id, request, pcm)
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
@@ -604,7 +606,8 @@ class Interpreter:
             finally:
                 self._clones.deadlines.pop(key, None)
             # 그사이 취소했거나 들을 사람이 모두 나갔거나, 동의가 없어 원음도 보내지 않는 말이다.
-            trace.mark("tts_end_at_ms")
+            if not tts or not tts.error_code:
+                trace.mark("tts_end_at_ms")  # 실패한 시각은 `_synthesis_ms`가 남겼다.
             trace.fields["outcome"] = (
                 "skipped" if not tts else "failed" if tts.error_code else "success"
             )
@@ -624,8 +627,9 @@ class Interpreter:
         key = request.sequence, request.target_lang
         # 재생을 시작한 뒤 복제가 철회되어 기본음을 다시 만들 때는 처음부터 다시 잰다.
         self._clones.deadlines.pop(key, None)
+        synthesis_ms = _synthesis_ms(result)
         if latency := self._latencies.get(key):
-            latency.tts = result.duration_ms
+            latency.tts = synthesis_ms
             latency.failed_stage = "tts" if result.error_code else None
         if result.error_code:
             self._log_failure("tts", request.utterance_id, result.error_code)
@@ -660,12 +664,18 @@ class Interpreter:
         return heard
 
     def _log_latency(
-        self, sequence: int, target_lang: str, outcome: Outcome, voice: Voice | None = None
+        self,
+        sequence: int,
+        target_lang: str,
+        outcome: Outcome,
+        voice: Voice | None = None,
+        output_at: float | None = None,
     ) -> None:
         # 같은 언어를 듣는 사람이 여럿이면 가장 먼저 들은 사람만 남긴다.
         if latency := self._latencies.pop((sequence, target_lang), None):
             latency.voice = voice
-            self._reports.add(self._room.name, latency, outcome, latency.log(outcome))
+            total_ms = latency.log(outcome, output_at)
+            self._reports.add(self._room.name, latency, outcome, total_ms)
 
     async def _recognize(self, utterance: Utterance, audio: bytes) -> SttResult | None:
         return await self._run_stage(
@@ -798,6 +808,23 @@ async def _traced[T](utterance: Utterance, work: Callable[[], Awaitable[T | None
     trace = diagnostics.Trace(utterance.ended_at)
     diagnostics.current.set(trace)  # 이 작업 안에서만 보인다.
     return await work(), trace.fields
+
+
+def _synthesis_ms(result: TtsResult) -> int:
+    """합성을 맡긴 때부터 재생할 만큼 모이거나 실패할 때까지 걸린 시간.
+
+    따로 재면 진단 로그와 DB의 값이 달라지므로 진단 로그에 남긴 시각으로 계산한다.
+    """
+    trace = diagnostics.current.get()
+    if trace and result.error_code:
+        trace.mark("tts_end_at_ms")
+    fields = trace.fields if trace else {}
+    started = fields.get("tts_submit_at_ms")
+    ended = fields.get("tts_end_at_ms" if result.error_code else "tts_ready_at_ms")
+    if not isinstance(started, int) or not isinstance(ended, int):
+        # 합성하는 사이 복제가 철회되어 재생기가 기본음으로 다시 만든 말은 로그에 시각이 없다.
+        return result.duration_ms
+    return ended - started
 
 
 def _target_langs(utterance: Utterance) -> set[str]:

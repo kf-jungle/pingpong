@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class PartyRoomService {
     private static final Logger log = LoggerFactory.getLogger(PartyRoomService.class);
 
-    static final String NOTICE_VERSION = "room-entry-v1";
+    static final String NOTICE_VERSION = "room-entry-v2";
     static final int DEFAULT_PAGE_SIZE = 20;
     static final int MAX_PAGE_SIZE = 100;
     private static final int CODE_ATTEMPTS = 16;

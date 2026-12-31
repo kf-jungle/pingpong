@@ -24,7 +24,8 @@ STAGES = {
     "stt_ms": ("stt_start", "stt_end"),
     "translation_ms": ("translation_start", "translation_end"),
     "tts_first_ms": ("tts_start", "tts_first_chunk"),
-    "tts_ready_ms": ("tts_start", "tts_ready"),
+    # DB의 stage_ms.tts와 같은 구간이다. 목소리 조회 시간도 들어 있다.
+    "tts_ready_ms": ("tts_submit", "tts_ready"),
     "queue_ms": ("enqueued", "dequeued"),
 }
 
