@@ -374,7 +374,7 @@ class ServerMemberTests {
         String id =
                 createRole(
                         """
-                        {"name":"채널 담당","color":"#168268","manage_members":false,"manage_channels":true}
+                        {"name":"채널 담당","color":"#168268","manage_members":false,"manage_channels":true,"create_invites":false}
                         """);
         mvc.perform(put(MEMBERS + "/u_2/roles/" + id).session(login("u_1")))
                 .andExpect(status().isNoContent());

@@ -36,13 +36,13 @@ class ServerInviteController {
         this.inviteBase = URI.create(webOrigin).resolve("/s/");
     }
 
-    @Operation(summary = "유효한 초대 링크 목록", description = "**우선순위:** P0 · **인증:** 소유자와 관리자")
+    @Operation(summary = "유효한 초대 링크 목록", description = "**우선순위:** P0 · **인증:** 초대 권한")
     @SecurityRequirement(name = "session")
     @ApiResponse(
             responseCode = "200",
             description = "만든 순서로 정렬한 유효한 초대 링크",
             useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 소유자나 관리자가 아님")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 초대할 권한이 없음")
     @GetMapping("/servers/{server_id}/invites")
     ItemsResponse<ServerInviteResponse> list(
             Authentication authentication, @PathVariable("server_id") String serverId) {
@@ -56,15 +56,16 @@ class ServerInviteController {
             summary = "서버 초대 링크 생성",
             description =
                     """
-                    **우선순위:** P0 · **인증:** 소유자와 관리자
+                    **우선순위:** P0 · **인증:** 초대 권한
 
                     - 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
+                    - 초대 권한은 소유자, 관리자, `create_invites`가 켜진 역할을 맡은 멤버에게 있다.
                     - 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "초대 링크 생성", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 기간이 없거나 정한 값이 아님")
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 소유자나 관리자가 아님")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 초대할 권한이 없음")
     @PostMapping("/servers/{server_id}/invites")
     @ResponseStatus(HttpStatus.CREATED)
     ServerInviteResponse create(

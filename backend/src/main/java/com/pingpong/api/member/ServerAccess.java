@@ -48,12 +48,12 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
-    /** 소유자와 관리자가 초대한다. 역할별로 넓힐 때는 여기만 고친다. */
+    /** 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버가 초대 링크를 만들고 본다. */
     public boolean canInvite(String userId, String serverId) {
         return allowed(
                 jdbc.sql(
                                 """
-                                SELECT owner OR administrator FROM server_member_access
+                                SELECT create_invites FROM server_management_access
                                 WHERE server_id = :server AND user_id = :actor
                                 """)
                         .param("server", serverId)

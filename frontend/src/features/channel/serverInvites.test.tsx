@@ -163,7 +163,7 @@ test("링크를 복사하고, 복사할 수 없으면 직접 복사하게 선택
 test("초대할 권한이 없으면 만들기 대신 부탁할 사람을 알린다", async () => {
   answers["GET /servers/s_1/invites"] = fail("FORBIDDEN", 403);
   setup(invitesPage);
-  await screen.findByText(/서버 소유자와 관리자만 초대 링크를 만들 수 있어요/);
+  await screen.findByText(/이 서버에 초대할 권한이 없어요/);
   expect(screen.queryByRole("button", { name: "링크 만들기" })).toBeNull();
 });
 
@@ -196,9 +196,8 @@ test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연�
   expect(dialog.getByText("멤버 2명")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "서버에 들어가기" }));
   await screen.findByRole("heading", { name: "모집" });
-  expect(location.pathname + location.search).toBe(
-    "/screens/channel-text?server_id=s_1",
-  );
+  expect(location.pathname).toBe("/screens/channel-text");
+  expect(new URLSearchParams(location.search).get("server_id")).toBe("s_1");
   expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
 });
 

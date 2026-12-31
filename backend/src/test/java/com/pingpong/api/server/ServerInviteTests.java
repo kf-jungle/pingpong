@@ -7,7 +7,9 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -323,6 +325,44 @@ class ServerInviteTests {
         preview(code).andExpect(status().isGone());
         join("i_4", code).andExpect(status().isGone());
         send("i_1", get(INVITES)).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("초대하기를 켠 역할을 맡은 멤버도 초대하고, 끄거나 회수하면 그 링크도 멈춘다")
+    void roleGrantsInvite() throws Exception {
+        var body =
+                Files.readString(Path.of("../contracts/member/role.create.request.json"))
+                        .replace("\"create_invites\": false", "\"create_invites\": true");
+        var roles = "/api/v1/servers/is_1/roles";
+        var role =
+                read(send("i_1", post(roles).contentType(MediaType.APPLICATION_JSON).content(body))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.create_invites").value(true)))
+                        .get("role_id")
+                        .asString();
+        var assignment = "/api/v1/servers/is_1/members/i_3/roles/" + role;
+        create("i_3", "week").andExpect(status().isForbidden());
+        send("i_1", put(assignment)).andExpect(status().isNoContent());
+        var code = link("i_3");
+        preview(code).andExpect(status().isOk());
+
+        // 멤버 관리처럼 다른 권한이 남아 있어도 초대하기를 끄면 초대할 수 없다.
+        send(
+                        "i_1",
+                        patch(roles + "/" + role)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"create_invites\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.manage_members").value(true))
+                .andExpect(jsonPath("$.create_invites").value(false));
+        create("i_3", "week").andExpect(status().isForbidden());
+        send("i_3", get(INVITES)).andExpect(status().isForbidden());
+        join("i_4", code).andExpect(status().isGone());
+
+        db.sql("UPDATE server_custom_roles SET create_invites = true").update();
+        preview(code).andExpect(status().isOk());
+        send("i_1", delete(assignment)).andExpect(status().isNoContent());
+        preview(code).andExpect(status().isGone());
     }
 
     @Test

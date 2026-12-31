@@ -81,7 +81,7 @@
 | O | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 글 채널을 추가하고 목록 갱신 확인 |
 | X | R057 | P0 | `POST /channels/{channel_id}/join` | `channel-voice` | 음성 채널 입장 | — |
 | O | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 만들기와 앞 링크 만료 확인 |
-| O | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 소유자와 관리자의 목록, 일반 멤버 403 확인 |
+| O | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 초대 권한이 있는 회원의 목록, 일반 멤버 403 확인 |
 | O | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 지운 뒤 만료 안내 확인 |
 | O | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 전 조회, 지운 링크 410 확인 |
 | O | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 뒤 가입, 다시 요청해도 한 번만 가입 확인 |

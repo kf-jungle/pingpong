@@ -109,8 +109,8 @@ function Invites({
   if (data === null)
     return (
       <p className="web-empty">
-        서버 소유자와 관리자만 초대 링크를 만들 수 있어요. 관리자에게 초대를
-        부탁해 주세요.
+        이 서버에 초대할 권한이 없어요. 서버 소유자나 관리자에게 초대를 부탁해
+        주세요.
       </p>
     );
   const busy = create.isPending || remove.isPending;
