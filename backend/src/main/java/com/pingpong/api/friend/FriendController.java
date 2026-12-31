@@ -3,11 +3,15 @@ package com.pingpong.api.friend;
 import com.pingpong.api.common.ItemsResponse;
 import com.pingpong.api.profile.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.security.Principal;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,19 +20,23 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "친구")
 @RestController
 @RequestMapping("/api/v1")
 class FriendController {
+    private final FriendService friends;
+
+    FriendController(FriendService friends) {
+        this.friends = friends;
+    }
 
     @Operation(summary = "받은·보낸 친구 요청 목록", description = "**우선순위:** P0 · **인증:** User")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
     @GetMapping("/friend-requests")
-    FriendRequestListResponse listRequests() {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    FriendRequestListResponse listRequests(Principal principal) {
+        return friends.requests(principal.getName());
     }
 
     @Operation(
@@ -37,19 +45,38 @@ class FriendController {
                     """
                     **우선순위:** P0 · **인증:** User
 
-                    - 상대에게 WebSocket `friend.requested`를 보낸다.\
+                    - 이미 보낸 요청은 재사용하고 반대 방향의 요청은 수락한다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "201", description = "친구 요청 생성", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "201",
+            description = "친구 요청 생성",
+            content = @Content(schema = @Schema(implementation = FriendRequestResponse.class)))
+    @ApiResponse(
+            responseCode = "200",
+            description = "기존 요청 반환 또는 자동 수락한 친구 정보",
+            content =
+                    @Content(
+                            schema =
+                                    @Schema(
+                                            oneOf = {
+                                                FriendRequestResponse.class,
+                                                UserResponse.class
+                                            })))
     @ApiResponse(
             responseCode = "403",
             description = "`CANNOT_MESSAGE`: 상대에게 요청할 수 없음. 차단 여부는 알리지 않음")
     @ApiResponse(responseCode = "404", description = "`USER_NOT_FOUND`: 닉네임과 식별번호가 일치하는 사용자가 없음")
     @ApiResponse(responseCode = "409", description = "`ALREADY_FRIENDS`: 이미 친구임")
     @PostMapping("/friend-requests")
-    @ResponseStatus(HttpStatus.CREATED)
-    FriendRequestResponse sendRequest(@Valid @RequestBody SendFriendRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ResponseEntity<?> sendRequest(
+            Principal principal, @Valid @RequestBody SendFriendRequest request) {
+        return switch (friends.send(principal.getName(), request)) {
+            case FriendService.Pending pending ->
+                    ResponseEntity.status(pending.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                            .body(pending.request());
+            case FriendService.Accepted accepted -> ResponseEntity.ok(accepted.friend());
+        };
     }
 
     @Operation(
@@ -58,14 +85,14 @@ class FriendController {
                     """
                     **우선순위:** P0 · **인증:** 수신자
 
-                    - 요청 본문은 없다. 두 사용자에게 WebSocket `friend.updated`(`state: added`)를 보낸다.\
+                    - 요청 본문은 없다. 수락하면 두 사용자가 친구가 된다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "새 친구 정보 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 이미 처리한 요청")
     @PostMapping("/friend-requests/{request_id}/accept")
-    UserResponse acceptRequest(@PathVariable("request_id") String requestId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    UserResponse acceptRequest(Principal principal, @PathVariable("request_id") String requestId) {
+        return friends.accept(principal.getName(), requestId);
     }
 
     @Operation(
@@ -81,19 +108,19 @@ class FriendController {
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 이미 처리한 요청")
     @PostMapping("/friend-requests/{request_id}/decline")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void declineRequest(@PathVariable("request_id") String requestId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    void declineRequest(Principal principal, @PathVariable("request_id") String requestId) {
+        friends.decline(principal.getName(), requestId);
     }
 
     @Operation(summary = "친구 목록", description = "**우선순위:** P0 · **인증:** User")
     @SecurityRequirement(name = "session")
     @ApiResponse(
             responseCode = "200",
-            description = "조회 성공. 친구. `status`를 포함 (제안)",
+            description = "조회 성공. 활동 상태 확인 전에는 `status` 생략",
             useReturnTypeSchema = true)
     @GetMapping("/friends")
-    ItemsResponse<UserResponse> list() {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ItemsResponse<UserResponse> list(Principal principal) {
+        return new ItemsResponse<>(friends.list(principal.getName()));
     }
 
     @Operation(
@@ -102,34 +129,14 @@ class FriendController {
                     """
                     **우선순위:** P0 · **인증:** User
 
-                    - 두 사용자에게 WebSocket `friend.updated`(`state: removed`)를 보낸다.\
+                    - 삭제하면 양쪽 친구 목록에서 사라진다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 친구가 아님")
     @DeleteMapping("/friends/{user_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(
-            summary = "친구를 현재 방으로 초대",
-            description =
-                    """
-                    **우선순위:** P0 · **인증:** Participant(User)
-
-                    - 친구에게 WebSocket `room.invited`를 보낸다. 이벤트에 초대 링크가 들어 있다.\
-                    """)
-    @SecurityRequirement(name = "roomToken")
-    @ApiResponse(responseCode = "204", description = "초대 전송. 응답 본문 없음")
-    @ApiResponse(responseCode = "403", description = "`CANNOT_MESSAGE`: 초대할 수 없는 상대. 차단 여부는 알리지 않음")
-    @ApiResponse(responseCode = "404", description = "`USER_NOT_FOUND`: 없는 사용자")
-    @PostMapping("/rooms/{room_id}/friend-invites")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void inviteToRoom(
-            @PathVariable("room_id") String roomId,
-            @Valid @RequestBody InviteFriendRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    void delete(Principal principal, @PathVariable("user_id") String userId) {
+        friends.delete(principal.getName(), userId);
     }
 }

@@ -20,7 +20,7 @@ P0 API 27개다.
 | PUT | `/rooms/{room_id}/participants/me/call` | 통화 연결 또는 대기 전환 | 200 | 있음 |
 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장, 1:1 통화 종료 | 204 | 없음 |
 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 참여자 내보내기 | 204 | 없음 |
-| POST | `/friend-requests` | 친구 요청 보내기 | 201 | 있음 |
+| POST | `/friend-requests` | 친구 요청 보내기 | 201 / 200 | 있음 |
 | GET | `/friend-requests` | 받은·보낸 친구 요청 목록 | 200 | 있음 |
 | POST | `/friend-requests/{request_id}/accept` | 친구 요청 수락 | 200 | 있음 |
 | POST | `/friend-requests/{request_id}/decline` | 친구 요청 거절 | 204 | 없음 |
@@ -553,11 +553,15 @@ P0 API 27개다.
 
 ### POST /friend-requests
 
+닉네임은 회원 가입과 같은 규칙으로 앞뒤 공백을 제거한 뒤 1~20자로 검증한다. 닉네임과 초대 대상 ID에 널 문자가 있으면 422 `INVALID_REQUEST`를 반환한다.
+
 친구 요청 보내기. 인증: User
 
 **성공**
 
-- `201` 친구 요청 생성
+- `201` 새 대기 요청을 만든다. [요청 예시](../../../contracts/friend/send.request.json) · [응답 예시](../../../contracts/friend/send.response.json)
+- `200` 같은 방향의 대기 요청이면 원래 `FriendRequest`를 돌려준다. 다시 알리지 않는다.
+- `200` 상대가 먼저 보낸 요청이 있으면 이를 수락하고 [상대 User](../../../contracts/friend/accepted.response.json)를 돌려준다. 새 요청을 만들지 않는다. 클라이언트는 `request_id`와 `user_id`로 두 응답을 구별하고 목록을 다시 읽는다.
 
 **요청**
 
@@ -575,7 +579,7 @@ P0 API 27개다.
 
 **응답**
 
-`FriendRequest` 객체를 반환한다.
+대기 중인 경우 다음과 같은 `FriendRequest`를 반환한다.
 
 ```json
 {
@@ -602,11 +606,11 @@ P0 API 27개다.
 |---|---|---|
 | 404 | `USER_NOT_FOUND` | 닉네임과 식별번호가 일치하는 사용자가 없음 |
 | 409 | `ALREADY_FRIENDS` | 이미 친구임 |
-| 403 | `CANNOT_MESSAGE` | 상대에게 요청할 수 없음. 차단 여부는 알리지 않음 |
+| 403 | `CANNOT_MESSAGE` | 자기 자신 또는 요청할 수 없는 상대. 차단 여부는 알리지 않음 |
 
 **참고**
 
-- 상대에게 WebSocket `friend.requested`를 보낸다.
+- 새 요청은 수신자에게 `friend.requested`, 자동 수락은 양쪽에 `friend.updated`(`added`)를 알린다. 이벤트는 커밋 후 전달한다. 개인 소켓 연결 전에는 알림이 오지 않으므로 목록 재조회로 최신 상태를 확인한다.
 
 ### GET /friend-requests
 
@@ -677,7 +681,7 @@ P0 API 27개다.
 
 **참고**
 
-- 요청 본문은 없다. 두 사용자에게 WebSocket `friend.updated`(`state: added`)를 보낸다.
+- 요청 본문은 없다. 커밋 후 `friend.updated`(`state: added`) 내부 이벤트를 발행한다. 개인 소켓 연동 전에는 양쪽에서 목록을 다시 조회한다.
 
 ### POST /friend-requests/{request_id}/decline
 
@@ -709,7 +713,7 @@ P0 API 27개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `User` 배열 | O | 친구. `status`를 포함 | 제안 |
+| `items` | `User` 배열 | O | 친구. 활동 상태를 확인할 수 없으면 `status` 생략 | 명세 |
 
 ```json
 {
@@ -741,7 +745,7 @@ P0 API 27개다.
 
 **참고**
 
-- 두 사용자에게 WebSocket `friend.updated`(`state: removed`)를 보낸다.
+- 커밋 후 `friend.updated`(`state: removed`) 내부 이벤트를 발행한다. 개인 소켓 연동 전에는 양쪽에서 목록을 다시 조회한다.
 
 ### POST /rooms/{room_id}/friend-invites
 
@@ -749,13 +753,14 @@ P0 API 27개다.
 
 **성공**
 
-- `204` 초대 전송. 응답 본문 없음
+- `204` 초대와 메시지를 함께 저장했거나 같은 발신자가 같은 참여·수신자에 대해 같은 요청을 재시도했다. 응답 본문 없음. 요청 ID 생략 시 매번 별도 초대다.
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `user_id` | string | O | 초대할 친구의 사용자 ID | 제안 |
+| `user_id` | string | O | 초대할 친구의 사용자 ID | 명세 |
+| `request_id` | string | X | 중복 방지용 UUID. 같은 초대 재시도에만 재사용 | 제안 |
 
 ```json
 {
@@ -767,12 +772,16 @@ P0 API 27개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 403 | `FORBIDDEN` | 회원으로 참여 중이 아님 |
+| 422 | `INVALID_REQUEST` | 잘못된 입력 또는 기존 요청 ID를 다른 초대에 재사용 |
+| 501 | `INTERNAL_ERROR` | DM 연동 제공자 없음 |
 | 404 | `USER_NOT_FOUND` | 없는 사용자 |
 | 403 | `CANNOT_MESSAGE` | 초대할 수 없는 상대. 차단 여부는 알리지 않음 |
 
 **참고**
 
-- 친구에게 WebSocket `room.invited`를 보낸다. 이벤트에 초대 링크가 들어 있다.
+- [재시도 키를 포함한 요청](../../../contracts/friend/invite.request.json). DM을 통한 전송 연동이 없는 환경에서는 501로 중단한다. 초대 저장이나 전송에 성공한 것으로 표시하지 않는다.
+- 기존 계약은 `room.invited`로 초대 링크를 전달한다. DM의 `message.created`로 대체하는 방안은 [연동 합의 대기 중](../../features/friends/design.md)이다. 두 알림을 동시에 전송하지 않는다.
 
 ## DM과 차단
 
