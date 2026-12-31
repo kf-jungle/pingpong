@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useIsMutating } from "@tanstack/react-query";
 import { ArrowUp, Bot, Lock, X } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { noteLoginRequired } from "../account/account";
@@ -10,6 +11,7 @@ import {
   entryOutcomeUnknown,
   gameMaps,
   games,
+  inRoomElsewhere,
   nameLengthError,
   roomEntryError,
   roomNameLimit,
@@ -21,7 +23,8 @@ import {
   type Visibility,
 } from "../room/roomDraft";
 import { savedLanguages } from "../room/savedLanguages";
-import { useRoomEntry } from "../room/useRoomEntry";
+import { ElsewhereCheck } from "../room/RoomRecovery";
+import { entryKey, useRoomEntry } from "../room/useRoomEntry";
 import "./agentPanel.css";
 
 const examples = [
@@ -46,9 +49,19 @@ function Unsaid({ children }: { children: ReactNode }) {
   );
 }
 
-function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
+function DraftCard({
+  draft,
+  member,
+  entering,
+}: {
+  draft: RoomDraft;
+  member: Member;
+  entering: boolean;
+}) {
   const navigate = useNavigate();
   const enter = useRoomEntry();
+  const submitting = useRef(false);
+  const busy = entering || enter.isPending;
   const [name, setName] = useState(draft.name);
   const [game, setGame] = useState(draft.game);
   const [map, setMap] = useState(draft.map);
@@ -63,8 +76,8 @@ function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
     ? nameLengthError(name, roomNameLimit)
     : "방 이름을 입력해 주세요.";
 
-  async function create() {
-    if (!game || nameError || enter.isPending) return;
+  function create() {
+    if (!game || nameError || busy || submitting.current) return;
     const settings = { name: name.trim(), game, map, capacity, visibility };
     // 동의나 이전 요청 확인이 필요하면 이미 그 일을 하는 방 만들기 창에 설정을 채워 넘긴다.
     const prepare = () =>
@@ -83,16 +96,21 @@ function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
     form.set("listen_lang", member.listenLang ?? saved.listenLang);
     form.set("terms_accepted", "on");
     form.set("ai_processing", "on");
-    try {
-      await enter.mutateAsync({ form, unconfirmed: false });
-      void navigate("/rooms/current");
-    } catch (error) {
-      if (
-        entryOutcomeUnknown(error) ||
-        (error instanceof ApiError && error.code === "CONSENT_REQUIRED")
-      )
-        prepare();
-    }
+    submitting.current = true;
+    // 방이 만들어지면 홈이 그 방으로 옮긴다. 아래 콜백은 카드가 사라지면 불리지 않아, 다른 화면으로 간 사람을 다시 데려오지 않는다.
+    enter.mutate(
+      { form, unconfirmed: false },
+      {
+        onError(error) {
+          submitting.current = false;
+          if (
+            entryOutcomeUnknown(error) ||
+            (error instanceof ApiError && error.code === "CONSENT_REQUIRED")
+          )
+            prepare();
+        },
+      },
+    );
   }
 
   const seats = <Capacity value={capacity} onChange={setCapacity} />;
@@ -118,11 +136,11 @@ function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void create();
+        create();
       }}
     >
       <p role="status">{game ? "이렇게 만들까요?" : "게임을 골라 주세요."}</p>
-      <fieldset disabled={enter.isPending}>
+      <fieldset disabled={busy}>
         <legend className="sr-only">방 초안</legend>
         <label className="ai-row">
           방 이름
@@ -188,10 +206,13 @@ function DraftCard({ draft, member }: { draft: RoomDraft; member: Member }) {
           {roomEntryError(enter.error)}
         </p>
       )}
+      {inRoomElsewhere(enter.error) && (
+        <ElsewhereCheck onLeft={() => enter.reset()} />
+      )}
       <button
         type="submit"
         className="ai-primary"
-        disabled={!game || !!nameError || enter.isPending}
+        disabled={!game || !!nameError || busy}
       >
         {enter.isPending ? "만드는 중…" : "이대로 방 만들기"}
       </button>
@@ -215,7 +236,9 @@ export function AgentPanel({
   const input = useRef<HTMLInputElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController>(null);
-  const waiting = turn?.status === "waiting";
+  // 방을 만드는 중에 새 초안을 받으면 어느 방이 만들어지는지 알 수 없다.
+  const entering = useIsMutating({ mutationKey: entryKey }) > 0;
+  const busy = entering || turn?.status === "waiting";
 
   useEffect(() => {
     input.current?.focus();
@@ -288,7 +311,11 @@ export function AgentPanel({
             <p className="ai-mine">{turn.text}</p>
             <div ref={answer}>
               {turn.status === "draft" ? (
-                <DraftCard draft={turn.draft} member={member} />
+                <DraftCard
+                  draft={turn.draft}
+                  member={member}
+                  entering={entering}
+                />
               ) : turn.status === "waiting" ? (
                 <div className="ai-bubble">
                   <p role="status">방 초안을 만들고 있어요.</p>
@@ -329,7 +356,7 @@ export function AgentPanel({
         onSubmit={(event) => {
           event.preventDefault();
           const sentence = text.trim();
-          if (!sentence || waiting) return;
+          if (!sentence || busy) return;
           setText("");
           void ask(sentence);
         }}
@@ -349,7 +376,7 @@ export function AgentPanel({
         <button
           type="submit"
           aria-label="보내기"
-          disabled={!text.trim() || waiting}
+          disabled={!text.trim() || busy}
         >
           <ArrowUp size={18} aria-hidden="true" />
         </button>

@@ -207,6 +207,7 @@
   font-weight: 650;
 }
 .ai-panel .ai-bubble > .ai-primary,
+.ai-bubble .room-recheck,
 .ai-choices button {
   width: 100%;
   height: 46px;

@@ -7,6 +7,7 @@ import {
   type RoomSession,
 } from "./roomApi";
 import { langSchema } from "./roomSchemas";
+import { refreshRoomSession, roomAccessError } from "./roomSession";
 import { savedLanguages } from "./savedLanguages";
 
 const storageKey = "pingpong:room:invite-message";
@@ -45,7 +46,9 @@ export function InviteMessage({
   const [choice, setChoice] = useState(savedChoice);
   const [text, setText] = useState("");
   const [status, setStatus] = useState<"idle" | "waiting" | "failed">("idle");
-  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState({ link: "", notice: "" });
+  // 코드를 새로 받으면 전에 복사한 링크는 만료되므로 안내도 거둔다.
+  const notice = copied.link === link ? copied.notice : "";
   const request = useRef<AbortController>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const waiting = status === "waiting";
@@ -58,7 +61,7 @@ export function InviteMessage({
     setChoice(next);
     setText("");
     setStatus("idle");
-    setNotice("");
+    setCopied({ link: "", notice: "" });
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
@@ -71,7 +74,7 @@ export function InviteMessage({
     const current = new AbortController();
     request.current = current;
     setStatus("waiting");
-    setNotice("");
+    setCopied({ link: "", notice: "" });
     try {
       const created = await createInviteMessage(
         session,
@@ -82,19 +85,25 @@ export function InviteMessage({
       if (current.signal.aborted) return;
       setText(created);
       setStatus("idle");
-    } catch {
-      if (!current.signal.aborted) setStatus("failed");
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setStatus("failed");
+      // 입장 정보가 만료됐으면 방을 다시 확인해 재입장 안내로 넘긴다.
+      if (roomAccessError(error)) void refreshRoomSession();
     }
   }
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(`${text}\n${link}`);
-      setNotice("초대 문구와 링크를 복사했어요.");
+      setCopied({ link, notice: "초대 문구와 링크를 복사했어요." });
     } catch {
       if (message.current)
         window.getSelection()?.selectAllChildren(message.current);
-      setNotice("선택한 문구를 직접 복사해 주세요. 링크는 위에 있어요.");
+      setCopied({
+        link,
+        notice: "선택한 문구를 직접 복사해 주세요. 링크는 위에 있어요.",
+      });
     }
   }
 

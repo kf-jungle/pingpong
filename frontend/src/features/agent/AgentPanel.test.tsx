@@ -1,5 +1,6 @@
 import { webcrypto } from "node:crypto";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -168,6 +169,38 @@ test("방이 만들어졌는지 모르면 같은 설정으로 다시 확인하�
   expect(second).toEqual(first);
 });
 
+test("다른 기기에서 방에 있으면 이유를 알리고 다시 확인할 수 있다", async () => {
+  create.mockResolvedValue(
+    Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
+  fireEvent.click(button("참여 상태 다시 확인"));
+  await waitFor(() => expect(panel().queryByRole("alert")).toBeNull());
+  expect(creations()).toHaveLength(1);
+});
+
+test("휴대폰에서는 AI 창에 가려진 홈으로 초점이 가지 않는다", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 760px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  const toggle = await screen.findByRole("button", { name: "AI" });
+  const home = toggle.closest("[data-screen]");
+  expect(home?.hasAttribute("inert")).toBe(false);
+  fireEvent.click(toggle);
+  expect(home?.hasAttribute("inert")).toBe(true);
+  fireEvent.click(button("PingPong AI 닫기"));
+  expect(home?.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+});
+
 test("모두 적은 문장에는 기본값 상자를 보이지 않는다", async () => {
   answer.mockResolvedValue(Response.json(everything));
   await ask(everything.name);
@@ -290,4 +323,28 @@ test("게스트에게는 AI 버튼을 보이지 않는다", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "로그인" });
   expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+});
+
+test("만드는 중에는 새 문장을 보낼 수 없고, 다른 화면으로 가면 실패해도 다시 데려오지 않는다", async () => {
+  let finish!: (response: Response) => void;
+  create.mockReturnValue(
+    new Promise((done) => {
+      finish = done;
+    }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await waitFor(() => expect(creations()).toHaveLength(1));
+  fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
+  expect(button("보내기").disabled).toBe(true);
+  fireEvent.click(screen.getAllByRole("link", { name: "친구" })[0]);
+  await waitFor(() => expect(location.pathname).toBe("/screens/friends"));
+  await act(async () => {
+    finish(Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }));
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  expect(location.pathname).toBe("/screens/friends");
+  expect(drafts()).toHaveLength(1);
 });

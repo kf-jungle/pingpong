@@ -284,7 +284,7 @@ export function createInviteMessage(
   return roomRequest(
     "R027",
     z
-      .object({ lang: language, text: z.string().trim().min(1) })
+      .object({ lang: z.literal(lang), text: z.string().trim().min(1) })
       .transform((data) => data.text),
     {
       params: { room_id: session.roomId },

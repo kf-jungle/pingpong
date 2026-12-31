@@ -467,7 +467,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 방향 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|---|
 | 입력 | `room_name` | string | O | 방 이름 |
-| 입력 | `game` | string | O | 게임 키 |
+| 입력 | `game` | string | O | 게임 이름. 키가 아니라 `리그 오브 레전드`처럼 보냄 |
 | 입력 | `lang` | string | O | 문구를 만들 언어 |
 | 입력 | `tone` | string | O | 말투. `friendly`, `plain` |
 | 출력 | `text` | string | O | 초대 문구 |

@@ -200,6 +200,8 @@ test("초대 문구는 누를 때만 만들고 고른 언어와 말투를 기억
   const messages: { path: string; init: RequestInit }[] = [];
   const reply = vi.fn(async () => Response.json(messageResponse));
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path.endsWith("/invite-code"))
+      return Response.json({ room_code: "034567" });
     if (!path.endsWith("/invite-message")) return details("012345");
     messages.push({ path, init });
     return reply();
@@ -224,6 +226,12 @@ test("초대 문구는 누를 때만 만들고 고른 언어와 말투를 기억
     messageResponse.text + "\nhttps://example.test/012345",
   );
 
+  // 코드를 새로 받으면 복사해 둔 링크가 만료되므로 복사했다는 안내를 거둔다.
+  fireEvent.click(screen.getByRole("button", { name: "코드 재발급" }));
+  await screen.findByDisplayValue("https://example.test/034567");
+  expect(screen.queryByText("초대 문구와 링크를 복사했어요.")).toBeNull();
+  expect(screen.getByText(messageResponse.text)).toBeTruthy();
+
   // 말투를 바꾸면 고른 것과 다른 문구가 남지 않는다.
   fireEvent.click(screen.getByRole("radio", { name: "담백하게" }));
   expect(screen.queryByText(messageResponse.text)).toBeNull();
@@ -241,6 +249,21 @@ test("초대 문구는 누를 때만 만들고 고른 언어와 말투를 기억
   );
   fireEvent.click(screen.getByRole("button", { name: "초대 링크 복사" }));
   await screen.findByText("초대 링크를 복사했어요.");
+});
+
+test("초대 문구를 만들 때 입장 정보가 만료됐으면 재입장 안내로 넘어간다", async () => {
+  useSession.setState({ current });
+  let expired = false;
+  const rejected = () =>
+    Response.json({ code: "ROOM_TOKEN_INVALID" }, { status: 401 });
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.endsWith("/invite-message")) expired = true;
+    return expired ? rejected() : details("012345");
+  });
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "참여자 초대" }));
+  fireEvent.click(screen.getByRole("button", { name: "문구 만들기" }));
+  await screen.findByRole("button", { name: "초대 코드 입력" });
 });
 
 test("로컬에서는 운영 고정 링크의 경로를 유지하고 발급 후 숫자 링크를 표시한다", async () => {

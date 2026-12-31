@@ -1,5 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal, flushSync } from "react-dom";
 import { Link, Navigate } from "react-router";
 import {
   Bell,
@@ -33,12 +39,18 @@ const nav = [
   ["server-create", "서버 만들기", Plus],
 ] as const;
 
+const phoneWidth = "(max-width: 760px)";
+const isPhone = () => window.matchMedia?.(phoneWidth).matches ?? false;
+function watchPhone(changed: () => void) {
+  const query = window.matchMedia?.(phoneWidth);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+}
+
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
-  const [folded, setFolded] = useState(
-    () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
-  );
+  const [folded, setFolded] = useState(isPhone);
   const setting = Object.hasOwn(settings, id);
   const title = setting
     ? settings[id as keyof typeof settings]
@@ -50,7 +62,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const agentButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   // 지금은 방 만들기만 하므로 방을 만들 수 있는 회원의 홈에만 둔다.
-  const agent = id === "home" && !backdrop && !current && member;
+  const agent = id === "home" && !backdrop && member;
+  const phone = useSyncExternalStore(watchPhone, isPhone);
   useEffect(() => {
     if (title && !backdrop) document.title = title + " · PingPong";
   }, [title, backdrop]);
@@ -62,6 +75,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
         (folded ? " sy-fold" : "") +
         (agent && asking ? " ai-open" : "")
       }
+      // 휴대폰에서는 AI 창이 화면을 모두 덮는다. 가려진 홈으로 초점이 넘어가지 않게 한다.
+      inert={!!agent && asking && phone}
       data-screen={id}
       data-edge="none"
       data-bt="fill"
@@ -236,7 +251,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                         id={agentId}
                         member={agent}
                         close={() => {
-                          setAsking(false);
+                          flushSync(() => setAsking(false));
                           agentButton.current?.focus();
                         }}
                       />,
