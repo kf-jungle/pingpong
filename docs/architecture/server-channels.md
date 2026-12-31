@@ -18,11 +18,13 @@ Read this before writing code that touches servers, channels, channel messages, 
 | `server_members` | one member of one server | includes the owner. No channel column |
 | `server_invites` | one invite link | [PP-59](#pp-59). Ended links stay, so a deleted link answers 410 and an unknown one 404 |
 | `server_member_roles` | one assigned role for one server member | [PP-102](#pp-102) supports only `admin`. Ownership stays in `servers` |
+| `server_custom_roles` | a [server-defined role](#pp-103) | Name, color, position and the two management permissions |
+| `server_custom_role_assignments` | a member holding one server-defined role | Both references include the server ID. Leaving or deleting the role removes the assignment |
 | `channel_categories` | a heading that groups channels | belongs to one server |
 | `channels` | a server channel or a DM | `type`: `text`, `voice`, `announcement`, `direct`, `group` |
 
 - A DM is a `channels` row with `server_id` null and `type` `direct` or `group`. Messages therefore reference `channel_id` only and never need to know which kind it is.
-- The database generates the IDs (`s_`, `cat_`, `c_`). Read them with `RETURNING`.
+- The database generates the IDs (`s_`, `cat_`, `c_`, `r_`). Read them with `RETURNING`.
 - Create a server and its owner's member row in one transaction. A deferred foreign key rejects the commit if the owner is not in `server_members`, and also if someone removes the owner from it.
 - Categories and channels are listed by `created_at`. Insert them with `clock_timestamp()`. The column default is the start of the transaction, so everything a template creates would share one time and come back in random order.
 - [`ServerTemplate`](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java) holds the starting channels. It is read once, when the server is created, and is not stored.
@@ -52,13 +54,13 @@ Creating a category or a channel is for the owner only. `ServerService` checks t
 |---|---|---|
 | Messages (PP-41) | 소희 | Table references `channels (channel_id)`. `require(..., READ)` before listing, `require(..., WRITE)` before sending. See `messageExample` in the tests, then replace it with the real test |
 | DM participants (PP-50) | 영민 | Insert a `channels` row, add a participant table keyed by `channel_id` and `user_id`, then add the DM rule inside `ChannelAccess`. Nothing here stops two `direct` rows for the same pair, so handle simultaneous requests |
-| Invite permission | 영민, 상철 | Owners and administrators invite today. When roles carry permissions (PP-103), add an invite permission and change only `ServerAccess.canInvite`. Links, the list and the web screen all follow it |
-| Roles (PP-103) | 영민 | Extend the role IDs allowed by `server_member_roles` with a new migration. A member can hold several roles, and roles have an order. Ownership stays in `servers.owner_user_id`, so do not store an owner role |
+| Invite permission | 영민, 상철 | Owners and administrators invite today. Custom roles (PP-103) carry `manage_members` and `manage_channels` but no invite permission. To open invites to a role, change only `ServerAccess.canInvite`. Links, the list and the web screen all follow it |
+| Roles (PP-103) | 영민 | Use [ServerAccess](#pp-103) for management. Its `server_management_access` view combines custom assignments with ownership and administrator status. `server_member_roles` still holds only `admin` |
 | Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the defaults in step 3; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
 | Private channels (PP-105) | 상철 | Uses the rows from PP-104. Losing access must also stop new events on open connections |
 | Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
-Merge these tables first. Messages, DM participants and roles can then proceed in parallel. PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
+PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
 
 Sending an event to everyone in a channel needs a list of readers. Add that method to `ChannelAccess` instead of writing the rule again in the WebSocket code.
 
@@ -70,12 +72,13 @@ Sending an event to everyone in a channel needs a list of readers. Add that meth
 | Give permissions to roles by default, and to a single user only as an exception (PP-104) | Naming every reader of each channel | Changing a person's role opens or closes every matching channel at once |
 | Check permissions, not role names | Fixed role checks in code | Servers define their own levels, so a new level needs data, not code |
 | Owner always has every permission | Owner checked only for announcements | A restricted channel would otherwise lock out its own owner |
-| Message, DM participant and role tables left out | Creating drafts of them here | Their owners decide the columns, and merged migrations cannot be edited |
+| PP-32 left message, DM participant and role tables to their owners | Creating drafts of them here | Their owners decide the columns, and merged migrations cannot be edited |
+
+The earlier proposal for a built-in moderator role was superseded by [PP-103](#pp-103). Servers start with an empty custom role list. The owner can create a moderator role if needed.
 
 ## Not decided
 
 - `server.updated` after creating a category or a channel, or after someone joins. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
-- Proposal for PP-103: every server starts with admin and moderator roles below the owner, and each server defines the levels of its other members. A single level number cannot separate two groups of equal rank, such as a Korean and an English team channel.
 - Whether PP-104 also stores denials, and which rule wins when a user's own setting and a role setting conflict.
 - Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerInviteService.join` must refuse a banned user. Removing a membership now cascades to its role assignments only.
 
@@ -183,7 +186,7 @@ PP-32의 서버 명단에는 소유자와 일반 멤버만 구분된다. 문자 
 
 ### 6. 미결정 사항 및 보류 사유·재검토 조건
 
-PP-103에서 사용자 정의 역할과 겸임을 도입할 때 단일 표시 역할과 배정 제약을 재검토한다. PP-104의 채널별 설정과 음성 권한은 이번 변경에 포함하지 않는다.
+[PP-103](#pp-103)에서 기본 역할 표시를 유지하고 서버별 배정 목록을 추가했다. PP-104의 채널별 설정과 음성 권한은 이번 변경에 포함하지 않는다.
 
 ### 7. 검증 결과 및 남은 한계
 
@@ -207,7 +210,7 @@ PP-103에서 사용자 정의 역할과 겸임을 도입할 때 단일 표시 �
 | 항목 | 대안 | 장점 | 단점 | 결과 |
 |---|---|---|---|---|
 | 초대하는 사람 | 멤버 누구나 | 친구가 친구를 바로 부른다 | 소유자가 모르는 사람이 들어온다 | 제외 |
-| 초대하는 사람 | 소유자가 정한 범위. 지금은 소유자와 관리자 | 누가 부를지 소유자가 정한다 | 역할 권한이 생기기 전에는 관리자보다 좁게 나눌 수 없다 | 선택 |
+| 초대하는 사람 | 소유자가 정한 범위. 지금은 소유자와 관리자 | 누가 부를지 소유자가 정한다 | 관리자가 아닌 역할에는 아직 열 수 없다 | 선택 |
 | 링크 개수 | 여러 개 | 올린 곳마다 따로 끊는다 | 목록이 쌓이고 개수 제한이 필요하다 | 제외 |
 | 링크 개수 | 한 사람당 서버마다 하나 | 무엇이 유효한지 헷갈리지 않는다 | 새로 만들면 앞 링크가 끝난다 | 선택 |
 | 기간 | 만료 없음만 | 고를 것이 없다 | 퍼진 링크가 계속 열려 있다 | 제외 |
@@ -233,7 +236,7 @@ PP-103에서 사용자 정의 역할과 겸임을 도입할 때 단일 표시 �
 
 | 항목 | 보류한 이유 | 다시 볼 때 |
 |---|---|---|
-| 역할별 초대 권한 | 역할에 권한을 담는 작업이 진행 중이다 | PP-103이 합쳐진 뒤 영민과 정한다 |
+| 역할별 초대 권한 | [PP-103](#pp-103)의 역할에는 멤버 관리와 채널 관리만 있다. 멤버 관리에 초대를 포함할지, 초대 권한을 따로 둘지 정해야 한다 | 영민과 정한다 |
 | 사용 횟수 제한 | 기간과 만드는 사람을 이미 제한했다 | 사용자가 요청할 때 |
 | 가입을 멤버에게 알리는 `server.updated` | 서버 멤버에게 보내는 소켓이 없다 | 소희와 회원 소켓을 정할 때 |
 | 멤버 내보내기와 차단 | 링크를 지워도 이미 가입한 사람은 남는다. 차단한 사람이 링크로 다시 들어오는 것도 막아야 한다 | 내보내기와 차단 API를 만들 때 |
@@ -241,3 +244,48 @@ PP-103에서 사용자 정의 역할과 겸임을 도입할 때 단일 표시 �
 ### 7. 검증 결과 및 남은 한계
 
 2026-12-31 [서버 시험](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java)에서 권한, 기간, 동시에 만들기, 반복 가입, 삭제, 만든 사람의 권한 회수를 실제 PostgreSQL로 확인했다. 로컬 Chromium·Spring·PostgreSQL·Redis에서는 두 회원으로 링크 만들기, 로그인 뒤 돌아오기, 가입, 다시 가입, 지운 링크의 만료 안내를 확인했다. 배포 서버와 실제 Google 로그인은 확인하지 않았다.
+
+<a id="pp-103"></a>
+
+## 서버별 역할과 겸임 (PP-103)
+
+### 1. 설계 배경 및 목적
+
+서버 소유자가 운영진과 개발자처럼 이름과 색상이 다른 역할을 만들고 한 멤버에게 여러 역할을 부여한다. 역할 순서를 바꾸거나 배정을 회수하거나 역할 자체를 삭제한 뒤 다음 관리 요청에서 바뀐 권한을 확인한다.
+
+### 2. 기존 구조와 문제점
+
+PP-102의 `server_member_roles`는 `admin`만 저장한다. 명단의 `role`도 소유자·관리자·일반 멤버 중 한 값이어야 기존 웹이 읽을 수 있다.
+
+### 3. 검토한 대안 및 장단점
+
+| 대안 | 장점 | 한계 |
+|---|---|---|
+| 기존 배정 제약을 풀고 모든 역할을 한 테이블에 저장 | 배정 조회가 단순하다 | 관리자처럼 별도 역할 정의가 없는 값과 서버별 역할의 참조 조건이 다르다 |
+| 서버별 역할과 배정을 별도로 저장 | 기존 관리자를 유지하고 다른 서버의 역할 배정을 DB에서 거절한다 | 명단과 권한 조회에 배정 정보를 결합해야 한다 |
+
+### 4. 최종 결정과 선택 이유
+
+[새 테이블](../../backend/src/main/resources/db/migration/V20261231_1403__server_custom_roles.sql)의 배정은 서버와 멤버, 서버와 역할을 각각 복합 외래 키로 참조한다. 탈퇴나 역할 삭제 시 해당 배정만 함께 지운다. 이전 버전으로 복구할 때는 웹과 API를 함께 되돌리고 테이블을 보존한다. 이전 API는 추가 역할을 사용하지 않으므로 재배포 전 남은 배정을 확인한다.
+
+`server_management_access`는 멤버마다 두 권한을 각각 `BOOL_OR`로 합산한다. 최상위 역할만 적용하면 다른 역할로 받은 권한을 잃는다. 순위는 관리 대상과 비교할 때만 사용한다. 예를 들어 두 역할 중 하나에만 멤버 관리가 있어도 상대보다 높은 역할을 하나라도 가지고 있다면 그 상대를 관리할 수 있다. 동급이면 거절한다.
+
+변경 요청은 같은 서버의 행을 잠근 뒤 소유자를 확인한다. 순서를 옮길 때는 이동 구간만 한꺼번에 갱신한다. 같은 서버에서 동시 편집을 직렬화하는 비용이 있지만 순위 중복과 배정 도중 삭제를 막는다. [웹](../../frontend/src/features/moderation/ServerRoles.tsx)은 응답이 유실되어도 쓰기를 반복하지 않고 명단과 역할 목록을 다시 조회한다. 편집할 때는 변경한 필드만 전송해 다른 화면에서 회수한 권한을 이름 변경으로 되살리지 않는다.
+
+### 5. 의사결정 변경 이력
+
+| 날짜 | 결정과 이유 | 결정 주체 |
+|---|---|---|
+| 2026-12-31 | 겸임한 역할의 권한을 합산하고, 별도 채널 기능은 제외한다. | PP-103 담당자 |
+| 2026-12-31 | PP-102의 두 관리 검사에만 적용하고 역할 편집·배정은 소유자에게 한정한다. 관리 권한을 위임받아도 상위 역할을 부여할 수 없게 한다. | 구현 선택, T1 확인 대상 |
+| 2026-12-31 | [PP-57](#pp-57) 반영 후에도 카테고리·채널 생성은 서버 소유자만 할 수 있다. 겸임으로 얻은 채널 관리 권한은 기존 채널에만 적용한다. | PP-57의 생성 권한 결정 유지 |
+
+### 6. 미결정 사항 및 보류 사유·재검토 조건
+
+채널별 예외, 초대, 음성 접속·발언은 PP-104에서 별도로 정한다. 기존 채널 편집·삭제와 비공개 채널 접근은 PP-105 연동 때 담당자와 확인한다. 기존 [문자 채널 접근 검사](../features/chat.md#server)는 유지한다.
+
+### 7. 검증 결과 및 남은 한계
+
+[서버 시험](../../backend/src/test/java/com/pingpong/api/member/ServerMemberTests.java)에서 순위 역전 후 관리 거절, 겸임 합산, 배정 회수·역할 삭제 직후 재판정, 탈퇴 후 재가입을 확인했다. [웹 시험](../../frontend/src/features/moderation/ServerRoles.test.tsx)은 모의 응답으로 저장·재조회와 오류 복구를 확인한다. 12월 31일 로컬 Chromium에서 테스트 회원으로 Spring MVC와 PostgreSQL을 연결해 생성·순위 변경·겸임·회수·삭제 및 소유자 변경 후 403과 목록 갱신을 확인했다. 이전 화면에서 이름을 저장하면 다른 화면에서 회수한 권한까지 복원되던 현상을 재현했다. 변경 필드만 보낸 뒤 같은 시험에서 권한이 회수된 채 유지됐다. 동시 순서 변경, 삭제와 배정의 동시 요청, 생성 응답 유실 뒤 단일 생성도 확인했다. 로그인과 현재 방 조회는 모의 응답을 사용했다. 실제 채널 관리 API 호출 및 배포 검증은 남아 있다.
+
+2026-12-31 PP-57 통합 후 로컬 Spring MVC·PostgreSQL에서 채널 관리 역할만 가진 멤버가 기존 채널 관리 검사를 통과해도 서버 상세의 `can_create_channel`은 `false`이고 카테고리와 채널 생성은 모두 403으로 거절됨을 확인했다. 웹 빌드에서 역할 시험용 회원 응답에 필수 `userId`가 빠져 실패했고, 회원 예시와 맞춘 뒤 빌드가 통과했다. 멤버 목록 시험에서 버튼 조회가 한 번 시간 초과됐으나 추가 수정 없이 관련 시험과 전체 웹 재시험이 통과했다.

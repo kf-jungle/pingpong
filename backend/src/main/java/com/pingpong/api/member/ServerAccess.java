@@ -19,23 +19,28 @@ public class ServerAccess {
         requireAllowed(
                 jdbc.sql(
                                 """
-                                SELECT a.owner OR a.administrator
+                                SELECT a.manage_channels
                                 FROM channels c
-                                JOIN server_member_access a ON a.server_id = c.server_id
+                                JOIN server_management_access a ON a.server_id = c.server_id
                                 WHERE c.channel_id = :channel AND a.user_id = :actor
                                 """)
                         .param("channel", channelId)
                         .param("actor", userId));
     }
 
-    /** 소유자 외에는 일반 멤버만 관리할 수 있다. 관리자 지정·회수에는 이 검사를 쓰지 않는다. */
+    /** 관리 권한이 있어도 본인과 동급·상위 멤버는 관리할 수 없다. 역할 배정은 소유자 전용이다. */
     public void requireManageMember(String userId, String serverId, String targetId) {
         requireAllowed(
                 jdbc.sql(
                                 """
-                                SELECT NOT t.owner AND (a.owner OR (a.administrator AND NOT t.administrator))
-                                FROM server_member_access a
-                                JOIN server_member_access t ON t.server_id = a.server_id
+                                SELECT a.manage_members AND NOT t.owner AND (
+                                    a.owner OR (NOT t.administrator AND (
+                                        a.administrator OR t.top_position IS NULL
+                                        OR a.top_position < t.top_position
+                                    ))
+                                )
+                                FROM server_management_access a
+                                JOIN server_management_access t ON t.server_id = a.server_id
                                 WHERE a.server_id = :server AND a.user_id = :actor AND t.user_id = :target
                                 """)
                         .param("server", serverId)
@@ -43,7 +48,7 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
-    /** 지금은 소유자와 관리자가 초대한다. 역할에 초대 권한이 생기면 여기만 고친다. */
+    /** 소유자와 관리자가 초대한다. 역할별로 넓힐 때는 여기만 고친다. */
     public boolean canInvite(String userId, String serverId) {
         return allowed(
                 jdbc.sql(
@@ -57,6 +62,15 @@ public class ServerAccess {
 
     public void requireInvite(String userId, String serverId) {
         if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
+    // 소유자 확인과 서버별 순서 변경·배정을 하나의 트랜잭션으로 묶는다.
+    void lockOwner(String actor, String serverId) {
+        requireAllowed(
+                jdbc.sql(
+                                "SELECT owner_user_id = :actor FROM servers WHERE server_id = :server FOR UPDATE")
+                        .param("actor", actor)
+                        .param("server", serverId));
     }
 
     private static void requireAllowed(JdbcClient.StatementSpec query) {
