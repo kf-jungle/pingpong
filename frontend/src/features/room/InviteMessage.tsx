@@ -46,9 +46,10 @@ export function InviteMessage({
   const [choice, setChoice] = useState(savedChoice);
   const [text, setText] = useState("");
   const [status, setStatus] = useState<"idle" | "waiting" | "failed">("idle");
-  const [copied, setCopied] = useState({ link: "", notice: "" });
-  // 코드를 새로 받으면 전에 복사한 링크는 만료되므로 안내도 거둔다.
-  const notice = copied.link === link ? copied.notice : "";
+  const content = `${text}\n${link}`;
+  const [copied, setCopied] = useState({ content: "", notice: "" });
+  // 문구나 링크가 바뀌면 전에 복사한 내용과 달라지므로 안내도 거둔다.
+  const notice = copied.content === content ? copied.notice : "";
   const request = useRef<AbortController>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const waiting = status === "waiting";
@@ -61,7 +62,6 @@ export function InviteMessage({
     setChoice(next);
     setText("");
     setStatus("idle");
-    setCopied({ link: "", notice: "" });
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
@@ -74,7 +74,6 @@ export function InviteMessage({
     const current = new AbortController();
     request.current = current;
     setStatus("waiting");
-    setCopied({ link: "", notice: "" });
     try {
       const created = await createInviteMessage(
         session,
@@ -95,13 +94,13 @@ export function InviteMessage({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`${text}\n${link}`);
-      setCopied({ link, notice: "초대 문구와 링크를 복사했어요." });
+      await navigator.clipboard.writeText(content);
+      setCopied({ content, notice: "초대 문구와 링크를 복사했어요." });
     } catch {
       if (message.current)
         window.getSelection()?.selectAllChildren(message.current);
       setCopied({
-        link,
+        content,
         notice: "선택한 문구를 직접 복사해 주세요. 링크는 위에 있어요.",
       });
     }
