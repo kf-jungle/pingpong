@@ -44,6 +44,87 @@ export interface Camera {
   scale: number;
 }
 
+export type CanvasKind = "전체" | "기본 화면" | "추가 상태";
+
+export interface SavedCanvasState {
+  camera: Camera;
+  selectedId: ScreenId | null;
+  filter: string;
+  kind: CanvasKind;
+}
+
+const CANVAS_STATE_KEY = "pingpong:dev-canvas-state";
+const CANVAS_RETURN_KEY = "pingpong:dev-canvas-return";
+
+const validKinds: readonly CanvasKind[] = ["전체", "기본 화면", "추가 상태"];
+
+export function loadCanvasState(): SavedCanvasState | null {
+  try {
+    const raw = window.sessionStorage.getItem(CANVAS_STATE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
+    const cam = record.camera as Record<string, unknown> | undefined;
+    if (
+      !cam ||
+      typeof cam.x !== "number" ||
+      typeof cam.y !== "number" ||
+      typeof cam.scale !== "number" ||
+      !Number.isFinite(cam.x) ||
+      !Number.isFinite(cam.y) ||
+      !Number.isFinite(cam.scale)
+    ) {
+      return null;
+    }
+    const kind = validKinds.includes(record.kind as CanvasKind)
+      ? (record.kind as CanvasKind)
+      : "전체";
+    const filter = typeof record.filter === "string" ? record.filter : "";
+    const selectedId =
+      typeof record.selectedId === "string" &&
+      screens.some((s) => s.id === record.selectedId)
+        ? (record.selectedId as ScreenId)
+        : null;
+    return {
+      camera: { x: cam.x, y: cam.y, scale: clampScale(cam.scale) },
+      selectedId,
+      filter,
+      kind,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCanvasState(state: SavedCanvasState): void {
+  try {
+    window.sessionStorage.setItem(CANVAS_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // 저장 공간 제한 등 브라우저 환경 오류는 캔버스 동작을 막지 않는다.
+  }
+}
+
+export function setCanvasReturnFlag(active: boolean): void {
+  try {
+    if (active) {
+      window.sessionStorage.setItem(CANVAS_RETURN_KEY, "1");
+    } else {
+      window.sessionStorage.removeItem(CANVAS_RETURN_KEY);
+    }
+  } catch {
+    // 저장소 접근이 막힌 환경에서는 복귀 표시만 생략한다.
+  }
+}
+
+export function hasCanvasReturnFlag(): boolean {
+  try {
+    return window.sessionStorage.getItem(CANVAS_RETURN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function computeCanvasLayout(
   items: readonly ScreenMeta[],
 ): CanvasLayout {

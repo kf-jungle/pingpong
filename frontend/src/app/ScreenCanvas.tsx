@@ -18,9 +18,13 @@ import {
   FRAME_W,
   clampScale,
   computeCanvasLayout,
+  loadCanvasState,
+  saveCanvasState,
   selectLiveCardIds,
+  setCanvasReturnFlag,
   zoomAtPoint,
   type Camera,
+  type CanvasKind,
   type CardPlacement,
   type ScreenMeta,
 } from "./screenCanvasLayout";
@@ -74,16 +78,37 @@ function LivePreview({ screen }: { screen: ScreenMeta }) {
 export function ScreenCanvas() {
   const navigate = useNavigate();
   const stageRef = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState("");
-  const [kind, setKind] = useState<"전체" | "기본 화면" | "추가 상태">("전체");
-  const [selectedId, setSelectedId] = useState<ScreenId | null>(null);
-  const [camera, setCamera] = useState<Camera>({
-    x: 24,
-    y: 16,
-    scale: DEFAULT_SCALE,
-  });
+  const initialState = useMemo(() => loadCanvasState(), []);
+  const [filter, setFilter] = useState(initialState?.filter ?? "");
+  const [kind, setKind] = useState<CanvasKind>(initialState?.kind ?? "전체");
+  const [selectedId, setSelectedId] = useState<ScreenId | null>(
+    initialState?.selectedId ?? null,
+  );
+  const [camera, setCamera] = useState<Camera>(
+    initialState?.camera ?? {
+      x: 24,
+      y: 16,
+      scale: DEFAULT_SCALE,
+    },
+  );
   const [viewport, setViewport] = useState({ width: 1280, height: 800 });
   const [dragging, setDragging] = useState(false);
+
+  const openScreen = useCallback(
+    (id: ScreenId) => {
+      setCanvasReturnFlag(true);
+      void navigate("/screens/" + id);
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    setCanvasReturnFlag(false);
+  }, []);
+
+  useEffect(() => {
+    saveCanvasState({ camera, selectedId, filter, kind });
+  }, [camera, selectedId, filter, kind]);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -424,7 +449,7 @@ export function ScreenCanvas() {
                 className={"dev-canvas-card" + (selected ? " selected" : "")}
                 style={{ left: card.x, top: card.y, width: FRAME_W }}
                 onClick={() => setSelectedId(screen.id)}
-                onDoubleClick={() => void navigate("/screens/" + screen.id)}
+                onDoubleClick={() => openScreen(screen.id)}
               >
                 <div className="dev-canvas-card-head">
                   <span className="dev-canvas-frame-no">{screen.frame}</span>
@@ -468,6 +493,7 @@ export function ScreenCanvas() {
             <Link
               className="dev-canvas-open"
               to={"/screens/" + selectedCard.screen.id}
+              onClick={() => setCanvasReturnFlag(true)}
             >
               실제 화면 열기 ↗
             </Link>

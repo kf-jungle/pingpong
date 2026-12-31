@@ -286,3 +286,45 @@
 .dev-canvas-open:hover {
   background: #5200cc;
 }
+
+.dev-canvas-return {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+  border-radius: 999px;
+  background: rgba(17, 19, 24, 0.88);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+  backdrop-filter: blur(6px);
+}
+
+.dev-canvas-return button {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 999px;
+}
+
+.dev-canvas-return button:first-child:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dev-canvas-return button:last-child {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.dev-canvas-return button:last-child:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}

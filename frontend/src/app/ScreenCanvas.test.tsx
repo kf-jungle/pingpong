@@ -6,11 +6,17 @@ import { ScreenCanvas } from "./ScreenCanvas";
 import {
   clampScale,
   computeCanvasLayout,
+  hasCanvasReturnFlag,
+  loadCanvasState,
   selectLiveCardIds,
+  setCanvasReturnFlag,
   zoomAtPoint,
 } from "./screenCanvasLayout";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.sessionStorage.clear();
+});
 
 describe("ScreenCanvas 레이아웃과 카메라 계산", () => {
   it("화면을 그룹별 그리드로 배치하고 전체 개수를 유지한다", () => {
@@ -106,5 +112,32 @@ describe("ScreenCanvas 화면 동작", () => {
 
     fireEvent.pointerUp(stage, { pointerId: 1, clientX: 140, clientY: 130 });
     expect(release).toHaveBeenCalledWith(1);
+  });
+
+  it("캔버스 위치·선택 상태를 저장하고 다시 열 때 복원하며, 화면 열기 시 복귀 플래그를 켠다", () => {
+    const first = render(
+      <MemoryRouter initialEntries={["/dev/canvas"]}>
+        <ScreenCanvas />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByLabelText("확대"));
+    const search = screen.getByLabelText("화면 검색");
+    fireEvent.change(search, { target: { value: "11.09" } });
+    fireEvent.click(screen.getByText("차단 목록"));
+    fireEvent.click(screen.getByText("실제 화면 열기 ↗"));
+    expect(hasCanvasReturnFlag()).toBe(true);
+    expect(loadCanvasState()?.camera.scale).toBeCloseTo(0.3, 5);
+    first.unmount();
+
+    // 캔버스로 돌아오면 복귀 플래그는 꺼지고 이전 배율·검색·선택이 복원된다.
+    setCanvasReturnFlag(true);
+    render(
+      <MemoryRouter initialEntries={["/dev/canvas"]}>
+        <ScreenCanvas />
+      </MemoryRouter>,
+    );
+    expect(hasCanvasReturnFlag()).toBe(false);
+    expect(screen.getByLabelText("기본 배율로 재설정").textContent).toBe("30%");
+    expect(screen.getByLabelText("선택된 화면")).toBeTruthy();
   });
 });
