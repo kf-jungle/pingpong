@@ -33,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class AuthController {
     /** 가입 화면의 약관과 AI 처리 안내 버전. 문구가 바뀌면 함께 올린다. */
-    private static final String NOTICE_VERSION = "account-v1";
+    private static final String NOTICE_VERSION = "account-v2";
 
     private final GoogleLogin google;
     private final MemberAccounts accounts;

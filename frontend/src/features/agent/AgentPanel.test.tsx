@@ -90,12 +90,21 @@ const chosen = (name: string) =>
 const drafts = () => sent.filter(({ path }) => path.endsWith("/draft"));
 const creations = () => sent.filter(({ path }) => path === "/api/v1/rooms");
 
+let view: ReturnType<typeof render>;
 async function ask(text: string) {
   history.replaceState(null, "", "/screens/home");
-  render(<App />);
+  view = render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "AI" }));
   fireEvent.change(field("만들고 싶은 방"), { target: { value: text } });
   fireEvent.click(button("보내기"));
+}
+
+// 버튼이 막 나타난 순간에는 React가 요청 결과를 받을 준비를 끝내지 않았을 수 있다.
+// 가짜 응답은 그 전에 끝나 실패 처리가 빠지므로, 한 번 다시 그려 준비를 끝내고 누른다.
+async function press(name: string) {
+  const target = await screen.findByRole("button", { name });
+  view.rerender(<App />);
+  fireEvent.click(target);
 }
 
 test("문장에 없던 값만 기본값으로 채워 묶고, 누르기 전에는 방을 만들지 않는다", async () => {
@@ -133,9 +142,7 @@ test("문장에 없던 값만 기본값으로 채워 묶고, 누르기 전에는
 test("방을 만들면 바로 그 방으로 들어간다", async () => {
   create.mockResolvedValue(created());
   await ask("바람칼 4/5 아무나");
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await waitFor(() => expect(location.pathname).toBe("/rooms/current"));
   expect(useSession.getState().current).toMatchObject({
     roomId: "r_new",
@@ -154,9 +161,7 @@ test("방이 만들어졌는지 모르면 같은 설정으로 다시 확인하�
     .mockResolvedValueOnce(created());
   answer.mockResolvedValue(Response.json(everything));
   await ask(everything.name);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await screen.findByRole("dialog", { name: "임시방 만들기" });
   expect(
     screen.getByText(/^이전 방 생성 결과를 확인할 수 없어요/),
@@ -174,11 +179,9 @@ test("다른 기기에서 방에 있으면 이유를 알리고 다시 확인할 
     Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
   );
   await ask("칼바람 할 사람");
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
-  fireEvent.click(button("참여 상태 다시 확인"));
+  await press("참여 상태 다시 확인");
   await waitFor(() => expect(panel().queryByRole("alert")).toBeNull());
   expect(creations()).toHaveLength(1);
 });
@@ -188,9 +191,7 @@ test("늦게 끝난 참여 확인이 새로 보낸 방 만들기를 지우지 �
     Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
   );
   await ask("칼바람 할 사람");
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
   let left!: (state: { state: "none" }) => void;
   vi.mocked(roomApi.currentRoomSession).mockReturnValueOnce(
@@ -204,7 +205,7 @@ test("늦게 끝난 참여 확인이 새로 보낸 방 만들기를 지우지 �
       finish = done;
     }),
   );
-  fireEvent.click(button("참여 상태 다시 확인"));
+  await press("참여 상태 다시 확인");
   fireEvent.click(button("이대로 방 만들기"));
   await waitFor(() => expect(creations()).toHaveLength(2));
   await act(async () => {
@@ -265,7 +266,7 @@ test("맵은 찾았을 때만 보이고 게임을 바꾸면 보내지 않는다"
   await ask("에란겔 스쿼드");
   await screen.findByText("이렇게 만들까요?");
   expect(field("맵").value).toBe("erangel");
-  fireEvent.click(button("이대로 방 만들기"));
+  await press("이대로 방 만들기");
   await waitFor(() => expect(creations()).toHaveLength(1));
   expect(creations()[0].body.map).toBe("erangel");
   await screen.findByRole("alert");
@@ -305,9 +306,7 @@ test("AI 처리에 동의한 적이 없으면 초안을 채운 채 동의부터 
   });
   answer.mockResolvedValue(Response.json(everything));
   await ask(everything.name);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await screen.findByRole("dialog", { name: "임시방 만들기" });
   expect(creations()).toEqual([]);
   fireEvent.click(screen.getByLabelText(/필수.*실시간 AI 통역/));
@@ -367,9 +366,7 @@ test("만드는 중에는 새 문장을 보낼 수 없고, 다른 화면으로 �
     }),
   );
   await ask("칼바람 할 사람");
-  fireEvent.click(
-    await screen.findByRole("button", { name: "이대로 방 만들기" }),
-  );
+  await press("이대로 방 만들기");
   await waitFor(() => expect(creations()).toHaveLength(1));
   fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
   expect(button("보내기").disabled).toBe(true);
