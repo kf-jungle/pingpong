@@ -185,6 +185,10 @@
 
 ## 3. 개인 이벤트 `/ws/me`
 
+서버는 기본 15초마다 빈 WebSocket Ping을 보낸다. 세션 수명은 연장하지 않는다. 같은 로그인의 일일 세션 ID 변경은 기존 연결에 반영하고, 로그아웃·다른 기기에서의 비밀번호 변경 등으로 세션이 무효가 되면 다음 본문을 보내기 전에 연결을 닫는다.
+
+[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
+
 1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
 
 [메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json)
@@ -220,6 +224,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
+| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 서버 채널이면 생략 | 명세 |
 | `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
 | `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |

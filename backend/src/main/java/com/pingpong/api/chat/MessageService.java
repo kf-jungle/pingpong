@@ -45,7 +45,8 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        if (!messages.lockDirect(channel)) messages.lockChannel(channel, user);
+        boolean direct = messages.lockDirect(channel);
+        if (!direct) messages.lockChannel(channel, user);
         access.require(user, channel, ChannelPermission.READ);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
@@ -65,13 +66,21 @@ class MessageService {
                 rows.subList(0, Math.min(size, rows.size())),
                 forward ? null : more,
                 forward ? more : null,
-                Long.toString(upper));
+                Long.toString(upper),
+                direct ? access.deliveryPeer(user, channel).isPresent() : null);
     }
 
     @Transactional
     public Result send(String user, String channel, SendMessageRequest request) {
-        messages.lockChannel(channel, user);
-        access.require(user, channel, ChannelPermission.WRITE);
+        String recipient = null;
+        if (messages.lockDirect(channel)) {
+            recipient =
+                    access.deliveryPeer(user, channel)
+                            .orElseThrow(() -> new ApiException(ErrorCode.CANNOT_MESSAGE));
+        } else {
+            messages.lockChannel(channel, user);
+            access.require(user, channel, ChannelPermission.WRITE);
+        }
         String id = request.clientMessageId();
         String body = request.text();
         if (id == null
@@ -89,11 +98,11 @@ class MessageService {
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (!previous.text().equals(body)) throw invalid();
+            if (previous.roomInvite() != null || !previous.text().equals(body)) throw invalid();
             return new Result(previous, false);
         }
         var saved = messages.insert(channel, user, id, body, null);
-        events.publishEvent(new MessageDelivery.Committed(saved, null));
+        events.publishEvent(new MessageDelivery.Committed(saved, recipient));
         return new Result(saved.message(), true);
     }
 }

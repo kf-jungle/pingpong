@@ -156,7 +156,7 @@ function decision(
   };
 }
 
-function compact(text: string, limit: number) {
+export function compact(text: string, limit: number) {
   const clean = text.replace(/\s+/g, " ").trim();
   const chars = Array.from(clean);
   return chars.length > limit

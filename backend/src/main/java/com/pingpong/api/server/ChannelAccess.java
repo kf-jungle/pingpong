@@ -32,6 +32,15 @@ public class ChannelAccess {
                 .filter(peer -> !peer.isBlank() && !peer.equals(userId));
     }
 
+    /** 1:1 메시지와 초대 모두 발신과 수신 권한이 같은 두 사람을 가리켜야 한다. */
+    public Optional<String> deliveryPeer(String sender, String channel) {
+        return directPeer(sender, channel, ChannelPermission.WRITE)
+                .filter(peer ->
+                        directPeer(peer, channel, ChannelPermission.READ)
+                                .filter(sender::equals)
+                                .isPresent());
+    }
+
     /** 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다. */
     public void require(String userId, String channelId, ChannelPermission permission) {
         if (!can(userId, channelId, permission)) {

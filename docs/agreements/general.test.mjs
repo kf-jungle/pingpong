@@ -245,6 +245,16 @@ test('12 채널 전송 응답과 목록의 같은 메시지를 하나로 합칠 
   assert.equal(matches[0].channel_id, created.channel_id);
 });
 
+test('12 DM 일반 글과 초대는 수신 범위를 표시하고 일반 채널은 기존 형식을 유지한다', () => {
+  const direct = fixture('websocket/direct-message.created');
+  assert.equal(direct.type, 'message.created');
+  assert.equal(direct.data.channel_type, 'direct');
+  assert.equal(fixture('websocket/room-invite.created').data.channel_type, 'direct');
+  assert.equal(fixture('websocket/message.created').data.channel_type, undefined);
+  checkFields('chat.message', direct.data.message);
+  assert.equal(direct.data.message.room_invite, undefined);
+});
+
 test('12 DM 초대는 W12로 전달하며 이벤트에 입장 코드와 요청 키를 넣지 않는다', () => {
   const [request] = rooms('POST /rooms/{room_id}/friend-invites');
   assert.deepEqual(Object.keys(request).sort(), ['request_id', 'user_id']);

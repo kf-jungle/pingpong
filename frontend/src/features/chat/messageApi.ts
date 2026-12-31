@@ -46,10 +46,17 @@ const message = z
 export type ChatMessage = z.infer<typeof message>;
 const created = z.object({
   type: z.literal("message.created"),
-  data: z.object({ message }),
+  data: z.object({ message, channel_type: z.literal("direct").optional() }),
 });
 export function parseCreated(event: unknown) {
-  return created.safeParse(event).data?.data.message;
+  const data = created.safeParse(event).data?.data;
+  if (!data) return;
+  return {
+    ...data.message,
+    ...(data.channel_type === "direct" || data.message.roomInvite
+      ? { direct: true }
+      : {}),
+  };
 }
 const api = createApi((path, init) =>
   sessionFetch(path, { ...init, cache: "no-store" }),
@@ -60,6 +67,7 @@ function authError(error: unknown): never {
 }
 const page = z.object({
   items: z.array(message),
+  direct_can_write: z.boolean().optional(),
   next_before: sequence.nullable(),
   next_after: sequence.nullable(),
   through: sequence,
@@ -75,6 +83,7 @@ export function historyPage(
       .refine((v) => v.items.every((m) => m.channelId === channelId))
       .transform((v) => ({
         items: v.items,
+        directCanWrite: v.direct_can_write,
         before: v.next_before,
         after: v.next_after,
         through: v.through,

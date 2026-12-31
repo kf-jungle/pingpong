@@ -1,3 +1,4 @@
+import direct from "../../contracts/websocket/direct-message.created.json" with { type: "json" };
 import invitation from "../../contracts/websocket/room-invite.created.json" with { type: "json" };
 import { test, expect, type WebSocketRoute } from "@playwright/test";
 
@@ -439,4 +440,40 @@ test("파티 초대는 한 번만 알리고 수신자의 DM에서 현재 상태�
   await expect(page.getByText("파티 5", { exact: true })).toBeVisible();
   await expect(join).toHaveCount(2);
   await expect(body).toHaveAttribute("data-popups", "1");
+  await expect(page.getByRole("textbox", { name: "메시지 입력" })).toHaveCount(
+    0,
+  );
+  const text = { ...direct.data.message, message_id: "m_6", channel_seq: "6" };
+  const frame = JSON.stringify({
+    ...direct,
+    data: { ...direct.data, message: text },
+  });
+  sockets[0].send(frame);
+  await expect(page.getByText(text.text, { exact: true })).toBeVisible();
+  await expect(body).toHaveAttribute("data-popups", "1");
+  await page.evaluate(() => history.pushState({}, "", "/screens/home"));
+  const next = JSON.stringify({
+    ...direct,
+    data: {
+      ...direct.data,
+      message: { ...text, message_id: "m_7", channel_seq: "7" },
+    },
+  });
+  sockets[0].send(next);
+  sockets[0].send(next);
+  await expect(body).toHaveAttribute(
+    "data-last",
+    "해솔 · 개인 메시지 / 같이 시작할까요?",
+  );
+  await expect(body).toHaveAttribute("data-popups", "2");
+  await page.route("**/api/v1/me/notification-settings", (r) =>
+    r.fulfill({ status: 401, json: { code: "LOGIN_REQUIRED" } }),
+  );
+  expect(
+    await page.evaluate(() => localStorage.getItem("pingpong:member")),
+  ).toBe("1");
+  await sockets[0].close({ code: 1008 });
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("pingpong:member")))
+    .toBeNull();
 });

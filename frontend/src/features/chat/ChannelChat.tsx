@@ -74,7 +74,6 @@ export function ChannelChat({
           user={member.userId}
           self={member.nickname}
           channel={id}
-          writable={false}
           mentionsOnly={false}
           showAll={showAll}
         />
@@ -121,7 +120,7 @@ type Props = {
   user: string;
   channel: string;
   server?: string;
-  writable: boolean;
+  writable?: boolean;
   self: string;
   mentionsOnly: boolean;
   showAll: () => void;
@@ -158,7 +157,7 @@ function Timeline({
   channel,
   server,
   user,
-  writable,
+  writable: channelWritable,
   self,
   mentionsOnly,
   showAll,
@@ -174,6 +173,9 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
+  const writable = server
+    ? channelWritable
+    : history.data?.pages[0]?.directCanWrite === true;
   const roster = useQuery({
     queryKey: ["chat-members", user, server],
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
@@ -240,7 +242,9 @@ function Timeline({
     } catch (error) {
       const reason =
         error instanceof ApiError && error.status === 403
-          ? "이 채널에 쓸 권한이 없어요."
+          ? server
+            ? "이 채널에 쓸 권한이 없어요."
+            : "이 대화에 메시지를 보낼 수 없어요."
           : error instanceof ApiError && error.status === 422
             ? "내용을 확인하고 다시 보내 주세요."
             : "전송에 실패했어요.";
@@ -291,7 +295,13 @@ function Timeline({
     void history.fetchNextPage();
   }
   if (history.error instanceof ApiError && history.error.status === 403)
-    return <p role="alert">더 이상 이 채널을 읽을 수 없어요.</p>;
+    return (
+      <p role="alert">
+        {server
+          ? "더 이상 이 채널을 읽을 수 없어요."
+          : "이 대화를 볼 수 없어요."}
+      </p>
+    );
   if (!history.data && history.isError)
     return (
       <div role="alert">
@@ -347,7 +357,9 @@ function Timeline({
               ? "대화를 불러오는 중이에요."
               : mentionsOnly
                 ? "불러온 대화에 내 멘션이 없어요."
-                : "첫 메시지를 남겨 보세요."}
+                : writable
+                  ? "첫 메시지를 남겨 보세요."
+                  : "아직 메시지가 없어요."}
           </p>
         )}
         {rows.map((m) => {
@@ -436,15 +448,21 @@ function Timeline({
       </div>
       {writable ? (
         <ChatComposer
-          members={members?.filter((m) => m.userId !== user) ?? []}
+          members={
+            server
+              ? (members?.filter((m) => m.userId !== user) ?? [])
+              : undefined
+          }
           draft={draft}
           change={change}
           send={send}
         />
-      ) : server ? (
+      ) : server || history.data ? (
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />
-          읽기 전용 채널입니다.
+          {server
+            ? "읽기 전용 채널입니다."
+            : "이 대화에 메시지를 보낼 수 없어요."}
         </p>
       ) : null}
     </>

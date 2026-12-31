@@ -2,7 +2,6 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.notification.PersonalSocket;
 import com.pingpong.api.server.ChannelAccess;
-import com.pingpong.api.server.ChannelPermission;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -52,16 +51,14 @@ class MessageDelivery {
         try {
             var saved = event.saved();
             var message = saved.message();
-            if (message.roomInvite() != null) {
+            if (event.recipient() != null) {
                 String sender = message.author().userId();
-                var peer = access.directPeer(sender, message.channelId(), ChannelPermission.WRITE);
-                // 대기열에서 기다리는 동안 관계가 바뀌어도 다른 사람에게 과거 초대를 보내지 않는다.
-                if (peer.isEmpty() || !peer.get().equals(event.recipient())) return;
-                if (access.directPeer(peer.get(), message.channelId(), ChannelPermission.READ)
-                        .filter(sender::equals)
+                // 대기 중 관계가 바뀌면 저장 시점과 다른 상대에게 보내지 않는다.
+                if (access.deliveryPeer(sender, message.channelId())
+                        .filter(event.recipient()::equals)
                         .isEmpty()) return;
-                socket.deliver(peer.get(), message, saved.tag());
-                socket.deliver(sender, message, saved.tag());
+                socket.deliverDirect(event.recipient(), message, sender);
+                socket.deliverDirect(sender, message, event.recipient());
                 return;
             }
             var recipients =

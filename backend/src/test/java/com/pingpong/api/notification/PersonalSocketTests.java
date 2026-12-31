@@ -22,6 +22,44 @@ import tools.jackson.databind.json.JsonMapper;
 
 class PersonalSocketTests {
     @Test
+    void pingFailureOnlyRemovesFailedConnection() throws Exception {
+        var sessions = new MapSessionRepository(new HashMap<>());
+        var session = new MapSession();
+        var auth = UsernamePasswordAuthenticationToken.authenticated("u2", null, List.of());
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(auth));
+        sessions.save(session);
+        var members = mock(MemberSessions.class);
+        when(members.current(eq("u2"), any())).thenReturn(true);
+        var socket =
+                new PersonalSocket(
+                        sessions, members, mock(ChannelAccess.class), JsonMapper.builder().build());
+        var broken = mock(WebSocketSession.class);
+        var working = mock(WebSocketSession.class);
+        for (var ws : List.of(broken, working)) {
+            when(ws.getId()).thenReturn(ws == broken ? "broken" : "working");
+            when(ws.getPrincipal()).thenReturn(auth);
+            when(ws.isOpen()).thenReturn(true);
+            when(ws.getAttributes())
+                    .thenReturn(
+                            Map.of(
+                                    HttpSessionHandshakeInterceptor.HTTP_SESSION_ID_ATTR_NAME,
+                                    session.getId()));
+            socket.afterConnectionEstablished(ws);
+        }
+        doThrow(new java.io.IOException()).when(broken).sendMessage(any());
+        socket.pingRegisteredSessions();
+        socket.pingRegisteredSessions();
+        verify(broken).close(CloseStatus.SERVER_ERROR);
+        verify(broken).sendMessage(isA(PingMessage.class));
+        verify(working, times(2)).sendMessage(isA(PingMessage.class));
+        socket.afterConnectionClosed(working, CloseStatus.NORMAL);
+        socket.pingRegisteredSessions();
+        verify(working, times(2)).sendMessage(any());
+    }
+
+    @Test
     void checksMembershipAndSessionOnDelivery() throws Exception {
         var sessions = new MapSessionRepository(new HashMap<>());
         var session = new MapSession();

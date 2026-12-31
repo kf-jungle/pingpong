@@ -3,7 +3,6 @@ package com.pingpong.api.chat;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.server.ChannelAccess;
-import com.pingpong.api.server.ChannelPermission;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,11 +50,8 @@ public class RoomInviteMessages {
         String client = command.requestId().toString();
         if (!messages.lockDirect(channel)) throw new ApiException(ErrorCode.CANNOT_MESSAGE);
         String peer =
-                access.directPeer(sender, channel, ChannelPermission.WRITE)
+                access.deliveryPeer(sender, channel)
                         .orElseThrow(() -> new ApiException(ErrorCode.CANNOT_MESSAGE));
-        if (access.directPeer(peer, channel, ChannelPermission.READ)
-                .filter(sender::equals)
-                .isEmpty()) throw new ApiException(ErrorCode.CANNOT_MESSAGE);
 
         messages.lockHead(channel);
         var invite =

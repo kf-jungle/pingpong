@@ -429,6 +429,26 @@ try {
       });
     }
   }
+  await expect(dm.getByRole("button", { name: "멤버 멘션" })).toHaveCount(0);
+  const first = await a.context().newPage();
+  pages.push(first);
+  first.setDefaultTimeout(8000);
+  await first.addInitScript(() => {
+    if (location.pathname === "/index.html")
+      history.replaceState(null, "", "/screens/dm?channel_id=dm_41");
+  });
+  await first.goto(origin + "/index.html");
+  await expect(
+    first.getByRole("textbox", { name: "메시지 입력" }),
+  ).toBeVisible();
+  await first.waitForLoadState("networkidle");
+  await send(dm, "같이 시작할까요?");
+  await expect(bubbles(first, "같이 시작할까요?")).toHaveCount(1);
+  await send(first, "네, 준비됐어요.");
+  await expect(bubbles(dm, "네, 준비됐어요.")).toHaveCount(1);
+  await dm.goto(origin + "/index.html");
+  await expect(bubbles(dm, "같이 시작할까요?")).toHaveCount(1);
+  await expect(bubbles(dm, "네, 준비됐어요.")).toHaveCount(1);
   await join.click();
   await expect(dm.getByText("정원이 찼어요")).toBeVisible();
   await refresh.click();

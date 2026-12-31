@@ -1,6 +1,7 @@
 {
   "type": "message.created",
   "data": {
+    "channel_type": "direct",
     "message": {
       "message_id": "m_41",
       "channel_id": "dm_41",

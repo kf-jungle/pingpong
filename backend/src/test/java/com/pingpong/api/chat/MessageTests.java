@@ -302,6 +302,91 @@ class MessageTests {
     }
 
     @Test
+    @DisplayName("허용된 두 사람만 일반 DM을 받고 같은 요청은 한 번만 저장한다")
+    void directText() throws Exception {
+        permit("dm_41");
+        var received = new LinkedBlockingQueue<String>();
+        var echoed = new LinkedBlockingQueue<String>();
+        var outside = new LinkedBlockingQueue<String>();
+        var sender = subscribe(a, echoed);
+        var peer = subscribe(b, received);
+        var outsider = subscribe(out, outside);
+        try {
+            assertThat(call(a, "dm_41", null, 200).get("direct_can_write").asBoolean()).isTrue();
+            assertThat(call(b, "dm_41", null, 200).get("direct_can_write").asBoolean()).isFalse();
+            assertThat(call(a, "c_41", null, 200).has("direct_can_write")).isFalse();
+            var body = input("dm", "같이 시작할까요?");
+            call(out, "dm_41", body, 403);
+            call(b, "dm_41", body, 403);
+            var saved = call(a, "dm_41", body, 201);
+            assertThat(call(a, "dm_41", body, 200)).isEqualTo(saved);
+            var expected = contract("websocket/direct-message.created", saved);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS))).isEqualTo(expected);
+            assertThat(json.readTree(echoed.poll(5, TimeUnit.SECONDS))).isEqualTo(expected);
+            var page = call(b, "dm_41?after=0&through=1", null, 200);
+            assertThat(page.at("/items/0")).isEqualTo(saved);
+            when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.READ))
+                    .thenReturn(Optional.empty());
+            call(a, "dm_41", input("blocked", "확인"), 403);
+            call(b, "dm_41", null, 403);
+            assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(echoed).isEmpty();
+            assertThat(outside).isEmpty();
+            permit("dm_41");
+            assertThat(call(b, "dm_41", null, 200).get("through").asString()).isEqualTo("1");
+        } finally {
+            sender.abort();
+            peer.abort();
+            outsider.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("일일 회원 세션 ID 갱신 뒤에도 기존 소켓에서 초대를 받고 로그아웃하면 전달을 멈춘다")
+    void renewDirect() throws Exception {
+        permit("dm_41");
+        String cookie = expiringSession(sessions);
+        var received = new LinkedBlockingQueue<String>();
+        var socket = subscribe(cookie, received);
+        try {
+            var request =
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/me"))
+                            .header("Cookie", "SESSION=" + cookie)
+                            .build();
+            var response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            assertThat(response.statusCode()).isEqualTo(200);
+            String renewed =
+                    response.headers().allValues("set-cookie").stream()
+                            .filter(value -> value.startsWith("SESSION="))
+                            .findFirst()
+                            .orElseThrow()
+                            .split(";", 2)[0]
+                            .substring("SESSION=".length());
+            assertThat(renewed).isNotEqualTo(cookie);
+            String id =
+                    new String(
+                            Base64.getDecoder().decode(renewed),
+                            java.nio.charset.StandardCharsets.UTF_8);
+            ids.add(id);
+            invites.send(invitation("dm_41", UUID.randomUUID(), "inv_renew"));
+            assertThat(received.poll(5, TimeUnit.SECONDS)).contains("inv_renew");
+            sessions.deleteById(id);
+            call(a, "dm_41", input("after", "종료 후"), 201);
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            socket.abort();
+        }
+    }
+
+    private <S extends Session> String expiringSession(SessionRepository<S> repo) {
+        String cookie = login(repo, "u_b");
+        var session = repo.findById(ids.getLast());
+        session.setAttribute("id_changed_at", 0L);
+        repo.save(session);
+        return cookie;
+    }
+
+    @Test
     @DisplayName("초대는 같은 트랜잭션에서 저장하고 재시도와 멘션 모양의 방 이름에도 DM으로 한 번만 보낸다")
     void inviteDelivery() throws Exception {
         permit("dm_41");
@@ -367,6 +452,7 @@ class MessageTests {
                 "{\"client_message_id\":\"x\",\"text\":\"초대\",\"message_type\":\"ROOM_INVITE\",\"room_invite\":{}}",
                 422);
         assertThat(invites.send(cmd).created()).isTrue();
+        call(a, "dm_41", input(key.toString(), "파티에 초대했어요."), 422);
         assertThatThrownBy(() -> invites.send(invitation("dm_41", key, "inv_other")))
                 .hasMessage("INVALID_REQUEST");
         assertThatThrownBy(() -> invites.send(invitation("dm_41", UUID.randomUUID(), "inv_1")))
@@ -391,6 +477,8 @@ class MessageTests {
     @DisplayName("실제 서버와 브라우저 두 계정에서 전송·알림·복구를 확인한다")
     void browser() throws Exception {
         permit("dm_41");
+        when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.WRITE))
+                .thenReturn(Optional.of("u_a"));
         invites.send(
                 new RoomInviteMessages.Command(
                         "dm_41", "u_a", UUID.randomUUID(), "inv_1", "r_1", "배그 스쿼드"));

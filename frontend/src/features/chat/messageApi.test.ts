@@ -1,3 +1,4 @@
+import direct from "../../../../contracts/websocket/direct-message.created.json";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   recover,
@@ -91,5 +92,19 @@ test("초대와 일반 메시지를 구분하고 초대 코드와 잘못된 초�
   ).toBeUndefined();
   expect(
     parse({ ...valid, room_invite: { ...invite, invite_id: "../x" } }),
+  ).toBeUndefined();
+});
+
+test("서버가 DM으로 표시한 일반 글만 개인 대화로 분류한다", () => {
+  expect(parseCreated(direct)?.direct).toBe(true);
+  expect(
+    parseCreated({ type: direct.type, data: { message: direct.data.message } })
+      ?.direct,
+  ).toBeUndefined();
+  expect(
+    parseCreated({
+      ...direct,
+      data: { ...direct.data, channel_type: "unknown" },
+    }),
   ).toBeUndefined();
 });

@@ -12,7 +12,7 @@ import {
 type Member = { userId: string; nickname: string; tag: string };
 type Picker = { start: number; end: number; query: string };
 type Props = {
-  members: Member[];
+  members?: Member[];
   draft: Draft;
   change: (draft: Draft) => void;
   send: (body: string) => void;
@@ -27,16 +27,17 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   const [active, setActive] = useState(0);
   const body = messageBody(draft);
   const valid = !!body && body.length <= 4000;
-  const matches = picker
-    ? members.filter((m) =>
-        (m.nickname + "#" + m.tag)
-          .toLowerCase()
-          .includes(picker.query.toLowerCase()),
-      )
-    : [];
+  const matches =
+    picker && members
+      ? members.filter((m) =>
+          (m.nickname + "#" + m.tag)
+            .toLowerCase()
+            .includes(picker.query.toLowerCase()),
+        )
+      : [];
   function show(value: Picker | null) {
     setActive(0);
-    setPicker(value);
+    setPicker(members ? value : null);
   }
   function replace(next: Draft, position: number) {
     caret.current = position;
@@ -84,7 +85,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         submit();
       }}
     >
-      {picker && (
+      {members && picker && (
         <div
           className="chat-people"
           id={popup}
@@ -116,24 +117,30 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         </div>
       )}
       <div className="chat-line">
-        <button
-          type="button"
-          aria-label="멤버 멘션"
-          aria-expanded={!!picker}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const el = input.current;
-            if (!el) return;
-            el.focus();
-            show(
-              picker
-                ? null
-                : { start: el.selectionStart, end: el.selectionEnd, query: "" },
-            );
-          }}
-        >
-          <AtSign size={18} />
-        </button>
+        {members && (
+          <button
+            type="button"
+            aria-label="멤버 멘션"
+            aria-expanded={!!picker}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const el = input.current;
+              if (!el) return;
+              el.focus();
+              show(
+                picker
+                  ? null
+                  : {
+                      start: el.selectionStart,
+                      end: el.selectionEnd,
+                      query: "",
+                    },
+              );
+            }}
+          >
+            <AtSign size={18} />
+          </button>
+        )}
         <div className="chat-editor">
           {draft.mentions.length > 0 && (
             <div className="chat-ink" aria-hidden="true" ref={mirror}>
@@ -156,7 +163,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             aria-activedescendant={
               matches[active] ? popup + "-" + active : undefined
             }
-            aria-autocomplete="list"
+            aria-autocomplete={members ? "list" : undefined}
             value={draft.text}
             onScroll={syncScroll}
             onChange={(e) => {

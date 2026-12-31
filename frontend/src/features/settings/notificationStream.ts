@@ -1,6 +1,8 @@
 import { emitMessages, parseCreated, recover } from "../chat/messageApi";
+import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
 import {
+  compact,
   notice,
   preview,
   recoveredNotice,
@@ -196,17 +198,19 @@ export function listen(
     if (!p) return;
     const m = parseCreated(value);
     // 1:1 DM은 서버별 설정 대상에 포함되지 않는다. 본문은 인증된 개인 소켓에서만 받는다.
-    if (m?.roomInvite) {
+    if (m?.direct) {
       emitMessages(user, m.channelId, [m]);
       if (m.authorId === user) return;
       const skip = viewing(m.channelId) || p.mode !== "ALL";
-      const name = m.roomInvite.roomName.replace(/\s+/g, " ").trim();
+      const body = m.roomInvite
+        ? compact(m.roomInvite.roomName, 80) + " 파티에 초대했어요."
+        : compact(m.text.replace(/<@[^<>\s]+>/g, "@멤버"), 100);
       void claim(JSON.stringify([user, m.channelId, m.id])).then((first) => {
         if (!first || skip || current()?.mode !== "ALL" || viewing(m.channelId))
           return;
         show({
-          title: m.nickname + " · 개인 메시지",
-          body: name + " 파티에 초대했어요.",
+          title: compact(m.nickname, 32) + " · 개인 메시지",
+          body,
           directChannel: m.channelId,
         });
       });
@@ -325,11 +329,21 @@ export function listen(
       sync = () => schedule(120);
       void synchronize();
     };
-    ws.onclose = () => {
+    ws.onclose = async (event) => {
       abort.abort();
       sync = () => {};
       window.clearTimeout(retry);
       if (stopped) return;
+      // 거절된 핸드셰이크는 상태 코드를 주지 않는다. HTTP 401이면 기존 로그인 만료 처리가 구독을 끝낸다.
+      if (!ready || event.code === 1008) {
+        try {
+          if ((await refresh()).userId !== user) return;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) return;
+          // 일시적인 통신 실패는 아래의 재연결로 복구한다.
+        }
+        if (stopped) return;
+      }
       timer = window.setTimeout(
         connect,
         Math.min(60000, 2000 * 2 ** attempt++),

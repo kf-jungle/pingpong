@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -29,11 +30,14 @@ public class MemberSessions {
     private final SecurityContextRepository contexts;
     private final SessionRepository<?> stored;
     private final MemberAccounts accounts;
+    private final ApplicationEventPublisher events;
 
     MemberSessions(
             SecurityContextRepository contexts,
             SessionRepository<?> stored,
-            MemberAccounts accounts) {
+            MemberAccounts accounts,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.contexts = contexts;
         this.stored = stored;
         this.accounts = accounts;
@@ -122,8 +126,19 @@ public class MemberSessions {
     public void renewDaily(HttpServletRequest request) {
         var changedAt = (Long) request.getSession().getAttribute(ID_CHANGED_AT);
         if (changedAt == null || System.currentTimeMillis() - changedAt >= ID_LIFETIME.toMillis()) {
-            request.changeSessionId();
+            String previous = request.getSession().getId();
+            String next = request.changeSessionId();
             noteNewId(request);
+            // 같은 로그인에서 ID만 바뀐 경우다. 로그인·로그아웃이나 세션 교체에는 알리지 않는다.
+            events.publishEvent(
+                    new DailyRenewal(request.getUserPrincipal().getName(), previous, next));
+        }
+    }
+
+    public record DailyRenewal(String user, String previous, String next) {
+        @Override
+        public String toString() {
+            return "DailyRenewal";
         }
     }
 
