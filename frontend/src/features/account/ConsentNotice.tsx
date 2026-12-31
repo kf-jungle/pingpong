@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 import { accountNotice } from "./accountNotice";
+import { PrivacyLink } from "./PrivacyNotice";
 
 /** 동의 내용과 버전. 회원이 동의할 때 보는 글은 모두 이 모양이다. */
 export function NoticeText({ paragraphs }: { paragraphs: readonly string[] }) {
@@ -9,6 +10,7 @@ export function NoticeText({ paragraphs }: { paragraphs: readonly string[] }) {
       {paragraphs.map((text) => (
         <p key={text}>{text}</p>
       ))}
+      <PrivacyLink />
       <small>동의문 버전 {accountNotice.version}</small>
     </div>
   );
