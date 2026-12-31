@@ -366,6 +366,36 @@ class ServerMemberTests {
         forbidden(() -> access.requireManageMember("u_3", "s_1", "u_2"));
     }
 
+    @Test
+    @DisplayName("기존 채널 관리 권한만으로는 카테고리나 새 채널을 만들 수 없다")
+    void channelManagementDoesNotGrantCreation() throws Exception {
+        var member = login("u_2");
+        String server = "/api/v1/servers/s_1";
+        String id =
+                createRole(
+                        """
+                        {"name":"채널 담당","color":"#168268","manage_members":false,"manage_channels":true}
+                        """);
+        mvc.perform(put(MEMBERS + "/u_2/roles/" + id).session(login("u_1")))
+                .andExpect(status().isNoContent());
+        access.requireManageChannel("u_2", "c_1");
+        mvc.perform(get(server).session(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.can_create_channel").value(false));
+        mvc.perform(
+                        post(server + "/categories")
+                                .session(member)
+                                .contentType("application/json")
+                                .content("{\"name\":\"게임\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(server + "/channels")
+                                .session(member)
+                                .contentType("application/json")
+                                .content("{\"name\":\"모집\",\"type\":\"text\"}"))
+                .andExpect(status().isForbidden());
+    }
+
     private void forbidden(Runnable action) {
         assertThatThrownBy(action::run)
                 .isInstanceOfSatisfying(
