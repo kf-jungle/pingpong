@@ -96,6 +96,8 @@ Google 로그인 결과 처리. 처음 온 사람은 가입 화면으로 이동.
 | `email` | string | O | Google 또는 인증번호로 확인한 이메일. 가입 화면에 보여 주며 바꿀 수 없다 | 현재 구현 |
 | `password_required` | boolean | O | 이메일로 가입하는 중이면 `true`. 비밀번호를 받아 `POST /auth/signup`으로 마친다. `false`면 `POST /auth/google/signup`으로 마친다 | 현재 구현 |
 
+[이메일로 가입하는 중의 공용 예시](../../../contracts/account/signup-pending.response.json). 아래는 Google로 가입하는 중의 응답이다.
+
 ```json
 {
   "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
@@ -194,6 +196,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `email` | string | O | 인증번호를 받을 이메일. 영문 주소만 받고 소문자로 바꿔 쓴다 | 현재 구현 |
 | `purpose` | string | O | `signup`(가입), `password_reset`(비밀번호 찾기) | 현재 구현 |
 
+[공용 예시](../../../contracts/account/email-code.request.json)
+
 ```json
 {
   "email": "user@example.com",
@@ -206,6 +210,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `expires_at` | string(UTC 시각) | O | 인증번호 만료 시각. 요청한 때부터 10분 | 현재 구현 |
+
+[공용 예시](../../../contracts/account/email-code.response.json)
 
 ```json
 {
@@ -251,6 +257,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 |---|---|---|---|---|
 | `email` | string | O | 인증번호를 받은 이메일 | 현재 구현 |
 | `code` | string | O | 이메일로 받은 인증번호. 앞자리 0을 유지하는 문자열 | 현재 구현 |
+
+[공용 예시](../../../contracts/account/email-verify.request.json)
 
 ```json
 {
@@ -348,6 +356,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `email` | string | O | 가입한 이메일. 대소문자를 구분하지 않는다 | 현재 구현 |
 | `password` | string | O | 비밀번호 | 현재 구현 |
 
+[공용 예시](../../../contracts/account/password-login.request.json)
+
 ```json
 {
   "email": "user@example.com",
@@ -389,6 +399,8 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `email` | string | O | 가입한 이메일 | 현재 구현 |
 | `code` | string | O | `purpose`가 `password_reset`인 인증번호 | 현재 구현 |
 | `new_password` | string | O | 새 비밀번호. [비밀번호 규칙](#비밀번호-규칙) | 현재 구현 |
+
+[공용 예시](../../../contracts/account/password-reset.request.json)
 
 ```json
 {
