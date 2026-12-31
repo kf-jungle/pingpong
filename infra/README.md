@@ -73,6 +73,8 @@ AWS_PROFILE=pingpong python3 infra/parameters.py worker
 
 `OPENAI_API_KEY`와 `TEXT_AI_MODEL`도 같다. 하나라도 없거나 모델 이름이 OpenAI의 것이 아니면 방 초안, 초대 문구, 용어 번역 미리보기만 실패한다. 처음 추가할 때 서버 A에서 할 일은 위와 같다.
 
+이메일 인증번호는 서울 리전의 AWS SES로 보낸다. 서버 A의 역할에 `ping-pong.tech` 자격 증명에 대한 `ses:SendEmail` 권한이 필요하다. 보내는 주소는 코드의 기본값을 쓰므로 Parameter Store에 등록하지 않는다. 권한이 없으면 서버는 뜨지만 메일이 가지 않고, 로그에 `계정 메일 발송 실패`가 남는다. [이메일 로그인 설계](../docs/features/login/email.md)
+
 ## 서버 A에서 수동 실행
 
 공개 프록시가 연결되어 있으므로 기동 전 공개 경로와 인증 적용 범위를 확인한다. [서버용 Compose](compose.backend.yaml)는 호스트의 `127.0.0.1:8080`에만 연결한다. 서버에는 Python 3.12, AWS CLI v2, Docker Compose가 필요하다. RDS의 서울 리전 CA 번들을 검증한 뒤 `/opt/pingpong/certs/ap-northeast-2-bundle.pem`에 설치한다. DB_URL은 `sslmode=verify-full`과 `sslrootcert=/run/rds/ap-northeast-2-bundle.pem`을 사용한다. DB와 캐시 연결을 준비하고, 검증한 이미지의 참조를 `BACKEND_IMAGE`에 지정한 뒤 실행한다. 아래는 로컬에 빌드한 이미지를 사용하는 예시다.

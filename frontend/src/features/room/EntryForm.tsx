@@ -1,12 +1,13 @@
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
+import { rememberInvite } from "../account/returnPath";
 import { Capacity, RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
 import { servers, switchServer } from "../../app/store";
@@ -536,9 +537,18 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           <h2>이 방에서 쓸 프로필</h2>
           {!member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>}
           {!import.meta.env.DEV && !member && (
-            <GoogleLogin inviteCode={invite.code}>
-              Google로 로그인하고 입장
-            </GoogleLogin>
+            <>
+              <GoogleLogin inviteCode={invite.code}>
+                Google로 로그인하고 입장
+              </GoogleLogin>
+              <Link
+                className="btn big blk"
+                to="/screens/login"
+                onClick={() => rememberInvite(invite.code)}
+              >
+                이메일로 로그인하고 입장
+              </Link>
+            </>
           )}
         </header>
       )}

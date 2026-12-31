@@ -5,7 +5,7 @@ import { saveSample } from "../voice/sample";
 import { setGuest, updateMember } from "./account";
 import { postLogout } from "./accountApi";
 import { clearReturnPath } from "./returnPath";
-import { useSignup } from "./signupDraft";
+import { clearSignup } from "./signupDraft";
 
 let closing = false;
 /** 내가 고른 작업으로 서버가 방에서 내보내는 중이다. 퇴장 알림이 와도 화면을 옮기지 않는다. */
@@ -27,6 +27,15 @@ export function withdrawAiConsent() {
   return closingRoom(() => updateMember({ aiProcessing: false }));
 }
 
+/** 같은 브라우저를 쓰는 다음 사람에게 이전 회원의 초대와 목소리를 남기지 않는다. */
+export function forgetMember() {
+  useInvitation.setState({ pending: null, failure: null });
+  saveSample(null);
+  clearReturnPath();
+  clearSignup();
+  setGuest();
+}
+
 export async function logout() {
   await closingRoom(async () => {
     try {
@@ -36,10 +45,5 @@ export async function logout() {
       if (!(error instanceof ApiError && error.status === 401)) throw error;
     }
   });
-  // 같은 브라우저를 쓰는 다음 사람에게 이전 회원의 초대와 목소리를 남기지 않는다.
-  useInvitation.setState({ pending: null, failure: null });
-  saveSample(null);
-  clearReturnPath();
-  useSignup.setState({ nickname: "" });
-  setGuest();
+  forgetMember();
 }

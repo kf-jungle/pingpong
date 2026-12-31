@@ -546,6 +546,13 @@ body {
 .sc .entry-error {
   color: var(--danger, #c04242);
 }
+/* 보기 버튼이 비밀번호 칸 아래로 내려가지 않게 한다. */
+.sc.v2 .fld .password-row {
+  flex-wrap: nowrap;
+}
+.sc .password-row > .btn {
+  flex: none;
+}
 .sc .entry-meter {
   width: 100%;
   accent-color: var(--at);
