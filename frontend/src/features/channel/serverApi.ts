@@ -127,33 +127,40 @@ export function useServer(serverId: string | null) {
   };
 }
 
-/** 주소에 적힌 채널. 새로고침하거나 주소를 다시 열어도 같은 채널을 고른다. */
-export function useSelectedChannel() {
-  const [query] = useSearchParams();
-  return {
-    serverId: query.get("server_id"),
-    channelId: query.get("channel_id"),
-  };
-}
-
-export type OpenChannel = {
+export type OpenServer = {
+  serverId: string;
   guest: boolean;
   pending: boolean;
   failed: boolean;
+  /** 채널이 하나도 없다. */
+  empty: boolean;
+  canCreateChannel: boolean;
+  name: string | undefined;
   channel: Channel | undefined;
 };
 
-/** 주소에 채널이 적혀 있을 때만 값이 있다. */
-export function useOpenChannel(): OpenChannel | null {
-  const { serverId, channelId } = useSelectedChannel();
+/** 주소에 서버가 적혀 있을 때만 값이 있다. 새로고침하거나 주소를 다시 열어도 같은 서버와 채널을 고른다. */
+export function useOpenServer(): OpenServer | null {
+  const [query] = useSearchParams();
+  const serverId = query.get("server_id");
+  const channelId = query.get("channel_id");
   const member = useMember();
   const server = useServer(serverId);
-  if (serverId === null || channelId === null) return null;
+  if (serverId === null) return null;
+  const channels = server.data?.channels;
   return {
+    serverId,
     guest: !member,
     pending: server.isPending,
     failed: server.failed,
-    channel: server.data?.channels.find((c) => c.channelId === channelId),
+    empty: channels?.length === 0,
+    canCreateChannel: !!server.data?.canCreateChannel,
+    name: server.data?.server.name,
+    // 서버만 고르면 첫 글 채널을 연다.
+    channel:
+      channelId === null
+        ? (channels?.find((c) => c.type === "text") ?? channels?.[0])
+        : channels?.find((c) => c.channelId === channelId),
   };
 }
 
@@ -163,13 +170,14 @@ const screens = {
   announcement: "channel-notice",
 } satisfies Record<ChannelType, string>;
 
-export function channelPath(serverId: string, { channelId, type }: Channel) {
-  const query = new URLSearchParams({
-    server_id: serverId,
-    channel_id: channelId,
-  });
-  return "/screens/" + screens[type] + "?" + query;
-}
+const pathOf = (type: ChannelType, query: Record<string, string>) =>
+  "/screens/" + screens[type] + "?" + new URLSearchParams(query);
+
+export const serverPath = (serverId: string) =>
+  pathOf("text", { server_id: serverId });
+
+export const channelPath = (serverId: string, { channelId, type }: Channel) =>
+  pathOf(type, { server_id: serverId, channel_id: channelId });
 
 export function serverError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {

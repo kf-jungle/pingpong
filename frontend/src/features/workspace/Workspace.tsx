@@ -24,8 +24,9 @@ import { useMember } from "../account/account";
 import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
 import { ChannelPanel } from "../channel/ChannelPanel";
-import { useOpenChannel } from "../channel/serverApi";
-import { ServerTree } from "../channel/ServerTree";
+import { useOpenServer } from "../channel/serverApi";
+import { ServerChannels } from "../channel/ServerChannels";
+import { ServerSwitch } from "../channel/ServerSwitch";
 import { GameDirectory } from "../party/GameDirectory";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
@@ -39,6 +40,7 @@ const nav = [
   ["search", "대화 찾기", Search],
   ["friends", "친구", Users],
   ["explore", "게임별 서버", Compass],
+  ["server-create", "서버 만들기", Plus],
 ] as const;
 
 const phoneWidth = "(max-width: 760px)";
@@ -60,10 +62,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
     : Object.hasOwn(panels, id)
       ? panels[id as keyof typeof panels].title
       : null;
-  // 채널 화면은 주소에 서버와 채널이 있을 때만 실제 채널을 연다.
-  const opened = useOpenChannel();
-  const channel = id.startsWith("channel-") ? opened : null;
-  const heading = channel?.channel?.name ?? title;
+  // 채널 화면은 주소에 서버가 있을 때만 실제 서버를 연다.
+  const opened = useOpenServer();
+  const server = id.startsWith("channel-") ? opened : null;
+  const heading = server?.channel?.name ?? server?.name ?? title;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
@@ -103,19 +105,27 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
           <div className="in">
             <aside className="sy-side">
               <div className="sy-server">
-                <Link
-                  to={
-                    current
-                      ? "/rooms/current"
-                      : member
-                        ? "/screens/home"
-                        : "/screens/login"
-                  }
-                  className="web-logo"
-                >
-                  <img className="sy-mark" src="/pingpong.svg" alt="PingPong" />
-                  <b className="t">PingPong</b>
-                </Link>
+                {member && !setting ? (
+                  <ServerSwitch serverId={server?.serverId ?? null} />
+                ) : (
+                  <Link
+                    to={
+                      current
+                        ? "/rooms/current"
+                        : member
+                          ? "/screens/home"
+                          : "/screens/login"
+                    }
+                    className="web-logo"
+                  >
+                    <img
+                      className="sy-mark"
+                      src="/pingpong.svg"
+                      alt="PingPong"
+                    />
+                    <b className="t">PingPong</b>
+                  </Link>
+                )}
                 <button
                   type="button"
                   className="sy-icon"
@@ -141,6 +151,14 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     내 목소리
                   </Link>
                 </nav>
+              ) : member && server ? (
+                <ServerChannels
+                  // 서버를 바꾸면 열려 있던 채널 추가 창을 닫는다.
+                  key={server.serverId}
+                  serverId={server.serverId}
+                  currentId={server.channel?.channelId}
+                  onSelect={() => setFolded(isPhone())}
+                />
               ) : (
                 <nav className="sy-tree" aria-label="메뉴">
                   <Link className="sy-item" to="/rooms/new">
@@ -167,9 +185,6 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     <Users className="ic" />
                     그룹 대화 만들기
                   </Link>
-                  {member && (
-                    <ServerTree onSelect={() => setFolded(isPhone())} />
-                  )}
                 </nav>
               )}
               {current && id === "home" && !backdrop ? (
@@ -295,8 +310,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </>
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
-              ) : channel ? (
-                <ChannelPanel {...channel} />
+              ) : server ? (
+                <ChannelPanel {...server} />
               ) : (
                 <Panel id={id as keyof typeof panels} />
               )}

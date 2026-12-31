@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Link } from "react-router";
+import { toggleCategory, useCategoryFolds } from "./categoryFolds";
+import { ChannelCreateDialog } from "./ChannelCreateDialog";
+import { channelIcons } from "./channelIcons";
+import { Retry } from "./Retry";
+import { channelPath, useServer, type Channel } from "./serverApi";
+import "./servers.css";
+
+/** 왼쪽 메뉴에 한 서버의 채널을 카테고리별로 보여 준다. */
+export function ServerChannels({
+  serverId,
+  currentId,
+  onSelect,
+}: {
+  serverId: string;
+  currentId: string | undefined;
+  onSelect: () => void;
+}) {
+  const server = useServer(serverId);
+  const { data } = server;
+  const folded = useCategoryFolds((s) => s.folded);
+  // undefined면 창을 닫은 상태다. null은 카테고리 없이 추가한다.
+  const [adding, setAdding] = useState<string | null>();
+  // 권한을 잃으면 창도 닫는다. 남겨 두면 다시 볼 수 있게 됐을 때 저절로 열린다.
+  if (adding !== undefined && !data?.canCreateChannel) setAdding(undefined);
+  const list = (categoryId: string | null) => {
+    const channels =
+      data?.channels.filter((channel) => channel.categoryId === categoryId) ??
+      [];
+    return (
+      channels.length > 0 && (
+        <ul>
+          {channels.map((channel) => (
+            <li key={channel.channelId}>
+              <ChannelLink
+                serverId={serverId}
+                channel={channel}
+                current={channel.channelId === currentId}
+                onSelect={onSelect}
+              />
+            </li>
+          ))}
+        </ul>
+      )
+    );
+  };
+  const addButton = (label: string, categoryId: string | null) =>
+    data?.canCreateChannel && (
+      <button
+        type="button"
+        className="ib"
+        title={label}
+        onClick={() => setAdding(categoryId)}
+      >
+        <Plus size={16} aria-hidden="true" />
+        <span className="sr-only">{label}</span>
+      </button>
+    );
+  return (
+    <nav className="sy-tree server-tree" aria-label="서버 채널">
+      <h3>
+        채널
+        {addButton("채널 추가", null)}
+      </h3>
+      {server.isPending && <p role="status">불러오는 중…</p>}
+      {(server.denied || server.failed) && (
+        <Retry
+          text={
+            server.denied
+              ? "이 서버를 볼 수 없어요."
+              : "채널을 불러오지 못했어요."
+          }
+          retry={() => void server.refetch()}
+        />
+      )}
+      {data?.channels.length === 0 && data.categories.length === 0 && (
+        <p>아직 채널이 없어요.</p>
+      )}
+      {list(null)}
+      {data?.categories.map(({ categoryId, name }) => {
+        const closed = folded.includes(categoryId);
+        const Fold = closed ? ChevronRight : ChevronDown;
+        return (
+          <div key={categoryId}>
+            <div className="server-category">
+              <button
+                type="button"
+                aria-expanded={!closed}
+                onClick={() => toggleCategory(categoryId)}
+              >
+                <Fold size={14} aria-hidden="true" />
+                <span className="t">{name}</span>
+              </button>
+              {addButton(`${name}에 채널 추가`, categoryId)}
+            </div>
+            {!closed && list(categoryId)}
+          </div>
+        );
+      })}
+      {adding !== undefined && data && (
+        <ChannelCreateDialog
+          serverId={serverId}
+          categories={data.categories}
+          initialCategory={adding}
+          close={() => setAdding(undefined)}
+        />
+      )}
+    </nav>
+  );
+}
+
+function ChannelLink({
+  serverId,
+  channel,
+  current,
+  onSelect,
+}: {
+  serverId: string;
+  channel: Channel;
+  current: boolean;
+  onSelect: () => void;
+}) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // 화면을 옮기면 메뉴가 맨 위에서 다시 시작해 방금 고른 채널이 가려진다.
+  useEffect(() => {
+    if (current) link.current?.scrollIntoView?.({ block: "nearest" });
+  }, [current]);
+  const Icon = channelIcons[channel.type];
+  return (
+    <Link
+      className="sy-item"
+      to={channelPath(serverId, channel)}
+      ref={link}
+      aria-current={current ? "page" : undefined}
+      onClick={onSelect}
+    >
+      <Icon className="ic" aria-hidden="true" />
+      <span className="t">{channel.name}</span>
+    </Link>
+  );
+}

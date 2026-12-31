@@ -6,7 +6,7 @@ Read this before writing code that touches servers, channels, channel messages, 
 - Schema: [`V20261229_1710__create_server_channels.sql`](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)
 - Access check: [`ChannelAccess`](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)
 - Create and read servers, categories and channels (PP-57): [`ServerService`](../../backend/src/main/java/com/pingpong/api/server/ServerService.java), tests in [`ServerServiceTests`](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)
-- Web menu: [`ServerTree`](../../frontend/src/features/channel/ServerTree.tsx)
+- Web menu: [`ServerSwitch`](../../frontend/src/features/channel/ServerSwitch.tsx) switches servers, [`ServerChannels`](../../frontend/src/features/channel/ServerChannels.tsx) lists the channels. The address (`server_id`, `channel_id`) alone decides what is open
 - Working example and tests: [`ChannelAccessTests`](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)
 
 ## Model
@@ -91,7 +91,7 @@ cd backend
 
 ### 1. 설계 배경 및 목적
 
-서버와 채널 테이블은 있지만 만들고 볼 방법이 없었다. 회원이 서버를 만들면 채널과 함께 왼쪽 메뉴에 나타나고, 소유자가 카테고리와 채널을 더할 수 있게 한다. 메시지, 음성 입장, 공지 작성, 변경 알림, 초대, 수정·삭제는 이번에 제외한다.
+서버와 채널 테이블은 있지만 만들고 볼 방법이 없었다. 회원이 서버를 만들어 고르면 왼쪽 메뉴에 그 서버의 채널이 나타나고, 소유자가 카테고리와 채널을 더할 수 있게 한다. 메시지, 음성 입장, 공지 작성, 변경 알림, 초대, 수정·삭제는 이번에 제외한다.
 
 ### 2. 기존 구조와 문제점
 
@@ -103,15 +103,16 @@ cd backend
 |---|---|---|
 | 모든 서버에 같은 채널 세 개 | 만들기 창이 단순하다 | 친구끼리 쓰는 서버에 공지가 생기고 아직 지울 수 없다 |
 | 템플릿 세 개 (선택) | 쓰임에 맞게 시작하고 빈 서버도 고를 수 있다 | 템플릿 구성을 코드로 관리한다 |
-| 메뉴 맨 위 이름을 눌러 서버 전환 | 화면을 덜 쓴다 | 다른 서버가 숨어 있다 |
+| 메뉴 맨 위 이름을 눌러 서버 전환. 시안 05.01 (선택) | 고른 서버의 채널만 보이고 다른 화면을 바꾸지 않는다 | 다른 서버는 눌러야 보인다 |
 | 왼쪽 끝에 서버 줄 | Discord와 같아 익숙하다 | 서버가 한두 개면 비어 보이고 통화 화면 너비도 바꿔야 한다 |
-| 메뉴 안에서 펼치기 (선택) | 서버가 모두 보이고 다른 화면을 바꾸지 않는다 | 채널이 많으면 메뉴가 길어져 한 번에 하나만 펼친다 |
+| 홈 메뉴 안에서 펼치기 | 서버가 모두 보인다 | 다른 메뉴 아래로 밀려 창이 작으면 스크롤해야 보인다 |
 
 ### 4. 최종 결정과 선택 이유
 
 - 템플릿은 `empty`, `friends`, `community`다. 서버, 소유자의 명단, 카테고리, 채널을 한 트랜잭션에서 만들어 일부만 남지 않는다.
 - 카테고리와 채널은 소유자만 만든다. 기존 채널을 관리하는 권한과 구분한다. 화면은 `can_create_channel`로 버튼을 숨기고 서버는 요청마다 다시 확인한다.
 - 멤버가 아닌 사람에게는 없는 서버와 같은 403을 준다. 서버가 있는지 알리지 않기 위해서다.
+- 맨 위 이름을 누르면 홈과 내 서버가 나온다. 서버를 고르면 메뉴가 그 서버의 채널로 바뀌고 첫 글 채널이 열린다. 시안의 받은 알림, 서버 설정, 초대는 기능이 없어 넣지 않는다.
 - 연결하지 않은 채널은 입력창 없이 준비 중이라고 알린다.
 - 새 테이블이 없어 PR을 되돌리면 이전 화면으로 돌아간다. 만든 서버는 DB에 남지만 화면에 보이지 않는다.
 
@@ -121,6 +122,7 @@ cd backend
 |---|---|---|---|
 | 2026-12-31 | 채널 세 개 자동 생성 → 템플릿 세 개 | 쓰임마다 필요한 채널이 다르다 | 상철 |
 | 2026-12-31 | 상단 메뉴에서 서버 전환 → 메뉴 안에서 펼치기 | 서버가 숨지 않고 다른 화면에 영향이 없다 | 상철 |
+| 2026-12-31 | 메뉴 안에서 펼치기 → 상단 메뉴에서 서버 전환 | 만들어서 써 본 뒤 시안대로 하기로 했다 | 상철 |
 | 2026-12-31 | 없는 서버 404 → 403 | 서버가 있는지 알리지 않는다. 멤버 목록 API와 같다 | PP-57 구현 선택 |
 | 2026-12-31 | 웹에서 받은 서버를 닉네임으로 구분 → 회원 ID로 구분 | 다른 회원이 같은 닉네임과 번호를 쓰면 앞 회원의 서버가 잠깐 보일 수 있다. `GET /me`가 이미 주는 `user_id`를 읽는다 | PP-57 구현 선택, AI 리뷰 지적 |
 
@@ -138,7 +140,7 @@ cd backend
 |---|---|---|---|
 | 검증 완료 | 템플릿 순서, 권한, 잘못된 입력. [서버 시험](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)과 실제 PostgreSQL | 모두 통과. `clock_timestamp()`를 기본값으로 바꾸면 순서 시험이 실패한다 | 없음 |
 | 검증 완료 | 서버 만들기, 채널·카테고리 추가, 새로고침, 휴대폰 너비, 일반 멤버. 로컬 Chromium·Spring·PostgreSQL·Redis | 두 번 눌러도 서버는 하나만 생기고, 멤버에게는 추가 버튼이 없다 | 시험용 세션으로 로그인했다 |
-| 검증 완료 | 회원 변경, 권한 상실, 저장 중 이동. [화면 시험](../../frontend/src/features/channel/ServerTree.test.tsx) | 앞 회원의 서버와 볼 수 없게 된 채널을 숨긴다. 수정을 되돌리면 각 시험이 실패한다 | 두 탭에서 실제 계정을 바꾸는 것은 확인하지 않았다 |
+| 검증 완료 | 회원 변경, 권한 상실, 저장 중 이동. [화면 시험](../../frontend/src/features/channel/servers.test.tsx) | 앞 회원의 서버와 볼 수 없게 된 채널을 숨긴다. 수정을 되돌리면 각 시험이 실패한다 | 두 탭에서 실제 계정을 바꾸는 것은 확인하지 않았다 |
 | 미검증 | 배포 서버의 실제 Google 로그인 | 병합 전에는 확인할 수 없다 | 배포 후 확인한다. 만든 서버는 지울 수 없어 하나만 만든다 |
 
 <a id="pp-102"></a>

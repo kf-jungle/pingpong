@@ -15,7 +15,7 @@ import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 import { ApiError } from "../../shared/api/client";
-import { useServerTree } from "./serverTreeState";
+import { useCategoryFolds } from "./categoryFolds";
 
 const contract = (name: string) =>
   JSON.parse(
@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   calls.length = 0;
-  useServerTree.setState({ open: undefined, folded: [] });
+  useCategoryFolds.setState({ folded: [] });
   setGuest();
   useAccount.setState({ status: "checking" }, true);
   history.replaceState(null, "", "/");
@@ -79,55 +79,87 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tree = () => screen.findByRole("region", { name: "내 서버" });
+const serverPage = "/screens/channel-text?server_id=s_1";
+const channels = () => screen.findByRole("navigation", { name: "서버 채널" });
+/** 맨 위 이름을 눌러 서버 목록을 연다. */
+async function openMenu(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name }));
+  return within(screen.getByRole("navigation", { name: "서버 전환" }));
+}
 
-test("내 서버를 펼치면 채널이 카테고리별로 보이고 접은 카테고리는 화면을 옮겨도 접혀 있다", async () => {
+test("홈에서 서버를 고르면 첫 글 채널이 열리고 왼쪽 메뉴가 그 서버의 채널로 바뀐다", async () => {
   setup("/screens/home");
-  const menu = within(await tree());
-  // 서버가 하나면 처음부터 펼쳐 둔다.
-  await menu.findByRole("link", { name: "공지" });
+  const servers = await openMenu("홈");
+  fireEvent.click(await servers.findByRole("link", { name: "새벽 스쿼드" }));
+
+  await screen.findByRole("heading", { name: "모집" });
+  expect(screen.getByText("글 채널은 아직 준비 중이에요.")).toBeTruthy();
+  expect(screen.queryByLabelText("메시지 입력")).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "서버 전환" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "대화 찾기" })).toBeNull();
+  const menu = within(await channels());
   expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual([
-    "서버 만들기",
     "공지",
     "모집",
     "음성 1",
   ]);
-  fireEvent.click(menu.getByRole("button", { name: "배틀그라운드" }));
-  expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
-  fireEvent.click(menu.getByRole("link", { name: "공지" }));
-
-  await screen.findByRole("heading", { name: "공지" });
-  expect(screen.getByText("공지 채널은 아직 준비 중이에요.")).toBeTruthy();
-  expect(screen.queryByLabelText("메시지 입력")).toBeNull();
-  const moved = within(await tree());
   expect(
-    moved.getByRole("link", { name: "공지" }).getAttribute("aria-current"),
+    menu.getByRole("link", { name: "모집" }).getAttribute("aria-current"),
   ).toBe("page");
-  expect(moved.queryByRole("link", { name: "모집" })).toBeNull();
-  fireEvent.click(moved.getByRole("button", { name: "새벽 스쿼드" }));
-  expect(moved.queryByRole("link", { name: "공지" })).toBeNull();
+
+  // 접은 카테고리는 화면을 옮겨도 접혀 있다.
+  fireEvent.click(menu.getByRole("button", { name: "배틀그라운드" }));
+  fireEvent.click(menu.getByRole("link", { name: "공지" }));
+  await screen.findByRole("heading", { name: "공지" });
+  expect(
+    within(await channels()).queryByRole("link", { name: "모집" }),
+  ).toBeNull();
+
+  const back = await openMenu("새벽 스쿼드");
+  fireEvent.click(back.getByRole("link", { name: "홈 · 파티 찾기" }));
+  await screen.findByRole("link", { name: "대화 찾기" });
+  expect(screen.queryByRole("navigation", { name: "서버 채널" })).toBeNull();
 });
 
-test("한 서버를 펼치면 다른 서버는 접힌다", async () => {
+test("서버 목록에서 지금 서버를 표시하고 다른 서버로 바꾼다", async () => {
   const other = { ...listed.items[0], server_id: "s_2", name: "길드 연합" };
   answers["GET /servers"] = () =>
     Response.json({ items: [...listed.items, other] });
   answers["GET /servers/s_2"] = () =>
     Response.json({ ...detail, server: other, categories: [], channels: [] });
-  setup("/screens/home");
-  const menu = within(await tree());
-  const first = await menu.findByRole("button", { name: "새벽 스쿼드" });
-  const second = menu.getByRole("button", { name: "길드 연합" });
-  expect(first.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(first);
-  await menu.findByRole("link", { name: "공지" });
-  fireEvent.click(second);
-  await menu.findByText("아직 채널이 없어요.");
-  expect(first.getAttribute("aria-expanded")).toBe("false");
+  setup(serverPage);
+  const servers = await openMenu("새벽 스쿼드");
+  expect(
+    servers
+      .getByRole("link", { name: "새벽 스쿼드" })
+      .getAttribute("aria-current"),
+  ).toBe("true");
+  fireEvent.click(servers.getByRole("link", { name: "길드 연합" }));
+  await screen.findByRole("heading", { name: "길드 연합" });
+  expect(
+    screen.getByText("채널 옆의 +를 눌러 첫 채널을 만들어 보세요."),
+  ).toBeTruthy();
+  const menu = within(await channels());
+  expect(menu.getByText("아직 채널이 없어요.")).toBeTruthy();
   expect(menu.queryByRole("link", { name: "공지" })).toBeNull();
 });
 
-test("서버를 만들면 고른 템플릿을 보내고 홈 메뉴에 새 서버가 펼쳐진다", async () => {
+test("서버 목록은 Esc나 바깥을 누르면 닫힌다", async () => {
+  setup("/screens/home");
+  const closed = () =>
+    expect(screen.queryByRole("navigation", { name: "서버 전환" })).toBeNull();
+  await openMenu("홈");
+  fireEvent.keyDown(window, { key: "Escape" });
+  closed();
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "홈" }),
+  );
+  await openMenu("홈");
+  fireEvent.pointerDown(document.body);
+  closed();
+});
+
+test("서버를 만들면 고른 템플릿을 보내고 새 서버를 연다", async () => {
   let created = false;
   answers["GET /servers"] = () =>
     Response.json(created ? listed : { items: [] });
@@ -136,7 +168,9 @@ test("서버를 만들면 고른 템플릿을 보내고 홈 메뉴에 새 서버
     return Response.json(contract("create.response"), { status: 201 });
   };
   setup("/screens/home");
-  fireEvent.click(await screen.findByRole("link", { name: "첫 서버 만들기" }));
+  const servers = await openMenu("홈");
+  await servers.findByText("아직 서버가 없어요.");
+  fireEvent.click(servers.getByRole("link", { name: "서버 만들기" }));
   const dialog = within(
     await screen.findByRole("dialog", { name: "새 서버 만들기" }),
   );
@@ -150,8 +184,8 @@ test("서버를 만들면 고른 템플릿을 보내고 홈 메뉴에 새 서버
   fireEvent.click(submit);
   fireEvent.click(submit);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(location.pathname).toBe("/screens/home");
-  await within(await tree()).findByRole("link", { name: "공지" });
+  await within(await channels()).findByRole("link", { name: "공지" });
+  await screen.findByRole("button", { name: "새벽 스쿼드" });
   // 두 번 눌러도 하나만 만든다.
   expect(calls).toEqual([["POST /servers", contract("create.request")]]);
 });
@@ -170,8 +204,8 @@ test("소유자는 카테고리 옆에서 그 카테고리에 채널을 추가�
     done = true;
     return Response.json(added, { status: 201 });
   };
-  setup("/screens/home");
-  const menu = within(await tree());
+  setup(serverPage);
+  const menu = within(await channels());
   fireEvent.click(
     await menu.findByRole("button", { name: "배틀그라운드에 채널 추가" }),
   );
@@ -190,11 +224,9 @@ test("소유자는 카테고리 옆에서 그 카테고리에 채널을 추가�
 test("카테고리를 고르면 카테고리로 보내고, 실패하면 입력을 남긴 채 이유를 알린다", async () => {
   answers["POST /servers/s_1/categories"] = () =>
     Response.json({ code: "FORBIDDEN" }, { status: 403 });
-  setup("/screens/home");
-  const menu = within(await tree());
-  fireEvent.click(
-    await menu.findByRole("button", { name: "새벽 스쿼드에 채널 추가" }),
-  );
+  setup(serverPage);
+  const menu = within(await channels());
+  fireEvent.click(await menu.findByRole("button", { name: "채널 추가" }));
   const dialog = within(screen.getByRole("dialog", { name: "채널 추가" }));
   fireEvent.click(dialog.getByRole("radio", { name: "카테고리" }));
   expect(dialog.queryByRole("combobox")).toBeNull();
@@ -211,8 +243,8 @@ test("카테고리를 고르면 카테고리로 보내고, 실패하면 입력�
 test("만들 권한이 없는 멤버에게는 추가 버튼을 보이지 않는다", async () => {
   answers["GET /servers/s_1"] = () =>
     Response.json({ ...detail, can_create_channel: false });
-  setup("/screens/home");
-  const menu = within(await tree());
+  setup(serverPage);
+  const menu = within(await channels());
   await menu.findByRole("link", { name: "모집" });
   expect(menu.queryByRole("button", { name: /채널 추가/ })).toBeNull();
 });
@@ -220,32 +252,32 @@ test("만들 권한이 없는 멤버에게는 추가 버튼을 보이지 않는�
 test("서버 목록을 불러오지 못하면 다시 시도할 수 있다", async () => {
   delete answers["GET /servers"];
   setup("/screens/home");
-  const menu = within(await tree());
-  const retry = await menu.findByRole("button", { name: "다시 시도" });
+  const servers = await openMenu("홈");
+  const retry = await servers.findByRole("button", { name: "다시 시도" });
   answers["GET /servers"] = () => Response.json(listed);
   fireEvent.click(retry);
-  await menu.findByRole("button", { name: "새벽 스쿼드" });
+  await servers.findByRole("link", { name: "새벽 스쿼드" });
 });
 
 test("다른 회원으로 바뀌면 닉네임과 번호가 같아도 앞 회원의 서버를 바로 숨긴다", async () => {
-  setup("/screens/home");
-  const menu = within(await tree());
+  setup(serverPage);
+  const servers = await openMenu("새벽 스쿼드");
+  const menu = within(await channels());
   await menu.findByRole("link", { name: "공지" });
   vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
   // 다른 탭에서 계정을 바꾸면 이 탭의 화면은 그대로 있고 회원만 바뀐다.
   act(() => setMember({ ...member, userId: "u_2" }));
   expect(menu.getByText("불러오는 중…")).toBeTruthy();
-  expect(menu.queryByRole("button", { name: "새벽 스쿼드" })).toBeNull();
   expect(menu.queryByRole("link", { name: "공지" })).toBeNull();
+  expect(servers.getByText("불러오는 중…")).toBeTruthy();
+  expect(screen.queryByText("새벽 스쿼드")).toBeNull();
 });
 
 test("보던 서버에서 권한을 잃으면 채널과 추가 버튼을 숨긴다", async () => {
   setup("/screens/channel-text?server_id=s_1&channel_id=c_1");
-  const menu = within(await tree());
+  const menu = within(await channels());
   await menu.findByRole("link", { name: "모집" });
-  fireEvent.click(
-    menu.getByRole("button", { name: "새벽 스쿼드에 채널 추가" }),
-  );
+  fireEvent.click(menu.getByRole("button", { name: "채널 추가" }));
   await screen.findByRole("dialog", { name: "채널 추가" });
   answers["GET /servers/s_1"] = () =>
     Response.json({ code: "FORBIDDEN" }, { status: 403 });
@@ -284,9 +316,7 @@ test("만드는 동안에는 창을 닫지 못하고 다른 화면으로 가면 
   answers["POST /servers"] = () =>
     Response.json(contract("create.response"), { status: 201 });
   setup("/screens/friends");
-  fireEvent.click(
-    await within(await tree()).findByRole("link", { name: "서버 만들기" }),
-  );
+  fireEvent.click(await screen.findByRole("link", { name: "서버 만들기" }));
   const dialog = within(
     await screen.findByRole("dialog", { name: "새 서버 만들기" }),
   );
@@ -327,7 +357,7 @@ test("게스트가 채널 주소를 열면 로그인하게 한다", async () => 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("게스트에게는 내 서버를 보이지 않고 서버를 만들려면 로그인하게 한다", async () => {
+test("게스트에게는 서버 전환 메뉴를 보이지 않고 서버를 만들려면 로그인하게 한다", async () => {
   vi.spyOn(accountApi, "fetchMe").mockRejectedValue(
     new ApiError("LOGIN_REQUIRED", 401),
   );
@@ -339,6 +369,6 @@ test("게스트에게는 내 서버를 보이지 않고 서버를 만들려면 �
   expect(
     dialog.getByRole("link", { name: "로그인하기" }).getAttribute("href"),
   ).toBe("/screens/login");
-  expect(screen.queryByRole("region", { name: "내 서버" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "홈" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });

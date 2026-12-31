@@ -5,8 +5,7 @@ import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
 import { RoomDialog } from "../room/RoomDialog";
 import { NameDialog } from "./NameDialog";
-import { createServer, type ServerTemplate } from "./serverApi";
-import { openServer } from "./serverTreeState";
+import { createServer, serverPath, type ServerTemplate } from "./serverApi";
 import "./servers.css";
 
 const title = "새 서버 만들기";
@@ -34,11 +33,9 @@ export function ServerCreateScreen() {
   async function create(name: string) {
     const { serverId } = await createServer({ name, template });
     await client.invalidateQueries({ queryKey: ["servers"] });
-    return () => {
-      openServer(serverId);
-      // 휴대폰은 메뉴가 접혀 있어 새 서버가 보이지 않는다.
-      void navigate("/screens/home", { state: { openMenu: true } });
-    };
+    // 휴대폰은 메뉴가 접혀 있어 새 서버의 채널이 보이지 않는다.
+    return () =>
+      void navigate(serverPath(serverId), { state: { openMenu: true } });
   }
   useEffect(() => {
     document.title = title + " · PingPong";
