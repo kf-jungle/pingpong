@@ -74,11 +74,11 @@
 | O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |
 | O | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 기본 용어 교정, 먼저 고친 사람이 있으면 409와 지금 번역 표시 후 다시 저장. 워커 적용은 미검증 |
 | X | R044 | P0 | `POST /rooms/{room_id}/glossary/preview` | `call-fix` | 저장 전 의미 변환 미리보기 | — |
-| X | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | — |
-| X | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | — |
-| X | R054 | P0 | `GET /servers/{server_id}` | `channel-text` | 서버·카테고리·채널·멤버 조회 | — |
-| X | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | — |
-| X | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | — |
+| O | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 커뮤니티 템플릿 서버 생성. 두 번 눌러도 하나만 생성 |
+| O | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 소유자와 멤버의 목록 확인. 실패 후 다시 시도는 화면 테스트로 확인 |
+| O | R054 | P0 | `GET /servers/{server_id}` | `channel-text` | 서버·카테고리·채널·멤버 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 채널 순서, 새로고침 후 같은 채널, 멤버에게 추가 버튼 숨김 확인 |
+| O | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 카테고리를 추가하고 목록 갱신 확인. 소유자가 아니면 403은 서버 시험으로 확인 |
+| O | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 글 채널을 추가하고 목록 갱신 확인 |
 | X | R057 | P0 | `POST /channels/{channel_id}/join` | `channel-voice` | 음성 채널 입장 | — |
 | X | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | — |
 | X | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | — |

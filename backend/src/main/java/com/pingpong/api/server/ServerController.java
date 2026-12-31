@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,16 +25,18 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class ServerController {
+    private final ServerService servers;
+
+    ServerController(ServerService servers) {
+        this.servers = servers;
+    }
 
     @Operation(summary = "내 서버 목록", description = "**우선순위:** P0 · **인증:** User")
     @SecurityRequirement(name = "session")
-    @ApiResponse(
-            responseCode = "200",
-            description = "조회 성공. 가입한 서버 (제안)",
-            useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "가입한 순서로 정렬한 서버", useReturnTypeSchema = true)
     @GetMapping("/servers")
-    ItemsResponse<ServerResponse> list() {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ItemsResponse<ServerResponse> list(Authentication authentication) {
+        return new ItemsResponse<>(servers.list(authentication.getName()));
     }
 
     @Operation(
@@ -42,6 +45,7 @@ class ServerController {
                     """
                     **우선순위:** P0 · **인증:** User
 
+                    - 만든 사람이 소유자가 된다. `template`은 만들 때 한 번만 적용한다.
                     - 이후 확장(REST 명세서): 서버 생성. P1에서 `visibility` 추가 (생략하면 private)\
                     """)
     @SecurityRequirement(name = "session")
@@ -49,8 +53,9 @@ class ServerController {
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 서버 이름 규칙 위반")
     @PostMapping("/servers")
     @ResponseStatus(HttpStatus.CREATED)
-    ServerResponse create(@Valid @RequestBody CreateServerRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ServerResponse create(
+            Authentication authentication, @Valid @RequestBody CreateServerRequest request) {
+        return servers.create(authentication.getName(), request);
     }
 
     @Operation(
@@ -63,11 +68,11 @@ class ServerController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 멤버가 아님")
-    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없는 서버")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 멤버가 아니거나 없는 서버")
     @GetMapping("/servers/{server_id}")
-    ServerDetailResponse get(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ServerDetailResponse get(
+            Authentication authentication, @PathVariable("server_id") String serverId) {
+        return servers.get(authentication.getName(), serverId);
     }
 
     @Operation(
