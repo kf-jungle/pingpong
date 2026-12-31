@@ -1510,6 +1510,15 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
       fireEvent.change(await screen.findByLabelText("닉네임"), {
         target: { value: "나" },
       });
+      fireEvent.click(
+        screen.getByRole("button", { name: /실시간 AI 통역 처리 보기/ }),
+      );
+      expect(
+        screen
+          .getByRole("link", { name: /개인정보 안내/ })
+          .getAttribute("href"),
+      ).toBe("/privacy");
+      fireEvent.click(screen.getByRole("button", { name: "확인" }));
       for (const label of [/게스트 이용약관/, /실시간 AI 통역 처리/])
         fireEvent.click(screen.getByRole("checkbox", { name: label }));
       expect(
