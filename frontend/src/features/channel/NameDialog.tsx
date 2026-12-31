@@ -5,8 +5,9 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RequiredField } from "../room/formFields";
+import { entryOutcomeUnknown } from "../room/roomApi";
 import { RoomDialog } from "../room/RoomDialog";
 import { maxNameLength, serverError } from "./serverApi";
 
@@ -31,6 +32,7 @@ export function NameDialog({
   before?: ReactNode;
   after?: ReactNode;
 }) {
+  const client = useQueryClient();
   const [name, setName] = useState("");
   const [missing, setMissing] = useState(false);
   // isPending은 다음 렌더링에야 바뀐다. 그 전에 두 번 누르면 두 개가 만들어지므로 누르는 순간 막는다.
@@ -49,8 +51,11 @@ export function NameDialog({
       if (shown.current) finish();
     },
     networkMode: "always",
-    onError: () => {
+    onError: (error) => {
       sent.current = false;
+      // 저장된 뒤 응답만 끊겼을 수 있다. 아직 지울 수 없으니 목록을 새로 받아 두 번 만들지 않게 한다.
+      if (entryOutcomeUnknown(error))
+        void client.invalidateQueries({ queryKey: ["servers"] });
     },
   });
   const busy = save.isPending || save.isSuccess;
@@ -95,7 +100,13 @@ export function NameDialog({
             />
             {after}
           </fieldset>
-          {save.isError && <p role="alert">{serverError(save.error)}</p>}
+          {save.isError && (
+            <p role="alert">
+              {entryOutcomeUnknown(save.error)
+                ? "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요."
+                : serverError(save.error)}
+            </p>
+          )}
           <div className="room-actions">
             <button type="button" disabled={busy} onClick={leave}>
               취소

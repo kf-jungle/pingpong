@@ -227,6 +227,48 @@ test("소유자는 카테고리 옆에서 그 카테고리에 채널을 추가�
   ]);
 });
 
+test("만든 뒤 응답이 끊기면 목록을 새로 받고 먼저 확인하게 한다", async () => {
+  let created = false;
+  answers["GET /servers"] = () =>
+    Response.json(created ? listed : { items: [] });
+  answers["POST /servers"] = () => {
+    created = true;
+    throw new TypeError("Failed to fetch");
+  };
+  setup("/screens/server-create");
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "새 서버 만들기" }),
+  );
+  fireEvent.change(dialog.getByLabelText("서버 이름"), {
+    target: { value: "새벽 스쿼드" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "만들기" }));
+  await dialog.findByText(/다시 만들기 전에 창을 닫고 목록을 확인해 주세요/);
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
+  const servers = await openMenu("홈");
+  await servers.findByRole("link", { name: "새벽 스쿼드" });
+  expect(calls).toHaveLength(1);
+});
+
+test("보던 서버에서 채널을 만든 뒤 응답이 끊겨도 왼쪽 목록에 나타난다", async () => {
+  const added = { ...detail.channels[0], channel_id: "c_9", name: "공략 공유" };
+  answers["POST /servers/s_1/channels"] = () => {
+    answers["GET /servers/s_1"] = () =>
+      Response.json({ ...detail, channels: [...detail.channels, added] });
+    throw new TypeError("Failed to fetch");
+  };
+  setup(serverPage);
+  const menu = within(await channels());
+  fireEvent.click(await menu.findByRole("button", { name: "채널 추가" }));
+  const dialog = within(screen.getByRole("dialog", { name: "채널 추가" }));
+  fireEvent.change(dialog.getByLabelText("채널 이름"), {
+    target: { value: "공략 공유" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "추가" }));
+  await dialog.findByText(/만들어졌는지 확인하지 못했어요/);
+  await menu.findByText("공략 공유");
+});
+
 test("카테고리를 고르면 카테고리로 보내고, 실패하면 입력을 남긴 채 이유를 알린다", async () => {
   answers["POST /servers/s_1/categories"] = () =>
     Response.json({ code: "FORBIDDEN" }, { status: 403 });
