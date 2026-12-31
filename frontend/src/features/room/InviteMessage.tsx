@@ -97,7 +97,8 @@ export function InviteMessage({
       await navigator.clipboard.writeText(content);
       setCopied({ content, notice: "초대 문구와 링크를 복사했어요." });
     } catch {
-      if (message.current)
+      // 복사하는 사이 문구가 바뀌었으면 새 문구를 대신 고르지 않는다.
+      if (message.current?.textContent === text)
         window.getSelection()?.selectAllChildren(message.current);
       setCopied({
         content,

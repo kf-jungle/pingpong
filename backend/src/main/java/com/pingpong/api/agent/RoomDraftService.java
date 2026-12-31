@@ -88,7 +88,7 @@ class RoomDraftService {
                                 it >= RoomLimits.MIN_CAPACITY && it <= RoomLimits.MAX_CAPACITY)
                         .orElse(null);
         return new DraftRoomResponse(
-                roomName(draft.name()),
+                roomName(draft.name(), text),
                 game,
                 map,
                 capacity,
@@ -127,9 +127,11 @@ class RoomDraftService {
                 .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
     }
 
-    /** 모델이 글자 수를 넘겨도 방 만들기가 받는 길이로 자른다. */
-    private static String roomName(@Nullable String value) {
-        var name = value == null ? "" : Names.trim(value.replaceAll("\\s+", " "));
+    /** 방 만들기가 받는 길이로 자른다. 이름으로 쓸 말이 없는 문장이면 모델이 비워 두므로 적은 문장을 그대로 쓴다. */
+    private static String roomName(@Nullable String value, String text) {
+        var name =
+                Names.trim(
+                        (value == null || value.isBlank() ? text : value).replaceAll("\\s+", " "));
         if (name.length() > RoomLimits.MAX_NAME_LENGTH) {
             int end = RoomLimits.MAX_NAME_LENGTH;
             // 이모지처럼 두 칸을 쓰는 글자를 반으로 자르지 않는다.

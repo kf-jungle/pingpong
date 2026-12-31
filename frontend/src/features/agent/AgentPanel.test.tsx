@@ -183,6 +183,40 @@ test("다른 기기에서 방에 있으면 이유를 알리고 다시 확인할 
   expect(creations()).toHaveLength(1);
 });
 
+test("늦게 끝난 참여 확인이 새로 보낸 방 만들기를 지우지 않는다", async () => {
+  create.mockResolvedValueOnce(
+    Response.json({ code: "IN_ROOM_ON_OTHER_DEVICE" }, { status: 409 }),
+  );
+  await ask("칼바람 할 사람");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "이대로 방 만들기" }),
+  );
+  await screen.findByText(/^다른 기기에서 이 계정으로 방에 참여 중이에요/);
+  let left!: (state: { state: "none" }) => void;
+  vi.mocked(roomApi.currentRoomSession).mockReturnValueOnce(
+    new Promise((done) => {
+      left = done;
+    }),
+  );
+  let finish!: (response: Response) => void;
+  create.mockReturnValueOnce(
+    new Promise((done) => {
+      finish = done;
+    }),
+  );
+  fireEvent.click(button("참여 상태 다시 확인"));
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(2));
+  await act(async () => {
+    left({ state: "none" });
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  finish(Response.json({ code: "INVALID_REQUEST" }, { status: 422 }));
+  await panel().findByRole("alert");
+  fireEvent.click(button("이대로 방 만들기"));
+  await waitFor(() => expect(creations()).toHaveLength(3));
+});
+
 test("휴대폰에서는 AI 창에 가려진 홈으로 초점이 가지 않는다", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === "(max-width: 760px)",

@@ -169,16 +169,24 @@ class RoomDraftTests {
         }
 
         @Test
-        @DisplayName("방 이름이 비었거나 AI 가 실패하면 AI_FAILED 로 알린다")
+        @DisplayName("모델이 방 이름을 비우면 적은 문장을 이름으로 쓴다")
+        void usesSentenceWhenNameIsBlank() throws Exception {
+            answer(null, null, 5, RoomDraftService.Audience.ANYONE, " ");
+
+            draft("{\"text\":\" 4/5  아무나 \"}")
+                    .andExpect(jsonPath("$.name").value("4/5 아무나"))
+                    .andExpect(jsonPath("$.capacity").value(5));
+        }
+
+        @Test
+        @DisplayName("AI 가 실패하면 AI_FAILED 로 알린다")
         void reportsFailure() throws Exception {
-            answer("lol", null, null, null, " ");
+            when(ai.ask(any(), anyString(), anyMap()))
+                    .thenThrow(new ApiException(ErrorCode.AI_FAILED));
+
             draft("{\"text\":\"한 판\"}")
                     .andExpect(status().isBadGateway())
                     .andExpect(jsonPath("$.code").value("AI_FAILED"));
-
-            when(ai.ask(any(), anyString(), anyMap()))
-                    .thenThrow(new ApiException(ErrorCode.AI_FAILED));
-            draft("{\"text\":\"한 판\"}").andExpect(jsonPath("$.code").value("AI_FAILED"));
         }
 
         @ParameterizedTest

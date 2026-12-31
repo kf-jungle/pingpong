@@ -456,7 +456,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 방향 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|---|
 | 입력 | `text` | string | O | 원하는 방을 설명한 문장 |
-| 출력 | `name` | string | O | 방 이름 |
+| 출력 | `name` | string | O | 방 이름. 문장에 이름으로 쓸 말이 없으면 적은 문장 |
 | 출력 | `game` | string 또는 null | O | 게임 키. 문장에서 찾지 못하면 `null` |
 | 출력 | `map` | string 또는 null | O | 맵 키. 문장에서 찾지 못하면 `null` |
 | 출력 | `capacity` | integer 또는 null | O | 정원. 문장에서 찾지 못하면 `null` |

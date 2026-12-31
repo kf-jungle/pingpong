@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
 record DraftRoomResponse(
-        @NotNull @Schema(description = "방 이름", example = "에란겔 스쿼드") String name,
+        @NotNull @Schema(description = "방 이름. 정할 말이 없으면 적은 문장", example = "에란겔 스쿼드") String name,
         @Nullable
                 @Schema(
                         description = "게임 키. 문장에서 찾지 못하면 `null`",
