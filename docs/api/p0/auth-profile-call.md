@@ -128,7 +128,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v1` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v2` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/google-signup.request.json)
 
@@ -140,7 +140,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-v1"
+  "notice_version": "account-v2"
 }
 ```
 

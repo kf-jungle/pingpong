@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class AuthController {
     /** 가입 화면의 약관과 AI 처리 안내 버전. 문구가 바뀌면 함께 올린다. */
-    private static final String NOTICE_VERSION = "account-v1";
+    private static final String NOTICE_VERSION = "account-v2";
 
     // 이메일 가입은 받는 정보가 달라 안내 문구와 버전을 따로 둔다.
     private static final String EMAIL_NOTICE_VERSION = "account-email-v1";

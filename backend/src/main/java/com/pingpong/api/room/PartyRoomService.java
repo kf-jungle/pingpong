@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class PartyRoomService {
     private static final Logger log = LoggerFactory.getLogger(PartyRoomService.class);
 
-    static final String NOTICE_VERSION = "room-entry-v1";
+    static final String NOTICE_VERSION = "room-entry-v2";
     private static final int CODE_ATTEMPTS = 16;
     private final SecureRandom random = new SecureRandom();
     private final RoomRepository rooms;
