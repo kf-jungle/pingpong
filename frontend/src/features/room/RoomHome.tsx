@@ -4,9 +4,11 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../../shared/api/client";
 import {
   inviteInputError,
+  isReentryDenied,
   previewInvite,
   requireRoomConnection,
   roomError,
+  type Preview,
 } from "./roomApi";
 import { useMember } from "../account/account";
 import { useInvitation } from "../onboarding/invitation";
@@ -79,18 +81,22 @@ export function RoomHome() {
     setChecking(true);
     setError("");
     setRetry(null);
+    // 초대 정보와 거절 결과 모두 한 번만 조회한다. 코드와 링크는 방문 기록에 넣지 않는다.
+    function openInvite(result: { preview: Preview } | { denial: ApiError }) {
+      useInvitation.setState({
+        pending: { code, ...result, originKey: key },
+        failure: null,
+      });
+      void navigate("/rooms/join", { state: { inviteFrom: key } });
+    }
     try {
       requireRoomConnection();
       const preview = await previewInvite(code, controller.signal);
       if (controller.signal.aborted) return;
-      // 로그인 화면에서 확인한 방만 넘기고 코드와 링크는 방문 기록에 넣지 않는다.
-      useInvitation.setState({
-        pending: { code, preview, originKey: key },
-        failure: null,
-      });
-      void navigate("/rooms/join", { state: { inviteFrom: key } });
+      openInvite({ preview });
     } catch (cause) {
       if (controller.signal.aborted) return;
+      if (isReentryDenied(cause)) return openInvite({ denial: cause });
       setError(roomError(cause));
       if (!(cause instanceof ApiError && inviteInputError(cause.code)))
         setRetry(code);

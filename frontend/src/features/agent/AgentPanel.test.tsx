@@ -67,7 +67,9 @@ beforeEach(() => {
     // 홈 메뉴가 내 서버를 읽는다.
     if (path === "/api/v1/servers") return Response.json({ items: [] });
     if (path === "/api/v1/rooms/draft") return answer();
-    if (path === "/api/v1/rooms") return create();
+    if (path === "/api/v1/rooms" && init.method === "GET")
+      return Response.json({ items: [], next_before: null });
+    if (path === "/api/v1/rooms" && init.method === "POST") return create();
     return new Response(null, { status: 204 });
   });
 });
