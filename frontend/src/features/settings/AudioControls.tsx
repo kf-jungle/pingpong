@@ -9,13 +9,19 @@ import {
   connectInput,
   microphoneOptions,
   setAutoNoise,
+  setDeviceSuppression,
+  suppressionMatches,
+  thresholdPower,
 } from "../call/audioSettings";
 export function AudioControls({ children }: { children: ReactNode }) {
   const state = useAudio();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [error, setError] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const [testing, setTesting] = useState(false);
   const [suppression, setSuppression] = useState("");
+  const [limit, setLimit] = useState(0);
   const [power, setPower] = useState(0);
   const stop = useRef(() => {});
   useEffect(() => {
@@ -44,6 +50,7 @@ export function AudioControls({ children }: { children: ReactNode }) {
       setError("마이크 테스트를 지원하지 않아요.");
       return;
     }
+    if (useAudio.getState().monitoring) return;
     let ctx: AudioContext;
     try {
       ctx = new AudioContext();
@@ -51,25 +58,87 @@ export function AudioControls({ children }: { children: ReactNode }) {
       setError("오디오를 시작하지 못했어요. 기기 소리 설정을 확인해 주세요.");
       return;
     }
+    const monitor = ctx.createGain();
+    function updateVolume() {
+      monitor.gain.value = (useAudio.getState().listen / 100) * 0.35;
+    }
+    updateVolume();
+    const unsubscribe = useAudio.subscribe(updateVolume);
+    useAudio.setState({ monitoring: true });
+    setTesting(true);
     let stream: MediaStream | undefined;
     let timer = 0;
+    let unwatch: (() => void) | undefined;
     let disconnect: (() => void) | undefined;
     let ended = false;
+    let paused = false;
+    let inputId = "";
+    let outputId = "";
+    function interrupt() {
+      if (ended || paused) return;
+      paused = true;
+      clearInterval(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      monitor.disconnect();
+      setLimit(0);
+      setPower(0);
+      setInterrupted(true);
+      setError(
+        "테스트 장치 연결이 끊겨 재생을 멈췄어요. 테스트를 종료하면 통화가 재개돼요.",
+      );
+    }
+    async function checkDevices() {
+      const list = await navigator.mediaDevices
+        .enumerateDevices()
+        .catch(() => null);
+      if (!list || ended || paused) return;
+      if (
+        (inputId &&
+          !list.some(
+            (d) => d.kind === "audioinput" && d.deviceId === inputId,
+          )) ||
+        (outputId &&
+          !list.some(
+            (d) => d.kind === "audiooutput" && d.deviceId === outputId,
+          ))
+      )
+        interrupt();
+    }
     const finish = () => {
       if (ended) return;
       ended = true;
       clearInterval(timer);
+      monitor.disconnect();
+      unsubscribe();
+      navigator.mediaDevices?.removeEventListener?.(
+        "devicechange",
+        checkDevices,
+      );
+      window.removeEventListener("pagehide", finish);
+      unwatch?.();
       disconnect?.();
+      setLimit(0);
       stream?.getTracks().forEach((t) => t.stop());
       void ctx.close();
       setPower(0);
+      useAudio.setState({ monitoring: false });
       setTesting(false);
+      if (paused) setError("");
+      setInterrupted(false);
     };
     stop.current = finish;
+    window.addEventListener("pagehide", finish);
     try {
       await ctx.resume();
       if (ended) return;
 
+      if (state.output && "setSinkId" in ctx) {
+        outputId = state.output;
+        await (
+          ctx as AudioContext & { setSinkId(id: string): Promise<void> }
+        ).setSinkId(state.output);
+        if (ended) return;
+      }
       stream = await navigator.mediaDevices.getUserMedia({
         audio: microphoneOptions(state.input),
       });
@@ -81,30 +150,88 @@ export function AudioControls({ children }: { children: ReactNode }) {
       if (ended) return;
       setDevices(list);
       const analyser = ctx.createAnalyser();
-      disconnect = await connectInput(
-        ctx,
-        ctx.createMediaStreamSource(stream),
-        analyser,
-      );
+      let track = stream.getAudioTracks()[0];
+      inputId = track.getSettings().deviceId || state.input;
+      navigator.mediaDevices.addEventListener("devicechange", checkDevices);
+      void checkDevices();
+      track.addEventListener("ended", interrupt, { once: true });
+      const input = ctx.createGain();
+      let source = ctx.createMediaStreamSource(stream);
+      source.connect(input);
+      disconnect = await connectInput(ctx, input, analyser, setLimit);
       if (ended) {
         disconnect();
         return;
       }
       const data = new Float32Array(analyser.fftSize);
-      const settings = stream.getAudioTracks()[0].getSettings();
-      const isolation =
-        "voiceIsolation" in settings && settings.voiceIsolation === true;
-      setSuppression(
-        isolation
-          ? "음성 분리 적용 중"
-          : settings.noiseSuppression === undefined
-            ? "적용 여부 확인 불가"
-            : settings.noiseSuppression
-              ? "적용 중"
-              : "꺼짐",
-      );
-      setTesting(true);
+      if (paused || track.readyState === "ended") {
+        interrupt();
+        return;
+      }
+      // 테스트를 종료하지 않고 캡처만 교체한다. 늦게 도착한 이전 요청은 즉시 해제한다.
+      let version = 0;
+      async function updateSuppression(enabled: boolean) {
+        const request = ++version;
+        if (ended || paused) return;
+        // Chrome은 같은 장치가 열려 있으면 이전 캡처 설정을 재사용한다.
+        track.removeEventListener("ended", interrupt);
+        source.disconnect();
+        track.stop();
+        if (useAudio.getState().busy) return;
+        try {
+          const next = await navigator.mediaDevices.getUserMedia({
+            audio: microphoneOptions(inputId),
+          });
+          if (ended || paused || version !== request) {
+            next.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          stream = next;
+          track = next.getAudioTracks()[0];
+          track.addEventListener("ended", interrupt, { once: true });
+          source = ctx.createMediaStreamSource(next);
+          source.connect(input);
+          setError(
+            suppressionMatches(track.getSettings(), enabled)
+              ? ""
+              : "테스트 마이크의 잡음 제거 변경을 확인할 수 없어요.",
+          );
+        } catch {
+          if (!ended && !paused && version === request) {
+            interrupt();
+            setError(
+              "테스트 마이크를 다시 열지 못했어요. 테스트를 종료하면 통화가 재개돼요.",
+            );
+          }
+        }
+      }
+      unwatch = useAudio.subscribe((next, prev) => {
+        if (
+          next.suppression !== prev.suppression ||
+          (prev.busy && !next.busy && track.readyState === "ended")
+        )
+          void updateSuppression(next.suppression);
+      });
+      if (state.suppression !== useAudio.getState().suppression)
+        void updateSuppression(useAudio.getState().suppression);
+      analyser.connect(monitor).connect(ctx.destination);
       timer = window.setInterval(() => {
+        if (track.readyState === "ended") {
+          setSuppression("변경 중");
+          return;
+        }
+        const settings = track.getSettings();
+        const isolation =
+          "voiceIsolation" in settings && settings.voiceIsolation === true;
+        setSuppression(
+          isolation
+            ? "음성 분리 적용 중"
+            : settings.noiseSuppression === undefined
+              ? "적용 여부 확인 불가"
+              : settings.noiseSuppression
+                ? "적용 중"
+                : "꺼짐",
+        );
         analyser.getFloatTimeDomainData(data);
         setPower(rms(data));
       }, 50);
@@ -159,7 +286,14 @@ export function AudioControls({ children }: { children: ReactNode }) {
             value={state[name]}
             onChange={(e) => level(name, e.target.valueAsNumber)}
           />
-          <span className="num sm">{state[name]}%</span>
+          <span className="num sm">
+            {name === "threshold"
+              ? state.threshold
+                ? Math.round(20 * Math.log10(thresholdPower(state.threshold))) +
+                  " dB"
+                : "제한 없음"
+              : state[name] + "%"}
+          </span>
         </span>
       </label>
     );
@@ -175,18 +309,19 @@ export function AudioControls({ children }: { children: ReactNode }) {
         <div className="pp-row">
           <div>
             <b>잡음 제거</b>
-            <p className="pp-note">키보드와 주변 소음을 줄여요.</p>
+            <p className="pp-note">기기에서 지원하는 소음 억제를 사용해요.</p>
           </div>
           <button
             type="button"
             className="sy-toggle"
             onClick={(event) => {
               event.stopPropagation();
-              setAutoNoise(!state.autoNoise);
+              void setDeviceSuppression(!state.suppression);
             }}
             role="switch"
+            disabled={state.busy || interrupted}
             aria-label="잡음 제거"
-            aria-checked={state.autoNoise}
+            aria-checked={state.suppression}
           >
             <span>잡음 제거</span>
             <i />
@@ -213,7 +348,36 @@ export function AudioControls({ children }: { children: ReactNode }) {
           {slider("listen", "전체 출력 음량")}
         </div>
       </div>
-      {slider("threshold", "입력 감도")}
+      <div className="pp-row">
+        <div>
+          <b>자동 입력 감도</b>
+          <p className="pp-note">
+            {state.autoNoise
+              ? "주변 소리에 맞춰 입력 기준을 조절해요."
+              : "기준을 높이면 더 큰 소리만 전달돼요."}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="sy-toggle"
+          role="switch"
+          aria-label="자동 입력 감도"
+          aria-checked={state.autoNoise}
+          onClick={() => {
+            setLimit(0);
+            setAutoNoise(!state.autoNoise);
+          }}
+        >
+          <span>자동 입력 감도</span>
+          <i />
+        </button>
+      </div>
+      {!state.autoNoise && slider("threshold", "입력 감도")}
+      {testing && state.autoNoise && limit > 0 && state.send > 0 && (
+        <span className="mut sm">
+          자동 입력 기준 {Math.round(20 * Math.log10(limit))} dB
+        </span>
+      )}
       <div
         className="meter"
         role="meter"
@@ -230,17 +394,27 @@ export function AudioControls({ children }: { children: ReactNode }) {
         <button
           className="btn"
           type="button"
+          disabled={playing || (!testing && state.monitoring)}
           onClick={() => (testing ? stop.current() : void test())}
         >
-          {testing ? "테스트 중지" : "마이크 테스트"}
+          {interrupted
+            ? "테스트 종료"
+            : testing
+              ? "테스트 중지"
+              : "마이크 테스트"}
         </button>
         <SpeakerTest
           output={state.output}
           volume={state.listen}
           disabled={testing}
+          onPlaying={setPlaying}
         />
       </div>
-      {testing && (
+      <p className="pp-note">
+        테스트 중에는 통화 송수신을 잠시 멈추고 내 목소리만 들려드려요. 소리가
+        울리지 않도록 헤드셋을 사용해 주세요.
+      </p>
+      {testing && !interrupted && (
         <p role="status" className="mut sm">
           기기 소음 억제 · {suppression}
         </p>

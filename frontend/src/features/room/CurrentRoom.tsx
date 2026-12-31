@@ -43,6 +43,7 @@ import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
+import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomParticipants } from "./RoomParticipants";
@@ -591,6 +592,9 @@ function RoomView({
     originalOnly,
     error: voiceError,
   } = useRoomCall();
+  const notice = useAudio((s) => s.notice);
+  const audioAlert =
+    !preview && voice && notice ? <p role="alert">{notice}</p> : null;
   const connected = voice?.connection === "connected";
   const pendingStatus = connecting
     ? resuming
@@ -929,6 +933,7 @@ function RoomView({
             : "방으로 돌아가면 참여자와 통화 상태를 확인할 수 있어요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
+        {audioAlert}
         {!preview && <CallStatusRetry />}
         {!preview && voice?.soundBlocked && (
           <button type="button" className="cr-dark" onClick={startRoomSound}>
@@ -1252,6 +1257,7 @@ function RoomView({
           </div>
         </header>
         {!preview && <RoomStatusBanner />}
+        {audioAlert}
         {members.length > 0 && (
           <Members room={room} participants={members} call={call} />
         )}

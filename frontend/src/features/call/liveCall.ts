@@ -14,7 +14,7 @@ import {
   type RemoteTrack,
 } from "livekit-client";
 
-import { bindAudio, microphone, useAudio } from "./audioSettings";
+import { bindAudio, microphone, callVolume } from "./audioSettings";
 export type CallParticipant = {
   participantId: string;
   nickname: string;
@@ -74,9 +74,7 @@ export function createLiveCall(
   // 원음으로 듣는 동안에도 내 통역 트랙과 사용자가 고른 음량은 유지한다.
   function applyGain(track: RemoteAudioTrack) {
     track.setVolume(
-      interpretationEnabled
-        ? (interpretationGain * useAudio.getState().listen) / 100
-        : 0,
+      interpretationEnabled ? interpretationGain * callVolume() : 0,
     );
   }
 
@@ -116,9 +114,7 @@ export function createLiveCall(
       const gain = Object.hasOwn(personalVolumes, participant.identity)
         ? personalVolumes[participant.identity] / 100
         : 1;
-      participant.setVolume(
-        replaced ? 0 : (gain * useAudio.getState().listen) / 100,
-      );
+      participant.setVolume(replaced ? 0 : gain * callVolume());
     }
     // SDK는 퇴장한 사람을 발화자 목록에 잠시 남겨 둔다.
     const speaking = room.activeSpeakers

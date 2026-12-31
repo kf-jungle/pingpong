@@ -20,6 +20,8 @@ import { Link, MemoryRouter, Route, Routes } from "react-router";
 import * as roomTerms from "../glossary/roomTerms";
 import * as roomApi from "./roomApi";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
+import { bindAudio, useAudio } from "../call/audioSettings";
+import type { Room } from "livekit-client";
 import * as liveCall from "../call/liveCall";
 import { useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
@@ -548,6 +550,49 @@ function mockVoiceConnection() {
   }));
   return { join, setMicrophone, startSound };
 }
+
+test("지정한 헤드셋이 빠지면 통화방에 마이크 연결 해제 안내를 표시한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  mockVoiceConnection();
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/livekit-token")
+      ? Response.json({ livekit_token: current.livekitToken })
+      : details(),
+  );
+  openRoom("/rooms/current");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "현재 방 음성 채널 입장" }),
+  );
+  await screen.findByText("음성 연결됨");
+  const devices = Object.assign(new EventTarget(), {
+    enumerateDevices: async () => [],
+  });
+  const previous = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  Object.defineProperty(navigator, "mediaDevices", {
+    value: devices,
+    configurable: true,
+  });
+  const setMicrophoneEnabled = vi.fn().mockResolvedValue(undefined);
+  const unbind = bindAudio(
+    { localParticipant: { setMicrophoneEnabled } } as unknown as Room,
+    vi.fn(),
+  );
+  try {
+    useAudio.setState({ input: "headset", output: "headset" });
+    devices.dispatchEvent(new Event("devicechange"));
+    const alert = await screen.findByText(/마이크 연결이 끊겼어요/);
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(setMicrophoneEnabled).toHaveBeenCalledWith(false);
+  } finally {
+    act(() => {
+      unbind();
+      useAudio.setState({ input: "", output: "" });
+    });
+    if (previous) Object.defineProperty(navigator, "mediaDevices", previous);
+    else Reflect.deleteProperty(navigator, "mediaDevices");
+  }
+});
 
 test("왼쪽 음성 채널에서 최초 입장과 재입장마다 마이크를 끈 채 한 번만 연결한다", async () => {
   vi.stubEnv("DEV", false);
