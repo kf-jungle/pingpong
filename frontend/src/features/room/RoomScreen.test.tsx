@@ -1342,6 +1342,70 @@ async function checkPartyDenial(stage: "미리보기" | "입장") {
   }
 }
 
+test.each([
+  [409, "ROOM_FULL", "방이 가득 찼어요"],
+  [404, "INVITE_NOT_FOUND", "잘못된 초대 코드"],
+  [410, "INVITE_EXPIRED", "만료된 초대"],
+] as const)(
+  "공개 파티에서 로그인이 만료된 뒤 게스트로 제출하면 %i 거절 사유가 보인다",
+  async (status, code, message) => {
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("crypto", webcrypto);
+    vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({
+      state: "none",
+    });
+    const party = partiesFixture.items[0];
+    const invite = "/api/v1/invites/" + party.invite_code;
+    let expired = false;
+    const lookup = vi.fn(() => Response.json(party));
+    const join = vi.fn(() => Response.json({ code }, { status }));
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path === "/api/v1/me")
+        return expired
+          ? Response.json({ code: "LOGIN_REQUIRED" }, { status: 401 })
+          : Response.json(memberFixture);
+      if (path === "/api/v1/servers") return Response.json({ items: [] });
+      if (path.startsWith("/api/v1/rooms"))
+        return Response.json(partiesFixture);
+      if (path === invite) return lookup();
+      if (path === invite + "/join" && init.method === "POST") return join();
+      throw new Error("예상하지 않은 요청");
+    });
+    history.replaceState(null, "", "/screens/home");
+    try {
+      render(<App />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: party.name + " 참여하기" }),
+      );
+      const submit = () => screen.findByRole("button", { name: "임시방 입장" });
+      const first = await submit();
+      expired = true;
+      fireEvent.click(first);
+      await screen.findByText(/다시 로그인하거나 게스트로 입장/);
+      expect(join).not.toHaveBeenCalled();
+      fireEvent.change(screen.getByLabelText("닉네임"), {
+        target: { value: "손님" },
+      });
+      for (const box of screen.getAllByRole("checkbox", { name: /필수/ }))
+        fireEvent.click(box);
+      fireEvent.click(await submit());
+      await screen.findByText(message, { exact: false });
+      expect(join).toHaveBeenCalledTimes(1);
+      if (code === "ROOM_FULL") {
+        fireEvent.click(
+          screen.getByRole("button", { name: "빈자리 다시 확인" }),
+        );
+        await submit();
+        expect(lookup).toHaveBeenCalledTimes(2);
+        expect(join).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      history.replaceState(null, "", "/");
+      localStorage.removeItem("pingpong:member");
+    }
+  },
+);
+
 test.each(["숫자 코드", "링크", "만석 재조회"])(
   "%s에서 내보낸 계정은 양식과 재시도 없이 거절 안내만 본다",
   async (route) => {

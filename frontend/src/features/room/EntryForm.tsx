@@ -418,6 +418,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   if (
     invite &&
     state?.partySearch &&
+    (import.meta.env.DEV || member) &&
     !busy &&
     !checkPreviousJoin &&
     !uncertain &&

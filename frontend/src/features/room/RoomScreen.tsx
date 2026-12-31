@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
+import { useMember } from "../account/account";
 import { useInvitation } from "../onboarding/invitation";
 import { WebScreen } from "../../app/WebScreen";
 import { ReentryDenied } from "./ReentryDenied";
@@ -27,6 +28,7 @@ import "./room.css";
 
 function Invite({ code, preview }: { code: string; preview?: Preview }) {
   const { state } = useLocation();
+  const member = useMember();
   const query = useQuery({
     queryKey: ["invite", code],
     // 오프라인에서도 대기 화면에 머물지 않고 재시도 방법을 보여 준다.
@@ -48,6 +50,7 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
   if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
   if (
     state?.partySearch &&
+    (import.meta.env.DEV || member) &&
     query.isError &&
     !query.data &&
     query.error instanceof ApiError &&
