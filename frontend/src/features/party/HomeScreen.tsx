@@ -2,6 +2,7 @@ import { RoomRecovery } from "../room/RoomRecovery";
 import { ActiveRoomHome } from "../room/CurrentRoom";
 import { Link, useMatch } from "react-router";
 import { useSession } from "../room/session";
+import { PublicParties } from "./PublicParties";
 import "./home.css";
 import { useDemo, recruiting, servers } from "../../app/store";
 import { Agent } from "../agent/Agent";
@@ -88,9 +89,12 @@ export function HomeScreen() {
                 ) : (
                   <RoomRecovery />
                 ))}
+              {onHome && !current && <PublicParties />}
               <div className="mk2 directory-intro home-party">
                 <div>
-                  <h2>게임 서버</h2>
+                  <h2>
+                    게임 서버 <small>시연용</small>
+                  </h2>
                   <p className="mut">
                     서버에 들어가서 파티를 고르거나 직접 만들어 보세요.
                   </p>

@@ -181,7 +181,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `nickname` | string | O | 닉네임 | 명세 |
 | `tag` | string | O | 식별번호 4자리. 앞자리 0을 유지하는 문자열 | 명세 |
 | `avatar_url` | string 또는 null | O | 프로필 사진 주소. 없으면 `null` | 명세 |
-| `status` | string | X | 활동 상태. 친구 목록과 서버 멤버에 포함. 내 정보에는 아직 없음. `online` 외의 값은 미정 | 명세 |
+| `status` | string | X | 활동 상태. 친구 목록과 서버 멤버에서 확인할 수 있을 때만 포함. 내 정보에는 아직 없음. `online` 외의 값은 미정 | 명세 |
 | `has_password` | boolean | X | 비밀번호 설정 여부. 내 정보에만 포함 | 명세 |
 
 ```json

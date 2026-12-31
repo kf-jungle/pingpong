@@ -211,7 +211,7 @@ test("로그인하지 않았으면 서버를 먼저 보여 주고 로그인한 �
   expect(dialog.getByRole("link", { name: "Google로 계속하기" })).toBeTruthy();
   fireEvent.click(dialog.getByRole("link", { name: "이메일로 계속하기" }));
   await screen.findByRole("heading", { name: "로그인" });
-  expect(readReturnPath()).toBe("/s/Qm4Zt8");
+  expect(readReturnPath()?.path).toBe("/s/Qm4Zt8");
 
   // 로그인이 끝나면 로그인 화면이 저장한 초대로 보낸다.
   act(() => useAccount.setState({ status: "member", member }, true));

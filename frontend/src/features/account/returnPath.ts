@@ -1,34 +1,69 @@
 import { z } from "zod";
+import { nicknameLimit } from "../room/roomApi";
 
 const key = "pingpong:return";
 // 가입 대기 시간과 같다. 한참 뒤의 로그인이 잊고 있던 초대로 이어지지 않게 한다.
 const lifetime = 30 * 60 * 1000;
-// 방과 서버의 초대 화면만 허용한다. 저장소 값이 바뀌어도 다른 사이트로 이동하지 않는다.
+// 방과 서버의 초대 화면, 친구 요청 화면만 허용한다. 저장소 값이 바뀌어도 다른 사이트로 이동하지 않는다.
 const allowed = /^\/(?:[is]\/[A-Za-z0-9_-]+|\d{6})$/;
-const saved = z.object({ path: z.string().regex(allowed), at: z.number() });
+export const friendDraft = z.object({
+  nickname: z
+    .string()
+    .trim()
+    .min(1)
+    .max(nicknameLimit)
+    .refine((value) => !value.includes("\0")),
+  tag: z.string().regex(/^\d{4}$/),
+});
+const saved = z.union([
+  z.object({ path: z.string().regex(allowed), at: z.number() }),
+  z.object({
+    path: z.literal("/screens/friend-requests"),
+    draft: friendDraft,
+    at: z.number(),
+  }),
+]);
+
+export function rememberFriendRequest(nickname: string, tag: string) {
+  const result = friendDraft.safeParse({ nickname, tag });
+  if (!result.success) return false;
+  return remember({
+    path: "/screens/friend-requests",
+    draft: result.data,
+    at: Date.now(),
+  });
+}
 
 /** 로그인한 뒤 돌아올 초대 화면을 저장한다. */
 export function rememberReturnPath(path: string) {
   if (!allowed.test(path)) return;
+  remember({ path, at: Date.now() });
+}
+
+function remember(value: z.infer<typeof saved>) {
   try {
-    sessionStorage.setItem(key, JSON.stringify({ path, at: Date.now() }));
+    sessionStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     // 저장소가 막혀 있으면 로그인 뒤 홈에서 초대 코드를 다시 입력한다.
-    return;
+    return false;
   }
 }
 
 export function readReturnPath() {
   try {
-    const value = saved.safeParse(
-      JSON.parse(sessionStorage.getItem(key) ?? "null"),
-    );
-    return value.success && Date.now() - value.data.at < lifetime
-      ? value.data.path
-      : null;
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const value = saved.safeParse(JSON.parse(raw));
+    if (value.success) {
+      const age = Date.now() - value.data.at;
+      if (age >= 0 && age < lifetime) return value.data;
+    }
   } catch {
-    return null;
+    // 읽을 수 없는 복귀 정보도 다음 계정에 넘기지 않는다.
   }
+  clearReturnPath();
+  return null;
 }
 
 export function clearReturnPath() {

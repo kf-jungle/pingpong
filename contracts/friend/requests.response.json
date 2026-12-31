@@ -1,0 +1,21 @@
+{
+  "received": [],
+  "sent": [
+    {
+      "request_id": "fr_1",
+      "from_user": {
+        "user_id": "u_1",
+        "nickname": "민수",
+        "tag": "0427",
+        "avatar_url": null
+      },
+      "to_user": {
+        "user_id": "u_2",
+        "nickname": "Emma",
+        "tag": "1183",
+        "avatar_url": null
+      },
+      "created_at": "2026-12-30T12:00:00Z"
+    }
+  ]
+}
