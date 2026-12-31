@@ -95,6 +95,9 @@ class RoomGlossaryController {
     @ApiResponse(responseCode = "200", description = "미리 보기 생성", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 원래 표현이나 뜻이 비었거나 너무 김")
     @ApiResponse(
+            responseCode = "429",
+            description = "`AI_LIMIT_REACHED`: 오늘 쓸 수 있는 AI 횟수를 다 씀. 한국 시간 자정에 다시 쓸 수 있음")
+    @ApiResponse(
             responseCode = "502",
             description = "`AI_FAILED`: 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음")
     @PostMapping("/rooms/{room_id}/glossary/preview")

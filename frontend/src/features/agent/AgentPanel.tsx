@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
 import { ArrowUp, Bot, Lock, X } from "lucide-react";
+import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
 import {
   currentMember,
@@ -40,7 +41,8 @@ const examples = [
 const maxSentence = 200;
 
 type Turn = { text: string } & (
-  { status: "waiting" | "failed" } | { status: "draft"; draft: RoomDraft }
+  | { status: "waiting" | "failed" | "limited" }
+  | { status: "draft"; draft: RoomDraft }
 );
 
 /** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
@@ -275,7 +277,10 @@ export function AgentPanel({
     } catch (error) {
       if (current.signal.aborted) return;
       noteLoginRequired(error);
-      setTurn({ text: sentence, status: "failed" });
+      setTurn({
+        text: sentence,
+        status: aiLimitReached(error) ? "limited" : "failed",
+      });
       const now = currentMember();
       if (
         now &&
@@ -351,7 +356,11 @@ export function AgentPanel({
                 </div>
               ) : (
                 <div className="ai-bubble">
-                  <p role="alert">초안을 만들지 못했어요.</p>
+                  <p role="alert">
+                    {turn.status === "limited"
+                      ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
+                      : "초안을 만들지 못했어요."}
+                  </p>
                   <div className="ai-choices">
                     <button
                       type="button"
@@ -361,13 +370,15 @@ export function AgentPanel({
                     >
                       직접 만들기
                     </button>
-                    <button
-                      type="button"
-                      className="ai-primary"
-                      onClick={() => ask(turn.text)}
-                    >
-                      다시 시도
-                    </button>
+                    {turn.status === "failed" && (
+                      <button
+                        type="button"
+                        className="ai-primary"
+                        onClick={() => ask(turn.text)}
+                      >
+                        다시 시도
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

@@ -44,6 +44,9 @@ class RoomDraftController {
             responseCode = "422",
             description =
                     "`CONSENT_REQUIRED`: 계정의 AI 처리 동의가 꺼져 있거나 아직 동의하지 않음. `PATCH /me`로 동의한 뒤 다시 요청")
+    @ApiResponse(
+            responseCode = "429",
+            description = "`AI_LIMIT_REACHED`: 오늘 쓸 수 있는 AI 횟수를 다 씀. 한국 시간 자정에 다시 쓸 수 있음")
     @ApiResponse(responseCode = "502", description = "`AI_FAILED`: 초안 생성 실패")
     @PostMapping("/rooms/draft")
     DraftRoomResponse draftRoom(
@@ -61,6 +64,9 @@ class RoomDraftController {
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "문구 생성", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "429",
+            description = "`AI_LIMIT_REACHED`: 오늘 쓸 수 있는 AI 횟수를 다 씀. 한국 시간 자정에 다시 쓸 수 있음")
     @ApiResponse(responseCode = "502", description = "`AI_FAILED`: 문구 생성 실패")
     @PostMapping("/rooms/{room_id}/invite-message")
     CreateInviteMessageResponse createInviteMessage(

@@ -500,3 +500,16 @@ test("다시 시도해도 새로 적던 글은 지우지 않는다", async () =>
   await screen.findByText("이렇게 만들까요?");
   expect(field("만들고 싶은 방").value).toBe("다른 방");
 });
+
+test("하루 횟수를 다 썼으면 다시 시도 없이 직접 만들게 한다", async () => {
+  answer.mockResolvedValue(
+    Response.json({ code: "AI_LIMIT_REACHED" }, { status: 429 }),
+  );
+  await ask("칼바람 할 사람");
+  await screen.findByText(
+    "오늘 쓸 수 있는 AI 횟수를 다 썼어요. 내일 다시 쓸 수 있어요.",
+  );
+  expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
+  await press("직접 만들기");
+  await screen.findByRole("dialog", { name: "임시방 만들기" });
+});

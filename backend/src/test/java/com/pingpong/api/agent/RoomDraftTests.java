@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -37,6 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -61,12 +64,19 @@ class RoomDraftTests {
     @Autowired JsonMapper json;
     @Autowired JdbcTemplate db;
     @Autowired RoomTokenService tokens;
+    @Autowired StringRedisTemplate redis;
+    @Autowired AiQuota quota;
     @MockitoBean TextAi ai;
     private MockMvc mvc;
 
     @BeforeEach
     void setup(@Autowired WebApplicationContext context, @Autowired FilterChainProxy security) {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+    }
+
+    @AfterEach
+    void clearUsage() {
+        redis.delete(redis.keys("ai_usage:*"));
     }
 
     private static String contract(String name) throws Exception {
@@ -322,6 +332,37 @@ class RoomDraftTests {
                             any(),
                             argThat(it -> it.contains("Korean") && it.contains("polite")),
                             anyMap());
+        }
+
+        @Test
+        @DisplayName("회원의 방 초안과 초대 문구를 합쳐 세고, 하루 횟수를 다 쓰면 AI 를 부르지 않는다")
+        void sharesDailyLimitWithDraft() throws Exception {
+            db.update(
+                    "INSERT INTO users (user_id, nickname, tag, ai_processing_consent) VALUES ('u_56', '플레이어', '0056', true)");
+            try {
+                db.update(
+                        "UPDATE participants SET user_id = 'u_56', guest_id = NULL WHERE participant_id = 'p_56'");
+                answer("칼바람 방에 초대해요.");
+                for (int i = 0; i < 99; i++) quota.use("u_56");
+
+                invite("{\"lang\":\"ko\",\"tone\":\"plain\"}").andExpect(status().isOk());
+                clearInvocations(ai);
+
+                invite("{\"lang\":\"ko\",\"tone\":\"plain\"}")
+                        .andExpect(status().isTooManyRequests())
+                        .andExpect(jsonPath("$.code").value("AI_LIMIT_REACHED"));
+                mvc.perform(
+                                post("/api/v1/rooms/draft")
+                                        .session(DraftRoom.member())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"text\":\"한 판\"}"))
+                        .andExpect(status().isTooManyRequests())
+                        .andExpect(jsonPath("$.code").value("AI_LIMIT_REACHED"));
+                verifyNoInteractions(ai);
+            } finally {
+                db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
+                db.update("DELETE FROM users WHERE user_id = 'u_56'");
+            }
         }
 
         @ParameterizedTest

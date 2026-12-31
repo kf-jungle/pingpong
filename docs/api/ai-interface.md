@@ -435,14 +435,16 @@ sequenceDiagram
 
 모델은 `TEXT_AI_MODEL`, 키는 `OPENAI_API_KEY`로 정한다. 둘 중 하나라도 비우면 호출하지 않고 `AI_FAILED`로 답한다. 요청과 응답이 OpenAI에 저장되지 않게 `store: false`로 보내고, 8초 안에 답이 없으면 실패로 처리한다. 초대 링크, 참여자, 토큰은 보내지 않는다.
 
+<a id="ai-daily-limit"></a>**하루 횟수**　방 초안, 초대 문구, 용어 뜻 변환을 합쳐 한 사람이 하루에 100번까지 쓴다. 회원 ID 또는 게스트 ID로 세고, 한국 시간 자정에 새로 센다. AI를 부르기 직전에 Redis `ai_usage:{날짜}:{ID}`를 1 늘리며, 키는 만든 뒤 이틀이 지나면 지워진다. 넘으면 AI를 부르지 않고 429 `AI_LIMIT_REACHED`로 답한다. 사용자가 누르지 않아도 부르는 채팅 번역은 만들 때 따로 정한다.
+
 Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰는 API는 **REST API 명세서** 참고.
 
 | 우선순위 | 기능 | 호출 경로 | AI에 보내는 것 | AI에서 받는 것 | 실패 시 |
 |---|---|---|---|---|---|
-| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED`, `CONSENT_REQUIRED` |
-| P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED` |
+| P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED`, `CONSENT_REQUIRED`, `AI_LIMIT_REACHED` |
+| P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
-| P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`. 직접 입력으로 등록 |
+| P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`, `AI_LIMIT_REACHED`. 직접 입력으로 등록 |
 | P1 | 역번역 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | 보관 중인 원문과 번역문 | 역번역, 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED` |
 | P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
 | P0 | 비공개 음성 명령 해석 | `POST /internal/voice-commands` | 발화와 권한 범위 | 명령, 인자, 확인 요청 | `AI_FAILED` |
