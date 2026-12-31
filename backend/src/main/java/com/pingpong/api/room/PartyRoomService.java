@@ -40,9 +40,6 @@ class PartyRoomService {
     private static final Logger log = LoggerFactory.getLogger(PartyRoomService.class);
 
     static final String NOTICE_VERSION = "room-entry-v1";
-    private static final int MAX_ROOM_NAME_LENGTH = 26;
-    private static final int MIN_CAPACITY = 2;
-    private static final int MAX_CAPACITY = 10;
     static final int DEFAULT_PAGE_SIZE = 20;
     static final int MAX_PAGE_SIZE = 100;
     private static final int CODE_ATTEMPTS = 16;
@@ -90,9 +87,9 @@ class PartyRoomService {
     @Transactional
     public CreateRoomResponse create(
             CreateRoomRequest request, Supplier<CurrentUser> identify, String inviteBase) {
-        if (Names.invalid(request.name(), MAX_ROOM_NAME_LENGTH)
-                || request.capacity() < MIN_CAPACITY
-                || request.capacity() > MAX_CAPACITY
+        if (Names.invalid(request.name(), RoomLimits.MAX_NAME_LENGTH)
+                || request.capacity() < RoomLimits.MIN_CAPACITY
+                || request.capacity() > RoomLimits.MAX_CAPACITY
                 || !Games.supports(request.game(), request.map())) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }

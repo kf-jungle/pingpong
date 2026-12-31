@@ -1,37 +1,29 @@
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
-import {
-  noteEntryLanguages,
-  prepareMemberEntry,
-  useMember,
-} from "../account/account";
+import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
-import { clearReturnPath } from "../account/returnPath";
-import { RequiredField } from "./formFields";
+import { Capacity, RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
 import { Navigate, useLocation, useNavigate } from "react-router";
-import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { RoomDialog } from "./RoomDialog";
-import { read, servers, switchServer, update } from "../../app/store";
+import { servers, switchServer } from "../../app/store";
 import { ApiError } from "../../shared/api/client";
 import { roomEntryNotice } from "../onboarding/roomEntryNotice";
-import { useInvitation } from "../onboarding/invitation";
 import {
-  enterRoom,
   entryOutcomeUnknown,
   gameName,
   games,
   inRoomElsewhere,
   languages,
+  mapName,
   nameLengthError,
   nicknameLimit,
   roomNameLimit,
-  requireRoomConnection,
   roomEntryError,
   roomError,
-  roomProfile,
   type Preview,
 } from "./roomApi";
 import {
@@ -40,7 +32,9 @@ import {
   needsConfirmation,
 } from "./entryWarning";
 import { useSession } from "./session";
-import { rememberLanguages, savedLanguages } from "./savedLanguages";
+import { savedLanguages } from "./savedLanguages";
+import { roomDraftSchema, type RoomDraft } from "./roomDraft";
+import { entryKey, useRoomEntry } from "./useRoomEntry";
 
 function options(list: Record<string, string>) {
   return Object.entries(list).map(([key, name]) => (
@@ -79,48 +73,20 @@ type FieldState = {
   clearError: (...names: FieldName[]) => void;
 };
 
-const minCapacity = 2;
-const maxCapacity = 10;
-
-function Capacity() {
-  const id = useId();
-  const [capacity, setCapacity] = useState(4);
-  // disabled로 막으면 끝 값에 닿는 순간 키보드 위치를 잃으므로 aria-disabled로 알린다.
-  const step = (label: string, sign: string, next: number) => (
-    <button
-      type="button"
-      aria-label={label}
-      aria-disabled={next < minCapacity || next > maxCapacity}
-      onClick={() =>
-        setCapacity(Math.min(maxCapacity, Math.max(minCapacity, next)))
-      }
-    >
-      {sign}
-    </button>
-  );
-  return (
-    <div className="room-capacity" role="group" aria-labelledby={id}>
-      <span id={id}>최대 인원</span>
-      <div>
-        {step("한 명 줄이기", "−", capacity - 1)}
-        <output aria-live="polite">{capacity}명</output>
-        {step("한 명 늘리기", "+", capacity + 1)}
-      </div>
-      <input type="hidden" name="capacity" value={capacity} />
-    </div>
-  );
-}
-
 function RoomSettings({
   temporary,
+  draft,
   errors,
   clearError,
-}: { temporary: boolean } & FieldState) {
+}: { temporary: boolean; draft?: RoomDraft } & FieldState) {
   const { state } = useLocation();
-  const game =
-    typeof state?.game === "string" && Object.hasOwn(games, state.game)
-      ? state.game
-      : "pubg";
+  const [game, setGame] = useState<string>(
+    draft?.game ??
+      (typeof state?.game === "string" && Object.hasOwn(games, state.game)
+        ? state.game
+        : "pubg"),
+  );
+  const [capacity, setCapacity] = useState(draft?.capacity ?? 4);
   return (
     <fieldset className="room-fields room-settings">
       <legend>방 설정</legend>
@@ -128,28 +94,39 @@ function RoomSettings({
         label="방 이름"
         name="room"
         placeholder="예) 듀오 연습"
+        defaultValue={draft?.name}
         error={errors.room}
         onChange={() => clearError("room")}
       />
       <label>
         게임
-        <select name="game" defaultValue={game}>
+        <select
+          name="game"
+          value={game}
+          onChange={(event) => setGame(event.target.value)}
+        >
           {options(games)}
         </select>
       </label>
-      <Capacity />
-      {temporary ? (
+      {draft?.map && draft.game === game && (
+        <input type="hidden" name="map" value={draft.map} />
+      )}
+      <Capacity value={capacity} onChange={setCapacity} />
+      {temporary && !draft ? (
         <input type="hidden" name="visibility" value="private" />
       ) : (
         <>
           <label className="room-wide">
             공개 범위
-            <select name="visibility">
+            <select
+              name="visibility"
+              defaultValue={draft?.visibility ?? "private"}
+            >
               <option value="private">비공개 · 초대만</option>
               <option value="public">공개</option>
             </select>
           </label>
-          <p>{glossaryNotice}</p>
+          {!temporary && <p>{glossaryNotice}</p>}
         </>
       )}
     </fieldset>
@@ -314,7 +291,7 @@ function InviteBanner({ info }: { info: Preview }) {
       <p>
         {[
           gameName(info.game),
-          info.map,
+          info.map && mapName(info.game, info.map),
           `현재 ${info.participants}/${info.capacity}명`,
           info.langs.map((lang) => languages[lang]).join(", "),
         ]
@@ -333,7 +310,6 @@ type Invitation = {
   refresh: () => Promise<{ isSuccess: boolean }>;
 };
 
-const entryKey = ["room", "entry"];
 // 오류는 누른 버튼 위에 끼어들어, 버튼이 화면 맨 아래에 있으면 일부가 화면 밖으로 밀린다.
 const reveal = (error: HTMLElement | null) =>
   error?.scrollIntoView?.({ block: "nearest" });
@@ -351,8 +327,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
     ai_processing: false,
     transcript: false,
   });
+  // AI 창에서 이미 확인한 방 설정은 채워 두고, 남은 프로필과 동의부터 받는다.
+  const [draft] = useState(
+    () =>
+      (!invite && roomDraftSchema.safeParse(state?.draft).data) || undefined,
+  );
   const [step, setStep] = useState<"server" | "settings" | "profile">(
-    serverDemo ? "server" : "settings",
+    draft ? "profile" : serverDemo ? "server" : "settings",
   );
   const [server, setServer] = useState("");
   const serverParty = serverDemo && step === "server";
@@ -364,46 +345,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const [confirmation, setConfirmation] = useState<FormData | null>(null);
 
   const entering = useIsMutating({ mutationKey: entryKey }) > 0;
-  const enter = useMutation({
-    mutationKey: entryKey,
-    networkMode: "always",
-    retry: false,
-    mutationFn: async ({
-      form,
-      code,
-    }: {
-      form: FormData;
-      code?: string;
-      unconfirmed: boolean;
-    }) => {
-      requireRoomConnection();
-      await prepareMemberEntry();
-      return enterRoom(form, code);
-    },
-    // 요청 중 다른 화면으로 이동해도 서버에서 확정한 입장 정보는 보존한다.
-    onSuccess(current, { code, form }) {
-      const profile = roomProfile(form);
-      rememberLanguages(profile.speakLang, profile.listenLang);
-      noteEntryLanguages(profile);
-      clearReturnPath();
-      useSession.setState({
-        current: {
-          ...current,
-          entryCode: code,
-          entry: { ...profile, session: current },
-          ...(code ? {} : { freshHost: true }),
-        },
-      });
-      if (!code) return;
-      if (useInvitation.getState().pending?.code === code) {
-        useInvitation.setState({ pending: null });
-      }
-      if (!import.meta.env.DEV) return;
-      const input = read().code;
-      if (input === code || input === "/i/" + code) update({ code: "" });
-    },
-    gcTime: 0,
-  });
+  const enter = useRoomEntry();
   const errorCode = enter.error instanceof ApiError ? enter.error.code : null;
   const uncertain = enter.isError && entryOutcomeUnknown(enter.error);
   const [recovering, setRecovering] = useState(false);
@@ -637,7 +579,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           hidden={!settings}
           disabled={busy || (!settings && !profile)}
         >
-          <RoomSettings temporary={!serverDemo} {...fields} />
+          <RoomSettings temporary={!serverDemo} draft={draft} {...fields} />
         </fieldset>
       )}
       <fieldset

@@ -186,7 +186,7 @@ export const endpoints = {
     priority: "P0",
     owner: "상철",
     detail: "자연어 입력으로 방 설정 초안 받기",
-    screen: "party-confirm",
+    screen: "home",
     auth: "User",
   },
   R022: {
@@ -239,7 +239,7 @@ export const endpoints = {
     path: "/rooms/{room_id}/invite-message",
     priority: "P0",
     owner: "상철",
-    detail: "초대 문구 번역 생성",
+    detail: "고른 언어와 말투로 초대 문구 만들기",
     screen: "party-invite",
     auth: "Participant",
   },

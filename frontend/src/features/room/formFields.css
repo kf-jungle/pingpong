@@ -1,4 +1,4 @@
-/* 방 만들기, 초대 입장, 방 용어집이 함께 쓴다. 화면마다 있는 input, label, p의 기본 모양보다 앞서도록 범위를 적는다. */
+/* 방 만들기, 초대 입장, 방 용어집, AI 창이 함께 쓴다. 화면마다 있는 input, label, p의 기본 모양보다 앞서도록 범위를 적는다. */
 .room-required::after {
   content: " *";
   content: " *" / "";
@@ -21,12 +21,12 @@
   gap: 6px;
 }
 /* 서비스 글꼴에 없는 일본어와 중국어는 더 큰 글꼴로 그려진다. 고를 때 아래가 밀리지 않게 버튼 높이를 고정한다. */
-:is(.room-page, .cr-dialog) .pp-choice label {
+:is(.room-page, .cr-dialog, .ai-panel) .pp-choice label {
   position: relative;
   display: block;
   height: 44px;
 }
-:is(.room-page, .cr-dialog) .pp-choice input {
+:is(.room-page, .cr-dialog, .ai-panel) .pp-choice input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -57,6 +57,10 @@
   color: white;
   /* 고대비 모드가 색을 바꾸면 어느 언어를 골랐는지 보이지 않는다. */
   forced-color-adjust: none;
+}
+.pp-soft input:checked + span {
+  background: #f2edff;
+  color: #5800db;
 }
 .pp-choice input:focus-visible + span {
   outline: 2px solid #6600ff;

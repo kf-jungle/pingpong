@@ -47,6 +47,7 @@ import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomParticipants } from "./RoomParticipants";
+import { InviteMessage } from "./InviteMessage";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
@@ -189,6 +190,7 @@ function HostInvite({
           초대 링크 복사
         </button>
       </div>
+      <InviteMessage session={session} link={link} />
       <div className="cr-actions">
         <b>초대 코드</b>
         <button

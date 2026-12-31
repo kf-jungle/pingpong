@@ -49,7 +49,7 @@ flowchart LR
     R --> W
     W -->|"내부 HTTP"| S
     S --> D
-    S -->|"텍스트 AI"| A["Amazon Bedrock"]
+    S -->|"텍스트 AI"| A["OpenAI"]
     B -->|"파일"| F[("S3")]
 ```
 
@@ -62,7 +62,7 @@ flowchart LR
 | 음성, 화면 공유, 자막 | LiveKit | 3 (화면 공유는 LiveKit SDK) |
 | 방 설정, 합친 용어집, 통화 중 바뀐 설정 | Redis (Spring Boot → 워커) | 3 |
 | 통역 상태, 품질 기록, 음성 명령 | 내부 HTTP (워커 → Spring Boot) | 3 |
-| 채팅 번역, 초대 문구, 방 초안, 에이전트 | Spring Boot가 Bedrock 호출 | 3 |
+| 채팅 번역, 초대 문구, 방 초안, 에이전트 | Spring Boot가 OpenAI 호출 | 3 |
 | 첨부 파일, 목소리 녹음 | S3에 바로 업로드 (주소는 Spring Boot가 발급) | 1 |
 
 - 브라우저의 서비스 API 요청은 Spring Boot가 받는다. 브라우저가 직접 연결하는 대상은 음성용 LiveKit과 서명 URL로 파일을 주고받는 S3다. Python 워커는 HTTP 요청을 받지 않는다.
@@ -202,7 +202,7 @@ sequenceDiagram
 | 방 생성은 로그인 사용자만, 초대받은 사용자는 가입 없이 입장 | 상철 |
 | 방 용어 등록은 참여자 누구나 | 상철 |
 | 이메일 로그인은 비밀번호 방식, 인증번호는 가입과 재설정에만 사용 | 상철 |
-| 브라우저 요청과 텍스트 AI(Bedrock)는 Spring Boot, 통역은 Python 워커. 워커는 설정을 Redis에서 읽고 결과를 내부 HTTP로 전달. 음성은 LiveKit | 팀 아키텍처 문서 (12-23 반영) |
+| 브라우저 요청과 텍스트 AI(OpenAI)는 Spring Boot, 통역은 Python 워커. 워커는 설정을 Redis에서 읽고 결과를 내부 HTTP로 전달. 음성은 LiveKit | 팀 아키텍처 문서 (12-23 반영) |
 | RDS와 Redis 쓰기는 Spring Boot만 담당 | 팀 아키텍처 문서 |
 | 합친 용어집은 버전별 Redis 스냅샷으로 전달 | PRD 5-2 |
 | GPU 승인 전에는 상용 음성 API로 개발 | 팀 아키텍처 문서 |

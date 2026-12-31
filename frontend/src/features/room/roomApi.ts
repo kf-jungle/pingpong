@@ -12,6 +12,7 @@ import {
   invitePath,
   roomCode as code,
   roomIdSchema as id,
+  type Lang,
   type RoomDetail,
 } from "./roomSchemas";
 export { invitePath };
@@ -27,6 +28,15 @@ export const games = {
 };
 export function gameName(key: string) {
   return Object.hasOwn(games, key) ? games[key as keyof typeof games] : key;
+}
+export const gameMaps: Partial<
+  Record<keyof typeof games, Record<string, string>>
+> = { pubg: { erangel: "에란겔" } };
+export function mapName(game: string, key: string) {
+  const maps: Record<string, string> = Object.hasOwn(gameMaps, game)
+    ? (gameMaps[game as keyof typeof games] ?? {})
+    : {};
+  return Object.hasOwn(maps, key) ? maps[key] : key;
 }
 export const languages = {
   ko: "한국어",
@@ -229,6 +239,7 @@ export async function enterRoom(form: FormData, inviteCode?: string) {
     : {
         name: text("room"),
         game: text("game"),
+        ...(text("map") && { map: text("map") }),
         capacity: Number(text("capacity")),
         visibility: text("visibility"),
         ...entry,
@@ -316,6 +327,27 @@ export function issueCode(session: RoomSession) {
     {
       params: { room_id: session.roomId },
       headers: { Authorization: "Bearer " + session.roomToken },
+    },
+  );
+}
+export type InviteTone = "friendly" | "plain";
+/** 방 이름과 게임으로 만든 한 줄 초대 문구. 초대 링크는 들어 있지 않다. */
+export function createInviteMessage(
+  session: RoomSession,
+  lang: Lang,
+  tone: InviteTone,
+  signal: AbortSignal,
+) {
+  return roomRequest(
+    "R027",
+    z
+      .object({ lang: z.literal(lang), text: z.string().trim().min(1) })
+      .transform((data) => data.text),
+    {
+      params: { room_id: session.roomId },
+      headers: { Authorization: "Bearer " + session.roomToken },
+      body: { lang, tone },
+      signal,
     },
   );
 }

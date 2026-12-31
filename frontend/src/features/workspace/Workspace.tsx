@@ -1,7 +1,15 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal, flushSync } from "react-dom";
 import { Link, Navigate } from "react-router";
 import {
   Bell,
+  Bot,
   CircleUserRound,
   Compass,
   Gamepad2,
@@ -13,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMember } from "../account/account";
+import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
 import { GameDirectory } from "../party/GameDirectory";
 import { PublicParties } from "../party/PublicParties";
@@ -31,12 +40,18 @@ const nav = [
   ["server-create", "서버 만들기", Plus],
 ] as const;
 
+const phoneWidth = "(max-width: 760px)";
+const isPhone = () => window.matchMedia?.(phoneWidth).matches ?? false;
+function watchPhone(changed: () => void) {
+  const query = window.matchMedia?.(phoneWidth);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+}
+
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
-  const [folded, setFolded] = useState(
-    () => window.matchMedia?.("(max-width: 760px)").matches ?? false,
-  );
+  const [folded, setFolded] = useState(isPhone);
   const setting = Object.hasOwn(settings, id);
   const title = setting
     ? settings[id as keyof typeof settings]
@@ -44,13 +59,25 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       ? panels[id as keyof typeof panels].title
       : null;
   const directory = id === "home" || id === "explore";
+  const agentId = useId();
+  const agentButton = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  // 지금은 방 만들기만 하므로 방을 만들 수 있는 회원의 홈에만 둔다.
+  const agent = id === "home" && !backdrop && member;
+  const phone = useSyncExternalStore(watchPhone, isPhone);
   useEffect(() => {
     if (title && !backdrop) document.title = title + " · PingPong";
   }, [title, backdrop]);
   if (!title) return <Navigate to="/" replace />;
   return (
     <div
-      className={"sc t-b v2 sy-ui" + (folded ? " sy-fold" : "")}
+      className={
+        "sc t-b v2 sy-ui" +
+        (folded ? " sy-fold" : "") +
+        (agent && asking ? " ai-open" : "")
+      }
+      // 휴대폰에서는 AI 창이 화면을 모두 덮는다. 가려진 홈으로 초점이 넘어가지 않게 한다.
+      inert={!!agent && asking && phone}
       data-screen={id}
       data-edge="none"
       data-bt="fill"
@@ -204,6 +231,33 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   <h1>{title}</h1>
                 </div>
                 <div className="ph-x">
+                  {agent && (
+                    <button
+                      type="button"
+                      className="ai-toggle"
+                      ref={agentButton}
+                      aria-expanded={asking}
+                      aria-controls={asking ? agentId : undefined}
+                      onClick={() => setAsking(!asking)}
+                    >
+                      <Bot size={18} aria-hidden="true" />
+                      AI
+                    </button>
+                  )}
+                  {/* 와이어프레임 공통 모양(.sc)이 섞이지 않게 body에 그린다. */}
+                  {agent &&
+                    asking &&
+                    createPortal(
+                      <AgentPanel
+                        id={agentId}
+                        member={agent}
+                        close={() => {
+                          flushSync(() => setAsking(false));
+                          agentButton.current?.focus();
+                        }}
+                      />,
+                      document.body,
+                    )}
                   <Link className="ib" aria-label="친구" to="/screens/friends">
                     <Users size={20} />
                   </Link>
