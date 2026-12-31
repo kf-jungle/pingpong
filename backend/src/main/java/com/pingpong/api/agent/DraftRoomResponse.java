@@ -26,4 +26,8 @@ record DraftRoomResponse(
                         example = "4",
                         requiredMode = RequiredMode.REQUIRED)
                 Integer capacity,
-        @NotNull @Schema(description = "공개 범위. 문장에 없으면 `private`") Visibility visibility) {}
+        @Nullable
+                @Schema(
+                        description = "공개 범위. 문장에서 찾지 못하면 `null`",
+                        requiredMode = RequiredMode.REQUIRED)
+                Visibility visibility) {}
