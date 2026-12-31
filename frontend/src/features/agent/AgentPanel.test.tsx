@@ -63,7 +63,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (init.body) sent.push({ path, body: JSON.parse(String(init.body)) });
     if (path === "/api/v1/rooms/draft") return answer();
-    if (path === "/api/v1/rooms") return create();
+    if (path === "/api/v1/rooms" && init.method === "GET")
+      return Response.json({ items: [], next_before: null });
+    if (path === "/api/v1/rooms" && init.method === "POST") return create();
     return new Response(null, { status: 204 });
   });
 });
