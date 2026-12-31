@@ -174,17 +174,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ## 7. 멤버 · 역할
 
-PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#member-admin)을 따른다. 사용자 정의 역할과 순서는 PP-103에서 다룬다.
+[기본 역할과 관리자 변경](#member-admin) · [서버별 역할과 겸임](#custom-roles)
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P1 | GET | `/servers/{server_id}/members` | 멤버 목록 (역할 포함) | Member |
 | P1 | GET | `/servers/{server_id}/roles` | 역할 목록 | Member |
-| P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | 권한 |
-| P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | 권한 |
-| P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | 권한 |
-| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner (admin) |
-| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner (admin) |
+| P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | Owner |
+| P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | Owner |
+| P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | Owner |
+| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner |
+| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner |
 
 <a id="member-admin"></a>
 
@@ -200,10 +200,33 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 | `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
 | `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
 | `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
+| `members[].role_ids` | 문자열 배열 | 해당 멤버가 맡은 서버별 역할 ID를 상위부터 나열한다. 기본 역할과 관리자는 제외하며, 배정이 없으면 빈 배열이다. |
 
-**R077·R078** 서버 소유자가 다른 멤버의 관리자 권한을 지정하거나 회수한다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
+**R077·R078** 서버 소유자가 다른 멤버에게 관리자 또는 해당 서버의 역할을 부여하거나 회수한다. `role_id`는 `admin` 또는 R073의 역할 ID다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
 
 세 경로 모두 요청자를 로그인 세션으로 식별한다. 로그인하지 않았으면 401 `LOGIN_REQUIRED`, 서버에 속하지 않으면 403 `FORBIDDEN`이다. 소유자가 아닌 사람의 변경과 소유자 본인에 대한 변경도 403이다. 소유자가 서버에 없는 대상을 지정하거나 지원하지 않는 역할 ID를 사용하면 404 `NOT_FOUND`다.
+
+<a id="custom-roles"></a>
+
+### 서버별 역할과 겸임
+
+**R073** 멤버가 조회하면 200과 [역할 목록](../../contracts/member/roles.response.json)을 받는다. `server_id`는 요청한 서버 ID다. `roles`에는 직접 만든 역할만 순서대로 들어가며 처음에는 빈 배열이다.
+
+| 역할 필드 | 형식과 의미 |
+|---|---|
+| `role_id` | 서버가 발급하는 문자열. 이름이나 순서를 바꿔도 유지된다. |
+| `name` | 앞뒤 공백을 제거한 표시 이름, 1~40자 |
+| `color` | `#` 다음에 16진수 여섯 자리. 예를 들어 `#2563EB` |
+| `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
+| `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
+| `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
+
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 네 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
+- **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
+- 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
+
+겸임하면 각 관리 권한을 하나 이상의 역할이 허용하는지 검사한다. 멤버 관리는 두 사람의 가장 높은 역할을 비교해 소유자, 관리자, 서버별 역할, 일반 멤버 순으로 엄격히 하위인 대상만 허용한다. 순위 변경·회수·삭제 후 다음 요청에서 다시 계산한다. 역할 변경은 소유자만 가능하다.
 
 ## 8. 채팅 · 파일
 

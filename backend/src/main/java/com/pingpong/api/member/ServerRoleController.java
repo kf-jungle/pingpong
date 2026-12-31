@@ -5,13 +5,16 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,66 +23,71 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class ServerRoleController {
 
-    @Operation(
-            summary = "[P1] 역할 목록",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** Member
+    private final ServerRoleService roles;
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+    ServerRoleController(ServerRoleService roles) {
+        this.roles = roles;
+    }
+
+    @Operation(summary = "[P1] 역할 목록", description = "멤버가 서버의 사용자 정의 역할을 높은 순으로 조회한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "200", description = "사용자 정의 역할 목록")
+    @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 멤버 아님")
     @GetMapping("/servers/{server_id}/roles")
-    void list(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ServerRolesResponse list(
+            Authentication authentication, @PathVariable("server_id") String serverId) {
+        return roles.list(authentication.getName(), serverId);
     }
 
     @Operation(
-            summary = "[P1] 역할 생성 (이름, 색상, 권한)",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            summary = "[P1] 역할 생성",
+            description = "소유자가 이름, 색상과 두 관리 권한을 지정한다. 새 역할은 맨 아래에 추가한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "201", description = "생성한 역할")
+    @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 소유자 아님")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`")
     @PostMapping("/servers/{server_id}/roles")
-    void create(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.CREATED)
+    ServerRoleResponse create(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @RequestBody CreateServerRoleRequest input) {
+        return roles.create(authentication.getName(), serverId, input);
     }
 
     @Operation(
             summary = "[P1] 역할 수정, 순서 변경",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            description = "소유자가 한 가지 이상 변경한다. 1이 최상위이며 겸임한 역할의 관리 권한은 합산한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "200", description = "수정한 역할")
+    @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 소유자 아님")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 역할 없음")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`")
     @PatchMapping("/servers/{server_id}/roles/{role_id}")
-    void update(
-            @PathVariable("server_id") String serverId, @PathVariable("role_id") String roleId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ServerRoleResponse update(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("role_id") String roleId,
+            @RequestBody UpdateServerRoleRequest input) {
+        return roles.update(authentication.getName(), serverId, roleId, input);
     }
 
-    @Operation(
-            summary = "[P1] 역할 삭제",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+    @Operation(summary = "[P1] 역할 삭제", description = "소유자가 사용자 정의 역할과 해당 배정을 함께 삭제한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "삭제 성공")
+    @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 소유자 아님")
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 역할 없음")
     @DeleteMapping("/servers/{server_id}/roles/{role_id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(
-            @PathVariable("server_id") String serverId, @PathVariable("role_id") String roleId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("role_id") String roleId) {
+        roles.delete(authentication.getName(), serverId, roleId);
     }
 
     @Operation(
