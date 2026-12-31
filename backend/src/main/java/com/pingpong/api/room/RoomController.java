@@ -217,7 +217,8 @@ class RoomController {
                     **우선순위:** P0 · **인증:** Host
 
                     - 대상의 `room_token`을 무효로 하고 LiveKit 연결을 끊는다. 방 전체와 대상에게 `participant.left`(`reason: removed`)를 보낸다.
-                    - 내보낸 회원은 방이 끝날 때까지 같은 방에 다시 들어올 수 없다. 게스트를 내보내면 초대 링크와 발급된 6자리 코드를 바꾸며, 방장은 `GET /rooms/{room_id}`로 새 코드를 확인한다.\
+                    - 회원을 내보내면 방이 끝날 때까지 해당 계정의 재입장을 거절한다. 기존 초대는 유지되므로 로그아웃 후 유효한 초대로 게스트 입장이 가능하다.
+                    - 게스트를 내보내면 초대 링크와 발급된 6자리 코드를 바꾸며, 방장은 `GET /rooms/{room_id}`로 새 코드를 확인한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "204", description = "내보내기 완료. 응답 본문 없음")

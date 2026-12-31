@@ -1605,7 +1605,7 @@ class RoomEntryTests {
     }
 
     @Test
-    @DisplayName("자진 퇴장한 회원은 재입장하고 내보낸 회원은 다른 세션·초대·재시도와 만석에서도 같은 방만 거절한다")
+    @DisplayName("내보낸 계정은 같은 방에 재입장할 수 없지만 게스트는 기존 링크와 숫자 코드를 쓸 수 있다")
     void blocksRemovedAccountInSameParty() throws Exception {
         var room = create();
         var numeric = "/invites/" + issueCode(room);
@@ -1629,6 +1629,12 @@ class RoomEntryTests {
         var next = memberCookie(sessions, user.userId());
         for (var path : List.of(link, numeric)) {
             error(send(guest, path + "/join", body, null, "Cookie", next), 403, "FORBIDDEN");
+        }
+        // 회원 세션이 없으면 같은 사람이 보낸 요청인지 구별할 수 없다.
+        try (var signedOut = browser()) {
+            var joined = success(send(signedOut, link + "/join", body, null));
+            assertThat(leave(room, joined.required("room_token").asString()).statusCode())
+                    .isEqualTo(204);
         }
         try (var newcomer = browser()) {
             success(send(newcomer, numeric + "/join", body, null));

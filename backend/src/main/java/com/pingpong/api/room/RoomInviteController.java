@@ -66,7 +66,7 @@ class RoomInviteController {
     @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "403",
-            description = "`FORBIDDEN`: 방장이 내보낸 회원의 재입장, 중복 참여 또는 기존 요청의 활성 본인이 아님")
+            description = "`FORBIDDEN`: 방장이 내보낸 계정으로 재입장, 중복 참여 또는 기존 요청의 활성 본인이 아님")
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(
             responseCode = "409",

@@ -338,7 +338,7 @@ export function roomEntryError(error: unknown) {
     error.status === 403 &&
     error.code === "FORBIDDEN"
   )
-    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중인지 확인해 주세요. 방장이 내보낸 회원은 방이 끝날 때까지 다시 입장할 수 없어요.";
+    return "한 번에 한 방에만 참여할 수 있어요. 다른 탭에서 참여 중인지 확인해 주세요. 방장이 내보낸 회원은 방이 끝날 때까지 같은 계정으로 다시 입장할 수 없어요.";
   return roomError(error);
 }
 

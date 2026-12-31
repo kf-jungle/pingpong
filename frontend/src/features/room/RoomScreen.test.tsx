@@ -956,7 +956,9 @@ test("입장을 처리하는 동안 기존 방으로 돌아가기를 숨기지 �
   expect((await screen.findByRole("alert")).textContent).toContain(
     "한 번에 한 방에만",
   );
-  expect(screen.getByRole("alert").textContent).toContain("방장이 내보낸 회원");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "방장이 내보낸 회원은 방이 끝날 때까지 같은 계정으로",
+  );
   expect(back.isConnected).toBe(true);
   expect(back).toHaveProperty("disabled", false);
 });
@@ -1534,8 +1536,16 @@ async function manageParticipants() {
 
 test("통화 전에도 방장이 대상을 확인하고 취소하거나 한 번만 내보낸 뒤 새 초대를 확인한다", async () => {
   const { request } = await manageParticipants();
-  expect(screen.getByText(/회원은 이 방이 끝날 때까지/).textContent).toContain(
-    "게스트",
+  const dialog = screen.getByRole("dialog", { name: "방에서 내보낼까요?" });
+  expect(dialog.textContent).toContain("2번 · 팀원님의 통화가 종료돼요.");
+  expect(dialog.textContent).toContain(
+    "방이 끝날 때까지 같은 계정으로는 다시 들어올 수 없어요.",
+  );
+  expect(dialog.textContent).toContain(
+    "로그아웃 후에는 기존 초대 링크나 6자리 코드를 사용해 게스트로 다시 들어올 수 있어요.",
+  );
+  expect(dialog.textContent).toContain(
+    "게스트를 내보내면 기존 초대 링크와 이미 발급한 6자리 코드가 모두 바뀌어요.",
   );
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(request).toHaveBeenCalledTimes(1);
