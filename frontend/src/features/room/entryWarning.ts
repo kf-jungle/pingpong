@@ -10,6 +10,7 @@ type Pending = z.infer<typeof pendingEntry>;
 // 기존 탭에 저장된 경고는 유지하되 요청을 특정할 수 없으므로 복구에는 사용하지 않는다.
 type Warning = Pending | true | null;
 const memory = new Map<Action, Warning>();
+let joinRevision = 0;
 
 export const entryWarning = {
   create:
@@ -29,6 +30,7 @@ function readWarning(action: Action): Warning {
 }
 
 function saveWarning(action: Action, value: Warning) {
+  if (action === "join") joinRevision++;
   memory.set(action, value);
   try {
     const key = "pingpong:entry:" + action;
@@ -58,6 +60,13 @@ export async function canRetryInvite(code: string) {
     previous !== true &&
     previous.target === (await digest(previous.id, code))
   );
+}
+
+export async function clearDeniedInvite(code: string) {
+  // 같은 요청 ID로 다시 입장할 수도 있어 해시를 계산하는 동안 갱신된 경고는 남긴다.
+  const revision = joinRevision;
+  const matches = await canRetryInvite(code).catch(() => false);
+  if (matches && revision === joinRevision) saveWarning("join", null);
 }
 
 export async function beginEntry(body: object, code?: string) {

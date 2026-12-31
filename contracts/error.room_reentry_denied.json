@@ -1,0 +1,4 @@
+{
+  "code": "ROOM_REENTRY_DENIED",
+  "message": "방장이 내보낸 계정은 이 방이 끝날 때까지 다시 입장할 수 없습니다."
+}

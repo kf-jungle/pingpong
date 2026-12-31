@@ -32,6 +32,7 @@ import "./currentRoom.css";
 
 import {
   connectRoomSession,
+  changeRoomVisibility,
   leaveRoomSession,
   refreshRoomSession,
   issueRoomCode,
@@ -45,6 +46,7 @@ import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
@@ -89,7 +91,7 @@ function HostInvite({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
-  const issuing = useRoomSession((s) => s.issuingCode);
+  const issuing = useRoomSession((s) => s.issuingCode || s.removing);
   const issueError = useRoomSession((s) => s.issueError);
   const digits = useRef<HTMLElement>(null);
   const code = issuing ? null : invite.code;
@@ -103,6 +105,7 @@ function HostInvite({
     const state = useRoomSession.getState();
     if (
       state.issuingCode ||
+      state.removing ||
       state.invite?.inviteUrl !== invite.url ||
       state.invite.roomCode !== code
     )
@@ -549,6 +552,7 @@ type Panel =
   | "voice"
   | "consent"
   | "invite"
+  | "members"
   | "devices"
   | "exit"
   | "ended"
@@ -648,6 +652,8 @@ function RoomView({
   }
   const leaving = useRoomSession((s) => s.leaving);
   const leaveError = useRoomSession((s) => s.leaveError);
+  const changingVisibility = useRoomSession((s) => s.changingVisibility);
+  const visibilityError = useRoomSession((s) => s.visibilityError);
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
@@ -742,6 +748,39 @@ function RoomView({
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
         {session && (
+          <section className="cr-feedback">
+            <strong aria-live="polite">
+              공개 범위 · {room.visibility === "public" ? "공개" : "비공개"}
+            </strong>
+            {host && (
+              <>
+                <small>
+                  {room.visibility === "public"
+                    ? "비공개로 바꾸면 파티 목록에서만 숨겨져요. 기존 초대는 유지돼요."
+                    : "공개하면 빈자리가 있을 때 회원이 파티 목록에서 이 방을 찾아 입장할 수 있어요."}
+                </small>
+                <button
+                  type="button"
+                  disabled={leaving || changingVisibility}
+                  onClick={() =>
+                    void changeRoomVisibility(
+                      session,
+                      room.visibility === "public" ? "private" : "public",
+                    )
+                  }
+                >
+                  {changingVisibility
+                    ? "변경 중…"
+                    : room.visibility === "public"
+                      ? "비공개로 변경"
+                      : "공개로 변경"}
+                </button>
+                {visibilityError && <p role="alert">{visibilityError}</p>}
+              </>
+            )}
+          </section>
+        )}
+        {session && (
           <button type="button" onClick={() => setPanel("language")}>
             <Languages size={19} aria-hidden="true" />
             통역 언어
@@ -790,6 +829,8 @@ function RoomView({
           <RoomConsentSettings target="room" />
         </RoomDialog>
       )
+    ) : panel === "members" ? (
+      host && session && <RoomParticipants session={session} close={close} />
     ) : panel === "invite" && canInvite ? (
       <RoomDialog title="참여자 초대" close={close}>
         <p>
@@ -1123,10 +1164,28 @@ function RoomView({
         <header>
           <div className="cr-room-heading" data-live={!preview}>
             <h1>{room.name}</h1>
-            <small>
-              <Users size={17} aria-hidden="true" />
-              <Count room={room} />
-            </small>
+            {host && session ? (
+              <button
+                type="button"
+                className="cr-manage"
+                aria-label="참여자 관리"
+                aria-description={
+                  room.participants.length + " / " + room.capacity + "명"
+                }
+                aria-haspopup="dialog"
+                title="참여자 관리"
+                onClick={() => setPanel("members")}
+              >
+                <Users size={17} aria-hidden="true" />
+                <Count room={room} />
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            ) : (
+              <small>
+                <Users size={17} aria-hidden="true" />
+                <Count room={room} />
+              </small>
+            )}
             <small className="cr-game">
               <Gamepad2 size={18} aria-hidden="true" />
               {gameName(room.game)}

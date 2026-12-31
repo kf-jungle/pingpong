@@ -149,3 +149,50 @@
     padding: 0 14px;
   }
 }
+.sc.v2 .public-parties {
+  display: grid;
+  gap: 14px;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--ln);
+}
+.sc.v2 .public-parties :is(header, li) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sc.v2 .public-parties h2 {
+  margin-right: auto;
+  font-size: 20px;
+}
+.sc.v2 .public-parties select {
+  padding: 9px 12px;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+}
+.sc.v2 .public-parties ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sc.v2 .public-parties li {
+  padding: 14px 0;
+  border-top: 1px solid var(--ln);
+}
+.sc.v2 .public-parties li > div {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.sc.v2 .public-parties p {
+  font-size: 14px;
+  color: var(--mu);
+}
+.sc.v2 .public-parties [role="alert"] {
+  color: #aa1a33;
+}
+.sc.v2 .public-parties .btn {
+  text-decoration: none;
+  justify-self: center;
+}

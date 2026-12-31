@@ -5,6 +5,7 @@ import { notify, read, update } from "../../app/store";
 import type { ScreenId } from "../../app/screens";
 import {
   invitePath,
+  isReentryDenied,
   previewInvite,
   roomError,
   type Preview,
@@ -12,7 +13,12 @@ import {
 export { invitePreview } from "../room/roomApi";
 
 export const useInvitation = create<{
-  pending: { code: string; preview?: Preview; originKey?: string } | null;
+  pending: {
+    code: string;
+    preview?: Preview;
+    denial?: ApiError;
+    originKey?: string;
+  } | null;
   failure: { code: string; expired: boolean } | null;
 }>(() => ({ pending: null, failure: null }));
 
@@ -86,6 +92,13 @@ export async function checkInvite(
     go("code-ok");
   } catch (error) {
     if (!isCurrent()) return;
+    if (isReentryDenied(error)) {
+      useInvitation.setState({
+        pending: { code: link?.[1] ?? code, denial: error },
+      });
+      go("code-ok");
+      return;
+    }
     if (
       error instanceof ApiError &&
       ["INVITE_NOT_FOUND", "INVITE_EXPIRED", "MISSING_PARAMETER"].includes(

@@ -126,6 +126,10 @@ P0 API 27개다.
 
 공개 파티 목록. 인증: User
 
+회원 세션이 없으면 `401 LOGIN_REQUIRED`다. 공개 상태이고 활성 링크와 빈자리가 있는 방만 조회한다. 언어는 현재 참여자 중 한 명이라도 해당 언어로 말하면 일치한다. 인원과 언어 목록에는 필터와 일치하지 않는 참여자도 포함한다. 재접속 대기 중인 사람은 퇴장이 확정될 때까지 자리를 차지한다.
+
+목록은 자리를 예약하지 않는다. 선택한 `invite_code`로 초대를 확인하고 기존 입장 절차를 거친다. 마지막 자리가 먼저 찼다면 `409 ROOM_FULL`을 받은 쪽이 목록을 다시 조회한다.
+
 **성공**
 
 - `200` 조회 성공. 결과가 없으면 `items`는 빈 배열
@@ -137,7 +141,7 @@ P0 API 27개다.
 | `game` | string | X | 게임 키로 거르기 | 명세 |
 | `lang` | string | X | 참여자 언어로 거르기 | 명세 |
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
-| `limit` | integer | X | 한 번에 받을 개수. 기본값과 최댓값은 미정 | 명세 |
+| `limit` | integer | X | 한 번에 받을 개수. 현재 구현은 기본 20개, 1~100개 허용(임시) | 명세 |
 
 **응답**
 
@@ -151,7 +155,9 @@ P0 API 27개다.
 | `items[].capacity` | integer | O | 정원 | 명세 |
 | `items[].langs` | string 배열 | O | 참여자들이 쓰는 언어 | 명세 |
 | `items[].invite_code` | string | O | 링크 코드. `POST /invites/{code}/join`에 사용 | 명세 |
-| `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | 제안 |
+| `next_before` | string 또는 null | O | 같은 필터의 다음 조회에 `before`로 그대로 보낼 값. 마지막 페이지면 `null` | 제안 |
+
+[목록 응답 예시](../../../contracts/room/public-rooms.response.json) · 지원하지 않는 게임·언어, 잘못된 커서 또는 범위를 벗어난 개수는 `422 INVALID_REQUEST`로 거절한다.
 
 ```json
 {
@@ -318,7 +324,7 @@ P0 API 27개다.
 **참고**
 
 - P0는 `visibility`만 받는다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
-- 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다.
+- 공개 범위가 바뀌면 커밋 후 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다. `visibility`를 생략하거나 현재 값과 같으면 방 정보만 반환한다.
 
 ## 초대와 입장·퇴장
 
@@ -379,6 +385,7 @@ P0 API 27개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 403 | `ROOM_REENTRY_DENIED` | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회함. [오류 예시](../../../contracts/error.room_reentry_denied.json) |
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
 | 410 | `INVITE_EXPIRED` | 만료된 초대, 종료된 방 |
 | 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 너무 많이 조회함 |
@@ -387,7 +394,7 @@ P0 API 27개다.
 
 - `{code}`에는 링크 코드와 6자리 코드를 모두 쓸 수 있다.
 - 로그인 없이 조회하므로 참여자 닉네임과 ID는 넣지 않는다.
-- 정원이 찬 방도 200을 반환한다. 화면은 `participants`와 `capacity`를 비교해 안내하고, `ROOM_FULL`은 입장 요청에서 반환한다.
+- 만석인 방에서도 내보낸 계정에는 403을, 다른 사용자에게는 200을 반환한다. 화면은 `participants`와 `capacity`를 비교해 안내하고, `ROOM_FULL`은 입장 요청에서 반환한다.
 
 ### POST /invites/{code}/join
 
@@ -457,7 +464,8 @@ P0 API 27개다.
 | 409 | `ROOM_FULL` | 정원이 참 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의. 회원이 [계정에서 동의](auth-profile-call.md#patch-me)를 껐으면 요청이 `true`여도 거절 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의하고 `voice_sample_id`를 보냄 |
-| 403 | `FORBIDDEN` | 방장이 내보낸 회원의 재입장, 같은 세션으로 이미 다른 방에 참여 중 |
+| 403 | `ROOM_REENTRY_DENIED` | 방장이 내보낸 회원이 같은 계정으로 해당 방에 다시 입장하려 함. [오류 예시](../../../contracts/error.room_reentry_denied.json) |
+| 403 | `FORBIDDEN` | 같은 세션으로 이미 방에 참여 중이거나 재시도한 요청의 활성 참여자와 일치하지 않음 |
 | 429 | `TOO_MANY_REQUESTS` | 짧은 시간에 너무 많이 시도함 |
 
 **참고**
@@ -541,13 +549,16 @@ P0 API 27개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 방장이 아님 |
-| 404 | `NOT_FOUND` | 방에 없는 참여자 |
+| 401 | `ROOM_TOKEN_INVALID` | 방 토큰이 없거나 무효함 |
+| 403 | `FORBIDDEN` | 방장이 아니거나 자신의 참여자 ID를 지정함 |
+| 404 | `NOT_FOUND` | 이 방에 없거나 이미 퇴장한 참여자 |
 
 **참고**
 
 - 대상의 `room_token`을 무효로 하고 LiveKit 연결을 끊는다. 방 전체와 대상에게 `participant.left`(`reason: removed`)를 보낸다.
-- 회원은 같은 방에 다시 들어올 수 없다. 게스트를 내보내면 초대 링크와 6자리 코드를 모두 바꾸며, 방장은 `GET /rooms/{room_id}`로 새 코드를 확인한다.
+- 회원을 내보내면 방이 끝날 때까지 같은 계정의 초대 조회와 입장 요청은 공개 목록·초대 링크·6자리 코드 어느 경로에서든 `403 ROOM_REENTRY_DENIED`로 거절한다. 기존 초대는 교체하지 않는다.
+- 게스트 세션은 내보낸 계정과 연결되지 않는다. 로그아웃 후에도 기존 초대가 유효하고 빈자리가 있으면 링크나 6자리 코드로 게스트 입장이 가능하다. 방장의 내보내기 확인창에 이 한계를 안내한다.
+- 게스트를 내보내면 초대 링크와 이미 발급된 6자리 코드를 함께 바꾼다. 숫자 코드가 없었다면 새로 발급하지 않는다. 방장은 `GET /rooms/{room_id}`로 새 초대를 확인한다. 다른 초대자도 이전 초대를 쓸 수 없으며 새 초대를 받은 게스트의 입장은 허용한다.
 
 ## 친구
 

@@ -11,6 +11,7 @@ import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.call.CallConnectionService;
+import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
@@ -49,6 +50,12 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -76,6 +83,7 @@ class RoomEntryTests {
     @Autowired RoomRepository repository;
     @Autowired RoomTokenService tokens;
     @Autowired StringRedisTemplate redis;
+    @Autowired SessionRepository<? extends Session> sessions;
     @MockitoSpyBean RoomEventPublisher events;
     @MockitoSpyBean CallConnectionService calls;
 
@@ -83,6 +91,7 @@ class RoomEntryTests {
     private final HttpClient guest = browser();
     private final Set<String> createdRooms = new HashSet<>();
     private final Set<String> createdUsers = new HashSet<>();
+    private final Set<String> memberSessions = new HashSet<>();
 
     private static HttpClient browser() {
         return HttpClient.newBuilder()
@@ -94,6 +103,7 @@ class RoomEntryTests {
     void closeBrowsers() {
         host.close();
         guest.close();
+        memberSessions.forEach(sessions::deleteById);
         for (var createdRoomId : createdRooms) {
             db.update("DELETE FROM consent_history WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM room_invites WHERE room_id = ?", createdRoomId);
@@ -378,7 +388,7 @@ class RoomEntryTests {
         }
         var code = independentRoom().invite().substring("/invites/".length());
         var request = json.treeToValue(keyed(false), JoinByInviteRequest.class);
-        return () -> rooms.join(code, request, () -> user);
+        return () -> rooms.join(code, request, allowNewGuest -> user);
     }
 
     private Optional<JoinRoomResponse> raceEntry(
@@ -492,18 +502,20 @@ class RoomEntryTests {
         createdRooms.add(first.roomId());
         var code = first.inviteUrl().substring("/i/".length());
         var join = json.treeToValue(keyed(false), JoinByInviteRequest.class);
-        var joined = rooms.join(code, join, () -> visitor);
+        var joined = rooms.join(code, join, allowNewGuest -> visitor);
 
         var restored = rooms.create(create, () -> owner, "/i/");
         sameEntry(json.valueToTree(first), json.valueToTree(restored), true);
-        var rejoined = rooms.join(code, join, () -> visitor);
+        var rejoined = rooms.join(code, join, allowNewGuest -> visitor);
         sameEntry(json.valueToTree(joined), json.valueToTree(rejoined), false);
         assertEntryHistory(first.roomId(), first.participantId(), 30);
         assertEntryHistory(first.roomId(), joined.participantId(), 30);
 
         var otherCreate =
                 assertThrows(ApiException.class, () -> rooms.create(create, () -> visitor, "/i/"));
-        var otherJoin = assertThrows(ApiException.class, () -> rooms.join(code, join, () -> owner));
+        var otherJoin =
+                assertThrows(
+                        ApiException.class, () -> rooms.join(code, join, allowNewGuest -> owner));
         assertThat(otherCreate.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
         assertThat(otherJoin.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
         assertThat(tokens.find(first.roomToken())).isEmpty();
@@ -614,7 +626,7 @@ class RoomEntryTests {
                 rooms.join(
                         code,
                         json.treeToValue(keyed(false), JoinByInviteRequest.class),
-                        () -> existing);
+                        allowNewGuest -> existing);
         db.update(
                 "UPDATE participants SET number = 3 WHERE participant_id = ?",
                 result.participantId());
@@ -657,7 +669,7 @@ class RoomEntryTests {
             var visitor = member();
             var rolledBack = json.treeToValue(keyed(false), JoinByInviteRequest.class);
             transactions.executeWithoutResult(status -> {
-                rooms.join(code, rolledBack, () -> visitor);
+                rooms.join(code, rolledBack, allowNewGuest -> visitor);
                 status.setRollbackOnly();
             });
 
@@ -841,10 +853,145 @@ class RoomEntryTests {
         }
     }
 
+    // 로그인 제공자만 대신하고 실제 세션 저장소와 HTTP 인증 필터를 거친다.
+    private <S extends Session> String memberCookie(SessionRepository<S> store, String userId) {
+        var session = store.createSession();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        userId, null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+        store.save(session);
+        memberSessions.add(session.getId());
+        return "SESSION=" + Base64.getEncoder().encodeToString(session.getId().getBytes());
+    }
+
+    private JsonNode search(String cookie, String query) throws Exception {
+        return expect(send(guest, "/rooms" + query, null, null, "Cookie", cookie), 200);
+    }
+
+    private HttpResponse<String> patchRoom(Entry room, String token, String body) throws Exception {
+        var uri = URI.create("http://localhost:" + port + "/api/v1" + room.path());
+        var request =
+                HttpRequest.newBuilder(uri)
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + token)
+                        .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
+        return host.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("회원만 공개 방을 찾고 언어 필터와 무관하게 전체 참여자로 빈자리를 계산한다")
+    void searchesPublicRoomsBySpeakingLanguage() throws Exception {
+        var room = create();
+        var cookie = memberCookie(sessions, member().userId());
+        error(send(host, "/rooms", null, room.token()), 401, "LOGIN_REQUIRED");
+        assertThat(search(cookie, "").required("items").size()).isZero();
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 200);
+        issueCode(room);
+        assertThat(search(cookie, "").at("/items/0/participants").asInt()).isOne();
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"private\"}"), 200);
+        assertThat(search(cookie, "").required("items").size()).isZero();
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 200);
+        try (var other = browser()) {
+            var entry = keyed(false).put("listen_lang", "ja");
+            var joined = success(send(other, room.invite() + "/join", entry.toString(), null));
+            assertThat(search(cookie, "?lang=ko").required("items").size()).isZero();
+            db.update("UPDATE rooms SET capacity = 3 WHERE room_id = ?", room.id());
+            var page = search(cookie, "?game=pubg&lang=en");
+            var items = page.required("items");
+            assertThat(items.size()).isOne();
+            var item = items.required(0);
+            var fixture =
+                    json.readTree(Path.of("../contracts/room/public-rooms.response.json").toFile());
+            assertThat(page.propertyNames()).isEqualTo(fixture.propertyNames());
+            assertThat(item.propertyNames()).isEqualTo(fixture.at("/items/0").propertyNames());
+            assertThat(item.required("participants").asInt()).isEqualTo(2);
+            assertThat(item.required("capacity").asInt()).isEqualTo(3);
+            assertThat(item.required("langs").values().stream().map(JsonNode::asString))
+                    .containsExactlyInAnyOrder("ko", "en");
+            assertThat(room.invite().equals("/invites/" + item.required("invite_code").asString()))
+                    .isTrue();
+            assertThat(search(cookie, "?lang=ja").required("items").size()).isZero();
+            assertThat(search(cookie, "?game=lol").required("items").size()).isZero();
+            assertThat(leave(room, joined.required("room_token").asString()).statusCode())
+                    .isEqualTo(204);
+            assertThat(search(cookie, "?lang=en").required("items").size()).isZero();
+            assertThat(search(cookie, "").at("/items/0/participants").asInt()).isOne();
+        }
+        db.update(
+                "UPDATE room_invites SET revoked_at = now() WHERE room_id = ? AND is_link",
+                room.id());
+        assertThat(search(cookie, "").required("items").size()).isZero();
+    }
+
+    @Test
+    @DisplayName("공개 목록을 한 방씩 넘기면 중복 없이 끝나고 잘못된 조회 조건은 거절한다")
+    void pagesPublicRooms() throws Exception {
+        var cookie = memberCookie(sessions, member().userId());
+        var first = create();
+        var second = independentRoom();
+        for (var room : List.of(first, second)) {
+            expect(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 200);
+        }
+        var page = search(cookie, "?limit=1");
+        var next = search(cookie, "?limit=1&before=" + page.required("next_before").asString());
+        assertThat(page.required("items").size()).isOne();
+        assertThat(next.required("items").size()).isOne();
+        assertThat(next.required("next_before").isNull()).isTrue();
+        assertThat(page.at("/items/0/invite_code").equals(next.at("/items/0/invite_code")))
+                .isFalse();
+        for (var invalid : List.of("limit=0", "limit=101", "before=.", "lang=it", "game=unknown")) {
+            error(
+                    send(guest, "/rooms?" + invalid, null, null, "Cookie", cookie),
+                    422,
+                    "INVALID_REQUEST");
+        }
+    }
+
+    @Test
+    @DisplayName("현재 방장만 공개 범위를 바꾸며 커밋한 변경만 알리고 기존 초대를 유지한다")
+    void changesPartyVisibility() throws Exception {
+        var room = create();
+        var owner = tokens.find(room.token()).orElseThrow();
+        var code = issueCode(room);
+        var other = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        String publish = "{\"visibility\":\"public\"}";
+        error(patchRoom(room, "invalid", publish), 401, "ROOM_TOKEN_INVALID");
+        error(patchRoom(room, other.required("room_token").asString(), publish), 403, "FORBIDDEN");
+        for (var value : List.of("null", "0", "\"unknown\"")) {
+            error(
+                    patchRoom(room, room.token(), "{\"visibility\":" + value + "}"),
+                    422,
+                    "INVALID_REQUEST");
+        }
+        transactions.executeWithoutResult(status -> {
+            rooms.updateVisibility(owner, room.token(), Visibility.PUBLIC);
+            status.setRollbackOnly();
+        });
+        var unchanged = expect(patchRoom(room, room.token(), "{}"), 200);
+        assertThat(unchanged.required("visibility").asString()).isEqualTo("private");
+        verify(events, never()).publishRoomUpdated(anyString(), any());
+        var changed = expect(patchRoom(room, room.token(), publish), 200);
+        assertThat(changed.required("visibility").asString()).isEqualTo("public");
+        assertThat(expect(patchRoom(room, room.token(), publish), 200)).isEqualTo(changed);
+        verify(events)
+                .publishRoomUpdated(
+                        eq(room.id()), argThat(r -> r.visibility() == Visibility.PUBLIC));
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"private\"}"), 200);
+        verify(events, times(2)).publishRoomUpdated(eq(room.id()), any());
+        expect(send(guest, room.invite(), null, null), 200);
+        expect(send(guest, "/invites/" + code, null, null), 200);
+    }
+
     @Test
     @DisplayName("앞자리 0도 포함한 여섯 자리 코드를 재발급해도 링크는 유지되고 방장만 코드를 본다")
     void rotatesOnlyTheNumericCode() throws Exception {
         var room = create();
+        var owner = tokens.find(room.token()).orElseThrow();
+        assertThat(participation.currentInviteCode(owner)).isNull();
         var initial = expect(send(host, room.path(), null, room.token()), 200);
         assertThat(initial.required("invite").required("room_code").isNull()).isTrue();
         issueCode(room);
@@ -855,6 +1002,7 @@ class RoomEntryTests {
                                         + " is_link",
                                 room.id()))
                 .isOne();
+        assertThat(participation.currentInviteCode(owner)).isEqualTo("012345");
         var preview = expect(send(guest, "/invites/012345", null, null), 200);
         assertThat(preview.required("participants").asInt()).isOne();
         assertThat(preview.required("game").asString()).isEqualTo("pubg");
@@ -885,6 +1033,11 @@ class RoomEntryTests {
         assertThat(detail.required("my_settings").required("speak_lang").asString())
                 .isEqualTo("en");
         error(send(guest, room.path() + "/invite-code", "", token), 403, "FORBIDDEN");
+        var visitor = new RoomParticipant(room.id(), participant);
+        var denied =
+                assertThrows(ApiException.class, () -> participation.currentInviteCode(visitor));
+        assertThat(denied.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(participation.currentInviteCode(owner).equals(code)).isTrue();
         var current = expect(send(host, room.path(), null, room.token()), 200).required("invite");
         assertThat(current.required("room_code").asString().equals(code)).isTrue();
         assertThat(
@@ -926,10 +1079,13 @@ class RoomEntryTests {
             assertThat(responses.stream().map(HttpResponse::statusCode))
                     .containsExactlyInAnyOrder(201, 409);
             for (var response : responses) {
-                if (response.statusCode() == 409) error(response, 409, "ROOM_FULL");
-                else
+                if (response.statusCode() == 409) {
+                    error(response, 409, "ROOM_FULL");
+                    assertThat(response.headers().allValues("Set-Cookie").isEmpty()).isTrue();
+                } else {
                     assertThat(tokens.find(expect(response, 201).required("room_token").asString()))
                             .isPresent();
+                }
             }
         }
         assertThat(
@@ -1408,10 +1564,164 @@ class RoomEntryTests {
     }
 
     private HttpResponse<String> leave(Entry room, String token) throws Exception {
-        var uri = "http://localhost:" + port + "/api/v1" + room.path() + "/participants/me";
+        return remove(room, token, "me");
+    }
+
+    private HttpResponse<String> remove(Entry room, String token, String participant)
+            throws Exception {
+        var uri =
+                "http://localhost:"
+                        + port
+                        + "/api/v1"
+                        + room.path()
+                        + "/participants/"
+                        + participant;
         var request = HttpRequest.newBuilder(URI.create(uri)).timeout(Duration.ofSeconds(10));
         if (token != null) request.header("Authorization", "Bearer " + token);
         return host.send(request.DELETE().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("방장만 같은 방의 다른 참여자를 내보내며 거절된 요청은 참여·초대·통화를 유지한다")
+    void rejectsInvalidRemovals() throws Exception {
+        var room = create();
+        var number = issueCode(room);
+        var visitor = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        var id = visitor.required("participant_id").asString();
+        var token = visitor.required("room_token").asString();
+        var other = independentRoom();
+        error(remove(room, null, id), 401, "ROOM_TOKEN_INVALID");
+        error(remove(room, other.token(), id), 403, "FORBIDDEN");
+        error(remove(room, token, room.participant()), 403, "FORBIDDEN");
+        error(remove(room, room.token(), room.participant()), 403, "FORBIDDEN");
+        error(remove(room, room.token(), other.participant()), 404, "NOT_FOUND");
+        error(remove(room, room.token(), "p_missing"), 404, "NOT_FOUND");
+        assertThat(tokens.find(token)).contains(new RoomParticipant(room.id(), id));
+        assertThat(repository.activeCount(room.id())).isEqualTo(2);
+        expect(send(guest, room.invite(), null, null), 200);
+        expect(send(guest, "/invites/" + number, null, null), 200);
+        verify(calls, never()).disconnect(eq(room.id()), any());
+        verify(events, never()).publishParticipantLeft(eq(room.id()), any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("내보낸 계정은 같은 방에 재입장할 수 없지만 게스트는 기존 링크와 숫자 코드를 쓸 수 있다")
+    void blocksRemovedAccountInSameParty() throws Exception {
+        var room = create();
+        var numeric = "/invites/" + issueCode(room);
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 200);
+        var user = member();
+        var cookie = memberCookie(sessions, user.userId());
+        var link = "/invites/" + search(cookie, "").at("/items/0/invite_code").asString();
+        var body = example("invite-join");
+        expect(send(guest, link, null, null, "Cookie", cookie), 200);
+        var first = success(send(guest, link + "/join", body, null, "Cookie", cookie));
+        assertThat(leave(room, first.required("room_token").asString()).statusCode())
+                .isEqualTo(204);
+        var keyedBody = keyed(false).toString();
+        var retryPath = room.invite() + "/join";
+        var target = success(send(guest, retryPath, keyedBody, null, "Cookie", cookie));
+        var id = target.required("participant_id").asString();
+        var result = remove(room, room.token(), id);
+        assertThat(result.statusCode()).isEqualTo(204);
+        assertThat(result.body()).isEmpty();
+        assertThat(tokens.find(target.required("room_token").asString())).isEmpty();
+        var denied = "ROOM_REENTRY_DENIED";
+        error(send(guest, retryPath, keyedBody, null, "Cookie", cookie), 403, denied);
+        var next = memberCookie(sessions, user.userId());
+        var other = memberCookie(sessions, member().userId());
+        for (var path : List.of(link, numeric)) {
+            error(send(guest, path, null, null, "Cookie", cookie), 403, denied);
+            error(send(guest, path, null, null, "Cookie", next), 403, denied);
+            expect(send(guest, path, null, null, "Cookie", other), 200);
+            error(send(guest, path + "/join", body, null, "Cookie", next), 403, denied);
+        }
+        // 회원 세션이 없으면 같은 사람이 보낸 요청인지 구별할 수 없다.
+        try (var signedOut = browser()) {
+            expect(send(signedOut, link, null, null), 200);
+            var joined = success(send(signedOut, link + "/join", body, null));
+            assertThat(leave(room, joined.required("room_token").asString()).statusCode())
+                    .isEqualTo(204);
+        }
+        try (var newcomer = browser()) {
+            success(send(newcomer, numeric + "/join", body, null));
+            error(send(guest, numeric, null, null, "Cookie", next), 403, denied);
+            expect(send(guest, numeric, null, null, "Cookie", other), 200);
+            error(send(guest, retryPath, body, null, "Cookie", next), 403, denied);
+        }
+        var another = independentRoom();
+        success(send(guest, another.invite() + "/join", body, null, "Cookie", next));
+    }
+
+    @Test
+    @DisplayName("게스트 내보내기를 롤백하면 이전 초대와 토큰이 유지되고 통화 종료와 퇴장 알림이 없다")
+    void rollsBackGuestRemoval() throws Exception {
+        var room = create();
+        var owner = tokens.find(room.token()).orElseThrow();
+        var number = issueCode(room);
+        var visitor = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        var id = visitor.required("participant_id").asString();
+        var token = visitor.required("room_token").asString();
+        transactions.executeWithoutResult(status -> {
+            rooms.removeParticipant(owner, room.token(), id);
+            assertThat(participation.isActive(room.id(), id)).isFalse();
+            assertThat(number.equals(participation.currentInviteCode(owner))).isFalse();
+            status.setRollbackOnly();
+        });
+        assertThat(participation.isActive(room.id(), id)).isTrue();
+        assertThat(tokens.find(token)).contains(new RoomParticipant(room.id(), id));
+        expect(send(guest, room.invite(), null, null), 200);
+        expect(send(guest, "/invites/" + number, null, null), 200);
+        verify(calls, never()).disconnect(room.id(), id);
+        verify(events, never()).publishParticipantLeft(eq(room.id()), eq(id), anyInt(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("동시 내보내기는 한 번만 확정하고 게스트가 쓴 링크와 발급된 숫자 초대만 교체한다")
+    void rotatesGuestInvitesOnce(boolean issued) throws Exception {
+        var room = create();
+        var owner = tokens.find(room.token()).orElseThrow();
+        var number = issued ? issueCode(room) : null;
+        var body = example("invite-join");
+        var visitor = success(send(guest, room.invite() + "/join", body, null));
+        var id = visitor.required("participant_id").asString();
+        var token = visitor.required("room_token").asString();
+        var barrier = new CyclicBarrier(2);
+        Callable<HttpResponse<String>> attempt =
+                () -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return remove(room, room.token(), id);
+                };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(attempt);
+            var second = pool.submit(attempt);
+            var results = List.of(first.get(), second.get());
+            assertThat(results.stream().map(HttpResponse::statusCode))
+                    .containsExactlyInAnyOrder(204, 404);
+            for (var result : results) {
+                if (result.statusCode() == 404) error(result, 404, "NOT_FOUND");
+            }
+        }
+        verify(calls).disconnect(room.id(), id);
+        verify(events).publishParticipantLeft(room.id(), id, 1, ParticipantLeaveReason.REMOVED);
+        error(send(guest, room.path() + "/livekit-token", "", token), 401, "ROOM_TOKEN_INVALID");
+        error(send(guest, room.invite() + "/join", body, null), 410, "INVITE_EXPIRED");
+        var detail = expect(send(host, room.path(), null, room.token()), 200);
+        assertThat(detail.required("participants").size()).isOne();
+        var link = URI.create(detail.at("/invite/invite_url").asString()).getPath().substring(3);
+        if (issued) {
+            error(send(guest, "/invites/" + number + "/join", body, null), 410, "INVITE_EXPIRED");
+            var next = detail.at("/invite/room_code").asString();
+            assertThat(next.matches("[0-9]{6}")).isTrue();
+            assertThat(next.equals(participation.currentInviteCode(owner))).isTrue();
+            expect(send(guest, "/invites/" + next, null, null), 200);
+        } else {
+            assertThat(detail.at("/invite/room_code").isNull()).isTrue();
+            assertThat(participation.currentInviteCode(owner)).isNull();
+        }
+        var again = success(send(guest, "/invites/" + link + "/join", body, null));
+        assertThat(again.required("participant_id").asString()).isNotEqualTo(id);
     }
 
     @Test
@@ -1492,12 +1802,12 @@ class RoomEntryTests {
                 rooms.join(
                         link,
                         json.treeToValue(keyed(false), JoinByInviteRequest.class),
-                        () -> first);
+                        allowNewGuest -> first);
         var b =
                 rooms.join(
                         link,
                         json.treeToValue(keyed(false), JoinByInviteRequest.class),
-                        () -> second);
+                        allowNewGuest -> second);
         var current = room.token();
         for (var successor :
                 List.of(a.roomToken(), b.roomToken(), visitor.required("room_token").asString())) {
