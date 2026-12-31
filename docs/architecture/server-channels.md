@@ -5,6 +5,8 @@ Read this before writing code that touches servers, channels, channel messages, 
 - Owner: 상철 (`Shirokuma0704`). Issue: PP-32.
 - Schema: [`V20261229_1710__create_server_channels.sql`](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)
 - Access check: [`ChannelAccess`](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)
+- Create and read servers, categories and channels (PP-57): [`ServerService`](../../backend/src/main/java/com/pingpong/api/server/ServerService.java), tests in [`ServerServiceTests`](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)
+- Web menu: [`ServerTree`](../../frontend/src/features/channel/ServerTree.tsx)
 - Working example and tests: [`ChannelAccessTests`](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)
 
 ## Model
@@ -20,6 +22,8 @@ Read this before writing code that touches servers, channels, channel messages, 
 - A DM is a `channels` row with `server_id` null and `type` `direct` or `group`. Messages therefore reference `channel_id` only and never need to know which kind it is.
 - The database generates the IDs (`s_`, `cat_`, `c_`). Read them with `RETURNING`.
 - Create a server and its owner's member row in one transaction. A deferred foreign key rejects the commit if the owner is not in `server_members`, and also if someone removes the owner from it.
+- Categories and channels are listed by `created_at`. Insert them with `clock_timestamp()`. The column default is the start of the transaction, so everything a template creates would share one time and come back in random order.
+- [`ServerTemplate`](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java) holds the starting channels. It is read once, when the server is created, and is not stored.
 
 ## Access rule
 
@@ -28,6 +32,8 @@ Call `ChannelAccess.require(userId, channelId, permission)` before the action. I
 1. No such channel, a DM, or a user who is not a member of the server: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
 2. Server owner: allow everything.
 3. Other members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`.
+
+Creating a category or a channel is for the owner only. `ServerService` checks this through the `server_member_access` view. Managing an existing channel uses `ServerAccess.requireManageChannel` instead. The web shows the add buttons from `can_create_channel` in `GET /servers/{server_id}` and does not work out ownership itself.
 
 ## Do not break these
 
@@ -47,7 +53,7 @@ Call `ChannelAccess.require(userId, channelId, permission)` before the action. I
 | Roles (PP-103) | 영민 | Extend the role IDs allowed by `server_member_roles` with a new migration. A member can hold several roles, and roles have an order. Ownership stays in `servers.owner_user_id`, so do not store an owner role |
 | Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the defaults in step 3; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
 | Private channels (PP-105) | 상철 | Uses the rows from PP-104. Losing access must also stop new events on open connections |
-| Voice channels (PP-57) | 상철 | Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
+| Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
 Merge these tables first. Messages, DM participants and roles can then proceed in parallel. PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
 
@@ -65,6 +71,7 @@ Sending an event to everyone in a channel needs a list of readers. Add that meth
 
 ## Not decided
 
+- `server.updated` after creating a category or a channel. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
 - Proposal for PP-103: every server starts with admin and moderator roles below the owner, and each server defines the levels of its other members. A single level number cannot separate two groups of equal rank, such as a Korean and an English team channel.
 - Whether PP-104 also stores denials, and which rule wins when a user's own setting and a role setting conflict.
 - Leaving or deleting a server. No leave API exists. Removing a membership now cascades to its role assignments only.

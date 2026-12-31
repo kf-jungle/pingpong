@@ -144,7 +144,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | POST | `/servers` | 서버 생성. P1에서 `visibility` 추가 (생략하면 private) | User |
+| P0 | POST | `/servers` | 서버 생성. `template`으로 처음 채널 구성 선택. P1에서 `visibility` 추가 (생략하면 private) | User |
 | P0 | GET | `/servers` | 내 서버 목록 | User |
 | P0 | GET | `/servers/{server_id}` | 서버·카테고리·채널·멤버 조회 | Member |
 | P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |

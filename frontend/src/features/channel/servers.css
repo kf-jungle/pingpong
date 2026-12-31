@@ -1,0 +1,94 @@
+.sc.v2 .server-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sc.v2 .sy-tree .server-tree > h3 {
+  /* 아래 줄의 추가 버튼과 세로로 맞춘다. */
+  padding-right: 4px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ln);
+}
+.server-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.server-tree p {
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--mu);
+  font-size: 13px;
+}
+.server-tree p button {
+  margin-left: 6px;
+  border: none;
+  background: none;
+  color: #5800db;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.server-row {
+  display: flex;
+  align-items: center;
+}
+/* 메뉴 항목의 공통 너비(100%)를 그대로 쓰면 옆의 추가 버튼이 메뉴 밖으로 밀린다. */
+.web .web-grid .sy-tree .server-row > .sy-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  gap: 8px;
+  font-weight: 600;
+}
+.sc.v2 .server-tree .ib {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  color: var(--mu);
+}
+.web .web-grid .server-tree li a.sy-item {
+  min-height: 38px;
+  padding-left: 34px;
+}
+.server-tree .t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.server-category > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: var(--mu);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.server-choice {
+  display: grid;
+  gap: 8px;
+}
+.server-choice > span {
+  font-weight: 550;
+}
+.room-page .server-choice p {
+  color: #626775;
+}
+.cr-dialog .server-login {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}

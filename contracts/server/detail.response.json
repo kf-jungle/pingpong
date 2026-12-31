@@ -1,0 +1,54 @@
+{
+  "server": {
+    "server_id": "s_1",
+    "name": "새벽 스쿼드",
+    "owner_user_id": "u_1"
+  },
+  "can_create_channel": true,
+  "categories": [
+    {
+      "category_id": "cat_1",
+      "name": "배틀그라운드"
+    }
+  ],
+  "channels": [
+    {
+      "channel_id": "c_1",
+      "category_id": null,
+      "name": "공지",
+      "type": "announcement",
+      "participants": null,
+      "langs": null
+    },
+    {
+      "channel_id": "c_2",
+      "category_id": "cat_1",
+      "name": "모집",
+      "type": "text",
+      "participants": null,
+      "langs": null
+    },
+    {
+      "channel_id": "c_3",
+      "category_id": "cat_1",
+      "name": "음성 1",
+      "type": "voice",
+      "participants": 0,
+      "langs": []
+    }
+  ],
+  "members": [
+    {
+      "user_id": "u_1",
+      "nickname": "민수",
+      "tag": "0427",
+      "avatar_url": null
+    },
+    {
+      "user_id": "u_2",
+      "nickname": "Emma",
+      "tag": "1183",
+      "avatar_url": null
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   Bell,
   Bot,
@@ -23,6 +23,9 @@ import {
 import { useMember } from "../account/account";
 import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
+import { ChannelPanel } from "../channel/ChannelPanel";
+import { useOpenChannel } from "../channel/serverApi";
+import { ServerTree } from "../channel/ServerTree";
 import { GameDirectory } from "../party/GameDirectory";
 import { RoomHome } from "../room/RoomHome";
 import { ActiveRoomHome } from "../room/CurrentRoom";
@@ -36,7 +39,6 @@ const nav = [
   ["search", "대화 찾기", Search],
   ["friends", "친구", Users],
   ["explore", "게임별 서버", Compass],
-  ["server-create", "서버 만들기", Plus],
 ] as const;
 
 const phoneWidth = "(max-width: 760px)";
@@ -50,13 +52,18 @@ function watchPhone(changed: () => void) {
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
-  const [folded, setFolded] = useState(isPhone);
+  const { state } = useLocation() as { state: { openMenu?: boolean } | null };
+  const [folded, setFolded] = useState(() => isPhone() && !state?.openMenu);
   const setting = Object.hasOwn(settings, id);
   const title = setting
     ? settings[id as keyof typeof settings]
     : Object.hasOwn(panels, id)
       ? panels[id as keyof typeof panels].title
       : null;
+  // 채널 화면은 주소에 서버와 채널이 있을 때만 실제 채널을 연다.
+  const opened = useOpenChannel();
+  const channel = id.startsWith("channel-") ? opened : null;
+  const heading = channel?.channel?.name ?? title;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
@@ -65,8 +72,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const agent = id === "home" && !backdrop && member;
   const phone = useSyncExternalStore(watchPhone, isPhone);
   useEffect(() => {
-    if (title && !backdrop) document.title = title + " · PingPong";
-  }, [title, backdrop]);
+    if (heading && !backdrop) document.title = heading + " · PingPong";
+  }, [heading, backdrop]);
   if (!title) return <Navigate to="/" replace />;
   return (
     <div
@@ -160,15 +167,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     <Users className="ic" />
                     그룹 대화 만들기
                   </Link>
-                  <h3>서버</h3>
-                  <Link className="sy-item" to="/screens/party-board">
-                    <Gamepad2 className="ic" />
-                    파티 모집
-                  </Link>
-                  <Link className="sy-item" to="/screens/channel-text">
-                    <MessageSquare className="ic" />
-                    텍스트 채널
-                  </Link>
+                  {member && (
+                    <ServerTree onSelect={() => setFolded(isPhone())} />
+                  )}
                 </nav>
               )}
               {current && id === "home" && !backdrop ? (
@@ -227,7 +228,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </button>
                 <div className="ph-t">
                   {directory && <Gamepad2 className="ic" />}
-                  <h1>{title}</h1>
+                  <h1>{heading}</h1>
                 </div>
                 <div className="ph-x">
                   {agent && (
@@ -294,6 +295,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </>
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
+              ) : channel ? (
+                <ChannelPanel {...channel} />
               ) : (
                 <Panel id={id as keyof typeof panels} />
               )}
