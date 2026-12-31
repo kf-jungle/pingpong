@@ -67,7 +67,7 @@ test.each([
     room.emit(
       RoomEvent.TrackSubscribed,
       track,
-      { trackName: "interpretation:p_1" } as RemoteTrackPublication,
+      { trackName: "interpretation:p_1:p_2" } as RemoteTrackPublication,
       { isAgent: true, attributes: {} } as unknown as RemoteParticipant,
     );
     const originalVolumeAfter = async (next: number | undefined) => {
@@ -84,7 +84,7 @@ test.each([
     expect(await originalVolumeAfter(70)).toBe(0);
     call.setParticipantVolumes({ [speaker.participantId]: 175 });
     expect(original).toHaveBeenLastCalledWith(0);
-    expect(track.setVolume).toHaveBeenLastCalledWith(1);
+    expect(track.setVolume).toHaveBeenLastCalledWith(1.75);
     call.setInterpretationEnabled(false);
     expect(original).toHaveBeenLastCalledWith(1.75);
     expect(state.volumes[speaker.participantId]).toBe(1);
@@ -92,7 +92,7 @@ test.each([
     expect(track.setVolume).toHaveBeenLastCalledWith(0);
     call.setInterpretationEnabled(true);
     expect(state.volumes[speaker.participantId]).toBe(0);
-    expect(track.setVolume).toHaveBeenLastCalledWith(1);
+    expect(track.setVolume).toHaveBeenLastCalledWith(1.75);
     expect(original).toHaveBeenLastCalledWith(0);
     call.setParticipants([{ ...speaker, speakLang: me.listenLang }]);
     expect(original).toHaveBeenLastCalledWith(1.75);
@@ -100,7 +100,7 @@ test.each([
     expect(original).toHaveBeenLastCalledWith(2);
     call.setParticipantVolumes({ [speaker.participantId]: 0 });
     expect(original).toHaveBeenLastCalledWith(0);
-    expect(track.setVolume).toHaveBeenLastCalledWith(1);
+    expect(track.setVolume).toHaveBeenLastCalledWith(0);
     expect(state.volumes[speaker.participantId]).toBe(1);
   },
 );
@@ -120,7 +120,9 @@ test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량�
     isAgent: true,
     attributes: {},
   } as unknown as RemoteParticipant;
-  const mine = { trackName: "interpretation:p_1" } as RemoteTrackPublication;
+  const mine = {
+    trackName: "interpretation:p_1:p_2",
+  } as RemoteTrackPublication;
   const first = audio(),
     other = audio(),
     next = audio();
@@ -134,7 +136,11 @@ test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량�
 
   call.setInterpretationVolume(150);
   subscribe(other, {
-    trackName: "interpretation:p_2",
+    trackName: "interpretation:p_2:p_1",
+  } as RemoteTrackPublication);
+  // 옛 워커의 이름은 누구 말인지 알 수 없어 받지 않는다. 그동안은 원음이 들린다.
+  subscribe(other, {
+    trackName: "interpretation:p_1",
   } as RemoteTrackPublication);
   subscribe(first);
   subscribe(first);
@@ -233,7 +239,7 @@ test("마이크 테스트 동안 원음과 통역음을 끄고 종료하면 현�
         attach: vi.fn(),
         setVolume: translation,
       } as unknown as RemoteAudioTrack,
-      { trackName: "interpretation:p_1" } as RemoteTrackPublication,
+      { trackName: "interpretation:p_1:p_2" } as RemoteTrackPublication,
       { isAgent: true, attributes: {} } as unknown as RemoteParticipant,
     );
     useAudio.setState({ listen: 40 });
@@ -241,9 +247,255 @@ test("마이크 테스트 동안 원음과 통역음을 끄고 종료하면 현�
     expect(translation).toHaveBeenLastCalledWith(0);
     useAudio.setState({ monitoring: false });
     expect(original).toHaveBeenLastCalledWith(0.2);
-    expect(translation.mock.lastCall?.[0]).toBeCloseTo(0.6);
+    // 팀원 50% × 통역 150% × 스피커 40%
+    expect(translation.mock.lastCall?.[0]).toBeCloseTo(0.3);
   } finally {
     room.emit(RoomEvent.Disconnected);
     useAudio.setState({ monitoring: false, listen: 100 });
   }
+});
+
+const ja = { participantId: "p_3", nickname: "셋째", speakLang: "ja" };
+const zh = { participantId: "p_4", nickname: "넷째", speakLang: "zh" };
+
+/** 상대마다 원음 음량, 통역 트랙과 받은 패킷을 따로 다루는 통화 */
+function groupCall(others = [speaker, ja, zh]) {
+  const on = vi.spyOn(Room.prototype, "on");
+  let state!: CallState;
+  const call = createLiveCall(me, [me, ...others], (next) => {
+    state = next;
+  });
+  const room = on.mock.contexts[0] as Room;
+  const speaking = new Set<string>();
+  const originals: Record<string, ReturnType<typeof vi.fn>> = {};
+  const flowing = new Set<string>();
+  const tracks: Record<
+    string,
+    { setVolume: ReturnType<typeof vi.fn>; end: () => void }
+  > = {};
+  const worker = {
+    isAgent: true,
+    attributes: {} as Record<string, string>,
+  };
+  function enter(id: string) {
+    originals[id] = vi.fn();
+    room.remoteParticipants.set(id, {
+      identity: id,
+      isAgent: false,
+      get isSpeaking() {
+        return speaking.has(id);
+      },
+      setVolume: originals[id],
+    } as unknown as RemoteParticipant);
+  }
+  function publish(id: string) {
+    let packets = 0;
+    const setVolume = vi.fn();
+    const track = {
+      kind: "audio",
+      attach: vi.fn(),
+      detach: vi.fn(),
+      setVolume,
+      getRTCStatsReport: async () => {
+        if (flowing.has(id)) packets += 50;
+        return new Map([
+          ["1", { type: "inbound-rtp", packetsReceived: packets }],
+        ]);
+      },
+    } as unknown as RemoteAudioTrack;
+    const publication = {
+      trackName: `interpretation:${me.participantId}:${id}`,
+    } as RemoteTrackPublication;
+    flowing.add(id);
+    room.emit(
+      RoomEvent.TrackSubscribed,
+      track,
+      publication,
+      worker as unknown as RemoteParticipant,
+    );
+    tracks[id] = {
+      setVolume,
+      end: () =>
+        room.emit(
+          RoomEvent.TrackUnsubscribed,
+          track,
+          publication,
+          worker as unknown as RemoteParticipant,
+        ),
+    };
+  }
+  for (const { participantId } of others) enter(participantId);
+  room.emit(RoomEvent.Connected);
+  return {
+    call,
+    room,
+    speaking,
+    flowing,
+    worker,
+    tracks,
+    enter,
+    publish,
+    state: () => state,
+    original: (id: string) => originals[id].mock.lastCall?.[0],
+    translated: (id: string) => tracks[id].setVolume.mock.lastCall?.[0],
+    seconds: (count: number) => vi.advanceTimersByTimeAsync(count * 1000),
+  };
+}
+
+test("네 명이 겹쳐 말해도 한 사람의 원음과 통역음만 줄이거나 끈다", async () => {
+  const live = groupCall();
+  for (const id of ["p_2", "p_3", "p_4"]) live.publish(id);
+  await live.seconds(2);
+  for (const id of ["p_2", "p_3", "p_4"]) live.speaking.add(id);
+  live.call.setParticipantVolumes({ p_2: 0, p_3: 40 });
+  expect(["p_2", "p_3", "p_4"].map(live.translated)).toEqual([0, 0.4, 1]);
+  expect(["p_2", "p_3", "p_4"].map(live.original)).toEqual([0, 0, 0]);
+  // 음소거해도 통역이 끊긴 것으로 바뀌지 않는다.
+  expect(live.state().volumes).toEqual({ p_2: 0, p_3: 0, p_4: 0 });
+  live.call.setInterpretationEnabled(false);
+  expect(["p_2", "p_3", "p_4"].map(live.original)).toEqual([0, 0.4, 1]);
+  expect(["p_2", "p_3", "p_4"].map(live.translated)).toEqual([0, 0, 0]);
+});
+
+test("한 사람의 통역 트랙만 끊기면 그 사람만 원음으로 바꾸고 바로 실패로 알린다", async () => {
+  const live = groupCall();
+  for (const id of ["p_2", "p_3", "p_4"]) live.publish(id);
+  await live.seconds(2);
+  expect(live.state().interpretation).toBe("ok");
+  live.flowing.delete("p_3");
+  await live.seconds(4);
+  expect(live.state().volumes).toEqual({ p_2: 0, p_3: 1, p_4: 0 });
+  expect(live.original("p_3")).toBe(1);
+  expect(live.state().interpretation).toBe("failed");
+  live.tracks.p_4.end();
+  expect(live.state().volumes).toEqual({ p_2: 0, p_3: 1, p_4: 1 });
+});
+
+test("준비 시간은 사람마다 세어 나중에 들어온 사람을 고장으로 알리지 않는다", async () => {
+  const live = groupCall([speaker]);
+  live.publish("p_2");
+  await live.seconds(20);
+  expect(live.state().interpretation).toBe("ok");
+  live.enter("p_3");
+  live.call.setParticipants([me, speaker, ja]);
+  expect(live.state().interpretation).toBe("preparing");
+  await live.seconds(14);
+  expect(live.state().interpretation).toBe("preparing");
+  await live.seconds(2);
+  expect(live.state().interpretation).toBe("failed");
+  live.publish("p_3");
+  await live.seconds(2);
+  expect(live.state().interpretation).toBe("ok");
+});
+
+test("듣기를 끄면 원음과 통역음이 모두 멈추고 마이크와 고른 음량은 그대로다", async () => {
+  const live = groupCall([speaker, ja]);
+  const microphone = vi.fn();
+  live.room.localParticipant.setMicrophoneEnabled = microphone;
+  live.publish("p_2");
+  await live.seconds(2);
+  live.call.setParticipantVolumes({ p_2: 150, p_3: 60 });
+  try {
+    useAudio.setState({ deafened: true });
+    expect([live.translated("p_2"), live.original("p_3")]).toEqual([0, 0]);
+    // 끈 동안 들어온 통역음과 바꾼 음량도 들리지 않는다.
+    live.publish("p_3");
+    live.call.setParticipantVolumes({ p_2: 150, p_3: 80 });
+    expect([live.translated("p_3"), live.original("p_3")]).toEqual([0, 0]);
+    useAudio.setState({ deafened: false });
+    expect([live.translated("p_2"), live.original("p_3")]).toEqual([1.5, 0.8]);
+    expect(microphone).not.toHaveBeenCalled();
+  } finally {
+    useAudio.setState({ deafened: false });
+    live.room.emit(RoomEvent.Disconnected);
+  }
+});
+
+test("원음 비율은 통역음으로 듣는 언어에만 쓰고 통역되지 않는 원음은 줄이지 않는다", async () => {
+  const live = groupCall([speaker, ja]);
+  live.publish("p_2");
+  await live.seconds(2);
+  expect([live.original("p_2"), live.translated("p_2")]).toEqual([0, 1]);
+  live.call.setOriginalVolumes({ ko: 30, ja: 30 });
+  expect(live.original("p_2")).toBeCloseTo(0.3);
+  expect(live.translated("p_2")).toBe(1);
+  expect(live.original("p_3")).toBe(1);
+  // 함께 들어도 통역음으로 대신 듣는 상태는 유지한다.
+  expect(live.state().volumes.p_2).toBe(0);
+  live.call.setParticipantVolumes({ p_2: 50 });
+  expect(live.original("p_2")).toBeCloseTo(0.15);
+  live.call.setOriginalVolumes({ ko: 0 });
+  expect(live.original("p_2")).toBe(0);
+});
+
+test("같은 언어로 말하는 사람은 다른 사람의 통역과 상관없이 원음으로 한 번만 듣는다", async () => {
+  const same = { ...speaker, participantId: "p_5", speakLang: "en" };
+  const live = groupCall([speaker, same]);
+  live.publish("p_2");
+  await live.seconds(2);
+  live.call.setOriginalVolumes({ en: 30 });
+  expect(live.state().volumes).toEqual({ p_2: 0, p_5: 1 });
+  expect(live.original("p_5")).toBe(1);
+  expect(live.state().interpretation).toBe("ok");
+});
+
+test("듣는 언어를 바꾸는 동안 어느 상대도 무음이 되지 않는다", async () => {
+  const same = { ...speaker, participantId: "p_5", speakLang: "en" };
+  const live = groupCall([speaker, same]);
+  live.publish("p_2");
+  await live.seconds(20);
+  live.speaking.add("p_2");
+  live.call.setListenLang("ko");
+  // 이제 같은 언어인 사람은 바로 원음이고, 워커가 마저 보내는 이전 말도 끝까지 들린다.
+  expect([live.original("p_2"), live.translated("p_2")]).toEqual([1, 1]);
+  // 새로 통역이 필요한 사람은 트랙이 올 때까지 원음이고, 고장이 아니라 준비 중이다.
+  expect(live.original("p_5")).toBe(1);
+  expect(live.state().interpretation).toBe("preparing");
+  live.tracks.p_2.end();
+  expect(live.original("p_2")).toBe(1);
+  live.publish("p_5");
+  await live.seconds(2);
+  expect([live.original("p_5"), live.translated("p_5")]).toEqual([0, 1]);
+  expect(live.state().interpretation).toBe("ok");
+  // 통역이 계속 필요한 언어로 바꾸면 같은 트랙으로 이어 듣는다.
+  live.call.setListenLang("ja");
+  expect([live.original("p_5"), live.translated("p_5")]).toEqual([0, 1]);
+  // 새 언어로는 통역하지 못한다고 워커가 알리면 원음으로 돌아온다.
+  live.worker.attributes["interpretation_failed:p_5"] = "ja";
+  await live.seconds(1);
+  expect(live.original("p_5")).toBe(1);
+  // 이미 고장 난 통역은 언어를 바꿔도 준비 중으로 숨기지 않는다.
+  live.tracks.p_5.end();
+  live.call.setListenLang("zh");
+  expect(live.state().interpretation).toBe("failed");
+});
+
+test("상대가 말하는 언어를 바꿔도 하던 말은 원음으로 끝까지 듣는다", async () => {
+  const live = groupCall([{ ...speaker, speakLang: "en" }]);
+  await live.seconds(20);
+  live.speaking.add("p_2");
+  live.call.setParticipants([me, speaker]);
+  expect(live.state().interpretation).toBe("preparing");
+  live.publish("p_2");
+  await live.seconds(3);
+  // 말하는 중에 통역이 들어왔다. 이 말은 통역되지 않으므로 원음을 끊지 않는다.
+  expect(live.original("p_2")).toBe(1);
+  live.speaking.delete("p_2");
+  await live.seconds(1);
+  expect([live.original("p_2"), live.translated("p_2")]).toEqual([0, 1]);
+  live.speaking.add("p_2");
+  live.call.setParticipants([me, { ...speaker, speakLang: "en" }]);
+  expect(live.original("p_2")).toBe(1);
+  expect(live.state().interpretation).toBe("off");
+});
+
+test("음소거한 사람이 나가도 남은 통역음이 다시 커지지 않는다", async () => {
+  const live = groupCall([speaker]);
+  live.publish("p_2");
+  await live.seconds(2);
+  live.call.setParticipantVolumes({ p_2: 0 });
+  live.room.remoteParticipants.delete("p_2");
+  live.call.setParticipants([me]);
+  live.call.setParticipantVolumes({});
+  expect(live.translated("p_2")).toBe(0);
 });

@@ -10,8 +10,10 @@ import {
   invitePath,
   roomCode as code,
   roomIdSchema as id,
+  roomSettingsSchema,
   type Lang,
   type RoomDetail,
+  type RoomSettings,
 } from "./roomSchemas";
 export { invitePath };
 import { beginEntry } from "./entryWarning";
@@ -124,10 +126,10 @@ export function previewInvite(code: string, signal?: AbortSignal) {
     throw new ApiError("INVITE_NOT_FOUND", 404);
   return api("R025", invitePreview, { params: { code }, signal });
 }
-// 응답만 유실돼도 서버에서 방 생성이나 입장이 이미 확정됐을 수 있다.
+// 응답만 유실돼도 서버에서 방 생성, 입장이나 설정 저장이 이미 확정됐을 수 있다.
 export function entryOutcomeUnknown(error: unknown) {
   if (!(error instanceof ApiError)) return true;
-  // 상태 0은 방 생성·입장 요청을 보내기 전에 발생한 오류다.
+  // 상태 0은 요청을 보내기 전에 발생한 오류다.
   const { status } = error;
   return (
     status !== 0 &&
@@ -272,6 +274,24 @@ export function issueCode(session: RoomSession) {
       headers: { Authorization: "Bearer " + session.roomToken },
     },
   );
+}
+/** 목소리 복제는 동의와 함께 다뤄야 해 이 요청으로 바꾸지 않는다. */
+export type RoomSettingsChange = Partial<Omit<RoomSettings, "voiceCloneOn">>;
+/** 바꾼 항목만 보내고, 서버에 저장된 설정 전체를 받는다. */
+export function updateRoomSettings(
+  session: RoomSession,
+  change: RoomSettingsChange,
+) {
+  requireRoomConnection();
+  return roomRequest("R034", roomSettingsSchema, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    body: {
+      speak_lang: change.speakLang,
+      listen_lang: change.listenLang,
+      interpretation_on: change.interpretationOn,
+    },
+  });
 }
 export type InviteTone = "friendly" | "plain";
 /** 방 이름과 게임으로 만든 한 줄 초대 문구. 초대 링크는 들어 있지 않다. */

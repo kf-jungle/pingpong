@@ -431,9 +431,9 @@ test("배포 방의 통화 제어에서 내 프로필과 현재 방의 동의 �
   expect(info.textContent).toContain("배틀그라운드 · 현재 방");
   expect(info.textContent).toContain("말하기 · 한국어");
   expect(info.textContent).toContain("듣기 · 한국어");
-  expect(info.textContent).not.toContain("방 설정에서 변경");
+  expect(info.textContent).not.toContain("다음에 방을 만들거나");
   expect(info.textContent).toContain(
-    "다음에 방을 만들거나 초대로 입장할 때 변경할 수 있어요.",
+    "방 설정의 ‘통역 언어’에서 바꿀 수 있어요.",
   );
   fireEvent.click(within(info).getByRole("button", { name: "닫기" }));
   expect(profile.getAttribute("aria-expanded")).toBe("false");
@@ -488,10 +488,18 @@ test("배포 방에서 방 나가기와 통화만 종료를 구분하고 통화�
   expect(button("마이크").disabled).toBe(false);
   expect(button("마이크").getAttribute("aria-pressed")).toBe("false");
   expect(button("듣기").disabled).toBe(false);
-  expect(button("듣기").getAttribute("popovertarget")).toBeTruthy();
-  expect(button("듣기").getAttribute("popovertarget")).toBe(
-    button("출력 옵션").getAttribute("popovertarget"),
-  );
+  // 헤드폰은 듣기를 끄고 켜며, 출력 옵션은 옆 화살표로만 연다.
+  expect(button("듣기").hasAttribute("popovertarget")).toBe(false);
+  expect(button("출력 옵션").getAttribute("popovertarget")).toBeTruthy();
+  expect(button("듣기").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(button("듣기"));
+  expect(button("듣기").getAttribute("aria-pressed")).toBe("false");
+  expect(button("마이크").getAttribute("aria-pressed")).toBe("false");
+  expect(useAudio.getState().deafened).toBe(true);
+  expect(screen.getAllByText("듣기 꺼짐").length).toBeGreaterThan(0);
+  fireEvent.click(button("듣기"));
+  expect(useAudio.getState().deafened).toBe(false);
+  expect(screen.queryByText("듣기 꺼짐")).toBeNull();
   expect(button("음성 연결 정보").closest(".cr-connection")).not.toBeNull();
   for (const name of ["마이크", "입력 옵션", "듣기", "출력 옵션", "설정"]) {
     expect(button(name).closest(".cr-profile")).not.toBeNull();
@@ -625,6 +633,8 @@ function mockVoiceConnection() {
     setInterpretationEnabled: vi.fn(),
     setInterpretationVolume: vi.fn(),
     setParticipantVolumes: vi.fn(),
+    setOriginalVolumes: vi.fn(),
+    setListenLang: vi.fn(),
     startSound,
     leave: vi.fn(),
     setParticipants: () =>
@@ -713,14 +723,16 @@ test("왼쪽 음성 채널에서 최초 입장과 재입장마다 마이크를 �
     const dock = within(screen.getByRole("region", { name: "통화 제어" }));
     expect(dock.getByRole("group", { name: "통화 도구" })).toBeDefined();
     const listen = dock.getByRole("button", { name: "듣기" });
-    expect(listen.getAttribute("popovertarget")).toBeTruthy();
+    expect(listen.getAttribute("aria-pressed")).toBe("true");
     act(() => {
       const call = useRoomCall.getState().call!;
       useRoomCall.setState({ call: { ...call, soundBlocked: true } });
     });
-    expect(listen.hasAttribute("popovertarget")).toBe(false);
+    // 브라우저가 소리를 막았으면 듣기를 끄지 않고 막힌 소리부터 켠다.
+    expect(listen.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(listen);
     expect(startSound).toHaveBeenCalledTimes(attempt);
+    expect(useAudio.getState().deafened).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "통화만 종료" }));
     expect(dock.queryByRole("group", { name: "통화 도구" })).toBeNull();
     expect(useSession.getState().current).toBe(current);
@@ -993,6 +1005,22 @@ function mockCurrentRoom() {
   const request = vi.fn().mockImplementation(async () => details("045678"));
   vi.stubGlobal("fetch", request);
   return request;
+}
+
+/** 방 조회는 그대로 두고 설정 저장만 서버처럼 처리한다. */
+function mockSettings() {
+  const rest = fetch;
+  let saved = { ...detailFixture.my_settings };
+  const save = vi.fn(async (body: Partial<typeof saved>) => {
+    saved = { ...saved, ...body };
+    return Response.json(saved);
+  });
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    init.method === "PATCH"
+      ? save(JSON.parse(String(init.body)))
+      : rest(url, init),
+  );
+  return save;
 }
 
 function expectDetailsOnly(request: ReturnType<typeof vi.fn>) {
@@ -1409,6 +1437,7 @@ test("듣기 모드와 하단 통역 버튼을 동기화하고 통역 음량을 
   vi.stubEnv("DEV", false);
   useSession.setState({ current });
   mockCurrentRoom();
+  const save = mockSettings();
   openRoom("/rooms/current");
   await screen.findByRole("button", { name: "통화 연결" });
   act(() =>
@@ -1434,11 +1463,22 @@ test("듣기 모드와 하단 통역 버튼을 동기화하고 통역 음량을 
   expect(useRoomCall.getState().originalOnly).toBe(true);
   expect(slash()).not.toBeNull();
   fireEvent.click(translated);
-  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  // 켜기는 서버에 저장된 뒤에 바뀐다.
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByText("통역 켜는 중")).toBeDefined();
+  await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
   fireEvent.click(original);
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(toggle);
-  expect(translated.getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() =>
+    expect(translated.getAttribute("aria-pressed")).toBe("true"),
+  );
+  expect(save.mock.calls.map(([body]) => body.interpretation_on)).toEqual([
+    false,
+    true,
+    false,
+    true,
+  ]);
   expect(useRoomCall.getState().originalOnly).toBe(false);
   expect(slash()).toBeNull();
   const slider = screen.getByRole("slider", { name: "통역 음량" });
@@ -1448,9 +1488,137 @@ test("듣기 모드와 하단 통역 버튼을 동기화하고 통역 음량을 
   expect(slider.getAttribute("aria-valuetext")).toBe("150%");
   fireEvent.click(screen.getByRole("button", { name: "듣기 · 한국어" }));
   const language = screen.getByRole("dialog", { name: "통역 언어" });
-  expect(language.textContent).toContain("듣기 · 한국어");
+  const listening = within(
+    within(language).getByRole("radiogroup", { name: "듣기 언어" }),
+  );
+  expect(
+    listening.getByRole<HTMLInputElement>("radio", { name: "한국어" }).checked,
+  ).toBe(true);
   expect(within(language).queryByRole("combobox")).toBeNull();
   expect(within(language).queryByRole("button", { name: "저장" })).toBeNull();
+});
+
+test("방 안에서 언어를 고르면 바로 저장하고 실패하면 이전 언어로 되돌려 알린다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  mockCurrentRoom();
+  const save = mockSettings();
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "설정" }));
+  fireEvent.click(screen.getByRole("button", { name: "통역 언어" }));
+  const language = within(screen.getByRole("dialog", { name: "통역 언어" }));
+  const checked = (group: string) =>
+    within(language.getByRole("radiogroup", { name: group }))
+      .getAllByRole<HTMLInputElement>("radio")
+      .filter((radio) => radio.checked)
+      .map((radio) => radio.value);
+  const response = delayedResponse();
+  save.mockReturnValueOnce(response.promise);
+  pickLanguage("듣기 언어", "日本語");
+  expect(checked("듣기 언어")).toEqual(["ja"]);
+  expect(language.getByRole("status").textContent).toContain("저장하고 있어요");
+  await act(async () => {
+    response.resolve(
+      Response.json({ ...detailFixture.my_settings, listen_lang: "ja" }),
+    );
+  });
+  expect(save.mock.calls).toEqual([[{ listen_lang: "ja" }]]);
+  expect(language.getByRole("status").textContent).toContain("다음 말부터");
+  expect(checked("듣기 언어")).toEqual(["ja"]);
+  save.mockResolvedValueOnce(
+    Response.json({ code: "INVALID_REQUEST" }, { status: 422 }),
+  );
+  pickLanguage("내 언어", "English");
+  expect(checked("내 언어")).toEqual(["en"]);
+  expect((await language.findByRole("alert")).textContent).toContain(
+    "이전 언어를 유지",
+  );
+  expect(checked("내 언어")).toEqual(["ko"]);
+  expect(checked("듣기 언어")).toEqual(["ja"]);
+});
+
+test("팀원마다 무엇으로 듣는지 보여 주고 음소거와 원음 함께 듣기를 조절한다", async () => {
+  vi.stubEnv("DEV", false);
+  useSession.setState({ current });
+  const info = await details().json();
+  info.room.capacity = 4;
+  info.participants.push(
+    ...[
+      ["p_en", "엠마", "en"],
+      ["p_en2", "노아", "en"],
+      ["p_ko", "민지", "ko"],
+    ].map(([participant_id, nickname, speak_lang], index) => ({
+      participant_id,
+      number: index + 2,
+      nickname,
+      speak_lang,
+    })),
+  );
+  vi.stubGlobal("fetch", async () => Response.json(info));
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        connection: "connected",
+        micOn: false,
+        interpretation: "failed",
+        soundBlocked: false,
+        speaking: [],
+        volumes: { p_en: 0, p_en2: 1, p_ko: 1 },
+      },
+    }),
+  );
+  const card = (name: string) =>
+    within(
+      screen
+        .getAllByRole("list", { name: "음성 채널 참여자" })
+        .find((list) => list.className === "cr-members")!,
+    )
+      .getByText(name)
+      .closest("li")!;
+  const hearing = (name: string) =>
+    card(name).querySelector(".cr-state")!.lastElementChild!.textContent;
+  expect(["엠마", "노아", "민지"].map(hearing)).toEqual([
+    "번역음",
+    "원음",
+    "원음",
+  ]);
+  const menu = document.getElementById(
+    screen
+      .getByRole("button", { name: "출력 옵션" })
+      .getAttribute("popovertarget")!,
+  )!;
+  fireEvent(
+    menu,
+    Object.assign(new Event("toggle"), {
+      newState: "open",
+      oldState: "closed",
+    }),
+  );
+  // 통역해서 듣는 언어마다 하나씩만 나온다. 같은 언어는 이미 원음이다.
+  const slider = within(menu).getByRole<HTMLInputElement>("slider", {
+    name: "English 원음 함께 듣기",
+    hidden: true,
+  });
+  expect([slider.value, slider.max]).toEqual(["0", "100"]);
+  expect(
+    within(menu).queryByRole("slider", { name: /한국어/, hidden: true }),
+  ).toBeNull();
+  fireEvent.change(slider, { target: { value: "40" } });
+  expect(useRoomCall.getState().originalVolumes).toEqual({ en: 40 });
+  expect(hearing("엠마")).toBe("원음+번역음");
+  expect(hearing("노아")).toBe("원음");
+  const mute = within(card("엠마")).getByRole("button", {
+    name: "음소거",
+    hidden: true,
+  });
+  fireEvent.click(mute);
+  expect(hearing("엠마")).toBe("음소거");
+  expect(hearing("노아")).toBe("원음");
+  expect(mute.textContent).toBe("음소거 해제");
+  fireEvent.click(mute);
+  expect(hearing("엠마")).toBe("원음+번역음");
 });
 
 test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선택"])(
