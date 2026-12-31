@@ -59,7 +59,7 @@ P0 API 27개다.
 | `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
-| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v2` | 제안 |
 | `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
@@ -77,7 +77,7 @@ P0 API 27개다.
   "nickname": "민수",
   "speak_lang": "ko",
   "listen_lang": "ko",
-  "notice_version": "room-entry-v1",
+  "notice_version": "room-entry-v2",
   "terms_accepted": true,
   "consents": {
     "ai_processing": true,
@@ -405,7 +405,7 @@ P0 API 27개다.
 | `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
-| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v1` | 제안 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v2` | 제안 |
 | `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
@@ -418,7 +418,7 @@ P0 API 27개다.
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "notice_version": "room-entry-v1",
+  "notice_version": "room-entry-v2",
   "terms_accepted": true,
   "consents": {
     "ai_processing": true,
