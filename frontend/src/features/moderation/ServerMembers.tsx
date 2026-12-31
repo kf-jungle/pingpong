@@ -10,6 +10,7 @@ import { Search, RotateCw } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { changeAdmin, listMembers, memberPathId } from "./memberApi";
 import "./serverMembers.css";
+import { ServerRoles } from "./ServerRoles";
 
 const roles = { owner: "소유자", admin: "관리자", member: "멤버" };
 
@@ -26,19 +27,40 @@ function message(error: unknown) {
   }
 }
 
-export function ServerMembers({ serverId }: { serverId: string }) {
+export function ServerMembers({
+  serverId,
+  showRoles = false,
+}: {
+  serverId: string;
+  showRoles?: boolean;
+}) {
+  const valid = memberPathId.safeParse(serverId).success;
   return (
     <main className="cr-ui server-members">
       <header>
         <Link to="/screens/home">
           <img src="/wordmark.svg" alt="PingPong 홈" width="108" />
         </Link>
-        <h1>멤버 관리</h1>
+        <h1>{showRoles ? "역할 관리" : "멤버 관리"}</h1>
+        {valid && (
+          <Link
+            to={
+              "/screens/" +
+              (showRoles ? "members" : "roles") +
+              "?server_id=" +
+              encodeURIComponent(serverId)
+            }
+          >
+            {showRoles ? "멤버 관리" : "역할 관리"}
+          </Link>
+        )}
       </header>
-      {memberPathId.safeParse(serverId).success ? (
-        <MemberList serverId={serverId} />
+      {!valid ? (
+        <p role="alert">서버를 먼저 선택해 주세요.</p>
+      ) : showRoles ? (
+        <ServerRoles serverId={serverId} />
       ) : (
-        <p role="alert">멤버를 확인할 서버를 먼저 선택해 주세요.</p>
+        <MemberList serverId={serverId} />
       )}
     </main>
   );

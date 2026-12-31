@@ -14,5 +14,6 @@ record ServerMembersResponse(
             @NotNull String userId,
             @NotNull String nickname,
             @NotNull String tag,
-            @NotNull @Schema(allowableValues = {"owner", "admin", "member"}) String role) {}
+            @NotNull @Schema(allowableValues = {"owner", "admin", "member"}) String role,
+            @NotNull @Schema(description = "우선순위 순 사용자 정의 역할 ID") List<String> roleIds) {}
 }

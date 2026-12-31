@@ -1,0 +1,21 @@
+{
+  "server_id": "s_1",
+  "roles": [
+    {
+      "role_id": "r_11111111111111111111111111111111",
+      "name": "운영진",
+      "color": "#2563EB",
+      "manage_members": true,
+      "manage_channels": false,
+      "position": 1
+    },
+    {
+      "role_id": "r_22222222222222222222222222222222",
+      "name": "채널 담당",
+      "color": "#168268",
+      "manage_members": false,
+      "manage_channels": true,
+      "position": 2
+    }
+  ]
+}
