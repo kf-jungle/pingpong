@@ -56,9 +56,13 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
             <EmailSignup />
           )}
           {id === "password" && member ? (
-            <Link to="/screens/set-account">계정 설정으로 돌아가기</Link>
+            <Link className="pp-link" to="/screens/set-account">
+              계정 설정으로 돌아가기
+            </Link>
           ) : (
-            <Link to="/screens/login">로그인으로 돌아가기</Link>
+            <Link className="pp-link" to="/screens/login">
+              로그인으로 돌아가기
+            </Link>
           )}
         </div>
       </section>
