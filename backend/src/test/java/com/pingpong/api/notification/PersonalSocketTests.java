@@ -3,6 +3,7 @@ package com.pingpong.api.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.chat.*;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.server.*;
@@ -30,7 +31,9 @@ class PersonalSocketTests {
                 new SecurityContextImpl(auth));
         sessions.save(session);
         var access = mock(ChannelAccess.class);
-        var socket = new PersonalSocket(sessions, access, JsonMapper.builder().build());
+        var members = mock(MemberSessions.class);
+        when(members.current(eq("u2"), any())).thenReturn(true);
+        var socket = new PersonalSocket(sessions, members, access, JsonMapper.builder().build());
         var ws = mock(WebSocketSession.class);
         when(ws.getId()).thenReturn("ws");
         when(ws.getPrincipal()).thenReturn(auth);

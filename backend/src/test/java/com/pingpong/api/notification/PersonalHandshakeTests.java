@@ -19,6 +19,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.*;
+import org.springframework.test.context.transaction.AfterTransaction;
+import org.springframework.test.context.transaction.BeforeTransaction;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
@@ -39,6 +41,17 @@ class PersonalHandshakeTests {
 
     @Autowired org.springframework.jdbc.core.simple.JdbcClient db;
     @Autowired PersonalSocket publisher;
+
+    // 소켓 연결은 테스트 트랜잭션 밖의 HTTP 요청에서 회원 로그인을 검사한다.
+    @BeforeTransaction
+    void createMember() {
+        db.sql("INSERT INTO users(user_id,nickname,tag) VALUES ('u_test','테스트','0001')").update();
+    }
+
+    @AfterTransaction
+    void removeMember() {
+        db.sql("DELETE FROM users WHERE user_id = 'u_test'").update();
+    }
 
     @Test
     @org.springframework.transaction.annotation.Transactional
@@ -61,6 +74,7 @@ class PersonalHandshakeTests {
                                     .join())
                     .hasCauseInstanceOf(WebSocketHandshakeException.class);
             var pong = new CompletableFuture<Boolean>();
+            var closed = new CompletableFuture<Integer>();
             var received = new LinkedBlockingQueue<String>();
             var socket =
                     http.newWebSocketBuilder()
@@ -78,6 +92,13 @@ class PersonalHandshakeTests {
                                         }
 
                                         @Override
+                                        public CompletionStage<?> onClose(
+                                                WebSocket ws, int code, String reason) {
+                                            closed.complete(code);
+                                            return null;
+                                        }
+
+                                        @Override
                                         public CompletionStage<?> onPong(
                                                 WebSocket ws, java.nio.ByteBuffer data) {
                                             ws.request(1);
@@ -88,8 +109,6 @@ class PersonalHandshakeTests {
                             .get(5, TimeUnit.SECONDS);
             socket.sendPing(java.nio.ByteBuffer.wrap(new byte[] {1})).join();
             assertThat(pong.get(5, TimeUnit.SECONDS)).isTrue();
-            db.sql("INSERT INTO users(user_id,nickname,tag) VALUES ('u_test','테스트','0001')")
-                    .update();
             db.sql(
                             "INSERT INTO servers(server_id,name,owner_user_id) VALUES ('s_test','연습','u_test')")
                     .update();
@@ -118,6 +137,12 @@ class PersonalHandshakeTests {
             assertThat(received.poll(3, TimeUnit.SECONDS))
                     .contains("message.created", "message_id", "channel_id", "user_id");
             assertThat(received.poll(3, TimeUnit.SECONDS)).contains("mention.created", "from_user");
+            // 다른 기기에서 비밀번호를 재설정하면 Redis 세션이 남아도 전달을 중단한다.
+            db.sql("UPDATE users SET login_version = login_version + 1 WHERE user_id = 'u_test'")
+                    .update();
+            publisher.deliver("u_test", msg, "0002");
+            assertThat(closed.get(3, TimeUnit.SECONDS)).isEqualTo(1008);
+            assertThat(received).isEmpty();
             socket.abort();
         } finally {
             http.shutdownNow();

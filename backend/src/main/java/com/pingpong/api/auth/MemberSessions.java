@@ -13,6 +13,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,15 @@ public class MemberSessions {
         var version = (Integer) session.getAttribute(LOGIN_VERSION);
         return accounts.isCurrentLogin(
                 userId, version == null ? 0 : version, CurrentUser.sessionRef(session));
+    }
+
+    /** 이미 연결한 개인 소켓에서도 HTTP 요청과 같은 로그인 만료 기준을 적용한다. */
+    public boolean current(String userId, Session session) {
+        Integer version = session.getAttribute(LOGIN_VERSION);
+        return accounts.isCurrentLogin(
+                userId,
+                version == null ? 0 : version,
+                CurrentUser.sessionRef(session.getId(), session.getAttribute(LOGIN_REF)));
     }
 
     /** 요청을 받은 뒤 로그아웃하거나 로그인하거나 비밀번호가 바뀌었으면 거절한다. 잠금을 기다린 뒤에는 다시 불러 확인한다. */

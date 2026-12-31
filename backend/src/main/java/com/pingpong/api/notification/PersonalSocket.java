@@ -1,5 +1,6 @@
 package com.pingpong.api.notification;
 
+import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.chat.MessageResponse;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
@@ -24,10 +25,16 @@ public class PersonalSocket extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(PersonalSocket.class);
     private final Map<String, Map<String, WebSocketSession>> clients = new ConcurrentHashMap<>();
     private final SessionRepository<?> sessions;
+    private final MemberSessions members;
     private final ChannelAccess access;
     private final JsonMapper json;
 
-    PersonalSocket(SessionRepository<?> sessions, ChannelAccess access, JsonMapper json) {
+    PersonalSocket(
+            SessionRepository<?> sessions,
+            MemberSessions members,
+            ChannelAccess access,
+            JsonMapper json) {
+        this.members = members;
         this.sessions = sessions;
         this.access = access;
         this.json = json;
@@ -73,7 +80,8 @@ public class PersonalSocket extends TextWebSocketHandler {
         return context != null
                 && context.getAuthentication() != null
                 && user.equals(context.getAuthentication().getName())
-                && context.getAuthentication().isAuthenticated();
+                && context.getAuthentication().isAuthenticated()
+                && members.current(user, session);
     }
 
     // PP-41에서 메시지 저장 커밋 후 실제 수신자별로 호출한다. 소켓 입력은 발송 근거로 쓰지 않는다.
