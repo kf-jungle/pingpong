@@ -111,6 +111,7 @@ export function DevPages({ api }: { api: boolean }) {
           메인으로
         </Link>
         <Link to="/dev/screens">화면 목록</Link>
+        <Link to="/dev/canvas">캔버스 보기</Link>
         <Link to="/dev/api">API 연동표</Link>
         <Link to="/dev/speech">통역 시연</Link>
       </nav>
