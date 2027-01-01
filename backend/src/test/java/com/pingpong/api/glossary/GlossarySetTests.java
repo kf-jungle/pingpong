@@ -557,6 +557,31 @@ class GlossarySetTests {
     }
 
     @Test
+    @DisplayName("한 게임의 용어를 모든 게임용으로 바꿔도, 대신하는 용어에만 있던 번역과 뜻은 남는다")
+    void keepsTranslationsOfReplacedTerm() throws Exception {
+        register("r_a/g_1", "집", "house", "").andExpect(status().isCreated());
+        change("r_a/g_1", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+        inRoom(
+                        "r_a/g_1",
+                        post(path("r_a/g_1", "/glossary"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"source_text":"집","source_lang":"ko","meaning":"숨는 곳",
+                                         "translations":{"en":"home","ja":"家"},"all_games":true}
+                                        """))
+                .andExpect(status().isCreated());
+        change("r_a/g_1", "{\"game\":\"pubg\"}").andExpect(status().isOk());
+
+        register("r_a/g_1", "집", "hut", ",\"all_games\":true")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meaning").value("숨는 곳"))
+                .andExpect(jsonPath("$.translations.en").value("hut"))
+                .andExpect(jsonPath("$.translations.ja").value("家"));
+        assertThat(listed("r_a/g_1")).containsExactly("집");
+    }
+
+    @Test
     @DisplayName("맵만 바꾸면 게임은 그대로고, 맵을 비우면 모든 맵의 용어를 쓴다")
     void changesOnlyMap() throws Exception {
         register("r_a/g_1", "뒷집", "back house", "");

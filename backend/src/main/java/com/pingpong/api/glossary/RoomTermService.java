@@ -194,14 +194,29 @@ public class RoomTermService {
                             me.participantId(),
                             new TermEntry(game, sourceText, sourceLang, meaning, translations));
         } else {
-            var termId = existing.get().termId();
+            var old = existing.get();
             // 이 게임의 용어를 모두 쓰게 바꾸면, 그동안 이 용어에 가려져 있던 모든 게임용 용어를 대신한다.
-            all.stream()
-                    .filter(term -> !term.termId().equals(termId))
-                    .filter(term -> Objects.equals(term.game(), game))
-                    .filter(term -> Key.of(term.entry()).equals(key))
-                    .forEach(term -> roomTerms.delete(term.termId()));
-            saved = roomTerms.update(termId, game, meaning, translations);
+            var replaced =
+                    all.stream()
+                            .filter(term -> !term.termId().equals(old.termId()))
+                            .filter(term -> Objects.equals(term.game(), game))
+                            .filter(term -> Key.of(term.entry()).equals(key))
+                            .toList();
+            // 지우는 용어에만 있던 번역과 뜻은 옮겨 담는다. 화면에 나오지 않던 것이라 사용자는 사라진 줄 모른다.
+            var kept = new HashMap<String, String>();
+            replaced.forEach(term -> kept.putAll(term.translations()));
+            kept.putAll(old.translations());
+            kept.putAll(translations);
+            var keptMeaning =
+                    meaning == null && old.meaning() == null
+                            ? replaced.stream()
+                                    .map(RoomTerm::meaning)
+                                    .filter(Objects::nonNull)
+                                    .findFirst()
+                                    .orElse(null)
+                            : meaning;
+            replaced.forEach(term -> roomTerms.delete(term.termId()));
+            saved = roomTerms.update(old.termId(), game, keptMeaning, kept);
         }
         publish(me.roomId(), room);
 
