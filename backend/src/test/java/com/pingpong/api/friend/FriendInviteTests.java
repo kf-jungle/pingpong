@@ -44,6 +44,7 @@ class FriendInviteTests {
     @Autowired FriendInviteService service;
     @Autowired FriendRepository friends;
     @Autowired FriendService relations;
+    @Autowired BlockService blocks;
     @Autowired FriendInviteRepository invites;
     @Autowired RoomTokenService tokens;
     @Autowired TransactionTemplate transactions;
@@ -173,6 +174,22 @@ class FriendInviteTests {
                                 .errorCode())
                 .isEqualTo(ErrorCode.CANNOT_MESSAGE);
         addFriends();
+        assertThat(service.status(id, "u_2")).isEqualTo(Status.REVOKED);
+    }
+
+    @Test
+    @DisplayName("차단하면 보낸 초대를 철회하고 새 초대를 거절하며 해제해도 되살리지 않는다")
+    void block() {
+        service.send(caller, request);
+        String id = inviteId();
+        blocks.block("u_2", "u_1");
+        var another = new InviteFriendRequest("u_2", UUID.randomUUID().toString());
+        assertThat(
+                        assertThrows(ApiException.class, () -> service.send(caller, another))
+                                .errorCode())
+                .isEqualTo(ErrorCode.CANNOT_MESSAGE);
+        assertThat(service.status(id, "u_2")).isEqualTo(Status.REVOKED);
+        blocks.unblock("u_2", "u_1");
         assertThat(service.status(id, "u_2")).isEqualTo(Status.REVOKED);
     }
 
