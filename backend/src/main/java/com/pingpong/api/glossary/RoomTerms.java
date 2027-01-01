@@ -63,8 +63,7 @@ class RoomTerms {
         jdbc.sql("DELETE FROM room_terms WHERE term_id = ?").param(termId).update();
     }
 
-    /** 이미 있는 용어면 보낸 언어의 번역만 덮어쓴다. 뜻이 null 이면 전에 쓴 뜻을 남기고 빈 글자면 지운다. 등록자는 바꾸지 않는다. */
-    RoomTerm save(
+    RoomTerm insert(
             String roomId,
             String participantId,
             String sourceText,
@@ -77,15 +76,28 @@ class RoomTerms {
                             (room_id, created_by, source_text, source_lang, meaning, translations)
                         VALUES (:room, :participant, :text, :lang, nullif(CAST(:meaning AS text), ''),
                             CAST(:translations AS jsonb))
-                        ON CONFLICT (room_id, source_lang, source_text) DO UPDATE SET
-                            meaning = nullif(coalesce(CAST(:meaning AS text), room_terms.meaning), ''),
-                            translations = room_terms.translations || EXCLUDED.translations
                         RETURNING *
                         """)
                 .param("room", roomId)
                 .param("participant", participantId)
                 .param("text", sourceText)
                 .param("lang", sourceLang)
+                .param("meaning", meaning)
+                .param("translations", json.writeValueAsString(translations))
+                .query(this::toRoomTerm)
+                .single();
+    }
+
+    /** 보낸 언어의 번역만 덮어쓴다. 뜻이 null 이면 전에 쓴 뜻을 남기고 빈 글자면 지운다. 등록자는 바꾸지 않는다. */
+    RoomTerm update(String termId, @Nullable String meaning, Map<String, String> translations) {
+        return jdbc.sql(
+                        """
+                        UPDATE room_terms SET
+                            meaning = nullif(coalesce(CAST(:meaning AS text), meaning), ''),
+                            translations = translations || CAST(:translations AS jsonb)
+                        WHERE term_id = :term RETURNING *
+                        """)
+                .param("term", termId)
                 .param("meaning", meaning)
                 .param("translations", json.writeValueAsString(translations))
                 .query(this::toRoomTerm)
