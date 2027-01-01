@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "channel_id": "c_9",
+      "type": "direct",
+      "members": [
+        {
+          "user_id": "u_1",
+          "nickname": "민수",
+          "tag": "0427",
+          "avatar_url": null
+        },
+        {
+          "user_id": "u_2",
+          "nickname": "Emma",
+          "tag": "1183",
+          "avatar_url": null
+        }
+      ],
+      "last_message": null
+    }
+  ],
+  "next_before": null
+}

@@ -58,7 +58,7 @@ export function saveGlossarySet(
 }
 
 export function deleteGlossarySet(setId: string) {
-  return request("R139", z.undefined(), { params: { glossary_set_id: setId } });
+  return request("R141", z.undefined(), { params: { glossary_set_id: setId } });
 }
 
 const count = z.int().nonnegative();

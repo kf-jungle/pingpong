@@ -4,7 +4,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 - 파일 하나에 예시 하나를 둔다. 이벤트는 `participant.joined.json`처럼 `type`을 이름으로 쓴다.
 - 게임과 기본 용어 조회 응답, 저장한 용어집의 요청·응답 예시는 `glossary/`에 둔다.
-- 친구 요청·응답, 자동 수락과 파티 초대 요청 예시는 [friend/](friend/)에 둔다.
+- 친구 요청·응답, 자동 수락과 파티 초대 요청, 차단 목록 예시는 [friend/](friend/)에 둔다.
+- 개인·그룹 DM을 만들고 조회하는 예시는 [dm/](dm/)에 둔다.
 - 방 초안과 초대 문구의 요청·응답 예시는 `agent/`에 둔다.
 - 서버, 카테고리, 채널의 요청·응답 예시는 `server/`에 둔다.
 - 워커 안의 통역 단계(음성 인식, 번역 등)가 주고받는 예시는 `stages/`에 둔다.
@@ -14,6 +15,12 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 - 실제 대화나 비밀값을 넣지 않는다.
 
 `examples/speech.*.json`은 [실시간 자막 v1](../docs/api/ai-interface.md#caption-v1)의 워커·웹·앱 공통 예시다.
+
+[1:1 DM 일반 글](websocket/direct-message.created.json)과 초대는 `data.channel_type`이 `direct`인 W12를 발신자와 상대에게 보낸다.
+
+[DM 파티 초대](websocket/room-invite.created.json)는 W12로 보내는 `ROOM_INVITE` 메시지다. [연동 기준](../docs/api/general/chat.md#room-invite)에 따라 초대 코드를 제외하고 저장 당시 상태만 담는다.
+
+[채널 메시지](websocket/message.created.json)와 [개인 멘션](websocket/mention.created.json)은 같은 글의 두 이벤트다. [알림 설정](account/notification-settings.response.json)에서 최신 순번을 얻어 [누락 조회](chat/recovery.response.json)와 비교한다. 테스트 전용 계정과 문장을 사용한다.
 
 ## REST 공통 응답
 

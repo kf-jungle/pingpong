@@ -1,0 +1,204 @@
+package com.pingpong.api.notification;
+
+import com.pingpong.api.auth.MemberSessions;
+import com.pingpong.api.chat.MessageResponse;
+import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
+import com.pingpong.api.websocket.WsMessage;
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.SessionRepository;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.*;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.web.socket.server.support.HttpSessionHandshakeInterceptor;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+public class PersonalSocket extends TextWebSocketHandler {
+    private static final Logger log = LoggerFactory.getLogger(PersonalSocket.class);
+    private final Map<String, Map<String, WebSocketSession>> clients = new ConcurrentHashMap<>();
+    private final SessionRepository<?> sessions;
+    private final MemberSessions members;
+    private final ChannelAccess access;
+    private final JsonMapper json;
+
+    PersonalSocket(
+            SessionRepository<?> sessions,
+            MemberSessions members,
+            ChannelAccess access,
+            JsonMapper json) {
+        this.members = members;
+        this.sessions = sessions;
+        this.access = access;
+        this.json = json;
+    }
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession ws) throws IOException {
+        if (ws.getPrincipal() == null || !active(ws, ws.getPrincipal().getName())) {
+            ws.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
+        clients.compute(
+                ws.getPrincipal().getName(),
+                (user, connections) -> {
+                    if (connections == null) connections = new ConcurrentHashMap<>();
+                    connections.put(
+                            ws.getId(),
+                            new ConcurrentWebSocketSessionDecorator(ws, 5000, 256 * 1024));
+                    return connections;
+                });
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession ws, CloseStatus status) {
+        if (ws.getPrincipal() != null)
+            clients.computeIfPresent(
+                    ws.getPrincipal().getName(),
+                    (user, connections) -> {
+                        connections.remove(ws.getId());
+                        return connections.isEmpty() ? null : connections;
+                    });
+    }
+
+    private static final String SESSION_ID =
+            HttpSessionHandshakeInterceptor.HTTP_SESSION_ID_ATTR_NAME;
+    private static final String RENEWED_ID = PersonalSocket.class.getName() + ".renewed";
+
+    @EventListener
+    void renew(MemberSessions.DailyRenewal event) {
+        for (var ws : clients.getOrDefault(event.user(), Map.of()).values()) {
+            var attributes = ws.getAttributes();
+            if (event.previous().equals(attributes.get(SESSION_ID))
+                    || event.previous().equals(attributes.get(RENEWED_ID))) {
+                attributes.put(RENEWED_ID, event.next());
+            }
+        }
+    }
+
+    private boolean active(WebSocketSession ws, String user) {
+        var attributes = ws.getAttributes();
+        if (!(attributes.get(SESSION_ID) instanceof String key)) return false;
+        var session = sessions.findById(key);
+        // Redis가 응답 시점에 ID를 교체한다. 교체 전에는 기존 세션, 교체 후에는 새 세션을 검증한다.
+        if (session == null) {
+            // 다른 발송 스레드가 이미 새 ID를 적용했을 수 있다.
+            Object candidate = attributes.get(RENEWED_ID);
+            if (candidate == null) candidate = attributes.get(SESSION_ID);
+            if (!(candidate instanceof String next) || key.equals(next)) return false;
+            session = sessions.findById(next);
+            if (session != null) {
+                attributes.put(SESSION_ID, next);
+                attributes.remove(RENEWED_ID, next);
+            }
+        }
+        if (session == null) return false;
+        SecurityContext context =
+                session.getAttribute(
+                        HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        return context != null
+                && context.getAuthentication() != null
+                && user.equals(context.getAuthentication().getName())
+                && context.getAuthentication().isAuthenticated()
+                && members.current(user, session);
+    }
+
+    // Nginx의 120초 유휴 제한을 피한다. 제어 프레임은 로그인 유효 기간을 연장하지 않는다.
+    @Scheduled(fixedDelayString = "${pingpong.websocket.ping-interval:15s}")
+    void pingRegisteredSessions() {
+        for (var connections : clients.values()) {
+            for (var ws : connections.values()) {
+                try {
+                    if (ws.isOpen()) ws.sendMessage(new PingMessage());
+                    else afterConnectionClosed(ws, CloseStatus.NORMAL);
+                } catch (IOException | RuntimeException ex) {
+                    disconnect(ws, ex);
+                }
+            }
+        }
+    }
+
+    private void disconnect(WebSocketSession ws, Exception ex) {
+        log.warn("개인 소켓 전송 실패 ({})", ex.getClass().getSimpleName());
+        afterConnectionClosed(ws, CloseStatus.SERVER_ERROR);
+        try {
+            ws.close(CloseStatus.SERVER_ERROR);
+        } catch (IOException | RuntimeException ignored) {
+            log.debug("개인 소켓 종료 실패");
+        }
+    }
+
+    public void deliverDirect(String recipient, MessageResponse message, String peer) {
+        deliver(recipient, message, null, peer);
+    }
+
+    // PP-41에서 메시지 저장 커밋 후 실제 수신자별로 호출한다. 소켓 입력은 발송 근거로 쓰지 않는다.
+    public void deliver(String recipient, MessageResponse message, String authorTag) {
+        deliver(recipient, message, authorTag, null);
+    }
+
+    private void deliver(
+            String recipient,
+            MessageResponse message,
+            @Nullable String authorTag,
+            @Nullable String peer) {
+        for (var ws : clients.getOrDefault(recipient, Map.of()).values()) {
+            try {
+                if (!active(ws, recipient)) {
+                    ws.close(CloseStatus.POLICY_VIOLATION);
+                    continue;
+                }
+                if (peer != null) {
+                    if (access.directPeer(recipient, message.channelId(), ChannelPermission.READ)
+                            .filter(peer::equals)
+                            .isPresent()) {
+                        send(
+                                ws,
+                                "message.created",
+                                Map.of("message", message, "channel_type", "direct"));
+                    }
+                    continue;
+                }
+                if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
+                send(ws, "message.created", Map.of("message", message));
+                if (message.roomInvite() == null
+                        && message.text().contains("<@" + recipient + ">")) {
+                    send(
+                            ws,
+                            "mention.created",
+                            Map.of(
+                                    "channel_id",
+                                    message.channelId(),
+                                    "message_id",
+                                    message.messageId(),
+                                    "text",
+                                    message.text(),
+                                    "from_user",
+                                    Map.of(
+                                            "user_id",
+                                            message.author().userId(),
+                                            "nickname",
+                                            message.author().nickname(),
+                                            "tag",
+                                            authorTag)));
+                }
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
+        }
+    }
+
+    private void send(WebSocketSession ws, String type, Object data) throws IOException {
+        ws.sendMessage(new TextMessage(json.writeValueAsString(new WsMessage<>(type, data))));
+    }
+}
