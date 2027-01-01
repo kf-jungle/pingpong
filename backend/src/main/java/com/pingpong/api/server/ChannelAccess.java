@@ -46,6 +46,8 @@ public class ChannelAccess {
                             ON m.server_id = c.server_id AND m.user_id = :user
                         LEFT JOIN dm_members d
                             ON d.channel_id = c.channel_id AND d.user_id = :user
+                            -- DB는 DM 명단에 서버 채널이 들어가는 것을 막지 않는다. 들어가도 서버 명단으로만 판단한다.
+                            AND c.server_id IS NULL
                         WHERE c.channel_id = :channel
                             AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL
                                 OR c.type = 'direct')
