@@ -161,7 +161,8 @@ class QualityReports:
             if len(events) > 1:
                 # 하나라도 형식이 틀리면 묶음 전체가 거절된다. 하나씩 보내 틀린 것만 버린다.
                 for event in events:
-                    if not await self._send([event]):
+                    # 묶음을 보내는 사이 화자가 나가 지운 글은 다시 보내지 않는다.
+                    if event["event_id"] in self._pending and not await self._send([event]):
                         return False
                 return True
             logger.error(

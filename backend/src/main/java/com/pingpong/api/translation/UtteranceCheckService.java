@@ -51,15 +51,14 @@ class UtteranceCheckService {
                         .filter(found -> found.translations().containsKey(lang))
                         .orElseThrow(() -> new ApiException(ErrorCode.UTTERANCE_EXPIRED));
         var game = participation.findGame(me.roomId());
-        // 퇴장 정리는 몇 초 늦을 수 있다. 방금 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
+        var check = utterance.checks().get(lang);
+        if (check == null) quota.use(personId);
+        // 퇴장 정리는 몇 초 늦을 수 있다. 보내기 바로 전에 확인해, 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
         var speaker = new RoomParticipant(me.roomId(), utterance.speakerId());
         if (!participation.allowsKeepingSpeech(speaker, Instant.now())) {
             throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
         }
-
-        var check = utterance.checks().get(lang);
         if (check == null) {
-            quota.use(personId);
             check = checker.check(utterance, lang, game);
             // AI 를 기다리는 사이 화자가 나갔거나 30분이 지났으면 만든 결과도 버린다.
             if (!utterances.addCheck(me.roomId(), utterance, check)) {
