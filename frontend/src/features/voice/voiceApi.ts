@@ -66,12 +66,14 @@ export async function uploadSample(
   file: Blob,
   signal: AbortSignal,
   onExpiry?: (expiresAt: number) => void,
+  account?: string | null,
 ) {
   const target = await request("R036", ticket, {
     body: {
       file_name: "voice.wav",
       content_type: file.type,
       size_bytes: file.size,
+      ...(account && { save_to_account_id: account }),
     },
     signal,
   });

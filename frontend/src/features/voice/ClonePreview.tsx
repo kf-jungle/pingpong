@@ -3,7 +3,7 @@ import { AudioLines, LoaderCircle, RefreshCw } from "lucide-react";
 import { VoicePlayer } from "./VoicePlayer";
 import { ApiError } from "../../shared/api/client";
 import { previewSample } from "./voiceApi";
-import { useReadySample } from "./sample";
+import { useReadySample, useVoiceOwner, restoreAccountVoice } from "./sample";
 
 // previewSample이 확인한 24kHz 모노 PCM16의 실제 진폭을 표시한다.
 function waveform(buffer: ArrayBuffer) {
@@ -27,6 +27,7 @@ export function ClonePreview({
   auto: boolean;
   onReady: (id: string) => void;
 }) {
+  const owner = useVoiceOwner();
   const ready = useReadySample() === id;
   const [attempt, setAttempt] = useState(auto ? 1 : 0);
   const [error, setError] = useState("");
@@ -48,6 +49,21 @@ export function ClonePreview({
       } catch (e) {
         if (controller.signal.aborted) return;
         const code = e instanceof ApiError ? e.code : "";
+        if (
+          owner &&
+          !useReadySample.getState() &&
+          code !== "TOO_MANY_REQUESTS"
+        ) {
+          // 회원의 첫 합성에 실패한 경우 원본은 이미 삭제되므로 같은 파일로 재시도할 수 없다.
+          setBlocked(true);
+          setError(
+            "등록 완료를 확인하지 못했어요. 목소리를 삭제한 뒤 다시 녹음해 주세요.",
+          );
+          void restoreAccountVoice(owner).catch(() => {
+            // 연결이 돌아오면 설정에서 다시 확인한다.
+          });
+          return;
+        }
         setBlocked(code === "VOICE_SAMPLE_INVALID");
         setError(
           code === "VOICE_SAMPLE_INVALID"
@@ -63,7 +79,7 @@ export function ClonePreview({
       controller.abort();
       if (src) URL.revokeObjectURL(src);
     };
-  }, [attempt, id, onReady]);
+  }, [attempt, id, onReady, owner]);
   if (clip) return <VoicePlayer {...clip} />;
   if (attempt && !error)
     return (

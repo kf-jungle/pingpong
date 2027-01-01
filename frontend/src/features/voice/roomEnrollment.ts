@@ -5,7 +5,7 @@ import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
 import { beginAutomatic, endAutomatic, requestVoice } from "./roomVoiceApi";
 import { readOrChangeVoice } from "./roomVoiceSession";
-import { forgetSample } from "./sample";
+import { forgetSample, restoreAccountVoice } from "./sample";
 import { putRecording } from "./voiceApi";
 
 type Phase = "idle" | "starting" | "collecting" | "preparing" | "stopping";
@@ -95,7 +95,10 @@ export async function stopEnrollment(session: RoomSession, id?: string | null) {
   }
 }
 
-export async function startEnrollment(session: RoomSession) {
+export async function startEnrollment(
+  session: RoomSession,
+  owner?: string | null,
+) {
   const call = useRoomCall.getState().call;
   if (
     !sameSession(session) ||
@@ -128,7 +131,7 @@ export async function startEnrollment(session: RoomSession) {
       session,
       async () => {
         signal.throwIfAborted();
-        const target = await beginAutomatic(session);
+        const target = await beginAutomatic(session, owner);
         id = target.id;
         return { id, voiceConsent: true, target };
       },
@@ -157,7 +160,7 @@ export async function startEnrollment(session: RoomSession) {
     const result = await endAutomatic(session, id, "complete", signal);
     signal.throwIfAborted();
     if (
-      !result.automatic ||
+      result.automatic !== !owner ||
       result.id !== id ||
       !result.enabled ||
       result.state !== "ready" ||
@@ -165,6 +168,10 @@ export async function startEnrollment(session: RoomSession) {
       !result.aiConsent
     )
       throw new Error("NOT_READY");
+    if (owner)
+      void restoreAccountVoice(owner).catch(() => {
+        // 방에서의 사용 상태는 이미 서버에서 확인했다. 다음 화면 복귀 때 다시 조회한다.
+      });
   } catch (error) {
     if (!signal.aborted)
       issue =

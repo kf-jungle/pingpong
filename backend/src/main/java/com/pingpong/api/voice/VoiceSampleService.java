@@ -24,6 +24,7 @@ public class VoiceSampleService {
     private static final Logger log = LoggerFactory.getLogger(VoiceSampleService.class);
     private final JdbcClient db;
     private final VoiceStorage storage;
+    private final AccountVoices accounts;
     private final QwenCloneClient model;
     private final VoiceProfiles profiles;
     private final VoiceTranscriber stt;
@@ -37,6 +38,7 @@ public class VoiceSampleService {
     VoiceSampleService(
             JdbcClient db,
             VoiceStorage storage,
+            AccountVoices accounts,
             TransactionTemplate transactions,
             QwenCloneClient model,
             VoiceProfiles profiles,
@@ -53,10 +55,15 @@ public class VoiceSampleService {
         this.transactions = transactions;
         this.db = db;
         this.storage = storage;
+        this.accounts = accounts;
     }
 
     private static String owner(CurrentUser user) {
         return user.type() == CurrentUser.Type.GUEST ? user.guestId() : user.userId();
+    }
+
+    String accountSample(String user) {
+        return accounts.find(user);
     }
 
     CreateVoiceSampleResponse create(CurrentUser user, CreateVoiceSampleRequest input) {
@@ -65,6 +72,11 @@ public class VoiceSampleService {
 
     CreateVoiceSampleResponse reserve(
             CurrentUser user, CreateVoiceSampleRequest input, String participant) {
+        // 화면에서 동의한 계정과 실제 인증된 소유자가 같아야 한다.
+        if (!java.util.Objects.equals(user.userId(), input.saveToAccountId()))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        if (input.saveToAccountId() != null && !"audio/wav".equals(input.contentType()))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
         String id = "vs_" + UUID.randomUUID();
         var result = storage.sign(id, input);
         transactions.executeWithoutResult(status -> {
@@ -73,12 +85,13 @@ public class VoiceSampleService {
                     .param("voice:" + user.type() + ":" + owner(user))
                     .query()
                     .singleRow();
+            accounts.checkRegistration(user);
             int inserted =
                     db.sql(
                                     """
                                     INSERT INTO voice_uploads
-                                        (sample_id, owner_type, owner_id, content_type, size_bytes, expires_at, purge_at, automatic_participant_id)
-                                    SELECT ?, ?, ?, ?, ?, ?, now() + interval '1 hour', ?
+                                        (sample_id, owner_type, owner_id, content_type, size_bytes, expires_at, purge_at, automatic_participant_id, account_consent_at)
+                                    SELECT ?, ?, ?, ?, ?, ?, now() + interval '1 hour', ?, CASE WHEN ? THEN clock_timestamp() END
                                     WHERE (SELECT count(*) FROM voice_uploads
                                         WHERE owner_type = ? AND owner_id = ? AND expires_at > now()) < 10
                                     """)
@@ -90,6 +103,7 @@ public class VoiceSampleService {
                                     input.sizeBytes(),
                                     result.expiresAt().atOffset(ZoneOffset.UTC),
                                     participant,
+                                    input.saveToAccountId() != null,
                                     user.type().name(),
                                     owner(user))
                             .update();
@@ -101,21 +115,27 @@ public class VoiceSampleService {
     // 입장 처리가 이 검사를 통과한 샘플만 참여자에 연결한다. 복제 준비 완료와는 별개다.
     public void verifyUpload(CurrentUser user, String id) {
         var upload = activeUpload(user, id);
+        if (upload.account() != null) {
+            if (!upload.ready()) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+            return;
+        }
         storage.verify(id, upload.size(), upload.type());
         // S3 응답을 기다리는 동안 철회되거나 만료됐을 수 있다.
         activeUpload(user, id);
     }
 
-    record Upload(long size, String type) {}
+    record Upload(long size, String type, String account, boolean ready) {}
 
     private Upload activeUpload(CurrentUser user, String id) {
         return db.sql(
                         """
-                        SELECT size_bytes, content_type FROM voice_uploads
+                        SELECT size_bytes, content_type, CASE WHEN account_consent_at IS NOT NULL THEN owner_id END,clone_ready FROM voice_uploads
                         WHERE sample_id = ? AND owner_type = ? AND owner_id = ? AND automatic_participant_id IS NULL AND voice_sample_available(voice_uploads)
                         """)
                 .params(id, user.type().name(), owner(user))
-                .query((rs, row) -> new Upload(rs.getLong(1), rs.getString(2)))
+                .query((rs, row) ->
+                        new Upload(
+                                rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4)))
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.VOICE_SAMPLE_INVALID));
     }
@@ -123,7 +143,8 @@ public class VoiceSampleService {
     java.util.List<String> recognize(CurrentUser user, String id, java.util.List<Integer> lengths) {
         var upload = activeUpload(user, id);
         // encodeWav는 세 녹음 사이에 각각 250ms 무음을 넣는다.
-        if (!upload.type().equals("audio/wav")
+        if (upload.account() != null
+                || !upload.type().equals("audio/wav")
                 || upload.size()
                         != 44 + 2 * (8000 + lengths.stream().mapToInt(Integer::intValue).sum()))
             throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
@@ -146,6 +167,19 @@ public class VoiceSampleService {
 
     byte[] preview(CurrentUser user, String id) {
         return prepare(id, () -> activeUpload(user, id), null);
+    }
+
+    private byte[] extractAndDelete(
+            String id, Upload upload, boolean automatic, Supplier<Upload> active) {
+        try {
+            byte[] reference = storage.reference(id, upload.size());
+            if (automatic) VoiceAudio.validateAutomatic(reference);
+            active.get();
+            return accounts.extract(reference);
+        } finally {
+            // 추출이 실패해도 원본을 남기지 않는다. 삭제 실패 시 등록은 중단하고 정리 작업이 재시도한다.
+            storage.delete(id);
+        }
     }
 
     // 자동 등록은 미리 듣기와 같은 검증을 거치되 결과를 돌려주지 않고 준비와 방 적용을 함께 커밋한다.
@@ -172,41 +206,58 @@ public class VoiceSampleService {
         boolean registered = false;
         try {
             var current = profiles.active(id);
-            boolean prepare = current.isEmpty() && profiles.enabled();
-            if (current.isPresent()) {
-                wav = model.previewProfile(current.get(), prompt);
-            } else {
-                byte[] reference = storage.reference(id, upload.size());
-                if (activate != null) VoiceAudio.validateAutomatic(reference);
+            boolean prepare = upload.account() == null && current.isEmpty() && profiles.enabled();
+            byte[] vector;
+            if (upload.account() != null) {
+                vector =
+                        upload.ready()
+                                ? accounts.load(id, upload.account())
+                                : extractAndDelete(id, upload, activate != null, active);
                 active.get();
-                if (prepare) {
-                    profiles.prepare(id, attempt, reference);
-                    registered = true;
-                    active.get();
-                    // WAV 등록만으로는 추출되지 않는다. 첫 합성으로 L40S의 화자 캐시를 준비한다.
-                    wav = model.previewProfile(attempt, prompt);
+                wav = model.previewVector(vector, prompt);
+            } else {
+                vector = null;
+                if (current.isPresent()) {
+                    wav = model.previewProfile(current.get(), prompt);
                 } else {
-                    wav = model.synthesize(reference, prompt, "ko");
+                    byte[] reference = storage.reference(id, upload.size());
+                    if (activate != null) VoiceAudio.validateAutomatic(reference);
+                    active.get();
+                    if (prepare) {
+                        profiles.prepare(id, attempt, reference);
+                        registered = true;
+                        active.get();
+                        // WAV 등록만으로는 추출되지 않는다. 첫 합성으로 L40S의 화자 캐시를 준비한다.
+                        wav = model.previewProfile(attempt, prompt);
+                    } else {
+                        wav = model.synthesize(reference, prompt, "ko");
+                    }
                 }
             }
             transactions.executeWithoutResult(tx -> {
                 // 삭제와 만료가 먼저 반영됐다면 늦게 도착한 결과를 버린다.
                 if (db.sql(
                                         """
-                                        UPDATE voice_uploads SET ready_attempt=CASE WHEN clone_ready THEN ready_attempt ELSE preview_attempts END,clone_ready=true,preview_request=NULL,preview_attempts=0,preview_after=now()+interval '3 seconds'
+                                        UPDATE voice_uploads SET ready_attempt=CASE WHEN clone_ready THEN ready_attempt ELSE preview_attempts END,clone_ready=true,preview_request=NULL,preview_attempts=0,preview_after=now()+interval '3 seconds',
+                                            automatic_participant_id=CASE WHEN account_consent_at IS NULL THEN automatic_participant_id END,
+                                            raw_cleanup_after=CASE WHEN account_consent_at IS NOT NULL AND NOT clone_ready THEN expires_at+interval '1 minute' ELSE raw_cleanup_after END
                                         WHERE sample_id=? AND voice_sample_available(voice_uploads) AND preview_request=? AND preview_after>clock_timestamp()
                                         """)
                                 .params(id, attempt)
                                 .update()
                         != 1) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+                if (vector != null && !upload.ready()) accounts.save(id, upload.account(), vector);
                 if (prepare) profiles.activate(attempt);
                 if (activate != null) activate.run();
+                if (vector != null)
+                    activeUpload(
+                            new CurrentUser(CurrentUser.Type.MEMBER, upload.account(), null), id);
             });
         } catch (RuntimeException ex) {
             if (registered) profiles.remove(attempt);
             int updated =
                     db.sql(
-                                    "UPDATE voice_uploads SET preview_after=NULL,preview_request=NULL WHERE sample_id=? AND preview_request=?")
+                                    "UPDATE voice_uploads SET preview_after=NULL,preview_request=NULL,deleted=deleted OR (account_consent_at IS NOT NULL AND NOT clone_ready),purge_at=CASE WHEN account_consent_at IS NOT NULL AND NOT clone_ready THEN now() ELSE purge_at END WHERE sample_id=? AND preview_request=?")
                             .params(id, attempt)
                             .update();
             if (updated == 1 && registration) notifications.ifPresent(n -> n.notifyOwners(id));
@@ -396,6 +447,18 @@ public class VoiceSampleService {
     java.util.Map<String, String> reference(VoiceCloneController.Speaker speaker) {
         if (speaker.voiceSampleId() == null) throw new ApiException(ErrorCode.INVALID_REQUEST);
         requireReady(speaker);
+        var account =
+                db.sql(
+                                "SELECT owner_id FROM voice_uploads WHERE sample_id=? AND account_consent_at IS NOT NULL")
+                        .param(speaker.voiceSampleId())
+                        .query(String.class)
+                        .optional();
+        if (account.isPresent()) {
+            byte[] vector = accounts.load(speaker.voiceSampleId(), account.get());
+            requireReady(speaker);
+            return java.util.Map.of(
+                    "x_vector_f32le", java.util.Base64.getEncoder().encodeToString(vector));
+        }
         var profile = profiles.active(speaker.voiceSampleId());
         if (profile.isPresent()) {
             requireReady(speaker);
@@ -453,6 +516,7 @@ public class VoiceSampleService {
                                     "UPDATE voice_uploads SET deleted=true,clone_ready=false,purge_at=least(purge_at,now()) WHERE sample_id=?")
                             .param(id)
                             .update();
+                    db.sql("DELETE FROM account_voices WHERE sample_id=?").param(id).update();
                     var ids =
                             db.sql(
                                             """
@@ -522,6 +586,25 @@ public class VoiceSampleService {
     }
 
     void cleanUp() {
+        // 서명 URL을 원본 삭제 직후 재사용하더라도 만료 후 파일만 한 번 더 제거한다.
+        for (String id :
+                db.sql(
+                                "SELECT sample_id FROM voice_uploads WHERE raw_cleanup_after<=now() ORDER BY raw_cleanup_after LIMIT 50")
+                        .query(String.class)
+                        .list()) {
+            try {
+                storage.delete(id);
+                db.sql("UPDATE voice_uploads SET raw_cleanup_after=NULL WHERE sample_id=?")
+                        .param(id)
+                        .update();
+            } catch (ApiException ex) {
+                db.sql(
+                                "UPDATE voice_uploads SET raw_cleanup_after=now()+interval '1 minute' WHERE sample_id=?")
+                        .param(id)
+                        .update();
+                log.warn("계정 목소리 원본 삭제를 재시도합니다.");
+            }
+        }
         var ids =
                 db.sql(
                                 "SELECT sample_id FROM voice_uploads v WHERE "

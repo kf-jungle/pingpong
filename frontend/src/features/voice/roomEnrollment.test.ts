@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import grantContract from "../../../../contracts/voice/automatic.request.json";
 import readyContract from "../../../../contracts/voice/automatic.response.json";
+import { bindVoiceOwner, useReadySample, useSample } from "./sample";
 import { useSession, setRoomConsent } from "../room/session";
 import { collectRoomVoice, useRoomCall } from "../room/roomCall";
 import { useRoomSession } from "../room/roomSession";
@@ -310,4 +311,30 @@ it("철회 응답을 확인하지 못하면 성공으로 표시하지 않는다"
   fetcher.mockRejectedValueOnce(new Error("offline"));
   await stopEnrollment(session(), id);
   expect(useEnrollment.getState().issue).toContain("다시 꺼");
+});
+
+it("회원은 계정 저장에 동의한 뒤 완료하면 다음 방에서 쓸 목소리를 복원한다", async () => {
+  bindVoiceOwner("u_1");
+  try {
+    fetcher
+      .mockResolvedValueOnce(response(ticket, 201))
+      .mockResolvedValueOnce(response(status("collecting")))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(
+        response({ ...readyContract, automatic: false, voice_sample_id: id }),
+      )
+      .mockResolvedValueOnce(response({ user_id: "u_1", voice_sample_id: id }));
+    await startEnrollment(session(), "u_1");
+    await vi.waitFor(() => expect(useReadySample.getState()).toBe(id));
+    expect(useSample.getState()).toBe(id);
+    expect(sessionStorage.getItem("pingpong.voiceUpload")).toBeNull();
+    expect(JSON.parse(String(fetcher.mock.calls[0][1].body))).toEqual({
+      ...grantContract,
+      save_to_account_id: "u_1",
+    });
+    expect(methods()).toEqual(["POST", "GET", "PUT", "POST", "GET"]);
+    expect(useEnrollment.getState().issue).toBe("");
+  } finally {
+    bindVoiceOwner(null);
+  }
 });

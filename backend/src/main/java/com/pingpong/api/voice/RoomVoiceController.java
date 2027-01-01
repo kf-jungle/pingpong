@@ -37,7 +37,8 @@ class RoomVoiceController {
 
     record Grant(
             @NotNull @AssertTrue @JsonDeserialize(using = VoiceInput.Flag.class)
-                    Boolean grantVoiceConsent) {}
+                    Boolean grantVoiceConsent,
+            @Size(min = 1, max = 128) String saveToAccountId) {}
 
     @PostMapping("/automatic")
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
@@ -45,7 +46,7 @@ class RoomVoiceController {
             @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody Grant grant,
             HttpServletRequest request) {
-        return enrollment.begin(me, RoomTokenService.bearer(request));
+        return enrollment.begin(me, RoomTokenService.bearer(request), grant.saveToAccountId());
     }
 
     @PostMapping("/automatic/{id}/complete")

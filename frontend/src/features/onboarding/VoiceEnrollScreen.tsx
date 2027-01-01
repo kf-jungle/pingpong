@@ -11,7 +11,12 @@ import {
 import { ApiError } from "../../shared/api/client";
 import { RoomVoice } from "../voice/RoomVoice";
 import { VoiceSummary } from "../voice/VoiceSummary";
-import { useSample, useReadySample, saveSample } from "../voice/sample";
+import {
+  useSample,
+  useReadySample,
+  saveSample,
+  useVoiceOwner,
+} from "../voice/sample";
 import { targetSpeechMs } from "../voice/speechTimer";
 import { encodeWav } from "../voice/recording";
 import { useRecording, recordingSeconds } from "../voice/useRecording";
@@ -74,6 +79,7 @@ export function VoiceEnrollScreen({
   onDelete?: () => void;
 }) {
   const uploaded = useSample();
+  const owner = useVoiceOwner();
   const ready = useReadySample();
   const [autoId, setAutoId] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -93,6 +99,7 @@ export function VoiceEnrollScreen({
             <VoiceSummary enrollment autoId={autoId} onDelete={onDelete} />
           ) : (
             <VoiceRecorder
+              key={owner ? "member:" + owner : "guest"}
               notice={notice}
               saving={saving}
               setSaving={setSaving}
@@ -144,6 +151,7 @@ function VoiceRecorder({
   setSaving: (saving: boolean) => void;
   onUploaded: (id: string, expiry?: number) => void;
 }) {
+  const owner = useVoiceOwner();
   const mic = useRecording();
   const [example, setExample] = useState(0);
   const [consent, setConsent] = useState(false);
@@ -193,8 +201,13 @@ function VoiceRecorder({
         (value) => {
           expiry = value;
         },
+        owner,
       );
-      if (controller.signal.aborted || useSample.getState()) {
+      if (
+        controller.signal.aborted ||
+        useSample.getState() ||
+        owner !== useVoiceOwner.getState()
+      ) {
         await deleteSample(id);
         return;
       }
@@ -261,7 +274,11 @@ function VoiceRecorder({
               onClick={submit}
             >
               <Check aria-hidden="true" size={18} />
-              {saving ? "업로드 중…" : "업로드하고 복제음 만들기"}
+              {saving
+                ? "업로드 중…"
+                : owner
+                  ? "동의하고 계정에 등록"
+                  : "업로드하고 복제음 만들기"}
             </button>
           </div>
         ) : (
@@ -315,9 +332,9 @@ function VoiceRecorder({
       </div>
       <div className="voice-retention">
         <p className="mut sm" id="voice-retention">
-          녹음을 시작하면 목소리 복제를 위한 녹음과 임시 보관에 동의해요. 언제든
-          삭제할 수 있어요. 방에 연결하지 않으면 1시간 뒤, 연결하면 마지막 방이
-          빌 때 삭제돼요. 회원은 최소 1시간 보관돼요.
+          {owner
+            ? "등록에 동의하면 통역에 쓸 목소리 특징만 계정에 저장하고 원본 녹음은 삭제해요. 설정에서 언제든 삭제할 수 있어요."
+            : "녹음을 시작하면 목소리 복제를 위한 녹음과 임시 보관에 동의해요. 언제든 삭제할 수 있어요. 방에 연결하지 않으면 1시간 뒤, 연결하면 마지막 방이 빌 때 삭제돼요."}
         </p>
         {consent && (
           <button

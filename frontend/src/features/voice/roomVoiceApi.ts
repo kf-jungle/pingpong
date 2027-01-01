@@ -80,14 +80,20 @@ export function selection(
   });
 }
 
-export async function beginAutomatic(session: RoomSession) {
+export async function beginAutomatic(
+  session: RoomSession,
+  owner?: string | null,
+) {
   const response = await voiceFetch(roomVoicePath(session) + "/automatic", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + session.roomToken,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ grant_voice_consent: true }),
+    body: JSON.stringify({
+      grant_voice_consent: true,
+      ...(owner && { save_to_account_id: owner }),
+    }),
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });

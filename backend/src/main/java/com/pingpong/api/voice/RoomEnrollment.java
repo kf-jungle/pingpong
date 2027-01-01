@@ -30,7 +30,7 @@ final class RoomEnrollment {
         this.notifications = notifications;
     }
 
-    CreateVoiceSampleResponse begin(RoomParticipant me, String token) {
+    CreateVoiceSampleResponse begin(RoomParticipant me, String token, String account) {
         var ticket =
                 transactions.execute(tx -> {
                     var user =
@@ -55,7 +55,10 @@ final class RoomEnrollment {
                             samples.reserve(
                                     user,
                                     new CreateVoiceSampleRequest(
-                                            "voice.wav", "audio/wav", VoiceAudio.AUTOMATIC_BYTES),
+                                            "voice.wav",
+                                            "audio/wav",
+                                            VoiceAudio.AUTOMATIC_BYTES,
+                                            account),
                                     me.participantId());
                     int added =
                             db.sql(
@@ -108,7 +111,7 @@ final class RoomEnrollment {
         samples.requireCurrent(me, token);
         return db.sql(
                         """
-                        SELECT v.size_bytes,v.content_type FROM voice_uploads v
+                        SELECT v.size_bytes,v.content_type,CASE WHEN v.account_consent_at IS NOT NULL THEN v.owner_id END,v.clone_ready FROM voice_uploads v
                         JOIN participants p ON p.participant_id=v.automatic_participant_id
                         WHERE v.sample_id=? AND p.room_id=? AND p.participant_id=? AND NOT v.clone_ready
                             AND voice_sample_available(v)
@@ -116,7 +119,9 @@ final class RoomEnrollment {
                                 OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                         """)
                 .params(id, me.roomId(), me.participantId())
-                .query((rs, row) -> new VoiceSampleService.Upload(rs.getLong(1), rs.getString(2)))
+                .query((rs, row) ->
+                        new VoiceSampleService.Upload(
+                                rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4)))
                 .optional()
                 .orElseThrow(RoomEnrollment::unavailable);
     }

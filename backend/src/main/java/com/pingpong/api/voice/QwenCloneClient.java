@@ -38,7 +38,12 @@ class QwenCloneClient {
         return synthesizeInput("voice", VoiceProfileClient.name(registration), text, "ko");
     }
 
-    private byte[] synthesizeInput(String key, String source, String text, String lang) {
+    byte[] previewVector(byte[] vector, String prompt) {
+        return synthesizeInput(
+                "speaker_embedding", VoiceEmbeddingClient.floats(vector), prompt, "ko");
+    }
+
+    private byte[] synthesizeInput(String key, Object source, String text, String lang) {
         if (endpoint.isBlank()) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         try {
             var body =

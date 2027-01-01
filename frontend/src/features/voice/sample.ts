@@ -1,10 +1,14 @@
 import { voiceFetch, type DeleteOutcome } from "./voiceApi";
+import { z } from "zod";
 import { create } from "zustand";
 import { clearBoundConsent } from "./roomVoiceSession";
 
 // 탭에는 임시 ID와 만료 시각, 준비 여부만 둔다. 저장소가 차단되면 메모리에서만 유지한다.
 const key = "pingpong.voiceUpload";
 const lifetime = 60 * 60 * 1000;
+// 계정용 ID는 로그인 세션으로만 복원한다. 게스트의 탭 저장소와 섞지 않는다.
+export const useVoiceOwner = create<string | null>(() => null);
+let revision = 0;
 export const useSample = create<string | null>(() => null);
 export const useReadySample = create<string | null>(() => null);
 export function markReady(id: string) {
@@ -41,18 +45,20 @@ export function saveSample(
   id: string | null,
   expiresAt = Date.now() + lifetime,
 ) {
+  revision++;
   deadline = expiresAt;
   window.clearTimeout(timer);
   checking?.abort();
   if (useSample.getState() !== id) useReadySample.setState(null, true);
   useSample.setState(id, true);
-  if (id)
+  const temporary = id && !useVoiceOwner.getState();
+  if (temporary)
     timer = window.setTimeout(
       () => void checkExpiry(id),
       Math.max(0, expiresAt - Date.now()),
     );
   try {
-    if (id)
+    if (temporary)
       sessionStorage.setItem(
         key,
         JSON.stringify({
@@ -94,6 +100,41 @@ function restoreSample() {
 }
 
 restoreSample();
+
+const profile = z.object({
+  user_id: z.string().min(1).nullable(),
+  voice_sample_id: z
+    .string()
+    .regex(/^vs_[\w-]+$/)
+    .nullable(),
+});
+
+export function bindVoiceOwner(owner: string | null) {
+  if (useVoiceOwner.getState() !== owner) {
+    saveSample(null);
+    useVoiceOwner.setState(owner, true);
+  }
+}
+
+export async function restoreAccountVoice(expected?: string | null) {
+  const request = ++revision;
+  const response = await voiceFetch("/api/v1/voice-profile", {
+    method: "GET",
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("VOICE_PROFILE");
+  const { user_id: user, voice_sample_id: id } = profile.parse(
+    await response.json(),
+  );
+  if (request !== revision || (expected !== undefined && expected !== user))
+    return;
+  bindVoiceOwner(user);
+  if (!user || (useSample.getState() && !useReadySample.getState() && !id))
+    return;
+  saveSample(id);
+  if (id) markReady(id);
+}
 
 const deletedKey = "pingpong.deletedVoice";
 window.addEventListener("storage", (event) => {

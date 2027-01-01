@@ -11,7 +11,7 @@ import { useRoomConsentEntry } from "../room/session";
 import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { selection, type status } from "./roomVoiceApi";
-import { useReadySample, useSample } from "./sample";
+import { useReadySample, useSample, useVoiceOwner } from "./sample";
 
 export function RoomVoice({ onReturn }: { onReturn?: () => void }) {
   const sample = useSample();
@@ -48,6 +48,7 @@ function RoomControls({
   onReturn?: () => void;
 }) {
   const sample = useSample();
+  const owner = useVoiceOwner();
   const { phase, seconds, issue, revision } = useEnrollment();
   const mic = useRoomCall(
     (s) => s.call?.connection === "connected" && s.call.micOn,
@@ -208,18 +209,18 @@ function RoomControls({
         <>
           <small id="auto-voice-notice">
             {!mic && "마이크를 켜면 시작할 수 있어요. "}
-            평소처럼 말씀해 주세요. 1분 동안 말소리 6초를 모아 이 방에서만
-            목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을
-            삭제해요.
+            {owner
+              ? "1분 동안 내 말소리 6초를 모아 통역에 쓸 목소리 특징만 계정에 저장하고 원본은 삭제해요. 방을 나가도 유지되며 설정에서 삭제할 수 있어요."
+              : "평소처럼 말씀해 주세요. 1분 동안 말소리 6초를 모아 이 방에서만 목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."}
           </small>
           <button
             type="button"
             className="cr-primary"
             disabled={!mic || busy}
             aria-describedby="auto-voice-notice"
-            onClick={() => void startEnrollment(session)}
+            onClick={() => void startEnrollment(session, owner)}
           >
-            동의하고 자동 등록
+            {owner ? "동의하고 계정에 자동 등록" : "동의하고 자동 등록"}
           </button>
         </>
       )}

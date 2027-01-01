@@ -10,6 +10,48 @@ test.use({
     ],
   },
 });
+test.beforeEach(async ({ page }) => {
+  if (!process.env.PP22_TEST_API)
+    await page.route("**/api/v1/voice-profile", (route) =>
+      route.fulfill({ json: { user_id: null, voice_sample_id: null } }),
+    );
+});
+
+test("다른 기기에서도 회원 목소리를 복원하고 계정에서 삭제한다", async ({
+  page,
+}) => {
+  let saved: string | null = "vs_account";
+  await page.route("**/api/v1/voice-profile", (route) =>
+    route.fulfill({ json: { user_id: "u_a", voice_sample_id: saved } }),
+  );
+  await page.route("**/api/v1/voice-samples/vs_account", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    saved = null;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/screens/voice-enroll");
+  await expect(page.getByText("목소리 등록 완료")).toBeVisible();
+  await expect(page.getByText(/원본 녹음은 삭제했어요/)).toBeVisible();
+  await expect(page.getByText(/1시간/)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("pingpong.voiceUpload")),
+  ).toBeNull();
+  await page.getByRole("button", { name: "목소리 삭제" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "계정에서 목소리를 삭제할까요?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "삭제하기" }).click();
+  await page.getByRole("button", { name: "목소리 등록", exact: true }).click();
+  await expect(
+    page.getByText(/등록에 동의하면 통역에 쓸 목소리 특징/),
+  ).toBeVisible();
+  expect(saved).toBeNull();
+  await page.reload();
+  await expect(
+    page.getByText(/등록에 동의하면 통역에 쓸 목소리 특징/),
+  ).toBeVisible();
+});
+
 test("자유 발화 녹음과 재시도, 문구 인식 없이 직접 업로드, 복제와 삭제", async ({
   page,
 }) => {

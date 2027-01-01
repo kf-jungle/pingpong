@@ -103,18 +103,23 @@ class QwenSpeech:
         self,
         text: str,
         lang: str,
-        reference: str,
+        reference: str | list[float],
         *,
         on_stream_open: Callable[[], None] | None = None,
     ) -> AsyncIterator[bytes]:
         if not self._urls.clone or lang not in LANGUAGES or not text.strip() or len(text) > 512:
             raise ValueError("복제 요청을 확인할 수 없습니다.")
+        # 계정 특징은 이 합성 요청 동안에만 사용한다.
+        source = (
+            "speaker_embedding"
+            if isinstance(reference, list)
+            else ("voice" if reference.startswith("pp_") else "ref_audio")
+        )
         body = {
             "task_type": "Base",
             "input": text,
             "language": LANGUAGES[lang],
-            # A가 승인한 등록 화자 이름 또는 기존 샘플의 짧은 읽기 주소 중 하나만 전송한다.
-            ("voice" if reference.startswith("pp_") else "ref_audio"): reference,
+            source: reference,
             "x_vector_only_mode": True,
             "max_new_tokens": 375,
             "response_format": "pcm",

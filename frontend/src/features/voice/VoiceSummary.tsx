@@ -2,7 +2,7 @@ import { Check, Mic, Trash2 } from "lucide-react";
 import { useRoomConsentEntry } from "../room/session";
 import { RoomVoice } from "./RoomVoice";
 import { ClonePreview } from "./ClonePreview";
-import { useSample, useReadySample, markReady } from "./sample";
+import { useSample, useReadySample, markReady, useVoiceOwner } from "./sample";
 import "./voiceSummary.css";
 
 export function VoiceSummary({
@@ -14,6 +14,7 @@ export function VoiceSummary({
   onDelete?: () => void;
   enrollment?: boolean;
 } = {}) {
+  const owner = useVoiceOwner();
   const sample = useSample();
   const ready = useReadySample();
   const room = useRoomConsentEntry("room");
@@ -30,7 +31,9 @@ export function VoiceSummary({
             {complete
               ? "목소리 등록 완료"
               : sample
-                ? "녹음을 저장했어요"
+                ? owner
+                  ? "목소리 등록 확인"
+                  : "녹음을 저장했어요"
                 : "내 목소리로 통역하기"}
           </Title>
           <p>
@@ -59,8 +62,11 @@ export function VoiceSummary({
           />
           <div className="voice-sample-info">
             <p>
-              방에 연결하지 않은 샘플은 1시간 뒤 삭제돼요. 통화 중에는 복제를
-              꺼도 샘플이 유지돼요.
+              {owner
+                ? complete
+                  ? "원본 녹음은 삭제했어요. 목소리 특징은 삭제하거나 동의를 철회할 때까지 계정에 남아요."
+                  : "등록이 끝나면 원본을 삭제하고 목소리 특징만 계정에 저장해요."
+                : "방에 연결하지 않은 샘플은 1시간 뒤 삭제돼요. 통화 중에는 복제를 꺼도 샘플이 유지돼요."}
             </p>
             <button
               type="button"
@@ -69,7 +75,7 @@ export function VoiceSummary({
               onClick={onDelete}
             >
               <Trash2 aria-hidden="true" size={16} />
-              샘플 삭제
+              {owner ? "목소리 삭제" : "샘플 삭제"}
             </button>
           </div>
         </>
