@@ -94,7 +94,7 @@ export function RoomGlossary({
   const viewer = speakLang === "en" ? "en" : "ko";
   const participants = useRoomSession((s) => s.participants);
   const listenLang = useRoomSession((s) => s.mySettings?.listenLang);
-  // 기본 용어는 한국어와 영어뿐이다. 다른 언어는 쓰는 사람이 방에 있을 때만 고르게 한다. 남이 듣는 언어는 알 수 없다.
+  // 기본 용어에는 네 언어가 있지만, 일본어와 중국어는 쓰는 사람이 방에 있을 때만 고르게 한다. 남이 듣는 언어는 알 수 없다.
   const roomLangs = langSchema.options.filter(
     (lang) =>
       lang === "ko" ||
@@ -112,8 +112,10 @@ export function RoomGlossary({
     return toRows(
       (defaults.data ?? []).filter((term) => !inRoom.has(wordKey(term))),
       viewer,
+      // 기본 용어에는 네 언어가 모두 있다. 다 보여 주면 줄이 길어져 내가 쓰는 언어만 보여 준다.
+      speakLang === "ko" ? "en" : speakLang,
     );
-  }, [defaults.data, terms.data, viewer]);
+  }, [defaults.data, terms.data, viewer, speakLang]);
 
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
@@ -528,9 +530,10 @@ export function RoomGlossary({
       onClick={() => {
         if (adding) return turn(undefined);
         // 찾던 말이 이미 있는 용어면 그 말을 채우지 않는다.
-        const exists = [...roomRows, ...gameRows].some(
-          ({ lead, side }) =>
-            isSameWord(query, lead) || isSameWord(query, side),
+        const exists = [...roomRows, ...gameRows].some(({ term }) =>
+          [term.sourceText, ...Object.values(term.translations)].some((word) =>
+            isSameWord(query, word),
+          ),
         );
         add(exists ? "" : query.trim());
       }}

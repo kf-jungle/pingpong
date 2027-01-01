@@ -91,8 +91,16 @@ export type Row = {
   letter: string;
 };
 
-/** 한국어를 쓰면 한국어와 ㄱㄴㄷ순, 영어를 쓰면 영어와 ABC순으로 줄을 세운다. */
-export function toRows(terms: GlossaryTerm[], viewer: Viewer): Row[] {
+/**
+ * 한국어를 쓰면 한국어와 ㄱㄴㄷ순, 영어를 쓰면 영어와 ABC순으로 줄을 세운다.
+ *
+ * @param reader 번역이 여러 언어로 있을 때 하나만 보여 줄 언어. 없으면 모두 보여 준다.
+ */
+export function toRows(
+  terms: GlossaryTerm[],
+  viewer: Viewer,
+  reader?: Language,
+): Row[] {
   const order = new Intl.Collator(viewer);
   return terms
     .map((term) => {
@@ -105,7 +113,8 @@ export function toRows(terms: GlossaryTerm[], viewer: Viewer): Row[] {
         lead,
         side: translated
           ? term.sourceText
-          : Object.values(term.translations).join(" · "),
+          : (reader && term.translations[reader]) ||
+            Object.values(term.translations).join(" · "),
         letter: letterOf(lead),
       };
     })

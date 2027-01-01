@@ -13,7 +13,7 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import defaultTerms from "../../../../contracts/glossary/default-terms.response.json";
-import type { RoomSettings } from "../room/roomSchemas";
+import type { RoomSettings, Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
 import { RoomGlossary } from "./RoomGlossary";
 import { roomTermsKey } from "./roomTerms";
@@ -70,7 +70,10 @@ afterEach(() => {
 const reduceMotion = (matches: boolean) =>
   vi.stubGlobal("matchMedia", () => ({ matches }));
 
-function reopen(speakLang: "ko" | "en" = "ko", map: string | null = null) {
+function reopen(
+  speakLang: Term["sourceLang"] = "ko",
+  map: string | null = null,
+) {
   cleanup();
   const client = new QueryClient();
   render(
@@ -929,6 +932,22 @@ test("방의 게임과 맵으로 기본 용어를 한 번만 읽고, 방에서 �
   expect(asked()).toHaveLength(1);
 });
 
+test("기본 용어는 내가 쓰는 언어의 번역만 보여 주고, 다른 언어로도 찾는다", async () => {
+  defaults = defaultTerms;
+  reopen("zh");
+  await screen.findByText("头盔");
+  expect(screen.queryByText(/helmet/)).toBeNull();
+  search("HELMET");
+  expect(words()).toEqual(["뚝배기"]);
+  // 보이지 않는 번역과 같은 말도 이미 있는 용어다.
+  click("추가");
+  expect(field("한국어 용어").value).toBe("");
+
+  // 내 언어의 번역이 없으면 있는 번역을 보여 준다.
+  reopen("ja");
+  await screen.findByText("helmet · 头盔");
+});
+
 test("기본 용어를 처음 고치면 보이던 번역과 비교하고, 뜻도 방에 함께 등록한다", async () => {
   defaults = defaultTerms;
   reopen();
@@ -967,7 +986,7 @@ test("기본 용어를 처음 고치면 보이던 번역과 비교하고, 뜻도
     return Promise.resolve(new Response(null, { status: 204 }));
   };
   click("뚝배기 되돌리기");
-  await screen.findByText("helmet · 头盔");
+  await screen.findByText("helmet");
   expect(screen.getByRole("heading", { name: "이 방 0" })).toBeTruthy();
   expect(document.activeElement).toBe(row("뚝배기"));
 });

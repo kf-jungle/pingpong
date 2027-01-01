@@ -99,7 +99,7 @@ class RoomTermService {
                         .orElse(null);
 
         quota.use(personId);
-        // 통역 확인 요청은 청자가 들은 언어를 보낸다. 용어집 화면은 아직 한국어와 영어만 오간다.
+        // 통역 확인과 용어집 화면은 고칠 언어를 보낸다. 없으면 한국어와 영어 사이로 만든다.
         var to =
                 request.targetLang() != null
                         ? request.targetLang()
