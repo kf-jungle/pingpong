@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import defaultTerms from "../../../../contracts/glossary/default-terms.response.json";
+import { useRoomSession } from "../room/roomSession";
 import { RoomGlossary } from "./RoomGlossary";
 import { roomTermsKey } from "./roomTerms";
 
@@ -85,7 +86,16 @@ function reopen(speakLang: "ko" | "en" = "ko", map: string | null = null) {
     </QueryClientProvider>
   );
   const { rerender } = render(room("pubg", map));
-  play = (game, map = null) => rerender(room(game, map));
+  let now = "pubg";
+  play = (game, map = null) => {
+    // 방의 게임이 바뀌면 이 번호도 함께 바뀌어 방 용어를 다시 읽는다.
+    if (game !== now)
+      useRoomSession.setState(({ glossaryChanges }) => ({
+        glossaryChanges: glossaryChanges + 1,
+      }));
+    now = game;
+    rerender(room(game, map));
+  };
   return client;
 }
 
@@ -338,6 +348,46 @@ test("용어를 고치는 사이 게임이 바뀌면 적던 내용과 키보드 
       game: "valorant",
     },
   ]);
+});
+
+test("앞 게임의 목록이 남아 있는 동안 고치기 시작해도 앞 게임의 용어로 본다", async () => {
+  items = [term("finish him")];
+  reopen();
+  await screen.findByText("finish him");
+  // 게임이 바뀌면 방 용어를 먼저 다시 읽는다. 그 응답이 아직 오지 않았다.
+  server.mockImplementationOnce(() => new Promise(() => {}));
+  play("valorant");
+  await startEditing();
+  expect(screen.queryByRole("alert")).toBeNull();
+  onSave = refuse("ROOM_GAME_CHANGED", 409);
+  items = [];
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({ game: "pubg" });
+  await waitFor(() => expect(field("한국어 용어").value).toBe("확킬"));
+  expect(field("영어 번역").value).toBe("finish him");
+});
+
+test("게임이 바뀐 뒤 다른 사람이 같은 말을 고치면 덮어쓰지 않는다", async () => {
+  items = [term("camping")];
+  const client = reopen();
+  await startEditing();
+  change("영어 번역", "holding");
+  items = [{ ...term("hiding"), term_id: "t_2" }];
+  play("valorant");
+  expect((await screen.findByRole("alert")).textContent).toBe(moved);
+  expect(screen.getByText("지금 번역: hiding")).toBeDefined();
+
+  items = [{ ...term("lurking"), term_id: "t_2" }];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  onSave = conflict;
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({
+    translations: { en: "holding" },
+    old_translations: { en: "hiding" },
+    game: "valorant",
+  });
 });
 
 test("저장을 누른 사이 게임이 바뀌었으면 다른 사람이 고쳤다고 하지 않는다", async () => {

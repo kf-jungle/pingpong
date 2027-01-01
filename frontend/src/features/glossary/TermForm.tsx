@@ -76,7 +76,7 @@ export function TermForm({
   const filled = !!draft.sourceText.trim() && !!draft.translation.trim();
   const canPreview = !!draft.sourceText.trim() && !!draft.meaning.trim();
   // 고치는 칸에는 지금 값이 이미 들어 있다. 화면의 값과 달라질 수 있을 때만 따로 보여 준다.
-  const showNow = adding || draft.conflicted || draft.fromAi;
+  const showNow = adding || draft.conflicted || draft.moved || draft.fromAi;
   // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
   const meaning = draft.meaning.trim();
   const onlyMeaningChanged =

@@ -122,6 +122,9 @@ class RoomGlossaryController {
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 등록자도 방장도 아님")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 이 방에 없는 용어. 이미 지웠을 때도 같음")
+    @ApiResponse(
+            responseCode = "409",
+            description = "`ROOM_GAME_CHANGED`: 방의 게임이 그사이 바뀌어 지금은 숨은 용어")
     @DeleteMapping("/rooms/{room_id}/glossary/{term_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(

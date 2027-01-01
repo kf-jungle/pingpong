@@ -116,6 +116,16 @@ export function RoomGlossary({
     );
   }, [defaults.data, terms.data, viewer]);
 
+  // 게임이 바뀐 직후에는 앞 게임의 목록이 남아 있다. 두 목록을 모두 새로 읽어야 새 게임의 목록이다.
+  const [listedGame, setListedGame] = useState(game);
+  if (
+    listedGame !== game &&
+    !defaults.isPlaceholderData &&
+    terms.isSuccess &&
+    !terms.isFetching
+  )
+    setListedGame(game);
+
   const [showSets, setShowSets] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
@@ -272,7 +282,7 @@ export function RoomGlossary({
         id: key,
         opening: ++openings.current,
         termId: lookup(terms.data, key)?.termId,
-        game,
+        game: listedGame,
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
         translation: term.translations[targetOf(term.sourceLang)] ?? "",
@@ -289,7 +299,7 @@ export function RoomGlossary({
     turn({
       id: NEW,
       opening: ++openings.current,
-      game,
+      game: listedGame,
       sourceText,
       sourceLang: /[ㄱ-힣]/.test(sourceText)
         ? "ko"
@@ -317,22 +327,26 @@ export function RoomGlossary({
     if (list.current) list.current.scrollTop = 0;
   }
 
+  // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
+  const nowOf = (of: Draft): Draft["seen"] =>
+    of.seen ??
+    lookup(terms.data, wordKey(of)) ??
+    lookup(defaults.data, wordKey(of));
   const isListed = (key: string) =>
     [...roomRows, ...gameRows].some((row) => row.key === key);
   // 적는 사이 방의 게임이 바뀌면 적던 내용은 남기고, 비교할 번역만 새 게임의 것으로 바꾼다.
-  if (
-    draft &&
-    draft.game !== game &&
-    !defaults.isPlaceholderData &&
-    !terms.isFetching
-  )
+  if (draft && draft.game !== listedGame)
     setDraft({
       ...draft,
       // AI 번역은 앞 게임의 말로 만든 것이라 더는 맞지 않는다.
       ...(draft.fromAi && { translation: "", fromAi: false }),
-      game,
+      game: listedGame,
       moved: true,
-      seen: undefined,
+      // 지금 번역을 붙잡아 둬야, 저장하기 전에 다른 사람이 고친 것을 덮어쓰지 않는다.
+      seen: nowOf({ ...draft, seen: undefined }) ?? {
+        translations: {},
+        meaning: null,
+      },
       conflicted: false,
       termId: lookup(terms.data, draft.id)?.termId,
     });
@@ -372,12 +386,6 @@ export function RoomGlossary({
     observer.observe(item);
     return () => observer.disconnect();
   }, [openId, place]);
-
-  // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
-  const nowOf = (of: Draft): Draft["seen"] =>
-    of.seen ??
-    lookup(terms.data, wordKey(of)) ??
-    lookup(defaults.data, wordKey(of));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -591,7 +599,7 @@ export function RoomGlossary({
   const status = save.isSuccess
     ? "저장했어요. 다음 말부터 이 번역을 써요."
     : remove.isSuccess
-      ? "지웠어요. 다음 말부터 고치기 전 번역을 써요."
+      ? "지웠어요. 다음 말부터 이 번역을 쓰지 않아요."
       : preview.isSuccess && draft?.fromAi
         ? "번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요."
         : "";

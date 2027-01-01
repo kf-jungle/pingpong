@@ -470,6 +470,21 @@ class GlossarySetTests {
     }
 
     @Test
+    @DisplayName("지우려는 사이 게임이 바뀌어 숨은 용어는 지우지 않는다")
+    void keepsHiddenTerm() throws Exception {
+        var term = read(register("r_a/g_1", "뒷집", "back house", "")).get("term_id").asString();
+        change("r_a/g_1", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+        inRoom("r_a/g_1", delete(path("r_a/g_1", "/glossary/" + term)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROOM_GAME_CHANGED"));
+
+        change("r_a/g_1", "{\"game\":\"pubg\"}").andExpect(status().isOk());
+        assertThat(listed("r_a/g_1")).containsExactly("뒷집");
+        inRoom("r_a/g_1", delete(path("r_a/g_1", "/glossary/" + term)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
     @DisplayName("방의 같은 말이 다른 게임용이라 숨어 있으면, 불러온 모든 게임용 용어를 쓴다")
     void loadsAllGamesTermOverHiddenOne() throws Exception {
         register("r_a/g_1", "영민", "Youngmin", ",\"all_games\":true");

@@ -145,6 +145,8 @@ export function deleteErrorMessage(error: unknown): string {
       return "등록한 사람이나 방장만 지울 수 있어요.";
     case "NOT_FOUND":
       return "이미 지워진 용어예요.";
+    case "ROOM_GAME_CHANGED":
+      return "방의 게임이 바뀌어 지우지 않았어요. 그 게임으로 돌아오면 지울 수 있어요.";
     case "ROOM_TOKEN_INVALID":
       return roomEnded;
     case "INTERNAL_ERROR":

@@ -44,15 +44,15 @@ class GlossarySetService {
         if (Names.invalid(request.name(), MAX_NAME_LENGTH)) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        if (!participation.isActiveMember(request.roomId(), userId)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        requireInRoom(request.roomId(), userId);
         var serverId = request.serverId();
         if (serverId != null) {
             access.holdPermissions(serverId);
             access.requireManageGlossary(userId, serverId);
         }
         var terms = roomTerms.visibleEntries(request.roomId(), request.game());
+        // 서버 권한을 기다리는 동안 방에서 나갔으면, 나간 뒤에 등록된 용어까지 읽었을 수 있다.
+        requireInRoom(request.roomId(), userId);
         if (terms.isEmpty()) throw new ApiException(ErrorCode.INVALID_REQUEST);
 
         var setId = sets.insert(userId, serverId, Names.trim(request.name()), terms);
@@ -79,6 +79,12 @@ class GlossarySetService {
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         findReadable(userId, setId);
         return roomTerms.addAll(me, sets.findTerms(setId), token);
+    }
+
+    private void requireInRoom(String roomId, String userId) {
+        if (!participation.isActiveMember(roomId, userId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
     }
 
     private GlossarySetResponse findReadable(String userId, String setId) {
