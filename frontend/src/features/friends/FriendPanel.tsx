@@ -12,6 +12,8 @@ import {
   friendDraft,
   rememberFriendRequest,
 } from "../account/returnPath";
+import { Flag } from "lucide-react";
+import { ReportDialog } from "../moderation/ReportDialog";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { useSession } from "../room/session";
@@ -209,6 +211,7 @@ function MemberPanel({
   requests: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [report, setReport] = useState<Friend | null>(null);
   const [remove, setRemove] = useState<Friend | null>(null);
   const client = useQueryClient();
   function loginError(error: unknown): never {
@@ -359,10 +362,34 @@ function MemberPanel({
                 >
                   친구 삭제
                 </button>
+                {person.userId !== userId && (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={
+                      person.nickname + "#" + person.tag + " 계정 신고"
+                    }
+                    aria-haspopup="dialog"
+                    title="계정 신고"
+                    onClick={() => setReport(person)}
+                  >
+                    <Flag size={16} aria-hidden="true" />
+                  </button>
+                )}
               </Profile>
             ))}
           </ul>
         </section>
+      )}
+      {report && (
+        <ReportDialog
+          target={{
+            kind: "USER",
+            id: report.userId,
+            label: report.nickname + "#" + report.tag,
+          }}
+          close={() => setReport(null)}
+        />
       )}
       {remove && (
         <RoomDialog title="친구 삭제" close={() => setRemove(null)}>

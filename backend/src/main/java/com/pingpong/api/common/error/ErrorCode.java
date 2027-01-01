@@ -48,6 +48,9 @@ public enum ErrorCode {
     CANNOT_MESSAGE(HttpStatus.FORBIDDEN, "연락할 수 없는 상대입니다."),
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
 
+    // 신고
+    REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수한 신고입니다."),
+
     // 에이전트
     COMMAND_NOT_FOUND(HttpStatus.NOT_FOUND, "맞는 명령이 없습니다."),
     TARGET_AMBIGUOUS(HttpStatus.CONFLICT, "이름이 같은 대상이 여러 개입니다."),

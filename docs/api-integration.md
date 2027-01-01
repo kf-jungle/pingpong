@@ -180,7 +180,7 @@
 | O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
 | O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
-| X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
+| O | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | [1/2 로컬](features/reports/design.md#웹-신고-접수-검증) 운영 빌드에서 채팅 글·작성자·서버·DM 글·초대 접수 201, 중복 409 및 DB 5건 확인. [음성방](features/reports/design.md#음성방-신고-통합-검증) LiveKit 통화에서 6건 접수, 중복 409·게스트 대상 404 확인 |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
 | X | R118 | P2 | `PATCH /reports/{report_id}` | `review` | 신고 처리 상태 변경 | — |
 | X | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | — |
