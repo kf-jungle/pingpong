@@ -1,3 +1,4 @@
+import type { PartyDestination } from "../party/partyNavigation";
 import { playDeparture } from "./departure";
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
@@ -6,6 +7,7 @@ import {
   defaultRoomApi,
   issueCode,
   updateRoomVisibility,
+  updateRoomRecruitment,
   requireRoomConnection,
   leaveRoom,
   removeParticipant,
@@ -23,6 +25,7 @@ import type {
   RoomSettings,
   RoomWsEvent,
   VoiceCloneStatus,
+  UtteranceCheck,
 } from "./roomSchemas";
 import {
   createRoomSocket,
@@ -47,6 +50,7 @@ export type RoomSessionState = {
   removedByHost: boolean;
   left: boolean;
   leaving: boolean;
+  afterLeave: PartyDestination | null;
   removing: boolean;
   leaveError: string | null;
   syncErrorCode: string | null;
@@ -68,6 +72,10 @@ export type RoomSessionState = {
   savedAudioBeforeFallback: SavedAudioSettings | null;
   /** 방 용어집을 다시 읽어야 할 때마다 1씩 커진다. */
   glossaryChanges: number;
+  /** 확인을 기다리는 내 말. 대화 내용이라 방을 나가면 함께 지우고 브라우저에 저장하지 않는다. */
+  utteranceChecks: UtteranceCheck[];
+  /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
+  closedChecks: string[];
 };
 
 const initialSessionState: RoomSessionState = {
@@ -79,6 +87,7 @@ const initialSessionState: RoomSessionState = {
   removedByHost: false,
   left: false,
   leaving: false,
+  afterLeave: null,
   removing: false,
   leaveError: null,
   syncErrorCode: null,
@@ -98,6 +107,8 @@ const initialSessionState: RoomSessionState = {
   mutedParticipants: [],
   savedAudioBeforeFallback: null,
   glossaryChanges: 0,
+  utteranceChecks: [],
+  closedChecks: [],
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -141,6 +152,33 @@ function isCurrentHost(session: RoomSession, generation: number) {
   );
 }
 
+export async function changeRecruitment(
+  session: RoomSession,
+  title: string,
+  game?: string,
+) {
+  const generation = sessionGeneration;
+  const state = useRoomSession.getState();
+  const channel = state.room?.voiceChannel;
+  if (!channel || state.leaving || !isCurrentHost(session, generation))
+    throw new ApiError("ROOM_SESSION_CHANGED", 409);
+  try {
+    const updated = await updateRoomRecruitment(session, title, game);
+    if (!isCurrentHost(session, generation)) return;
+    if (
+      updated.voiceChannel?.channelId !== channel.channelId ||
+      updated.voiceChannel.recruitmentTitle !== (title || null)
+    )
+      throw new ApiError("INVALID_RESPONSE", 200);
+    if (useRoomSession.getState().room === state.room)
+      useRoomSession.setState({ room: updated });
+    if (activeSync) await refreshRoomSession();
+  } catch (e) {
+    if (isCurrentHost(session, generation) && navigator.onLine !== false)
+      await refreshRoomSession();
+    throw e;
+  }
+}
 export async function changeRoomVisibility(
   session: RoomSession,
   visibility: RoomInfo["visibility"],
@@ -530,6 +568,11 @@ function applyRoomEvent(
       return applyInterpretationStatus(state, event.data);
     case "voice_clone.status":
       return { voiceCloneStatus: event.data };
+    case "utterance.reported":
+      return state.closedChecks.includes(event.data.id) ||
+        state.utteranceChecks.some((check) => check.id === event.data.id)
+        ? {}
+        : { utteranceChecks: [...state.utteranceChecks, event.data] };
     case "glossary.updated":
     case "auth.ok":
     case "auth.error":
@@ -538,20 +581,26 @@ function applyRoomEvent(
 }
 
 function endSession(code: string, departure?: "left" | "removed") {
+  const { roomId, afterLeave } = useRoomSession.getState();
   cancelSync();
   refresh = null;
   activeSocket?.disconnect();
   useRoomSession.setState({
     ...initialSessionState,
-    roomId: useRoomSession.getState().roomId,
+    roomId,
     connectionState: "disconnected",
     removedByHost: departure === "removed",
     left: !!departure,
+    // 퇴장 응답과 내 퇴장 이벤트 중 먼저 확인된 한 번만 이동한다.
+    afterLeave: departure === "left" ? afterLeave : null,
     authErrorCode: code,
   });
 }
 
-export async function leaveRoomSession(session: RoomSession) {
+export async function leaveRoomSession(
+  session: RoomSession,
+  afterLeave: PartyDestination | null = null,
+) {
   const generation = sessionGeneration;
   function stillCurrent() {
     const current = useSession.getState().current;
@@ -564,7 +613,7 @@ export async function leaveRoomSession(session: RoomSession) {
     );
   }
   if (!stillCurrent() || useRoomSession.getState().leaving) return;
-  useRoomSession.setState({ leaving: true, leaveError: null });
+  useRoomSession.setState({ leaving: true, leaveError: null, afterLeave });
   try {
     await leaveRoom(session);
     // 내 퇴장 알림이 먼저 도착했거나 방을 옮겼다면 뒤늦은 응답은 무시한다.
@@ -603,8 +652,24 @@ export async function leaveRoomSession(session: RoomSession) {
         if (!stillCurrent()) return;
       }
     }
-    useRoomSession.setState({ leaving: false, leaveError });
+    useRoomSession.setState({ leaving: false, leaveError, afterLeave: null });
   }
+}
+
+export function closeUtteranceCheck(id: string) {
+  useRoomSession.setState(({ utteranceChecks, closedChecks }) => ({
+    utteranceChecks: utteranceChecks.filter((check) => check.id !== id),
+    closedChecks: [...closedChecks, id],
+  }));
+}
+
+/** 보관 시간이 지난 말을 지운다. */
+export function dropUtteranceChecks(expiresAt: number) {
+  useRoomSession.setState(({ utteranceChecks }) => ({
+    utteranceChecks: utteranceChecks.filter(
+      (check) => check.expiresAt > expiresAt,
+    ),
+  }));
 }
 
 function markGlossaryChanged() {
@@ -688,6 +753,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         useSession.setState({
           current: {
             ...current,
+            voiceOrigin: detail.room.voiceChannel ?? undefined,
             entry: { consent: detail.myConsents, session: current },
           },
         });

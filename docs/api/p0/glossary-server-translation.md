@@ -358,6 +358,7 @@ P0 API 19개다.
 | `source_text` | string | O | 최대 100자. 공백을 뺀 내용 필수 | 현재 구현 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `meaning` | string | O | [미리보기 요청](../../../backend/src/main/java/com/pingpong/api/glossary/PreviewTermRequest.java) 기준 200자 이하. 공백을 뺀 내용 필수 | 현재 구현 |
+| `target_lang` | string | X | 번역할 언어. 생략하면 한국어 원문은 영어, 그 밖의 원문은 한국어 | 현재 구현 |
 
 ```json
 {
@@ -392,13 +393,13 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘음 |
+| 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘거나, `target_lang`이 `source_lang`과 같음 |
 | 429 | `AI_LIMIT_REACHED` | 오늘 쓸 수 있는 [AI 횟수](../ai-interface.md#ai-daily-limit)를 다 씀 |
 | 502 | `AI_FAILED` | 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음 |
 
 **참고**
 
-- MVP에서는 번역을 한 언어로만 만든다. 한국어 원문이면 영어, 그 밖의 원문이면 한국어다. 예시의 `zh`는 이후 확장이다.
+- 번역은 한 언어로만 만든다. '통역 확인 요청'으로 고칠 때는 청자가 들은 언어를 `target_lang`으로 보낸다. 응답 예시처럼 여러 언어를 한 번에 만드는 것은 이후 확장이다.
 - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
 
 ## 서버와 채널
@@ -431,7 +432,7 @@ P0 API 19개다.
 |---|---|
 | `empty` | 없음 |
 | `friends` | 카테고리 없이 글 `일반`, 음성 `로비` |
-| `community` | `안내`: 공지 `공지` / `대화`: 글 `일반`, 글 `파티 모집` / `음성`: 음성 `로비`, 음성 `파티 1` |
+| `community` | `안내`: 공지 `공지` / `라운지`에 글 `일반`과 음성 `로비` / `파티`에 글 `파티 모집`과 음성 `파티 1` |
 
 **응답**
 
@@ -490,6 +491,7 @@ P0 API 19개다.
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `server` | `Server` | O | 서버 정보 | 현재 구현 |
+| `voice_rooms_enabled` | boolean | X | 서버 안에서 음성방 입장과 파티 모집 지원. 기존 서버에서는 생략 | 현재 구현 |
 | `can_create_channel` | boolean | O | 내가 카테고리와 채널을 만들 수 있는지. 지금은 소유자만 `true` | 현재 구현 |
 | `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
@@ -503,6 +505,7 @@ P0 API 19개다.
     "owner_user_id": "u_1"
   },
   "can_create_channel": true,
+  "voice_rooms_enabled": true,
   "categories": [
     {
       "category_id": "cat_1",
@@ -561,7 +564,8 @@ P0 API 19개다.
 **참고**
 
 - WebSocket `server.updated`를 받으면 이 API를 다시 호출한다. 이벤트는 아직 보내지 않는다.
-- 음성 채널 입장이 아직 없어 음성 채널의 `participants`는 0, `langs`는 빈 배열이다.
+- 음성방의 `participants`는 통화를 끈 사람을 포함한 입장 인원이다. 빈 방은 0명이며 `langs`는 빈 배열이다. [사용 중인 음성방 응답](../../../contracts/server/voice-active.response.json)의 `voice_room`은 빈 방에서 생략한다. 서버 멤버에게만 제공한다. 내보낸 사람에게는 모집 제목과 음성 참여자 명단을 숨기고, 본인의 `voice_room.reentry_denied`를 `true`로 응답한다. 다른 회원의 경우 `false`다. 현재 방에서 퇴장하기 전 서버 상세를 다시 조회해 대상 방의 재입장 제한을 확인한다. 최종 입장 권한은 입장 API에서 다시 검증한다.
+- `recruitment_title`이 있으면 모집 목록에 표시한다. 서버 음성방의 `capacity`는 항상 `null`이다. 명단은 연결된 사람의 방 안 번호, 닉네임, 발화 언어로 한정한다.
 
 ### POST /servers/{server_id}/categories
 
@@ -668,6 +672,10 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
+| `nickname` | string | X | 방에서 쓸 이름. 생략하면 프로필 이름 | 현재 구현 |
+| `request_id` | string | X | 같은 입장 요청 재시도에 재사용하는 UUID v4 | 현재 구현 |
+| `expected_room_id` | string | X | 입장할 기존 방. 방이 바뀌면 입장을 취소 | 현재 구현 |
+| `from_recruitment` | boolean | X | 모집 경유 시 true. 기존 방 ID와 진행 중인 모집 필요 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
@@ -711,6 +719,9 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 409 | `ROOM_SESSION_CHANGED` | 선택한 방이 바뀌었거나 모집이 끝남 |
+| 409 | `IN_ROOM_ON_OTHER_DEVICE` | 다른 기기에서 같은 계정으로 방에 참여 중 |
+| 403 | `ROOM_REENTRY_DENIED` | 방장이 내보낸 계정이 해당 방에 다시 입장하려 함 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
 | 422 | `INVALID_REQUEST` | 음성 채널이 아님 |
@@ -719,7 +730,8 @@ P0 API 19개다.
 **참고**
 
 - 입장한 뒤에는 파티방과 같은 `/rooms/{room_id}` API를 쓴다.
-- 서버 멤버에게 WebSocket `voice.updated`를 보낸다.
+- 서버 음성방에는 정원을 두지 않는다. 입장 시 게임을 지정하지 않고 방장이 모집을 시작할 때 선택할 수 있다.
+- 최초 입장자가 방장이 된다. 이후 같은 채널에 입장하면 같은 방으로 연결한다. 마지막 사람이 나가면 방과 모집을 정리하고 채널은 유지한다. 다른 방의 변경은 서버 상세를 다시 조회한다.
 
 ## 서버 초대
 

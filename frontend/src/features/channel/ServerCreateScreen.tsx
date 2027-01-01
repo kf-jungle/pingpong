@@ -21,7 +21,7 @@ const templates = [
   {
     value: "community",
     text: "커뮤니티",
-    help: "공지, 대화, 음성으로 나눈 채널 다섯 개로 시작해요.",
+    help: "공지와 함께 라운지와 파티에 채팅·음성 채널이 하나씩 생겨요.",
   },
 ] as const satisfies { value: ServerTemplate; text: string; help: string }[];
 

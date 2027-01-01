@@ -21,7 +21,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import * as roomTerms from "../glossary/roomTerms";
 import * as roomApi from "./roomApi";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
@@ -56,6 +56,9 @@ const preview = {
 };
 
 let sendRoomEvent: (event: object) => void;
+function VoiceRoute() {
+  return <h1>음성 채널{useLocation().search}</h1>;
+}
 function openRoom(path: string, reactStrictMode = false) {
   vi.stubGlobal(
     "WebSocket",
@@ -92,6 +95,7 @@ function openRoom(path: string, reactStrictMode = false) {
         <RoomRealtime />
         <Link to="/screens/set-account">테스트 화면 이동</Link>
         <Routes>
+          <Route path="/screens/channel-voice" element={<VoiceRoute />} />
           <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
           <Route
             path="/screens/set-account"
@@ -393,6 +397,22 @@ test("배포 첫 화면에서 기존 방으로 복귀하면 홈을 거치지 않
   await screen.findByRole("button", { name: "통화 연결" });
   expect(screen.queryByRole("link", { name: "방으로 돌아가기" })).toBeNull();
   expect(request).toHaveBeenCalledTimes(4);
+});
+
+test("통화방을 열어 둔 회원은 로고로 홈에 갔다가 같은 방으로 돌아온다", async () => {
+  vi.stubEnv("DEV", false);
+  prepareMember();
+  useSession.setState({ current });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("link", { name: "PingPong 홈" }));
+  const home = await screen.findByRole("region", { name: "참여 중인 임시방" });
+  expect(screen.getByRole("button", { name: "홈" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "임시방 만들기" })).toBeNull();
+  fireEvent.click(within(home).getByRole("link", { name: "방으로 돌아가기" }));
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(useSession.getState().current).toBe(current);
 });
 
 test("참여 중인 게스트는 홈 주소를 열어도 하나의 음성 채널이 있는 현재 방으로 돌아온다", async () => {
@@ -2388,4 +2408,21 @@ test("소켓 알림도 내보내기 응답도 유실되면 상세 조회가 실�
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "초대" })).toBeNull();
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("음성방 토큰이 만료되면 초대 코드 없이 원래 음성 채널로 돌아간다", async () => {
+  const voice = {
+    ...current,
+    voiceOrigin: { serverId: "s_a", channelId: "c_b" },
+  };
+  useSession.setState({ current: voice });
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ code: "ROOM_TOKEN_INVALID" }, { status: 401 }),
+  );
+  openRoom("/rooms/current");
+  await screen.findByRole("heading", {
+    name: "음성 채널?server_id=s_a&channel_id=c_b",
+  });
+  expect(useSession.getState().current).toBeNull();
+  expect(screen.queryByText("초대 코드 입력")).toBeNull();
 });

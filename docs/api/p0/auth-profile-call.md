@@ -130,7 +130,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v2` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v3` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/google-signup.request.json)
 
@@ -142,7 +142,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-v2"
+  "notice_version": "account-v3"
 }
 ```
 
@@ -299,7 +299,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v1` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v2` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/email-signup.request.json)
 
@@ -312,7 +312,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-email-v1"
+  "notice_version": "account-email-v2"
 }
 ```
 
@@ -499,7 +499,9 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `nickname` | string | X | 새 닉네임. 앞뒤 공백을 뺀 1~20자. 식별번호는 그대로 | 현재 구현 |
 | `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+| `expected_user_id` | string | X | 방 입장 동의 화면을 연 회원 ID. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
 | `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
+| `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v3`만 받는다 | 현재 구현 |
 | `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
 | `status` | string | X | 활동 상태. 값 목록은 미정. 아직 지원하지 않아 보내면 422 | 명세 |
 
@@ -532,8 +534,9 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+| 403 | `FORBIDDEN` | `expected_user_id`와 로그인한 회원이 다름 |
 | 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, `avatar_file_id`나 `status`를 보냄 |
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, `avatar_file_id`나 `status`를 보냄 |
 
 **참고**
 

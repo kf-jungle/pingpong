@@ -38,6 +38,7 @@ export type MemberChange = {
   speakLang?: Lang;
   listenLang?: Lang;
   aiProcessing?: boolean;
+  expectedUserId?: string;
 };
 
 export function patchMe(change: MemberChange) {
@@ -48,6 +49,8 @@ export function patchMe(change: MemberChange) {
       speak_lang: change.speakLang,
       listen_lang: change.listenLang,
       ai_processing: change.aiProcessing,
+      expected_user_id: change.expectedUserId,
+      notice_version: change.aiProcessing ? accountNotice.version : undefined,
     },
   });
 }

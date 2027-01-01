@@ -5,6 +5,7 @@
     "owner_user_id": "u_1"
   },
   "can_create_channel": true,
+  "voice_rooms_enabled": true,
   "categories": [
     {
       "category_id": "cat_1",

@@ -203,7 +203,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `email` | string 또는 null | O | 가입한 이메일. 소문자 | 현재 구현 |
 | `speak_lang` | string 또는 null | O | 마지막으로 고른 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string 또는 null | O | 마지막으로 고른 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없으면 `null` | 현재 구현 |
+| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없거나 예전 안내에 동의했으면 `null` | 현재 구현 |
 
 `avatar_url`은 지금 항상 `null`이고, Google 가입자의 `has_password`는 `false`다. [공용 예시](../../../contracts/account/me.response.json)
 
@@ -228,9 +228,9 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `name` | string | O | 방 이름 | 명세 |
-| `game` | string | O | 게임 키 | 명세 |
+| `game` | string | O | 게임 키. 새 서버 음성방은 `voice`. 모집 게임은 `voice_channel.recruitment_game`으로 구분 | 현재 구현 |
 | `map` | string 또는 null | O | 맵 키. 선택하지 않으면 `null` | 명세 |
-| `capacity` | integer | O | 정원 | 명세 |
+| `capacity` | integer 또는 null | O | 임시방은 정원 2~10명. 서버 음성방은 정원 제한 없이 `null` | 현재 구현 |
 | `visibility` | string | O | 공개 범위. `public`, `private` | 명세 |
 | `permissions` | object | O | 기능별 허용 범위. 값은 `host`, `all` | 명세 |
 | `permissions.room_code_view` | string | O | 6자리 코드를 볼 수 있는 범위 | 명세 |
@@ -506,6 +506,7 @@ DM.
 | `category_id` | string 또는 null | O | 속한 카테고리 ID. 없으면 `null` | 제안 |
 | `name` | string | O | 채널 이름 | 제안 |
 | `type` | string | O | `text`, `voice`, `announcement` | 제안 |
+| `voice_room` | object | X | 사용 중인 음성방의 room_id, game, capacity, recruitment_title과 voice_participants. capacity는 null이고 game은 지정한 모집 게임 또는 방의 게임 키 | 현재 구현 |
 | `participants` | integer 또는 null | O | 음성 채널의 현재 인원수. 다른 채널은 `null` | 제안 |
 | `langs` | string 배열 또는 null | O | 음성 채널 참여자들의 언어. 다른 채널은 `null` | 제안 |
 

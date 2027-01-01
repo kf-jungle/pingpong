@@ -74,7 +74,9 @@ class RoomTermService {
         var sourceText = request.sourceText().strip();
         var key = Key.of(code(request.sourceLang()), sourceText);
         var meaning = request.meaning().strip();
-        if (sourceText.isEmpty() || meaning.isEmpty()) {
+        if (sourceText.isEmpty()
+                || meaning.isEmpty()
+                || request.targetLang() == request.sourceLang()) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         var room =
@@ -97,8 +99,11 @@ class RoomTermService {
                         .orElse(null);
 
         quota.use(personId);
-        // MVP 통역은 한국어와 영어만 오간다.
-        var to = request.sourceLang() == Lang.KO ? Lang.EN : Lang.KO;
+        // 통역 확인과 용어집 화면은 고칠 언어를 보낸다. 없으면 한국어와 영어 사이로 만든다.
+        var to =
+                request.targetLang() != null
+                        ? request.targetLang()
+                        : request.sourceLang() == Lang.KO ? Lang.EN : Lang.KO;
         var expression =
                 translator.translate(sourceText, request.sourceLang(), meaning, to, room.game());
         return new PreviewTermResponse(
@@ -146,14 +151,17 @@ class RoomTermService {
             }
         }
 
+        var meaning = request.meaning() == null ? null : request.meaning().strip();
         var saved =
-                roomTerms.save(
-                        me.roomId(),
-                        me.participantId(),
-                        existing.map(RoomTerm::sourceText).orElse(sourceText),
-                        sourceLang,
-                        request.meaning() == null ? null : request.meaning().strip(),
-                        translations);
+                existing.isPresent()
+                        ? roomTerms.update(existing.get().termId(), meaning, translations)
+                        : roomTerms.insert(
+                                me.roomId(),
+                                me.participantId(),
+                                sourceText,
+                                sourceLang,
+                                meaning,
+                                translations);
         var merged = merge(defaults, roomTerms.findAll(me.roomId()));
         snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
 

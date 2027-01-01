@@ -1,3 +1,4 @@
+import { partyListPath } from "../party/partyNavigation";
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
@@ -116,7 +117,7 @@ function RoomSettings({
         <input type="hidden" name="map" value={draft.map} />
       )}
       <Capacity value={capacity} onChange={setCapacity} />
-      {temporary && !draft ? (
+      {temporary && !draft && !state?.recruit ? (
         <input type="hidden" name="visibility" value="private" />
       ) : (
         <>
@@ -124,7 +125,9 @@ function RoomSettings({
             공개 범위
             <select
               name="visibility"
-              defaultValue={draft?.visibility ?? "private"}
+              defaultValue={
+                draft?.visibility ?? (state?.recruit ? "public" : "private")
+              }
             >
               <option value="private">비공개 · 초대만</option>
               <option value="public">공개</option>
@@ -153,6 +156,7 @@ const consentNotices = [
       roomEntryNotice.translation,
       roomEntryNotice.additional_transfer,
       roomEntryNotice.ai_text,
+      roomEntryNotice.call_text,
       roomEntryNotice.history,
     ],
   },
@@ -393,9 +397,17 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const hideProfile =
     (!invite && !profile) || full || invalid || uncertain || !!confirmation;
   const close = () =>
-    void navigate(serverDemo || member ? "/screens/home" : "/screens/login", {
-      replace: true,
-    });
+    void navigate(
+      serverDemo || member
+        ? partyListPath(state?.partySearch)
+        : "/screens/login",
+      {
+        replace: true,
+        state: state?.partySearch
+          ? { partySearch: state.partySearch }
+          : undefined,
+      },
+    );
   const stage = settings ? 1 : 2;
   useEffect(() => {
     if (invite || serverParty || confirmation || uncertain) return;
@@ -426,7 +438,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   )
     return (
       <Navigate
-        to="/screens/home"
+        to={partyListPath(state.partySearch)}
         replace
         state={{
           partySearch: state.partySearch,
@@ -766,7 +778,9 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         </>
       ) : (
         <RoomDialog
-          title={serverParty ? "파티 만들기" : "임시방 만들기"}
+          title={
+            serverParty || state?.recruit ? "파티 만들기" : "임시방 만들기"
+          }
           close={close}
         >
           <div className="room-page room-create">{form}</div>

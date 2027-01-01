@@ -8,6 +8,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { Link, Navigate, useLocation } from "react-router";
 import {
+  ArrowLeft,
   Bell,
   Bot,
   CircleUserRound,
@@ -28,13 +29,17 @@ import { ChannelPanel } from "../channel/ChannelPanel";
 import { ChannelChat, ChatTools } from "../chat/ChannelChat";
 import { useChatTarget } from "./serverRooms";
 import { AudioLines } from "lucide-react";
-import { useOpenServer } from "../channel/serverApi";
+import { Recruitment } from "../party/Recruitment";
+import { channelPath, serverPath, useOpenServer } from "../channel/serverApi";
 import { ServerChannels } from "../channel/ServerChannels";
 import { ServerSwitch } from "../channel/ServerSwitch";
 import { GameDirectory } from "../party/GameDirectory";
 import { PublicParties } from "../party/PublicParties";
+import { ServerCallSlot } from "../room/RoomCallBar";
 import { RoomHome } from "../room/RoomHome";
-import { ActiveRoomHome } from "../room/CurrentRoom";
+import { useRoomCall } from "../room/roomCall";
+import { useRoom } from "../room/useRoom";
+import { ActiveRoomHome, RoomView } from "../room/CurrentRoom";
 import { useSession } from "../room/session";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import { Panel } from "./Panel";
@@ -60,6 +65,8 @@ function watchPhone(changed: () => void) {
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
+  const activeRoom = useRoom(current);
+  const inCall = useRoomCall((s) => !!s.call || s.connecting);
   const { state } = useLocation() as { state: { openMenu?: boolean } | null };
   const [desktopFolded, setDesktopFolded] = useState(false);
   const [phoneFolded, setPhoneFolded] = useState(
@@ -101,12 +108,13 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const heading = channelPage
     ? (server?.channel?.name ?? server?.name ?? title)
     : title;
+  const board = id === "party-board" && !!server;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   // 지금은 방 만들기만 하므로 방을 만들 수 있는 회원의 홈에만 둔다.
-  const agent = id === "home" && !backdrop && member;
+  const agent = id === "home" && !backdrop && !current && member;
   const phone = useSyncExternalStore(watchPhone, isPhone);
   const folded = phone ? phoneFolded : desktopFolded;
   const setFolded = phone ? setPhoneFolded : setDesktopFolded;
@@ -196,6 +204,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </nav>
               ) : member && server ? (
                 <ServerChannels
+                  showParties={!folded}
                   // 서버를 바꾸면 열려 있던 채널 추가 창을 닫는다.
                   key={server.serverId}
                   serverId={server.serverId}
@@ -206,10 +215,12 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 />
               ) : (
                 <nav className="sy-tree" aria-label="메뉴">
-                  <Link className="sy-item" to="/rooms/new">
-                    <Plus className="ic" />
-                    임시방 만들기
-                  </Link>
+                  {!current && (
+                    <Link className="sy-item" to="/rooms/new">
+                      <Plus className="ic" />
+                      임시방 만들기
+                    </Link>
+                  )}
                   {nav.map(([key, label, Icon]) => (
                     <Link
                       className="sy-item"
@@ -234,13 +245,32 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
               )}
               {current && id === "home" && !backdrop ? (
                 <div id="temporary-room-dock" />
+              ) : current &&
+                member &&
+                server &&
+                !folded &&
+                activeRoom &&
+                inCall ? (
+                <ServerCallSlot>
+                  <RoomView
+                    key={current.roomId}
+                    room={activeRoom}
+                    session={current}
+                    home={false}
+                    sidebar
+                  />
+                </ServerCallSlot>
               ) : (
                 <div className="web-account">
-                  {current && member && (
-                    <Link className="web-return" to="/rooms/current">
-                      방으로 돌아가기
-                    </Link>
-                  )}
+                  {current &&
+                    member &&
+                    (server && !folded ? (
+                      <ServerCallSlot />
+                    ) : (
+                      <Link className="web-return" to="/rooms/current">
+                        방으로 돌아가기
+                      </Link>
+                    ))}
                   {member ? (
                     <>
                       <Link className="grow" to="/screens/set-profile">
@@ -287,6 +317,20 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   <PanelLeft size={22} />
                 </button>
                 <div className="ph-t">
+                  {board && server && (
+                    <Link
+                      className="sy-icon"
+                      aria-label="이전 채널로 돌아가기"
+                      replace
+                      to={
+                        server.channel
+                          ? channelPath(server.serverId, server.channel)
+                          : serverPath(server.serverId)
+                      }
+                    >
+                      <ArrowLeft size={20} />
+                    </Link>
+                  )}
                   {directory && <Gamepad2 className="ic" />}
                   {chat && <MessageSquare className="ic" aria-hidden="true" />}
                   {channelPage && server?.channel?.type === "voice" && (
@@ -373,6 +417,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   </div>
                   <GameDirectory />
                 </>
+              ) : board && server && member && server.name && !server.failed ? (
+                <Recruitment
+                  key={member.userId + ":" + server.serverId}
+                  server={server}
+                />
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
               ) : chat || navigation.direct ? (

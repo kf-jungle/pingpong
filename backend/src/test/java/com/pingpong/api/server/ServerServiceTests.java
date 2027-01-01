@@ -131,7 +131,7 @@ class ServerServiceTests {
                     """
                     empty     | ''             | ''
                     friends   | ''             | 일반:text:, 로비:voice:
-                    community | 안내, 대화, 음성 | 공지:announcement:안내, 일반:text:대화, 파티 모집:text:대화, 로비:voice:음성, 파티 1:voice:음성
+                    community | 안내, 라운지, 파티 | 공지:announcement:안내, 일반:text:라운지, 로비:voice:라운지, 파티 모집:text:파티, 파티 1:voice:파티
                     """)
     void createsFromTemplate(String template, String categories, String channels) throws Exception {
         var body = "{\"name\":\" 새 서버 \",\"template\":\"" + template + "\"}";
