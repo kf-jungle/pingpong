@@ -55,6 +55,8 @@ MODEL_KEEPALIVE_SECONDS = 4
 WITHDRAW_CHECK_SECONDS = 0.2
 # 워커의 LiveKit 속성 이름. 뒤에 화자의 참여자 ID가 붙고, 값은 통역에 실패한 언어 목록이다.
 FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
+# 뒤에 참여자 ID가 붙고, 값은 지금 통역에 쓰는 그 사람의 `말하는 언어,듣는 언어`다.
+LANGS_ATTRIBUTE_PREFIX = "interpretation_langs:"
 
 # 기본값은 통화가 끝날 때까지 한 시간을 기다린다. 배포 중에 강제로 꺼지면 LiveKit이 이탈을 알아챌
 # 때까지 약 20초가 걸리므로, 바로 방에서 나와 원음으로 바뀌게 한다.
@@ -97,8 +99,8 @@ class Utterance:
     start: UtteranceStart
     # 말하는 사이 동의를 철회하면 거짓이 되어 원음도 보내지 않는다.
     original_allowed: Callable[[str], bool]
-    # 말을 시작할 때 이미 원음으로 듣고 있던 언어
-    original_langs: frozenset[str]
+    # 말하는 내내 원음이 켜져 있던 사람. 말을 시작할 때와 끝났을 때 모두 켜져 있어야 한다.
+    original_listeners: frozenset[str]
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float = 0
     cancelled: bool = False
@@ -166,7 +168,7 @@ class Interpreter:
         self._speaking: dict[str, Utterance] = {}
         # 화자와 언어마다 가장 최근 발화의 번호와 실패 여부
         self._results: dict[str, dict[str, tuple[int, bool]]] = {}
-        self._results_lock = asyncio.Lock()
+        self._attributes_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[object]] = set()
         self._connections: dict[str, _Connection] = {}
         self._microphones: dict[str, tuple[rtc.Track, rtc.AudioStream]] = {}
@@ -267,6 +269,7 @@ class Interpreter:
             # 재생기는 청자를 알게 되면 바로 송출할 수 있으므로 트랙이 먼저 있어야 한다.
             await self._tracks.publish(_track_keys(participants, connected))
             self._played_state = replace(state, participants=participants)
+            self._start(self._send_langs())
             snapshot = _to_snapshot(self._room.name, self._played_state)
             next_sequence = self._sequence + 1
             if self._player:
@@ -480,7 +483,7 @@ class Interpreter:
             self._player.capture(_to_snapshot(self._room.name, room)),
             # shortcut: 팀에 들려주지 않는 음성 명령도 막지 못한다. PP-36에서 구분한다.
             self._clones.guard_original(participant_id, lambda _: True),
-            self._original_langs(participant_id),
+            self._original_listeners(participant_id),
         )
         self._speaking[participant_id] = utterance
         return utterance
@@ -534,6 +537,7 @@ class Interpreter:
             return
         self._sequence += 1
         utterance.ended_at = ended_at
+        utterance.original_listeners &= self._original_listeners(utterance.speaker.participant_id)
         task = self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
         self._interpreting[task] = utterance
         task.add_done_callback(partial(self._interpreted, self._sequence))
@@ -717,7 +721,9 @@ class Interpreter:
         """말하는 내내 브라우저가 원음을 켜 두었으면 참이다. 재생기는 그 말의 원음을 넣지 않는다."""
         target_lang = utterance.room.participants[listener_id].listen_lang
         speaker_id = utterance.speaker.participant_id
-        heard = target_lang in utterance.original_langs & self._original_langs(speaker_id)
+        heard = listener_id in utterance.original_listeners and target_lang in self._original_langs(
+            speaker_id
+        )
         if heard:
             self._log_latency(sequence, target_lang, "live")
         elif time.monotonic() >= utterance.ended_at + self._original_delay_limit_seconds:
@@ -841,8 +847,30 @@ class Interpreter:
         results = self._results.get(speaker_id, {})
         return frozenset(lang for lang, (_, failed) in results.items() if failed)
 
+    def _original_listeners(self, speaker_id: str) -> frozenset[str]:
+        """지금 브라우저가 이 화자의 원음을 켜 둔 사람.
+
+        브라우저는 자기가 저장한 언어가 아니라 워커가 알린 언어로 판단한다. 바뀐 언어가 아직
+        전달되지 않았으면 켜졌는지 알 수 없으므로 꺼진 것으로 본다.
+        """
+        attributes = self._room.local_participant.attributes
+        participants = {
+            participant_id: participant
+            for participant_id, participant in self._played_state.participants.items()
+            if attributes.get(f"{LANGS_ATTRIBUTE_PREFIX}{participant_id}")
+            == _applied_langs(participant)
+        }
+        if not (speaker := participants.get(speaker_id)):
+            return frozenset()
+        failed = self._original_langs(speaker_id)
+        return frozenset(
+            listener_id
+            for listener_id, listener in participants.items()
+            if listener.listen_lang in failed or not _needs_interpretation(listener, speaker)
+        )
+
     def _original_langs(self, speaker_id: str) -> frozenset[str]:
-        """브라우저가 이 화자의 원음을 켜 둔 언어.
+        """이 화자의 말을 원음으로 듣게 한 언어.
 
         보낸 속성도, 서버에서 돌아온 속성도 연결이 끊기면 사라질 수 있다.
         그래서 마지막 결과와 돌아온 속성이 모두 실패일 때만 켜졌다고 본다.
@@ -857,11 +885,25 @@ class Interpreter:
             self._start(self._send_failures(speaker_id))
 
     async def _send_failures(self, speaker_id: str) -> None:
-        async with self._results_lock:
+        async with self._attributes_lock:
             failed = ",".join(sorted(self._failed_langs(speaker_id)))
             await self._room.local_participant.set_attributes(
                 {f"{FAILED_ATTRIBUTE_PREFIX}{speaker_id}": failed}
             )
+
+    async def _send_langs(self) -> None:
+        """지금 통역에 쓰는 언어를 알린다. 바뀐 언어는 웹과 워커에 서로 다른 때에 도착한다."""
+        async with self._attributes_lock:
+            await self._room.local_participant.set_attributes(
+                {
+                    f"{LANGS_ATTRIBUTE_PREFIX}{participant_id}": _applied_langs(participant)
+                    for participant_id, participant in self._played_state.participants.items()
+                }
+            )
+
+
+def _applied_langs(participant: Participant) -> str:
+    return f"{participant.speak_lang},{participant.listen_lang}"
 
 
 async def _traced[T](utterance: Utterance, work: Callable[[], Awaitable[T | None]]) -> _Traced[T]:

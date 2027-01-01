@@ -98,15 +98,17 @@ export function createLiveCall(
   }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
+  // 바뀐 언어는 웹과 워커에 서로 다른 때에 도착하므로, 원음을 꺼도 되는지는 워커가 지금 쓰는 언어로 판단한다.
   function isInterpreted(speakerId: string) {
-    return [...receptions.values()].some(
-      ({ live, worker, ...reception }) =>
-        live &&
-        reception.speakerId === speakerId &&
-        !worker.attributes[`interpretation_failed:${speakerId}`]
-          ?.split(",")
-          .includes(listenLang),
-    );
+    return [...receptions.values()].some(({ live, worker, ...reception }) => {
+      if (!live || reception.speakerId !== speakerId) return false;
+      const read = (key: string) => worker.attributes[key]?.split(",");
+      const speaking = read(`interpretation_langs:${speakerId}`)?.[0];
+      const listening =
+        read(`interpretation_langs:${me.participantId}`)?.[1] ?? listenLang;
+      const failed = read(`interpretation_failed:${speakerId}`);
+      return speaking !== listening && !failed?.includes(listening);
+    });
   }
 
   function update() {
