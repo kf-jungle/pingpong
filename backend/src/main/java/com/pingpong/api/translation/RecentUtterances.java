@@ -48,6 +48,7 @@ public class RecentUtterances {
      *
      * <p>Redis 가 멈춰도 예외를 내지 않는다. 함께 온 품질 기록까지 막히지 않게 하고, 못 둔 말은 직접 교정으로 안내한다.
      *
+     * @param startedAt 말하기 시작한 시각. 번역을 기다리는 사이에 동의했어도 그 전에 한 말은 남기지 않는다
      * @param at 통역이 끝난 시각. 늦게 도착해도 이때부터 30분만 둔다
      */
     public void keep(
@@ -57,12 +58,16 @@ public class RecentUtterances {
             String sourceText,
             Map<Lang, String> translations,
             Map<String, Lang> listeners,
+            Instant startedAt,
             Instant at) {
         var now = Instant.now();
         var left = Duration.between(now, at.plus(KEEP));
         // 워커의 시계가 빨라도 30분보다 오래 두지 않는다.
         var ttl = left.compareTo(KEEP) > 0 ? KEEP : left;
-        if (ttl.toMillis() <= 0 || !participation.allowsKeepingSpeech(speaker, at)) return;
+        // 말한 시각도 앞선 만큼 당긴다. 그대로 쓰면 동의하기 전에 한 말이 남는다.
+        var ahead = Duration.between(now, at);
+        var spokenAt = ahead.isPositive() ? startedAt.minus(ahead) : startedAt;
+        if (ttl.toMillis() <= 0 || !participation.allowsKeepingSpeech(speaker, spokenAt)) return;
         var utterance =
                 new Utterance(
                         utteranceId,
@@ -81,7 +86,7 @@ public class RecentUtterances {
             // 워커가 응답을 받지 못해 다시 보낸 말이면 그사이 만든 확인 결과를 남긴다.
             redis.opsForValue().setIfAbsent(key, json.writeValueAsString(utterance), ttl);
             // 확인하고 저장하는 사이에 나갔으면 퇴장 정리가 이 말을 보지 못했을 수 있다. 번호 목록도 이미 지워졌을 수 있어 직접 지운다.
-            if (!participation.allowsKeepingSpeech(speaker, at)) redis.delete(key);
+            if (!participation.allowsKeepingSpeech(speaker, spokenAt)) redis.delete(key);
         } catch (DataAccessException error) {
             log.warn("최근 발화를 보관하지 못했다 type={}", error.getClass().getSimpleName());
         }

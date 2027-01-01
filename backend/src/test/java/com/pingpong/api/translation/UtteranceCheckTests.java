@@ -18,6 +18,7 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.websocket.RoomSessionRegistry;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -150,7 +151,21 @@ class UtteranceCheckTests {
         return post("/api/v1/rooms/r_39/utterances/u_9/reports", token, "");
     }
 
+    /** 워커가 방금 보낸 이벤트. */
+    private static String finalized(Instant startedAt) throws IOException {
+        return Files.readString(Path.of("../contracts/internal/utterance.finalized.json"))
+                .replace("\"r_1\"", "\"r_39\"")
+                .replace("\"p_1\"", "\"p_39\"")
+                .replace("\"p_3\"", "\"p_40\"")
+                .replace("2026-12-24T02:59:58.200Z", startedAt.toString())
+                .replace("2026-12-24T03:00:00.950Z", Instant.now().toString());
+    }
+
     private void keep(Instant at) {
+        keep(at.minusSeconds(2), at);
+    }
+
+    private void keep(Instant startedAt, Instant at) {
         utterances.keep(
                 SPEAKER,
                 "u_9",
@@ -158,6 +173,7 @@ class UtteranceCheckTests {
                 "쟤 개피야",
                 Map.of(Lang.EN, "He is dog blood", Lang.ZH, "他是狗血"),
                 Map.of("p_40", Lang.ZH, "p_41", Lang.JA),
+                startedAt,
                 at);
     }
 
@@ -182,12 +198,7 @@ class UtteranceCheckTests {
     void reportsOnlyToSpeaker() throws Exception {
         var speaker = listen("p_39", speakerToken);
         var listener = listen("p_40", listenerToken);
-        var event =
-                Files.readString(Path.of("../contracts/internal/utterance.finalized.json"))
-                        .replace("\"r_1\"", "\"r_39\"")
-                        .replace("\"p_1\"", "\"p_39\"")
-                        .replace("\"p_3\"", "\"p_40\"")
-                        .replace("2026-12-24T03:00:00.950Z", Instant.now().toString());
+        var event = finalized(Instant.now().minusSeconds(2));
         assertThat(post("/internal/ai-events", WORKER, event).statusCode()).isEqualTo(204);
         assertThat(redis.getExpire(KEY)).isBetween(1790L, 1800L);
 
@@ -226,7 +237,7 @@ class UtteranceCheckTests {
 
     @Test
     @DisplayName("나간 사람의 말과 회원이 지금 안내에 동의하기 전에 한 말은 보관하지 않는다")
-    void keepsOnlyWithConsent() {
+    void keepsOnlyWithConsent() throws Exception {
         // 이전 버전의 서버는 안내 버전을 남기지 않고 동의만 저장한다.
         db.update("UPDATE users SET ai_processing_version = NULL WHERE user_id = 'u_39'");
         keep(Instant.now());
@@ -241,6 +252,19 @@ class UtteranceCheckTests {
         assertThat(redis.hasKey(KEY)).isTrue();
         utterances.forget(SPEAKER);
 
+        // 말을 시작한 뒤 번역이 끝나기 전에 동의했다.
+        db.update(
+                "UPDATE users SET ai_processing_changed_at = now() - interval '1 second' WHERE user_id = 'u_39'");
+        var event = finalized(Instant.now().minusSeconds(3));
+        assertThat(post("/internal/ai-events", WORKER, event).statusCode()).isEqualTo(204);
+        assertThat(redis.hasKey(KEY)).isFalse();
+
+        // 같은 말인데 워커의 시계가 1분 빠르다.
+        keep(Instant.now().plusSeconds(57), Instant.now().plusSeconds(60));
+        assertThat(redis.hasKey(KEY)).isFalse();
+
+        db.update(
+                "UPDATE users SET ai_processing_changed_at = now() - interval '10 minutes' WHERE user_id = 'u_39'");
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
         keep(Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
@@ -258,6 +282,7 @@ class UtteranceCheckTests {
                 "他残血",
                 Map.of(Lang.KO, "개피야"),
                 Map.of("p_39", Lang.KO),
+                Instant.now(),
                 Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
 
@@ -269,6 +294,7 @@ class UtteranceCheckTests {
                 "他残血",
                 Map.of(Lang.KO, "개피야"),
                 Map.of("p_39", Lang.KO),
+                Instant.now(),
                 Instant.now());
         assertThat(redis.hasKey(KEY)).isTrue();
     }
@@ -309,6 +335,23 @@ class UtteranceCheckTests {
 
         assertThat(report().statusCode()).isEqualTo(410);
         assertThat(speaker).isEmpty();
+    }
+
+    @Test
+    @DisplayName("AI 를 기다리는 사이 화자가 나갔으면 글을 지우기 전이라도 결과를 저장하거나 보내지 않는다")
+    void dropsResultBeforeCleanup() throws Exception {
+        var speaker = listen("p_39", speakerToken);
+        keep(Instant.now());
+        when(checker.check(any(), eq(Lang.ZH), eq("pubg")))
+                .thenAnswer(call -> {
+                    db.update(
+                            "UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
+                    return CHECK;
+                });
+
+        assertThat(report().statusCode()).isEqualTo(410);
+        assertThat(speaker).isEmpty();
+        assertThat(utterances.find(ROOM, "u_9").orElseThrow().checks()).isEmpty();
     }
 
     @Test

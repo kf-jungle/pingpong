@@ -97,6 +97,8 @@ class Utterance:
     original_allowed: Callable[[str], bool]
     # 말을 시작할 때 이미 원음으로 듣고 있던 언어
     original_langs: frozenset[str]
+    # 받아쓸 소리가 시작된 시각(`time.monotonic()`). 말 앞의 조용한 구간부터 센다.
+    started_at: float
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float = 0
     cancelled: bool = False
@@ -385,8 +387,8 @@ class Interpreter:
                 if not current or current[1] is not audio:
                     break
                 if event.type == VADEventType.START_OF_SPEECH:
-                    utterance = self._begin(participant_id)
                     pcm = bytearray(event.frames[0].data)
+                    utterance = self._begin(participant_id, pcm)
                 elif not utterance:
                     continue
                 elif event.type == VADEventType.INFERENCE_DONE:
@@ -411,7 +413,8 @@ class Interpreter:
             await speech.aclose()
             await audio.aclose()
 
-    def _begin(self, participant_id: str) -> Utterance | None:
+    def _begin(self, participant_id: str, heard: bytes | bytearray = b"") -> Utterance | None:
+        """`heard`는 말이 시작됐다고 알기 전에 이미 들은 소리다."""
         room = self._played_state
         if not room or participant_id not in self._room.remote_participants:
             return None  # 아직 통역음 트랙이 없어 모두 원음을 듣는다.
@@ -433,6 +436,7 @@ class Interpreter:
             # shortcut: 팀에 들려주지 않는 음성 명령도 막지 못한다. PP-36에서 구분한다.
             self._clones.guard_original(participant_id, lambda _: True),
             self._original_langs(participant_id),
+            time.monotonic() - len(heard) / (STT_SAMPLE_RATE_HZ * 2),
         )
 
     def _is_connected(self, utterance: Utterance) -> bool:
@@ -648,6 +652,7 @@ class Interpreter:
                 self._room.name,
                 utterance.utterance_id,
                 utterance.speaker.participant_id,
+                utterance.started_at,
                 utterance.speaker.speak_lang,
                 stt.text,
                 translations,

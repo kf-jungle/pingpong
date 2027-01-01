@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 말하기 시작한 시각, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
 **`type`별 `data` 필드**
@@ -357,6 +357,7 @@ sequenceDiagram
 | `quality.recorded` | `voice` | string 또는 null | X | 내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null` | 제안 |
 | `utterance.finalized` | `utterance_id` | string | O | 발화 ID. 자막과 같은 값 | 현재 구현 |
 | `utterance.finalized` | `participant_id` | string | O | 말한 사람의 참여자 ID | 현재 구현 |
+| `utterance.finalized` | `started_at` | string(UTC 시각) | O | 말하기 시작한 시각. 말 앞의 조용한 구간부터 센다. 이때 이미 지금 안내에 동의한 사람의 말만 보관 | 현재 구현 |
 | `utterance.finalized` | `source_lang` | string | O | 말한 언어 | 현재 구현 |
 | `utterance.finalized` | `source_text` | string | O | 받아쓴 원문. 2000자 이하 | 현재 구현 |
 | `utterance.finalized` | `translations` | object(언어 코드별 string) | O | 번역에 성공한 언어만. 하나 이상이고 각각 4000자 이하 | 현재 구현 |

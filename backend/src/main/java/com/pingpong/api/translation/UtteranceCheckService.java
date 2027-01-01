@@ -55,18 +55,24 @@ class UtteranceCheckService {
         var game = participation.findGame(me.roomId());
         var check = utterance.checks().get(lang);
         if (check == null) quota.use(personId);
-        // 퇴장 정리는 몇 초 늦을 수 있다. 보내기 바로 전에 확인해, 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
+        // 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
         var speaker = new RoomParticipant(me.roomId(), utterance.speakerId());
-        if (!participation.allowsKeepingSpeech(speaker, Instant.now())) {
-            throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
-        }
+        requireConsent(speaker);
         if (check == null) {
             check = checker.check(utterance, lang, game);
-            // AI 를 기다리는 사이 화자가 나갔거나 30분이 지났으면 만든 결과도 버린다.
+            // AI 를 기다리는 사이 화자가 나갔거나 동의를 껐거나 30분이 지났으면 만든 결과도 버린다.
+            requireConsent(speaker);
             if (!utterances.addCheck(me.roomId(), utterance, check)) {
                 throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
             }
         }
         events.publishUtteranceReported(me.roomId(), utterance.speakerId(), check);
+    }
+
+    /** 퇴장과 철회를 정리해 글을 지우기까지 몇 초 걸린다. 글이 남아 있어도 화자가 지금 방에서 동의하고 있는지 확인한다. */
+    private void requireConsent(RoomParticipant speaker) {
+        if (!participation.allowsKeepingSpeech(speaker, Instant.now())) {
+            throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
+        }
     }
 }

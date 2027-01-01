@@ -111,6 +111,7 @@ class RoomCleanupJobsTests {
                 "테스트 문장",
                 Map.of(Lang.EN, "test"),
                 Map.of("p_2", Lang.EN),
+                Instant.now(),
                 Instant.now());
         var utterance = "room:" + me.roomId() + ":utterance:u_1";
         assertThat(redis.hasKey(utterance)).isTrue();

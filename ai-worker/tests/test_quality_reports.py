@@ -8,15 +8,16 @@ import time
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from livekit.agents.vad import VADEventType
 from test_worker_recovery import PCM, _call, _say, _voice
 
 from interpretation import quality_reports
@@ -25,6 +26,7 @@ from interpretation.quality_reports import QualityReports
 from interpretation.stages.stt import SttRequest, SttResult
 from interpretation.stages.translation import TranslationRequest, TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
+from interpretation.worker import STT_SAMPLE_RATE_HZ
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "internal"
 EXAMPLE = json.loads((CONTRACTS / "quality.recorded.json").read_text("utf-8"))["events"][0]
@@ -150,7 +152,11 @@ def test_sends_text_once_after_last_translation(
             ):
                 add = reports.add_utterance
                 reports.add_utterance = lambda *args: (add(*args), sent.set())
-                _say(app)
+                # 2초 전에 말을 시작했다.
+                spoken = bytearray(2 * STT_SAMPLE_RATE_HZ * 2)
+                speech = app._begin("speaker", spoken)
+                assert speech
+                app._end(speech, spoken, time.monotonic())
                 # 번역하는 사이 듣는 언어를 바꿔도, 들은 언어는 말할 때의 것이다.
                 app._set_state(state)
                 await sent.wait()  # 합성은 아직 멈춰 있다.
@@ -166,14 +172,62 @@ def test_sends_text_once_after_last_translation(
             assert event["data"] == example | {
                 "utterance_id": event["data"]["utterance_id"],
                 "participant_id": "speaker",
+                "started_at": event["data"]["started_at"],
                 "translations": translations,
                 "listeners": listeners,
             }
+            started_at, at = (
+                datetime.fromisoformat(value)
+                for value in (event["data"]["started_at"], event["at"])
+            )
+            assert 2 <= (at - started_at).total_seconds() < 4
 
     with caplog.at_level("INFO"):
         _run(check)
     for text in (example["source_text"], *example["translations"].values()):
         assert text not in caplog.text
+
+
+def test_keeps_start_time_of_interrupted_and_split_speech() -> None:
+    """말하는 사이 소리가 끊기거나 길어서 둘로 나눠도, 시작한 시각이 뒤로 밀리지 않는다."""
+    frame = SimpleNamespace(data=bytes(320))  # 0.01초
+
+    class Speech:
+        push_frame = end_input = Mock()
+        aclose = AsyncMock()
+
+        async def __aiter__(self) -> AsyncIterator[SimpleNamespace]:
+            for event_type in (
+                VADEventType.START_OF_SPEECH,
+                VADEventType.INFERENCE_DONE,  # 여기서 길이를 넘겨 나눈다.
+                VADEventType.INFERENCE_DONE,
+                VADEventType.END_OF_SPEECH,
+            ):
+                yield SimpleNamespace(
+                    type=event_type,
+                    frames=[frame],
+                    raw_accumulated_silence=0,
+                    silence_duration=0,
+                )
+                await asyncio.sleep(0.2)
+
+    async def check() -> None:
+        async with _call() as (app, _):
+            audio = MagicMock(aclose=AsyncMock())
+            app._microphones["speaker"] = (Mock(), audio)
+            app._vad.stream.return_value = Speech()
+            with (
+                patch("interpretation.worker.MAX_UTTERANCE_SECONDS", 0.02),
+                patch("interpretation.worker._has_speech", return_value=True),
+                patch.object(app, "_end") as end,
+            ):
+                began = time.monotonic()
+                await app._listen(audio, "speaker")
+            first, second = (call.args[0].started_at - began for call in end.call_args_list)
+            assert first == pytest.approx(-0.01, abs=0.1)
+            assert second == pytest.approx(0.2, abs=0.1)
+
+    _run(check)
 
 
 def test_sends_no_text_without_recognition() -> None:
@@ -256,7 +310,7 @@ def test_forgets_unsent_text_after_consented_time() -> None:
             api.replies = [503, 503]
             reports.add("r_1", _latency(), "interpreted", 1575)
             reports.add_utterance(
-                "r_1", "u_1", "p_1", "ko", "쟤 개피야", {"en": "He is one shot"}, {"p_2": "en"}
+                "r_1", "u_1", "p_1", 0, "ko", "쟤 개피야", {"en": "He is one shot"}, {"p_2": "en"}
             )
             await reports._send_pending()
             assert len(reports._pending) == 2
@@ -282,6 +336,7 @@ def test_forgets_unsent_text_when_speaker_leaves() -> None:
                     app._room.name,
                     "u_" + speaker,
                     speaker,
+                    0,
                     "ko",
                     "응",
                     {"en": "Yes"},

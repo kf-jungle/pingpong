@@ -72,19 +72,25 @@ class QualityReports:
         room_id: str,
         utterance_id: str,
         participant_id: str,
+        started_at: float,
         source_lang: str,
         source_text: str,
         translations: dict[str, str],
         listeners: dict[str, str],
     ) -> None:
-        """번역을 마친 말의 글을 보낸다. 로그에는 남기지 않는다."""
+        """번역을 마친 말의 글을 보낸다. 로그에는 남기지 않는다.
+
+        `started_at`은 `time.monotonic()` 값이다. 서버가 이 시각으로 말하기 전에 동의했는지 본다.
+        """
+        now = datetime.now(UTC)
         self._add(
             "utterance.finalized",
             room_id,
-            datetime.now(UTC),
+            now,
             {
                 "utterance_id": utterance_id,
                 "participant_id": participant_id,
+                "started_at": _utc(now - timedelta(seconds=time.monotonic() - started_at)),
                 "source_lang": source_lang,
                 "source_text": source_text,
                 "translations": translations,
