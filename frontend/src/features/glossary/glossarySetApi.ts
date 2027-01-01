@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
 import { request } from "../channel/serverApi";
 import { memberPathId } from "../moderation/memberApi";
+import { langSchema } from "../room/roomSchemas";
 import { roomEnded, type RoomTermSession } from "./roomTerms";
 
 /** 서버가 받는 용어집 이름의 길이 */
@@ -40,6 +41,30 @@ export const glossarySetsKey = (userId?: string) => ["glossary-sets", userId];
 
 export function listGlossarySets(signal?: AbortSignal) {
   return request("R049", glossarySets, { signal });
+}
+
+const setTerms = z.object({
+  items: z.array(
+    z
+      .object({
+        source_text: z.string().min(1),
+        source_lang: langSchema,
+        meaning: z.string().nullable(),
+        translations: z.record(z.string(), z.string()),
+      })
+      .transform((v) => ({
+        sourceText: v.source_text,
+        sourceLang: v.source_lang,
+        meaning: v.meaning,
+        translations: v.translations,
+      })),
+  ),
+});
+
+/** 용어집에 들어 있는 용어. 서버 용어집은 저장할 권한이 없는 멤버도 본다. */
+export async function listSetTerms(setId: string, signal?: AbortSignal) {
+  const params = { glossary_set_id: setId };
+  return (await request("R142", setTerms, { params, signal })).items;
 }
 
 /** 지금 방에서 보이는 용어를 새 용어집으로 복사한다. 서버를 고르지 않으면 내 용어집이 된다. */

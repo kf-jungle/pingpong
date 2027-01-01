@@ -369,6 +369,22 @@ P0 API 19개다.
 | `items[].can_delete` | boolean | O | 내가 지울 수 있는지 | 명세 |
 | `save_to` | object 배열 | O | 내가 용어집을 저장할 수 있는 서버의 `server_id`와 `name` | 명세 |
 
+### GET /glossary-sets/{glossary_set_id}
+
+용어집에 들어 있는 용어. 불러오기 전에 내용을 확인한다. P1. 인증: User. 내 용어집이거나 지금 속한 서버의 용어집이어야 한다. `manage_glossary`는 필요하지 않다.
+
+**응답** `200`. [예시](../../../contracts/glossary/set.terms.response.json)
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 들어 있는 용어 | 명세 |
+| `items[].source_text` | string | O | 원래 표현 | 명세 |
+| `items[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `items[].meaning` | string 또는 null | O | 뜻. 적지 않았으면 `null` | 명세 |
+| `items[].translations` | object(언어 코드별 string) | O | 번역 표현 | 명세 |
+
+- `404 NOT_FOUND` 없거나 볼 수 없는 용어집
+
 ### POST /glossary-sets
 
 방에서 지금 쓰는 등록 용어를 새 용어집으로 복사한다. 게임 기본 용어와 다른 게임에서 등록해 숨은 용어는 넣지 않는다. P1. 인증: User. 그 방의 참여자여야 한다.

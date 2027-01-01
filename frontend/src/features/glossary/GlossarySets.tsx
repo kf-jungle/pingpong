@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { useMember } from "../account/account";
 import { gameName } from "../room/roomApi";
 import {
@@ -8,6 +8,7 @@ import {
   deleteSetErrorMessage,
   glossarySetsKey,
   listGlossarySets,
+  listSetTerms,
   loadGlossarySet,
   loadSetErrorMessage,
   maxSetNameLength,
@@ -53,6 +54,8 @@ export function GlossarySets({
   const [seenGame, setSeenGame] = useState(listedGame);
   /** 지울지 한 번 더 묻고 있는 용어집 */
   const [asking, setAsking] = useState<string>();
+  /** 안의 용어를 펼쳐 보고 있는 용어집 */
+  const [shown, setShown] = useState<string>();
   const back = useRef<HTMLButtonElement>(null);
   // 누른 버튼이 사라져 키보드 위치가 창 밖으로 빠지지 않게 한다.
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
@@ -207,7 +210,18 @@ export function GlossarySets({
                 <ul>
                   {items.map((set) => (
                     <li key={set.setId} className="term-set">
-                      <b>{set.name}</b>
+                      <button
+                        type="button"
+                        className="term-set-name"
+                        aria-expanded={shown === set.setId}
+                        title={shown === set.setId ? "접기" : "안의 용어 보기"}
+                        onClick={() =>
+                          setShown(shown === set.setId ? undefined : set.setId)
+                        }
+                      >
+                        {set.name}
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </button>
                       <small>{describe(set)}</small>
                       {asking === set.setId ? (
                         <div>
@@ -262,6 +276,12 @@ export function GlossarySets({
                           )}
                         </div>
                       )}
+                      {shown === set.setId && (
+                        <SetTerms
+                          set={set}
+                          queryKey={[...queryKey, set.setId]}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -287,6 +307,43 @@ export function GlossarySets({
       .filter(Boolean)
       .join(" · ");
   }
+}
+
+/** 불러오기 전에 무엇이 들었는지 보여 준다. */
+function SetTerms({
+  set,
+  queryKey,
+}: {
+  set: GlossarySet;
+  queryKey: unknown[];
+}) {
+  const terms = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => listSetTerms(set.setId, signal),
+    networkMode: "always",
+    retry: false,
+  });
+  if (terms.isPending) return <p className="term-note">용어를 읽고 있어요.</p>;
+  if (terms.isError)
+    return (
+      <p role="alert" className="term-note">
+        용어를 읽지 못했어요. 지워진 용어집일 수 있어요.
+        <button type="button" onClick={() => void terms.refetch()}>
+          다시 읽기
+        </button>
+      </p>
+    );
+  return (
+    <ul aria-label={set.name + "의 용어"}>
+      {terms.data.map((term) => (
+        <li key={term.sourceLang + term.sourceText}>
+          <b>{term.sourceText}</b>
+          <span>{Object.values(term.translations).join(" · ")}</span>
+          {term.meaning && <small>{term.meaning}</small>}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function loadedMessage(

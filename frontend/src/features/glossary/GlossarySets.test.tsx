@@ -11,6 +11,7 @@ import meFixture from "../../../../contracts/account/me.response.json";
 import createRequest from "../../../../contracts/glossary/set.create.request.json";
 import loadRequest from "../../../../contracts/glossary/set.load.request.json";
 import loadResponse from "../../../../contracts/glossary/set.load.response.json";
+import setTerms from "../../../../contracts/glossary/set.terms.response.json";
 import setsFixture from "../../../../contracts/glossary/sets.response.json";
 import { setGuest, setMember } from "../account/account";
 import { fetchMe } from "../account/accountApi";
@@ -32,9 +33,11 @@ const term = {
 let terms: unknown[];
 let list: unknown;
 let answer: () => Response | Promise<Response>;
+let contents: () => Response;
 const server = vi.fn(async (url: string, init: RequestInit = {}) => {
   if (init.method && init.method !== "GET") return answer();
   if (url === sets) return Response.json(list);
+  if (url.startsWith(sets + "/")) return contents();
   return Response.json({ items: url === room + "/glossary" ? terms : [] });
 });
 const sent = (method: string) =>
@@ -55,6 +58,7 @@ const refuse = (code: string, status: number) => () =>
 beforeEach(async () => {
   terms = [term];
   list = setsFixture;
+  contents = () => Response.json(setTerms);
   server.mockClear();
   vi.stubGlobal("fetch", async () => Response.json(meFixture));
   setMember(await fetchMe());
@@ -192,6 +196,38 @@ test("화면을 연 사이 게임이 바뀌었으면 한 번 알린 뒤에 새 �
     expect.objectContaining({ game: "valorant" }),
     expect.objectContaining({ game: "pubg" }),
   ]);
+});
+
+test("방장이 아니고 지울 권한이 없어도 이름을 누르면 안의 용어를 본다", async () => {
+  await open(false);
+  await screen.findByText(shared.name);
+  const url = sets + "/" + shared.glossary_set_id;
+  expect(reads(url)).toBe(0);
+
+  click(shared.name);
+  const words = await screen.findByRole("list", {
+    name: shared.name + "의 용어",
+  });
+  expect([...words.children].map((word) => word.textContent)).toEqual([
+    "개피one shot체력이 거의 없음",
+    "뒷집back house",
+  ]);
+  click(shared.name);
+  expect(screen.queryByText("one shot")).toBeNull();
+  expect(reads(url)).toBe(1);
+});
+
+test("안의 용어를 읽지 못하면 알리고 다시 읽을 수 있다", async () => {
+  contents = refuse("NOT_FOUND", 404);
+  await open();
+  await screen.findByText(shared.name);
+  click(shared.name);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "용어를 읽지 못했어요.",
+  );
+  contents = () => Response.json(setTerms);
+  click("다시 읽기");
+  expect(await screen.findByText("one shot")).toBeDefined();
 });
 
 test("방장이 아니면 불러오기 없이 저장만 한다", async () => {

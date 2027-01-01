@@ -53,6 +53,23 @@ class GlossarySetController {
     }
 
     @Operation(
+            summary = "용어집에 들어 있는 용어",
+            description =
+                    """
+                    **우선순위:** P1 · **인증:** User
+
+                    - 내가 저장한 용어집과 내가 멤버인 서버의 용어집을 볼 수 있다. 용어집 관리 권한은 필요하지 않다.\
+                    """)
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 볼 수 없는 용어집")
+    @GetMapping("/glossary-sets/{glossary_set_id}")
+    GlossarySetTermsResponse terms(
+            Authentication authentication, @PathVariable("glossary_set_id") String glossarySetId) {
+        return sets.terms(authentication.getName(), glossarySetId);
+    }
+
+    @Operation(
             summary = "방 용어를 용어집으로 저장",
             description =
                     """

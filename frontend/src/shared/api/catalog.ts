@@ -1270,6 +1270,15 @@ export const endpoints = {
     screen: "glossary",
     auth: "User",
   },
+  R142: {
+    method: "GET",
+    path: "/glossary-sets/{glossary_set_id}",
+    priority: "P1",
+    owner: "상철",
+    detail: "저장한 용어집의 용어 보기",
+    screen: "glossary",
+    auth: "User",
+  },
 } as const;
 export type EndpointId = keyof typeof endpoints;
 export const events = [

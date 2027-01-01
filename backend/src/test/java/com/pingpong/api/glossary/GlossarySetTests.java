@@ -316,6 +316,11 @@ class GlossarySetTests {
         assertThat(listed.get("save_to").get(0).propertyNames())
                 .isEqualTo(list.get("save_to").get(0).propertyNames());
 
+        var terms = example("glossary/set.terms.response.json");
+        var words = read(send("g_1", get(SETS + "/" + set.get("glossary_set_id").asString())));
+        assertThat(words.propertyNames()).isEqualTo(terms.propertyNames());
+        assertThat(words.get("items").get(0)).isEqualTo(terms.get("items").get(1));
+
         assertThat(example("glossary/set.load.request.json").propertyNames())
                 .containsExactly("glossary_set_id");
         var loaded = read(load("r_b/g_3", set.get("glossary_set_id").asString()));
@@ -388,6 +393,14 @@ class GlossarySetTests {
                 .andExpect(jsonPath("$.save_to", empty()));
         send("g_4", get(SETS)).andExpect(jsonPath("$.items", empty()));
 
+        // 용어집 관리 권한이 없는 멤버도 안의 용어는 본다.
+        send("g_3", get(SETS + "/" + shared))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].source_text", contains("뒷집")));
+        send("g_3", get(SETS + "/" + mine)).andExpect(status().isNotFound());
+        send("g_4", get(SETS + "/" + shared)).andExpect(status().isNotFound());
+        mvc.perform(get(SETS + "/" + shared)).andExpect(status().isUnauthorized());
+
         load("r_b/g_3", mine).andExpect(status().isNotFound());
         load("r_c/g_4", shared).andExpect(status().isNotFound());
         load("r_d/guest", shared).andExpect(status().isNotFound());
@@ -396,6 +409,7 @@ class GlossarySetTests {
 
         db.sql("DELETE FROM server_members WHERE user_id = 'g_3'").update();
         send("g_3", get(SETS)).andExpect(jsonPath("$.items", empty()));
+        send("g_3", get(SETS + "/" + shared)).andExpect(status().isNotFound());
         load("r_b/g_3", shared).andExpect(status().isNotFound());
         verify(events, never()).publishGlossaryUpdated("r_b", GlossaryAction.RELOAD, null);
     }

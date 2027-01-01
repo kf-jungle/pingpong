@@ -495,11 +495,6 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--cr-line);
 }
-.term-set b {
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  font-weight: 600;
-}
 .term-set small {
   grid-column: 1;
   color: var(--cr-muted);
@@ -518,6 +513,50 @@
 }
 .cr-ui .room-terms .term-set button:disabled {
   color: #6b7180;
+}
+.cr-ui .room-terms .term-set .term-set-name {
+  --hover: none;
+  justify-self: start;
+  justify-content: start;
+  gap: 4px;
+  height: auto;
+  min-height: 24px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.term-set-name svg {
+  flex: none;
+  color: var(--cr-muted);
+}
+.term-set-name[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.term-set > :is(ul, p) {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.term-set ul {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f5f8;
+  font-size: 14px;
+}
+.term-set li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.term-set li b {
+  font-weight: 600;
+}
+.term-set li small {
+  grid-column: 2;
 }
 .cr-ui .room-terms .term-set .term-load {
   --fill: #efe6ff;

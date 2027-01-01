@@ -2192,52 +2192,78 @@ test("방장이 공개 범위를 바꿀 때 방 토큰만 보내고 중복 요�
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-test("방장은 게임과 맵을 함께 바꾸고, 다른 참여자는 지금 게임만 본다", async () => {
+test("방장은 방 위쪽에서 게임을 바로 바꾸고, 다른 참여자는 지금 게임만 본다", async () => {
   useSession.setState({ current });
   const info = await details("012345").json();
-  const game = { game: "valorant", map: null };
+  const playing = { ...info.room, game: "pubg", map: "erangel" };
   const changed = delayedResponse();
   const request = vi
     .fn()
+    .mockResolvedValueOnce(Response.json({ ...info, room: playing }))
     .mockResolvedValueOnce(
-      Response.json({
-        ...info,
-        room: { ...info.room, game: "pubg", map: "erangel" },
-      }),
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
     )
+    .mockResolvedValueOnce(Response.json({ ...info, room: playing }))
     .mockReturnValueOnce(changed.promise);
   vi.stubGlobal("fetch", request);
   openRoom("/rooms/current");
-  fireEvent.click(await screen.findByRole("button", { name: "설정" }));
-  const dialog = within(screen.getByRole("dialog", { name: "방 설정" }));
-  expect(dialog.getByText("게임 · 배틀그라운드 · 에란겔")).toBeDefined();
-  const button = dialog.getByRole<HTMLButtonElement>("button", {
-    name: "게임 바꾸기",
+  const trigger = await screen.findByRole("button", {
+    name: "배틀그라운드 · 에란겔",
   });
-  expect(button.disabled).toBe(true);
-  fireEvent.change(dialog.getByLabelText("게임"), {
-    target: { value: "valorant" },
+  const panel = document.getElementById(
+    trigger.getAttribute("popovertarget")!,
+  )!;
+  const close = vi.fn();
+  panel.hidePopover = close;
+  fireEvent(
+    panel,
+    Object.assign(new Event("toggle"), {
+      newState: "open",
+      oldState: "closed",
+    }),
+  );
+  panel.style.display = "grid";
+  const menu = within(panel);
+  const pressed = () =>
+    menu
+      .getAllByRole("button", { pressed: true })
+      .map((button) => button.textContent);
+  expect(pressed()).toEqual(["배틀그라운드", "에란겔"]);
+
+  // 실패하면 이유를 읽을 수 있게 열어 둔다.
+  fireEvent.click(menu.getByRole("button", { name: "모든 맵" }));
+  await menu.findByRole("alert");
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(close).not.toHaveBeenCalled();
+
+  const valorant = menu.getByRole<HTMLButtonElement>("button", {
+    name: "발로란트",
   });
-  // 고른 게임에 맵이 없으면 맵을 고르지 않는다.
-  expect(dialog.queryByLabelText("맵")).toBeNull();
-  fireEvent.click(button);
-  expect(button.textContent).toBe("변경 중…");
-  fireEvent.click(button);
-  expect(request).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(valorant.disabled).toBe(false));
+  fireEvent.click(valorant);
+  expect(valorant.disabled).toBe(true);
+  fireEvent.click(valorant);
+  expect(request).toHaveBeenCalledTimes(4);
+  const game = { game: "valorant", map: null };
   expect(request).toHaveBeenLastCalledWith(
     "/api/v1/rooms/" + current.roomId,
     expect.objectContaining({ method: "PATCH", body: JSON.stringify(game) }),
   );
   changed.resolve(Response.json({ ...info.room, ...game }));
-  await dialog.findByText("게임 · 발로란트");
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  expect(pressed()).toEqual(["발로란트"]);
+  expect(trigger.textContent).toBe("발로란트");
+  expect(document.activeElement).toBe(trigger);
+  // 맵이 없는 게임에는 맵을 묻지 않는다.
+  expect(menu.queryByRole("group", { name: "맵" })).toBeNull();
 
   act(() =>
     useRoomSession.setState(({ room }) => ({
       room: room && { ...room, hostParticipantId: "p_new" },
     })),
   );
-  expect(dialog.getByText("게임 · 발로란트")).toBeDefined();
-  expect(dialog.queryByRole("button", { name: "게임 바꾸기" })).toBeNull();
+  expect(panel.isConnected).toBe(false);
+  expect(screen.getAllByText("발로란트").length).toBeGreaterThan(0);
 });
 
 test("공개 전환이 거절되면 새 방장을 다시 조회하고 이전 방장의 변경 버튼을 숨긴다", async () => {

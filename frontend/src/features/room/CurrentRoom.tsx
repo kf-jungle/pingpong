@@ -21,13 +21,12 @@ import {
   AudioLines,
   UserPlus,
   Users,
-  Gamepad2,
   Languages,
   ChevronDown,
   PanelLeft,
   RotateCw,
 } from "lucide-react";
-import { gameName, languages, type RoomSession } from "./roomApi";
+import { gameName, languages, mapName, type RoomSession } from "./roomApi";
 import { LanguageChoice } from "./formFields";
 import "./currentRoom.css";
 
@@ -47,7 +46,7 @@ import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
-import { RoomGameSettings } from "./RoomGameSettings";
+import { RoomGame } from "./RoomGame";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
 import { RoomGlossary } from "../glossary/RoomGlossary";
@@ -869,7 +868,6 @@ function RoomView({
             )}
           </section>
         )}
-        {session && <RoomGameSettings session={session} room={room} />}
         {session && (
           <button type="button" onClick={() => setPanel("language")}>
             <Languages size={19} aria-hidden="true" />
@@ -1241,7 +1239,7 @@ function RoomView({
           {members.length > 0 && (
             <Members room={room} participants={members} compact call={call} />
           )}
-          {room.map && <p>{room.map}</p>}
+          {room.map && <p>{mapName(room.game, room.map)}</p>}
           {session && !import.meta.env.DEV && (
             <Link to="/screens/friend-requests" className="cr-friend-request">
               <UserPlus size={17} aria-hidden="true" />
@@ -1277,10 +1275,7 @@ function RoomView({
                 <Count room={room} />
               </small>
             )}
-            <small className="cr-game">
-              <Gamepad2 size={18} aria-hidden="true" />
-              {gameName(room.game)}
-            </small>
+            <RoomGame session={session} room={room} />
           </div>
           {canInvite && (
             <HostInvite

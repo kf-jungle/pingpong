@@ -133,6 +133,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
 | P1 | GET | `/glossary-sets` | [내 용어집과 서버 용어집 목록](p0/glossary-server-translation.md#glossary-sets) | User |
 | P1 | POST | `/glossary-sets` | 방 용어를 내 용어집이나 서버 용어집으로 저장 | User |
+| P1 | GET | `/glossary-sets/{glossary_set_id}` | 저장한 용어집의 용어 보기 | User |
 | P1 | DELETE | `/glossary-sets/{glossary_set_id}` | 저장한 용어집 삭제 | 본인 / 용어집 관리 권한 |
 | P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 불러오기 | Host |
 

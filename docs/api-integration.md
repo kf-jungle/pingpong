@@ -12,10 +12,10 @@
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
 | [지호](#지호) | 23 | 8 | 3 | 34 |
-| [상철](#상철) | 19 | 16 | 6 | 41 |
+| [상철](#상철) | 19 | 17 | 6 | 42 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
 | [영민](#영민) | 23 | 10 | 10 | 43 |
-| REST 전체 | 77 | 42 | 22 | 141 |
+| REST 전체 | 77 | 43 | 22 | 142 |
 
 ## 함께 확인할 흐름
 
@@ -100,6 +100,7 @@
 | O | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 서버 용어집으로 저장 확인. 권한 거절은 자동 시험으로만 확인 |
 | O | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 불러오기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 방에 있던 용어 유지와 안내, 워커의 읽기 함수로 용어 반영 확인 |
 | O | R141 | P1 | `DELETE /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집 삭제 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 한 번 더 묻고 지우며 불러온 용어가 남는 것 확인 |
+| O | R142 | P1 | `GET /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집의 용어 보기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 용어집 관리 권한이 없는 서버 멤버가 안의 용어를 보는 것 확인 |
 | X | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-settings` | 채널 이름·설정 수정 | — |
 | X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |

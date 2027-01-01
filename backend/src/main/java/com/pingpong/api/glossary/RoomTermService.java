@@ -363,6 +363,14 @@ public class RoomTermService {
                 term.createdBy());
     }
 
+    static GlossarySetTermsResponse.SetTerm toSetTerm(TermEntry term) {
+        return new GlossarySetTermsResponse.SetTerm(
+                term.sourceText(),
+                lang(term.sourceLang()),
+                term.meaning(),
+                toLangs(term.translations()));
+    }
+
     private static Map<Lang, String> toLangs(Map<String, String> translations) {
         var langs = new LinkedHashMap<Lang, String>();
         translations.forEach((lang, text) -> langs.put(lang(lang), text));

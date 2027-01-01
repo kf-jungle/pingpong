@@ -138,29 +138,6 @@
   display: grid;
   gap: 16px;
 }
-.cr-game {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  text-align: center;
-  word-break: keep-all;
-}
-.cr-game > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-.cr-ui .cr-game select {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--cr-line);
-  border-radius: 10px;
-  background: white;
-  color: inherit;
-  font: inherit;
-}
 .cr-dialog::backdrop {
   background: #12162766;
 }
@@ -712,6 +689,7 @@
 }
 .cr-room-heading .cr-game {
   max-width: 50%;
+  anchor-name: --room-game;
 }
 .cr-main header small,
 .cr-tools,
@@ -1132,6 +1110,14 @@
   .cr-main header h1 {
     font-size: 21px;
   }
+  /* 인원과 게임 단추가 방 이름을 밀어내지 않게 다음 줄에 둔다. */
+  .cr-room-heading {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .cr-room-heading h1 {
+    flex-basis: 100%;
+  }
   .cr-main header small {
     font-size: 13px;
     gap: 5px;
@@ -1386,6 +1372,45 @@
   font-size: 13px;
   background: var(--cr-soft);
   border: none;
+}
+.cr-game-menu {
+  inset: 64px auto auto 16px;
+  word-break: keep-all;
+}
+.cr-game-menu:popover-open {
+  gap: 4px;
+}
+@supports (position-anchor: --room-game) {
+  .cr-game-menu {
+    position-anchor: --room-game;
+    top: calc(anchor(bottom) + 6px);
+    left: clamp(8px, anchor(left), 100vw - 254px);
+  }
+}
+.cr-ui .cr-game-menu button {
+  justify-content: space-between;
+  padding-inline: 12px;
+  font-size: 14px;
+  background: none;
+}
+.cr-ui .cr-game-menu button:is(:hover, :focus-visible) {
+  background: var(--cr-soft);
+}
+.cr-ui .cr-game-menu button[aria-pressed="true"] {
+  color: var(--cr-accent);
+  font-weight: 650;
+}
+.cr-game-menu > div {
+  display: flex;
+  gap: 4px;
+  padding-block: 4px;
+  border-block: 1px solid var(--cr-line);
+}
+.cr-game-menu > div button {
+  flex: 1;
+}
+.cr-game-menu > small {
+  padding: 4px 12px 0;
 }
 @media (max-width: 980px) {
   .cr-lobby .cr-main header:has(.cr-quick-code) {
