@@ -143,7 +143,7 @@ var result = roomInviteMessages.send(new RoomInviteMessages.Command(
 | 첫 저장 | `result.created()`가 참이다. `result.message()`에 최초 메시지와 순번이 담긴다. 커밋 뒤 권한을 재검사하고 각 참여자 연결에 W12만 보낸다. |
 | 같은 발신자와 요청 UUID, 같은 DM과 초대 정보 | 최초 메시지와 순번을 반환한다. `created()`는 거짓이고 추가 전송도 없다. |
 | 요청 UUID 재사용 시 DM, 초대 ID, 방 ID 또는 원래 이름 변경 | `INVALID_REQUEST`로 거절하고 새 순번을 소비하지 않는다. 다른 요청으로 같은 초대 ID를 저장할 수도 없다. |
-| 그룹, 상대 불일치, 차단 또는 권한 구현 부재 | 저장 시 `CANNOT_MESSAGE`, 목록은 `FORBIDDEN`으로 거절한다. 발송 권한이 사라지면 실시간 전송을 중단한다. |
+| DM 발송·조회 권한 검사 | 발송 권한이 없으면 저장을 `CANNOT_MESSAGE`로 거절한다. 읽기 권한이 없으면 메시지 목록 조회를 `FORBIDDEN`으로 거절한다. 차단 후 기존 대화 조회 허용 여부는 PP-50 정책에 따른다. 발송 권한이 사라지면 실시간 전송을 중단한다. |
 
 PP-50은 `DirectMessageAccess.peerIfAllowed(String userId, String channelId, ChannelPermission permission)` 빈을 제공한다. 참여와 차단 검사 뒤 허용된 1:1 상대 ID만 `Optional.of(peerId)`로 반환한다. 거절하면 `Optional.empty()`다. 발신자의 WRITE, 수신자의 READ를 확인하고 양쪽 상대가 일치해야 한다. DB에 없는 관계를 PP-41이 추정하지 않는다.
 
