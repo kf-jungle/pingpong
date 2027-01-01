@@ -138,6 +138,29 @@
   display: grid;
   gap: 16px;
 }
+.cr-game {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  word-break: keep-all;
+}
+.cr-game > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.cr-ui .cr-game select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--cr-line);
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
 .cr-dialog::backdrop {
   background: #12162766;
 }

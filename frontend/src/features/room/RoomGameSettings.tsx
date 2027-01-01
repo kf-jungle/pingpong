@@ -36,46 +36,50 @@ export function RoomGameSettings({
           }}
         >
           <small>
-            바꾸면 다음 말부터 그 게임의 용어로 통역해요. 이 게임에서 고친
+            바꾸면 다음 말부터 그 게임의 용어로 통역해요. 지금 게임에서 고친
             용어는 숨겼다가 돌아오면 다시 보여 줘요.
           </small>
-          <select
-            aria-label="게임"
-            value={game}
-            onChange={(event) =>
-              setPicked({ game: event.target.value, map: null })
-            }
-          >
-            {Object.entries(games).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-          {maps.length > 0 && (
+          <div>
             <select
-              aria-label="맵"
-              value={map ?? ""}
+              aria-label="게임"
+              value={game}
               onChange={(event) =>
-                setPicked({ game, map: event.target.value || null })
+                setPicked({ game: event.target.value, map: null })
               }
             >
-              <option value="">모든 맵</option>
-              {maps.map(([key, name]) => (
+              {Object.entries(games).map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
                 </option>
               ))}
             </select>
-          )}
-          <button
-            type="submit"
-            disabled={
-              leaving || !!changing || (game === room.game && map === room.map)
-            }
-          >
-            {changing && "game" in changing ? "변경 중…" : "게임 바꾸기"}
-          </button>
+            {maps.length > 0 && (
+              <select
+                aria-label="맵"
+                value={map ?? ""}
+                onChange={(event) =>
+                  setPicked({ game, map: event.target.value || null })
+                }
+              >
+                <option value="">모든 맵</option>
+                {maps.map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="submit"
+              disabled={
+                leaving ||
+                !!changing ||
+                (game === room.game && map === room.map)
+              }
+            >
+              {changing && "game" in changing ? "변경 중…" : "게임 바꾸기"}
+            </button>
+          </div>
           {error && "game" in error.change && (
             <p role="alert">{error.message}</p>
           )}

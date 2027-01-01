@@ -447,6 +447,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
+  margin-top: 8px;
+}
+.term-sets section {
+  margin-top: 12px;
 }
 .term-sets form > :is(h3, p) {
   grid-column: 1 / -1;
@@ -600,8 +604,17 @@
     height: 44px;
   }
   /* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
-  .cr-ui .room-terms input {
+  .cr-ui .room-terms :is(input, select) {
     font-size: 16px;
+  }
+  .term-sets form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .term-sets form > input {
+    grid-column: 1 / -1;
+  }
+  .cr-ui .term-sets select {
+    max-width: none;
   }
   .cr-ui .room-terms .term-pick {
     padding: 3px 48px 3px 8px;
