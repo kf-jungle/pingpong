@@ -128,7 +128,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정. 방에 이미 등록된 용어를 고칠 때는`glossary_edit` 권한 확인 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary/preview` | 모국어로 쓴 뜻을 참여자 언어별 표현으로 변환. 저장하지 않음 | Participant |
 | P1 | GET | `/rooms/{room_id}/utterances/{utterance_id}/back-translation` | 내 발화가 전달된 뜻을 모국어 역번역으로 확인 (`lang`) | 화자 |
-| P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청' 신고. 화자에게 `utterance.reported` 전송 | Participant |
+| P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청'. 화자에게 `utterance.reported` 전송 | Participant |
 | P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
 | P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
 | P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
@@ -145,9 +145,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **'통역 확인 요청' 보정 (P1, 1/6 체험 필수)**
 
-1. 청자가 자막에서 '통역 확인 요청' 선택 → `POST .../reports`
-2. 화자가 `utterance.reported`로 모국어 역번역과 뜻 후보를 받음
-3. 화자가 뜻을 고르거나 입력 → 이후는 위의 등록과 같음
+1. 청자가 자막에서 '통역 확인 요청' 선택 → `POST .../reports`. 요청과 성공 응답(`204`) 모두 본문이 없으며, 화자의 글은 청자에게 주지 않음
+2. 화자만 `utterance.reported`로 자기가 한 말, 모국어 역번역, 뜻 후보를 받음
+3. 화자가 뜻을 고르거나 입력하면 화면이 `glossary/preview`(`target_lang`은 청자가 들은 언어)와 용어 등록을 이어서 부르고 바뀐 번역을 보여 줌. 다음 발화부터 적용
+
+`POST .../reports`
+
+- 들은 언어는 서버가 워커의 `utterance.finalized`에서 찾음. 통화 중에 바꿀 수 있어 화면의 지금 설정을 보내지 않음
+- 통역이 끝난 지 30분이 지났거나, 화자가 방을 나갔거나, 요청한 사람이 통역으로 듣지 않은 발화면 `410 UTTERANCE_EXPIRED`. 화면은 방 용어집에서 직접 고치게 안내
+- 같은 발화를 같은 언어로 다시 요청하면 처음 만든 결과를 다시 보내고 AI를 부르지 않음
+- AI 횟수는 요청한 청자의 것으로 셈. 역번역을 만들지 못하면 `502 AI_FAILED`이고 화자에게 아무것도 보내지 않음
+- 화자가 먼저 확인하는 `GET .../back-translation`은 내 자막이 보이는 화면이 생길 때까지 `501`
 
 ## 6. 서버 · 채널
 
@@ -365,7 +373,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v2"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v3"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티
@@ -518,7 +526,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우. 이미 있는 용어면 생략할 때 전에 쓴 뜻을 남기고, 빈 글자를 보내면 지움
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
-- '통역 확인 요청'으로 시작한 교정이면 `utterance_id`도 전송 (P1)
 
 `POST /rooms/{room_id}/glossary/preview` 요청
 
@@ -530,7 +537,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. `old_meaning`은 이 방에서 적은 뜻이며, 없으면 `null`. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능. MVP에서는 한 언어로만 만들며, 한국어 원문이면 영어, 그 밖의 원문이면 한국어다.
+응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. `old_meaning`은 이 방에서 적은 뜻이며, 없으면 `null`. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능. 번역은 한 언어로만 만든다. `target_lang`을 보내면 그 언어, 생략하면 한국어 원문은 영어, 그 밖의 원문은 한국어다.
 
 ```json
 {

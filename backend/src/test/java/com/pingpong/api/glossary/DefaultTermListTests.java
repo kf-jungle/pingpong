@@ -79,6 +79,16 @@ class DefaultTermListTests {
     }
 
     @Test
+    @DisplayName("배포한 기본 용어에는 모두 영어, 일본어, 중국어 번역이 있다")
+    void everyTermHasEveryLanguage() throws Exception {
+        assertThat(items("?game=pubg").valueStream())
+                .isNotEmpty()
+                .allSatisfy(it ->
+                        assertThat(it.required("translations").propertyNames())
+                                .containsExactlyInAnyOrder("en", "ja", "zh"));
+    }
+
+    @Test
     @DisplayName("맵을 생략하면 그 게임의 모든 맵 용어를 넣고, 용어가 없는 게임은 빈 목록이다")
     void includesEveryMapWhenMapIsOmitted() throws Exception {
         assertThat(items("?game=pubg")).isEqualTo(items("?game=pubg&map=erangel"));

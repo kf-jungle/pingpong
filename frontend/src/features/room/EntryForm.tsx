@@ -156,6 +156,7 @@ const consentNotices = [
       roomEntryNotice.translation,
       roomEntryNotice.additional_transfer,
       roomEntryNotice.ai_text,
+      roomEntryNotice.call_text,
       roomEntryNotice.history,
     ],
   },

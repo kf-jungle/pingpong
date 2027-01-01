@@ -203,7 +203,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `email` | string 또는 null | O | 가입한 이메일. 소문자 | 현재 구현 |
 | `speak_lang` | string 또는 null | O | 마지막으로 고른 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string 또는 null | O | 마지막으로 고른 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없으면 `null` | 현재 구현 |
+| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없거나 예전 안내에 동의했으면 `null` | 현재 구현 |
 
 `avatar_url`은 지금 항상 `null`이고, Google 가입자의 `has_password`는 `false`다. [공용 예시](../../../contracts/account/me.response.json)
 

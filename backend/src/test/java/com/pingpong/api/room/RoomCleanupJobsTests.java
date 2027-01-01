@@ -8,10 +8,14 @@ import com.pingpong.api.auth.CurrentUser;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.call.CallConnectionService;
+import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.translation.RecentUtterances;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +43,7 @@ class RoomCleanupJobsTests {
     @Autowired PartyRoomService rooms;
     @Autowired RoomStateService state;
     @Autowired RoomTokenService tokens;
+    @Autowired RecentUtterances utterances;
     @Autowired StringRedisTemplate redis;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcClient db;
@@ -75,7 +80,7 @@ class RoomCleanupJobsTests {
         db.sql("UPDATE room_cleanup_jobs SET next_attempt_at = now() WHERE room_id=?")
                 .param(me.roomId())
                 .update();
-        var restarted = new RoomCleanupJobs(db, state, tokens, presence, calls);
+        var restarted = new RoomCleanupJobs(db, state, tokens, presence, calls, utterances);
         restarted.scan();
         restarted.stop();
     }
@@ -99,6 +104,17 @@ class RoomCleanupJobsTests {
         var key = "room:" + me.roomId() + ":state";
         var glossary = "room:" + me.roomId() + ":glossary:v1";
         var stale = redis.opsForValue().get(key);
+        utterances.keep(
+                me,
+                "u_1",
+                Lang.KO,
+                "테스트 문장",
+                Map.of(Lang.EN, "test"),
+                Map.of("p_2", Lang.EN),
+                Instant.now(),
+                Instant.now());
+        var utterance = "room:" + me.roomId() + ":utterance:u_1";
+        assertThat(redis.hasKey(utterance)).isTrue();
         rooms.leave(me, token);
         assertThat(pending()).isOne();
         verify(calls).disconnect(me.roomId(), me.participantId());
@@ -117,6 +133,7 @@ class RoomCleanupJobsTests {
         assertThat(pending()).isOne();
         assertThat(redis.hasKey(key)).isFalse();
         assertThat(redis.hasKey(glossary)).isFalse();
+        assertThat(redis.hasKey(utterance)).isFalse();
         assertThat(redis.hasKey(seen)).isFalse();
         assertThat(tokens.find(token)).isEmpty();
         jobs.scan();
