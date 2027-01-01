@@ -108,11 +108,15 @@ class EmailLoginTests {
         var weak = Map.of("signup_id", signupId, "password", "password1234");
         error(post(here, "/auth/signup", form("email-signup", weak)), 422, "PASSWORD_NOT_ALLOWED");
         var strong = Map.of("signup_id", signupId, "password", PASSWORD);
-        String optedIn = form("email-signup", strong).replaceFirst("\\{", "{\"auto_voice\":true,");
+        String optedIn = form("email-signup-auto-voice", strong);
         var member = expect(post(here, "/auth/signup", optedIn), 201);
         var voice = expect(send(here, "GET", "/voice-profile", null), 200);
-        assertThat(voice.required("auto_voice").asBoolean()).isTrue();
-        String disable = "{\"user_id\":\"%s\",\"auto_voice\":false}";
+        assertThat(voice)
+                .isEqualTo(
+                        json.readTree(
+                                contract("voice/account-profile.response")
+                                        .replace("u_a", member.required("user_id").asString())));
+        String disable = contract("voice/account-profile.request").replace("u_a", "%s");
         assertThat(send(here, "PUT", "/voice-profile", disable.formatted("other")).statusCode())
                 .isEqualTo(403);
         assertThat(

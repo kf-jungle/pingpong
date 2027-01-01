@@ -28,6 +28,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { gameName, languages, type RoomSession } from "./roomApi";
+import { LanguageChoice } from "./formFields";
 import "./currentRoom.css";
 
 import {
@@ -62,11 +63,15 @@ import {
   joinRoomCall,
   awaitingCallRestore,
   leaveRoomCall,
-  setRoomInterpretationEnabled,
   setRoomMicrophone,
   startRoomSound,
   useRoomCall,
 } from "./roomCall";
+import {
+  saveRoomSettings,
+  setRoomInterpretationEnabled,
+  useRoomSettings,
+} from "./roomSettings";
 import {
   CallDemo,
   DeviceCheck,
@@ -374,6 +379,12 @@ function Count({
   );
 }
 
+/** 통화에 연결된 상대의 말을 지금 무엇으로 듣는지 */
+function heardAs(replaced: boolean, originalPercent = 0) {
+  if (!replaced) return "원음";
+  return originalPercent > 0 ? "원음+번역음" : "번역음";
+}
+
 function Members({
   room,
   participants,
@@ -385,6 +396,9 @@ function Members({
   compact?: boolean;
   call: CallView;
 }) {
+  const volumes = useRoomCall((s) => s.call?.volumes);
+  const originalVolumes = useRoomCall((s) => s.originalVolumes);
+  const muted = useRoomSession((s) => s.mutedParticipants);
   return (
     <ul
       className={compact ? "cr-list" : "cr-members"}
@@ -408,6 +422,16 @@ function Members({
               : self || call.demo
                 ? "듣는 중"
                 : "통화 중";
+        // 듣기를 껐거나 브라우저가 소리를 막으면 아무것도 들리지 않는다.
+        const hearing =
+          !call.demo && call.listen && volumes && person.id in volumes
+            ? muted.includes(person.id)
+              ? "음소거"
+              : heardAs(
+                  volumes[person.id] === 0,
+                  originalVolumes[person.speakLang],
+                )
+            : null;
         // 상대의 마이크가 켜져 있는지는 아직 받지 않으므로 실제 통화에서는 보여 주지 않는다.
         const mic = !self ? (
           <Mic size={16} aria-hidden="true" />
@@ -439,6 +463,7 @@ function Members({
                 <small className="cr-state">
                   {person.speakLang.toUpperCase()}
                   <span>{state}</span>
+                  {hearing && <span>{hearing}</span>}
                 </small>
               )}
             </div>
@@ -454,7 +479,13 @@ function Members({
   );
 }
 
-function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
+function interpretationInfo(
+  room: Room,
+  call: CallState,
+  enabled: boolean,
+  originalVolumes: Partial<Record<string, number>>,
+  deafened: boolean,
+) {
   if (call.connection !== "connected")
     return {
       label: connectionLabels[call.connection],
@@ -465,10 +496,16 @@ function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
       label: "소리 차단됨",
       message: "브라우저가 소리를 막고 있어요. ‘소리 켜기’를 눌러 주세요.",
     };
+  if (deafened)
+    return {
+      label: "듣기 꺼짐",
+      message: "듣기를 꺼서 상대의 말이 들리지 않아요. 마이크는 그대로예요.",
+    };
   if (!enabled)
     return {
       label: "통역 꺼짐 · 원음",
-      message: "통역이 꺼져 있어 상대의 말을 원음으로 들어요.",
+      message:
+        "통역이 꺼져 있어 상대의 말을 원음으로 들어요. 다른 사람이 듣는 소리는 바뀌지 않아요.",
     };
   const others = Object.keys(call.volumes);
   if (!others.length)
@@ -491,7 +528,12 @@ function interpretationInfo(room: Room, call: CallState, enabled: boolean) {
     };
   return {
     label: {
-      ok: Object.values(call.volumes).every((level) => level === 0)
+      ok: room.participants.every(
+        ({ id, speakLang }) =>
+          !(id in call.volumes) ||
+          heardAs(call.volumes[id] === 0, originalVolumes[speakLang]) ===
+            "번역음",
+      )
         ? "번역음 재생 중"
         : "원음과 번역음",
       preparing: "통역 준비 중 · 원음",
@@ -550,6 +592,48 @@ function RoomVoice({
   );
 }
 
+function RoomLanguageSettings({ room }: { room: Room }) {
+  const { pending, error } = useRoomSettings();
+  const speakLang = pending.speakLang ?? room.speakLang;
+  const listenLang = pending.listenLang ?? room.listenLang;
+  return (
+    <>
+      <p>내 언어</p>
+      <LanguageChoice
+        label="내 언어"
+        name="room_speak_lang"
+        value={speakLang}
+        onChange={(lang) => {
+          if (lang !== speakLang) saveRoomSettings({ speakLang: lang });
+        }}
+      />
+      <p>듣기 언어</p>
+      <LanguageChoice
+        label="듣기 언어"
+        name="room_listen_lang"
+        value={listenLang}
+        onChange={(lang) => {
+          if (lang !== listenLang) saveRoomSettings({ listenLang: lang });
+        }}
+      />
+      <small role="status">
+        {pending.speakLang || pending.listenLang
+          ? "저장하고 있어요…"
+          : "고르면 바로 저장되고 다음 말부터 적용돼요."}
+      </small>
+      {error && (
+        <p role="alert" className="room-error">
+          {error}
+        </p>
+      )}
+      <small>
+        상대의 말하기 언어와 내 듣기 언어가 같으면 통역이 켜져 있어도 원음이
+        들려요.
+      </small>
+    </>
+  );
+}
+
 type Panel =
   | "language"
   | "settings"
@@ -597,11 +681,22 @@ function RoomView({
     restoring: resuming,
     leftCall,
     originalOnly,
+    originalVolumes,
     error: voiceError,
   } = useRoomCall();
   const notice = useAudio((s) => s.notice);
-  const audioAlert =
-    !preview && voice && notice ? <p role="alert">{notice}</p> : null;
+  const deafened = useAudio((s) => s.deafened);
+  const settingsError = useRoomSettings((s) => s.error);
+  const turningOn = useRoomSettings((s) => !!s.pending.interpretationOn);
+  // 언어 창이 열려 있으면 그 안에서 알린다.
+  const alerts = !preview && (
+    <>
+      {voice && notice && <p role="alert">{notice}</p>}
+      {settingsError && panel !== "language" && (
+        <p role="alert">{settingsError}</p>
+      )}
+    </>
+  );
   const connected = voice?.connection === "connected";
   const pendingStatus = connecting
     ? resuming
@@ -614,7 +709,7 @@ function RoomView({
         : "통화 참여 전";
   const translate = room.interpretationOn && !originalOnly;
   const interpretation = voice
-    ? interpretationInfo(room, voice, translate)
+    ? interpretationInfo(room, voice, translate, originalVolumes, deafened)
     : null;
   const other = room.participants.find((p) => p.id !== room.myId);
   const call: CallView = preview
@@ -630,7 +725,7 @@ function RoomView({
         demo: false,
         live: !!voice,
         mic: !!voice?.micOn,
-        listen: !voice?.soundBlocked,
+        listen: !voice?.soundBlocked && !deafened,
         translate,
         original: false,
         captions: false,
@@ -652,6 +747,8 @@ function RoomView({
   function change(update: Partial<DemoState>) {
     if (preview) setDemo({ ...demo, ...update });
     else if (update.mic !== undefined) void setRoomMicrophone(update.mic);
+    else if (update.listen !== undefined)
+      useAudio.setState({ deafened: !update.listen });
     else if (update.translate !== undefined)
       setRoomInterpretationEnabled(update.translate);
   }
@@ -750,19 +847,7 @@ function RoomView({
   const modal =
     panel === "language" ? (
       <RoomDialog title="통역 언어" close={close}>
-        <p>
-          말하기 · {languages[room.speakLang]}
-          <br />
-          듣기 · {languages[room.listenLang]}
-        </p>
-        <p>
-          상대의 말하기 언어와 내 듣기 언어가 같으면 통역이 켜져 있어도 원음이
-          들려요.
-        </p>
-        <small>
-          방 안에서는 언어를 바꿀 수 없어요. 다음에 방을 만들거나 초대로 입장할
-          때 ‘내 언어’와 ‘듣기 언어’를 선택해 주세요.
-        </small>
+        <RoomLanguageSettings room={room} />
       </RoomDialog>
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
@@ -820,8 +905,8 @@ function RoomView({
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
         <small>
-          통화 중 헤드폰 옆 화살표에서 듣기 모드와 통역 음량을 조절할 수 있어요.
-          화면 공유는 아직 지원하지 않아요.
+          통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
+          조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.
         </small>
       </RoomDialog>
     ) : panel === "glossary" ? (
@@ -957,7 +1042,7 @@ function RoomView({
             : "방으로 돌아가면 참여자와 통화 상태를 확인할 수 있어요."}
         </p>
         {!preview && voiceError && <p role="alert">{voiceError}</p>}
-        {audioAlert}
+        {alerts}
         {!preview && <CallStatusRetry />}
         {!preview && voice?.soundBlocked && (
           <button type="button" className="cr-dark" onClick={startRoomSound}>
@@ -1290,7 +1375,7 @@ function RoomView({
           <small className="cr-voice-mobile">{cloneLabel}</small>
         )}
         {!preview && <RoomStatusBanner />}
-        {audioAlert}
+        {alerts}
         {members.length > 0 && (
           <Members room={room} participants={members} call={call} />
         )}
@@ -1306,15 +1391,17 @@ function RoomView({
                 실시간 통역
               </h2>
               <small>
-                {interpretation?.label ??
-                  (translate ? "통역 대기" : "통역 꺼짐")}
+                {turningOn
+                  ? "통역 켜는 중"
+                  : (interpretation?.label ??
+                    (translate ? "통역 대기" : "통역 꺼짐"))}
               </small>
               <div className="cr-listening">
                 <div className="cr-switch" role="group" aria-label="듣기 모드">
                   <button
                     type="button"
                     aria-pressed={!translate}
-                    disabled={!voice || !room.interpretationOn}
+                    disabled={!voice}
                     onClick={() => change({ translate: false })}
                   >
                     원음
@@ -1322,7 +1409,7 @@ function RoomView({
                   <button
                     type="button"
                     aria-pressed={translate}
-                    disabled={!voice || !room.interpretationOn}
+                    disabled={!voice}
                     onClick={() => change({ translate: true })}
                   >
                     번역음
@@ -1330,7 +1417,7 @@ function RoomView({
                 </div>
                 <button
                   type="button"
-                  title="통역 언어 확인"
+                  title="통역 언어 바꾸기"
                   aria-label={`듣기 · ${languages[room.listenLang]}`}
                   aria-haspopup="dialog"
                   onClick={() => setPanel("language")}

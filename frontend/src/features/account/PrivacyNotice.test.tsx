@@ -39,6 +39,14 @@ test("개인정보 안내는 로그인 확인이나 방 연결 없이 바로 열
   expect(
     screen.getByText(/자동 등록에 따로 동의해 모은 3초를 제외/),
   ).toBeDefined();
+  for (const name of [
+    /채팅과 개인 메시지.*삭제할 때까지/,
+    /파티 초대.*초대 기록은 남음/,
+    /알림 설정.*서버를 탈퇴/,
+    /알림 중복 방지.*24시간/,
+  ]) {
+    expect(screen.getByRole("row", { name })).toBeDefined();
+  }
   expect(document.title).toBe("개인정보 안내 · PingPong");
   expect(screen.queryByText("방 연결")).toBeNull();
   expect(request).not.toHaveBeenCalled();

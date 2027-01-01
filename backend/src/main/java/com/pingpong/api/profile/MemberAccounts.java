@@ -16,12 +16,21 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class MemberAccounts {
+    /** 가입 화면과 설정에서 보여 주는 약관과 AI 처리 안내의 버전. 문구가 바뀌면 함께 올린다. */
+    public static final String NOTICE_VERSION = "account-v3";
+
     private static final int TAG_ATTEMPTS = 32;
+
+    // 예전 안내에 한 동의는 아직 묻지 않은 것(null)으로 알려 다시 묻게 한다.
     private static final String PROFILE =
             """
-            user_id, nickname, tag, email, speak_lang, listen_lang, ai_processing_consent,
-            password_hash IS NOT NULL AS has_password
-            """;
+            user_id, nickname, tag, email, speak_lang, listen_lang,
+            password_hash IS NOT NULL AS has_password,
+            CASE WHEN ai_processing_consent AND ai_processing_version IS DISTINCT FROM '%s' THEN NULL
+                 ELSE ai_processing_consent END AS ai_processing
+            """
+                    .formatted(NOTICE_VERSION);
+
     private static final String PASSWORD_LOGIN =
             "SELECT user_id, email, password_hash, login_version FROM users WHERE email IS NOT NULL AND ";
     private final SecureRandom random = new SecureRandom();
@@ -178,9 +187,10 @@ public class MemberAccounts {
                                     INSERT INTO users (user_id, nickname, tag, google_sub,
                                         password_hash, email, speak_lang, listen_lang,
                                         terms_accepted_at, terms_version,
-                                        ai_processing_consent, ai_processing_changed_at, auto_voice_consent_at)
+                                        ai_processing_consent, ai_processing_changed_at,
+                                        ai_processing_version, auto_voice_consent_at)
                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, true,
-                                        clock_timestamp(), CASE WHEN ? THEN clock_timestamp() END)
+                                        clock_timestamp(), ?, CASE WHEN ? THEN clock_timestamp() END)
                                     ON CONFLICT DO NOTHING
                                     """)
                             .params(
@@ -193,6 +203,7 @@ public class MemberAccounts {
                                     key(speakLang),
                                     key(listenLang),
                                     termsVersion,
+                                    NOTICE_VERSION,
                                     autoVoice)
                             .update();
             if (created == 1) return userId;
@@ -231,8 +242,13 @@ public class MemberAccounts {
                                     THEN NULL ELSE auto_voice_consent_at END,
                                 ai_processing_changed_at =
                                     CASE WHEN CAST(:ai AS boolean) IS NULL
-                                           OR CAST(:ai AS boolean) IS NOT DISTINCT FROM ai_processing_consent
+                                           OR (CAST(:ai AS boolean) IS NOT DISTINCT FROM ai_processing_consent
+                                               AND (NOT CAST(:ai AS boolean)
+                                                    OR ai_processing_version IS NOT DISTINCT FROM :version))
                                          THEN ai_processing_changed_at ELSE clock_timestamp() END,
+                                ai_processing_version =
+                                    CASE WHEN CAST(:ai AS boolean) THEN :version
+                                         ELSE ai_processing_version END,
                                 ai_processing_consent =
                                     COALESCE(CAST(:ai AS boolean), ai_processing_consent)
                             WHERE user_id = :id RETURNING
@@ -242,6 +258,7 @@ public class MemberAccounts {
                     .param("speak", speakLang == null ? null : key(speakLang))
                     .param("listen", listenLang == null ? null : key(listenLang))
                     .param("ai", aiProcessing)
+                    .param("version", NOTICE_VERSION)
                     .param("id", userId)
                     .query(MemberAccounts::profile)
                     .optional()
@@ -273,12 +290,17 @@ public class MemberAccounts {
     /**
      * 적은 글을 외부 AI 로 보내기 전에 계정 동의를 확인한다.
      *
-     * <p>방 입장과 달리 요청에 동의가 함께 오지 않으므로, 아직 묻지 않은 계정도 거절한다.
+     * <p>방 입장과 달리 요청에 동의가 함께 오지 않으므로, 아직 묻지 않았거나 예전 안내에 동의한 계정도 거절한다.
      */
     public void requireAiConsent(String userId) {
         var consent =
-                db.sql("SELECT ai_processing_consent IS TRUE FROM users WHERE user_id = ?")
-                        .param(userId)
+                db.sql(
+                                """
+                                SELECT ai_processing_consent IS TRUE
+                                   AND ai_processing_version IS NOT DISTINCT FROM ?
+                                FROM users WHERE user_id = ?
+                                """)
+                        .params(NOTICE_VERSION, userId)
                         .query(Boolean.class)
                         .optional()
                         .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
@@ -295,7 +317,7 @@ public class MemberAccounts {
                 rs.getString("email"),
                 lang(rs.getString("speak_lang")),
                 lang(rs.getString("listen_lang")),
-                (Boolean) rs.getObject("ai_processing_consent"));
+                (Boolean) rs.getObject("ai_processing"));
     }
 
     private static String key(Lang lang) {

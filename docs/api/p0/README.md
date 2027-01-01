@@ -3,7 +3,7 @@
 > 팀 노션 문서(2026-12-24 16:57 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
 - [지호: 로그인·내 정보·통화 (20개)](auth-profile-call.md)
-- [영민: 방·초대·친구·DM·파일 (27개)](room-friend-dm-file.md)
+- [영민: 방·초대·친구·DM·파일 (29개)](room-friend-dm-file.md)
 - [소희: 동의·목소리 샘플·메시지 (12개)](consent-voice-message.md)
 - [상철: 용어집·서버·채널·번역 (19개)](glossary-server-translation.md)
 
@@ -12,7 +12,7 @@
 | 상태 | 팀 검토 전 초안 |
 | 작성일 | 2026-12-24 |
 | 작성 기준 | [REST API 명세서](../rest.md) v0.10(2026-12-24), 노션 역할 분담의 담당 API |
-| 범위 | P0 API 78개. 지호 20, 영민 27, 소희 12, 상철 19 |
+| 범위 | P0 API 80개. 지호 20, 영민 29, 소희 12, 상철 19 |
 
 REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응답 필드는 담당자가 구현하면서 확정하도록 남겨 두었다. 그래서 필드 타입이 없고 P0 중 54개는 응답 형식도 없다. 이 문서는 그 부분을 채운 제안이다. 담당자가 맡은 페이지를 확인하고, 아래 "팀 확인이 필요한 항목"을 결정하면 확정할 수 있다.
 
@@ -101,8 +101,8 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | 15 | 제한 값 | 닉네임은 앞뒤 공백을 뺀 1~20자다. [비밀번호 규칙과 로그인·인증번호의 제한 값](auth-profile-call.md#비밀번호-규칙)은 PP-34에서 정했다. 정원, 파일 형식과 크기, 목록 개수, 그 밖의 요청 횟수, S3 주소의 만료 시간이 없다 | 담당 API별로 값 결정 | 전원 |
 | 16 | 같은 이메일의 계정 | Google 계정과 이메일 계정을 자동으로 연결하지 않는다. Google 회원이 설정에서 비밀번호를 정하면 한 계정을 두 방법으로 쓴다 | 이메일로 가입한 회원이 Google을 연결하는 기능은 없다. 요청이 있으면 검토 | 지호 |
 | 17 | 연락을 받을 수 없는 사용자 | 친구 초대와 통화 발신은 WebSocket으로만 알린다. 접속하지 않은 사용자, 무응답 종료 시간, 통화 중 수신 처리가 정해지지 않았다 | P0에서는 접속 중인 친구에게만 초대·발신 허용 | 영민, 지호 |
-| 18 | DM 허용 범위와 차단의 영향 | 친구가 아닌 사용자의 DM 허용 여부, 차단했을 때 친구 관계와 기존 DM의 처리, 숨긴 DM이 새 메시지를 받았을 때의 표시가 정해지지 않았다 | 차단하면 친구 해제, 새 메시지가 오면 DM 다시 표시 | 영민 |
-| 19 | 서버 초대 만료 기한 | 유효한 초대 목록 API는 있지만 만료 기한이 없다 | 기본값은 만료 없음, 삭제할 때만 만료 | 상철 |
+| 18 | 숨긴 DM의 재표시 | [DM 허용 범위와 차단의 영향](room-friend-dm-file.md#dm과-차단)은 PP-50에서 정했다. 숨긴 DM이 새 메시지를 받았을 때의 표시는 메시지 저장(PP-41)을 기다린다 | 숨긴 시각보다 새로운 메시지가 오면 다시 표시 | 지호 |
+| 19 | 서버 초대 만료 기한 | 만들 때 1일, 7일, 만료 없음 중에서 고르기로 [PP-59](../../architecture/server-channels.md#pp-59)에서 정했다. 사용 횟수 제한은 없다 | 횟수 제한이 필요하다는 요청이 있으면 검토 | 상철 |
 
 ## 3. 공통 객체
 
@@ -203,7 +203,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `email` | string 또는 null | O | 가입한 이메일. 소문자 | 현재 구현 |
 | `speak_lang` | string 또는 null | O | 마지막으로 고른 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string 또는 null | O | 마지막으로 고른 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없으면 `null` | 현재 구현 |
+| `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없거나 예전 안내에 동의했으면 `null` | 현재 구현 |
 
 `avatar_url`은 지금 항상 `null`이고, Google 가입자의 `has_password`는 `false`다. [공용 예시](../../../contracts/account/me.response.json)
 
@@ -330,6 +330,9 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `message_id` | string | O | 메시지 ID | 명세 |
+| `channel_seq` | string | O | 채널별 순번 | PP-41 |
+| `message_type` | string | X | 초대는 `ROOM_INVITE`, 일반 글은 생략 | PP-41 |
+| `room_invite` | object | X | [초대 ID, 방 ID, 방 이름과 발급 상태](../general/chat.md#room-invite). 초대에만 포함 | PP-41 |
 | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `author` | object | O | 작성자 | 명세 |
 | `author.user_id` | string | O | 작성자의 사용자 ID | 명세 |
@@ -350,6 +353,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",
@@ -525,13 +529,15 @@ DM.
 | `code` | string | O | 초대 코드. 경로의 `{code}`에 사용 | 명세 |
 | `invite_url` | string | O | 공유할 링크 | 제안 |
 | `created_by` | string | O | 만든 사람의 사용자 ID | 제안 |
-| `expires_at` | string(UTC 시각) 또는 null | O | 만료 시각. 만료 기한이 없으면 `null` | 제안 |
+| `expires_at` | string(UTC 시각) 또는 null | O | 만료 시각. 만료 기한이 없으면 `null` | 결정 |
+| `can_delete` | boolean | O | 내가 지울 수 있는지. 만든 사람과 서버 소유자만 `true` | 결정 |
 
 ```json
 {
   "code": "Qm4Zt8",
   "invite_url": "https://<서비스 주소>/s/Qm4Zt8",
   "created_by": "u_1",
-  "expires_at": null
+  "expires_at": "2027-01-07T11:30:00Z",
+  "can_delete": true
 }
 ```

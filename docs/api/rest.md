@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-30 |
+| 최종 수정 | 2026-12-31 |
 | 구간 | 브라우저 → Spring Boot |
 | Base URL | `/api/v1` (표에서는 생략) |
 | 상태 | 팀 검토 전. P1~P3 경로는 설계 후보 |
@@ -27,11 +27,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 6 | 서버 · 채널 | 11 | 9 | - | - | 20 |  |
 | 7 | 멤버 · 역할 | - | 7 | - | - | 7 |  |
 | 8 | 채팅 · 파일 | 12 | 6 | 1 | - | 19 |  |
-| 9 | 친구 · DM | 13 | - | - | - | 13 |  |
+| 9 | 친구 · DM | 15 | - | - | - | 15 |  |
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 78 | 41 | 22 | - | 141 |  |
+|  | **합계** | 80 | 41 | 22 | - | 143 |  |
 
 **인증 표기**
 
@@ -76,6 +76,14 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | GET | `/me/notification-settings` | 알림 설정 조회 | User |
 | P1 | PATCH | `/me/notification-settings` | 전체·서버·채널별 알림 수정 | User |
 
+### 알림 설정 (PP-114)
+
+`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
+
+- targets는 가입 서버와 그 안의 문자·공지 채널 목록이다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
+- PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
+- 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
+
 ## 3. 파티방 · 초대
 
 | 우선순위 | Method | Path | 설명 | 인증 |
@@ -101,7 +109,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | PATCH | `/rooms/{room_id}/participants/me/settings` | [발화·수신 언어, 통역 on/off](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings). 현재 501. P2에서 `filter_mode` 추가 | Participant |
+| P0 | PATCH | `/rooms/{room_id}/participants/me/settings` | [발화·수신 언어, 통역 on/off](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings). P2에서 `filter_mode` 추가 | Participant |
 | P0 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | Participant |
 | P0 | POST | `/voice-samples` | 녹음 메타데이터 등록, S3 업로드 URL 발급 | User / Guest |
 | P0 | DELETE | `/voice-samples/{voice_sample_id}` | 녹음·특징값 삭제 | 본인 |
@@ -120,7 +128,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/rooms/{room_id}/glossary` | 용어 등록, 오역 교정. 방에 이미 등록된 용어를 고칠 때는`glossary_edit` 권한 확인 | Participant |
 | P0 | POST | `/rooms/{room_id}/glossary/preview` | 모국어로 쓴 뜻을 참여자 언어별 표현으로 변환. 저장하지 않음 | Participant |
 | P1 | GET | `/rooms/{room_id}/utterances/{utterance_id}/back-translation` | 내 발화가 전달된 뜻을 모국어 역번역으로 확인 (`lang`) | 화자 |
-| P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청' 신고. 화자에게 `utterance.reported` 전송 | Participant |
+| P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청'. 화자에게 `utterance.reported` 전송 | Participant |
 | P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
 | P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
 | P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
@@ -137,9 +145,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **'통역 확인 요청' 보정 (P1, 1/6 체험 필수)**
 
-1. 청자가 자막에서 '통역 확인 요청' 선택 → `POST .../reports`
-2. 화자가 `utterance.reported`로 모국어 역번역과 뜻 후보를 받음
-3. 화자가 뜻을 고르거나 입력 → 이후는 위의 등록과 같음
+1. 청자가 자막에서 '통역 확인 요청' 선택 → `POST .../reports`. 요청과 성공 응답(`204`) 모두 본문이 없으며, 화자의 글은 청자에게 주지 않음
+2. 화자만 `utterance.reported`로 자기가 한 말, 모국어 역번역, 뜻 후보를 받음
+3. 화자가 뜻을 고르거나 입력하면 화면이 `glossary/preview`(`target_lang`은 청자가 들은 언어)와 용어 등록을 이어서 부르고 바뀐 번역을 보여 줌. 다음 발화부터 적용
+
+`POST .../reports`
+
+- 들은 언어는 서버가 워커의 `utterance.finalized`에서 찾음. 통화 중에 바꿀 수 있어 화면의 지금 설정을 보내지 않음
+- 통역이 끝난 지 30분이 지났거나, 화자가 방을 나갔거나, 요청한 사람이 통역으로 듣지 않은 발화면 `410 UTTERANCE_EXPIRED`. 화면은 방 용어집에서 직접 고치게 안내
+- 같은 발화를 같은 언어로 다시 요청하면 처음 만든 결과를 다시 보내고 AI를 부르지 않음
+- AI 횟수는 요청한 청자의 것으로 셈. 역번역을 만들지 못하면 `502 AI_FAILED`이고 화자에게 아무것도 보내지 않음
+- 화자가 먼저 확인하는 `GET .../back-translation`은 내 자막이 보이는 화면이 생길 때까지 `501`
 
 ## 6. 서버 · 채널
 
@@ -151,8 +167,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |
 | P0 | POST | `/servers/{server_id}/channels` | 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가 | Owner |
 | P0 | POST | `/channels/{channel_id}/join` | 음성 채널 입장 (응답은 파티방 입장과 동일) | Member |
-| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | Member |
-| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | Member |
+| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | 초대 권한 |
+| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 초대 권한 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
@@ -220,8 +236,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
+| `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 네 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 다섯 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
 - **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
@@ -263,6 +280,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
+| P0 | GET | `/room-invites/{invite_id}/status` | [DM 초대 상태](general/chat.md#room-invite) · PP-42 경로 제안 | User |
+| P0 | POST | `/room-invites/{invite_id}/resolve` | [DM 초대 코드 교환](general/chat.md#room-invite) · PP-42 경로 제안 | User |
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
 | P0 | GET | `/dms` | 최근 DM 목록 | User |
 | P0 | POST | `/dms/{channel_id}/hide` | DM 목록에서 숨기기 | DM 참여자 |
@@ -354,7 +373,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v2"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v3"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티
@@ -507,7 +526,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우. 이미 있는 용어면 생략할 때 전에 쓴 뜻을 남기고, 빈 글자를 보내면 지움
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
-- '통역 확인 요청'으로 시작한 교정이면 `utterance_id`도 전송 (P1)
 
 `POST /rooms/{room_id}/glossary/preview` 요청
 
@@ -519,7 +537,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. `old_meaning`은 이 방에서 적은 뜻이며, 없으면 `null`. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능. MVP에서는 한 언어로만 만들며, 한국어 원문이면 영어, 그 밖의 원문이면 한국어다.
+응답. `old_translations`는 지금 적용 중인 표현이며, 없으면 빈 값. `old_meaning`은 이 방에서 적은 뜻이며, 없으면 `null`. 변환에 실패하면 `AI_FAILED`이고 직접 입력으로 등록 가능. 번역은 한 언어로만 만든다. `target_lang`을 보내면 그 언어, 생략하면 한국어 원문은 영어, 그 밖의 원문은 한국어다.
 
 ```json
 {
@@ -569,6 +587,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - 확정한 초안은 이 방에만 적용. 공용 용어집에는 자동으로 넣지 않음
 
 ### 메시지
+
+일반 메시지 예시다. [1:1 파티 초대](general/chat.md#room-invite)에는 `message_type`과 `room_invite`가 추가된다.
 
 ```json
 {

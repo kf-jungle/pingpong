@@ -83,3 +83,25 @@ def test_한_글자_용어는_다른_말_속에서_찾지_않는다(text: str, f
 
 def test_영어_용어는_낱말_단위로만_찾고_비슷한_말은_찾지_않는다() -> None:
     assert find("Smoke the ridge", "smoke", "rid", "bridge", lang="en") == (["smoke"], [])
+
+
+@pytest.mark.parametrize(
+    ("text", "word", "lang", "found"),
+    [
+        ("M249あるよ", "M24", "ja", False),
+        ("这里有M249", "M24", "zh", False),
+        ("M24あるよ", "M24", "ja", True),
+        ("13倍じゃなくて", "3倍", "ja", False),
+        ("3倍ください", "3倍", "ja", True),
+        ("我有Kar98K", "98K", "zh", True),
+        ("去P城", "P城", "zh", True),
+        ("去VIP城", "P城", "zh", False),
+        ("13배 말고", "3배", "ko", False),
+        ("M249 있어", "M24", "ko", False),
+        ("M24 있어", "M24", "ko", True),
+    ],
+)
+def test_띄어_쓰지_않는_언어도_숫자와_영어는_중간에서_자르지_않는다(
+    text: str, word: str, lang: str, found: bool
+) -> None:
+    assert find(text, word, lang=lang) == ([word] if found else [], [])

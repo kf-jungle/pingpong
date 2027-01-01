@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import codeRequest from "../../../../contracts/account/email-code.request.json";
 import codeResponse from "../../../../contracts/account/email-code.response.json";
+import autoSignupRequest from "../../../../contracts/account/email-signup-auto-voice.request.json";
 import signupRequest from "../../../../contracts/account/email-signup.request.json";
 import verifyRequest from "../../../../contracts/account/email-verify.request.json";
 import me from "../../../../contracts/account/me.response.json";
@@ -144,7 +145,7 @@ test("인증번호를 확인하고 가입하면 공용 예시와 같은 요청�
     ["GET /auth/google/signup", undefined],
     ["POST /auth/signup", { ...signupRequest, password: "password1234" }],
     ["GET /auth/google/signup", undefined],
-    ["POST /auth/signup", { ...signupRequest, password, auto_voice: true }],
+    ["POST /auth/signup", { ...autoSignupRequest, password }],
   ]);
   expect(sent.every((s) => s.credentials === "include")).toBe(true);
 });

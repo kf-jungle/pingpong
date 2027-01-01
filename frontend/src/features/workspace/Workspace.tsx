@@ -18,12 +18,16 @@ import {
   Plus,
   Search,
   Settings,
+  Settings2,
   Users,
 } from "lucide-react";
 import { useMember } from "../account/account";
 import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
 import { ChannelPanel } from "../channel/ChannelPanel";
+import { ChannelChat, ChatTools } from "../chat/ChannelChat";
+import { useChatTarget } from "./serverRooms";
+import { AudioLines } from "lucide-react";
 import { useOpenServer } from "../channel/serverApi";
 import { ServerChannels } from "../channel/ServerChannels";
 import { ServerSwitch } from "../channel/ServerSwitch";
@@ -39,6 +43,7 @@ import "./workspace.css";
 
 const nav = [
   ["search", "대화 찾기", Search],
+  ["home", "파티 찾기", Gamepad2],
   ["friends", "친구", Users],
   ["explore", "게임별 서버", Compass],
   ["server-create", "서버 만들기", Plus],
@@ -56,7 +61,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const current = useSession((s) => s.current);
   const member = useMember();
   const { state } = useLocation() as { state: { openMenu?: boolean } | null };
-  const [folded, setFolded] = useState(() => isPhone() && !state?.openMenu);
+  const [desktopFolded, setDesktopFolded] = useState(false);
+  const [phoneFolded, setPhoneFolded] = useState(
+    () => !(isPhone() && state?.openMenu),
+  );
   const setting = Object.hasOwn(settings, id);
   const title = setting
     ? settings[id as keyof typeof settings]
@@ -65,8 +73,34 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       : null;
   // 채널 화면은 주소에 서버가 있을 때만 실제 서버를 연다.
   const opened = useOpenServer();
-  const server = id.startsWith("channel-") ? opened : null;
-  const heading = server?.channel?.name ?? server?.name ?? title;
+  const channelPage = id.startsWith("channel-");
+  const server =
+    !setting &&
+    !backdrop &&
+    (channelPage ||
+      [
+        "server-options",
+        "server-invites",
+        "roles",
+        "glossary",
+        "term-add",
+        "automod",
+        "audit",
+        "review",
+        "bans",
+        "party-board",
+        "party-call",
+      ].includes(id))
+      ? opened
+      : null;
+  const navigation = useChatTarget(id, channelPage ? server : null);
+  const { channel, chat } = navigation;
+  const [mentionsFor, setMentionsFor] = useState<string | null>(null);
+  const mentionsOnly = !!channel && mentionsFor === channel.channelId;
+  if (mentionsFor && !mentionsOnly) setMentionsFor(null);
+  const heading = channelPage
+    ? (server?.channel?.name ?? server?.name ?? title)
+    : title;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
@@ -74,9 +108,13 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   // 지금은 방 만들기만 하므로 방을 만들 수 있는 회원의 홈에만 둔다.
   const agent = id === "home" && !backdrop && member;
   const phone = useSyncExternalStore(watchPhone, isPhone);
+  const folded = phone ? phoneFolded : desktopFolded;
+  const setFolded = phone ? setPhoneFolded : setDesktopFolded;
   useEffect(() => {
     if (heading && !backdrop) document.title = heading + " · PingPong";
   }, [heading, backdrop]);
+  if (navigation.redirect)
+    return <Navigate replace to={navigation.redirect} state={state} />;
   if (!title) return <Navigate to="/" replace />;
   return (
     <div
@@ -161,8 +199,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   // 서버를 바꾸면 열려 있던 채널 추가 창을 닫는다.
                   key={server.serverId}
                   serverId={server.serverId}
-                  currentId={server.channel?.channelId}
-                  onSelect={() => setFolded(isPhone())}
+                  currentId={
+                    channelPage ? server.channel?.channelId : undefined
+                  }
+                  onSelect={() => setPhoneFolded(true)}
                 />
               ) : (
                 <nav className="sy-tree" aria-label="메뉴">
@@ -248,7 +288,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </button>
                 <div className="ph-t">
                   {directory && <Gamepad2 className="ic" />}
-                  <h1>{heading}</h1>
+                  {chat && <MessageSquare className="ic" aria-hidden="true" />}
+                  {channelPage && server?.channel?.type === "voice" && (
+                    <AudioLines className="ic" aria-hidden="true" />
+                  )}
+                  <h1 title={heading ?? undefined}>{heading}</h1>
                 </div>
                 <div className="ph-x">
                   {agent && (
@@ -278,15 +322,28 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       />,
                       document.body,
                     )}
+                  {channel && (
+                    <ChatTools
+                      key={channel.channelId}
+                      selected={channel}
+                      mentionsOnly={mentionsOnly}
+                      toggle={() =>
+                        setMentionsFor(
+                          mentionsOnly ? null : (channel.channelId ?? null),
+                        )
+                      }
+                    />
+                  )}
                   <Link className="ib" aria-label="친구" to="/screens/friends">
                     <Users size={20} />
                   </Link>
                   <Link
                     className="ib"
-                    aria-label="알림 설정"
+                    aria-label={chat ? "채널 알림 설정" : "알림 설정"}
+                    title="알림 설정"
                     to="/screens/set-notify"
                   >
-                    <Bell size={20} />
+                    {chat ? <Settings2 size={19} /> : <Bell size={20} />}
                   </Link>
                   <Link
                     className="ib"
@@ -318,10 +375,19 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 </>
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
-              ) : server ? (
+              ) : chat || navigation.direct ? (
+                <ChannelChat
+                  nav={navigation}
+                  mentionsOnly={mentionsOnly}
+                  showAll={() => setMentionsFor(null)}
+                />
+              ) : server && channelPage ? (
                 <ChannelPanel {...server} />
               ) : (
-                <Panel id={id as keyof typeof panels} />
+                <Panel
+                  id={id as keyof typeof panels}
+                  serverId={server?.serverId}
+                />
               )}
             </main>
           </div>

@@ -2,7 +2,7 @@ import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { restoreAccountVoice, useVoiceOwner } from "../voice/sample";
-import { rememberInvite } from "../account/returnPath";
+import { rememberReturnPath } from "../account/returnPath";
 import { Capacity, RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
 import { ChevronRight } from "lucide-react";
@@ -154,6 +154,7 @@ const consentNotices = [
       roomEntryNotice.translation,
       roomEntryNotice.additional_transfer,
       roomEntryNotice.ai_text,
+      roomEntryNotice.call_text,
       roomEntryNotice.history,
     ],
   },
@@ -623,13 +624,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
           )}
           {!import.meta.env.DEV && !member && (
             <>
-              <GoogleLogin inviteCode={invite.code}>
+              <GoogleLogin returnTo={"/i/" + invite.code}>
                 Google로 로그인하고 입장
               </GoogleLogin>
               <Link
                 className="btn big blk"
                 to="/screens/login"
-                onClick={() => rememberInvite(invite.code)}
+                onClick={() => rememberReturnPath("/i/" + invite.code)}
               >
                 이메일로 로그인하고 입장
               </Link>

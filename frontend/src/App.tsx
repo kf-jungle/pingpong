@@ -1,3 +1,4 @@
+import { NotificationCenter } from "./features/settings/NotificationCenter";
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,10 +12,14 @@ import "./shared/styles/design.css";
 import "./shared/styles/app.css";
 // 방 화면의 스타일이 위의 공통 스타일보다 뒤에 와야 글자 크기와 여백이 유지된다.
 import { RoomCallBar } from "./features/room/RoomCallBar";
+import { UtteranceCheckCard } from "./features/glossary/UtteranceCheckCard";
 // 통화 도중 네트워크가 끊겨도 설정과 방을 오가며 마이크를 제어할 수 있어야 한다.
 import { RoomScreen } from "./features/room/RoomScreen";
+import { ServerJoinScreen } from "./features/channel/ServerJoinScreen";
+import { serverInviteFromPath } from "./features/channel/serverInviteApi";
 import { ServerMembers } from "./features/moderation/ServerMembers";
 import VoiceScreen from "./features/voice/VoiceScreen";
+import { WebScreen } from "./app/WebScreen";
 
 // 시안의 화면 목록과 샘플 저장소는 개발 서버에서만 불러온다.
 const DevRoutes = import.meta.env.DEV
@@ -46,6 +51,14 @@ function Routes() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [owner, voiceScreen, member?.aiProcessing]);
+  const serverInvite = serverInviteFromPath(pathname);
+  if (serverInvite !== null)
+    return (
+      <>
+        <WebScreen backdrop />
+        <ServerJoinScreen key={serverInvite} code={serverInvite} />
+      </>
+    );
   if (pathname === "/screens/members" || pathname === "/screens/roles") {
     const ids = new URLSearchParams(search).getAll("server_id");
     // 서버가 선택되지 않은 개발 화면만 기존 시안을 사용한다.
@@ -101,10 +114,12 @@ function Pages() {
           <Routes />
         ) : (
           <AccountGate>
+            <NotificationCenter />
             <Routes />
           </AccountGate>
         )}
         <RoomCallBar />
+        <UtteranceCheckCard />
       </Suspense>
     </>
   );

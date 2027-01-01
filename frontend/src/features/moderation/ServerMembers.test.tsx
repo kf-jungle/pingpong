@@ -7,6 +7,12 @@ import { setGuest, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 
+// 이 시험의 순차 응답은 멤버 API 전용이다. 전역 알림 요청은 별도 브라우저 시험에서 검증한다.
+vi.mock("../settings/NotificationCenter", async (load) => ({
+  ...(await load<typeof import("../settings/NotificationCenter")>()),
+  NotificationCenter: () => null,
+}));
+
 const example = JSON.parse(
   readFileSync(
     resolve(process.cwd(), "../contracts/member/list.response.json"),

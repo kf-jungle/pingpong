@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
 import { livekitUrl } from "../../shared/api/session";
+import { useAudio } from "../call/audioSettings";
 import type { CallState, createLiveCall } from "../call/liveCall";
 import {
   issueLiveKitToken,
@@ -12,7 +13,9 @@ import {
   refreshRoomForCall,
   refreshRoomSession,
   useRoomSession,
+  type RoomSessionState,
 } from "./roomSession";
+import type { Lang } from "./roomSchemas";
 import { useSession } from "./session";
 import type { Room } from "./useRoom";
 
@@ -26,6 +29,8 @@ type Active = {
 
 const PARTICIPANTS_RETRY_MS = 5000;
 const DISCONNECT_RETRY_MS = 600;
+// 음성 명령에는 비율이 없다. 통역음이 묻히지 않을 만큼만 원음을 함께 들려준다.
+const ORIGINAL_AUDIO_PERCENT = 30;
 const idle = {
   call: null,
   connecting: false,
@@ -39,7 +44,9 @@ const idle = {
 export const useRoomCall = create<{
   call: CallState | null;
   interpretationVolume: number;
-  // 이 방에서 내가 듣는 소리만 바꾼다. 서버의 통역 설정이나 마이크 송출에는 영향이 없다.
+  // 통역음과 함께 들을 원음의 비율(%). 말하는 언어별로 이 기기에만 적용한다.
+  originalVolumes: Partial<Record<Lang, number>>;
+  // 통역을 끄면 서버에 저장되기 전에도, 저장에 실패해도 내 기기에서는 원음으로 듣는다. 다시 켜기가 저장되면 푼다.
   originalOnly: boolean;
   connecting: boolean;
   leftCall: boolean;
@@ -52,6 +59,7 @@ export const useRoomCall = create<{
   ...idle,
   callAttempted: false,
   interpretationVolume: 100,
+  originalVolumes: {},
   originalOnly: false,
 }));
 
@@ -126,27 +134,53 @@ useSession.subscribe(({ current }, { current: previous }) => {
     useRoomCall.setState({
       callAttempted: false,
       interpretationVolume: 100,
+      originalVolumes: {},
       originalOnly: false,
     });
+    // 이전 방에서 끈 듣기가 남으면 새 방에서 고장으로 보인다.
+    useAudio.setState({ deafened: false });
   }
 });
 
 // 이전 화면의 권한이 끝나면 재입장 안내가 남아 있어도 송출과 수신은 중단한다.
 useRoomSession.subscribe((state, previous) => {
-  const { authErrorCode, leaving, mySettings, participantVolumes } = state;
+  const { authErrorCode, leaving, mySettings, participants } = state;
   if (authErrorCode && active) end();
   else if (leaving && !previous.leaving && active)
     void setRoomMicrophone(false);
-  if (participantVolumes !== previous.participantVolumes)
-    active?.live?.setParticipantVolumes(participantVolumes);
+  // 다시 연결하는 동안의 빈 명단을 넘기면 상대의 언어를 몰라 통역음과 원음이 함께 들린다.
+  if (active && state.room && participants !== previous.participants) {
+    active.known = new Set(Object.keys(participants));
+    active.live?.setParticipants(Object.values(participants));
+  }
   if (
-    mySettings &&
-    mySettings.interpretationOn !== previous.mySettings?.interpretationOn
+    state.participantVolumes !== previous.participantVolumes ||
+    state.mutedParticipants !== previous.mutedParticipants
   )
+    active?.live?.setParticipantVolumes(audibleVolumes(state));
+  if (!mySettings) return;
+  if (mySettings.listenLang !== previous.mySettings?.listenLang)
+    active?.live?.setListenLang(mySettings.listenLang);
+  if (mySettings.interpretationOn !== previous.mySettings?.interpretationOn)
     active?.live?.setInterpretationEnabled(
       mySettings.interpretationOn && !useRoomCall.getState().originalOnly,
     );
 });
+
+function audibleVolumes(state: RoomSessionState) {
+  return {
+    ...state.participantVolumes,
+    ...Object.fromEntries(state.mutedParticipants.map((id) => [id, 0])),
+  };
+}
+
+// 통화에 연결하는 동안 방 명단이 바뀔 수 있어 최신 명단을 먼저 쓴다.
+function latestSpeakers(room: Room) {
+  const state = useRoomSession.getState();
+  return state.room && state.myParticipantId === room.myId
+    ? Object.values(state.participants)
+    : speakers(room);
+}
 
 function speakers(room: Room) {
   return room.participants.map((p) => ({
@@ -277,28 +311,25 @@ export async function joinRoomCall(
       if (ids.some((id) => !mine.known.has(id)))
         void loadParticipants(mine, ids);
     };
+    const settings = useRoomSession.getState().mySettings ?? room;
+    const { originalOnly, originalVolumes, interpretationVolume } =
+      useRoomCall.getState();
     mine.live = createLiveCall(
       {
         participantId: session.participantId,
-        listenLang: room.listenLang,
-        interpretationOn:
-          (useRoomSession.getState().mySettings?.interpretationOn ??
-            room.interpretationOn) &&
-          !useRoomCall.getState().originalOnly,
+        listenLang: settings.listenLang,
+        interpretationOn: settings.interpretationOn && !originalOnly,
       },
-      speakers(room),
+      latestSpeakers(room),
       onChange,
     );
-    mine.live.setParticipantVolumes(
-      useRoomSession.getState().participantVolumes,
-    );
-    mine.live.setInterpretationVolume(
-      useRoomCall.getState().interpretationVolume,
-    );
+    mine.live.setParticipantVolumes(audibleVolumes(useRoomSession.getState()));
+    mine.live.setOriginalVolumes(originalVolumes);
+    mine.live.setInterpretationVolume(interpretationVolume);
     await mine.live.join(livekitUrl(), token);
     joined = true;
     // 연결하는 동안의 변화는 화면에 알리지 않았으므로 지금 상태를 한 번 알린다.
-    mine.live.setParticipants(speakers(room));
+    mine.live.setParticipants(latestSpeakers(room));
   } catch (error) {
     if (active !== mine) return;
     end(
@@ -341,14 +372,26 @@ async function loadParticipants(mine: Active, ids: string[]) {
   mine.live?.setParticipants(Object.values(state.participants));
 }
 
-export function setRoomInterpretationEnabled(enabled: boolean) {
-  if (
-    !useRoomCall.getState().call ||
-    !useRoomSession.getState().mySettings?.interpretationOn
-  )
-    return;
-  useRoomCall.setState({ originalOnly: !enabled });
-  active?.live?.setInterpretationEnabled(enabled);
+export function setRoomOriginalOnly(originalOnly: boolean) {
+  useRoomCall.setState({ originalOnly });
+  active?.live?.setInterpretationEnabled(
+    !originalOnly && !!useRoomSession.getState().mySettings?.interpretationOn,
+  );
+}
+
+export function setRoomOriginalVolume(lang: Lang, percent: number) {
+  const originalVolumes = {
+    ...useRoomCall.getState().originalVolumes,
+    [lang]: percent,
+  };
+  useRoomCall.setState({ originalVolumes });
+  active?.live?.setOriginalVolumes(originalVolumes);
+}
+
+/** 음성 명령 `set_original_audio`. 이미 고른 비율이 있으면 켜도 바꾸지 않는다. */
+export function setOriginalAudio(lang: Lang, on: boolean) {
+  const current = useRoomCall.getState().originalVolumes[lang] || 0;
+  setRoomOriginalVolume(lang, on ? current || ORIGINAL_AUDIO_PERCENT : 0);
 }
 
 export function setRoomInterpretationVolume(percent: number) {

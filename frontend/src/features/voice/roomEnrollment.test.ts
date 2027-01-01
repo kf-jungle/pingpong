@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import entryContract from "../../../../contracts/voice/entry.response.json";
 import grantContract from "../../../../contracts/voice/automatic.request.json";
 import readyContract from "../../../../contracts/voice/automatic.response.json";
 import { bindVoiceOwner, useReadySample, useSample } from "./sample";
@@ -345,13 +346,7 @@ it("회원은 계정 저장에 동의한 뒤 완료하면 다음 방에서 쓸 �
 it("입장 때 선택한 게스트는 마이크를 다시 켜도 한 번만 등록한다", async () => {
   const room = session();
   fetcher
-    .mockResolvedValueOnce(
-      response({
-        ...status("none"),
-        auto_voice_pending: true,
-        voice_sample_consent: true,
-      }),
-    )
+    .mockResolvedValueOnce(response(entryContract))
     .mockResolvedValueOnce(response({ user_id: null, voice_sample_id: null }))
     .mockResolvedValueOnce(response(ticket, 201));
   await applyEntryVoice(room, new AbortController().signal);

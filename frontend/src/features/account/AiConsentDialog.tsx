@@ -20,7 +20,7 @@ export function AiConsentDialog({
     <RoomDialog title="AI 처리 동의 필요" close={close}>
       <dl className="ai-consent">
         <dt>OpenAI로 전송</dt>
-        <dd>적은 글, 방 이름, 게임 정보</dd>
+        <dd>적은 글, 방 이름, 게임 정보, 통역 확인을 요청한 말</dd>
         <dt>함께 켜지는 동의</dt>
         <dd>음성 사용 및 AI 통역 처리</dd>
       </dl>

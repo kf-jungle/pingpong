@@ -6,8 +6,8 @@
 
 | 요청 | 결과 |
 |---|---|
-| `GET /voice-profile` | 현재 세션의 `user_id`, 준비된 `voice_sample_id`, 회원의 다음 통화 자동 사용 여부 `auto_voice`를 반환한다. 미등록이면 샘플 ID가 null이고 게스트는 두 ID가 null, 자동 사용은 false다. 응답을 캐시하지 않는다. |
-| `PUT /voice-profile` | 로그인한 회원이 본인 `user_id`와 불리언 `auto_voice`를 보낸다. 성공하면 204다. 다른 계정은 403, AI 처리 미동의 시 켜기는 422다. |
+| `GET /voice-profile` | [조회 예시](../../contracts/voice/account-profile.response.json)처럼 현재 세션의 `user_id`, 준비된 `voice_sample_id`, 회원의 다음 통화 자동 사용 여부 `auto_voice`를 반환한다. 미등록이면 샘플 ID가 null이고 게스트는 두 ID가 null, 자동 사용은 false다. 응답을 캐시하지 않는다. |
+| `PUT /voice-profile` | 로그인한 회원이 [설정 예시](../../contracts/voice/account-profile.request.json)처럼 본인 `user_id`와 불리언 `auto_voice`를 보낸다. 성공하면 204다. 다른 계정은 403, AI 처리 미동의 시 켜기는 422다. |
 | `POST /voice-samples` | [등록 요청](../../contracts/voice/create.request.json)으로 5분간 유효한 [업로드 주소](../../contracts/voice/create.response.json)를 받는다. 브라우저에서 S3로 직접 PUT한다. |
 | `POST /voice-samples/{id}/recognize` | [세 구간의 표본 수](../../contracts/voice/recognize.request.json)를 검증한 뒤 [인식 결과](../../contracts/voice/recognize.response.json)를 반환한다. |
 | `POST /voice-samples/{id}/preview` | [동의](../../contracts/voice/preview.request.json)를 확인하고 24 kHz 모노 PCM16 WAV를 반환한다. 성공해도 통화 복제는 자동으로 켜지지 않는다. |
@@ -38,8 +38,8 @@
 
 ### 가입 및 입장 시 선택
 
-- 이메일·Google 가입 요청에서 선택 필드 `auto_voice: true`를 보내면 새 회원에 한해 동의 시각을 저장한다. 생략 시 꺼짐이다. 자동 사용 해제는 현재 사용 중인 목소리나 저장된 특징을 지우지 않는다. 계정 목소리를 삭제하거나 AI 처리 동의를 철회하면 자동 사용도 해제한다.
-- 새 참여자에게만 회원의 계정 설정 또는 게스트의 해당 입장 요청 `consents.voice_sample`을 반영한다. 방 목소리 조회에 `auto_voice_pending: true`가 있을 때만 자동 적용을 시도한다. 대기 중인 방에서 끄면 해당 방의 대기를 해제한다.
+- [이메일 가입](../../contracts/account/email-signup-auto-voice.request.json)과 Google 가입 요청에서 선택 필드 `auto_voice: true`를 보내면 새 회원에 한해 동의 시각을 저장한다. 생략 시 꺼짐이다. 자동 사용 해제는 현재 사용 중인 목소리나 저장된 특징을 지우지 않는다. 계정 목소리를 삭제하거나 AI 처리 동의를 철회하면 자동 사용도 해제한다.
+- 새 참여자에게만 회원의 계정 설정 또는 게스트의 해당 입장 요청 `consents.voice_sample`을 반영한다. [방 목소리 조회](../../contracts/voice/entry.response.json)에 `auto_voice_pending: true`가 있을 때만 자동 적용을 시도한다. 대기 중인 방에서 끄면 해당 방의 대기를 해제한다.
 - 통화 연결과 마이크 활성화 후, 준비된 회원 목소리는 방 설정 PUT으로 연결하고 그 외에는 자동 등록 POST를 호출한다. 이 두 경로의 자동 적용에는 `?from_entry=true`를 붙인다. 서버에서 AI 처리, 현재 회원 또는 게스트의 선택, 미사용 대기 상태를 다시 확인하고 한 트랜잭션으로 대기를 해제한다. 같은 방에서 취소·실패한 뒤 음소거 해제만으로 재시도하지 않는다. 설정에서 직접 시작할 때는 기존 별도 동의 경로를 유지한다.
 
 ### 통화 중 한 번만 자동 등록
@@ -54,7 +54,7 @@
 
 ### 직접 녹음한 샘플의 적용과 보관
 
-직접 녹음한 샘플의 복제 변경은 위 PUT으로 보낸다. [R034 통화 설정](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)의 기존 요청 DTO에서 복제 필드를 제거하는 작업은 지호 담당이다. 방 조회 응답과 Redis의 `voice_clone_on`은 유지한다.
+직접 녹음한 샘플의 복제 변경은 위 PUT으로 보낸다. [R034 통화 설정](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)은 복제 필드를 받지 않는다. 방 조회 응답과 Redis의 `voice_clone_on`은 유지한다.
 
 - 켤 때는 본인 소유의 준비된 `voice_sample_id`와 `voice_clone_on=true`를 보낸다. 기존 목소리 동의가 없으면 사용자가 명시적으로 동의한 경우에만 `grant_voice_consent=true`를 보낸다. 미동의·미준비는 409, ID 누락은 422다.
 - 끌 때는 `{"voice_clone_on":false}`를 보낸다. 직접 녹음한 샘플과 동의는 유지한다. 현재 샘플이 자동 등록이면 수집 중에도 위 DELETE처럼 해제한다.

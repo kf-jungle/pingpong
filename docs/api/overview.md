@@ -159,7 +159,7 @@ sequenceDiagram
 | `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내 |
 | `ROOM_REENTRY_DENIED` | 403 | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회하거나 재입장을 요청함. 방이 끝날 때까지 재입장할 수 없음 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
-| `INVITE_EXPIRED` | 410 | 초대 만료, 방 종료 |
+| `INVITE_EXPIRED` | 410 | 만료되거나 지운 초대, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |
 | `ROOM_SESSION_CHANGED` | 409 | 복귀 대상이나 버전이 바뀌었거나 다른 화면의 연결을 옮길지 확인이 필요하다. 현재 참여를 다시 조회한다. |
 | `IN_ROOM_ON_OTHER_DEVICE` | 409 | 회원이 다른 기기에서 방에 참여 중. 다시 조회해도 같은 응답이므로 안내만 한다. |
@@ -170,7 +170,7 @@ sequenceDiagram
 | `VOICE_SAMPLE_INVALID` | 422 | 너무 짧거나 시끄러운 녹음 |
 | `VOICE_CLONE_UNAVAILABLE` | 409 | 목소리 복제 준비 중이거나 5회 모두 실패 |
 | `TERM_CONFLICT` | 409 | 확인하는 사이 다른 사람이 같은 용어를 변경 |
-| `UTTERANCE_EXPIRED` | 410 | 역번역할 발화가 이미 지워짐 |
+| `UTTERANCE_EXPIRED` | 410 | 역번역할 발화가 이미 지워졌거나, 요청한 사람이 통역으로 듣지 않음 |
 | `AI_LIMIT_REACHED` | 429 | 오늘 쓸 수 있는 [AI 횟수](ai-interface.md#ai-daily-limit)를 다 씀 |
 | `AI_FAILED` | 502 | AI 응답 실패 또는 시간 초과 |
 | **친구 · 파일** |  |  |
@@ -228,7 +228,7 @@ sequenceDiagram
 | 6 | AI 처리 동의를 계정에 저장하는 방식. [PP-33에서 구현하며 담당자 확인 대기](../features/login/design.md#open-items) | 방 생성, 에이전트 |
 | 7 | 에이전트를 부르는 방법. 데스크톱 앱은 단축키, 웹은 호출어 제안 (웹은 게임 중 키 입력을 받지 못함). 새 서비스 이름에 맞는 호출어도 필요 | 에이전트, 통화 화면 |
 | 8 | 워커의 외부 HTTPS와 내부 Redis·LiveKit·Spring Boot·GPU 경로를 분리한다. 실제 배포 포트와 연결 시험은 인프라 문서에서 확인한다. | 인프라, 통역 |
-| 9 | 동의하지 않은 사람의 발화를 역번역에 써도 되는지 | '통역 확인 요청' 보정, 동의 화면 |
+| 9 | 역번역에 쓸 발화는 방에 들어올 때 필수인 AI 처리 동의로 30분 보관한다. [PP-39에서 구현하며 담당자 확인 대기](../features/PP-39.md#4-최종-결정과-선택-이유) | '통역 확인 요청' 보정, 동의 화면 |
 | 10 | 개발 명세는 C가 명령을 인식해 `POST /internal/voice-commands`로 A에 전달하고 A가 해석·권한 확인·실행을 맡는다. 개인 설정은 요청자 기기가 적용한다. 명령하는 원음은 막지 않으며 QA에서 다시 정한다. | 에이전트, 통역 |
 | 11 | [임시방 승계](p0/room-friend-dm-file.md#delete-roomsroom_idparticipantsme) 이후 상시 서버 소유권 이전 규칙 | 상시 서버 |
 | 12 | '통역 확인 요청'과 데스크톱 앱의 우선순위. PRD 2-2는 P1과 P2, 3-5는 1/6 필수 | 용어집, 통화 화면 |

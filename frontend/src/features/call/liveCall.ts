@@ -33,7 +33,7 @@ export type CallState = {
   /** 브라우저가 자동 재생을 막아 소리가 안 나는지 */
   soundBlocked: boolean;
   speaking: string[];
-  /** 방에 있는 상대의 원음 음량. 통역음으로 대신 듣는 동안에는 0이다. */
+  /** 방에 있는 상대를 원음으로 듣는지. 통역음으로 대신 듣는 동안에는 0이고, 원음을 함께 듣는 비율은 넣지 않는다. */
   volumes: Record<string, number>;
 };
 type Speaker = { nickname?: string; avatarUrl?: string } & Pick<
@@ -41,6 +41,7 @@ type Speaker = { nickname?: string; avatarUrl?: string } & Pick<
   "participantId" | "speakLang"
 >;
 type Reception = {
+  speakerId: string;
   worker: RemoteParticipant;
   packets: number;
   grewAt: number;
@@ -52,6 +53,8 @@ const CHECK_MS = 1000;
 const STALL_MS = 2500;
 // 워커가 방에 들어와 통역음을 보내기까지 로컬에서 7초쯤 걸렸다. 그동안은 고장이라고 알리지 않는다.
 const PREPARE_MS = 15000;
+// 워커는 0.5초 조용해야 말이 끝났다고 본다. LiveKit은 0.3초만 쉬어도 0.4초 동안 말하지 않는다고 알리므로(로컬 실측) 더 기다린다.
+const QUIET_MS = 500;
 
 export function createLiveCall(
   me: Omit<CallParticipant, "nickname" | "speakLang">,
@@ -61,6 +64,8 @@ export function createLiveCall(
   // HTML 오디오 요소의 음량 상한은 100%다. 참여자별 원음과 통역음을 별도로 키울 수 있게 한다.
   const room = new Room({ webAudioMix: true });
   let personalVolumes: Record<string, number> = {};
+  let originalVolumes: Record<string, number> = {};
+  let listenLang = me.listenLang;
   let interpretationEnabled = me.interpretationOn;
   let interpretationGain = 1;
   const captions = captionBuffer();
@@ -70,29 +75,50 @@ export function createLiveCall(
   const receptions = new Map<RemoteAudioTrack, Reception>();
   let volumes: CallState["volumes"] = {};
   let timer: ReturnType<typeof setInterval> | undefined;
-  let preparingUntil = 0;
+  // 통역이 필요한 상대마다 언제까지 준비 중으로 볼지. 한 번 들린 뒤에는 0이다.
+  let preparingUntil = new Map<string, number>();
+  // 상대마다 조용해진 시각. 말하는 중이면 Infinity다.
+  let quietSince = new Map<string, number>();
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // 사용자가 0%로 맞춰도 통역 대체 상태(volumes)까지 바뀌면 안 되므로 음량은 따로 곱한다.
+  function speakerGain(speakerId: string) {
+    const percent = Object.hasOwn(personalVolumes, speakerId)
+      ? personalVolumes[speakerId]
+      : 100;
+    return (percent / 100) * callVolume();
+  }
 
   // 원음으로 듣는 동안에도 내 통역 트랙과 사용자가 고른 음량은 유지한다.
-  function applyGain(track: RemoteAudioTrack) {
-    track.setVolume(
-      interpretationEnabled ? interpretationGain * callVolume() : 0,
-    );
+  // 언어를 바꿔 필요 없어진 트랙도 워커가 하던 말을 마치고 거둘 때까지 들려준다.
+  function applyGains() {
+    for (const [track, { speakerId }] of receptions)
+      track.setVolume(
+        interpretationEnabled ? interpretationGain * speakerGain(speakerId) : 0,
+      );
   }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
+  // 바뀐 언어는 웹과 워커에 서로 다른 때에 도착하므로, 원음을 꺼도 되는지는 워커가 지금 쓰는 언어로 판단한다.
   function isInterpreted(speakerId: string) {
-    return [...receptions.values()].some(
-      ({ live, worker }) =>
-        live &&
-        !worker.attributes[`interpretation_failed:${speakerId}`]
-          ?.split(",")
-          .includes(me.listenLang),
-    );
+    return [...receptions.values()].some(({ live, worker, ...reception }) => {
+      if (!live || reception.speakerId !== speakerId) return false;
+      const read = (key: string) => worker.attributes[key]?.split(",");
+      const speaking = read(`interpretation_langs:${speakerId}`)?.[0];
+      const listening =
+        read(`interpretation_langs:${me.participantId}`)?.[1] ?? listenLang;
+      const failed = read(`interpretation_failed:${speakerId}`);
+      return speaking !== listening && !failed?.includes(listening);
+    });
   }
 
   function update() {
     let interpretation: CallState["interpretation"] = "off";
-    const missing = performance.now() < preparingUntil ? "preparing" : "failed";
+    const now = performance.now();
+    const deadlines = preparingUntil;
+    preparingUntil = new Map();
+    const quiet = quietSince;
+    quietSince = new Map();
     const previous = volumes;
     volumes = {};
     for (const participant of room.remoteParticipants.values()) {
@@ -102,20 +128,35 @@ export function createLiveCall(
       const translate =
         interpretationEnabled &&
         speakLang !== undefined &&
-        speakLang !== me.listenLang;
+        speakLang !== listenLang;
       const interpreted = translate && isInterpreted(participant.identity);
-      if (translate && interpretation !== "failed")
-        interpretation = interpreted ? "ok" : missing;
+      if (translate) {
+        // 나중에 들어왔거나 언어를 바꾼 사람의 통역도 처음에는 준비할 시간을 준다.
+        const deadline =
+          deadlines.get(participant.identity) ?? now + PREPARE_MS;
+        preparingUntil.set(participant.identity, deadline);
+        // 한 명이라도 통역되지 않으면 그 상태를 먼저 알린다.
+        if (!interpreted && now >= deadline) interpretation = "failed";
+        else if (!interpreted && interpretation !== "failed")
+          interpretation = "preparing";
+        else if (interpretation === "off") interpretation = "ok";
+      }
+      // 통화에 들어온 뒤로 말한 적이 없으면 이미 조용한 것으로 본다.
+      const before = quiet.get(participant.identity) ?? -Infinity;
+      const since = participant.isSpeaking ? Infinity : Math.min(before, now);
+      quietSince.set(participant.identity, since);
+      if (since === now) {
+        // 1초마다 하는 점검만 기다리면 그사이 시작한 말에서 원음과 통역음이 겹친다.
+        clearTimeout(quietTimer);
+        quietTimer = setTimeout(update, QUIET_MS);
+      }
       // 말하는 도중에 들어온 통역은 다음 말부터 적용되므로, 하던 말은 끝까지 원음으로 들려준다.
       const replaced =
         interpreted &&
-        (previous[participant.identity] === 0 || !participant.isSpeaking);
+        (previous[participant.identity] === 0 || now - since >= QUIET_MS);
       volumes[participant.identity] = replaced ? 0 : 1;
-      // 사용자가 0%로 맞춰도 통역 대체 상태까지 바뀌면 안 된다.
-      const gain = Object.hasOwn(personalVolumes, participant.identity)
-        ? personalVolumes[participant.identity] / 100
-        : 1;
-      participant.setVolume(replaced ? 0 : gain * callVolume());
+      const share = replaced ? (originalVolumes[speakLang] ?? 0) / 100 : 1;
+      participant.setVolume(share * speakerGain(participant.identity));
     }
     // SDK는 퇴장한 사람을 발화자 목록에 잠시 남겨 둔다.
     const speaking = room.activeSpeakers
@@ -152,7 +193,7 @@ export function createLiveCall(
         // 서버가 끊긴 트랙을 거두기 직전에 무음 패킷을 잠깐 보내므로, 두 번 잇달아 늘어야 받는 중으로 본다.
         reception.live ||= sinceGrowth < STALL_MS;
         // 한 번 들린 뒤에 끊기면 준비 중이 아니라 고장이다.
-        if (reception.live) preparingUntil = 0;
+        if (reception.live) preparingUntil.set(reception.speakerId, 0);
         reception.grewAt = performance.now();
       } else if (sinceGrowth > STALL_MS) {
         reception.live = false;
@@ -179,28 +220,31 @@ export function createLiveCall(
     })
     .on(RoomEvent.Connected, () => {
       unbind = bindAudio(room, () => {
-        for (const track of receptions.keys()) applyGain(track);
+        applyGains();
         update();
       });
-      preparingUntil = performance.now() + PREPARE_MS;
       timer = setInterval(() => void checkReception(), CHECK_MS);
     })
     .on(RoomEvent.Disconnected, () => {
       unbind();
       clearInterval(timer);
+      clearTimeout(quietTimer);
     })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (!isAudio(track) || receptions.has(track)) return;
       if (participant.isAgent) {
-        const mine = `interpretation:${me.participantId}`;
-        if (publication.trackName !== mine) return;
-        applyGain(track);
+        // 이름이 `interpretation:{듣는 사람}:{말한 사람}`인 내 트랙만 받는다. 옛 워커의 트랙은 누구 말인지 몰라 원음으로 듣는다.
+        const mine = `interpretation:${me.participantId}:`;
+        const { trackName } = publication;
+        if (!trackName.startsWith(mine)) return;
         receptions.set(track, {
+          speakerId: trackName.slice(mine.length),
           worker: participant,
           packets: 0,
           grewAt: -Infinity,
           live: false,
         });
+        applyGains();
       }
       // SDK가 다시 쓰는 오디오 요소에는 이전 음량 0이 남아 있을 수 있어 새로 만든다.
       track.attach(new Audio());
@@ -234,18 +278,35 @@ export function createLiveCall(
       speakLangs = byParticipant(participants);
       update();
     },
+    /** 상대마다 원음과 통역음에 함께 곱하는 음량(%) */
     setParticipantVolumes(levels: Record<string, number>) {
-      personalVolumes = levels;
+      // 나간 사람의 음량이 지워져도 아직 남은 통역음이 갑자기 커지지 않게 한다.
+      const left = Object.entries(personalVolumes).filter(
+        ([id]) => !speakLangs.has(id),
+      );
+      personalVolumes = { ...Object.fromEntries(left), ...levels };
+      applyGains();
+      update();
+    },
+    /** 통역음과 함께 들을 원음의 비율(%). 말하는 언어별로 정한다. */
+    setOriginalVolumes(levels: Record<string, number>) {
+      originalVolumes = levels;
+      update();
+    },
+    /** 새 언어의 통역음이 들리기 전까지는 원음을 들려준다. */
+    setListenLang(lang: string) {
+      if (lang === listenLang) return;
+      listenLang = lang;
       update();
     },
     setInterpretationEnabled(enabled: boolean) {
       interpretationEnabled = enabled;
-      for (const track of receptions.keys()) applyGain(track);
+      applyGains();
       update();
     },
     setInterpretationVolume(percent: number) {
       interpretationGain = percent / 100;
-      for (const track of receptions.keys()) applyGain(track);
+      applyGains();
     },
     async setMicrophone(on: boolean) {
       const { sid } = room.localParticipant;

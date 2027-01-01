@@ -1,4 +1,6 @@
 import detail from "../../contracts/room/detail.response.json" with { type: "json" };
+import preference from "../../contracts/voice/account-profile.request.json" with { type: "json" };
+import profile from "../../contracts/voice/account-profile.response.json" with { type: "json" };
 import preview from "../../contracts/voice/preview.request.json" with { type: "json" };
 import { test, expect, type Page } from "@playwright/test";
 
@@ -741,12 +743,12 @@ test("기존 회원은 직접 녹음하지 않고 다음 통화부터 자동 등
   await page.route("**/api/v1/voice-profile", (route) => {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON();
-      expect(body.user_id).toBe("u_a");
+      expect(body).toEqual({ ...preference, auto_voice: !enabled });
       enabled = body.auto_voice;
       return route.fulfill({ status: 204 });
     }
     return route.fulfill({
-      json: { user_id: "u_a", voice_sample_id: null, auto_voice: enabled },
+      json: { ...profile, auto_voice: enabled },
     });
   });
   await page.goto("/screens/voice-enroll");

@@ -9,10 +9,12 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
 import org.springframework.stereotype.Component;
@@ -28,11 +30,14 @@ public class MemberSessions {
     private final SecurityContextRepository contexts;
     private final SessionRepository<?> stored;
     private final MemberAccounts accounts;
+    private final ApplicationEventPublisher events;
 
     MemberSessions(
             SecurityContextRepository contexts,
             SessionRepository<?> stored,
-            MemberAccounts accounts) {
+            MemberAccounts accounts,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.contexts = contexts;
         this.stored = stored;
         this.accounts = accounts;
@@ -43,6 +48,15 @@ public class MemberSessions {
         var version = (Integer) session.getAttribute(LOGIN_VERSION);
         return accounts.isCurrentLogin(
                 userId, version == null ? 0 : version, CurrentUser.sessionRef(session));
+    }
+
+    /** 이미 연결한 개인 소켓에서도 HTTP 요청과 같은 로그인 만료 기준을 적용한다. */
+    public boolean current(String userId, Session session) {
+        Integer version = session.getAttribute(LOGIN_VERSION);
+        return accounts.isCurrentLogin(
+                userId,
+                version == null ? 0 : version,
+                CurrentUser.sessionRef(session.getId(), session.getAttribute(LOGIN_REF)));
     }
 
     /** 요청을 받은 뒤 로그아웃하거나 로그인하거나 비밀번호가 바뀌었으면 거절한다. 잠금을 기다린 뒤에는 다시 불러 확인한다. */
@@ -112,8 +126,19 @@ public class MemberSessions {
     public void renewDaily(HttpServletRequest request) {
         var changedAt = (Long) request.getSession().getAttribute(ID_CHANGED_AT);
         if (changedAt == null || System.currentTimeMillis() - changedAt >= ID_LIFETIME.toMillis()) {
-            request.changeSessionId();
+            String previous = request.getSession().getId();
+            String next = request.changeSessionId();
             noteNewId(request);
+            // 같은 로그인에서 ID만 바뀐 경우다. 로그인·로그아웃이나 세션 교체에는 알리지 않는다.
+            events.publishEvent(
+                    new DailyRenewal(request.getUserPrincipal().getName(), previous, next));
+        }
+    }
+
+    public record DailyRenewal(String user, String previous, String next) {
+        @Override
+        public String toString() {
+            return "DailyRenewal";
         }
     }
 

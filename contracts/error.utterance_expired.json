@@ -1,4 +1,4 @@
 {
   "code": "UTTERANCE_EXPIRED",
-  "message": "이미 지워진 발화입니다."
+  "message": "통역 확인을 요청할 수 없는 발화입니다."
 }

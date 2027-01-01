@@ -29,7 +29,7 @@
 - **받음**　[E08 복제 동의 · 영민](../agreements/README.md#e08) / [V08 샘플 ID · 소희](../agreements/README.md#v08)
 - **전달**　[V09 음색 ID · 영민](../agreements/README.md#v09) / [V15 복제 허용 · 지호](../agreements/README.md#v15)
 - **분담**　[V18 지호의 통화 설정과 소희의 복제 변경](../agreements/README.md#v18)
-- **합의** [A1 철회 경합](../guide/entry.md#a1)　**문서 정리** [C1 복제 설정](../guide/voice.md#c1)
+- **합의** [A1 철회 경합](../guide/entry.md#a1)　**정리됨** [C1 복제 설정](../guide/voice.md#c1)
 
 통화에 사용할 음색을 결정한다. 선택한 샘플이 있어도 참여 상태·동의·권한을 충족해야 한다. 방 토큰으로 전용 PUT을 호출한다. 통역 워커는 서버 A에서 사용 가능 여부를 확인하고 화자별 기본음 또는 복제음을 선택한다. 동의·삭제·퇴장은 일반적인 다음 발화 설정 변경과 다르게 즉시 처리한다.
 

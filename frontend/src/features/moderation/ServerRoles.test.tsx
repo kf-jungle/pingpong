@@ -13,6 +13,12 @@ import { setGuest, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 
+// 순서대로 준비한 멤버·역할 응답을 전역 알림 조회가 먼저 소비하지 않게 한다.
+vi.mock("../settings/NotificationCenter", async (load) => ({
+  ...(await load<typeof import("../settings/NotificationCenter")>()),
+  NotificationCenter: () => null,
+}));
+
 function fixture(file: string) {
   return JSON.parse(
     readFileSync(resolve(process.cwd(), "../contracts/member", file), "utf8"),
@@ -151,6 +157,26 @@ test("삭제 권한을 잃으면 재조회 후 변경 버튼이 사라진다", a
   await screen.findByRole("alert");
   expect(screen.queryByRole("button", { name: "운영진 삭제" })).toBeNull();
   expect(screen.queryByRole("button", { name: "역할 만들기" })).toBeNull();
+});
+
+test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", async () => {
+  const updated = { ...first, create_invites: true };
+  const transport = setup()
+    .mockResolvedValueOnce(Response.json(members))
+    .mockResolvedValueOnce(Response.json(list))
+    .mockResolvedValueOnce(Response.json(updated))
+    .mockResolvedValueOnce(Response.json(members))
+    .mockResolvedValueOnce(
+      Response.json({ ...list, roles: [updated, second] }),
+    );
+  render(<App />);
+  fireEvent.click(await action("운영진 수정"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "초대하기" }));
+  fireEvent.click(await action("저장"));
+  await screen.findByText("멤버 관리 · 초대하기");
+  expect(JSON.parse(String(transport.mock.calls[2][1]?.body))).toEqual({
+    create_invites: true,
+  });
 });
 
 test("이름만 수정하면 이전 화면의 권한과 색상은 전송하지 않는다", async () => {

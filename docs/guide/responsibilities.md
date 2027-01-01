@@ -17,12 +17,13 @@
 
 ### 지호
 
-[담당 API](../api-integration.md#지호)　**합의** [A1 철회 경합](entry.md#a1) · [B2 긴급·취소](speech.md#b2) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [B1 말끝](speech.md#b1) · [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2) · [C1 복제 설정](voice.md#c1)
+[담당 API](../api-integration.md#지호)　**합의** [A1 철회 경합](entry.md#a1) · [B2 긴급·취소](speech.md#b2) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [B1 말끝](speech.md#b1) · [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2)　**정리됨** [C1 복제 설정](voice.md#c1)
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
 | 통화·복구·화면 공유 | 개인 통화와 화면 공유를 연결하고 장애가 나도 원음을 유지한다. 방 자리는 영민이 관리한다. | [LiveKit 연결과 화자별 청취](../features/call.md#call) · [개인 통화·영상·화면 공유](../features/call.md#call-media) |
 | 통역 워커·지연 측정 | 말끝을 정하고 언어별로 분배한다. 워커 송출과 기기 재생 시점을 구분한다. | [워커의 발화와 언어 분배](../features/speech.md#interpretation) · [말끝 판단과 발화 ID](../features/speech.md#interpretation-endpoint) · [통역 지연과 장애 신호](../features/operations.md#observability) |
+| DM·차단 | 개인·그룹 DM의 참여 관계와 숨김, 사용자 차단을 맡는다. 메시지 전송은 소희, 친구 요청은 영민이 맡는다. | [친구 관계·차단과 DM](../features/chat.md#social) · [DM과 차단 설계](../features/dm/design.md) |
 | 로그인·계정·프로필 | 게스트·회원 인증과 방 토큰을 검증한다. 파일 업로드는 영민이 제공한다. | [게스트와 방 인증](../features/entry.md#identity) |
 | Spring·보안·GPU·감사 | 공통 인증과 오류 처리, 보안 그룹·시크릿·GPU 실행 환경, 발언 경고와 감사 기록을 맡는다. | [발언 경고와 감사 기록](../features/permissions.md#safety-audit) · [통역 지연과 장애 신호](../features/operations.md#observability) |
 
@@ -39,7 +40,7 @@
 
 ### 소희
 
-[담당 API](../api-integration.md#소희)　**합의** [A1 철회 경합](entry.md#a1) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2) · [C1 복제 설정](voice.md#c1)
+[담당 API](../api-integration.md#소희)　**합의** [A1 철회 경합](entry.md#a1) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2)　**정리됨** [C1 복제 설정](voice.md#c1)
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
@@ -56,7 +57,7 @@
 |---|---|---|
 | 파티방·입장·복귀 | 방 생성과 공개 파티, 초대 코드, 정원, 참여·퇴장을 확정한다. LiveKit 연결 해제는 지호가 맡는다. | [파티방 생성과 참여자 관리](../features/entry.md#room) · [방 복귀와 퇴장](../features/entry.md#room-recovery) |
 | 합성 요청·재생 큐 | 번역 전 긴급·취소 여부와 대상 ID를 정한다. 소희가 정한 음색으로 합성·재호출하고 청자별 순서와 취소를 처리한다. | [합성 요청과 실패 처리](../features/voice.md#playback-request) · [청자별 재생과 취소](../features/voice.md#playback) |
-| 친구·차단·DM·파일 | DM 참여 관계와 일반 파일·사진·영상 업로드를 맡는다. 메시지 전송과 목소리 샘플은 소희가 맡는다. | [친구 관계·차단과 DM](../features/chat.md#social) · [일반 파일 업로드와 접근 권한](../features/chat.md#messaging-files) |
+| 친구·파일 | 친구 요청·파티 재초대와 일반 파일·사진·영상 업로드를 맡는다. DM과 차단은 지호, 메시지 전송과 목소리 샘플은 소희가 맡는다. | [친구 관계](../features/chat.md#social) · [일반 파일 업로드와 접근 권한](../features/chat.md#messaging-files) |
 | 권한·제재·DB·Redis·부하 | 멤버 역할과 신고 처리, 공통 DB·Redis 규칙, 사용량·부하 검증을 맡는다. 도메인별 테이블과 키는 담당자가 PR로 추가한다. | [멤버·역할·제재와 권한](../features/permissions.md#safety) · [부하와 사용량 측정](../features/operations.md#observability-load) |
 
 ## 코드와 대조할 때

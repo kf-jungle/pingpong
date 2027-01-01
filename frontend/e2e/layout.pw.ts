@@ -23,6 +23,11 @@ for (const [width, height] of [
           ? route.fulfill({ json: rooms })
           : route.continue(),
       );
+      await page.route("**/api/v1/voice-profile", (route) =>
+        route.fulfill({
+          json: { user_id: null, voice_sample_id: null, auto_voice: false },
+        }),
+      );
       await page.setViewportSize({ width, height });
       await page.goto("/dev/screens");
       const links = page.locator(".dev-row");
