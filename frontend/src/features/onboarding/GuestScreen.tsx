@@ -369,7 +369,9 @@ export function GuestScreen() {
                       notice.speech,
                       notice.translation,
                       notice.additional_transfer,
-                      ...(invite ? [roomEntryNotice.ai_text] : []),
+                      ...(invite
+                        ? [roomEntryNotice.ai_text, roomEntryNotice.call_text]
+                        : []),
                     ].join("\n\n")}
                     checked={ai}
                     onChange={setAi}

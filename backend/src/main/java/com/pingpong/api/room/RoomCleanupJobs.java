@@ -3,6 +3,7 @@ package com.pingpong.api.room;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.call.CallConnectionService;
+import com.pingpong.api.translation.RecentUtterances;
 import jakarta.annotation.PreDestroy;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -26,6 +27,7 @@ class RoomCleanupJobs {
     private final RoomTokenService tokens;
     private final RoomPresence presence;
     private final CallConnectionService calls;
+    private final RecentUtterances utterances;
 
     // LiveKit 응답을 기다리는 중에도 다른 방의 재접속 판정과 소켓 Ping은 계속된다.
     private final ScheduledExecutorService worker =
@@ -37,12 +39,14 @@ class RoomCleanupJobs {
             RoomStateService state,
             RoomTokenService tokens,
             RoomPresence presence,
-            CallConnectionService calls) {
+            CallConnectionService calls,
+            RecentUtterances utterances) {
         this.db = db;
         this.state = state;
         this.tokens = tokens;
         this.presence = presence;
         this.calls = calls;
+        this.utterances = utterances;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -133,6 +137,7 @@ class RoomCleanupJobs {
         try {
             tokens.revoke(me.roomId(), me.participantId());
             presence.clear(me);
+            utterances.forget(me);
             if (!state.reconcileCommitted(me.roomId(), null, job.roomEnded())) return false;
             // LiveKit 장애가 이어져도 이미 반영한 방의 명단과 용어집은 다시 처리하지 않는다.
             return db.sql(

@@ -48,6 +48,7 @@ export function patchMe(change: MemberChange) {
       speak_lang: change.speakLang,
       listen_lang: change.listenLang,
       ai_processing: change.aiProcessing,
+      notice_version: change.aiProcessing ? accountNotice.version : undefined,
     },
   });
 }

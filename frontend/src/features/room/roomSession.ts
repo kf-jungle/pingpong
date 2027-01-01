@@ -23,6 +23,7 @@ import type {
   RoomSettings,
   RoomWsEvent,
   VoiceCloneStatus,
+  UtteranceCheck,
 } from "./roomSchemas";
 import {
   createRoomSocket,
@@ -68,6 +69,10 @@ export type RoomSessionState = {
   savedAudioBeforeFallback: SavedAudioSettings | null;
   /** 방 용어집을 다시 읽어야 할 때마다 1씩 커진다. */
   glossaryChanges: number;
+  /** 확인을 기다리는 내 말. 대화 내용이라 방을 나가면 함께 지우고 브라우저에 저장하지 않는다. */
+  utteranceChecks: UtteranceCheck[];
+  /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
+  closedChecks: string[];
 };
 
 const initialSessionState: RoomSessionState = {
@@ -98,6 +103,8 @@ const initialSessionState: RoomSessionState = {
   mutedParticipants: [],
   savedAudioBeforeFallback: null,
   glossaryChanges: 0,
+  utteranceChecks: [],
+  closedChecks: [],
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -530,6 +537,11 @@ function applyRoomEvent(
       return applyInterpretationStatus(state, event.data);
     case "voice_clone.status":
       return { voiceCloneStatus: event.data };
+    case "utterance.reported":
+      return state.closedChecks.includes(event.data.id) ||
+        state.utteranceChecks.some((check) => check.id === event.data.id)
+        ? {}
+        : { utteranceChecks: [...state.utteranceChecks, event.data] };
     case "glossary.updated":
     case "auth.ok":
     case "auth.error":
@@ -605,6 +617,22 @@ export async function leaveRoomSession(session: RoomSession) {
     }
     useRoomSession.setState({ leaving: false, leaveError });
   }
+}
+
+export function closeUtteranceCheck(id: string) {
+  useRoomSession.setState(({ utteranceChecks, closedChecks }) => ({
+    utteranceChecks: utteranceChecks.filter((check) => check.id !== id),
+    closedChecks: [...closedChecks, id],
+  }));
+}
+
+/** 보관 시간이 지난 말을 지운다. */
+export function dropUtteranceChecks(expiresAt: number) {
+  useRoomSession.setState(({ utteranceChecks }) => ({
+    utteranceChecks: utteranceChecks.filter(
+      (check) => check.expiresAt > expiresAt,
+    ),
+  }));
 }
 
 function markGlossaryChanged() {

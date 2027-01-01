@@ -88,7 +88,20 @@ def _pattern(word: str | None, lang: str) -> re.Pattern[str] | None:
         return re.compile(rf"(?<!\w){body}(?={_PARTICLES}(?!\w))", re.IGNORECASE)
     if lang == "en":
         return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
-    return re.compile(body, re.IGNORECASE)
+    # 숫자나 영어 한 덩어리를 중간에서 자르지 않는다. "M249"는 "M24"가, "13배"는 "3배"가 아니다.
+    # 숫자와 영어가 맞닿은 곳은 막지 않는다. "Kar98K"를 "98K"로도 찾아야 한다.
+    before, after = _run_of(letters[0]), _run_of(letters[-1])
+    return re.compile(
+        (f"(?<!{before})" if before else "") + body + (f"(?!{after})" if after else ""),
+        re.IGNORECASE,
+    )
+
+
+def _run_of(char: str) -> str | None:
+    """이 글자와 이어지면 한 덩어리로 읽히는 글자들."""
+    if not char.isascii():
+        return None
+    return "[0-9]" if char.isdigit() else "[A-Za-z]" if char.isalpha() else None
 
 
 def _find_similar(text: str, terms: list[Term]) -> list[SimilarTerm]:
@@ -139,6 +152,8 @@ def _windows(segments: list[list[str]], size: int) -> dict[str, str]:
         if words[start] != "이"
         for rest in ["".join(words[start:])]
         for length in range(max(2, size - 1), min(size + 1, len(rest)) + 1)
+        # "M249"를 "M24"까지만 잘라 비교하면 다른 총이 똑같은 말로 잡힌다.
+        if not (run := _run_of(rest[length - 1])) or not re.match(run, rest[length:])
         for part in [rest[:length]]
     }
 

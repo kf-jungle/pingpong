@@ -268,6 +268,8 @@
 }
 .term-form-title {
   display: flex;
+  /* 네 언어를 모두 쓰는 방은 휴대폰에서 이름과 한 줄에 들어가지 않는다. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   min-height: 40px;
@@ -275,6 +277,12 @@
 }
 .term-form-title b {
   font-weight: 600;
+}
+/* 아래 칸의 이름과 같은 글씨로 보인다. */
+.term-target b {
+  color: var(--cr-muted);
+  font-size: 13px;
+  font-weight: inherit;
 }
 .cr-ui .room-terms .pp-choice {
   gap: 0;
@@ -286,6 +294,7 @@
   height: 28px;
 }
 .cr-ui .room-terms .pp-choice span {
+  white-space: nowrap;
   padding: 0 12px;
   border: 0;
   border-radius: 7px;

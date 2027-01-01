@@ -1,5 +1,7 @@
 package com.pingpong.api.call;
 
+import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.translation.RecentUtterances;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -17,10 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 class AiEventController {
     private final InterpretationStatuses statuses;
     private final InterpretationQuality quality;
+    private final RecentUtterances utterances;
 
-    AiEventController(InterpretationStatuses statuses, InterpretationQuality quality) {
+    AiEventController(
+            InterpretationStatuses statuses,
+            InterpretationQuality quality,
+            RecentUtterances utterances) {
         this.statuses = statuses;
         this.quality = quality;
+        this.utterances = utterances;
     }
 
     @Operation(
@@ -33,7 +40,8 @@ class AiEventController {
                     - 상태는 바로 보내고 품질 기록은 모아서 보낸다. 응답을 받지 못하면 같은 `event_id`로 다시 보내고, 서버는 이미 처리한 `event_id`를 건너뛴다.
                     - 하나라도 형식이 틀리면 422, 지원하지 않는 종류면 501이고 묶음 전체를 처리하지 않는다. 하나씩 나눠 다시 보내고, 그래도 거절된 것만 버린다.
                     - `quality.recorded`에 음성과 대화 내용은 넣지 않는다.
-                    - `utterance.finalized`(P1)와 `glossary.candidate`(P2)는 필드가 미정이라 넣지 않았다.\
+                    - `utterance.finalized`의 글은 통역 확인 요청에 쓰려고 Redis에 최대 30분 둔다. 나갔거나 필수 동의가 꺼진 화자의 글과, 지금 안내에 동의하기 전에 시작한 말은 버린다.
+                    - `glossary.candidate`(P2)는 필드가 미정이라 넣지 않았다.\
                     """)
     @SecurityRequirement(name = "workerToken")
     @ApiResponse(responseCode = "204", description = "처리 완료. 응답 본문 없음")
@@ -47,6 +55,20 @@ class AiEventController {
         for (var event : request.events()) {
             if (event instanceof InterpretationStatusEvent status) statuses.receive(status);
             else if (event instanceof QualityRecordedEvent recorded) quality.save(recorded);
+            else if (event instanceof UtteranceFinalizedEvent finalized) keep(finalized);
         }
+    }
+
+    private void keep(UtteranceFinalizedEvent event) {
+        var data = event.data();
+        utterances.keep(
+                new RoomParticipant(event.roomId(), data.participantId()),
+                data.utteranceId(),
+                data.sourceLang(),
+                data.sourceText(),
+                data.translations(),
+                data.listeners(),
+                data.startedAt(),
+                event.at());
     }
 }
