@@ -287,12 +287,7 @@ export const panels = {
       "audit",
     ],
   },
-  "server-invites": {
-    title: "초대 링크 관리",
-    empty: "발급된 서버 초대 링크가 없어요.",
-    submit: "초대 링크 만들기",
-    links: ["server-options"],
-  },
+  "server-invites": { title: "초대 링크 관리" },
   glossary: {
     title: "용어집",
     search: "용어 검색",

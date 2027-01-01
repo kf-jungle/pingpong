@@ -63,6 +63,7 @@
 | 보류 | 그룹 참여자 초대·나가기 | 이번 API에 없다 | 웹 화면을 만들 때 필요 여부 확인 |
 | 보류 | 차단 사실을 더 숨기는 방법 | 전송 거절만으로 짐작할 수 있다 | PP-110에서 개인정보 설정과 함께 검토 |
 | 보류 | 새 DM의 실시간 알림 | 개인 소켓이 없다 | `/ws/me` 연결 후 |
+| 미결정 | [개인정보 안내](../../../frontend/src/features/account/PrivacyNotice.tsx)에 DM 참여자와 차단 목록 추가 | 저장하는 정보가 늘어 안내도 바꿔야 한다. 이번 범위에서 웹 화면을 뺐다 | PP-50 서버를 병합하기 전에 이 PR에 넣을지 결정 |
 
 <a id="check"></a>
 
@@ -70,7 +71,7 @@
 
 | 상태 | 검증할 동작과 환경 | 관찰 결과와 근거 또는 미검증 사유 | 남은 한계와 다음 검사 |
 |---|---|---|---|
-| 검증 완료 | PostgreSQL·Redis Testcontainers, 백엔드 전체 407건 | 모두 통과. 첫 실행에서는 다른 시험 서버들과 함께 돌리던 중 Redis 연결 실패로 3건이 실패했고, 이후 두 번의 전체 실행에서는 재현되지 않았다. [DM 시험](../../../backend/src/test/java/com/pingpong/api/dm/DmTests.java) · [차단 시험](../../../backend/src/test/java/com/pingpong/api/friend/BlockTests.java) | 메시지 저장은 포함하지 않는다 |
+| 검증 완료 | PostgreSQL·Redis Testcontainers, 서버 초대(PP-59)가 들어간 `main`과 합친 백엔드 전체 425건 | 모두 통과. 합치기 전 407건을 처음 실행할 때는 다른 시험 서버들과 함께 돌리던 중 Redis 연결 실패로 3건이 실패했고, 이후 전체 실행에서는 재현되지 않았다. [DM 시험](../../../backend/src/test/java/com/pingpong/api/dm/DmTests.java) · [차단 시험](../../../backend/src/test/java/com/pingpong/api/friend/BlockTests.java) | 메시지 저장은 포함하지 않는다 |
 | 검증 완료 | 코드를 일부러 망가뜨린 네 가지 경우 | 관계 잠금, 대기 요청 삭제, 잠그는 순서, 양방향 차단 확인을 각각 없애면 시험이 실패했다 | 없음 |
 | 검증 완료 | 로컬 서버에 회원 세 명이 이메일로 로그인 | 생성 201·재사용 200, 비참여자 숨김 403, 차단 중 생성·친구 요청 403, 해제 직후 200. 동시에 시작한 40건에서 방 하나, 차단과 20번 겹쳐도 차단 뒤 허용된 요청 없음 | 배포 서버는 병합 후 확인 |
 | 검증 완료 | [메시지 PR 256](https://github.com/kf-jungle/pingpong/pull/256)과 합친 임시 코드 | 충돌한 `ChannelAccess`와 `DirectMessageAccess`를 정리한 뒤 DM 전송, 차단 시 거절, 해제 후 전송, 파티 초대 카드 저장과 채팅·친구 시험 통과 | 두 PR이 병합되면 `main`에서 다시 확인 |

@@ -159,7 +159,7 @@ sequenceDiagram
 | `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내 |
 | `ROOM_REENTRY_DENIED` | 403 | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회하거나 재입장을 요청함. 방이 끝날 때까지 재입장할 수 없음 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
-| `INVITE_EXPIRED` | 410 | 초대 만료, 방 종료 |
+| `INVITE_EXPIRED` | 410 | 만료되거나 지운 초대, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |
 | `ROOM_SESSION_CHANGED` | 409 | 복귀 대상이나 버전이 바뀌었거나 다른 화면의 연결을 옮길지 확인이 필요하다. 현재 참여를 다시 조회한다. |
 | `IN_ROOM_ON_OTHER_DEVICE` | 409 | 회원이 다른 기기에서 방에 참여 중. 다시 조회해도 같은 응답이므로 안내만 한다. |

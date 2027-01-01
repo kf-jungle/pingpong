@@ -6,6 +6,7 @@ Read this before writing code that touches servers, channels, channel messages, 
 - Schema: [`V20261229_1710__create_server_channels.sql`](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)
 - Access check: [`ChannelAccess`](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)
 - Create and read servers, categories and channels (PP-57): [`ServerService`](../../backend/src/main/java/com/pingpong/api/server/ServerService.java), tests in [`ServerServiceTests`](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)
+- Invite links (PP-59): [`ServerInviteService`](../../backend/src/main/java/com/pingpong/api/server/ServerInviteService.java), tests in [`ServerInviteTests`](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java). The only way into someone else's server
 - Web menu: [`ServerSwitch`](../../frontend/src/features/channel/ServerSwitch.tsx) switches servers, [`ServerChannels`](../../frontend/src/features/channel/ServerChannels.tsx) lists the channels. The address (`server_id`, `channel_id`) alone decides what is open
 - Working example and tests: [`ChannelAccessTests`](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)
 
@@ -15,8 +16,9 @@ Read this before writing code that touches servers, channels, channel messages, 
 |---|---|---|
 | `servers` | a server | `owner_user_id` is the only place that says who owns it |
 | `server_members` | one member of one server | includes the owner. No channel column |
+| `server_invites` | one invite link | [PP-59](#pp-59). Ended links stay, so a deleted link answers 410 and an unknown one 404 |
 | `server_member_roles` | one assigned role for one server member | [PP-102](#pp-102) supports only `admin`. Ownership stays in `servers` |
-| `server_custom_roles` | a [server-defined role](#pp-103) | Name, color, position and the two management permissions |
+| `server_custom_roles` | a [server-defined role](#pp-103) | Name, color, position and three permissions: manage members, manage channels, create invites |
 | `server_custom_role_assignments` | a member holding one server-defined role | Both references include the server ID. Leaving or deleting the role removes the assignment |
 | `channel_categories` | a heading that groups channels | belongs to one server |
 | `channels` | a server channel or a DM | `type`: `text`, `voice`, `announcement`, `direct`, `group` |
@@ -37,6 +39,8 @@ Call `ChannelAccess.require(userId, channelId, permission)` before the action. I
 4. Members of a group DM and other server members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`. Blocks do not affect a group.
 
 Creating a category or a channel is for the owner only. `ServerService` checks this through the `server_member_access` view. Managing an existing channel uses `ServerAccess.requireManageChannel` instead. The web shows the add buttons from `can_create_channel` in `GET /servers/{server_id}` and does not work out ownership itself.
+
+Inviting people uses `ServerAccess.canInvite`: the owner, administrators and members whose role has `create_invites`. A link works only while its creator still passes this check.
 
 ## Do not break these
 
@@ -76,9 +80,9 @@ The earlier proposal for a built-in moderator role was superseded by [PP-103](#p
 
 ## Not decided
 
-- `server.updated` after creating a category or a channel. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
+- `server.updated` after creating a category or a channel, or after someone joins. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
 - Whether PP-104 also stores denials, and which rule wins when a user's own setting and a role setting conflict.
-- Leaving or deleting a server. No leave API exists. Removing a membership now cascades to its role assignments only.
+- Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerInviteService.join` must refuse a banned user. Removing a membership now cascades to its role assignments only.
 
 ## Check
 
@@ -190,6 +194,62 @@ PP-32의 서버 명단에는 소유자와 일반 멤버만 구분된다. 문자 
 
 2026-12-30 [서버 시험](../../backend/src/test/java/com/pingpong/api/member/ServerMemberTests.java)에서 자기 승격 차단, 반복 지정·회수, 탈퇴 시 배정 삭제와 회수 후 관리 거절을 확인했다. [웹과 서버 연동](../api-integration.md)은 테스트 세션과 로컬 Chromium·Spring·PostgreSQL·Redis로 확인했다. 실제 로그인과 서버 선택, 채널·멤버 관리 API에서의 공용 검사 호출, 배포 시험은 남아 있다.
 
+<a id="pp-59"></a>
+
+## PP-59 서버 초대 링크
+
+### 1. 설계 배경 및 목적
+
+서버를 만들어도 다른 사람이 들어올 방법이 없었다. 링크를 받은 회원이 서버를 확인하고 한 번에 가입하게 한다. 횟수 제한, 멤버 내보내기, 가입 알림은 이번에 제외한다.
+
+### 2. 기존 구조와 문제점
+
+- 초대 API 다섯 개는 501을 반환했고 초대를 저장할 테이블이 없었다.
+- 명세는 멤버 누구나 초대하게 했고, 이슈는 소유자가 초대를 관리한다고 적어 서로 달랐다.
+
+### 3. 검토한 대안 및 장단점
+
+| 항목 | 대안 | 장점 | 단점 | 결과 |
+|---|---|---|---|---|
+| 초대하는 사람 | 멤버 누구나 | 친구가 친구를 바로 부른다 | 소유자가 모르는 사람이 들어온다 | 제외 |
+| 초대하는 사람 | 소유자와 관리자만 | 규칙이 단순하다 | 초대만 맡길 사람도 관리자로 만들어야 한다 | 제외 |
+| 초대하는 사람 | 멤버 관리 권한이 있는 역할도 포함 | 새 권한이 필요 없다 | 초대만 맡기거나 초대만 막을 수 없다 | 제외 |
+| 초대하는 사람 | 역할에 초대하기 권한을 따로 둠 | 누가 부를지 소유자가 역할마다 정한다 | 역할 테이블과 화면에 권한이 하나 늘어난다 | 선택 |
+| 링크 개수 | 여러 개 | 올린 곳마다 따로 끊는다 | 목록이 쌓이고 개수 제한이 필요하다 | 제외 |
+| 링크 개수 | 한 사람당 서버마다 하나 | 무엇이 유효한지 헷갈리지 않는다 | 새로 만들면 앞 링크가 끝난다 | 선택 |
+| 기간 | 만료 없음만 | 고를 것이 없다 | 퍼진 링크가 계속 열려 있다 | 제외 |
+| 기간 | 1일, 7일, 만료 없음 | 퍼진 링크가 저절로 끝난다 | 고를 것이 하나 늘어난다 | 선택. 처음 값은 7일 |
+| 횟수 제한 | 함께 넣기 | 인원을 정해 부른다 | 동시에 가입할 때의 계산과 화면이 늘어난다 | 다음으로 미룸 |
+
+### 4. 최종 결정과 선택 이유
+
+- 소유자와 관리자는 항상 초대할 수 있다. 다른 멤버는 초대하기(`create_invites`)가 켜진 역할을 맡았을 때 초대한다. 이미 만든 역할은 꺼진 채로 둔다. 판정은 `ServerAccess.canInvite` 한 곳에서 한다.
+- 링크는 만든 사람이 지금도 초대할 수 있을 때만 동작한다. 권한을 회수하면 그 사람이 퍼뜨린 링크도 함께 멈춘다. 권한을 돌려주면 기간이 남은 링크도 다시 동작한다.
+- 역할을 바꾸는 요청과 초대를 만들거나 가입하는 요청은 서버 행을 잠가 차례로 처리한다. 권한 회수가 끝난 뒤에 그 권한으로 가입이 저장되는 일을 막는다.
+- 만든 사람과 소유자가 링크를 지운다. 다른 사람의 링크는 볼 수만 있다. 목록을 보면 링크를 퍼뜨릴 수 있으므로 초대할 수 있는 사람에게만 보여 준다.
+- 끝난 링크를 남겨 만료(410)와 없는 링크(404)를 구분한다. 코드는 방 초대 링크처럼 무작위 UUID로 만든다.
+- 링크 화면은 로그인하지 않아도 서버 이름과 인원을 보여 준다. 로그인한 뒤에는 같은 초대 화면으로 돌아온다. 게스트는 가입할 수 없다.
+
+### 5. 의사결정 변경 이력
+
+| 날짜 | 변경 | 이유 |
+|---|---|---|
+| 2026-12-31 | 초대하는 사람을 멤버 누구나에서 소유자와 관리자로 변경 | 서버 소유자가 초대할 사람의 범위를 정하게 한다 |
+| 2026-12-31 | PP-103의 역할에 초대하기 권한을 추가 | 관리자로 만들지 않고도 초대를 맡길 수 있게 한다. PP-103이 먼저 합쳐져 이번에 넣었다 |
+| 2026-12-31 | 만료 없음만 두던 명세에 1일과 7일을 추가 | 퍼진 링크가 저절로 끝나게 한다 |
+
+### 6. 미결정 사항 및 보류 사유·재검토 조건
+
+| 항목 | 보류한 이유 | 다시 볼 때 |
+|---|---|---|
+| 사용 횟수 제한 | 기간과 만드는 사람을 이미 제한했다 | 사용자가 요청할 때 |
+| 가입을 멤버에게 알리는 `server.updated` | 서버 멤버에게 보내는 소켓이 없다 | 소희와 회원 소켓을 정할 때 |
+| 멤버 내보내기와 차단 | 링크를 지워도 이미 가입한 사람은 남는다. 차단한 사람이 링크로 다시 들어오는 것도 막아야 한다 | 내보내기와 차단 API를 만들 때 |
+
+### 7. 검증 결과 및 남은 한계
+
+2026-12-31 [서버 시험](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java)에서 권한, 역할의 초대하기 켜고 끄기, 기간, 동시에 만들기, 권한 회수와 겹친 가입, 반복 가입, 삭제, 만든 사람의 권한 회수를 실제 PostgreSQL로 확인했다. 로컬 Chromium·Spring·PostgreSQL·Redis에서는 두 회원으로 역할에 초대하기 켜기, 링크 만들기, 로그인 뒤 돌아오기, 가입, 다시 가입, 지운 링크의 만료 안내를 확인했다. 배포 서버와 실제 Google 로그인은 확인하지 않았다.
+
 <a id="pp-103"></a>
 
 ## 서버별 역할과 겸임 (PP-103)
@@ -213,7 +273,7 @@ PP-102의 `server_member_roles`는 `admin`만 저장한다. 명단의 `role`도 
 
 [새 테이블](../../backend/src/main/resources/db/migration/V20261231_1403__server_custom_roles.sql)의 배정은 서버와 멤버, 서버와 역할을 각각 복합 외래 키로 참조한다. 탈퇴나 역할 삭제 시 해당 배정만 함께 지운다. 이전 버전으로 복구할 때는 웹과 API를 함께 되돌리고 테이블을 보존한다. 이전 API는 추가 역할을 사용하지 않으므로 재배포 전 남은 배정을 확인한다.
 
-`server_management_access`는 멤버마다 두 권한을 각각 `BOOL_OR`로 합산한다. 최상위 역할만 적용하면 다른 역할로 받은 권한을 잃는다. 순위는 관리 대상과 비교할 때만 사용한다. 예를 들어 두 역할 중 하나에만 멤버 관리가 있어도 상대보다 높은 역할을 하나라도 가지고 있다면 그 상대를 관리할 수 있다. 동급이면 거절한다.
+`server_management_access`는 멤버마다 권한을 각각 `BOOL_OR`로 합산한다. 최상위 역할만 적용하면 다른 역할로 받은 권한을 잃는다. 순위는 관리 대상과 비교할 때만 사용한다. 예를 들어 두 역할 중 하나에만 멤버 관리가 있어도 상대보다 높은 역할을 하나라도 가지고 있다면 그 상대를 관리할 수 있다. 동급이면 거절한다.
 
 변경 요청은 같은 서버의 행을 잠근 뒤 소유자를 확인한다. 순서를 옮길 때는 이동 구간만 한꺼번에 갱신한다. 같은 서버에서 동시 편집을 직렬화하는 비용이 있지만 순위 중복과 배정 도중 삭제를 막는다. [웹](../../frontend/src/features/moderation/ServerRoles.tsx)은 응답이 유실되어도 쓰기를 반복하지 않고 명단과 역할 목록을 다시 조회한다. 편집할 때는 변경한 필드만 전송해 다른 화면에서 회수한 권한을 이름 변경으로 되살리지 않는다.
 
@@ -227,7 +287,7 @@ PP-102의 `server_member_roles`는 `admin`만 저장한다. 명단의 `role`도 
 
 ### 6. 미결정 사항 및 보류 사유·재검토 조건
 
-채널별 예외, 초대, 음성 접속·발언은 PP-104에서 별도로 정한다. 기존 채널 편집·삭제와 비공개 채널 접근은 PP-105 연동 때 담당자와 확인한다. 기존 [문자 채널 접근 검사](../features/chat.md#server)는 유지한다.
+채널별 예외, 음성 접속·발언은 PP-104에서 별도로 정한다. 초대 권한은 [PP-59](#pp-59)에서 역할에 추가했다. 기존 채널 편집·삭제와 비공개 채널 접근은 PP-105 연동 때 담당자와 확인한다. 기존 [문자 채널 접근 검사](../features/chat.md#server)는 유지한다.
 
 ### 7. 검증 결과 및 남은 한계
 

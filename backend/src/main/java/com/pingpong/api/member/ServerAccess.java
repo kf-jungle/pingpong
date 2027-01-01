@@ -48,6 +48,30 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
+    /** 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버가 초대 링크를 만들고 본다. */
+    public boolean canInvite(String userId, String serverId) {
+        return allowed(
+                jdbc.sql(
+                                """
+                                SELECT create_invites FROM server_management_access
+                                WHERE server_id = :server AND user_id = :actor
+                                """)
+                        .param("server", serverId)
+                        .param("actor", userId));
+    }
+
+    public void requireInvite(String userId, String serverId) {
+        if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
+    /** 권한을 확인한 뒤 저장할 때까지 역할 변경을 기다리게 한다. 역할 변경 중이면 끝난 뒤의 권한으로 확인한다. */
+    public void holdPermissions(String serverId) {
+        jdbc.sql("SELECT 1 FROM servers WHERE server_id = :server FOR SHARE")
+                .param("server", serverId)
+                .query(Integer.class)
+                .optional();
+    }
+
     // 소유자 확인과 서버별 순서 변경·배정을 하나의 트랜잭션으로 묶는다.
     void lockOwner(String actor, String serverId) {
         requireAllowed(
@@ -58,8 +82,10 @@ public class ServerAccess {
     }
 
     private static void requireAllowed(JdbcClient.StatementSpec query) {
-        if (!query.query(Boolean.class).optional().orElse(false)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        if (!allowed(query)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
+    private static boolean allowed(JdbcClient.StatementSpec query) {
+        return query.query(Boolean.class).optional().orElse(false);
     }
 }

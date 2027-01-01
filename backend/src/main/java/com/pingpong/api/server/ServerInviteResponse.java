@@ -16,4 +16,5 @@ record ServerInviteResponse(
                 @Schema(
                         description = "만료 시각. 만료 기한이 없으면 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
-                Instant expiresAt) {}
+                Instant expiresAt,
+        @Schema(description = "내가 지울 수 있는지. 만든 사람과 서버 소유자만 `true`") boolean canDelete) {}
