@@ -23,6 +23,7 @@ const term = (en: string) => ({
   source_lang: "ko",
   meaning: null as string | null,
   translations: { en },
+  all_games: false,
   created_by: "p_1",
 });
 const defaultTerm = (
@@ -77,6 +78,7 @@ function reopen(speakLang: "ko" | "en" = "ko", map: string | null = null) {
         speakLang={speakLang}
         game="pubg"
         map={map}
+        host={false}
       />
     </QueryClientProvider>,
   );
@@ -423,6 +425,36 @@ test("고치던 용어에서 AI가 만든 번역이 지워져도 취소할 수 �
   click("취소");
   expect(screen.queryByLabelText("영어 번역")).toBeNull();
   expect(screen.getByText("camping")).toBeTruthy();
+});
+
+test("쓰는 곳을 고르지 않으면 보내지 않고, 고르면 모든 게임에서 쓸지 보낸다", async () => {
+  items = [{ ...term("finish him"), all_games: true }];
+  reopen();
+  onSave = () => Promise.resolve(Response.json(items[0]));
+  await startEditing();
+  const scope = (name: string) =>
+    screen.getByRole<HTMLInputElement>("radio", { name });
+  // 이미 모든 게임에서 쓰는 용어는 그대로 보여 준다.
+  expect(scope("모두").checked).toBe(true);
+  change("영어 번역", "finish it");
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).not.toHaveProperty("all_games");
+
+  await startEditing();
+  fireEvent.click(scope("배틀그라운드"));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]).toMatchObject({ all_games: false });
+
+  click("추가");
+  expect(scope("배틀그라운드").checked).toBe(true);
+  change("한국어 용어", "영민");
+  change("영어 번역", "Youngmin");
+  fireEvent.click(scope("모두"));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(3));
+  expect(saves()[2]).toMatchObject({ source_text: "영민", all_games: true });
 });
 
 test("뜻만 바꾸면 번역은 그대로라고 저장하기 전에 알린다", async () => {

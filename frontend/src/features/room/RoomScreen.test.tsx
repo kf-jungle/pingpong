@@ -33,7 +33,7 @@ import * as accountApi from "../account/accountApi";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
-import { reconnectRoomSession } from "./roomSession";
+import { reconnectRoomSession, useRoomSession } from "./roomSession";
 import { RoomScreen } from "./RoomScreen";
 import { beginEntry, canRetryInvite, needsConfirmation } from "./entryWarning";
 import { useRoomCall } from "./roomCall";
@@ -2182,6 +2182,54 @@ test("방장이 공개 범위를 바꿀 때 방 토큰만 보내고 중복 요�
     screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
   ).toBe("012345");
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("방장은 게임과 맵을 함께 바꾸고, 다른 참여자는 지금 게임만 본다", async () => {
+  useSession.setState({ current });
+  const info = await details("012345").json();
+  const game = { game: "valorant", map: null };
+  const changed = delayedResponse();
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        ...info,
+        room: { ...info.room, game: "pubg", map: "erangel" },
+      }),
+    )
+    .mockReturnValueOnce(changed.promise);
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("button", { name: "설정" }));
+  const dialog = within(screen.getByRole("dialog", { name: "방 설정" }));
+  expect(dialog.getByText("게임 · 배틀그라운드 · 에란겔")).toBeDefined();
+  const button = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "게임 바꾸기",
+  });
+  expect(button.disabled).toBe(true);
+  fireEvent.change(dialog.getByLabelText("게임"), {
+    target: { value: "valorant" },
+  });
+  // 고른 게임에 맵이 없으면 맵을 고르지 않는다.
+  expect(dialog.queryByLabelText("맵")).toBeNull();
+  fireEvent.click(button);
+  expect(button.textContent).toBe("변경 중…");
+  fireEvent.click(button);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/rooms/" + current.roomId,
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify(game) }),
+  );
+  changed.resolve(Response.json({ ...info.room, ...game }));
+  await dialog.findByText("게임 · 발로란트");
+
+  act(() =>
+    useRoomSession.setState(({ room }) => ({
+      room: room && { ...room, hostParticipantId: "p_new" },
+    })),
+  );
+  expect(dialog.getByText("게임 · 발로란트")).toBeDefined();
+  expect(dialog.queryByRole("button", { name: "게임 바꾸기" })).toBeNull();
 });
 
 test("공개 전환이 거절되면 새 방장을 다시 조회하고 이전 방장의 변경 버튼을 숨긴다", async () => {

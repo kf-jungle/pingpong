@@ -14,6 +14,8 @@ export type RoomTermInput = {
   translations: Record<string, string>;
   /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
   oldTranslations: Record<string, string>;
+  /** 모든 게임에서 쓸지. 보내지 않으면 새 용어는 지금 게임에서만 쓰고, 있던 용어는 그대로 둔다. */
+  allGames?: boolean;
 };
 
 export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
@@ -46,6 +48,7 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
       meaning: term.meaning,
       translations: term.translations,
       old_translations: term.oldTranslations,
+      all_games: term.allGames,
     },
   });
 }
@@ -123,7 +126,7 @@ export function deleteRoomTerm(
   });
 }
 
-const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+export const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
 
 export function previewErrorMessage(error: unknown): string {
   if (aiLimitReached(error))

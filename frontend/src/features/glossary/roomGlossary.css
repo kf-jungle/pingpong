@@ -412,6 +412,121 @@
   color: #6b7180;
 }
 
+.term-actions {
+  display: flex;
+  gap: 8px;
+}
+.term-scope {
+  display: grid;
+  grid-template-columns: var(--label) max-content;
+  align-items: center;
+  min-height: var(--field);
+}
+.term-scope > span {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+
+/* 저장한 용어집 */
+.cr-ui .room-terms .term-back {
+  margin: 0 0 -4px -8px;
+}
+.term-sets {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 0 8px;
+}
+.term-sets h3 {
+  margin-bottom: 8px;
+  color: var(--cr-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.term-sets form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+.term-sets form > :is(h3, p) {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+.term-sets form > p {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .term-sets :is(input, select) {
+  min-width: 0;
+  height: var(--field);
+  padding: 0 10px;
+  border: 1px solid var(--cr-line);
+  border-radius: 8px;
+  background: white;
+  color: #111318;
+  font: inherit;
+}
+.cr-ui .term-sets select {
+  max-width: 180px;
+}
+.cr-ui .room-terms .term-sets .term-note {
+  padding: 0;
+}
+.cr-ui .room-terms .term-sets .term-save {
+  --fill: var(--cr-accent);
+  --hover: #4920ad;
+  padding: 0 16px;
+  color: white;
+}
+.cr-ui .room-terms .term-sets .term-save:is(:disabled, [aria-disabled="true"]) {
+  --fill: #e3e5eb;
+  --hover: #e3e5eb;
+  color: #6b7180;
+}
+.term-set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cr-line);
+}
+.term-set b {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+}
+.term-set small {
+  grid-column: 1;
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.term-set div {
+  display: flex;
+  grid-area: 1 / 2 / 3;
+  gap: 4px;
+}
+.cr-ui .room-terms .term-set button {
+  --hover: #e5e7ed;
+  height: var(--action);
+  padding: 0 12px;
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-set button:disabled {
+  color: #6b7180;
+}
+.cr-ui .room-terms .term-set .term-load {
+  --fill: #efe6ff;
+  --hover: #e6d9ff;
+  color: var(--cr-accent);
+}
+.cr-ui .room-terms .term-set .term-load:disabled {
+  --fill: #f1f2f6;
+}
+.cr-ui .room-terms .term-set .term-remove {
+  color: #cd354c;
+}
+
 .term-rail {
   position: absolute;
   top: 14px;

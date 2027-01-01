@@ -179,6 +179,7 @@ export const termSchema = z
     source_lang: langSchema,
     meaning: z.string().nullable(),
     translations: z.record(z.string(), z.string()),
+    all_games: z.boolean(),
     created_by: z.string().min(1),
   })
   .transform((v) => ({
@@ -187,6 +188,7 @@ export const termSchema = z
     sourceLang: v.source_lang,
     meaning: v.meaning,
     translations: v.translations,
+    allGames: v.all_games,
     createdBy: v.created_by,
   }));
 export type Term = z.infer<typeof termSchema>;
@@ -248,8 +250,8 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("glossary.updated"),
     data: z.object({
-      action: z.enum(["upsert", "delete"]),
-      term: termSchema,
+      action: z.enum(["upsert", "delete", "reload"]),
+      term: termSchema.nullable(),
     }),
   }),
   z.object({

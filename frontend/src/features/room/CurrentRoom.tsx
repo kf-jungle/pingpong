@@ -33,7 +33,7 @@ import "./currentRoom.css";
 
 import {
   connectRoomSession,
-  changeRoomVisibility,
+  changeRoom,
   leaveRoomSession,
   refreshRoomSession,
   issueRoomCode,
@@ -47,6 +47,7 @@ import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomGameSettings } from "./RoomGameSettings";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
 import { RoomGlossary } from "../glossary/RoomGlossary";
@@ -749,8 +750,9 @@ function RoomView({
   }
   const leaving = useRoomSession((s) => s.leaving);
   const leaveError = useRoomSession((s) => s.leaveError);
-  const changingVisibility = useRoomSession((s) => s.changingVisibility);
-  const visibilityError = useRoomSession((s) => s.visibilityError);
+  const changingRoom = useRoomSession((s) => s.changingRoom);
+  const changingVisibility = !!changingRoom && "visibility" in changingRoom;
+  const roomChangeError = useRoomSession((s) => s.roomChangeError);
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
@@ -846,12 +848,12 @@ function RoomView({
                 </small>
                 <button
                   type="button"
-                  disabled={leaving || changingVisibility}
+                  disabled={leaving || !!changingRoom}
                   onClick={() =>
-                    void changeRoomVisibility(
-                      session,
-                      room.visibility === "public" ? "private" : "public",
-                    )
+                    void changeRoom(session, {
+                      visibility:
+                        room.visibility === "public" ? "private" : "public",
+                    })
                   }
                 >
                   {changingVisibility
@@ -860,11 +862,14 @@ function RoomView({
                       ? "비공개로 변경"
                       : "공개로 변경"}
                 </button>
-                {visibilityError && <p role="alert">{visibilityError}</p>}
+                {roomChangeError && "visibility" in roomChangeError.change && (
+                  <p role="alert">{roomChangeError.message}</p>
+                )}
               </>
             )}
           </section>
         )}
+        {session && <RoomGameSettings session={session} room={room} />}
         {session && (
           <button type="button" onClick={() => setPanel("language")}>
             <Languages size={19} aria-hidden="true" />
@@ -898,6 +903,7 @@ function RoomView({
             speakLang={room.speakLang}
             game={room.game}
             map={room.map}
+            host={host}
           />
         </RoomDialog>
       )

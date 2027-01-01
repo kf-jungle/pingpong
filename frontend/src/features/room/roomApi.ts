@@ -159,15 +159,15 @@ export function searchPublicParties(
   });
 }
 
-export function updateRoomVisibility(
-  session: RoomSession,
-  visibility: RoomInfo["visibility"],
-) {
+export type RoomChange =
+  Pick<RoomInfo, "visibility"> | Pick<RoomInfo, "game" | "map">;
+
+export function updateRoom(session: RoomSession, change: RoomChange) {
   requireRoomConnection();
   return roomRequest("R031", roomInfoSchema, {
     params: { room_id: session.roomId },
     headers: { Authorization: "Bearer " + session.roomToken },
-    body: { visibility },
+    body: change,
   });
 }
 

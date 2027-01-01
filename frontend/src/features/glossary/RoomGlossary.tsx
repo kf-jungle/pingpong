@@ -8,12 +8,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Search } from "lucide-react";
+import { Library, Pencil, Plus, Search } from "lucide-react";
 import { aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
 import { gameName } from "../room/roomApi";
 import type { Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
+import { GlossarySets } from "./GlossarySets";
 import { headingHeight, IndexRail } from "./IndexRail";
 import {
   isSameWord,
@@ -57,11 +58,14 @@ export function RoomGlossary({
   speakLang,
   game,
   map,
+  host,
 }: {
   session: RoomTermSession;
   speakLang: Term["sourceLang"];
   game: string;
   map: string | null;
+  /** 방장만 저장한 용어집을 방에 불러온다. */
+  host: boolean;
 }) {
   const client = useQueryClient();
   const queryKey = roomTermsKey(session.roomId);
@@ -105,6 +109,7 @@ export function RoomGlossary({
     );
   }, [defaults.data, terms.data, viewer]);
 
+  const [showSets, setShowSets] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
   const [draft, setDraft] = useState<Draft>();
@@ -116,6 +121,7 @@ export function RoomGlossary({
   const openings = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   /** 마지막으로 적던 칸의 이름 */
   const lastField = useRef("");
   const searching = !!query.trim();
@@ -204,9 +210,9 @@ export function RoomGlossary({
   function focusRow(key?: string) {
     const row = key ? itemOf(key) : undefined;
     // 접히는 칸에는 초점을 둘 수 없다.
-    const button = (row ?? list.current)?.querySelector<HTMLElement>(
-      "button:not([inert] *)",
-    );
+    const button = row
+      ? row.querySelector<HTMLElement>("button:not([inert] *)")
+      : addButton.current;
     (button ?? searchInput.current)?.focus({ preventScroll: true });
   }
 
@@ -374,6 +380,7 @@ export function RoomGlossary({
       },
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
       oldTranslations: nowOf(draft)?.translations ?? {},
+      allGames: draft.allGames,
     });
   }
 
@@ -390,6 +397,10 @@ export function RoomGlossary({
         inRoom={terms.data?.find((term) => term.termId === of.termId)}
         byDefault={known}
         shown={nowOf(of)}
+        game={game}
+        allGames={
+          of.allGames ?? lookup(terms.data, wordKey(of))?.allGames ?? false
+        }
         tried={tried}
         busy={
           save.isPending
@@ -505,6 +516,7 @@ export function RoomGlossary({
   );
   const addAction = (
     <button
+      ref={addButton}
       type="button"
       className="term-add"
       aria-expanded={adding}
@@ -554,6 +566,19 @@ export function RoomGlossary({
         ? "번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요."
         : "";
   const loading = terms.isPending || defaults.isPending;
+  if (showSets)
+    return (
+      <GlossarySets
+        session={session}
+        game={game}
+        host={host}
+        hasTerms={!!terms.data?.length}
+        onBack={() => {
+          flushSync(() => setShowSets(false));
+          searchInput.current?.focus({ preventScroll: true });
+        }}
+      />
+    );
   return (
     <div
       className={"room-terms" + (viewer === "en" ? " english" : "")}
@@ -619,7 +644,21 @@ export function RoomGlossary({
                   <h3>
                     이 방 {terms.data && <span>{terms.data.length}</span>}
                   </h3>
-                  {addAction}
+                  <div className="term-actions">
+                    <button
+                      type="button"
+                      className="term-add"
+                      disabled={locked}
+                      onClick={() => {
+                        turn(undefined);
+                        setShowSets(true);
+                      }}
+                    >
+                      <Library size={14} strokeWidth={2.2} aria-hidden="true" />
+                      저장·불러오기
+                    </button>
+                    {addAction}
+                  </div>
                 </div>
                 <ul>
                   {newRow}

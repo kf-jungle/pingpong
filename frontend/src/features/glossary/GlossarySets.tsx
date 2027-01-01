@@ -1,0 +1,294 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { useMember } from "../account/account";
+import { gameName } from "../room/roomApi";
+import {
+  deleteGlossarySet,
+  deleteSetErrorMessage,
+  glossarySetsKey,
+  listGlossarySets,
+  loadGlossarySet,
+  loadSetErrorMessage,
+  maxSetNameLength,
+  saveGlossarySet,
+  saveSetErrorMessage,
+  type GlossarySet,
+} from "./glossarySetApi";
+import { roomTermsKey, type RoomTermSession } from "./roomTerms";
+
+const MINE = "";
+
+/** 이 방의 용어를 저장해 두고, 저장한 용어집을 이 방에 불러온다. */
+export function GlossarySets({
+  session,
+  game,
+  host,
+  hasTerms,
+  onBack,
+}: {
+  session: RoomTermSession;
+  game: string;
+  host: boolean;
+  /** 이 방에 저장할 용어가 있는지 */
+  hasTerms: boolean;
+  onBack: () => void;
+}) {
+  const client = useQueryClient();
+  const member = useMember();
+  const queryKey = glossarySetsKey(member?.userId);
+  const sets = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => listGlossarySets(signal),
+    enabled: !!member,
+    networkMode: "always",
+    retry: false,
+  });
+  const [name, setName] = useState("");
+  const [serverId, setServerId] = useState(MINE);
+  /** 지울지 한 번 더 묻고 있는 용어집 */
+  const [asking, setAsking] = useState<string>();
+  const back = useRef<HTMLButtonElement>(null);
+  // 누른 버튼이 사라져 키보드 위치가 창 밖으로 빠지지 않게 한다.
+  useEffect(() => back.current?.focus({ preventScroll: true }), []);
+
+  const reread = () => client.invalidateQueries({ queryKey });
+  const save = useMutation({
+    networkMode: "always",
+    mutationFn: () =>
+      saveGlossarySet(session.roomId, {
+        name: name.trim(),
+        serverId: serverId || undefined,
+      }),
+    onSuccess: () => setName(""),
+    // 실패해도 권한이 바뀌었거나 이미 저장됐을 수 있어 목록을 다시 읽는다.
+    onSettled: reread,
+  });
+  const load = useMutation({
+    networkMode: "always",
+    mutationFn: (set: GlossarySet) => loadGlossarySet(session, set.setId),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: roomTermsKey(session.roomId) }),
+  });
+  const remove = useMutation({
+    networkMode: "always",
+    mutationFn: (set: GlossarySet) => deleteGlossarySet(set.setId),
+    onSettled: reread,
+  });
+  const busy = save.isPending || load.isPending || remove.isPending;
+  /** 앞에서 한 일의 결과를 지워, 지금 한 일의 결과만 보여 준다. */
+  function start() {
+    setAsking(undefined);
+    save.reset();
+    load.reset();
+    remove.reset();
+  }
+
+  const { items = [], saveTo = [] } = sets.data ?? {};
+  // 고른 서버의 권한을 잃으면 내 용어집으로 돌아간다.
+  if (sets.data && serverId && !saveTo.some((it) => it.serverId === serverId))
+    setServerId(MINE);
+
+  const error = save.isError
+    ? saveSetErrorMessage(save.error)
+    : load.isError
+      ? loadSetErrorMessage(load.error)
+      : remove.isError
+        ? deleteSetErrorMessage(remove.error)
+        : undefined;
+  const status = save.isSuccess
+    ? "‘" + save.data.name + "’ 용어집으로 저장했어요."
+    : load.isSuccess
+      ? loadedMessage(load.data, load.variables)
+      : remove.isSuccess
+        ? "용어집을 지웠어요. 이미 불러온 방의 용어는 그대로예요."
+        : "";
+
+  return (
+    <div className="room-terms">
+      <div className="term-heading">
+        <button
+          type="button"
+          ref={back}
+          className="term-add term-back"
+          onClick={onBack}
+        >
+          <ArrowLeft size={14} strokeWidth={2.4} aria-hidden="true" />
+          용어 목록
+        </button>
+      </div>
+      <div className="term-list term-sets">
+        {!member ? (
+          <p className="term-note">
+            로그인하고 들어온 방에서는 용어집을 저장하고 다른 방에서 불러올 수
+            있어요.
+          </p>
+        ) : (
+          <>
+            <form
+              aria-label="이 방의 용어 저장"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (busy || !hasTerms || !name.trim()) return;
+                start();
+                save.mutate();
+              }}
+            >
+              <h3>이 방의 용어 저장</h3>
+              {hasTerms ? (
+                <>
+                  <input
+                    aria-label="용어집 이름"
+                    placeholder="예: 우리 팀 콜"
+                    maxLength={maxSetNameLength}
+                    value={name}
+                    readOnly={save.isPending}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                  <select
+                    aria-label="저장할 곳"
+                    value={serverId}
+                    disabled={save.isPending}
+                    onChange={(event) => setServerId(event.target.value)}
+                  >
+                    <option value={MINE}>내 용어집</option>
+                    {saveTo.map((server) => (
+                      <option key={server.serverId} value={server.serverId}>
+                        {server.name} 서버
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    className="term-save"
+                    disabled={busy}
+                    aria-disabled={!name.trim()}
+                  >
+                    {save.isPending ? "저장 중" : "저장"}
+                  </button>
+                </>
+              ) : (
+                <p>이 방에서 고친 용어가 있어야 저장할 수 있어요.</p>
+              )}
+            </form>
+            {error && (
+              <p role="alert" className="term-note">
+                {error}
+              </p>
+            )}
+            <p role="status" className={status ? "term-note" : "sr-only"}>
+              {status}
+            </p>
+            <section aria-label="저장한 용어집">
+              <h3>저장한 용어집</h3>
+              {sets.isPending ? (
+                <p className="term-note">용어집을 불러오고 있어요.</p>
+              ) : sets.isError ? (
+                <p role="alert" className="term-note">
+                  저장한 용어집을 불러오지 못했어요.
+                  <button type="button" onClick={() => void sets.refetch()}>
+                    다시 불러오기
+                  </button>
+                </p>
+              ) : items.length ? (
+                <ul>
+                  {items.map((set) => (
+                    <li key={set.setId} className="term-set">
+                      <b>{set.name}</b>
+                      <small>{describe(set)}</small>
+                      {asking === set.setId ? (
+                        <div>
+                          <button
+                            type="button"
+                            className="term-cancel"
+                            onClick={() => setAsking(undefined)}
+                          >
+                            취소
+                          </button>
+                          <button
+                            type="button"
+                            className="term-remove"
+                            aria-label={set.name + " 정말 삭제"}
+                            onClick={() => {
+                              start();
+                              remove.mutate(set);
+                            }}
+                          >
+                            정말 삭제
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          {set.canDelete && (
+                            <button
+                              type="button"
+                              className="term-cancel"
+                              aria-label={set.name + " 삭제"}
+                              disabled={busy}
+                              onClick={() => {
+                                start();
+                                setAsking(set.setId);
+                              }}
+                            >
+                              삭제
+                            </button>
+                          )}
+                          {host && (
+                            <button
+                              type="button"
+                              className="term-load"
+                              aria-label={set.name + " 불러오기"}
+                              disabled={busy}
+                              onClick={() => {
+                                start();
+                                load.mutate(set);
+                              }}
+                            >
+                              불러오기
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="term-note">아직 저장한 용어집이 없어요.</p>
+              )}
+              {!host && items.length > 0 && (
+                <p className="term-note">불러오기는 방장만 할 수 있어요.</p>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  function describe(set: GlossarySet) {
+    return [
+      set.server ? set.server.name + " 서버" : "내 용어집",
+      set.game && set.game !== game && gameName(set.game),
+      "용어 " + set.termCount + "개",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+}
+
+function loadedMessage(
+  { added, kept, hidden }: { added: number; kept: number; hidden: number },
+  set: GlossarySet,
+) {
+  if (!added) return "모두 이 방에 이미 있는 용어라 그대로 뒀어요.";
+  const now = added - hidden;
+  return [
+    now && now + "개를 불러왔어요. 다음 말부터 써요.",
+    hidden &&
+      set.game &&
+      hidden + "개는 방의 게임을 " + gameName(set.game) + "로 바꾸면 보여요.",
+    kept && kept + "개는 이 방에 이미 있어서 그대로 뒀어요.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
