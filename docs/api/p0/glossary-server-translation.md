@@ -278,6 +278,7 @@ P0 API 19개다.
 | `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지 | 현재 구현 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
 | `all_games` | boolean | X | 모든 게임에서 쓰면 `true`, 방의 지금 게임에서만 쓰면 `false`. 생략하면 새 용어는 `false`, 있던 용어는 그대로 | 명세 |
+| `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
 
 ```json
 {
@@ -317,6 +318,7 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 409 | `ROOM_GAME_CHANGED` | `game`이 방의 지금 게임과 다름. 사용자가 쓰는 곳을 다시 확인하고 저장하게 한다 |
 | 409 | `TERM_CONFLICT` | `old_translations`에 넣은 번역이 지금과 다르거나, 거기에 없는 언어를 그사이 다른 사람이 방에서 등록함 |
 | 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄 |
 | 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
@@ -377,6 +379,7 @@ P0 API 19개다.
 | `name` | string | O | 1~40자. 앞뒤 공백은 지움 | 명세 |
 | `room_id` | string | O | 용어를 복사할 방 | 명세 |
 | `server_id` | string | X | 서버 용어집으로 저장할 서버. 생략하면 내 용어집 | 명세 |
+| `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
 
 **응답** `201`. 위 `items[]`의 객체 하나.
 
@@ -384,6 +387,7 @@ P0 API 19개다.
 |---|---|---|
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않음 |
 | 403 | `FORBIDDEN` | 그 방의 참여자가 아니거나, 서버의 소유자·관리자·[`manage_glossary`](../rest.md#custom-roles)가 켜진 역할이 아님 |
+| 409 | `ROOM_GAME_CHANGED` | `game`이 방의 지금 게임과 다름 |
 | 422 | `INVALID_REQUEST` | 이름이 비었거나 40자를 넘음, 방에 저장할 용어가 없음 |
 
 ### DELETE /glossary-sets/{glossary_set_id}
@@ -419,7 +423,7 @@ P0 API 19개다.
 
 **참고**
 
-- 같은 말은 `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으며, 쓰는 게임이 겹치는 용어다.
+- 같은 말은 `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같은 용어다. 방의 것이 모든 게임용이거나 불러올 용어와 같은 게임용이면 방의 것을 둔다. 모든 게임용을 불러올 때는 방의 지금 게임용과 비교한다.
 - 하나라도 넣었으면 방 전체에 `action`이 `reload`인 WebSocket `glossary.updated`를 한 번 보낸다. 다음 발화부터 적용한다.
 
 ### POST /rooms/{room_id}/glossary/preview

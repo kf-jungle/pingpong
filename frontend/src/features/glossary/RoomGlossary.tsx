@@ -7,7 +7,12 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Library, Pencil, Plus, Search } from "lucide-react";
 import { aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
@@ -81,6 +86,8 @@ export function RoomGlossary({
     queryFn: ({ signal }) => listDefaultTerms(game, map, signal),
     // 기본 용어는 서버를 새로 배포할 때만 바뀐다.
     staleTime: Infinity,
+    // 게임이나 맵이 바뀌어 다시 읽는 동안에도 목록을 남겨, 적던 칸과 키보드 위치가 사라지지 않게 한다.
+    placeholderData: keepPreviousData,
     networkMode: "always",
     retry: false,
   });
@@ -169,6 +176,7 @@ export function RoomGlossary({
       setDraft((now) =>
         // 기다리는 동안 칸을 닫거나 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
         now?.opening !== asked.opening ||
+        now.game !== asked.game ||
         now.sourceText !== asked.sourceText ||
         now.sourceLang !== asked.sourceLang ||
         now.meaning !== asked.meaning ||
@@ -264,6 +272,7 @@ export function RoomGlossary({
         id: key,
         opening: ++openings.current,
         termId: lookup(terms.data, key)?.termId,
+        game,
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
         translation: term.translations[targetOf(term.sourceLang)] ?? "",
@@ -280,6 +289,7 @@ export function RoomGlossary({
     turn({
       id: NEW,
       opening: ++openings.current,
+      game,
       sourceText,
       sourceLang: /[ㄱ-힣]/.test(sourceText)
         ? "ko"
@@ -307,11 +317,28 @@ export function RoomGlossary({
     if (list.current) list.current.scrollTop = 0;
   }
 
-  // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
   const isListed = (key: string) =>
     [...roomRows, ...gameRows].some((row) => row.key === key);
+  // 적는 사이 방의 게임이 바뀌면 적던 내용은 남기고, 비교할 번역만 새 게임의 것으로 바꾼다.
+  if (
+    draft &&
+    draft.game !== game &&
+    !defaults.isPlaceholderData &&
+    !terms.isFetching
+  )
+    setDraft({
+      ...draft,
+      // AI 번역은 앞 게임의 말로 만든 것이라 더는 맞지 않는다.
+      ...(draft.fromAi && { translation: "", fromAi: false }),
+      game,
+      moved: true,
+      seen: undefined,
+      conflicted: false,
+      termId: lookup(terms.data, draft.id)?.termId,
+    });
+  // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
   // 옮긴 뒤에는 용어도 바꿀 수 있으므로, 같은 용어가 다시 생겨도 그 줄로 돌아가지 않는다.
-  if (draft && draft.id !== NEW && !isListed(draft.id))
+  else if (draft && draft.id !== NEW && !isListed(draft.id))
     setDraft({ ...draft, id: NEW, termId: undefined });
   const adding = draft?.id === NEW;
   // 다른 사람이 용어를 바꿔 칸이 다른 묶음으로 옮겨져도, 적던 칸에서 키보드로 이어 적게 한다.
@@ -381,6 +408,7 @@ export function RoomGlossary({
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
       oldTranslations: nowOf(draft)?.translations ?? {},
       allGames: draft.allGames,
+      game: draft.game,
     });
   }
 
@@ -420,7 +448,9 @@ export function RoomGlossary({
               ? deleteErrorMessage(remove.error)
               : preview.isError
                 ? previewErrorMessage(preview.error)
-                : undefined
+                : of.moved
+                  ? `방의 게임이 ${gameName(of.game)}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.`
+                  : undefined
         }
         onChange={(change) => setDraft({ ...of, ...change })}
         onChangeSource={(change) =>
@@ -672,7 +702,13 @@ export function RoomGlossary({
                 <section data-group="game">
                   <div className="term-heading">
                     <h3>
-                      {gameName(game)} <span>{gameRows.length}</span>
+                      {defaults.isPlaceholderData ? (
+                        "용어를 불러오고 있어요"
+                      ) : (
+                        <>
+                          {gameName(game)} <span>{gameRows.length}</span>
+                        </>
+                      )}
                     </h3>
                   </div>
                   <ul>{renderRows(gameRows)}</ul>

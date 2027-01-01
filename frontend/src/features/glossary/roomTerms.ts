@@ -16,6 +16,8 @@ export type RoomTermInput = {
   oldTranslations: Record<string, string>;
   /** 모든 게임에서 쓸지. 보내지 않으면 새 용어는 지금 게임에서만 쓰고, 있던 용어는 그대로 둔다. */
   allGames?: boolean;
+  /** 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 서버가 저장하지 않는다. */
+  game: string;
 };
 
 export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
@@ -49,6 +51,7 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
       translations: term.translations,
       old_translations: term.oldTranslations,
       all_games: term.allGames,
+      game: term.game,
     },
   });
 }
@@ -155,6 +158,8 @@ export function saveErrorMessage(error: unknown): string {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "TERM_CONFLICT":
       return "다른 사람이 먼저 고치거나 지웠어요. 지금 번역을 확인하고 다시 저장해 주세요.";
+    case "ROOM_GAME_CHANGED":
+      return "방의 게임이 바뀌어 저장하지 않았어요. 쓰는 곳을 확인하고 다시 저장해 주세요.";
     case "INVALID_REQUEST":
       return "용어와 번역을 다시 확인해 주세요.";
     case "ROOM_TOKEN_INVALID":

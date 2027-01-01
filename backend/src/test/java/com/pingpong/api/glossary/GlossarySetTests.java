@@ -294,8 +294,18 @@ class GlossarySetTests {
     void matchesExamples() throws Exception {
         register("r_a/g_1", "뒷집", "back house", "");
         var request = example("glossary/set.create.request.json");
-        assertThat(request.propertyNames()).containsExactly("name", "room_id", "server_id");
-        var set = read(save("g_1", "r_a", "우리 팀 콜", "gs_s").andExpect(status().isCreated()));
+        var body =
+                request.toString()
+                        .replace(request.get("room_id").asString(), "r_a")
+                        .replace(request.get("server_id").asString(), "gs_s");
+        var set =
+                read(
+                        send(
+                                        "g_1",
+                                        post(SETS)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(body))
+                                .andExpect(status().isCreated()));
         var list = example("glossary/sets.response.json");
         var item = list.required("items").get(0);
         assertThat(set.propertyNames()).isEqualTo(item.propertyNames());
@@ -432,6 +442,49 @@ class GlossarySetTests {
                 .andExpect(jsonPath("$.game").value("valorant"))
                 .andExpect(jsonPath("$.term_count").value(1))
                 .andExpect(jsonPath("$.server").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("화면을 보는 사이 게임이 바뀌었으면 용어도 용어집도 저장하지 않는다")
+    void rejectsSaveForPreviousGame() throws Exception {
+        register("r_a/g_1", "영민", "Youngmin", ",\"all_games\":true,\"game\":\"pubg\"")
+                .andExpect(status().isCreated());
+        change("r_a/g_1", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+
+        register("r_a/g_2", "뒷집", "back house", ",\"old_translations\":{},\"game\":\"pubg\"")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROOM_GAME_CHANGED"));
+        assertThat(listed("r_a/g_1")).containsExactly("영민");
+        send(
+                        "g_1",
+                        post(SETS)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"배그 콜\",\"room_id\":\"r_a\",\"game\":\"pubg\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROOM_GAME_CHANGED"));
+        send("g_1", get(SETS)).andExpect(jsonPath("$.items", empty()));
+
+        register("r_a/g_2", "헤븐", "heaven", ",\"game\":\"valorant\"")
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("방의 같은 말이 다른 게임용이라 숨어 있으면, 불러온 모든 게임용 용어를 쓴다")
+    void loadsAllGamesTermOverHiddenOne() throws Exception {
+        register("r_a/g_1", "영민", "Youngmin", ",\"all_games\":true");
+        var set = saved(save("g_1", "r_a", "우리 팀 콜", "gs_s"));
+        register("r_b/g_3", "영민", "Young Min", "");
+
+        load("r_b/g_3", set).andExpect(jsonPath("$.kept").value(1));
+        change("r_b/g_3", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+        load("r_b/g_3", set)
+                .andExpect(jsonPath("$.added").value(1))
+                .andExpect(jsonPath("$.hidden").value(0));
+        assertThat(workerUses("r_b", "영민")).isEqualTo("Youngmin");
+
+        change("r_b/g_3", "{\"game\":\"pubg\"}").andExpect(status().isOk());
+        assertThat(workerUses("r_b", "영민")).as("방에서 고친 번역").isEqualTo("Young Min");
     }
 
     @Test

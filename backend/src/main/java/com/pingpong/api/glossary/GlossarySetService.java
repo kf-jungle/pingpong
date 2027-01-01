@@ -52,7 +52,7 @@ class GlossarySetService {
             access.holdPermissions(serverId);
             access.requireManageGlossary(userId, serverId);
         }
-        var terms = roomTerms.visibleEntries(request.roomId());
+        var terms = roomTerms.visibleEntries(request.roomId(), request.game());
         if (terms.isEmpty()) throw new ApiException(ErrorCode.INVALID_REQUEST);
 
         var setId = sets.insert(userId, serverId, Names.trim(request.name()), terms);

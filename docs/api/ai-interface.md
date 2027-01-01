@@ -259,7 +259,7 @@ sequenceDiagram
 |---|---|---|---|
 | P0 | `participant.joined`, `participant.left` | 참여자 한 명의 상태 | 즉시 |
 | P0 | `settings.updated` | 바뀐 언어, 통역 on/off, 목소리 복제 on/off | 다음 발화 |
-| P0 | `glossary.updated` | 새 `glossary_version` | 다음 발화 |
+| P0 | `glossary.updated` | 새 `glossary_version`. 방의 `game`이나 `map`이 바뀔 때도 보내므로 방 상태를 다시 읽는다 | 다음 발화 |
 | P0 | `voice_sample.deleted` | 지울 `voice_sample_id` | 즉시. 메모리의 특징값도 삭제 |
 | P0 | `agent.pending_ended` | 끝난 `command_id`, 요청한 참여자, `reply` | 즉시 |
 

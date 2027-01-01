@@ -42,6 +42,10 @@ export type Draft = {
   opening: number;
   /** 펼쳤을 때 방에 있던 용어. 그사이 다른 사람이 지우고 새로 등록한 용어를 지우지 않게 한다. */
   termId?: string;
+  /** 이 내용을 적을 때 방의 게임. 저장할 때 보내, 그사이 바뀐 게임의 용어로 저장되지 않게 한다. */
+  game: string;
+  /** 적는 사이 방의 게임이 바뀌었다. 쓰는 곳을 다시 확인하게 한다. */
+  moved?: boolean;
   sourceText: string;
   sourceLang: Language;
   translation: string;

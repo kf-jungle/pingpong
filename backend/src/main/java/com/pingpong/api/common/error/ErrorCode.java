@@ -38,6 +38,7 @@ public enum ErrorCode {
     VOICE_SAMPLE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "녹음이 너무 짧거나 시끄럽습니다."),
     VOICE_CLONE_UNAVAILABLE(HttpStatus.CONFLICT, "목소리 복제를 사용할 수 없습니다."),
     TERM_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 같은 용어를 먼저 바꿨습니다."),
+    ROOM_GAME_CHANGED(HttpStatus.CONFLICT, "방의 게임이 바뀌었습니다. 다시 확인해 주세요."),
     UTTERANCE_EXPIRED(HttpStatus.GONE, "이미 지워진 발화입니다."),
     AI_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "오늘 쓸 수 있는 AI 횟수를 다 썼습니다."),
     AI_FAILED(HttpStatus.BAD_GATEWAY, "AI 응답을 받지 못했습니다."),

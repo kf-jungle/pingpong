@@ -22,4 +22,6 @@ record RegisterTermRequest(
         @Schema(
                         description =
                                 "모든 게임에서 쓸지. `false`면 지금 방의 게임에서만 쓴다. 생략하면 새 용어는 `false`, 있던 용어는 그대로 둔다")
-                Boolean allGames) {}
+                Boolean allGames,
+        @Schema(description = "화면에서 보고 있던 방의 게임. 그사이 게임이 바뀌었는지 확인하는 데 사용", example = "pubg")
+                String game) {}

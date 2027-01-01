@@ -64,6 +64,7 @@ class GlossarySetController {
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "저장 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 참여 중인 방이 아니거나 그 서버에 저장할 권한이 없음")
+    @ApiResponse(responseCode = "409", description = "`ROOM_GAME_CHANGED`: 방의 게임이 그사이 바뀜")
     @ApiResponse(
             responseCode = "422",
             description = "`INVALID_REQUEST`: 이름이 비었거나 40자를 넘음, 방에 저장할 용어가 없음")

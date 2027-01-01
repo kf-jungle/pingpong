@@ -45,10 +45,15 @@ export function listGlossarySets(signal?: AbortSignal) {
 /** 지금 방에서 보이는 용어를 새 용어집으로 복사한다. 서버를 고르지 않으면 내 용어집이 된다. */
 export function saveGlossarySet(
   roomId: string,
-  set: { name: string; serverId?: string },
+  set: { name: string; serverId?: string; game: string },
 ) {
   return request("R050", glossarySet, {
-    body: { name: set.name, room_id: roomId, server_id: set.serverId },
+    body: {
+      name: set.name,
+      room_id: roomId,
+      server_id: set.serverId,
+      game: set.game,
+    },
   });
 }
 
@@ -73,10 +78,13 @@ export function loadGlossarySet(session: RoomTermSession, setId: string) {
 const codeOf = (error: unknown) =>
   error instanceof ApiError ? error.code : undefined;
 
-export function saveSetErrorMessage(error: unknown): string {
+export function saveSetErrorMessage(error: unknown, toServer: boolean): string {
   switch (codeOf(error)) {
     case "FORBIDDEN":
-      return "이 서버에 용어집을 저장할 권한이 없어요.";
+      // 내 용어집은 방에 참여 중이면 누구나 저장한다.
+      return toServer ? "이 서버에 용어집을 저장할 권한이 없어요." : roomEnded;
+    case "ROOM_GAME_CHANGED":
+      return "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임의 용어로 저장하려면 다시 저장해 주세요.";
     case "INVALID_REQUEST":
       return "이름과 이 방의 용어를 다시 확인해 주세요.";
     case "LOGIN_REQUIRED":

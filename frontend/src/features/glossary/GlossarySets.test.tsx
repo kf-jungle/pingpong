@@ -145,7 +145,7 @@ test("내 용어집이나 저장 권한이 있는 서버를 골라 저장하고 
   );
   expect(name.value).toBe("");
   expect(sent("POST").map(({ url, body }) => [url, body])).toEqual([
-    [sets, { ...createRequest, server_id: "s_2" }],
+    [sets, { ...createRequest, server_id: "s_2", game: "valorant" }],
   ]);
   await waitFor(() => expect(reads(sets)).toBe(2));
 });
@@ -202,6 +202,44 @@ test("지울 수 있는 용어집만 한 번 더 확인하고 지운다", async 
     "용어집을 지웠어요. 이미 불러온 방의 용어는 그대로예요.",
   );
 });
+
+test("누른 버튼이 지운 줄과 함께 사라져도 키보드 위치가 창 안에 남는다", async () => {
+  answer = () => {
+    list = { ...setsFixture, items: [shared] };
+    return new Response(null, { status: 204 });
+  };
+  await open(false);
+  await screen.findByText(mine.name);
+  click(mine.name + " 삭제");
+  screen.getByRole("button", { name: mine.name + " 정말 삭제" }).focus();
+  click(mine.name + " 정말 삭제");
+  await waitFor(() => expect(screen.queryByText(mine.name)).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "용어 목록" }),
+    ),
+  );
+});
+
+test.each([
+  ["FORBIDDEN", 403, "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요."],
+  [
+    "ROOM_GAME_CHANGED",
+    409,
+    "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임의 용어로 저장하려면 다시 저장해 주세요.",
+  ],
+])(
+  "내 용어집에 저장하지 못하면 %s의 이유를 알린다",
+  async (code, httpStatus, message) => {
+    answer = refuse(code, httpStatus);
+    await open();
+    fireEvent.change(await screen.findByLabelText("용어집 이름"), {
+      target: { value: "우리 팀 콜" },
+    });
+    click("저장");
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+  },
+);
 
 test.each([
   ["NOT_FOUND", 404, "지워졌거나 볼 수 없게 된 용어집이에요."],

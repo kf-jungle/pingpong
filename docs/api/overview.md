@@ -170,6 +170,7 @@ sequenceDiagram
 | `VOICE_SAMPLE_INVALID` | 422 | 너무 짧거나 시끄러운 녹음 |
 | `VOICE_CLONE_UNAVAILABLE` | 409 | 목소리 복제 준비 중이거나 5회 모두 실패 |
 | `TERM_CONFLICT` | 409 | 확인하는 사이 다른 사람이 같은 용어를 변경 |
+| `ROOM_GAME_CHANGED` | 409 | 용어를 적거나 저장하는 사이 방장이 방의 게임을 변경 |
 | `UTTERANCE_EXPIRED` | 410 | 역번역할 발화가 이미 지워짐 |
 | `AI_LIMIT_REACHED` | 429 | 오늘 쓸 수 있는 [AI 횟수](ai-interface.md#ai-daily-limit)를 다 씀 |
 | `AI_FAILED` | 502 | AI 응답 실패 또는 시간 초과 |

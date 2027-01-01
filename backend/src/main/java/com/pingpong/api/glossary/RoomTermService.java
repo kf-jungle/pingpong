@@ -70,18 +70,31 @@ public class RoomTermService {
 
     List<TermResponse> list(RoomParticipant me) {
         requireActive(me);
-        return visible(me.roomId()).stream().map(RoomTermService::toResponse).toList();
+        return visible(me.roomId(), findRoom(me.roomId()).game()).stream()
+                .map(RoomTermService::toResponse)
+                .toList();
     }
 
     /** 저장할 용어집에 담을 용어. 지금 방의 용어집 화면에 나오는 것과 같다. */
-    List<TermEntry> visibleEntries(String roomId) {
-        return visible(roomId).stream().map(RoomTerm::entry).toList();
+    List<TermEntry> visibleEntries(String roomId, @Nullable String seenGame) {
+        var game = findRoom(roomId).game();
+        requireSameGame(seenGame, game);
+        return visible(roomId, game).stream().map(RoomTerm::entry).toList();
     }
 
-    private List<RoomTerm> visible(String roomId) {
-        var room =
-                roomTerms.findRoom(roomId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return visible(roomTerms.findAll(roomId), room.game());
+    private RoomTerms.Room findRoom(String roomId) {
+        return roomTerms.findRoom(roomId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    private List<RoomTerm> visible(String roomId, String game) {
+        return visible(roomTerms.findAll(roomId), game);
+    }
+
+    /** 화면을 보는 사이 방장이 게임을 바꿨으면 거절한다. 그대로 저장하면 다른 게임의 용어가 된다. */
+    private static void requireSameGame(@Nullable String seen, String now) {
+        if (seen != null && !seen.equals(now)) {
+            throw new ApiException(ErrorCode.ROOM_GAME_CHANGED);
+        }
     }
 
     /**
@@ -96,16 +109,13 @@ public class RoomTermService {
         if (sourceText.isEmpty() || meaning.isEmpty()) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        var room =
-                roomTerms
-                        .findRoom(me.roomId())
-                        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var room = findRoom(me.roomId());
         var personId =
                 participation
                         .findPersonId(me.roomId(), me.participantId())
                         .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
 
-        var registered = visible(roomTerms.findAll(me.roomId()), room.game());
+        var registered = visible(me.roomId(), room.game());
         var current = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
         var oldMeaning =
                 registered.stream()
@@ -146,6 +156,7 @@ public class RoomTermService {
         }
 
         var room = lockRoom(me, token);
+        requireSameGame(request.game(), room.game());
         var defaults = defaultTerms.find(room.game(), room.map());
         var all = roomTerms.findAll(me.roomId());
         var before = visible(all, room.game());
@@ -219,7 +230,7 @@ public class RoomTermService {
         return toResponse(term);
     }
 
-    /** 저장한 용어집의 용어를 방에 복사한다. 쓰는 게임이 겹치는 같은 말이 방에 있으면 방의 것을 남긴다. */
+    /** 저장한 용어집의 용어를 방에 복사한다. 같은 말이 방에 있으면 방의 것을 남긴다. */
     @Transactional
     LoadGlossarySetResponse addAll(RoomParticipant me, List<TermEntry> terms, String token) {
         var room = lockRoom(me, token);
@@ -232,7 +243,7 @@ public class RoomTermService {
         var added = new ArrayList<TermEntry>();
         for (var term : terms) {
             var same = inRoom.getOrDefault(Key.of(term), List.of());
-            if (same.stream().anyMatch(it -> sharesGame(it.game(), term.game()))) continue;
+            if (same.stream().anyMatch(it -> covers(it.game(), term.game(), room.game()))) continue;
             roomTerms.insert(me.roomId(), me.participantId(), term);
             added.add(term);
         }
@@ -266,6 +277,16 @@ public class RoomTermService {
                 .filter(term -> sharesGame(term.game(), game))
                 .filter(term -> term.game() != null || !ofGame.contains(Key.of(term.entry())))
                 .toList();
+    }
+
+    /**
+     * 방에 있는 같은 말이 불러올 용어를 대신하는지 본다.
+     *
+     * <p>모든 게임용을 불러올 때 방의 것이 다른 게임용이면 지금 게임에는 쓸 용어가 없으므로 넣는다.
+     */
+    private static boolean covers(
+            @Nullable String inRoom, @Nullable String loaded, String roomGame) {
+        return inRoom == null || inRoom.equals(loaded == null ? roomGame : loaded);
     }
 
     /** null 은 모든 게임이라는 뜻이다. */

@@ -510,6 +510,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우. 이미 있는 용어면 생략할 때 전에 쓴 뜻을 남기고, 빈 글자를 보내면 지움
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
+- 화면에서 보던 방의 게임을 `game`으로 보내면, 그사이 방장이 게임을 바꾼 경우 `ROOM_GAME_CHANGED`
 - '통역 확인 요청'으로 시작한 교정이면 `utterance_id`도 전송 (P1)
 
 `POST /rooms/{room_id}/glossary/preview` 요청

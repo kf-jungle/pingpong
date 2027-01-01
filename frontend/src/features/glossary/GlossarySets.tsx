@@ -55,10 +55,11 @@ export function GlossarySets({
   const reread = () => client.invalidateQueries({ queryKey });
   const save = useMutation({
     networkMode: "always",
-    mutationFn: () =>
+    mutationFn: (to: string) =>
       saveGlossarySet(session.roomId, {
         name: name.trim(),
-        serverId: serverId || undefined,
+        serverId: to || undefined,
+        game,
       }),
     onSuccess: () => setName(""),
     // 실패해도 권한이 바뀌었거나 이미 저장됐을 수 있어 목록을 다시 읽는다.
@@ -90,7 +91,7 @@ export function GlossarySets({
     setServerId(MINE);
 
   const error = save.isError
-    ? saveSetErrorMessage(save.error)
+    ? saveSetErrorMessage(save.error, !!save.variables)
     : load.isError
       ? loadSetErrorMessage(load.error)
       : remove.isError
@@ -103,6 +104,12 @@ export function GlossarySets({
       : remove.isSuccess
         ? "용어집을 지웠어요. 이미 불러온 방의 용어는 그대로예요."
         : "";
+  // 누른 버튼은 그동안 잠기거나 지운 줄과 함께 사라진다.
+  const done = !!(error || status);
+  useEffect(() => {
+    if (done && document.activeElement === document.body)
+      back.current?.focus({ preventScroll: true });
+  }, [done, sets.data]);
 
   return (
     <div className="room-terms">
@@ -131,7 +138,7 @@ export function GlossarySets({
                 event.preventDefault();
                 if (busy || !hasTerms || !name.trim()) return;
                 start();
-                save.mutate();
+                save.mutate(serverId);
               }}
             >
               <h3>이 방의 용어 저장</h3>
