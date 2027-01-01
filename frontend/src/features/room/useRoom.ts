@@ -4,7 +4,7 @@ import type { Lang, RoomInfo } from "./roomSchemas";
 
 export type Room = Pick<
   RoomInfo,
-  "name" | "game" | "map" | "capacity" | "visibility"
+  "name" | "game" | "map" | "capacity" | "visibility" | "voiceChannel"
 > & {
   hostId: string;
   myId: string;

@@ -20,11 +20,17 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 class RoomRepository {
     record Room(
-            String name, String game, @Nullable String map, int capacity, Visibility visibility) {}
+            String name,
+            String game,
+            @Nullable String map,
+            @Nullable Integer capacity,
+            Visibility visibility,
+            @Nullable VoiceChannel voiceChannel) {}
 
     record PublicRoom(String roomId, PublicRoomResponse item) {}
 
@@ -50,9 +56,11 @@ class RoomRepository {
     record SavedSettings(InterpretationSettingsResponse settings, boolean speakLangChanged) {}
 
     private final JdbcClient db;
+    private final JsonMapper json;
 
-    RoomRepository(JdbcClient db) {
+    RoomRepository(JdbcClient db, JsonMapper json) {
         this.db = db;
+        this.json = json;
     }
 
     Optional<RoomParticipant> previousEntry(@Nullable EntryRequest request) {
@@ -178,26 +186,62 @@ class RoomRepository {
                 .update();
     }
 
+    // 사이드바의 수와 목록에 동일한 참여 조건을 적용한다. 요약에는 닉네임과 링크가 필요 없다.
+    private static final String PUBLIC_ROOMS =
+            """
+            FROM rooms r
+            JOIN room_invites i ON i.room_id = r.room_id AND i.is_link AND i.revoked_at IS NULL
+            JOIN participants p ON p.room_id = r.room_id AND p.left_at IS NULL
+            WHERE r.visibility = 'public'
+              AND NOT EXISTS (
+                  SELECT 1 FROM participants mine
+                  WHERE mine.room_id = r.room_id AND mine.user_id = :viewer
+                    AND (mine.left_at IS NULL OR mine.removed)
+              )
+              AND (CAST(:game AS text) IS NULL OR r.game = :game)
+              AND (CAST(:before AS text) IS NULL OR r.room_id < :before)
+            GROUP BY r.room_id, i.code
+            HAVING count(*) < r.capacity
+               AND (CAST(:lang AS text) IS NULL OR bool_or(p.speak_lang = :lang))
+            """;
+
+    long countPublicRooms(@Nullable String game, @Nullable Lang lang, String viewer) {
+        return db.sql("SELECT count(*) FROM (SELECT 1 " + PUBLIC_ROOMS + ") available")
+                .param("viewer", viewer)
+                .param("game", game)
+                .param("before", null)
+                .param("lang", lang == null ? null : lang.name().toLowerCase(Locale.ROOT))
+                .query(Long.class)
+                .single();
+    }
+
     List<PublicRoom> publicRooms(
-            @Nullable String game, @Nullable Lang lang, @Nullable String before, int limit) {
+            @Nullable String game,
+            @Nullable Lang lang,
+            @Nullable String before,
+            int limit,
+            @Nullable String sidebarViewer) {
+        // 통화가 확인된 사람만 명단에 싣는다. 재접속 대기 중인 사람은 방 정원에만 포함한다.
         // 언어 조건은 집계 후에 적용해야 다른 언어를 쓰는 참여자도 인원과 정원 비교에 포함된다.
         return db.sql(
                         """
                         SELECT r.room_id, r.name, r.game, r.map, r.capacity, i.code,
                                count(*) AS participants,
-                               array_agg(DISTINCT p.speak_lang ORDER BY p.speak_lang) AS langs
-                        FROM rooms r
-                        JOIN room_invites i ON i.room_id = r.room_id AND i.is_link AND i.revoked_at IS NULL
-                        JOIN participants p ON p.room_id = r.room_id AND p.left_at IS NULL
-                        WHERE r.visibility = 'public'
-                          AND (CAST(:game AS text) IS NULL OR r.game = :game)
-                          AND (CAST(:before AS text) IS NULL OR r.room_id < :before)
-                        GROUP BY r.room_id, i.code
-                        HAVING count(*) < r.capacity
-                           AND (CAST(:lang AS text) IS NULL OR bool_or(p.speak_lang = :lang))
-                        ORDER BY r.room_id DESC
-                        LIMIT :limit
-                        """)
+                               array_agg(DISTINCT p.speak_lang ORDER BY p.speak_lang) AS langs,
+                               COALESCE(jsonb_agg(jsonb_build_object(
+                                   'number', p.number, 'nickname', p.nickname, 'speak_lang', p.speak_lang
+                               ) ORDER BY p.number) FILTER (
+                                   WHERE CAST(:viewer AS text) IS NOT NULL AND p.livekit_sid IS NOT NULL
+                                     AND p.reconnect_deadline_at IS NULL
+                                     AND (p.resume_until IS NULL OR p.resume_until <= now())
+                               ), '[]'::jsonb) AS voices
+                        """
+                                + PUBLIC_ROOMS
+                                + """
+                                ORDER BY r.room_id DESC
+                                LIMIT :limit
+                                """)
+                .param("viewer", sidebarViewer)
                 .param("game", game)
                 .param("before", before)
                 .param("lang", lang == null ? null : lang.name().toLowerCase(Locale.ROOT))
@@ -215,10 +259,72 @@ class RoomRepository {
                                     rs.getInt("participants"),
                                     rs.getInt("capacity"),
                                     langs,
-                                    rs.getString("code"));
+                                    rs.getString("code"),
+                                    sidebarViewer == null
+                                            ? null
+                                            : List.of(
+                                                    json.readValue(
+                                                            rs.getString("voices"),
+                                                            PublicRoomResponse.VoiceParticipant[]
+                                                                    .class)));
                     return new PublicRoom(rs.getString("room_id"), item);
                 })
                 .list();
+    }
+
+    record ChannelEntry(String name, String nickname) {}
+
+    // 빈 채널에 동시에 두 명이 들어와도 한 통화방만 만든다. 채널을 잠근 뒤 별도 쿼리에서 최신 방을 읽는다.
+    ChannelEntry lockVoiceChannel(String channelId, String userId) {
+        return db.sql(
+                        """
+                        SELECT c.name, u.nickname, c.type
+                        FROM channels c JOIN server_members m ON m.server_id = c.server_id
+                        JOIN users u ON u.user_id = m.user_id
+                        WHERE c.channel_id = ? AND m.user_id = ?
+                        FOR UPDATE OF c FOR KEY SHARE OF m
+                        """)
+                .params(channelId, userId)
+                .query((row, n) -> {
+                    if (!"voice".equals(row.getString("type")))
+                        throw new ApiException(ErrorCode.INVALID_REQUEST);
+                    return new ChannelEntry(row.getString("name"), row.getString("nickname"));
+                })
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    }
+
+    Optional<String> activeChannelRoom(String channelId) {
+        return db.sql("SELECT room_id FROM rooms WHERE voice_channel_id = ? FOR UPDATE")
+                .param(channelId)
+                .query(String.class)
+                .optional();
+    }
+
+    void createChannelRoom(String roomId, String channelId, String name, String game) {
+        db.sql(
+                        """
+                        INSERT INTO rooms (room_id,voice_channel_id,name,game,capacity,visibility)
+                        VALUES (?, ?, ?, ?, NULL, 'private')
+                        """)
+                .params(roomId, channelId, name, game)
+                .update();
+    }
+
+    void recruit(RoomParticipant caller, @Nullable String title, @Nullable String game) {
+        // 방 토큰만 남은 탈퇴 회원은 모집을 갱신할 수 없다.
+        int count =
+                db.sql(
+                                """
+                                UPDATE rooms r SET recruitment_title=?,recruitment_game=?
+                                FROM channels c JOIN server_members m ON c.server_id=m.server_id
+                                JOIN participants p ON p.user_id=m.user_id
+                                WHERE r.voice_channel_id=c.channel_id AND r.room_id=? AND p.room_id=r.room_id
+                                AND p.participant_id=? AND p.left_at IS NULL AND p.is_host
+                                """)
+                        .params(title, game, caller.roomId(), caller.participantId())
+                        .update();
+        if (count != 1) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
     void updateVisibility(String roomId, Visibility visibility) {
@@ -229,17 +335,28 @@ class RoomRepository {
 
     Optional<Room> room(String id, boolean lock) {
         return db.sql(
-                        "SELECT name, game, map, capacity, visibility FROM rooms WHERE room_id = ?"
-                                + (lock ? " FOR UPDATE" : ""))
+                        """
+                        SELECT r.name, r.game, r.map, r.capacity, r.visibility,
+                               r.voice_channel_id, c.server_id, r.recruitment_title, r.recruitment_game
+                        FROM rooms r LEFT JOIN channels c ON r.voice_channel_id=c.channel_id WHERE r.room_id = ?
+                        """
+                                + (lock ? " FOR UPDATE OF r" : ""))
                 .param(id)
                 .query((rs, n) ->
                         new Room(
                                 rs.getString("name"),
                                 rs.getString("game"),
                                 rs.getString("map"),
-                                rs.getInt("capacity"),
+                                rs.getObject("capacity", Integer.class),
                                 Visibility.valueOf(
-                                        rs.getString("visibility").toUpperCase(Locale.ROOT))))
+                                        rs.getString("visibility").toUpperCase(Locale.ROOT)),
+                                rs.getString("voice_channel_id") == null
+                                        ? null
+                                        : new VoiceChannel(
+                                                rs.getString("server_id"),
+                                                rs.getString("voice_channel_id"),
+                                                rs.getString("recruitment_title"),
+                                                rs.getString("recruitment_game"))))
                 .optional();
     }
 
