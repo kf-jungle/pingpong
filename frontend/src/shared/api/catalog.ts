@@ -302,7 +302,7 @@ export const endpoints = {
     path: "/rooms/{room_id}/participants/me/settings",
     priority: "P0",
     owner: "지호",
-    detail: "발화·수신 언어 및 통역·복제 변경",
+    detail: "말하는 언어·듣는 언어 및 통역 켜기 변경",
     screen: "set-translate",
     auth: "Participant",
   },

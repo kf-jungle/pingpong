@@ -64,6 +64,8 @@ export type RoomSessionState = {
   voiceCloneStatus: VoiceCloneStatus | null;
   listeningMode: ListeningMode;
   participantVolumes: Record<string, number>;
+  /** 음소거한 팀원. 해제하면 돌아갈 음량을 participantVolumes에 그대로 두려고 따로 적는다. */
+  mutedParticipants: string[];
   savedAudioBeforeFallback: SavedAudioSettings | null;
   /** 방 용어집을 다시 읽어야 할 때마다 1씩 커진다. */
   glossaryChanges: number;
@@ -98,6 +100,7 @@ const initialSessionState: RoomSessionState = {
   voiceCloneStatus: null,
   listeningMode: "translated",
   participantVolumes: {},
+  mutedParticipants: [],
   savedAudioBeforeFallback: null,
   glossaryChanges: 0,
   utteranceChecks: [],
@@ -322,6 +325,23 @@ export function updateRoomCode(code: string | null) {
   });
 }
 
+/** 저장된 내 설정을 반영한다. 저장 전에 시작된 상세 조회가 늦게 끝나 이전 설정으로 되돌리지 않게 다시 조회한다. */
+export function applyRoomSettings(settings: RoomSettings) {
+  useRoomSession.setState(({ participants, myParticipantId }) => {
+    const me = myParticipantId && participants[myParticipantId];
+    return {
+      mySettings: settings,
+      ...(me && {
+        participants: {
+          ...participants,
+          [me.participantId]: { ...me, speakLang: settings.speakLang },
+        },
+      }),
+    };
+  });
+  if (activeSync) void refreshRoomSession();
+}
+
 function cancelSync() {
   if (syncRetry !== null) clearTimeout(syncRetry);
   syncRetry = null;
@@ -451,6 +471,9 @@ function applyRoomDetail(
     voiceCloneStatus: baseState.voiceCloneStatus,
     syncErrorCode: null,
     participantVolumes: baseState.participantVolumes,
+    mutedParticipants: state.mutedParticipants.filter((id) =>
+      Object.hasOwn(nextParticipants, id),
+    ),
     listeningMode: baseState.listeningMode,
     ...applyInterpretationStatus(baseState, detail.interpretationStatus),
   };
@@ -462,13 +485,21 @@ function applyRoomEvent(
 ): Partial<RoomSessionState> {
   switch (event.type) {
     case "participant.joined":
-    case "participant.updated":
+    case "participant.updated": {
+      const { participant } = event.data;
+      // 내보낸 직후에 늦게 온 변경 알림으로 나간 사람을 되살리지 않는다. 내가 입장 알림을 놓친 것이면 인원수가 달라 다시 조회한다.
+      if (
+        event.type === "participant.updated" &&
+        !Object.hasOwn(state.participants, participant.participantId)
+      )
+        return {};
       return {
         participants: {
           ...state.participants,
-          [event.data.participant.participantId]: event.data.participant,
+          [participant.participantId]: participant,
         },
       };
+    }
     case "participant.left": {
       const rest = { ...state.participants };
       delete rest[event.data.participantId];
@@ -483,6 +514,9 @@ function applyRoomEvent(
       return {
         participants: rest,
         participantVolumes: nextVolumes,
+        mutedParticipants: state.mutedParticipants.filter(
+          (id) => id !== event.data.participantId,
+        ),
         savedAudioBeforeFallback: saved
           ? { ...saved, volumes: savedVolumes }
           : null,
@@ -885,6 +919,37 @@ export function setRoomParticipantVolume(
         : null,
     };
   });
+}
+
+export function setRoomParticipantMuted(participantId: string, muted: boolean) {
+  useRoomSession.setState(({ mutedParticipants }) => {
+    const others = mutedParticipants.filter((id) => id !== participantId);
+    return { mutedParticipants: muted ? [...others, participantId] : others };
+  });
+}
+
+/**
+ * 음성 명령 `set_volume`의 `scale`. 지금 음량에 비율(%)을 곱하고 전후 음량(%)을 돌려준다.
+ * 조절할 상대가 방에 없으면 아무것도 바꾸지 않고 null을 돌려준다.
+ */
+export function scaleRoomParticipantVolume(
+  participantId: string,
+  percent: number,
+): { before: number; after: number } | null {
+  const { participants, participantVolumes, myParticipantId } =
+    useRoomSession.getState();
+  if (
+    participantId === myParticipantId ||
+    !Object.hasOwn(participants, participantId)
+  )
+    return null;
+  const before = participantVolumes[participantId] ?? 100;
+  const after = Math.min(
+    200,
+    Math.max(0, Math.round((before * percent) / 100)),
+  );
+  setRoomParticipantVolume(participantId, after);
+  return { before, after };
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {
