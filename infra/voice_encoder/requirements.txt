@@ -1,4 +1,6 @@
 aiohttp>=3.12,<4
+ml-dtypes>=0.5,<1; sys_platform == "darwin"
 numpy>=1.26,<3
+safetensors>=0.8,<1
 scipy>=1.13,<2
 qwen-tts==0.1.1

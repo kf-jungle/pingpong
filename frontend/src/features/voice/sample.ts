@@ -142,16 +142,27 @@ export async function readVoiceProfile() {
   return profile.parse(await response.json());
 }
 
+// 가장 최근의 계정 조회가 진행되는 동안 받은 삭제 알림만 기억한다.
+let deletedDuringLookup: Set<string> | undefined;
+
 export async function restoreAccountVoice(expected?: string | null) {
   const request = ++revision;
+  const deleted = new Set<string>();
+  deletedDuringLookup = deleted;
   const {
     user_id: user,
     voice_sample_id: id,
     auto_voice,
-  } = await readVoiceProfile();
+  } = await readVoiceProfile().finally(() => {
+    if (deletedDuringLookup === deleted) deletedDuringLookup = undefined;
+  });
   if (request !== revision || (expected !== undefined && expected !== user))
     return;
   bindVoiceOwner(user);
+  if (id && deleted.has(id)) {
+    useAutoVoice.setState(false, true);
+    return;
+  }
   useAutoVoice.setState(user ? auto_voice : null, true);
   if (!user || (useSample.getState() && !useReadySample.getState() && !id))
     return;
@@ -163,6 +174,7 @@ const deletedKey = "pingpong.deletedVoice";
 window.addEventListener("storage", (event) => {
   if (event.key !== deletedKey || !event.newValue) return;
   // 현재 방에서 쓰는 샘플과 이 탭에서 새로 올린 샘플은 다를 수 있다.
+  deletedDuringLookup?.add(event.newValue);
   clearBoundConsent(event.newValue);
   if (event.newValue === useSample.getState()) forgetLocalSample();
 });

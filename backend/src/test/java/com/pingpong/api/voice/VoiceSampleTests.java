@@ -1144,6 +1144,26 @@ class VoiceSampleTests {
             assertThat(registry.active(id)).isEmpty();
         }
 
+        @Test
+        @DisplayName("다른 탭의 늦은 끄기 요청은 새로 수집하는 목소리를 취소하지 않는다")
+        void staleDisableDoesNotCancelReplacement() throws Exception {
+            String first = collect();
+            automatic.cancel(me, first, token);
+            String next = automatic.begin(me, token, null).voiceSampleId();
+            String disable = Files.readString(Path.of("../contracts/voice/disable.request.json"));
+
+            var stale = settings(token, disable.replace("vs_123", first));
+            assertThat(stale.statusCode()).isEqualTo(200);
+            var current = json.readTree(stale.body());
+            assertThat(current.required("voice_sample_id").asString()).isEqualTo(next);
+            assertThat(current.required("voice_sample_consent").asBoolean()).isTrue();
+            assertThat(current.required("state").asString()).isEqualTo("collecting");
+
+            assertThat(settings(token, disable.replace("vs_123", next)).statusCode())
+                    .isEqualTo(200);
+            assertThat(samples.status(me).voiceSampleId()).isNull();
+        }
+
         private CurrentUser asMember() {
             db.update(
                     "INSERT INTO users(user_id,nickname,tag,ai_processing_consent) VALUES('auto_member','Auto','5522',true)");
@@ -1295,6 +1315,11 @@ class VoiceSampleTests {
             String id = automatic.begin(me, token, user.userId()).voiceSampleId();
             when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
             assertThat(automatic.complete(me, id, token).automatic()).isFalse();
+            // 완료 응답을 잃어 임시 등록 취소가 뒤늦게 온 경우 계정 목소리 상태를 반환한다.
+            var committed = automatic.cancel(me, id, token);
+            assertThat(committed.voiceSampleId()).isEqualTo(id);
+            assertThat(committed.automatic()).isFalse();
+            assertThat(committed.voiceCloneOn()).isTrue();
             verify(storage).delete(id);
             samples.select(me, new RoomVoiceController.Selection(id, false, false), token);
             assertThatThrownBy(() -> samples.requireReady(speaker(id)))

@@ -52,3 +52,38 @@ it("삭제나 계정 전환 전의 늦은 응답이 목소리를 되살리지 �
   expect(useVoiceOwner.getState()).toBe("u_b");
   expect(useSample.getState()).toBeNull();
 });
+
+it("계정 첫 조회 중 다른 탭에서 삭제한 목소리는 늦게 도착해도 표시하지 않는다", async () => {
+  bindVoiceOwner("u_a");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => profile("u_a", "vs_deleted")),
+  );
+  const loading = restoreAccountVoice("u_a");
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: "pingpong.deletedVoice",
+      newValue: "vs_deleted",
+    }),
+  );
+  await loading;
+  expect(useReadySample.getState()).toBeNull();
+  expect(useSample.getState()).toBeNull();
+});
+
+it("다른 샘플의 삭제 알림은 현재 계정의 목소리 복원을 가로막지 않는다", async () => {
+  bindVoiceOwner("u_a");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => profile("u_a", "vs_current")),
+  );
+  const loading = restoreAccountVoice("u_a");
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: "pingpong.deletedVoice",
+      newValue: "vs_old",
+    }),
+  );
+  await loading;
+  expect(useReadySample.getState()).toBe("vs_current");
+});

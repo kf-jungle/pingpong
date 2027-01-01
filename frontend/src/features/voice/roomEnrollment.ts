@@ -73,12 +73,51 @@ function finish(session: RoomSession, issue: string) {
 const cancelError =
   "등록 취소를 확인하지 못했어요. 연결을 확인하고 다시 꺼 주세요.";
 
-async function discard(session: RoomSession, id: string) {
+function refreshSavedVoice(owner: string) {
+  void restoreAccountVoice(owner).catch(() => {
+    // 방에서의 사용 상태는 이미 서버에서 확인했다. 다음 화면 복귀 때 다시 조회한다.
+  });
+}
+
+async function discard(
+  session: RoomSession,
+  id: string,
+  completed?: { owner: string; signal: AbortSignal },
+) {
   const remove = () => endAutomatic(session, id, "cancel");
   const result = sameSession(session)
     ? await readOrChangeVoice(session, remove, () => requestVoice(session))
     : await remove();
-  if (result.id === id) throw new Error("STILL_ACTIVE");
+  if (result.id === id) {
+    // 회원 등록이 먼저 커밋되면 임시 등록 DELETE는 계정 목소리를 지우지 않는다.
+    if (
+      !completed ||
+      result.automatic ||
+      result.state !== "ready" ||
+      !result.aiConsent ||
+      !result.voiceConsent ||
+      !sameSession(session)
+    )
+      throw new Error("STILL_ACTIVE");
+    const cancelled = completed.signal.aborted;
+    if (cancelled && result.enabled) {
+      // 취소를 기다리는 동안 다른 탭이 선택한 새 목소리까지 끄지 않는다.
+      const current = await selection(session, new AbortController().signal, {
+        id,
+        enabled: false,
+        grant: false,
+      });
+      if (current.id !== id) {
+        refreshSavedVoice(completed.owner);
+        return "등록 중 방의 목소리가 변경됐어요. 현재 설정을 확인해 주세요.";
+      }
+      if (current.enabled) throw new Error("STILL_ACTIVE");
+    }
+    refreshSavedVoice(completed.owner);
+    return cancelled
+      ? "이미 등록이 끝나 이 방의 복제를 껐어요. 계정에 저장된 목소리는 설정에서 삭제할 수 있어요."
+      : "";
+  }
   // 같은 참여자로 열어 둔 다른 탭에서도 수집을 즉시 멈춘다.
   forgetSample(id, "deleted");
 }
@@ -177,6 +216,7 @@ export async function startEnrollment(
   const { signal } = controller;
   attempt = controller;
   let id: string | undefined;
+  let completing = false;
   let issue = "";
   useEnrollment.setState({ phase: "starting", seconds: 0, issue: "" });
   const offCall = useRoomCall.subscribe(({ call }) => {
@@ -221,6 +261,7 @@ export async function startEnrollment(
       throw new Error("NO_GRANT");
     signal.throwIfAborted();
     await putRecording(grant.target, clip, signal);
+    completing = true;
     const result = await endAutomatic(session, id, "complete", signal);
     signal.throwIfAborted();
     if (
@@ -232,10 +273,7 @@ export async function startEnrollment(
       !result.aiConsent
     )
       throw new Error("NOT_READY");
-    if (owner)
-      void restoreAccountVoice(owner).catch(() => {
-        // 방에서의 사용 상태는 이미 서버에서 확인했다. 다음 화면 복귀 때 다시 조회한다.
-      });
+    if (owner) refreshSavedVoice(owner);
   } catch (error) {
     if (!signal.aborted)
       issue =
@@ -247,7 +285,12 @@ export async function startEnrollment(
     if (id) {
       if (sameSession(session)) useEnrollment.setState({ phase: "stopping" });
       try {
-        await discard(session, id);
+        const recovered = await discard(
+          session,
+          id,
+          completing && owner ? { owner, signal } : undefined,
+        );
+        issue = recovered ?? issue;
       } catch {
         issue = cancelError;
       }

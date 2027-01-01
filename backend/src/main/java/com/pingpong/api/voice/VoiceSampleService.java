@@ -404,7 +404,7 @@ public class VoiceSampleService {
                         if (count != 1) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
                         if (!consented) recordConsent(me.participantId(), true);
                     } else {
-                        // 이전 클라이언트도 끄기를 요청하면 수집 중인 임시 등록까지 철회한다.
+                        // ID 없는 기존 요청은 현재 목소리를 끈다. ID가 있으면 다른 탭에서 교체한 목소리를 보호한다.
                         boolean cancelled =
                                 db.sql(
                                                 """
@@ -414,14 +414,20 @@ public class VoiceSampleService {
                                                         AND v.automatic_participant_id=p.participant_id
                                                     ) AS automatic
                                                     FROM participants p
-                                                    WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL FOR UPDATE
+                                                    WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL
+                                                      AND (CAST(? AS text) IS NULL OR p.voice_sample_id=?)
+                                                    FOR UPDATE
                                                 )
                                                 UPDATE participants p SET voice_clone_on=false,auto_voice_pending=false,
                                                     voice_sample_id=CASE WHEN c.automatic THEN NULL ELSE p.voice_sample_id END
                                                 FROM current c WHERE p.participant_id=c.participant_id
                                                 RETURNING c.automatic
                                                 """)
-                                        .params(me.roomId(), me.participantId())
+                                        .params(
+                                                me.roomId(),
+                                                me.participantId(),
+                                                choice.voiceSampleId(),
+                                                choice.voiceSampleId())
                                         .query(Boolean.class)
                                         .optional()
                                         .orElse(false);

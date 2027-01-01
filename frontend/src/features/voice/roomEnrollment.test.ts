@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import disableContract from "../../../../contracts/voice/disable.request.json";
 import entryContract from "../../../../contracts/voice/entry.response.json";
 import grantContract from "../../../../contracts/voice/automatic.request.json";
 import readyContract from "../../../../contracts/voice/automatic.response.json";
@@ -316,6 +317,50 @@ it("철회 응답을 확인하지 못하면 성공으로 표시하지 않는다"
   await stopEnrollment(session(), id);
   expect(useEnrollment.getState().issue).toContain("다시 꺼");
 });
+
+it.each([true, false])(
+  "회원 등록 완료 후 응답이 유실되면 서버 상태와 취소 의사를 반영한다 (취소 %s)",
+  async (cancel) => {
+    bindVoiceOwner("u_1");
+    try {
+      const saved = { ...status("ready"), automatic: false };
+      const completion = pending<Response>();
+      fetcher
+        .mockResolvedValueOnce(response(ticket, 201))
+        .mockResolvedValueOnce(response(status("collecting")))
+        .mockResolvedValueOnce(new Response())
+        .mockReturnValueOnce(completion.promise)
+        .mockResolvedValueOnce(response(saved));
+      if (cancel)
+        fetcher.mockResolvedValueOnce(
+          response({ ...saved, voice_clone_on: false }),
+        );
+      fetcher.mockResolvedValueOnce(
+        response({ user_id: "u_1", voice_sample_id: id }),
+      );
+      const result = startEnrollment(session(), "u_1");
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4));
+      if (cancel) await stopEnrollment(session());
+      completion.finish(new Response(null, { status: 504 }));
+      await result;
+      if (cancel) {
+        expect(fetcher.mock.calls[5]?.[1].method).toBe("PUT");
+        expect(JSON.parse(String(fetcher.mock.calls[5][1].body))).toEqual({
+          ...disableContract,
+          voice_sample_id: id,
+        });
+        expect(useEnrollment.getState().issue).toContain("계정");
+      } else {
+        expect(useEnrollment.getState().issue).toBe("");
+      }
+      await vi.waitFor(() => expect(useReadySample.getState()).toBe(id));
+      expect(consent()?.voiceEnrollment).toBe(true);
+      expect(collect).toHaveBeenCalledTimes(1);
+    } finally {
+      bindVoiceOwner(null);
+    }
+  },
+);
 
 it("회원은 계정 저장에 동의한 뒤 완료하면 다음 방에서 쓸 목소리를 복원한다", async () => {
   bindVoiceOwner("u_1");
