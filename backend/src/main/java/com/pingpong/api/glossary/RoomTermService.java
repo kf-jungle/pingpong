@@ -180,18 +180,14 @@ public class RoomTermService {
                         ? request.allGames()
                         : existing.filter(term -> term.game() == null).isPresent();
         var game = allGames ? null : room.game();
+        var meaning = request.meaning() == null ? null : request.meaning().strip();
         RoomTerm saved;
         if (existing.isEmpty()) {
             saved =
                     roomTerms.insert(
                             me.roomId(),
                             me.participantId(),
-                            new TermEntry(
-                                    game,
-                                    sourceText,
-                                    sourceLang,
-                                    request.meaning() == null ? null : request.meaning().strip(),
-                                    translations));
+                            new TermEntry(game, sourceText, sourceLang, meaning, translations));
         } else {
             var termId = existing.get().termId();
             // 이 게임의 용어를 모두 쓰게 바꾸면, 그동안 이 용어에 가려져 있던 모든 게임용 용어를 대신한다.
@@ -200,12 +196,7 @@ public class RoomTermService {
                     .filter(term -> Objects.equals(term.game(), game))
                     .filter(term -> Key.of(term.entry()).equals(key))
                     .forEach(term -> roomTerms.delete(term.termId()));
-            saved =
-                    roomTerms.update(
-                            termId,
-                            game,
-                            request.meaning() == null ? null : request.meaning().strip(),
-                            translations);
+            saved = roomTerms.update(termId, game, meaning, translations);
         }
         publish(me.roomId(), room);
 
