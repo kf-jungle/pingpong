@@ -9,7 +9,7 @@ import time
 import uuid
 from array import array
 from collections.abc import Awaitable, Callable, Coroutine, Set
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 
 import aiohttp
@@ -103,6 +103,8 @@ class Utterance:
     forced_end: bool = False
     # 말끝을 확인하기 전에 미리 시작한 인식과 번역
     draft: _Draft | None = None
+    # 번역이 끝난 언어와 번역문. 실패한 언어는 빈 글이다.
+    translations: dict[str, str] = field(default_factory=dict)
 
 
 class DeadlineClones(VoiceClones):
@@ -583,6 +585,7 @@ class Interpreter:
                 trace.fields["outcome"] = "cancelled"
                 self._skip(utterance, sequence, target_lang)
                 return
+            self._translated(utterance, stt, target_lang, translation)
             latency = self._latencies[sequence, target_lang]
             latency.translate = ms_since(waiting_since) if translation else None
             if not translation or not translation.text.strip():
@@ -621,6 +624,27 @@ class Interpreter:
                 tts.error_code and not utterance.original_allowed(speaker.participant_id)
             ):
                 self._log_latency(sequence, target_lang, "skipped")
+
+    def _translated(
+        self,
+        utterance: Utterance,
+        stt: SttResult | None,
+        target_lang: str,
+        translation: TranslationResult | None,
+    ) -> None:
+        """마지막 언어의 번역이 끝나면 글을 한 번만 보낸다. 합성과 재생을 기다리지 않는다."""
+        utterance.translations[target_lang] = translation.text.strip() if translation else ""
+        if not stt or utterance.translations.keys() != _target_langs(utterance):
+            return
+        if translations := {lang: text for lang, text in utterance.translations.items() if text}:
+            self._reports.add_utterance(
+                self._room.name,
+                utterance.utterance_id,
+                utterance.speaker.participant_id,
+                utterance.speaker.speak_lang,
+                stt.text,
+                translations,
+            )
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
         """재생을 시작할 만큼 합성했을 때와, 그 전이나 재생 도중에 합성이 실패했을 때 불린다."""

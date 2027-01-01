@@ -1,5 +1,6 @@
-"""발화마다 나온 통역 결과와 걸린 시간을 모아 API 서버로 보낸다. 음성과 대화 내용은 보내지 않는다.
+"""발화마다 나온 통역 결과와 걸린 시간, 통역 확인 요청에 쓸 글을 모아 API 서버로 보낸다.
 
+음성은 보내지 않고, 글은 품질 기록과 섞지 않는다. 글은 API 서버가 최대 30분만 둔다.
 통역은 전송을 기다리지 않는다. API 서버가 멈춰도 `add`는 바로 끝나고, 못 보낸 기록은 메모리에 둔다.
 """
 
@@ -38,19 +39,13 @@ class QualityReports:
             logger.warning("워커 토큰이 없어 통역 품질 기록을 보내지 않습니다")
 
     def add(self, room_id: str, latency: Latency, outcome: Outcome, total_ms: int | None) -> None:
-        if not self._enabled:
-            return
         now = datetime.now(UTC)
         ended_at = now - timedelta(seconds=time.monotonic() - latency.ended_at)
-        if len(self._pending) >= MAX_PENDING:
-            del self._pending[next(iter(self._pending))]
-        event_id = f"e_{uuid.uuid4().hex}"
-        self._pending[event_id] = {
-            "event_id": event_id,
-            "type": "quality.recorded",
-            "room_id": room_id,
-            "at": _utc(now),
-            "data": {
+        self._add(
+            "quality.recorded",
+            room_id,
+            now,
+            {
                 "utterance_id": latency.utterance_id,
                 "source_lang": latency.source_lang,
                 "target_lang": latency.target_lang,
@@ -67,6 +62,43 @@ class QualityReports:
                 "audio_ms": latency.audio_ms,
                 "voice": latency.voice,
             },
+        )
+
+    def add_utterance(
+        self,
+        room_id: str,
+        utterance_id: str,
+        participant_id: str,
+        source_lang: str,
+        source_text: str,
+        translations: dict[str, str],
+    ) -> None:
+        """번역을 마친 말의 글을 보낸다. 로그에는 남기지 않는다."""
+        self._add(
+            "utterance.finalized",
+            room_id,
+            datetime.now(UTC),
+            {
+                "utterance_id": utterance_id,
+                "participant_id": participant_id,
+                "source_lang": source_lang,
+                "source_text": source_text,
+                "translations": translations,
+            },
+        )
+
+    def _add(self, event_type: str, room_id: str, now: datetime, data: dict[str, object]) -> None:
+        if not self._enabled:
+            return
+        if len(self._pending) >= MAX_PENDING:
+            del self._pending[next(iter(self._pending))]
+        event_id = f"e_{uuid.uuid4().hex}"
+        self._pending[event_id] = {
+            "event_id": event_id,
+            "type": event_type,
+            "room_id": room_id,
+            "at": _utc(now),
+            "data": data,
         }
 
     async def run(self) -> None:
