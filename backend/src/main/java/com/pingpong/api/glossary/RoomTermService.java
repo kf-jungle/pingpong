@@ -146,14 +146,17 @@ class RoomTermService {
             }
         }
 
+        var meaning = request.meaning() == null ? null : request.meaning().strip();
         var saved =
-                roomTerms.save(
-                        me.roomId(),
-                        me.participantId(),
-                        existing.map(RoomTerm::sourceText).orElse(sourceText),
-                        sourceLang,
-                        request.meaning() == null ? null : request.meaning().strip(),
-                        translations);
+                existing.isPresent()
+                        ? roomTerms.update(existing.get().termId(), meaning, translations)
+                        : roomTerms.insert(
+                                me.roomId(),
+                                me.participantId(),
+                                sourceText,
+                                sourceLang,
+                                meaning,
+                                translations);
         var merged = merge(defaults, roomTerms.findAll(me.roomId()));
         snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
 
