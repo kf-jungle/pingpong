@@ -1,9 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Choice } from "../room/formFields";
 import { RoomDialog } from "../room/RoomDialog";
 import type { UtteranceCheck } from "../room/roomSchemas";
-import { closeUtteranceCheck, useRoomSession } from "../room/roomSession";
+import {
+  closeUtteranceCheck,
+  dropUtteranceChecks,
+  useRoomSession,
+} from "../room/roomSession";
 import { useSession } from "../room/session";
 import {
   previewErrorMessage,
@@ -21,6 +25,16 @@ export function UtteranceCheckCard() {
   const checks = useRoomSession((s) => s.utteranceChecks);
   const [fixing, setFixing] = useState<string>();
   const check = checks[0];
+  // 동의받은 30분이 지나면 화면에서도 지운다. 고치던 중이어도 원문을 남기지 않는다.
+  const expiresAt = Math.min(...checks.map((check) => check.expiresAt));
+  useEffect(() => {
+    if (!Number.isFinite(expiresAt)) return;
+    const timer = setTimeout(
+      () => dropUtteranceChecks(expiresAt),
+      expiresAt - Date.now(),
+    );
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
   if (!session || !check) return null;
   const close = () => closeUtteranceCheck(check.id);
   if (fixing === check.id)

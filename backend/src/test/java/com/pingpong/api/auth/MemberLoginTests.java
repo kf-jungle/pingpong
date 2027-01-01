@@ -124,6 +124,12 @@ class MemberLoginTests {
         error(agree("account-v2"), 422, "INVALID_REQUEST");
         assertThat(me().required("ai_processing").asBoolean()).isFalse();
         assertThat(expect(agree("account-v3"), 200).required("ai_processing").asBoolean()).isTrue();
+
+        // 예전 안내에 한 동의는 지우지 않고 다시 묻기만 한다.
+        db.update(
+                "UPDATE users SET ai_processing_version = 'account-v2' WHERE user_id = ?", userId);
+        assertThat(me().required("ai_processing").isNull()).isTrue();
+        assertThat(expect(agree("account-v3"), 200).required("ai_processing").asBoolean()).isTrue();
     }
 
     @Test

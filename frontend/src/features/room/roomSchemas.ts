@@ -198,6 +198,7 @@ export const utteranceCheckSchema = z
     source_lang: langSchema,
     source_text: z.string().min(1),
     back_translation: z.string().min(1),
+    expires_at: z.iso.datetime(),
     terms: z.array(
       z.object({
         source_text: z.string().min(1),
@@ -212,6 +213,7 @@ export const utteranceCheckSchema = z
     sourceLang: v.source_lang,
     sourceText: v.source_text,
     backTranslation: v.back_translation,
+    expiresAt: Date.parse(v.expires_at),
     terms: v.terms.map((term) => ({
       sourceText: term.source_text,
       meanings: term.meanings,

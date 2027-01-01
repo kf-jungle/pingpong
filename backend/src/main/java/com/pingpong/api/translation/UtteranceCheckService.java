@@ -7,6 +7,7 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
 import com.pingpong.api.websocket.RoomEventPublisher;
+import java.time.Instant;
 import org.springframework.stereotype.Service;
 
 /** 청자가 고른 말이 어떻게 전달됐는지 만들어 화자에게만 보낸다. */
@@ -48,17 +49,22 @@ class UtteranceCheckService {
                 utterances
                         .find(me.roomId(), utteranceId)
                         .filter(found -> found.translations().containsKey(lang))
-                        // 퇴장 정리는 몇 초 늦을 수 있다. 방금 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
-                        .filter(found ->
-                                participation.allowsKeepingSpeech(
-                                        new RoomParticipant(me.roomId(), found.speakerId())))
                         .orElseThrow(() -> new ApiException(ErrorCode.UTTERANCE_EXPIRED));
+        var game = participation.findGame(me.roomId());
+        // 퇴장 정리는 몇 초 늦을 수 있다. 방금 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
+        var speaker = new RoomParticipant(me.roomId(), utterance.speakerId());
+        if (!participation.allowsKeepingSpeech(speaker, Instant.now())) {
+            throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
+        }
 
         var check = utterance.checks().get(lang);
         if (check == null) {
             quota.use(personId);
-            check = checker.check(utterance, lang, participation.findGame(me.roomId()));
-            utterances.addCheck(me.roomId(), utterance, check);
+            check = checker.check(utterance, lang, game);
+            // AI 를 기다리는 사이 화자가 나갔거나 30분이 지났으면 만든 결과도 버린다.
+            if (!utterances.addCheck(me.roomId(), utterance, check)) {
+                throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
+            }
         }
         events.publishUtteranceReported(me.roomId(), utterance.speakerId(), check);
     }

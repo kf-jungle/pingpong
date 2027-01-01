@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하지 않은 사람의 말은 버림 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
 **`type`별 `data` 필드**

@@ -62,6 +62,7 @@ class UtteranceCheckTests {
                     Lang.KO,
                     "쟤 개피야",
                     "쟤는 개의 피야",
+                    Instant.parse("2026-12-24T03:30:00.950Z"),
                     List.of(new UtteranceCheck.Term("개피", List.of("체력이 거의 없음", "개의 피"))));
 
     @Autowired JdbcTemplate db;
@@ -84,7 +85,11 @@ class UtteranceCheckTests {
                 "INSERT INTO rooms (room_id, name, game, capacity, visibility) VALUES (?, '테스트 방', 'pubg', 4, 'private')",
                 ROOM);
         db.update(
-                "INSERT INTO users (user_id, nickname, tag, ai_processing_consent) VALUES ('u_39', '화자', '0039', true)");
+                """
+                INSERT INTO users (user_id, nickname, tag, ai_processing_consent,
+                    ai_processing_changed_at, ai_processing_version)
+                VALUES ('u_39', '화자', '0039', true, now() - interval '1 hour', 'account-v3')
+                """);
         join("p_39", "u_39", null, 1, "ko");
         join("p_40", null, "g_40", 2, "zh");
         speakerToken = tokens.issueTokens(ROOM, "p_39").roomToken();
@@ -218,13 +223,22 @@ class UtteranceCheckTests {
     }
 
     @Test
-    @DisplayName("나간 사람과 계정 동의를 다시 하지 않은 회원의 말은 보관하지 않는다")
+    @DisplayName("나간 사람의 말과 회원이 지금 안내에 동의하기 전에 한 말은 보관하지 않는다")
     void keepsOnlyWithConsent() {
-        db.update("UPDATE users SET ai_processing_consent = NULL WHERE user_id = 'u_39'");
+        // 이전 버전의 서버는 안내 버전을 남기지 않고 동의만 저장한다.
+        db.update("UPDATE users SET ai_processing_version = NULL WHERE user_id = 'u_39'");
         keep(Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
 
-        db.update("UPDATE users SET ai_processing_consent = true WHERE user_id = 'u_39'");
+        // 다시 동의한 뒤에 도착했어도 동의하기 전에 한 말이다.
+        db.update(
+                "UPDATE users SET ai_processing_version = 'account-v3', ai_processing_changed_at = now() - interval '10 minutes' WHERE user_id = 'u_39'");
+        keep(Instant.now().minus(Duration.ofMinutes(20)));
+        assertThat(redis.hasKey(KEY)).isFalse();
+        keep(Instant.now());
+        assertThat(redis.hasKey(KEY)).isTrue();
+        utterances.forget(SPEAKER);
+
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
         keep(Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
@@ -247,8 +261,9 @@ class UtteranceCheckTests {
         db.update(
                 """
                 INSERT INTO consent_history (event_id, actor_id, room_id, action, notice_version,
-                    ai_processing, voice_sample, transcript, expires_at)
-                VALUES (gen_random_uuid(), ?, ?, 'SPEAK', ?, true, false, false, now() + interval '1 day')
+                    ai_processing, voice_sample, transcript, expires_at, recorded_at)
+                VALUES (gen_random_uuid(), ?, ?, 'SPEAK', ?, true, false, false,
+                    now() + interval '23 hours', now() - interval '1 hour')
                 """,
                 participantId,
                 ROOM,
@@ -263,6 +278,21 @@ class UtteranceCheckTests {
 
         assertThat(report("zh").statusCode()).isEqualTo(410);
         verifyNoInteractions(checker);
+    }
+
+    @Test
+    @DisplayName("AI 를 기다리는 사이 화자가 나가면 만든 결과를 보내지 않는다")
+    void dropsResultWhenSpeakerLeavesMeanwhile() throws Exception {
+        var speaker = listen("p_39", speakerToken);
+        keep(Instant.now());
+        when(checker.check(any(), eq(Lang.ZH), eq("pubg")))
+                .thenAnswer(call -> {
+                    utterances.forget(SPEAKER);
+                    return CHECK;
+                });
+
+        assertThat(report("zh").statusCode()).isEqualTo(410);
+        assertThat(speaker).isEmpty();
     }
 
     @Test

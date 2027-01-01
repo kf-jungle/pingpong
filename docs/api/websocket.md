@@ -59,7 +59,7 @@
 | P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
 | P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
 | P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
-| P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_lang`, `source_text`, `back_translation`, `terms` | 화자 |
+| P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_lang`, `source_text`, `back_translation`, `expires_at`, `terms` | 화자 |
 | P2 | S→C | `moderation.warned` | 발언 경고 | 구현 시 확정 | 구현 시 확정 |
 | P2 | S→C | `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | 구현 시 확정 | 구현 시 확정 |
 | P2 | S→C | `transcript.updated` | 대화 기록 시작·중지 | 구현 시 확정 | 방 전체 |
@@ -171,13 +171,14 @@
 }
 ```
 
-**'통역 확인 요청' (P1)**. `lang`은 요청한 사람이 들은 언어, `source_lang`은 내가 말한 언어. 화자에게는 모국어만 보여 주고, `terms`의 뜻 후보에서 고르거나 직접 입력하게 함. `terms`는 최대 3개, 표현마다 뜻도 최대 3개이며 비어 있을 수 있음. 누가 요청했는지는 알리지 않음. 접속이 끊긴 동안의 요청은 다시 보내지 않으므로, 청자가 다시 요청해야 함.
+**'통역 확인 요청' (P1)**. `lang`은 요청한 사람이 들은 언어, `source_lang`은 내가 말한 언어. 화자에게는 모국어만 보여 주고, `terms`의 뜻 후보에서 고르거나 직접 입력하게 함. `terms`는 최대 3개, 표현마다 뜻도 최대 3개이며 비어 있을 수 있음. 누가 요청했는지는 알리지 않음. 통역이 끝나고 30분 뒤인 `expires_at`이 지나면 화면에서 지움. 접속이 끊긴 동안의 요청은 다시 보내지 않으므로, 청자가 다시 요청해야 함.
 
 ```
 {
   "type": "utterance.reported",
   "data": {
     "utterance_id": "u_9", "lang": "zh", "source_lang": "ko", "source_text": "쟤 개피야", "back_translation": "쟤는 개의 피야",
+    "expires_at": "2026-12-24T03:30:00.950Z",
     "terms": [ { "source_text": "개피", "meanings": ["체력이 거의 없음", "개의 피"] } ]
   }
 }

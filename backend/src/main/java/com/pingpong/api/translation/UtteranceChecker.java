@@ -46,6 +46,7 @@ class UtteranceChecker {
                 utterance.sourceLang(),
                 utterance.sourceText(),
                 answer.backTranslation().strip(),
+                utterance.expiresAt(),
                 terms(answer.terms(), utterance.sourceText()));
     }
 

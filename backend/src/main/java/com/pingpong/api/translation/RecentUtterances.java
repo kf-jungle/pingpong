@@ -6,6 +6,7 @@ import com.pingpong.api.room.RoomParticipation;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -56,16 +57,18 @@ public class RecentUtterances {
             String sourceText,
             Map<Lang, String> translations,
             Instant at) {
-        var left = Duration.between(Instant.now(), at.plus(KEEP));
+        var now = Instant.now();
+        var left = Duration.between(now, at.plus(KEEP));
         // 워커의 시계가 빨라도 30분보다 오래 두지 않는다.
         var ttl = left.compareTo(KEEP) > 0 ? KEEP : left;
-        if (ttl.toMillis() <= 0 || !participation.allowsKeepingSpeech(speaker)) return;
+        if (ttl.toMillis() <= 0 || !participation.allowsKeepingSpeech(speaker, at)) return;
         var utterance =
                 new Utterance(
                         utteranceId,
                         speaker.participantId(),
                         sourceLang,
                         sourceText,
+                        now.plus(ttl).truncatedTo(ChronoUnit.MILLIS),
                         translations,
                         Map.of());
         try {
@@ -76,7 +79,7 @@ public class RecentUtterances {
             // 워커가 응답을 받지 못해 다시 보낸 말이면 그사이 만든 확인 결과를 남긴다.
             redis.opsForValue().setIfAbsent(key, json.writeValueAsString(utterance), ttl);
             // 확인하고 저장하는 사이에 나갔으면 퇴장 정리가 이 말을 보지 못했을 수 있다. 번호 목록도 이미 지워졌을 수 있어 직접 지운다.
-            if (!participation.allowsKeepingSpeech(speaker)) redis.delete(key);
+            if (!participation.allowsKeepingSpeech(speaker, at)) redis.delete(key);
         } catch (DataAccessException error) {
             log.warn("최근 발화를 보관하지 못했다 type={}", error.getClass().getSimpleName());
         }
@@ -87,8 +90,12 @@ public class RecentUtterances {
                 .map(value -> json.readValue(value, Utterance.class));
     }
 
-    /** 같은 말을 다시 확인할 때 AI 를 부르지 않게 결과를 함께 둔다. 그사이 지워진 말은 되살리지 않고, 남은 시간도 늘리지 않는다. */
-    void addCheck(String roomId, Utterance utterance, UtteranceCheck check) {
+    /**
+     * 같은 말을 다시 확인할 때 AI 를 부르지 않게 결과를 함께 둔다. 남은 시간은 늘리지 않는다.
+     *
+     * @return 그사이 지워진 말이면 되살리지 않고 {@code false}
+     */
+    boolean addCheck(String roomId, Utterance utterance, UtteranceCheck check) {
         var checks = new HashMap<>(utterance.checks());
         checks.put(check.lang(), check);
         var value =
@@ -98,19 +105,21 @@ public class RecentUtterances {
                                 utterance.speakerId(),
                                 utterance.sourceLang(),
                                 utterance.sourceText(),
+                                utterance.expiresAt(),
                                 utterance.translations(),
                                 checks));
         var key = key(roomId, utterance.utteranceId()).getBytes(StandardCharsets.UTF_8);
-        redis.execute(
-                (RedisCallback<Boolean>)
-                        connection ->
-                                connection
-                                        .stringCommands()
-                                        .set(
-                                                key,
-                                                value,
-                                                SetCondition.ifPresent(),
-                                                Expiration.keepTtl()));
+        return Boolean.TRUE.equals(
+                redis.execute(
+                        (RedisCallback<Boolean>)
+                                connection ->
+                                        connection
+                                                .stringCommands()
+                                                .set(
+                                                        key,
+                                                        value,
+                                                        SetCondition.ifPresent(),
+                                                        Expiration.keepTtl())));
     }
 
     /** 방을 나간 사람의 말을 모두 지운다. 지울 것이 없으면 아무 일도 하지 않는다. */

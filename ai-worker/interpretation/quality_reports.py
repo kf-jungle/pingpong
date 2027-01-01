@@ -8,6 +8,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from itertools import islice
 
@@ -88,6 +89,17 @@ class QualityReports:
                 "translations": translations,
             },
         )
+
+    def forget_texts(self, staying: Collection[str]) -> None:
+        """나간 사람의 보내지 못한 글을 지운다. 품질 기록에는 글이 없어 그대로 보낸다."""
+        for event_id, event in list(self._pending.items()):
+            data = event["data"]
+            if (
+                event["type"] == "utterance.finalized"
+                and isinstance(data, dict)
+                and data["participant_id"] not in staying
+            ):
+                del self._pending[event_id]
 
     def _add(self, event_type: str, room_id: str, now: datetime, data: dict[str, object]) -> None:
         if not self._enabled:

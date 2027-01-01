@@ -592,6 +592,15 @@ export function closeUtteranceCheck(id: string) {
   }));
 }
 
+/** 보관 시간이 지난 말을 지운다. */
+export function dropUtteranceChecks(expiresAt: number) {
+  useRoomSession.setState(({ utteranceChecks }) => ({
+    utteranceChecks: utteranceChecks.filter(
+      (check) => check.expiresAt > expiresAt,
+    ),
+  }));
+}
+
 function markGlossaryChanged() {
   useRoomSession.setState(({ glossaryChanges }) => ({
     glossaryChanges: glossaryChanges + 1,

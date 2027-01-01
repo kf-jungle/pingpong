@@ -260,6 +260,33 @@ def test_forgets_unsent_text_after_consented_time() -> None:
     _run(check)
 
 
+def test_forgets_unsent_text_when_speaker_leaves() -> None:
+    """서버가 멈춘 동안 화자가 나가면 그 사람의 글만 지운다.
+
+    방 상태를 못 읽었을 때는 나간 것이 아니므로 지우지 않는다.
+    """
+
+    async def check() -> None:
+        async with _reports() as (reports, _), _call(None) as (app, _):
+            app._reports = reports
+            for speaker in ("speaker", "two"):
+                reports.add(app._room.name, _latency(), "interpreted", 1575)
+                reports.add_utterance(
+                    app._room.name, "u_" + speaker, speaker, "ko", "응", {"en": "Yes"}
+                )
+            state = app._state
+            assert state
+            app._set_state(None)
+            assert len(_of(reports._pending.values(), "utterance.finalized")) == 2
+            left = {key: value for key, value in state.participants.items() if key != "speaker"}
+            app._set_state(replace(state, participants=left))
+            [event] = _of(reports._pending.values(), "utterance.finalized")
+            assert event["data"]["participant_id"] == "two"
+            assert len(reports._pending) == 3
+
+    _run(check)
+
+
 @pytest.mark.parametrize("outage", ["hanging", "refused"])
 @pytest.mark.parametrize("tts_failed", [False, True])
 def test_outage_does_not_touch_interpretation(

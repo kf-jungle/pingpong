@@ -12,7 +12,11 @@ import { UtteranceCheckButton } from "./UtteranceCheckButton";
 import { UtteranceCheckCard } from "./UtteranceCheckCard";
 
 const initial = useRoomSession.getState();
-const check = utteranceCheckSchema.parse(reported.data);
+// 예시의 시각은 이미 지났다.
+const check = {
+  ...utteranceCheckSchema.parse(reported.data),
+  expiresAt: Date.now() + 30 * 60_000,
+};
 const room = "/api/v1/rooms/r_7";
 let replies: Record<string, () => Response>;
 const server = vi.fn(async (url: string, init: RequestInit) => {
@@ -164,6 +168,36 @@ test("후보에 없는 말과 뜻은 직접 적고, 빈칸이면 보내지 않�
   // 고치지 않고 닫으면 알림이 남는다.
   press("취소");
   expect(screen.getByText("통역 확인 요청이 왔어요")).toBeTruthy();
+});
+
+test("보관 시간이 지난 말은 고치던 중이어도 지우고, 남은 말은 둔다", () => {
+  vi.useFakeTimers();
+  try {
+    const now = Date.now();
+    useRoomSession.setState({
+      utteranceChecks: [
+        { ...check, expiresAt: now + 60_000 },
+        {
+          ...check,
+          id: "u_10:zh",
+          sourceText: "눕혔어",
+          expiresAt: now + 120_000,
+        },
+      ],
+    });
+    show();
+    press("뜻 고치기");
+
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(check.sourceText)).toBeNull();
+    expect(screen.getByText("눕혔어")).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.queryByText("통역 확인 요청이 왔어요")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("여러 건이면 하나씩 보여 준다", () => {

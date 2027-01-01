@@ -213,6 +213,9 @@ class Interpreter:
 
     def _update_listeners(self) -> None:
         participants = self._state.participants if self._state else {}
+        # 방 상태를 잠시 읽지 못했을 때는 나간 것이 아니다.
+        if self._state:
+            self._reports.forget_texts(participants.keys())
         # LiveKit과 방 명단 양쪽에서 계속 확인된 연결만 이전 발화를 이어받는다.
         remotes = self._room.remote_participants
         connections: dict[str, _Connection] = {}

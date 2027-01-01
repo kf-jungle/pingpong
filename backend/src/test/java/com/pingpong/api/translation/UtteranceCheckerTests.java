@@ -12,6 +12,7 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -19,12 +20,14 @@ import org.junit.jupiter.api.Test;
 
 class UtteranceCheckerTests {
 
+    private static final Instant EXPIRES_AT = Instant.parse("2026-12-24T03:30:00.950Z");
     private static final Utterance UTTERANCE =
             new Utterance(
                     "u_9",
                     "p_1",
                     Lang.KO,
                     "쟤 개피야",
+                    EXPIRES_AT,
                     Map.of(Lang.EN, "He is dog blood", Lang.ZH, "他是狗血"),
                     Map.of());
 
@@ -54,6 +57,7 @@ class UtteranceCheckerTests {
                                 Lang.KO,
                                 "쟤 개피야",
                                 "쟤는 개의 피야",
+                                EXPIRES_AT,
                                 List.of(
                                         new UtteranceCheck.Term(
                                                 "개피", List.of("체력이 거의 없음", "개의 피")))));

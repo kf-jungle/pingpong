@@ -4,6 +4,9 @@ import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.Consents;
+import com.pingpong.api.profile.MemberAccounts;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,29 +49,33 @@ public class RoomParticipation {
     }
 
     /**
-     * 말한 글을 잠깐 보관해도 되는 사람인지 확인한다. 참여 중이고 필수 동의가 켜져 있어야 한다.
+     * 그때 한 말의 글을 잠깐 보관해도 되는지 확인한다. 참여 중이고, 말하기 전에 지금 안내에 동의했어야 한다.
      *
      * <p>보관을 알리기 전에 입장해 아직 통화 중인 사람의 말은 남기지 않는다. 회원은 계정의 동의를, 게스트는 지금 문구에 동의한 이력을 본다. 게스트의 이력은 24시간
      * 뒤에 지워지므로 그보다 긴 통화에서는 보관을 멈춘다.
      */
-    public boolean allowsKeepingSpeech(RoomParticipant participant) {
+    public boolean allowsKeepingSpeech(RoomParticipant participant, Instant at) {
         return jdbc.sql(
                         """
                         SELECT EXISTS (
                             SELECT 1 FROM participants p LEFT JOIN users u ON u.user_id = p.user_id
-                            WHERE p.room_id = ? AND p.participant_id = ? AND p.left_at IS NULL
-                              AND p.ai_processing_consent
-                              AND CASE WHEN p.user_id IS NOT NULL THEN u.ai_processing_consent IS TRUE
+                            WHERE p.room_id = :room AND p.participant_id = :participant
+                              AND p.left_at IS NULL AND p.ai_processing_consent
+                              AND CASE WHEN p.user_id IS NOT NULL THEN
+                                  u.ai_processing_consent AND u.ai_processing_version = :account
+                                  AND u.ai_processing_changed_at <= :at
                                   ELSE EXISTS (
                                       SELECT 1 FROM consent_history h
                                       WHERE h.actor_id = p.participant_id AND h.room_id = p.room_id
-                                        AND h.notice_version = ?)
+                                        AND h.notice_version = :entry AND h.recorded_at <= :at)
                                   END
                         )
                         """)
-                .param(participant.roomId())
-                .param(participant.participantId())
-                .param(PartyRoomService.NOTICE_VERSION)
+                .param("room", participant.roomId())
+                .param("participant", participant.participantId())
+                .param("account", MemberAccounts.NOTICE_VERSION)
+                .param("entry", PartyRoomService.NOTICE_VERSION)
+                .param("at", at.atOffset(ZoneOffset.UTC))
                 .query(Boolean.class)
                 .single();
     }
