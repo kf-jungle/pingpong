@@ -520,7 +520,7 @@ export const endpoints = {
     owner: "상철",
     detail: "서버 초대 링크 생성",
     screen: "server-invites",
-    auth: "Member",
+    auth: "초대 권한",
   },
   R059: {
     method: "GET",
@@ -529,7 +529,7 @@ export const endpoints = {
     owner: "상철",
     detail: "유효한 초대 목록",
     screen: "server-invites",
-    auth: "Member",
+    auth: "초대 권한",
   },
   R060: {
     method: "DELETE",

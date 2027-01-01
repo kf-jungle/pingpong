@@ -1,0 +1,76 @@
+.server-invites,
+.server-invites section {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.server-invites {
+  max-width: 720px;
+  gap: 24px;
+}
+.server-invites p {
+  margin: 0;
+}
+.server-invite-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.server-invite-new .pp-choice {
+  flex: 0 1 300px;
+}
+.server-invites h2 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.server-invites ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.server-invites li {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #e3e5ec;
+  border-radius: 12px;
+}
+.server-invites li > p,
+.server-invites li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.server-invites li small {
+  color: #626775;
+}
+.server-invites li small:empty {
+  display: none;
+}
+.server-invites li input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.server-join {
+  display: grid;
+  gap: 16px;
+}
+.server-join p {
+  margin: 0;
+}
+.server-join p > b {
+  display: block;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.cr-dialog .server-join a.btn {
+  margin-top: 0;
+}
+.server-join .cr-primary {
+  min-height: 48px;
+}

@@ -151,8 +151,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |
 | P0 | POST | `/servers/{server_id}/channels` | 채널 생성 (`text`, `voice`, `announcement`). P1에서 `forum`, `stage` 추가 | Owner |
 | P0 | POST | `/channels/{channel_id}/join` | 음성 채널 입장 (응답은 파티방 입장과 동일) | Member |
-| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | Member |
-| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | Member |
+| P0 | POST | `/servers/{server_id}/invites` | 서버 초대 링크 생성 | 초대 권한 |
+| P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 초대 권한 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
@@ -220,8 +220,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
+| `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 네 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 다섯 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
 - **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
