@@ -342,7 +342,7 @@ class RoomSettingsTests {
             // 실제 퇴장과 같은 순서로 방을 먼저 잠근다.
             tx.executeWithoutResult(status -> {
                 rooms.room(ROOM, true);
-                rooms.markLeft(FRIEND);
+                rooms.markLeft(FRIEND, false);
                 states.onParticipantLeft(ROOM, false);
             });
             return 200;
