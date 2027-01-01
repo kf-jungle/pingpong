@@ -17,18 +17,16 @@ public class ChannelAccess {
     private record Membership(String channelType, boolean owner) {}
 
     private final JdbcClient jdbc;
+    private final DirectMessageAccess direct;
 
-    private final Optional<DirectMessageAccess> direct;
-
-    ChannelAccess(JdbcClient jdbc, Optional<DirectMessageAccess> direct) {
+    ChannelAccess(JdbcClient jdbc, DirectMessageAccess direct) {
         this.jdbc = jdbc;
         this.direct = direct;
     }
 
-    /** 호출부에서 direct 채널임을 확인한다. PP-50이 연결되기 전에는 누구에게도 허용하지 않는다. */
     public Optional<String> directPeer(
             String userId, String channelId, ChannelPermission permission) {
-        return direct.flatMap(d -> d.peerIfAllowed(userId, channelId, permission))
+        return direct.peerIfAllowed(userId, channelId, permission)
                 .filter(peer -> !peer.isBlank() && !peer.equals(userId));
     }
 
@@ -41,11 +39,18 @@ public class ChannelAccess {
                                 .isPresent());
     }
 
-    /** 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다. */
+    /**
+     * 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다.
+     *
+     * <p>1:1 DM의 참여자가 차단 때문에 보내지 못할 때만 {@code CANNOT_MESSAGE}로 거절한다.
+     */
     public void require(String userId, String channelId, ChannelPermission permission) {
-        if (!can(userId, channelId, permission)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
+        if (can(userId, channelId, permission)) {
+            return;
         }
+        boolean participant =
+                direct.peerIfAllowed(userId, channelId, ChannelPermission.READ).isPresent();
+        throw new ApiException(participant ? ErrorCode.CANNOT_MESSAGE : ErrorCode.FORBIDDEN);
     }
 
     public boolean can(String userId, String channelId, ChannelPermission permission) {
@@ -53,17 +58,25 @@ public class ChannelAccess {
                         """
                         SELECT c.type, m.owner
                         FROM channels c
-                        LEFT JOIN server_member_access m ON m.server_id = c.server_id AND m.user_id = :user
-                        WHERE c.channel_id = :channel AND (m.user_id IS NOT NULL OR c.type = 'direct')
+                        LEFT JOIN server_member_access m
+                            ON m.server_id = c.server_id AND m.user_id = :user
+                        LEFT JOIN dm_members d
+                            ON d.channel_id = c.channel_id AND d.user_id = :user
+                            -- DB는 DM 명단에 서버 채널이 들어가는 것을 막지 않는다. 들어가도 서버 명단으로만 판단한다.
+                            AND c.server_id IS NULL
+                        WHERE c.channel_id = :channel
+                            AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL
+                                OR c.type = 'direct')
                         """)
                 .param("channel", channelId)
                 .param("user", userId)
                 .query((row, index) ->
                         new Membership(row.getString("type"), row.getBoolean("owner")))
                 .optional()
+                // 1:1은 참여와 차단을 함께 보는 곳에 맡긴다.
                 .filter(member ->
                         member.channelType().equals("direct")
-                                ? directPeer(userId, channelId, permission).isPresent()
+                                ? direct.peerIfAllowed(userId, channelId, permission).isPresent()
                                 : allows(member, permission))
                 .isPresent();
     }

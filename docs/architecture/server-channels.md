@@ -31,11 +31,12 @@ Read this before writing code that touches servers, channels, channel messages, 
 
 ## Access rule
 
-Call `ChannelAccess.require(userId, channelId, permission)` before the action. It throws `FORBIDDEN`. Use `can(...)` when you need a boolean. Order of checks:
+Call `ChannelAccess.require(userId, channelId, permission)` before the action. It throws `FORBIDDEN`, or `CANNOT_MESSAGE` when a 1:1 DM member may not write because of a block. Call it in the same transaction that saves the message, so a block cannot slip in between. Use `can(...)` when you need a boolean. Order of checks:
 
-1. No such channel, a DM, or a user who is not a member of the server: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
+1. No such channel, or a user who is not a member of the server or the DM: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
 2. Server owner: allow everything.
-3. Other members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`.
+3. Members of a 1:1 DM: `READ` is always allowed. `WRITE` is denied to both when either one blocked the other. `DmAccess` in `com.pingpong.api.dm` answers this through `DirectMessageAccess`.
+4. Members of a group DM and other server members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`. Blocks do not affect a group.
 
 Creating a category or a channel is for the owner only. `ServerService` checks this through the `server_member_access` view. Managing an existing channel uses `ServerAccess.requireManageChannel` instead. The web shows the add buttons from `can_create_channel` in `GET /servers/{server_id}` and does not work out ownership itself.
 
@@ -55,13 +56,13 @@ Inviting people uses `ServerAccess.canInvite`: the owner, administrators and mem
 | Work | Owner | How it attaches |
 |---|---|---|
 | Messages (PP-41) | 소희 | Table references `channels (channel_id)`. `require(..., READ)` before listing, `require(..., WRITE)` before sending. See `messageExample` in the tests, then replace it with the real test |
-| DM participants (PP-50) | 영민 | Insert a `channels` row, add a participant table keyed by `channel_id` and `user_id`, then add the DM rule inside `ChannelAccess`. Nothing here stops two `direct` rows for the same pair, so handle simultaneous requests |
+| DM participants (PP-50) | 지호 | Done. `dm_members` holds the participants and `dm_pairs` allows one `direct` channel per pair. See the [DM design](../features/dm/design.md) |
 | Roles (PP-103) | 영민 | Use [ServerAccess](#pp-103) for management. Its `server_management_access` view combines custom assignments with ownership and administrator status. `server_member_roles` still holds only `admin` |
-| Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the defaults in step 3; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
+| Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the server member defaults in step 4; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
 | Private channels (PP-105) | 상철 | Uses the rows from PP-104. Losing access must also stop new events on open connections |
 | Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
-PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
+PP-104 needs PP-103, and PP-105 needs PP-104.
 
 Sending an event to everyone in a channel needs a list of readers. Add that method to `ChannelAccess` instead of writing the rule again in the WebSocket code.
 

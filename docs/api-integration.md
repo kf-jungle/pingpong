@@ -11,10 +11,10 @@
 
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
-| [지호](#지호) | 17 | 8 | 3 | 28 |
+| [지호](#지호) | 23 | 8 | 3 | 34 |
 | [상철](#상철) | 19 | 15 | 6 | 40 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
-| [영민](#영민) | 29 | 10 | 10 | 49 |
+| [영민](#영민) | 23 | 10 | 10 | 43 |
 | REST 전체 | 77 | 41 | 22 | 140 |
 
 ## 함께 확인할 흐름
@@ -48,6 +48,12 @@
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
+| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
 | X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
@@ -163,12 +169,6 @@
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
 | X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
 | X | R140 | P0 | `POST /room-invites/{invite_id}/resolve` | `dm` | 수신자 확인 후 입장 코드 교환 | PP-42 연동 경로 제안 |
-| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | — |
-| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | — |
-| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | — |
-| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | — |
-| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | — |
-| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | — |
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
