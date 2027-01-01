@@ -6,6 +6,7 @@ import { useSession, setRoomConsent } from "../room/session";
 import { collectRoomVoice, useRoomCall } from "../room/roomCall";
 import { useRoomSession } from "../room/roomSession";
 import {
+  applyEntryVoice,
   startEnrollment,
   stopEnrollment,
   useEnrollment,
@@ -57,7 +58,7 @@ const response = (value: unknown, code = 200) =>
   new Response(JSON.stringify(value), { status: code });
 const fetcher = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const collect = vi.mocked(collectRoomVoice);
-const clip = new Blob([new Uint8Array(192044)], { type: "audio/wav" });
+const clip = new Blob([new Uint8Array(96044)], { type: "audio/wav" });
 const consent = () => useSession.getState().current?.entry?.consent;
 const methods = () => fetcher.mock.calls.map(([, init]) => init.method);
 const session = () => useSession.getState().current!.entry!.session!;
@@ -104,12 +105,14 @@ afterEach(() => {
 it("통역 미동의·마이크 꺼짐·세션 교체·퇴장 중에는 발급을 시작하지 않는다", async () => {
   const stale = session();
   await startEnrollment(enter(false));
+  await applyEntryVoice(session(), new AbortController().signal);
   enter();
   await startEnrollment(stale);
   useRoomCall.setState({
     call: { ...useRoomCall.getState().call!, micOn: false },
   });
   await startEnrollment(session());
+  await applyEntryVoice(session(), new AbortController().signal);
   useRoomCall.setState({
     call: { ...useRoomCall.getState().call!, micOn: true },
   });
@@ -130,9 +133,9 @@ it("동의를 발급받고 한 번만 수집하며 내 방을 다시 확인한 �
   collect.mockImplementationOnce(async (_, signal, progress) => {
     expect(signal.aborted).toBe(false);
     expect(consent()?.voiceEnrollment).toBe(true);
-    progress(3.2);
+    progress(2.8);
     expect(useEnrollment.getState()).toMatchObject({
-      seconds: 3.2,
+      seconds: 2.8,
       phase: "collecting",
     });
     return clip;
@@ -284,7 +287,7 @@ it("시간이 끝나면 기본음 안내를 띄우고 사용자가 원할 때만
   collect.mockRejectedValueOnce(new DOMException("지연", "TimeoutError"));
   await startEnrollment(session());
   expect(methods()).toEqual(["POST", "DELETE"]);
-  expect(useEnrollment.getState().issue).toContain("6초");
+  expect(useEnrollment.getState().issue).toContain("3초");
   await startEnrollment(session());
   expect(methods()).toEqual(["POST", "DELETE", "POST", "GET", "PUT", "POST"]);
   expect(useEnrollment.getState().issue).toBe("");
@@ -337,4 +340,72 @@ it("회원은 계정 저장에 동의한 뒤 완료하면 다음 방에서 쓸 �
   } finally {
     bindVoiceOwner(null);
   }
+});
+
+it("입장 때 선택한 게스트는 마이크를 다시 켜도 한 번만 등록한다", async () => {
+  const room = session();
+  fetcher
+    .mockResolvedValueOnce(
+      response({
+        ...status("none"),
+        auto_voice_pending: true,
+        voice_sample_consent: true,
+      }),
+    )
+    .mockResolvedValueOnce(response({ user_id: null, voice_sample_id: null }))
+    .mockResolvedValueOnce(response(ticket, 201));
+  await applyEntryVoice(room, new AbortController().signal);
+  await applyEntryVoice(room, new AbortController().signal);
+  expect(methods()).toEqual(["GET", "GET", "POST", "GET", "PUT", "POST"]);
+  expect(fetcher.mock.calls[2][0]).toContain("/automatic?from_entry=true");
+  expect(collect).toHaveBeenCalledTimes(1);
+});
+
+it("등록된 회원은 저장된 목소리를 선택하고 새로 수집하지 않는다", async () => {
+  fetcher
+    .mockResolvedValueOnce(
+      response({ ...status("none"), auto_voice_pending: true }),
+    )
+    .mockResolvedValueOnce(
+      response({ user_id: "u_a", auto_voice: true, voice_sample_id: id }),
+    )
+    .mockResolvedValueOnce(response({ ...status("ready"), automatic: false }));
+  await applyEntryVoice(session(), new AbortController().signal);
+  expect(methods()).toEqual(["GET", "GET", "PUT"]);
+  expect(fetcher.mock.calls[2][0]).toContain("voice-sample?from_entry=true");
+  expect(
+    JSON.parse(String(fetcher.mock.calls[2][1].body)).voice_sample_id,
+  ).toBe(id);
+  expect(collect).not.toHaveBeenCalled();
+});
+
+it("입장 미동의, 계정 철회, 확인 도중 퇴장 시에는 수집하지 않는다", async () => {
+  fetcher.mockResolvedValueOnce(response(status("none")));
+  await applyEntryVoice(session(), new AbortController().signal);
+  expect(methods()).toEqual(["GET"]);
+  fetcher
+    .mockResolvedValueOnce(
+      response({ ...status("none"), auto_voice_pending: true }),
+    )
+    .mockResolvedValueOnce(
+      response({ user_id: "u_a", auto_voice: false, voice_sample_id: id }),
+    );
+  await applyEntryVoice(enter(), new AbortController().signal);
+  const profile = pending<Response>();
+  fetcher
+    .mockResolvedValueOnce(
+      response({
+        ...status("none"),
+        auto_voice_pending: true,
+        voice_sample_consent: true,
+      }),
+    )
+    .mockReturnValueOnce(profile.promise);
+  const applying = applyEntryVoice(enter(), new AbortController().signal);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(5));
+  enter();
+  profile.finish(response({ user_id: null, voice_sample_id: null }));
+  await applying;
+  expect(methods()).toEqual(Array(5).fill("GET"));
+  expect(collect).not.toHaveBeenCalled();
 });

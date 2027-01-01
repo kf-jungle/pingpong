@@ -1469,3 +1469,15 @@
     padding-inline: 1px;
   }
 }
+
+.cr-main .cr-voice-mobile {
+  display: none;
+}
+@media (max-width: 720px) {
+  .cr-main .cr-voice-mobile {
+    display: block;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}

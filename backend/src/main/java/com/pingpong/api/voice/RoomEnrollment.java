@@ -31,6 +31,11 @@ final class RoomEnrollment {
     }
 
     CreateVoiceSampleResponse begin(RoomParticipant me, String token, String account) {
+        return begin(me, token, account, false);
+    }
+
+    CreateVoiceSampleResponse begin(
+            RoomParticipant me, String token, String account, boolean fromEntry) {
         var ticket =
                 transactions.execute(tx -> {
                     var user =
@@ -50,6 +55,7 @@ final class RoomEnrollment {
                                                     rs.getString(2)))
                                     .optional()
                                     .orElseThrow(RoomEnrollment::unavailable);
+                    if (fromEntry) samples.claimEntryConsent(me);
                     // 중복 요청도 기존 발급 한도를 공유한다. 참여자 갱신에 실패하면 발급 행도 롤백한다.
                     var target =
                             samples.reserve(

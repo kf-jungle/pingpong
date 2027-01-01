@@ -17,6 +17,7 @@ export const status = z
     voice_sample_id: z.string().nullable(),
     voice_clone_on: z.boolean(),
     automatic: z.boolean().optional(),
+    auto_voice_pending: z.boolean().optional(),
     voice_sample_consent: z.boolean(),
     ai_processing_consent: z.boolean(),
     transcript_consent: z.boolean(),
@@ -25,6 +26,7 @@ export const status = z
   .transform((s) => ({
     id: s.voice_sample_id,
     automatic: s.automatic === true,
+    pending: s.auto_voice_pending === true,
     enabled: s.voice_clone_on,
     state: s.state,
     voiceConsent: s.voice_sample_consent,
@@ -32,7 +34,12 @@ export const status = z
     transcript: s.transcript_consent,
   }));
 
-type VoiceChange = { id: string | null; enabled: boolean; grant: boolean };
+type VoiceChange = {
+  id: string | null;
+  enabled: boolean;
+  grant: boolean;
+  fromEntry?: boolean;
+};
 
 export async function requestVoice(
   session: RoomSession,
@@ -40,22 +47,25 @@ export async function requestVoice(
   signal?: AbortSignal,
 ) {
   const timeout = AbortSignal.timeout(10000);
-  const response = await voiceFetch(roomVoicePath(session), {
-    method: change ? "PUT" : "GET",
-    headers: {
-      Authorization: "Bearer " + session.roomToken,
-      "Content-Type": "application/json",
+  const response = await voiceFetch(
+    roomVoicePath(session) + (change?.fromEntry ? "?from_entry=true" : ""),
+    {
+      method: change ? "PUT" : "GET",
+      headers: {
+        Authorization: "Bearer " + session.roomToken,
+        "Content-Type": "application/json",
+      },
+      body: change
+        ? JSON.stringify({
+            voice_sample_id: change.id,
+            voice_clone_on: change.enabled,
+            grant_voice_consent: change.grant,
+          })
+        : undefined,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
     },
-    body: change
-      ? JSON.stringify({
-          voice_sample_id: change.id,
-          voice_clone_on: change.enabled,
-          grant_voice_consent: change.grant,
-        })
-      : undefined,
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    cache: "no-store",
-  });
+  );
   if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
   const result = status.parse(await response.json());
   signal?.throwIfAborted();
@@ -83,20 +93,26 @@ export function selection(
 export async function beginAutomatic(
   session: RoomSession,
   owner?: string | null,
+  fromEntry = false,
 ) {
-  const response = await voiceFetch(roomVoicePath(session) + "/automatic", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + session.roomToken,
-      "Content-Type": "application/json",
+  const response = await voiceFetch(
+    roomVoicePath(session) +
+      "/automatic" +
+      (fromEntry ? "?from_entry=true" : ""),
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + session.roomToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        grant_voice_consent: true,
+        ...(owner && { save_to_account_id: owner }),
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     },
-    body: JSON.stringify({
-      grant_voice_consent: true,
-      ...(owner && { save_to_account_id: owner }),
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
-  });
+  );
   if (!response.ok) throw new ApiError("VOICE_SELECTION", response.status);
   return ticket.parse(await response.json());
 }

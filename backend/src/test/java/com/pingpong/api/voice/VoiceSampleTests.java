@@ -1154,6 +1154,47 @@ class VoiceSampleTests {
             return new CurrentUser(CurrentUser.Type.MEMBER, "auto_member", null);
         }
 
+        @Test
+        void guestEntryConsentIsOptionalAndSingleUse() {
+            db.update(
+                    "UPDATE participants SET voice_sample_consent=false WHERE participant_id='p_1'");
+            assertThatThrownBy(() -> automatic.begin(me, token, null, true))
+                    .hasMessage("CONSENT_REQUIRED");
+            db.update(
+                    "UPDATE participants SET auto_voice_pending=true,voice_sample_consent=true WHERE participant_id='p_1'");
+            assertThat(samples.status(me).autoVoicePending()).isTrue();
+            automatic.begin(me, token, null, true);
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            samples.select(me, new RoomVoiceController.Selection(null, false, false), token);
+            assertThatThrownBy(() -> automatic.begin(me, token, null, true))
+                    .hasMessage("CONSENT_REQUIRED");
+        }
+
+        @Test
+        void memberEntryUsesAccountVoiceAndHonorsWithdrawal() {
+            var user = asMember();
+            samples.setAutoVoice(user.userId(), true);
+            assertThat(samples.autoVoice(user.userId())).isTrue();
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            samples.setAutoVoice(user.userId(), false);
+            assertThatThrownBy(() -> automatic.begin(me, token, user.userId(), true))
+                    .hasMessage("CONSENT_REQUIRED");
+            samples.setAutoVoice(user.userId(), true);
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            String id = automatic.begin(me, token, user.userId(), true).voiceSampleId();
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
+            automatic.complete(me, id, token);
+            db.update(
+                    "UPDATE participants SET voice_sample_id=NULL,voice_clone_on=false,auto_voice_pending=true WHERE participant_id='p_1'");
+            var enable = new RoomVoiceController.Selection(id, true, true);
+            assertThat(samples.select(me, enable, token, true).voiceCloneOn()).isTrue();
+            assertThatThrownBy(() -> samples.select(me, enable, token, true))
+                    .hasMessage("CONSENT_REQUIRED");
+            samples.delete(user, id);
+            assertThat(samples.autoVoice(user.userId())).isFalse();
+        }
+
         private byte[] vector() {
             return java.nio.ByteBuffer.allocate(8192)
                     .order(java.nio.ByteOrder.LITTLE_ENDIAN)
@@ -1497,7 +1538,7 @@ class VoiceSampleTests {
         }
 
         @Test
-        @DisplayName("직류나 포화된 소리는 6초가 가득 차도 화자 등록에 사용할 수 없다")
+        @DisplayName("직류나 포화된 소리는 3초가 가득 차도 화자 등록에 사용할 수 없다")
         void invalidAudio() {
             for (byte level : new byte[] {14, 127}) {
                 byte[] signal = automaticSignal();
@@ -1505,9 +1546,24 @@ class VoiceSampleTests {
                 assertThatThrownBy(() -> VoiceAudio.validateAutomatic(signal))
                         .isInstanceOf(ApiException.class);
             }
-            var tooShort = automaticSignal();
-            java.util.Arrays.fill(tooShort, 44 + 32000 * 4 - 640, tooShort.length, (byte) 0);
-            assertThatThrownBy(() -> VoiceAudio.validateAutomatic(tooShort))
+        }
+
+        @Test
+        @DisplayName("자동 등록은 정확히 3초 분량에서 2초 이상 소리가 있어야 한다")
+        void automaticDuration() {
+            byte[] signal = automaticSignal();
+            assertThat(signal).hasSize(96044);
+            for (int length : new int[] {96042, 96046, 102444, 192044}) {
+                assertThatThrownBy(() ->
+                                VoiceAudio.validateAutomatic(
+                                        java.util.Arrays.copyOf(signal, length)))
+                        .isInstanceOf(ApiException.class);
+            }
+            int twoSeconds = 44 + 32000 * 2;
+            java.util.Arrays.fill(signal, twoSeconds, signal.length, (byte) 0);
+            VoiceAudio.validateAutomatic(signal);
+            java.util.Arrays.fill(signal, twoSeconds - 640, twoSeconds, (byte) 0);
+            assertThatThrownBy(() -> VoiceAudio.validateAutomatic(signal))
                     .isInstanceOf(ApiException.class);
         }
 

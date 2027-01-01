@@ -62,14 +62,34 @@ class VoiceSampleController {
         return samples.create(CurrentUser.of(http), request);
     }
 
-    record AccountProfile(String userId, String voiceSampleId) {}
+    record AccountProfile(String userId, String voiceSampleId, boolean autoVoice) {}
+
+    record Preference(
+            @jakarta.validation.constraints.NotBlank String userId,
+            @jakarta.validation.constraints.NotNull
+                    @tools.jackson.databind.annotation.JsonDeserialize(
+                            using = VoiceInput.Flag.class)
+                    Boolean autoVoice) {}
+
+    @org.springframework.web.bind.annotation.PutMapping("/voice-profile")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void preference(@Valid @RequestBody Preference input, HttpServletRequest request) {
+        var user = CurrentUser.of(request);
+        if (user.type() != CurrentUser.Type.MEMBER || !input.userId().equals(user.userId()))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        samples.setAutoVoice(user.userId(), input.autoVoice());
+    }
 
     @GetMapping("/voice-profile")
     org.springframework.http.ResponseEntity<AccountProfile> profile(HttpServletRequest request) {
         var user = CurrentUser.existing(request).map(CurrentUser::userId).orElse(null);
         return org.springframework.http.ResponseEntity.ok()
                 .cacheControl(org.springframework.http.CacheControl.noStore())
-                .body(new AccountProfile(user, user == null ? null : samples.accountSample(user)));
+                .body(
+                        new AccountProfile(
+                                user,
+                                user == null ? null : samples.accountSample(user),
+                                user != null && samples.autoVoice(user)));
     }
 
     @GetMapping("/voice-samples/{id}/availability")

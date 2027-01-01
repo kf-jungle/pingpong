@@ -1,10 +1,10 @@
-// 16 kHz 모노. 한 번에 40ms를 받고, 앞뒤가 깨끗한 400ms씩만 보관한다.
+// 16 kHz 모노, 40ms 프레임. 400ms씩 검사하고 마지막에는 남은 200ms만 검사한다.
+const sampleRate = 16000;
 export const frameSamples = 640;
 export const collectionLimit = 60;
+export const enrollmentSeconds = 3;
 const framesPerBlock = 10;
-const blocks = 15;
-const blockSamples = framesPerBlock * frameSamples;
-const sampleLength = blockSamples * blocks;
+const sampleLength = sampleRate * enrollmentSeconds;
 // 상대 발화 알림이 음성보다 늦게 올 수 있다. 앞뒤로 320ms를 비워 둔다.
 const guardFrames = 8;
 
@@ -49,22 +49,21 @@ export class SpeechSelection {
   private held: Float32Array[] = [];
   private block: Float32Array[] = [];
   private skip = 0;
-  private count = 0;
+  private written = 0;
   private contiguous = false;
 
   get seconds() {
-    return this.count * 0.4;
+    return this.written / sampleRate;
   }
 
   private fadeOut() {
     if (!this.contiguous) return;
-    const end = this.count * blockSamples;
-    for (let i = 0; i < 48; i++) this.buffer[end - 1 - i] *= i / 48;
+    for (let i = 0; i < 48; i++) this.buffer[this.written - 1 - i] *= i / 48;
     this.contiguous = false;
   }
 
   push(frame: Float32Array, blocked: boolean): Float32Array | null {
-    if (this.count === blocks) return null;
+    if (this.written === sampleLength) return null;
     if (blocked || frame.length !== frameSamples) {
       this.held.length = this.block.length = 0;
       this.fadeOut();
@@ -78,31 +77,33 @@ export class SpeechSelection {
     this.held.push(frame);
     if (this.held.length <= guardFrames) return null;
     this.block.push(this.held.shift()!);
-    if (this.block.length < framesPerBlock) return null;
+    const remaining = (sampleLength - this.written) / frameSamples;
+    if (this.block.length < Math.min(framesPerBlock, remaining)) return null;
     const segment = this.block;
     this.block = [];
     const stats = segment.map(measureSpeechFrame);
     const levels = stats.map((s) => s.rms);
     if (
       stats.some((s) => s.noisy) ||
-      stats.filter((s) => s.voiced).length < 4 ||
-      levels.filter((level) => level >= 0.014).length < 7 ||
+      stats.filter((s) => s.voiced).length < Math.ceil(segment.length * 0.4) ||
+      levels.filter((level) => level >= 0.014).length <
+        Math.ceil(segment.length * 0.7) ||
       Math.max(...levels) < Math.min(...levels) * 1.12
     ) {
       this.fadeOut();
       return null;
     }
-    const offset = this.count * blockSamples;
-    segment.forEach((part, i) =>
-      this.buffer.set(part, offset + i * frameSamples),
-    );
+    const offset = this.written;
+    for (const part of segment) {
+      this.buffer.set(part, this.written);
+      this.written += frameSamples;
+    }
     // 실제로 잘라 붙이는 경계의 3ms만 줄인다. 이어진 말의 모음은 그대로 둔다.
     if (!this.contiguous) {
       for (let i = 0; i < 48; i++) this.buffer[offset + i] *= i / 48;
     }
     this.contiguous = true;
-    this.count++;
-    if (this.count < blocks) return null;
+    if (this.written < sampleLength) return null;
     this.fadeOut();
     return this.buffer;
   }
@@ -111,6 +112,6 @@ export class SpeechSelection {
     this.buffer.fill(0);
     this.held.length = this.block.length = 0;
     this.contiguous = false;
-    this.count = this.skip = 0;
+    this.written = this.skip = 0;
   }
 }

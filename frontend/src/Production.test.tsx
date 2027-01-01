@@ -214,7 +214,7 @@ test.each([
   ]);
 });
 
-test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한다", async () => {
+test("전체 동의는 목소리 등록을 포함하고 각 선택 항목을 따로 해제할 수 있다", async () => {
   open("/i/test-link");
   await screen.findByLabelText("닉네임");
   const checkbox = (name: RegExp) =>
@@ -226,12 +226,17 @@ test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한
   expect(record.required).toBe(false);
   fireEvent.click(all);
   expect(record.checked).toBe(true);
+  const voice = checkbox(/내 목소리로 통역하기/);
+  expect(voice.checked).toBe(true);
+  fireEvent.click(voice);
+  expect(all.indeterminate).toBe(true);
+  expect(record.checked).toBe(true);
   fireEvent.click(record);
   expect(all.indeterminate).toBe(true);
   expect(checkbox(/게스트 이용약관/).checked).toBe(true);
   expect(checkbox(/실시간 AI 통역/).checked).toBe(true);
   fireEvent.click(all);
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(4);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(5);
   fireEvent.click(all);
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
 });

@@ -3,9 +3,14 @@ import type { RoomSession } from "../room/roomApi";
 import { collectRoomVoice, useRoomCall } from "../room/roomCall";
 import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
-import { beginAutomatic, endAutomatic, requestVoice } from "./roomVoiceApi";
+import {
+  beginAutomatic,
+  endAutomatic,
+  requestVoice,
+  selection,
+} from "./roomVoiceApi";
 import { readOrChangeVoice } from "./roomVoiceSession";
-import { forgetSample, restoreAccountVoice } from "./sample";
+import { forgetSample, readVoiceProfile, restoreAccountVoice } from "./sample";
 import { putRecording } from "./voiceApi";
 
 type Phase = "idle" | "starting" | "collecting" | "preparing" | "stopping";
@@ -95,9 +100,68 @@ export async function stopEnrollment(session: RoomSession, id?: string | null) {
   }
 }
 
+// 서버에 기록된 입장 선택만 사용한다. 같은 통화의 음소거 해제나 패널 재진입은 재시도가 아니다.
+const checked = new WeakSet<RoomSession>();
+export async function applyEntryVoice(
+  session: RoomSession,
+  signal: AbortSignal,
+) {
+  if (
+    checked.has(session) ||
+    !sameSession(session) ||
+    signal.aborted ||
+    inactiveRoom() ||
+    !useSession.getState().current?.entry?.consent.aiProcessing ||
+    !useRoomCall.getState().call?.micOn
+  )
+    return;
+  try {
+    const status = await requestVoice(session, undefined, signal);
+    if (signal.aborted || !sameSession(session) || inactiveRoom()) return;
+    if (!status.pending || !status.aiConsent || status.id || status.enabled) {
+      checked.add(session);
+      return;
+    }
+    const profile = await readVoiceProfile();
+    if (
+      signal.aborted ||
+      !sameSession(session) ||
+      inactiveRoom() ||
+      !useRoomCall.getState().call?.micOn ||
+      checked.has(session)
+    )
+      return;
+    checked.add(session);
+    if (profile.user_id ? !profile.auto_voice : !status.voiceConsent) return;
+    if (profile.user_id && profile.voice_sample_id) {
+      await selection(session, signal, {
+        id: profile.voice_sample_id,
+        enabled: true,
+        grant: true,
+        fromEntry: true,
+      });
+      if (sameSession(session)) {
+        useEnrollment.setState((s) => ({ revision: s.revision + 1 }));
+        void refreshRoomSession();
+      }
+      return;
+    }
+    await startEnrollment(session, profile.user_id, true);
+  } catch {
+    if (!signal.aborted && sameSession(session) && !inactiveRoom()) {
+      checked.add(session);
+      useEnrollment.setState({
+        issue:
+          "내 목소리 설정을 확인하지 못했어요. 기본 목소리로 통역을 계속해요.",
+      });
+    }
+  }
+}
+
 export async function startEnrollment(
   session: RoomSession,
   owner?: string | null,
+  fromEntry = false,
 ) {
   const call = useRoomCall.getState().call;
   if (
@@ -131,7 +195,7 @@ export async function startEnrollment(
       session,
       async () => {
         signal.throwIfAborted();
-        const target = await beginAutomatic(session, owner);
+        const target = await beginAutomatic(session, owner, fromEntry);
         id = target.id;
         return { id, voiceConsent: true, target };
       },
@@ -178,7 +242,7 @@ export async function startEnrollment(
         error instanceof DOMException &&
         error.name === "TimeoutError" &&
         useEnrollment.getState().phase === "collecting"
-          ? "깨끗한 목소리가 6초 모이지 않았어요. 기본 목소리로 통역을 계속해요."
+          ? "깨끗한 목소리가 3초 모이지 않았어요. 기본 목소리로 통역을 계속해요."
           : "목소리를 등록하지 못했어요. 기본 목소리로 통역을 계속해요.";
     if (id) {
       if (sameSession(session)) useEnrollment.setState({ phase: "stopping" });

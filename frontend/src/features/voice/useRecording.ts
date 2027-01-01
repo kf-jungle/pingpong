@@ -5,7 +5,6 @@ import { decodeClip } from "./recording";
 export const recordingSeconds = 12;
 
 export function useRecording() {
-  const [clip, setClip] = useState<Float32Array | null>(null);
   const [busy, setBusy] = useState(false);
   const [meter, setMeter] = useState<SpeechMeter | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -24,11 +23,6 @@ export function useRecording() {
     recorder.current = null;
     setBusy(false);
     setRecording(false);
-  }
-  function reset() {
-    cancel();
-    setClip(null);
-    setError("");
   }
   async function start() {
     if (active.current) return;
@@ -69,6 +63,18 @@ export function useRecording() {
       }
       signal.addEventListener("abort", release, { once: true });
       const device = new MediaRecorder(stream);
+      // 마이크 연결이 끊겨 브라우저가 녹음을 끝낸 경우에는 일부 녹음을 전송하지 않는다.
+      for (const track of stream.getAudioTracks()) {
+        track.addEventListener(
+          "ended",
+          () => {
+            if (signal.aborted) return;
+            cancel();
+            setError("마이크 연결이 끊겼어요. 다시 연결하고 녹음해 주세요.");
+          },
+          { signal },
+        );
+      }
       const limit = recordingSeconds * 1000;
       recorder.current = device;
       const parts: Blob[] = [];
@@ -111,7 +117,7 @@ export function useRecording() {
       setRecording(false);
       const clip = await decodeClip(blob);
       if (signal.aborted) return;
-      setClip(clip);
+      return clip;
     } catch (e) {
       if (!signal.aborted)
         setError(
@@ -134,7 +140,6 @@ export function useRecording() {
     }
   }
   return {
-    clip,
     elapsedMs,
     meter,
     busy,
@@ -142,8 +147,6 @@ export function useRecording() {
     cancel,
     start,
     stop,
-    reset,
     error,
-    clearError: () => setError(""),
   };
 }

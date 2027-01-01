@@ -502,11 +502,22 @@
     transition: none;
   }
 }
-.room-consent-row label :is(strong, span) {
+.room-consent-row label :is(strong, span:not(.room-voice-choice)) {
   padding: 2px 6px;
   border-radius: 5px;
   background: #f1f2f6;
 }
 .room-consent-row label strong {
   background: #f2edff;
+}
+
+.room-consent-row .room-voice-choice {
+  display: grid;
+  gap: 2px;
+  padding-block: 4px;
+}
+.room-consent-row .room-voice-choice small {
+  font-size: 12px;
+  font-weight: normal;
+  line-height: 1.4;
 }

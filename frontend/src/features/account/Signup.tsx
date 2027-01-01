@@ -206,12 +206,17 @@ export function SignupConsent() {
     ["ai", "음성 사용 및 AI 통역 처리", notice.ai],
   ] as const;
   const [accepted, setAccepted] = useState({ terms: false, ai: false });
+  const [autoVoice, setAutoVoice] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const missing = consents.filter(([key]) => !accepted[key]);
   const signup = useMutation({
     mutationFn: async () => {
       try {
-        return await postSignup({ ...draft, nickname: draft.nickname.trim() });
+        return await postSignup({
+          ...draft,
+          autoVoice,
+          nickname: draft.nickname.trim(),
+        });
       } catch (error) {
         // 앞선 가입 응답만 잃었다면 이미 회원이다. 로그인 화면으로 보내기 전에 확인한다.
         if (error instanceof ApiError && error.status === 401)
@@ -294,6 +299,25 @@ export function SignupConsent() {
             />
           </div>
         ))}
+        <div className="row consent-row">
+          <label className="pp-check grow">
+            <input
+              type="checkbox"
+              checked={autoVoice}
+              disabled={signup.isPending}
+              onChange={(event) => setAutoVoice(event.currentTarget.checked)}
+              aria-describedby="signup-auto-voice"
+            />
+            <span>
+              내 목소리로 통역하기 <span className="mut">(선택)</span>
+            </span>
+          </label>
+        </div>
+        <p className="mut sm" id="signup-auto-voice">
+          첫 통화에서 내 말소리 3초를 녹음해요. 원본은 삭제하고 목소리 특징만
+          계정에 저장해 다음 통화에도 사용해요. 설정에서 끄거나 삭제할 수
+          있어요.
+        </p>
         {attempted && missing.length > 0 && (
           <p role="alert" className="entry-error">
             {missing.map(([, title]) => title).join(", ")} 항목에 동의해 주세요.

@@ -108,7 +108,26 @@ class EmailLoginTests {
         var weak = Map.of("signup_id", signupId, "password", "password1234");
         error(post(here, "/auth/signup", form("email-signup", weak)), 422, "PASSWORD_NOT_ALLOWED");
         var strong = Map.of("signup_id", signupId, "password", PASSWORD);
-        var member = expect(post(here, "/auth/signup", form("email-signup", strong)), 201);
+        String optedIn = form("email-signup", strong).replaceFirst("\\{", "{\"auto_voice\":true,");
+        var member = expect(post(here, "/auth/signup", optedIn), 201);
+        var voice = expect(send(here, "GET", "/voice-profile", null), 200);
+        assertThat(voice.required("auto_voice").asBoolean()).isTrue();
+        String disable = "{\"user_id\":\"%s\",\"auto_voice\":false}";
+        assertThat(send(here, "PUT", "/voice-profile", disable.formatted("other")).statusCode())
+                .isEqualTo(403);
+        assertThat(
+                        send(
+                                        here,
+                                        "PUT",
+                                        "/voice-profile",
+                                        disable.formatted(voice.required("user_id").asString()))
+                                .statusCode())
+                .isEqualTo(204);
+        assertThat(
+                        expect(send(here, "GET", "/voice-profile", null), 200)
+                                .required("auto_voice")
+                                .asBoolean())
+                .isFalse();
         sameShape(member, "me");
         assertThat(member.required("email").asString()).isEqualTo(email);
         assertThat(member.required("has_password").asBoolean()).isTrue();

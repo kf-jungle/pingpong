@@ -1,3 +1,4 @@
+import { enrollmentSeconds } from "./speechSelection";
 import { useState, useEffect, useRef } from "react";
 import type { z } from "zod";
 import { useRoomCall } from "../room/roomCall";
@@ -11,7 +12,54 @@ import { useRoomConsentEntry } from "../room/session";
 import { refreshRoomSession, useRoomSession } from "../room/roomSession";
 import { ApiError } from "../../shared/api/client";
 import { selection, type status } from "./roomVoiceApi";
-import { useReadySample, useSample, useVoiceOwner } from "./sample";
+import {
+  useAutoVoice,
+  changeAutoVoice,
+  useReadySample,
+  useSample,
+  useVoiceOwner,
+} from "./sample";
+
+export function VoicePreference() {
+  const owner = useVoiceOwner();
+  const enabled = useAutoVoice();
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const [error, setError] = useState(false);
+  if (!owner || enabled === null) return null;
+  return (
+    <div className="voice-preference">
+      <label>
+        <input
+          type="checkbox"
+          checked={saving ?? enabled}
+          disabled={saving !== null}
+          onChange={async (event) => {
+            setSaving(event.currentTarget.checked);
+            setError(false);
+            try {
+              await changeAutoVoice(owner, event.currentTarget.checked);
+              useEnrollment.setState((s) => ({ revision: s.revision + 1 }));
+            } catch {
+              setError(true);
+            } finally {
+              setSaving(null);
+            }
+          }}
+        />
+        다음 통화부터 내 목소리로 통역하기
+      </label>
+      <small>
+        등록한 목소리가 없으면 통화 중 내 말소리 3초를 녹음해요. 원본은 삭제하고
+        목소리 특징만 계정에 저장해요. 꺼도 저장한 목소리는 남아요.
+      </small>
+      {error && (
+        <p role="alert">
+          설정을 저장하지 못했어요. AI 통역 동의와 연결을 확인해 주세요.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function RoomVoice({ onReturn }: { onReturn?: () => void }) {
   const sample = useSample();
@@ -122,12 +170,12 @@ function RoomControls({
       ? "이 방에서 복제 켜기"
       : "이 방에서 목소리 사용에 동의하고 복제 켜기";
 
-  async function toggle() {
+  async function toggle(cancelPending = false) {
     if (!current || busy || revoked) return;
     pending.current?.abort();
     setBusy(true);
     setError("");
-    const enabled = !current.enabled;
+    const enabled = !cancelPending && !current.enabled;
     const controller = new AbortController();
     pending.current = controller;
     function accept(result: z.infer<typeof status>) {
@@ -177,8 +225,14 @@ function RoomControls({
       setBusy(false);
     }
   }
+  const waiting = !onReturn && !active && current?.pending && !issue;
   const offer =
-    !onReturn && !active && current?.aiConsent && !current.id && !sample;
+    !waiting &&
+    !onReturn &&
+    !active &&
+    current?.aiConsent &&
+    !current.id &&
+    !sample;
   const operating = active || current?.automatic;
   const heading = {
     idle:
@@ -205,13 +259,29 @@ function RoomControls({
               : "기본 목소리 사용 중")}
       </p>
       {issue && <p role="alert">{issue}</p>}
+      {waiting && (
+        <>
+          <small>
+            {sample
+              ? "마이크를 켜면 저장한 목소리를 사용해요."
+              : "마이크를 켜면 내 말소리 3초를 모아 자동으로 등록해요."}
+          </small>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void toggle(true)}
+          >
+            이번 방은 기본 목소리로 통역하기
+          </button>
+        </>
+      )}
       {offer && (
         <>
           <small id="auto-voice-notice">
             {!mic && "마이크를 켜면 시작할 수 있어요. "}
             {owner
-              ? "1분 동안 내 말소리 6초를 모아 통역에 쓸 목소리 특징만 계정에 저장하고 원본은 삭제해요. 방을 나가도 유지되며 설정에서 삭제할 수 있어요."
-              : "평소처럼 말씀해 주세요. 1분 동안 말소리 6초를 모아 이 방에서만 목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."}
+              ? "최대 1분 동안 내 말소리 3초를 모아 통역에 쓸 목소리 특징만 계정에 저장하고 원본은 삭제해요. 방을 나가도 유지되며 설정에서 삭제할 수 있어요."
+              : "평소처럼 말씀해 주세요. 최대 1분 동안 말소리 3초를 모아 이 방에서만 목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."}
           </small>
           <button
             type="button"
@@ -230,11 +300,13 @@ function RoomControls({
             <div className="cr-voice-progress">
               <progress
                 aria-label="모은 목소리"
-                aria-valuetext={seconds.toFixed(1) + "초 / 6초"}
-                max={6}
+                aria-valuetext={`${seconds.toFixed(1)}초 / ${enrollmentSeconds}초`}
+                max={enrollmentSeconds}
                 value={seconds}
               />
-              <small aria-hidden="true">{seconds.toFixed(1)} / 6초</small>
+              <small aria-hidden="true">
+                {seconds.toFixed(1)} / {enrollmentSeconds}초
+              </small>
             </div>
           )}
           <small>
@@ -281,22 +353,26 @@ function RoomControls({
             : "방으로 돌아가기"}
         </button>
       )}
-      {current && !operating && !revoked && (current.enabled || selectedId) && (
-        <button
-          type="button"
-          role={applying ? undefined : "switch"}
-          aria-checked={applying ? undefined : current.enabled}
-          className={applying ? "btn pri" : "btn"}
-          onClick={() => void toggle()}
-          disabled={busy || (!current.enabled && !canEnable)}
-        >
-          {busy
-            ? "설정 저장 중…"
-            : current.enabled
-              ? "이 방에서 복제 끄기"
-              : enableLabel}
-        </button>
-      )}
+      {current &&
+        !waiting &&
+        !operating &&
+        !revoked &&
+        (current.enabled || selectedId) && (
+          <button
+            type="button"
+            role={applying ? undefined : "switch"}
+            aria-checked={applying ? undefined : current.enabled}
+            className={applying ? "btn pri" : "btn"}
+            onClick={() => void toggle()}
+            disabled={busy || (!current.enabled && !canEnable)}
+          >
+            {busy
+              ? "설정 저장 중…"
+              : current.enabled
+                ? "이 방에서 복제 끄기"
+                : enableLabel}
+          </button>
+        )}
     </div>
   );
 }

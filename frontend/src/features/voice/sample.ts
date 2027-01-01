@@ -8,7 +8,21 @@ const key = "pingpong.voiceUpload";
 const lifetime = 60 * 60 * 1000;
 // 계정용 ID는 로그인 세션으로만 복원한다. 게스트의 탭 저장소와 섞지 않는다.
 export const useVoiceOwner = create<string | null>(() => null);
+export const useAutoVoice = create<boolean | null>(() => null);
 let revision = 0;
+export async function changeAutoVoice(owner: string, enabled: boolean) {
+  const response = await voiceFetch("/api/v1/voice-profile", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: owner, auto_voice: enabled }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("AUTO_VOICE");
+  if (useVoiceOwner.getState() === owner) {
+    revision++;
+    useAutoVoice.setState(enabled, true);
+  }
+}
 export const useSample = create<string | null>(() => null);
 export const useReadySample = create<string | null>(() => null);
 export function markReady(id: string) {
@@ -103,6 +117,7 @@ restoreSample();
 
 const profile = z.object({
   user_id: z.string().min(1).nullable(),
+  auto_voice: z.boolean().default(false),
   voice_sample_id: z
     .string()
     .regex(/^vs_[\w-]+$/)
@@ -112,24 +127,32 @@ const profile = z.object({
 export function bindVoiceOwner(owner: string | null) {
   if (useVoiceOwner.getState() !== owner) {
     saveSample(null);
+    useAutoVoice.setState(null, true);
     useVoiceOwner.setState(owner, true);
   }
 }
 
-export async function restoreAccountVoice(expected?: string | null) {
-  const request = ++revision;
+export async function readVoiceProfile() {
   const response = await voiceFetch("/api/v1/voice-profile", {
     method: "GET",
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) throw new Error("VOICE_PROFILE");
-  const { user_id: user, voice_sample_id: id } = profile.parse(
-    await response.json(),
-  );
+  return profile.parse(await response.json());
+}
+
+export async function restoreAccountVoice(expected?: string | null) {
+  const request = ++revision;
+  const {
+    user_id: user,
+    voice_sample_id: id,
+    auto_voice,
+  } = await readVoiceProfile();
   if (request !== revision || (expected !== undefined && expected !== user))
     return;
   bindVoiceOwner(user);
+  useAutoVoice.setState(user ? auto_voice : null, true);
   if (!user || (useSample.getState() && !useReadySample.getState() && !id))
     return;
   saveSample(id);
@@ -141,10 +164,15 @@ window.addEventListener("storage", (event) => {
   if (event.key !== deletedKey || !event.newValue) return;
   // 현재 방에서 쓰는 샘플과 이 탭에서 새로 올린 샘플은 다를 수 있다.
   clearBoundConsent(event.newValue);
-  if (event.newValue === useSample.getState()) saveSample(null);
+  if (event.newValue === useSample.getState()) forgetLocalSample();
 });
+function forgetLocalSample() {
+  if (useVoiceOwner.getState() && useReadySample.getState())
+    useAutoVoice.setState(false, true);
+  saveSample(null);
+}
 export function forgetSample(id: string, outcome: DeleteOutcome) {
-  if (useSample.getState() === id) saveSample(null);
+  if (useSample.getState() === id) forgetLocalSample();
   // 세션이 달라서 보이지 않는 녹음까지 다른 탭에서 삭제 처리하지 않는다.
   if (outcome === "not_found") return;
   clearBoundConsent(id);

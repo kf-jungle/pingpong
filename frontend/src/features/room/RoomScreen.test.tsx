@@ -1959,7 +1959,9 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
         fireEvent.click(apply);
       }
       await screen.findByRole("button", { name: "통화 연결" });
-      await screen.findByText("복제 켜짐");
+      await within(
+        await screen.findByRole("button", { name: "내 목소리" }),
+      ).findByText("내 목소리 사용 중");
       expect(changes).toEqual(
         Array(choice === "적용" ? 2 : 1).fill({
           voice_sample_id: "vs_test",

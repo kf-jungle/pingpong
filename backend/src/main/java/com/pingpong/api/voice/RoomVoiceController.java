@@ -33,7 +33,8 @@ class RoomVoiceController {
             boolean voiceSampleConsent,
             boolean aiProcessingConsent,
             boolean transcriptConsent,
-            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean automatic) {}
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean automatic,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean autoVoicePending) {}
 
     record Grant(
             @NotNull @AssertTrue @JsonDeserialize(using = VoiceInput.Flag.class)
@@ -45,8 +46,10 @@ class RoomVoiceController {
     CreateVoiceSampleResponse begin(
             @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody Grant grant,
+            @RequestParam(name = "from_entry", defaultValue = "false") boolean fromEntry,
             HttpServletRequest request) {
-        return enrollment.begin(me, RoomTokenService.bearer(request), grant.saveToAccountId());
+        return enrollment.begin(
+                me, RoomTokenService.bearer(request), grant.saveToAccountId(), fromEntry);
     }
 
     @PostMapping("/automatic/{id}/complete")
@@ -74,7 +77,8 @@ class RoomVoiceController {
     Status select(
             @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody Selection selection,
+            @RequestParam(name = "from_entry", defaultValue = "false") boolean fromEntry,
             HttpServletRequest request) {
-        return samples.select(me, selection, RoomTokenService.bearer(request));
+        return samples.select(me, selection, RoomTokenService.bearer(request), fromEntry);
     }
 }

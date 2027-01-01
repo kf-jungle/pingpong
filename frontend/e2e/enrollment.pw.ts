@@ -4,7 +4,7 @@ test.use({
   launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
 });
 
-test("통화 마이크를 다시 열지 않고 음소거·통역 재생 뒤의 6초만 선별한다", async ({
+test("통화 마이크를 다시 열지 않고 음소거·통역 재생 뒤의 3초만 선별한다", async ({
   page,
 }) => {
   await page.goto("/");
@@ -97,12 +97,11 @@ test("통화 마이크를 다시 열지 않고 음소거·통역 재생 뒤의 6
     early: 0,
     overlap: true,
     stale: false,
-    size: 192044,
+    size: 96044,
     rate: 16000,
     channels: 1,
     error: "AbortError",
     live: "live",
   });
-  expect(value.samples).toHaveLength(15);
-  expect(value.samples.at(-1)).toBe(6);
+  expect(value.samples).toEqual([0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3]);
 });

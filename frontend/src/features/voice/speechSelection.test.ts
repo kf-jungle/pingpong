@@ -11,25 +11,25 @@ function signal(index: number, hz = 190, level = 0.1 + (index % 5) * 0.025) {
 }
 
 it.each([75, 130, 265, 440, 530, 640])(
-  "높이 %i Hz의 말소리는 6초만 남기고 이어진 구간을 자르지 않는다",
+  "높이 %i Hz의 말소리는 3초만 남기고 이어진 구간을 자르지 않는다",
   (hz) => {
     const selection = new SpeechSelection();
-    for (let i = 0; i < 157; i++)
+    for (let i = 0; i < 82; i++)
       expect(selection.push(signal(i, hz), false)).toBeNull();
-    const clip = selection.push(signal(157, hz), false)!;
-    expect(clip).toHaveLength(96000);
-    expect(encodeWav(clip).size).toBe(192044);
-    expect(selection.seconds).toBe(6);
+    const clip = selection.push(signal(82, hz), false)!;
+    expect(clip).toHaveLength(48000);
+    expect(encodeWav(clip).size).toBe(96044);
+    expect(selection.seconds).toBe(3);
     expect(clip[0]).toBeCloseTo(0);
     expect(clip[clip.length - 1]).toBeCloseTo(0);
-    for (let i = 10; i < 150; i += 10) {
+    for (let i = 10; i < 75; i += 10) {
       expect(clip[frameSamples * i]).toBeCloseTo(signal(i, hz)[0], 6);
       expect(clip[frameSamples * i - 1]).toBeCloseTo(
         signal(i - 1, hz)[frameSamples - 1],
         6,
       );
     }
-    expect(selection.push(signal(158, hz), false)).toBeNull();
+    expect(selection.push(signal(83, hz), false)).toBeNull();
     selection.clear();
     expect(selection.seconds).toBe(0);
     expect(clip.every((value) => value === 0)).toBe(true);
@@ -42,13 +42,13 @@ it("상대 발화·통역·음소거 중과 앞뒤 320ms, 자투리 구간까지
   expect(selection.seconds).toBe(0.4);
   for (let i = 0; i < 160; i++) selection.push(signal(i, 520), true);
   for (let i = 0; i < 8; i++) selection.push(signal(i, 530), false);
-  for (let i = 0; i < 147; i++)
+  for (let i = 0; i < 72; i++)
     expect(selection.push(signal(i, 250), false)).toBeNull();
-  const clip = selection.push(signal(147, 250), false)!;
+  const clip = selection.push(signal(72, 250), false)!;
   expect(clip[6399]).toBeCloseTo(0);
   expect(clip[6400]).toBeCloseTo(0);
   expect(clip[6400 + 80]).toBeCloseTo(signal(0, 250)[80]);
-  expect(selection.seconds).toBe(6);
+  expect(selection.seconds).toBe(3);
 });
 
 it("무음·클리핑·전기 잡음·일정한 시험음·백색 잡음·키보드 충격은 모으지 않는다", () => {
@@ -93,4 +93,22 @@ it("중간에 겹치지 않아도 말이 부족한 블록이나 잡음이 큰 �
     selection.push(part, false);
   }
   expect(selection.seconds).toBe(0);
+});
+
+it("2.8초 뒤 마지막 200ms도 검사하고 무음이 많은 구간은 제외한다", () => {
+  const selection = new SpeechSelection();
+  for (let i = 0; i < 70; i++) selection.push(signal(i), false);
+  // 5개 중 3개만 음량 기준을 넘은 구간은 버리고 다음 5개를 기다린다.
+  for (let i = 70; i < 75; i++)
+    selection.push(i < 73 ? signal(i) : new Float32Array(frameSamples), false);
+  for (let i = 75; i < 87; i++)
+    expect(selection.push(signal(i), false)).toBeNull();
+  expect(selection.seconds).toBe(2.8);
+  const clip = selection.push(signal(87), false)!;
+  expect(clip).toHaveLength(48000);
+  expect(selection.seconds).toBe(3);
+  const boundary = 70 * frameSamples;
+  expect(clip[boundary - 1]).toBeCloseTo(0);
+  expect(clip[boundary]).toBeCloseTo(0);
+  expect(clip[boundary + 80]).toBeCloseTo(signal(75)[80]);
 });

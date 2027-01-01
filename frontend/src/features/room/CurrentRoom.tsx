@@ -39,8 +39,12 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useRoom, type Room } from "./useRoom";
+import { enrollmentSeconds } from "../voice/speechSelection";
 import { useEnrollment } from "../voice/roomEnrollment";
-import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
+import {
+  RoomVoice as RoomVoiceSettings,
+  VoicePreference,
+} from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
@@ -663,11 +667,12 @@ function RoomView({
   );
   const enrollment = useEnrollment((s) => s.phase);
   const enrollmentIssue = useEnrollment((s) => s.issue);
+  const collected = useEnrollment((s) => s.seconds);
   const cloneLabel =
     enrollment === "starting"
       ? "등록 시작 중"
       : enrollment === "collecting"
-        ? "목소리 수집 중"
+        ? `${call.mic ? "목소리 수집 중" : "수집 일시정지"} ${collected.toFixed(1)}/${enrollmentSeconds}초`
         : enrollment === "preparing"
           ? "복제 준비 중"
           : enrollment === "stopping"
@@ -676,7 +681,7 @@ function RoomView({
               ? "등록 확인"
               : consentEntry?.consent.voiceEnrollment
                 ? cloneOn
-                  ? "복제 켜짐"
+                  ? "내 목소리 사용 중"
                   : "복제 꺼짐"
                 : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
@@ -834,6 +839,7 @@ function RoomView({
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
+          {enrollment === "idle" && <VoicePreference />}
           {enrollment === "idle" && (
             <Link to="/screens/voice-enroll">직접 녹음 및 샘플 관리</Link>
           )}
@@ -1280,6 +1286,9 @@ function RoomView({
             {leave}
           </div>
         </header>
+        {(enrollment !== "idle" || cloneOn) && (
+          <small className="cr-voice-mobile">{cloneLabel}</small>
+        )}
         {!preview && <RoomStatusBanner />}
         {audioAlert}
         {members.length > 0 && (

@@ -62,6 +62,50 @@ public class VoiceSampleService {
         return user.type() == CurrentUser.Type.GUEST ? user.guestId() : user.userId();
     }
 
+    boolean autoVoice(String user) {
+        return db.sql(
+                        "SELECT auto_voice_consent_at IS NOT NULL AND ai_processing_consent IS TRUE FROM users WHERE user_id=?")
+                .param(user)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
+    void setAutoVoice(String user, boolean enabled) {
+        transactions.executeWithoutResult(tx -> {
+            if (db.sql(
+                                    """
+                                    UPDATE users SET auto_voice_consent_at=CASE WHEN ? THEN clock_timestamp() END
+                                    WHERE user_id=? AND (NOT ? OR ai_processing_consent IS TRUE)
+                                    """)
+                            .params(enabled, user, enabled)
+                            .update()
+                    != 1) throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+            if (!enabled)
+                db.sql(
+                                "UPDATE participants SET auto_voice_pending=false WHERE user_id=? AND left_at IS NULL AND auto_voice_pending")
+                        .param(user)
+                        .update();
+        });
+    }
+
+    // 클라이언트가 보낸 동의 플래그만으로 입장 시 선택을 대신할 수 없다.
+    void claimEntryConsent(RoomParticipant me) {
+        int claimed =
+                db.sql(
+                                """
+                                UPDATE participants p SET auto_voice_pending=false
+                                WHERE room_id=? AND participant_id=? AND left_at IS NULL AND ai_processing_consent
+                                  AND auto_voice_pending AND voice_sample_id IS NULL
+                                  AND ((guest_id IS NOT NULL AND voice_sample_consent) OR EXISTS (
+                                    SELECT FROM users u WHERE u.user_id=p.user_id AND u.ai_processing_consent
+                                      AND u.auto_voice_consent_at IS NOT NULL))
+                                """)
+                        .params(me.roomId(), me.participantId())
+                        .update();
+        if (claimed != 1) throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+    }
+
     String accountSample(String user) {
         return accounts.find(user);
     }
@@ -275,7 +319,7 @@ public class VoiceSampleService {
                                WHEN v.sample_id IS NULL OR NOT voice_sample_available(v) OR NOT p.voice_sample_consent OR NOT p.ai_processing_consent THEN 'failed'
                                WHEN %s THEN 'ready'
                                WHEN v.preview_attempts>0 AND (v.preview_request IS NULL OR v.preview_after<=now()) THEN 'failed' ELSE 'collecting' END,p.voice_sample_consent,p.ai_processing_consent,p.transcript_consent,
-                          v.automatic_participant_id=p.participant_id
+                          v.automatic_participant_id=p.participant_id, p.auto_voice_pending
                         FROM participants p LEFT JOIN voice_uploads v ON p.voice_sample_id=v.sample_id
                           AND ((v.owner_type='GUEST' AND v.owner_id=p.guest_id) OR (v.owner_type='MEMBER' AND v.owner_id=p.user_id))
                         WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL
@@ -290,13 +334,22 @@ public class VoiceSampleService {
                                 rs.getBoolean(4),
                                 rs.getBoolean(5),
                                 rs.getBoolean(6),
-                                rs.getBoolean(7)))
+                                rs.getBoolean(7),
+                                rs.getBoolean(8)))
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
     }
 
     RoomVoiceController.Status select(
             RoomParticipant me, RoomVoiceController.Selection choice, String token) {
+        return select(me, choice, token, false);
+    }
+
+    RoomVoiceController.Status select(
+            RoomParticipant me,
+            RoomVoiceController.Selection choice,
+            String token,
+            boolean fromEntry) {
         var result =
                 transactions.execute(tx -> {
                     if (choice.voiceCloneOn()) {
@@ -316,6 +369,7 @@ public class VoiceSampleService {
                         if (found.isEmpty())
                             throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
                         // 철회 트리거가 샘플 외래 키를 확인할 수 있도록 샘플에는 NO KEY UPDATE만 사용한다.
+                        if (fromEntry) claimEntryConsent(me);
                         boolean consented =
                                 db.sql(
                                                 """
@@ -362,7 +416,7 @@ public class VoiceSampleService {
                                                     FROM participants p
                                                     WHERE p.room_id=? AND p.participant_id=? AND p.left_at IS NULL FOR UPDATE
                                                 )
-                                                UPDATE participants p SET voice_clone_on=false,
+                                                UPDATE participants p SET voice_clone_on=false,auto_voice_pending=false,
                                                     voice_sample_id=CASE WHEN c.automatic THEN NULL ELSE p.voice_sample_id END
                                                 FROM current c WHERE p.participant_id=c.participant_id
                                                 RETURNING c.automatic
