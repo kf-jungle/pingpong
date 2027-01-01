@@ -327,6 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
+| P0 | `playback.recorded` | 발화 ID, 통역 방향, 청자 기기에서 첫 통역음이 난 때, 화자 기기의 말끝, 시계 오차, 재지 못한 이유, 기기 종류와 배포 버전 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
 | P1 | `utterance.finalized` | 발화 번호, 화자, 말하기 시작한 시각, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
@@ -355,6 +356,18 @@ sequenceDiagram
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
 | `quality.recorded` | `audio_ms` | integer 또는 null | X | 인식에 보낸 소리 길이(밀리초). 말 앞뒤의 조용한 구간도 들어 있음 | 제안 |
 | `quality.recorded` | `voice` | string 또는 null | X | 내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null` | 제안 |
+| `playback.recorded` | `utterance_id` | string | O | 발화 ID. `quality.recorded`와 같은 값 | 현재 구현 |
+| `playback.recorded` | `listener_ref` | string | O | 같은 통화에서 청자를 구분하는 값. 통화마다 새로 만드는 임의 값이며 참여자 ID가 아니다 | 현재 구현 |
+| `playback.recorded` | `source_lang`, `target_lang` | string | O | 말한 언어와 통역한 언어 | 현재 구현 |
+| `playback.recorded` | `status` | string | O | `played`(소리가 남), `not_played`(답은 왔지만 소리가 나지 않음), `unmatched`(어느 말의 소리인지 정할 수 없음), `unreported`(답이 없음) | 현재 구현 |
+| `playback.recorded` | `reason` | string 또는 null | O | `not_played`: `blocked`, `muted`, `silent`, `send_failed`. `unreported`: `unsupported`, `timeout`, `disconnected`, `closed`, `error`. `played`와 `unmatched`는 `null` | 현재 구현 |
+| `playback.recorded` | `device_speech_end_ms` | integer 또는 null | O | 화자 기기에서 말이 끝난 때. 워커에 닿기 전이라 보통 음수. 모르면 `null` | 현재 구현 |
+| `playback.recorded` | `endpoint_ms`, `output_ms` | integer | O | 워커가 말끝을 판정한 때와 통역음을 내보내기 시작한 때. 0 이상 | 현재 구현 |
+| `playback.recorded` | `first_sound_ms` | integer 또는 null | O | 청자 기기의 출력 장치에서 첫 소리가 난 때. `played`일 때만 있다 | 현재 구현 |
+| `playback.recorded` | `clock_error_ms` | integer 또는 null | O | 화자와 청자 기기의 시계를 맞출 때 생기는 최대 오차의 합. 모르면 `null` | 현재 구현 |
+| `playback.recorded` | `forced_end` | boolean | O | 너무 길어 중간에 끊은 말이면 `true`. 말끝이 없어 지연을 계산하지 않는다 | 현재 구현 |
+| `playback.recorded` | `hidden` | boolean 또는 null | O | 청자의 화면이 가려져 있었는지 | 현재 구현 |
+| `playback.recorded` | `client`, `web_version`, `worker_version` | string 또는 null | O | 청자의 운영체제·브라우저 종류, 웹과 워커의 배포 버전. 각각 100자 이하 | 현재 구현 |
 | `utterance.finalized` | `utterance_id` | string | O | 발화 ID. 자막과 같은 값 | 현재 구현 |
 | `utterance.finalized` | `participant_id` | string | O | 말한 사람의 참여자 ID | 현재 구현 |
 | `utterance.finalized` | `started_at` | string(UTC 시각) | O | 말하기 시작한 시각. 말 앞의 조용한 구간부터 센다. 이때 이미 지금 안내에 동의한 사람의 말만 보관 | 현재 구현 |
@@ -363,24 +376,17 @@ sequenceDiagram
 | `utterance.finalized` | `translations` | object(언어 코드별 string) | O | 번역에 성공한 언어만. 하나 이상이고 각각 4000자 이하 | 현재 구현 |
 | `utterance.finalized` | `listeners` | object(참여자 ID별 언어 코드) | O | 통역을 들은 사람과 그 언어. 말이 시작될 때의 설정이며, 번역에 실패한 언어를 듣는 사람은 뺀다 | 현재 구현 |
 
-**재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
-
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
-| `track_sid` | string | O | 통역음을 보내는 LiveKit 트랙 ID | 명세(검토 중) |
-| `segment_seq` | integer | O | 트랙 안의 발화 구간 순번 | 명세(검토 중) |
-| `state` | string | O | `started`(시작), `cancelled`(취소) | 제안 |
+`playback.recorded`의 시각은 모두 워커가 추정한 말끝을 0으로 둔 밀리초다.
 
 - 상태는 바로 보내고 품질 기록은 `POST /internal/ai-events`의 `events`에 모아 비동기로 전송한다. 응답 유실 시 같은 `event_id`로 재시도한다.
-- **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 보정이 안 된 표본은 집계에서 분리하고 공통 시계로 기록한 시험 음성과 대조한다(보정 여부를 나타내는 필드가 아직 없어 지금은 분리하지 못한다). 청자별 실제 재생은 WebSocket §5, 목표와 집계는 ADR §05를 따른다.
-- **자막 없는 재생 연결 제안**　워커가 자막 표시 여부와 무관하게 LiveKit DataChannel로 `utterance_id`, `track_sid`, `segment_seq`와 시작·취소 구분을 해당 청자에게 보낸다. 앱은 트랙의 발화 구간에 ID를 연결하고 실제 오디오 재생이 시작될 때만 보고한다. 제어 메시지 수신 시각은 재생 시각으로 쓰지 않는다. 음성과 제어 정보의 순서가 엇갈리면 임의로 매칭하지 않고 미확인으로 분리한다. 구간 경계 식별과 취소 신호의 도착 순서는 통합 시험에서 확인한다.
+- **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 화자 기기의 말끝과 청자별 실제 재생은 `playback.recorded`로 잰다. 시계 보정이 안 된 표본은 집계에서 분리한다. 목표와 집계는 ADR §05를 따른다.
+- **청자 기기의 첫 재생**　워커가 통역음을 내보내기 직전에 청자 브라우저에 묻고 답을 받아 `playback.recorded`로 보낸다. 발화와 청자마다 한 건이다. 묻고 답하는 형식은 [LiveKit 형식](livekit-audio.md#playback-rpc)에 있다. 워커가 발화 ID와 구간 순번을 앱에 보내던 이전 제안은 쓰지 않는다([이유](../features/PP-25.md#5-의사결정-변경-이력)).
 - 이미 처리한 `event_id`는 건너뜀
 - 묶음에 형식이 틀린 이벤트가 하나라도 있으면 422, 아직 지원하지 않는 종류가 있으면 501을 반환하고 하나도 처리하지 않음. 이때는 이벤트를 하나씩 나눠 다시 보내고, 그래도 422나 501인 것만 버림
 - **청자가 여럿일 때(제안)**　같은 언어로 듣는 청자끼리도 앞 음성을 기다리는 시간이 달라 `total_ms`와 `result`가 다를 수 있다. 가장 먼저 소리를 내보낸 청자의 값을 언어마다 하나만 보낸다. 아무에게도 내보내지 않았으면 한 명이라도 실시간 원음을 들었을 때 `live`, 아니면 `skipped`로 보낸다.
 - `endpoint_detected_at`과 `speech_ended_at`의 차이가 100ms 미만이면 너무 길어 중간에 끊은 발화로 보고 지연 계산에서 뺀다.
 - Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
-- `quality.recorded`에 음성과 대화 내용은 넣지 않음
+- `quality.recorded`와 `playback.recorded`에 음성, 대화 내용, 참여자 ID는 넣지 않음
 - `utterance.finalized`는 마지막 언어의 번역이 끝나면 발화마다 한 번 보낸다. 합성과 재생은 기다리지 않는다. 받아쓰지 못했거나 모든 번역이 실패한 발화는 보내지 않는다.
 - <a id="recent-utterances"></a>Spring Boot는 글만 Redis의 `room:{room_id}:utterance:{utterance_id}`에 두고, 화자가 나갈 때 지울 발화 번호를 `room:{room_id}:utterances:{participant_id}`에 모은다. 통역이 끝난 시각부터 30분이 지나거나 화자가 방을 나가면 지운다. 같은 `utterance_id`를 다시 받으면 먼저 둔 것을 남긴다. 대화 내용이므로 DB와 로그에는 남기지 않고, 워커는 이 키를 읽지 않는다.
 - 방에 들어올 때 필수인 AI 처리 동의에 이 보관과 사용 목적을 적었다. 선택인 대화 기록 동의와는 별개다.

@@ -83,7 +83,7 @@ class InterpretationQuality {
                 .list();
     }
 
-    private static @Nullable String code(@Nullable Enum<?> value) {
+    static @Nullable String code(@Nullable Enum<?> value) {
         return value == null ? null : value.name().toLowerCase(Locale.ROOT);
     }
 

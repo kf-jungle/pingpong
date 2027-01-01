@@ -25,6 +25,7 @@ from interpretation.dispatch import rejoin_rooms
 from interpretation.latency import Latency, Outcome, Voice, ms_since
 from interpretation.listener_tracks import ListenerTracks
 from interpretation.playback import OriginalAudio, RoomPlayback, Synthesizer, UtteranceStart
+from interpretation.playback_timing import PlaybackTiming
 from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput, TrackKey
 from interpretation.quality_reports import QualityReports
 from interpretation.room_snapshot import RoomSnapshot
@@ -164,6 +165,11 @@ class Interpreter:
         self._reports = QualityReports(
             self._model_session, settings.api_base_url, voice_clone_token()
         )
+        self._timing = PlaybackTiming(
+            room,
+            # 방 이름은 연결한 뒤에야 안다.
+            lambda output_at, data: self._reports.add_playback(room.name, output_at, data),
+        )
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
         self._state: RoomState | None = None
         self._sequence = 0
@@ -198,6 +204,8 @@ class Interpreter:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         if self._player:
             await self._player.close()
+        # 아직 답을 받지 못한 측정도 기록으로 남기고 나서 마지막으로 보낸다.
+        await self._timing.close()
         await self._reports.close()
         await self._tracks.close()
         await self._model_session.close()
@@ -274,7 +282,11 @@ class Interpreter:
                 {key for key in self._tracks.sources if key[0] in reconnected}
             )
             # 재생기는 청자를 알게 되면 바로 송출할 수 있으므로 트랙이 먼저 있어야 한다.
-            await self._tracks.publish(_track_keys(participants, connected))
+            keys = _track_keys(participants, connected)
+            added = {listener_id for listener_id, _ in keys - self._tracks.sources.keys()}
+            await self._tracks.publish(keys)
+            for listener_id in added:
+                self._timing.prepare(listener_id)
             self._played_state = replace(state, participants=participants)
             self._start(self._send_langs())
             snapshot = _to_snapshot(self._room.name, self._played_state)
@@ -366,7 +378,14 @@ class Interpreter:
             voice = "clone" if request.voice_sample_id else "default"
         self._log_latency(request.sequence, request.target_lang, outcome, voice, output_at)
         try:
-            await self._output(listener_id, request, pcm)
+            with self._timing.sending(
+                key,
+                self._tracks.track_sid(key),
+                request,
+                output_at,
+                measured=outcome == "interpreted",
+            ):
+                await self._output(listener_id, request, pcm)
         except Exception as error:  # noqa: BLE001 - LiveKit capture_frame도 일반 Exception을 쓴다.
             # 재생 도중에 나가거나 통역을 끄면 트랙이 바뀌어 나는 오류라 넘어간다.
             if trace := diagnostics.current.get():
@@ -547,6 +566,14 @@ class Interpreter:
         self._sequence += 1
         utterance.ended_at = ended_at
         utterance.original_listeners &= self._original_listeners(utterance.speaker.participant_id)
+        if _target_langs(utterance):
+            self._timing.speech_ended(
+                utterance.utterance_id,
+                utterance.speaker.participant_id,
+                utterance.speaker.speak_lang,
+                ended_at,
+                forced_end=utterance.forced_end,
+            )
         task = self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
         self._interpreting[task] = utterance
         task.add_done_callback(partial(self._interpreted, self._sequence))

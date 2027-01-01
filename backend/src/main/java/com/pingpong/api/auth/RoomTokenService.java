@@ -111,7 +111,12 @@ public class RoomTokenService {
         return new RoomTokens(token, signLiveKitToken(participant));
     }
 
-    /** 마이크 소리만 내보낼 수 있다. 화면 공유와 카메라를 만들 때 소스를 추가한다. */
+    /**
+     * 소리와 화면 중에서는 마이크 소리만 내보낼 수 있다. 화면 공유와 카메라를 만들 때 소스를 추가한다.
+     *
+     * <p>데이터 전송은 워커가 첫 통역음이 난 때를 물으면 브라우저가 RPC 로 답하기 위해 연다. LiveKit 은 받는 사람이나 주제를 제한하지 못해서 같은 방의 다른
+     * 참여자에게도 데이터를 보낼 수 있다. 그래서 받는 쪽이 보낸 이가 워커인지 확인해야 한다.
+     */
     private String signLiveKitToken(RoomParticipant participant) {
         var token = new AccessToken(livekitApiKey, livekitApiSecret);
         token.setIdentity(participant.participantId());
@@ -120,7 +125,7 @@ public class RoomTokenService {
                 new RoomJoin(true),
                 new RoomName(participant.roomId()),
                 new CanPublishSources(List.of("microphone")),
-                new CanPublishData(false));
+                new CanPublishData(true));
         return token.toJwt();
     }
 

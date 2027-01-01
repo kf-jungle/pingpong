@@ -152,7 +152,7 @@
 | --- | --- |
 | 현재 관찰 가능 | 실제 모델 사용 시 [STT](../ai-worker/interpretation/stages/stt.py)·[번역](../ai-worker/interpretation/stages/translation.py) 로그의 `duration_ms`, `error_code`, 워커의 발화 순번과 수신 트랙의 패킷 증가를 확인한다. 모의 단계의 시간은 실측에서 뺀다. 로그만으로 문장 의미는 판정할 수 없다. |
 | 워커 보고·서버 집계 구현, 배포 환경 미검증 | [워커](../ai-worker/interpretation/quality_reports.py)가 1초마다 `quality.recorded`를 보내고 [품질 저장·집계](../backend/src/main/java/com/pingpong/api/call/InterpretationQuality.java)가 중복을 제거한다. [방별 요약](features/operations.md#observability)은 DB에서 조회한다. [R038](api/p0/auth-profile-call.md)의 방향별 건수와 `worker_latency_p50_ms`·`worker_latency_p95_ms`는 워커 송출까지다. 빈 결과는 0ms로 해석하지 않는다. |
-| 추가 연결·계측 필요 | 실제 통화 TTS 시간, 합성 준비부터 송출 시작까지의 대기 시간, 실제 말끝과 청자 첫 출력의 자동 연결·시계 보정, 핵심 지시 전달 완료 시각이 필요하다. 현재 [기기 보고 모듈](../ai-worker/interpretation/playback_report.py)과 로컬 출력 시험만으로 실통화 지연을 확정할 수 없다. |
+| 추가 연결·계측 필요 | 합성 준비부터 송출 시작까지의 대기 시간, 핵심 지시 전달 완료 시각이 필요하다. 실제 말끝부터 청자 첫 출력까지는 [기기 재생 요약](features/operations.md#observability)으로 조회한다. 로컬 통화로만 확인했고 배포 환경과 실제 두 기기 녹음 대조는 남아 있다. |
 | 별도 검증 필요 | 통역 상태에 따라 원음을 자동으로 켜고 끄는 동안에도 팀원별 음량, 음소거, 원음 비율은 유지한다. PP-35가 배포된 뒤에 판정한다. |
 
 ## 6. 문제 발생 시 확인 방법

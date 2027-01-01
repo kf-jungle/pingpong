@@ -92,7 +92,7 @@ def livekit_token(room_id: str, participant_id: str) -> str:
                 room_join=True,
                 room=room_id,
                 can_publish_sources=["microphone"],
-                can_publish_data=False,
+                can_publish_data=True,
             )
         )
         .to_jwt()

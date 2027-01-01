@@ -1,0 +1,28 @@
+{
+  "events": [
+    {
+      "event_id": "e_13",
+      "type": "playback.recorded",
+      "room_id": "r_1",
+      "at": "2026-12-24T03:00:00.940Z",
+      "data": {
+        "utterance_id": "u_1",
+        "listener_ref": "3f9c2a7b10de4e5f8a6b7c8d9e0f1a2b",
+        "source_lang": "ko",
+        "target_lang": "en",
+        "status": "played",
+        "reason": null,
+        "device_speech_end_ms": -62,
+        "endpoint_ms": 500,
+        "output_ms": 940,
+        "first_sound_ms": 1085,
+        "clock_error_ms": 9,
+        "forced_end": false,
+        "hidden": false,
+        "client": "windows-chrome",
+        "web_version": "index-Ab12Cd34.js",
+        "worker_version": "3f9c2a7b10de"
+      }
+    }
+  ]
+}

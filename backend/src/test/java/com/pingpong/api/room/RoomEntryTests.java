@@ -766,6 +766,10 @@ class RoomEntryTests {
         var claims = json.readTree(Base64.getUrlDecoder().decode(jwt[1]));
         assertThat(claims.required("sub").asString()).isEqualTo(participant);
         assertThat(claims.required("video").required("room").asString()).isEqualTo(roomId);
+        // 워커의 질문에 답할 데이터 전송만 열고, 소리와 화면 중에서는 마이크만 허용한다.
+        assertThat(claims.required("video").required("canPublishData").asBoolean()).isTrue();
+        assertThat(claims.required("video").required("canPublishSources"))
+                .isEqualTo(json.readTree("[\"microphone\"]"));
     }
 
     @ParameterizedTest

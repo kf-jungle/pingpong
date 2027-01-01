@@ -67,6 +67,11 @@ class QualityReports:
             },
         )
 
+    def add_playback(self, room_id: str, output_at: float, data: dict[str, object]) -> None:
+        """청자 기기에서 잰 값을 보낸다. `output_at`은 송출을 시작한 `time.monotonic()` 값이다."""
+        sent_at = datetime.now(UTC) - timedelta(seconds=time.monotonic() - output_at)
+        self._add("playback.recorded", room_id, sent_at, data)
+
     def add_utterance(
         self,
         room_id: str,
@@ -113,7 +118,9 @@ class QualityReports:
         if not self._enabled:
             return
         if len(self._pending) >= MAX_PENDING:
-            del self._pending[next(iter(self._pending))]
+            # 통역 확인에 쓸 글보다 지연 기록을 먼저 버린다. 기록은 발화와 청자마다 쌓여 훨씬 많다.
+            records = (i for i, e in self._pending.items() if e["type"] != "utterance.finalized")
+            del self._pending[next(records, next(iter(self._pending)))]
         event_id = f"e_{uuid.uuid4().hex}"
         self._pending[event_id] = {
             "event_id": event_id,
