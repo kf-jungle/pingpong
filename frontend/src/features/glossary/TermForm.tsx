@@ -145,7 +145,7 @@ export function TermForm({
           onChange={(event) => onChangeSource({ meaning: event.target.value })}
         />
         {targets.length > 1 && (
-          <div className="term-form-title">
+          <div className="term-form-title term-target">
             <b>번역할 언어</b>
             <LanguageChoice
               label="번역할 언어"
