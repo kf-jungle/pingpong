@@ -1,0 +1,144 @@
+header svg {
+  color: var(--accent);
+  stroke-width: 2.4;
+}
+.modes {
+  display: flex;
+  background: #f1f2f5;
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 22px;
+}
+.modes button {
+  flex: 1;
+  justify-content: center;
+  padding: 9px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.modes [aria-pressed="true"] {
+  color: var(--strong);
+  background: white;
+  box-shadow: 0 1px 4px #11131818;
+}
+#setup label,
+.row strong {
+  font-weight: 650;
+}
+#route,
+#recording {
+  margin-bottom: 18px;
+}
+#guide,
+#recording p {
+  margin-top: 8px;
+}
+#pick {
+  padding: 9px 12px;
+  flex-shrink: 0;
+}
+#filename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#refresh {
+  border: none;
+  color: var(--strong);
+  font-size: 14px;
+  padding: 2px 0;
+}
+.languages {
+  margin-top: 18px;
+}
+.languages label {
+  min-width: 0;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+.volume input {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+.volume output {
+  width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.permission {
+  padding-top: 16px;
+}
+#playing {
+  text-align: center;
+  display: grid;
+  align-content: center;
+  min-height: 90%;
+  gap: 12px;
+}
+progress {
+  margin: 16px auto 4px;
+  width: 74%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+#playing #caption {
+  min-height: 92px;
+  margin: 0 0 20px;
+  display: block;
+}
+#playing p {
+  font-variant-numeric: tabular-nums;
+}
+#playing #summary {
+  font-weight: 650;
+  color: var(--strong);
+}
+#notice {
+  margin-bottom: 10px;
+}
+footer {
+  border-top: 1px solid #edeff3;
+}
+@media (max-width: 480px) {
+  select {
+    font-size: 14px;
+    padding: 0 4px;
+  }
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#compact {
+  justify-content: center;
+  margin: 0 auto;
+  padding: 10px 18px;
+  color: var(--muted);
+  border: 0;
+  font-size: 14px;
+}
+.pinned #playing :is(#summary, #stats, #level, #lag, #skips),
+.pinned header {
+  display: none;
+}
+.pinned #playing #caption {
+  min-height: 0;
+  font-size: 21px;
+  margin: 0;
+}
+.pinned #playing {
+  gap: 8px;
+}
+.pinned #compact {
+  padding: 5px 12px;
+}
+.pinned main {
+  padding: 16px 16px 0;
+}
