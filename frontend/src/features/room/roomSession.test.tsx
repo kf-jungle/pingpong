@@ -28,6 +28,7 @@ import {
 } from "./roomSchemas";
 import {
   connectRoomSession,
+  closeUtteranceCheck,
   disconnectRoomSession,
   leaveRoomSession,
   refreshRoomSession,
@@ -117,6 +118,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "glossary.updated.json",
     "interpretation.status.json",
     "voice_clone.status.json",
+    "utterance.reported.json",
   ]) {
     expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
   }
@@ -894,6 +896,30 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     await vi.advanceTimersByTimeAsync(5);
   });
   expect(reads()).toBe(3);
+});
+
+test("통역 확인 요청을 한 번만 쌓고, 방이 끝나면 대화 내용을 지운다", async () => {
+  const { sockets } = startEntry();
+  const reported = loadContract("websocket/utterance.reported.json");
+  const texts = () =>
+    useRoomSession.getState().utteranceChecks.map((check) => check.sourceText);
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    sockets[0].emitMessage(reported);
+    sockets[0].emitMessage(reported);
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(texts()).toEqual(["쟤 개피야"]);
+
+  act(() => closeUtteranceCheck("u_9:zh"));
+  act(() => sockets[0].emitMessage(reported));
+  expect(texts()).toEqual([]);
+
+  act(() => sockets[0].emitMessage(reported.replace('"u_9"', '"u_10"')));
+  expect(texts()).toHaveLength(1);
+  disconnectRoomSession();
+  expect(texts()).toEqual([]);
 });
 
 function startEntry(

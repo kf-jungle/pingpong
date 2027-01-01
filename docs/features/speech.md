@@ -90,6 +90,8 @@
 
 방 용어집 화면은 `GET /glossary`로 받은 기본 용어와 방 용어를 한 목록에서 찾고 고친다. [설계와 변경 이력 (PP-56)](PP-56.md)
 
+통역이 이상하게 들리면 청자가 확인을 요청하고, 화자가 역번역을 보고 뜻을 고르면 방 용어집에 저장한다. [설계와 변경 이력 (PP-39)](PP-39.md)
+
 **검증**　발화 도중 용어를 바꾸고 첫 발화와 다음 발화가 각각 단일 버전을 사용하는지 확인한다. 알림 누락 또는 Redis 반영 실패 시나리오도 분리한다.
 
 [RoomTermService.java](../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) · [room_state.py](../../ai-worker/interpretation/room_state.py) · [glossary.py](../../ai-worker/interpretation/stages/glossary.py) · [glossary.json](../../contracts/redis/glossary.json) · [RoomTermRegistrationTests.java](../../backend/src/test/java/com/pingpong/api/glossary/RoomTermRegistrationTests.java) · [terms.md](../guide/terms.md)
