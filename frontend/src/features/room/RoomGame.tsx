@@ -20,6 +20,8 @@ export function RoomGame({
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  /** 메뉴를 열고 닫을 때마다 는다. */
+  const toggles = useRef(0);
   const [open, setOpen] = useState(false);
   const busy = useRoomSession((s) => !!s.changingRoom || s.leaving);
   const error = useRoomSession((s) => s.roomChangeError);
@@ -49,9 +51,16 @@ export function RoomGame({
       aria-pressed={now}
       disabled={busy}
       onClick={async () => {
-        if (!now) await changeRoom(session, change);
-        // 바꾸지 못했으면 이유를 읽을 수 있게 열어 둔다.
-        if (useRoomSession.getState().roomChangeError) return;
+        if (!now) {
+          const opened = toggles.current;
+          await changeRoom(session, change);
+          // 바꾸지 못했으면 이유를 읽을 수 있게 열어 둔다. 기다리는 동안 직접 닫았으면 하던 일을 방해하지 않는다.
+          if (
+            useRoomSession.getState().roomChangeError ||
+            toggles.current !== opened
+          )
+            return;
+        }
         menu.current?.hidePopover();
         // 바꾸는 동안 누른 단추가 꺼져 있어서 키보드 위치가 저절로 돌아오지 않는다.
         trigger.current?.focus({ preventScroll: true });
@@ -80,7 +89,10 @@ export function RoomGame({
         popover="auto"
         role="group"
         aria-label="게임 바꾸기"
-        onToggle={(event) => setOpen(event.newState === "open")}
+        onToggle={(event) => {
+          toggles.current++;
+          setOpen(event.newState === "open");
+        }}
       >
         {open && (
           <>

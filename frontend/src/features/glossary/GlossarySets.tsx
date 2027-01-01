@@ -320,6 +320,8 @@ function SetTerms({
   const terms = useQuery({
     queryKey,
     queryFn: ({ signal }) => listSetTerms(set.setId, signal),
+    // 다시 펼칠 때 그사이 지워졌거나 볼 수 없게 된 용어가 먼저 보이지 않게 한다.
+    gcTime: 0,
     networkMode: "always",
     retry: false,
   });

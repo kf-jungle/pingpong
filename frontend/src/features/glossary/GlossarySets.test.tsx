@@ -215,6 +215,14 @@ test("방장이 아니고 지울 권한이 없어도 이름을 누르면 안의 
   click(shared.name);
   expect(screen.queryByText("one shot")).toBeNull();
   expect(reads(url)).toBe(1);
+
+  // 접어 둔 사이 지워졌으면 전에 읽은 용어를 보여 주지 않는다.
+  contents = refuse("NOT_FOUND", 404);
+  await new Promise((done) => setTimeout(done));
+  click(shared.name);
+  expect(screen.queryByText("one shot")).toBeNull();
+  await screen.findByRole("alert");
+  expect(screen.queryByText("one shot")).toBeNull();
 });
 
 test("안의 용어를 읽지 못하면 알리고 다시 읽을 수 있다", async () => {

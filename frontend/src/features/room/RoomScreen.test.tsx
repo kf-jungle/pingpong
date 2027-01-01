@@ -2215,13 +2215,9 @@ test("방장은 방 위쪽에서 게임을 바로 바꾸고, 다른 참여자는
   )!;
   const close = vi.fn();
   panel.hidePopover = close;
-  fireEvent(
-    panel,
-    Object.assign(new Event("toggle"), {
-      newState: "open",
-      oldState: "closed",
-    }),
-  );
+  const toggle = (newState: "open" | "closed") =>
+    fireEvent(panel, Object.assign(new Event("toggle"), { newState }));
+  toggle("open");
   panel.style.display = "grid";
   const menu = within(panel);
   const pressed = () =>
@@ -2257,13 +2253,32 @@ test("방장은 방 위쪽에서 게임을 바로 바꾸고, 다른 참여자는
   // 맵이 없는 게임에는 맵을 묻지 않는다.
   expect(menu.queryByRole("group", { name: "맵" })).toBeNull();
 
+  // 기다리는 동안 메뉴를 닫고 다른 일을 하고 있으면 키보드 위치를 빼앗지 않는다.
+  const late = delayedResponse();
+  request.mockReturnValueOnce(late.promise);
+  fireEvent.click(menu.getByRole("button", { name: "오버워치 2" }));
+  toggle("closed");
+  const invite = screen.getByRole("button", { name: "참여자 초대" });
+  invite.focus();
+  const next = { game: "overwatch2", map: null };
+  late.resolve(Response.json({ ...info.room, ...next }));
+  await waitFor(() => expect(trigger.textContent).toBe("오버워치 2"));
+  expect(document.activeElement).toBe(invite);
+  expect(close).toHaveBeenCalledTimes(1);
+
+  // 지금 게임을 누르면 요청 없이 닫는다.
+  toggle("open");
+  fireEvent.click(menu.getByRole("button", { name: "오버워치 2" }));
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(5);
+
   act(() =>
     useRoomSession.setState(({ room }) => ({
       room: room && { ...room, hostParticipantId: "p_new" },
     })),
   );
   expect(panel.isConnected).toBe(false);
-  expect(screen.getAllByText("발로란트").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("오버워치 2").length).toBeGreaterThan(0);
 });
 
 test("공개 전환이 거절되면 새 방장을 다시 조회하고 이전 방장의 변경 버튼을 숨긴다", async () => {
