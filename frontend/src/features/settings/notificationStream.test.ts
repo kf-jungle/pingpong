@@ -42,9 +42,11 @@ async function openStream(user: string, newChannel = false) {
   const popup = vi.fn();
   const chat = vi.fn();
   cleanups.push(subscribeMessages(chat));
+  const readable = { popup: true };
   const stop = listen(
     user,
-    () => settings,
+    (purpose) =>
+      purpose === "popup" && !readable.popup ? undefined : settings,
     refresh,
     popup,
     vi.fn(),
@@ -56,7 +58,18 @@ async function openStream(user: string, newChannel = false) {
     socket.onmessage({ data: JSON.stringify(event) });
   socket.onopen();
   await vi.advanceTimersByTimeAsync(0);
-  return { settings, target, refresh, popup, chat, focus, send, socket, stop };
+  return {
+    readable,
+    settings,
+    target,
+    refresh,
+    popup,
+    chat,
+    focus,
+    send,
+    socket,
+    stop,
+  };
 }
 
 test("데스크톱 알림을 끄면 먼저 받은 백그라운드 탭은 채널과 DM의 중복 키를 선점하지 않는다", async () => {
@@ -265,3 +278,54 @@ test("재접속은 기존 계정의 서버 채널 보류만 복구하고 DM 또�
   await vi.advanceTimersByTimeAsync(10000);
   expect(popup).toHaveBeenCalledTimes(1);
 });
+
+test.each(["ALL", "MUTE"] as const)(
+  "재접속 복구 중 다른 탭이 설정을 갱신하면 최신 %s 설정으로 한 번만 판정한다",
+  async (mode) => {
+    const { readable, settings, target, refresh, popup, socket, chat } =
+      await openStream("restore-tab");
+    settings.mode = "ALL";
+    await socket.onclose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(2000);
+    target.latestSeq = "1";
+    let finish!: (response: Response) => void;
+    const page = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => page),
+    );
+    socket.onopen();
+    await vi.advanceTimersByTimeAsync(0);
+    readable.popup = false;
+    let updated!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      updated = resolve;
+    });
+    refresh.mockImplementationOnce(async () => {
+      await pending;
+      return settings;
+    });
+    finish(
+      Response.json({
+        items: [created.data.message],
+        through: "1",
+        next_before: null,
+        next_after: null,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(popup).not.toHaveBeenCalled();
+    settings.mode = mode;
+    readable.popup = true;
+    updated();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
+  },
+);

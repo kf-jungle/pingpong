@@ -155,6 +155,13 @@ export function listen(
       run,
     );
   }
+  // 다른 탭에서 시작한 설정 조회에 합류한다. 실패하면 순번과 요약을 남겨 다음 동기화에서 재시도한다.
+  async function refreshForRecovery(signal: AbortSignal) {
+    const settings = await refresh();
+    signal.throwIfAborted();
+    if (settings.userId !== user)
+      throw new Error("NOTIFICATION_SETTINGS_UNAVAILABLE");
+  }
   async function restoreRange(
     channel: string,
     start: string,
@@ -169,8 +176,10 @@ export function listen(
       emitMessages(user, channel, items);
       for (const item of items) {
         signal.throwIfAborted();
+        if (!current("popup")) await refreshForRecovery(signal);
         const latest = current("popup");
-        if (!latest || !canDisplay()) continue;
+        if (!latest) throw new Error("NOTIFICATION_SETTINGS_UNAVAILABLE");
+        if (!canDisplay()) continue;
         const n = recoveredNotice(latest, item);
         if (n && (await claim(n.key)) && n.allowed && !viewing(channel)) {
           counts.total++;
@@ -179,8 +188,10 @@ export function listen(
       }
     });
     signal.throwIfAborted();
-    const p = current();
-    if (!p) return;
+    // 마지막 메시지 선점 중에도 설정이 바뀔 수 있다.
+    if (!current("popup")) await refreshForRecovery(signal);
+    const p = current("popup");
+    if (!p) throw new Error("NOTIFICATION_SETTINGS_UNAVAILABLE");
     const previous = positions.get(channel);
     if (!previous || BigInt(previous) < BigInt(through))
       positions.set(channel, through);
