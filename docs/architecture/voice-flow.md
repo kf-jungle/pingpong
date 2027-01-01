@@ -32,7 +32,7 @@ A는 방과 설정을 관리하고 B는 LiveKit으로 음성을 전달한다. C�
 | ⑤⑥ 중간 인식과 말끝 판단 | 워커가 무음과 길이 상한으로 자른 뒤 `is_final=True`로 요청한다. [미완성 문장 판별](../../ai-worker/interpretation/end_of_speech.py)은 해당 호출 경로에 연결되지 않았다. | [말끝 실험 B1](../guide/speech.md#b1)에서 “확킬하지 … 마”를 한 발화로 보존하는지 확인한다. |
 | ⑥~⑧ 긴급 지시와 취소 | STT의 두 신호가 기본적으로 거짓이다. 워커에 취소 처리 코드가 있다. 금지 표현과 앞선 지시의 취소는 구분한다. | [B2](../guide/speech.md#b2)에서 다른 화자의 대기열을 유지하는지 확인한다. |
 | ⑨⑩ 모의 합성과 실제 모델 | [설정](../../ai-worker/interpretation/config.py)과 실제 모델 호출 경로가 있다. 어떤 모델이 가동 중인지는 배포 환경에서 확인해야 한다. | [C2](../guide/voice.md#c2)에서 첫 조각 전과 후를 나눠 장애를 재현한다. |
-| ⑪⑫ 트랙 구성 검토 중 | 코드에는 청자별 `interpretation:{listener_id}` 트랙이 있다. 언어별 합성과 개인별 재생·취소를 나눠 본다. | [C3](../guide/recovery.md#c3)에서 P2만 끌 때 P3와 P4가 계속 듣는지 확인한다. |
+| ⑪⑫ 트랙 구성 | 청자와 화자의 조합마다 `interpretation:{listener_id}:{speaker_id}` 트랙이 있다([PP-35](../features/PP-35.md)). 언어별 합성과 개인별 재생·취소를 나눠 본다. | [C3](../guide/recovery.md#c3)에서 P2만 끌 때 P3와 P4가 계속 듣는지 확인한다. |
 | 아래쪽 WAIT → COMMIT | 긴 문장을 앞부분부터 번역하는 제안이다. 현재 음성을 조각으로 전달하는 것만으로 원문을 나누어 확정한다고 볼 수 없다. | “가지 … 마”의 앞부분을 보내 의미가 뒤집히지 않도록 한다. |
 | 첫 통역음 P50 700ms·P95 1,000ms 이하 | 설계안의 목표치다. [워커 로그](../../ai-worker/interpretation/worker.py#L259)는 송출 함수 호출 직전이다. 기기의 첫 재생은 따로 측정한다. | [D1 · 지연 측정](../features/operations.md#observability)에서 같은 발화와 청자를 대조한다. |
 

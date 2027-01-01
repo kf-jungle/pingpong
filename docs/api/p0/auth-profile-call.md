@@ -20,7 +20,7 @@ P0 API 20개다.
 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정 | 200 | 있음 |
 | PUT | `/me/password` | 비밀번호 변경 | 204 | 없음 |
 | POST | `/rooms/{room_id}/livekit-token` | LiveKit 토큰 재발급 | 200 | 있음 |
-| PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어와 통역 설정 변경(초안) | 200 | 있음 |
+| PATCH | `/rooms/{room_id}/participants/me/settings` | 발화·수신 언어와 통역 설정 변경 | 200 | 있음 |
 | GET | `/rooms/{room_id}/metrics` | 이 방의 통역 지연 조회 | 200 | 있음 |
 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | 204 | 없음 |
 | POST | `/dms/{channel_id}/call` | 1:1 음성 통화 발신 | 201 | 있음 |
@@ -130,7 +130,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v2` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v3` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/google-signup.request.json)
 
@@ -142,7 +142,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-v2"
+  "notice_version": "account-v3"
 }
 ```
 
@@ -299,7 +299,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v1` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v2` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/email-signup.request.json)
 
@@ -312,7 +312,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-email-v1"
+  "notice_version": "account-email-v2"
 }
 ```
 
@@ -500,6 +500,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
+| `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v3`만 받는다 | 현재 구현 |
 | `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
 | `status` | string | X | 활동 상태. 값 목록은 미정. 아직 지원하지 않아 보내면 422 | 명세 |
 
@@ -533,7 +534,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 |---|---|---|
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
 | 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, `avatar_file_id`나 `status`를 보냄 |
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, `avatar_file_id`나 `status`를 보냄 |
 
 **참고**
 
@@ -616,11 +617,11 @@ LiveKit 토큰 재발급. 인증: Participant
 
 ### PATCH /rooms/{room_id}/participants/me/settings
 
-발화·수신 언어와 통역 설정 변경(초안). 인증: Participant
+발화·수신 언어와 통역 설정 변경. 인증: Participant
 
 **성공**
 
-- `200` 변경한 전체 설정 반환(목표). [현재 컨트롤러](../../../backend/src/main/java/com/pingpong/api/call/RoomCallController.java)는 `501`을 반환한다. [기존 요청 DTO](../../../backend/src/main/java/com/pingpong/api/call/UpdateInterpretationSettingsRequest.java)에 남은 `voice_clone_on`은 이 경로로 보내지 않는다. 복제 변경은 [전용 PUT](../voice-sample.md#설정과-보관)을 사용한다.
+- `200` 변경한 전체 설정 반환. 목소리 복제는 이 경로로 바꾸지 않고 [전용 PUT](../voice-sample.md#설정과-보관)을 쓴다. 예시: [요청](../../../contracts/room/settings.request.json) · [응답](../../../contracts/room/settings.response.json)
 
 **요청**
 
@@ -653,12 +654,15 @@ LiveKit 토큰 재발급. 인증: Participant
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `INVALID_REQUEST` | 지원하지 않는 언어 |
+| 401 | `ROOM_TOKEN_INVALID` | `room_token`이 없거나 무효함(만료, 퇴장, 내보내짐) |
+| 422 | `INVALID_REQUEST` | 바꿀 필드가 하나도 없거나 지원하지 않는 언어 |
 
 **참고**
 
-- 바꿀 필드만 보낸다. 생략하면 기존 값을 유지하고 `null`은 보내지 않는다. 언어는 [공통 코드](README.md#13-형식)를 쓴다. 변경한 설정은 다음 발화부터 적용한다. 응답에는 현재 `voice_clone_on`도 포함한다.
+- 바꿀 필드만 하나 이상 보낸다. 생략하면 기존 값을 유지하고 `null`은 보내지 않는다. 언어는 [공통 코드](README.md#13-형식)를 쓴다. 변경한 설정은 다음 발화부터 적용한다. 응답에는 현재 `voice_clone_on`도 포함한다.
 - 발화 언어가 바뀌면 방 전체에 WebSocket `participant.updated`를 보낸다.
+- 저장이 끝나면 워커에 Redis [`settings.updated`](../ai-interface.md)를 바뀐 필드만 담아 보낸다. 방 상태를 Redis에 쓰지 못해도 저장은 유지하고, 최대 6번 다시 시도한다. 모두 실패하면 다음 설정 변경, 입장, 퇴장 때 맞춘다. `room_token`도 Redis에 있으므로 Redis 전체가 멈추면 이 요청은 인증에서 거절된다.
+- 음량, 음소거, 듣기 끄기, 원음 비율은 듣는 사람의 기기에서만 바꾸므로 이 API로 보내지 않는다.
 
 ### GET /rooms/{room_id}/metrics
 

@@ -1,6 +1,5 @@
 package com.pingpong.api.chat;
 
-import com.pingpong.api.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -9,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -25,6 +25,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class MessageController {
+    private final MessageService messages;
+
+    MessageController(MessageService messages) {
+        this.messages = messages;
+    }
 
     @Operation(
             summary = "메시지 목록",
@@ -37,21 +42,28 @@ class MessageController {
     @SecurityRequirement(name = "session")
     @ApiResponse(
             responseCode = "200",
-            description = "조회 성공. 메시지가 없으면 `items`는 빈 배열. 최신 메시지부터 정렬 (제안)",
+            description = "조회 성공. 메시지가 없으면 `items`는 빈 배열. 기본 최신순, after 조회는 순번 오름차순",
             useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 채널에 접근할 수 없음")
     @GetMapping("/channels/{channel_id}/messages")
-    PageResponse<MessageResponse> list(
+    MessagePage list(
+            Authentication auth,
+            @Parameter(description = "누락 조회를 시작할 순번. 이 순번은 제외") @RequestParam(required = false)
+                    String after,
+            @Parameter(description = "누락 조회의 고정 상한 순번. after와 함께 사용")
+                    @RequestParam(required = false)
+                    String through,
             @PathVariable("channel_id") String channelId,
             @Parameter(description = "이전 응답의 `next_before` 값. 첫 조회에서는 생략")
                     @RequestParam(required = false)
                     String before,
-            @Parameter(description = "한 번에 받을 개수. 기본값과 최댓값은 미정") @RequestParam(required = false)
+            @Parameter(description = "한 번에 받을 개수. 기본값 50, 최대 100") @RequestParam(required = false)
                     Integer limit,
-            @Parameter(description = "지정하면 해당 스레드의 메시지만 조회")
+            @Parameter(description = "스레드 조회는 PP-60에서 지원 예정. 현재 지정하면 422")
                     @RequestParam(name = "thread_root_id", required = false)
                     String threadRootId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return messages.list(
+                auth.getName(), channelId, before, after, through, limit, threadRootId);
     }
 
     @Operation(
@@ -78,12 +90,15 @@ class MessageController {
     @ApiResponse(responseCode = "413", description = "`FILE_TOO_LARGE`: 실제 업로드된 파일이 크기 한도 초과")
     @ApiResponse(
             responseCode = "422",
-            description = "`INVALID_REQUEST`: 본문과 첨부가 모두 없음, 업로드되지 않은 파일")
+            description = "`INVALID_REQUEST`: 본문 또는 요청 ID 오류, 같은 ID에 다른 내용, 미지원 첨부·답장·스레드")
     @PostMapping("/channels/{channel_id}/messages")
     ResponseEntity<MessageResponse> send(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @Valid @RequestBody SendMessageRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        var result = messages.send(auth.getName(), channelId, request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(result.message());
     }
 
     @Operation(

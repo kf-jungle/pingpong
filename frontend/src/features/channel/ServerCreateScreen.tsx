@@ -32,6 +32,7 @@ export function ServerCreateScreen() {
   const [template, setTemplate] = useState<ServerTemplate>("friends");
   async function create(name: string) {
     const { serverId } = await createServer({ name, template });
+    void client.invalidateQueries({ queryKey: ["notification-settings"] });
     await client.invalidateQueries({ queryKey: ["servers"] });
     // 휴대폰은 메뉴가 접혀 있어 새 서버의 채널이 보이지 않는다.
     return () =>

@@ -1,3 +1,4 @@
+import { NotificationSettings } from "./NotificationCenter";
 import { Link } from "react-router";
 import type { settings } from "../workspace/pages";
 import { useMember } from "../account/account";
@@ -34,10 +35,7 @@ const options: Record<Setting, Record<string, string[]>> = {
     "답변 언어": Object.values(languages),
   },
   "set-camera": { 카메라: ["시스템 기본값"], "영상 배경": ["없음", "흐리게"] },
-  "set-notify": {
-    알림: ["모든 메시지", "멘션만", "끄기"],
-    "알림 소리": ["켜기", "끄기"],
-  },
+  "set-notify": {},
   "set-display": {
     밝기: ["시스템 설정", "라이트", "다크"],
     "화면 언어": Object.values(languages),
@@ -62,6 +60,7 @@ const accountFields = [
 
 export function SettingsPanel({ id }: { id: Setting }) {
   const member = useMember();
+  if (id === "set-notify") return <NotificationSettings />;
   if (id === "set-voice")
     return (
       <div className="pg-s web-content">

@@ -243,3 +243,33 @@
     margin-right: 368px;
   }
 }
+
+.web .web-grid .ph-t {
+  min-width: 0;
+}
+.web .web-grid .ph-t h1,
+.web .web-grid .sy-server .t {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.web .web-grid .ph-t .ic {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .web .web-grid .server-tree li a.sy-item,
+  .web .web-grid .server-menu .sy-item {
+    min-height: 44px;
+  }
+}
+@media (max-width: 540px) {
+  .web
+    .web-grid
+    .pg
+    > .sy-page-head
+    .ph-x:has(.chat-toolbar)
+    .ib:is([aria-label="친구"], [aria-label="사용자 설정"]) {
+    display: none;
+  }
+}

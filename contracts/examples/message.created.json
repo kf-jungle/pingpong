@@ -3,6 +3,7 @@
   "data": {
     "message": {
       "message_id": "m_7",
+      "channel_seq": "7",
       "channel_id": "c_1",
       "author": { "user_id": "u_1", "nickname": "민수" },
       "text": "경로를 확인해 주세요.",

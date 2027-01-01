@@ -38,6 +38,7 @@ export function ChannelCreateDialog({
         type: kind,
         category_id: categoryId,
       });
+    void client.invalidateQueries({ queryKey: ["notification-settings"] });
     await client.invalidateQueries({ queryKey: ["servers"] });
     return close;
   }

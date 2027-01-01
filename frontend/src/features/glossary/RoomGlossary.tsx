@@ -12,14 +12,14 @@ import { Pencil, Plus, Search } from "lucide-react";
 import { aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
 import { gameName } from "../room/roomApi";
-import type { Term } from "../room/roomSchemas";
+import { langSchema, type Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
 import { headingHeight, IndexRail } from "./IndexRail";
 import {
   isSameWord,
   lookup,
   matchOf,
-  targetOf,
+  openingTarget,
   toRows,
   wordKey,
   type Draft,
@@ -92,6 +92,16 @@ export function RoomGlossary({
   );
 
   const viewer = speakLang === "en" ? "en" : "ko";
+  const participants = useRoomSession((s) => s.participants);
+  const listenLang = useRoomSession((s) => s.mySettings?.listenLang);
+  // 기본 용어에는 네 언어가 있지만, 일본어와 중국어는 쓰는 사람이 방에 있을 때만 고르게 한다. 남이 듣는 언어는 알 수 없다.
+  const roomLangs = langSchema.options.filter(
+    (lang) =>
+      lang === "ko" ||
+      lang === "en" ||
+      lang === listenLang ||
+      Object.values(participants).some((person) => person.speakLang === lang),
+  );
   const roomRows = useMemo(
     () => toRows(terms.data ?? [], viewer),
     [terms.data, viewer],
@@ -160,6 +170,7 @@ export function RoomGlossary({
         sourceText: asked.sourceText.trim(),
         sourceLang: asked.sourceLang,
         meaning: asked.meaning.trim(),
+        targetLang: asked.targetLang,
       }),
     onSuccess: (made, asked) =>
       setDraft((now) =>
@@ -167,12 +178,13 @@ export function RoomGlossary({
         now?.opening !== asked.opening ||
         now.sourceText !== asked.sourceText ||
         now.sourceLang !== asked.sourceLang ||
+        now.targetLang !== asked.targetLang ||
         now.meaning !== asked.meaning ||
         now.translation !== asked.translation
           ? now
           : {
               ...now,
-              translation: made.translations[targetOf(asked.sourceLang)] ?? "",
+              translation: made.translations[asked.targetLang] ?? "",
               seen: made.old,
               fromAi: true,
             },
@@ -255,6 +267,7 @@ export function RoomGlossary({
   }
 
   function edit({ key, term }: Row) {
+    const targetLang = openingTarget(term, listenLang);
     turn(
       {
         id: key,
@@ -262,7 +275,8 @@ export function RoomGlossary({
         termId: lookup(terms.data, key)?.termId,
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
-        translation: term.translations[targetOf(term.sourceLang)] ?? "",
+        targetLang,
+        translation: term.translations[targetLang] ?? "",
         meaning: term.meaning ?? "",
         openedMeaning: term.meaning ?? "",
         seen: term,
@@ -273,15 +287,17 @@ export function RoomGlossary({
 
   /** 찾던 말로 추가할 때는 적은 글자를 보고 용어 언어를 고른다. */
   function add(sourceText = "") {
+    const sourceLang = /[ㄱ-힣]/.test(sourceText)
+      ? "ko"
+      : /[a-z]/i.test(sourceText)
+        ? "en"
+        : viewer;
     turn({
       id: NEW,
       opening: ++openings.current,
       sourceText,
-      sourceLang: /[ㄱ-힣]/.test(sourceText)
-        ? "ko"
-        : /[a-z]/i.test(sourceText)
-          ? "en"
-          : viewer,
+      sourceLang,
+      targetLang: openingTarget({ sourceLang, translations: {} }, listenLang),
       translation: "",
       meaning: "",
       openedMeaning: "",
@@ -372,7 +388,7 @@ export function RoomGlossary({
       sourceLang: draft.sourceLang,
       meaning: sendMeaning ? meaning : undefined,
       translations: {
-        [targetOf(draft.sourceLang)]: draft.translation.trim(),
+        [draft.targetLang]: draft.translation.trim(),
       },
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
       oldTranslations: nowOf(draft)?.translations ?? {},
@@ -392,6 +408,7 @@ export function RoomGlossary({
         inRoom={terms.data?.find((term) => term.termId === of.termId)}
         byDefault={known}
         shown={nowOf(of)}
+        roomLangs={roomLangs}
         tried={tried}
         busy={
           save.isPending

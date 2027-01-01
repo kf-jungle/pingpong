@@ -89,7 +89,13 @@ export async function listDefaultTerms(
 /** 뜻에 맞는 번역과 지금 쓰는 번역, 뜻을 받는다. 서버에 저장하지는 않는다. */
 export function previewRoomTerm(
   session: RoomTermSession,
-  term: { sourceText: string; sourceLang: string; meaning: string },
+  term: {
+    sourceText: string;
+    sourceLang: string;
+    meaning: string;
+    /** 보내지 않으면 한국어 용어는 영어로, 다른 언어의 용어는 한국어로 만든다. */
+    targetLang?: Lang;
+  },
 ) {
   const translations = z.record(z.string(), z.string());
   const schema = z
@@ -107,8 +113,18 @@ export function previewRoomTerm(
     body: {
       source_text: term.sourceText,
       source_lang: term.sourceLang,
+      target_lang: term.targetLang,
       meaning: term.meaning,
     },
+  });
+}
+
+/** 내가 들은 통역을 말한 사람에게 확인해 달라고 한다. 내용은 그 사람에게만 가고 여기로는 오지 않는다. */
+export function reportUtterance(session: RoomTermSession, utteranceId: string) {
+  const { headers } = inRoom(session);
+  return request("R046", z.undefined(), {
+    params: { room_id: session.roomId, utterance_id: utteranceId },
+    headers,
   });
 }
 
@@ -131,6 +147,18 @@ export function previewErrorMessage(error: unknown): string {
   return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
     ? roomEnded
     : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";
+}
+
+export const utteranceExpired = (error: unknown) =>
+  error instanceof ApiError && error.code === "UTTERANCE_EXPIRED";
+
+export function reportErrorMessage(error: unknown): string {
+  if (utteranceExpired(error))
+    return "지난 말이라 확인할 수 없어요. 용어집에서 바로 고쳐 주세요.";
+  if (aiLimitReached(error)) return aiLimitNotice;
+  return error instanceof ApiError && error.code === "ROOM_TOKEN_INVALID"
+    ? roomEnded
+    : "요청하지 못했어요. 다시 눌러 주세요.";
 }
 
 export function deleteErrorMessage(error: unknown): string {

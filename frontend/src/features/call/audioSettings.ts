@@ -45,8 +45,20 @@ function read() {
   }
 }
 export const useAudio = create<
-  Settings & { notice: string; busy: boolean; monitoring: boolean }
->(() => ({ ...read(), notice: "", busy: false, monitoring: false }));
+  Settings & {
+    notice: string;
+    busy: boolean;
+    monitoring: boolean;
+    /** 전체 듣기 끄기. 저장하면 다음 접속에서 고장으로 오해하므로 이번 방에서만 쓴다. */
+    deafened: boolean;
+  }
+>(() => ({
+  ...read(),
+  notice: "",
+  busy: false,
+  monitoring: false,
+  deafened: false,
+}));
 function warn(notice: string) {
   useAudio.setState({ notice });
 }
@@ -179,8 +191,8 @@ async function disableMicrophone(room: Room, message: string) {
   }
 }
 export function callVolume() {
-  const { monitoring, listen } = useAudio.getState();
-  return monitoring ? 0 : listen / 100;
+  const { monitoring, deafened, listen } = useAudio.getState();
+  return monitoring || deafened ? 0 : listen / 100;
 }
 export function bindAudio(room: Room, refresh: () => void) {
   current = room;
@@ -188,7 +200,11 @@ export function bindAudio(room: Room, refresh: () => void) {
   const { output } = useAudio.getState();
   if (output && outputSupported()) void selectDevice("output", output);
   const unsub = useAudio.subscribe((state, last) => {
-    if (state.listen !== last.listen || state.monitoring !== last.monitoring)
+    if (
+      state.listen !== last.listen ||
+      state.monitoring !== last.monitoring ||
+      state.deafened !== last.deafened
+    )
       refresh();
   });
   async function devices() {

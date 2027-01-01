@@ -41,7 +41,7 @@ test('01 생성과 초대 입장은 선택 동의를 거절할 수 있고 별개
   checkFields('room.joined-event', fixture('websocket/participant.joined').data);
   for (const request of [create, join]) {
     assert.equal(Object.hasOwn(request, 'voice_sample_id'), false);
-    assert.equal(request.notice_version, 'room-entry-v2');
+    assert.equal(request.notice_version, 'room-entry-v3');
     assert.equal(request.terms_accepted, true);
     assert.deepEqual(request.consents, { ai_processing: true, voice_sample: false, transcript: false });
     assert.ok(request.speak_lang && request.listen_lang && request.request_id);
@@ -243,6 +243,29 @@ test('12 채널 전송 응답과 목록의 같은 메시지를 하나로 합칠 
   const matches = list.items.filter((m) => m.message_id === created.message_id);
   assert.equal(matches.length, 1);
   assert.equal(matches[0].channel_id, created.channel_id);
+});
+
+test('12 DM 일반 글과 초대는 수신 범위를 표시하고 일반 채널은 기존 형식을 유지한다', () => {
+  const direct = fixture('websocket/direct-message.created');
+  assert.equal(direct.type, 'message.created');
+  assert.equal(direct.data.channel_type, 'direct');
+  assert.equal(fixture('websocket/room-invite.created').data.channel_type, 'direct');
+  assert.equal(fixture('websocket/message.created').data.channel_type, undefined);
+  checkFields('chat.message', direct.data.message);
+  assert.equal(direct.data.message.room_invite, undefined);
+});
+
+test('12 DM 초대는 W12로 전달하며 이벤트에 입장 코드와 요청 키를 넣지 않는다', () => {
+  const [request] = rooms('POST /rooms/{room_id}/friend-invites');
+  assert.deepEqual(Object.keys(request).sort(), ['request_id', 'user_id']);
+  assert.match(request.request_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+  const frame = fixture('websocket/room-invite.created');
+  assert.equal(frame.type, 'message.created');
+  const { message } = frame.data;
+  checkFields('chat.message', message);
+  assert.equal(message.message_type, 'ROOM_INVITE');
+  assert.equal(message.room_invite.status, 'ACTIVE');
+  assert.doesNotMatch(JSON.stringify(frame), /"(request_id|invite_code|invite_url|room_token)":/);
 });
 
 test('13 부분 실패한 번역도 모든 요청 ID를 순서대로 반환하고 실패 본문은 null이다', () => {
