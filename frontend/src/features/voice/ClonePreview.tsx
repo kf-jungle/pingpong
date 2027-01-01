@@ -1,7 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { AudioLines, LoaderCircle, RefreshCw } from "lucide-react";
+import { VoicePlayer } from "./VoicePlayer";
 import { ApiError } from "../../shared/api/client";
 import { previewSample } from "./voiceApi";
 import { useReadySample } from "./sample";
+
+// previewSample이 확인한 24kHz 모노 PCM16의 실제 진폭을 표시한다.
+function waveform(buffer: ArrayBuffer) {
+  const pcm = new DataView(buffer, 44);
+  const count = Math.min(88, pcm.byteLength / 2);
+  const peaks = Array<number>(count).fill(0);
+  for (let i = 0; i < pcm.byteLength; i += 2) {
+    const bar = Math.floor((i * count) / pcm.byteLength);
+    peaks[bar] = Math.max(peaks[bar], Math.abs(pcm.getInt16(i, true)));
+  }
+  const max = Math.max(...peaks, 1);
+  return peaks.map((peak) => 3 + 31 * Math.sqrt(peak / max));
+}
 
 export function ClonePreview({
   id,
@@ -16,8 +31,7 @@ export function ClonePreview({
   const [attempt, setAttempt] = useState(auto ? 1 : 0);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
-  const [url, setUrl] = useState("");
-  const player = useRef<HTMLAudioElement>(null);
+  const [clip, setClip] = useState<{ url: string; peaks: number[] }>();
   useEffect(() => {
     if (!attempt) return;
     const controller = new AbortController();
@@ -26,9 +40,10 @@ export function ClonePreview({
     const timer = window.setTimeout(async () => {
       try {
         const audio = await previewSample(id, controller.signal);
+        const peaks = waveform(await audio.arrayBuffer());
         if (controller.signal.aborted) return;
         src = URL.createObjectURL(audio);
-        setUrl(src);
+        setClip({ url: src, peaks });
         onReady(id);
       } catch (e) {
         if (controller.signal.aborted) return;
@@ -49,27 +64,17 @@ export function ClonePreview({
       if (src) URL.revokeObjectURL(src);
     };
   }, [attempt, id, onReady]);
-  useEffect(() => {
-    const audio = player.current;
-    return () => audio?.pause();
-  }, [url]);
-  if (url)
+  if (clip) return <VoicePlayer {...clip} />;
+  if (attempt && !error)
     return (
-      <div>
-        <p role="status">복제음 준비 완료 · 미리 듣기</p>
-        <audio
-          controls
-          ref={player}
-          src={url}
-          aria-label="복제 목소리 미리 듣기"
-        />
+      <div className="voice-wait" role="status">
+        <LoaderCircle size={21} aria-hidden="true" />
+        녹음을 확인하고 복제음을 만들고 있어요…
       </div>
     );
-  if (attempt && !error)
-    return <p role="status">녹음을 확인하고 복제음을 만들고 있어요…</p>;
   return (
-    <div>
-      {error && <p role="status">{error}</p>}
+    <div className="voice-preview-action">
+      {error && <p role="alert">{error}</p>}
       {!blocked && (
         <button
           type="button"
@@ -79,6 +84,11 @@ export function ClonePreview({
             setAttempt((n) => n + 1);
           }}
         >
+          {error ? (
+            <RefreshCw size={18} aria-hidden="true" />
+          ) : (
+            <AudioLines size={20} aria-hidden="true" />
+          )}
           {error
             ? "복제 다시 시도"
             : ready

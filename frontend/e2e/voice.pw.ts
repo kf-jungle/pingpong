@@ -145,6 +145,7 @@ test("자유 발화 녹음과 재시도, 문구 인식 없이 직접 업로드, 
   await submit.click();
   if (!backend) {
     await expect(page.getByText("복제 다시 시도")).toBeVisible();
+    await expect(page.getByText("목소리 등록 완료")).toHaveCount(0);
     const wav = Buffer.alloc(44 + 4800);
     wav.write("RIFF");
     wav.writeUInt32LE(wav.length - 8, 4);
@@ -164,7 +165,27 @@ test("자유 발화 녹음과 재시도, 문구 인식 없이 직접 업로드, 
     await page.getByText("복제 다시 시도").click();
     await expect(page.getByLabel("복제 목소리 미리 듣기")).toBeVisible();
   }
-  await expect(page.getByText("기본 목소리 사용 중")).toBeVisible();
+  await expect(page.getByText("기본 목소리 사용 중")).toHaveCount(0);
+  if (!backend) {
+    await expect(
+      page.getByRole("heading", { name: "목소리 등록 완료" }),
+    ).toBeVisible();
+    const audio = page.locator("audio");
+    await expect(audio).toHaveJSProperty("paused", true);
+    await page.getByRole("button", { name: "미리 듣기 음소거" }).click();
+    await expect(audio).toHaveJSProperty("muted", true);
+    await page.getByRole("button", { name: "음소거 해제" }).click();
+    await expect(audio).toHaveJSProperty("muted", false);
+    const seek = page.getByRole("slider", { name: "재생 위치" });
+    await seek.press("ArrowRight");
+    await expect(seek).toHaveValue("0.01");
+    await page.getByRole("button", { name: "완료", exact: true }).click();
+    await expect(page).toHaveURL(/set-myvoice/);
+    await expect(
+      page.getByRole("button", { name: "복제음 다시 듣기" }),
+    ).toBeVisible();
+    expect(requests.filter((url) => url.endsWith("/preview"))).toHaveLength(2);
+  }
   expect(puts).toBe(1);
   expect(requests.filter((url) => url.endsWith("/recognize"))).toHaveLength(0);
   if (backend)
@@ -487,7 +508,9 @@ test("이 탭에 녹음이 없어도 방에 이미 연결된 목소리를 껐다
     },
   );
   await page.goto("/screens/set-myvoice");
-  await page.getByText("기본 목소리 사용 중").first().waitFor();
+  await page
+    .getByRole("button", { name: "목소리 등록", exact: true })
+    .waitFor();
   await enterVoiceRoom(page);
   await page.getByRole("switch", { name: /복제 끄기/ }).click();
   await expect(page.getByRole("switch", { name: /복제 켜기/ })).toBeEnabled();
@@ -588,4 +611,35 @@ test("마이크 권한 창이 응답하지 않아도 다시 녹음할 수 있다
   await page.clock.fastForward(16000);
   await expect(page.getByText(/마이크 응답이 없어요/)).toBeVisible();
   await expect(start).toBeEnabled();
+});
+
+test("좁은 설정에서 등록 상태와 삭제 버튼을 확인하고 사이드바를 다시 연다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "pingpong.voiceUpload",
+      JSON.stringify({
+        id: "vs_mobile",
+        ready: true,
+        expiresAt: Date.now() + 600000,
+      }),
+    ),
+  );
+  await page.goto("/screens/set-myvoice");
+  const heading = page.getByRole("heading", { name: "내 목소리", exact: true });
+  await expect(heading).toBeVisible();
+  await expect
+    .poll(() => heading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "복제음 다시 듣기" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "사이드바 열기" }).click();
+  await page.getByRole("button", { name: "사이드바 접기" }).click();
+  await page.getByRole("button", { name: "샘플 삭제" }).click();
+  await expect(page.getByRole("button", { name: "삭제하기" })).toBeInViewport({
+    ratio: 1,
+  });
 });

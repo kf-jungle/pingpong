@@ -1,49 +1,80 @@
+import { Check, Mic, Trash2 } from "lucide-react";
+import { useRoomConsentEntry } from "../room/session";
 import { RoomVoice } from "./RoomVoice";
 import { ClonePreview } from "./ClonePreview";
-import { useSample, markReady } from "./sample";
+import { useSample, useReadySample, markReady } from "./sample";
+import "./voiceSummary.css";
 
 export function VoiceSummary({
   autoId,
   onDelete,
-  showRoomControls = true,
+  enrollment = false,
 }: {
   autoId?: string;
   onDelete?: () => void;
-  showRoomControls?: boolean;
+  enrollment?: boolean;
 } = {}) {
   const sample = useSample();
+  const ready = useReadySample();
+  const room = useRoomConsentEntry("room");
+  const complete = sample && ready === sample;
+  const Title = enrollment ? "h1" : "h2";
   return (
-    <div className="set">
-      <div className="grow">
-        {showRoomControls && <RoomVoice />}
-        <p className="mut sm">
-          {sample
-            ? "직접 녹음한 샘플은 방에 연결하지 않으면 1시간 뒤 삭제돼요. 통화 중에는 복제를 꺼도 샘플이 유지돼요."
-            : "목소리를 등록하지 않아도 통역을 이용할 수 있어요."}
-        </p>
-        {sample && (
+    <div className="voice-summary">
+      <div className="voice-intro">
+        <span className="voice-symbol" aria-hidden="true">
+          {complete ? <Check strokeWidth={2.5} /> : <Mic />}
+        </span>
+        <div>
+          <Title aria-live="polite">
+            {complete
+              ? "목소리 등록 완료"
+              : sample
+                ? "녹음을 저장했어요"
+                : "내 목소리로 통역하기"}
+          </Title>
+          <p>
+            {complete
+              ? room?.session
+                ? "내 목소리로 통역한 예시를 들어 보세요."
+                : "통화방에서 복제를 켜면 내 목소리로 통역돼요."
+              : sample
+                ? "녹음한 목소리로 통역 예시를 만들 수 있어요."
+                : "5초 정도 편하게 말하면 내 목소리로 통역할 수 있어요."}
+          </p>
+        </div>
+        {!sample && (
+          <button type="button" className="btn pri" data-go="voice-enroll">
+            목소리 등록
+          </button>
+        )}
+      </div>
+      {sample && (
+        <>
           <ClonePreview
             onReady={markReady}
             key={sample}
             id={sample}
             auto={sample === autoId}
           />
-        )}
-      </div>
-      {sample ? (
-        <button
-          type="button"
-          className="btn qui dg"
-          data-pp="delvoice"
-          onClick={onDelete}
-        >
-          샘플 삭제
-        </button>
-      ) : (
-        <button type="button" className="btn" data-go="voice-enroll">
-          목소리 등록
-        </button>
+          <div className="voice-sample-info">
+            <p>
+              방에 연결하지 않은 샘플은 1시간 뒤 삭제돼요. 통화 중에는 복제를
+              꺼도 샘플이 유지돼요.
+            </p>
+            <button
+              type="button"
+              className="btn qui dg"
+              data-pp="delvoice"
+              onClick={onDelete}
+            >
+              <Trash2 aria-hidden="true" size={16} />
+              샘플 삭제
+            </button>
+          </div>
+        </>
       )}
+      {!enrollment && room?.session && <RoomVoice />}
     </div>
   );
 }

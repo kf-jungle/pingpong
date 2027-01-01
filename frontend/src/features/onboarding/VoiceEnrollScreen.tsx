@@ -11,7 +11,7 @@ import {
 import { ApiError } from "../../shared/api/client";
 import { RoomVoice } from "../voice/RoomVoice";
 import { VoiceSummary } from "../voice/VoiceSummary";
-import { useSample, saveSample } from "../voice/sample";
+import { useSample, useReadySample, saveSample } from "../voice/sample";
 import { targetSpeechMs } from "../voice/speechTimer";
 import { encodeWav } from "../voice/recording";
 import { useRecording, recordingSeconds } from "../voice/useRecording";
@@ -74,10 +74,14 @@ export function VoiceEnrollScreen({
   onDelete?: () => void;
 }) {
   const uploaded = useSample();
+  const ready = useReadySample();
   const [autoId, setAutoId] = useState<string>();
   const [saving, setSaving] = useState(false);
   return (
-    <div className="gt gt-c wide stp voice-enrollment">
+    <div
+      className="gt gt-c wide stp voice-enrollment"
+      data-uploaded={!!uploaded}
+    >
       <section className="gt-l t-b">
         <p className="brand">
           <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
@@ -86,20 +90,7 @@ export function VoiceEnrollScreen({
       <section className="gt-r t-m">
         <div className="gt-in">
           {uploaded ? (
-            <>
-              <VoiceHeading
-                description={
-                  inRoom
-                    ? "이 방에서 복제를 켜면 다른 언어로 듣는 참여자에게 내 목소리로 통역돼요."
-                    : "내 목소리로 합성한 통역 예시를 들어 보세요."
-                }
-              />
-              <VoiceSummary
-                autoId={autoId}
-                onDelete={onDelete}
-                showRoomControls={!inRoom}
-              />
-            </>
+            <VoiceSummary enrollment autoId={autoId} onDelete={onDelete} />
           ) : (
             <VoiceRecorder
               notice={notice}
@@ -116,13 +107,23 @@ export function VoiceEnrollScreen({
           ) : (
             <div className="gt-f">
               <button
-                className="btn qui"
+                className={
+                  uploaded && uploaded === ready
+                    ? "btn pri voice-record"
+                    : "btn qui"
+                }
                 type="button"
-                data-go="home"
+                data-go={uploaded ? "set-myvoice" : "home"}
                 onClick={onContinue}
                 disabled={saving}
               >
-                {inRoom ? "방으로 돌아가기" : uploaded ? "계속" : skipLabel}
+                {inRoom
+                  ? "방으로 돌아가기"
+                  : uploaded
+                    ? uploaded === ready
+                      ? "완료"
+                      : "돌아가기"
+                    : skipLabel}
               </button>
             </div>
           )}

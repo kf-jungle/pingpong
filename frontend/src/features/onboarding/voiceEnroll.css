@@ -37,17 +37,6 @@
   width: 100%;
   padding: clamp(16px, 4vw, 38px);
 }
-.voice-page .voice-enrollment .set {
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.voice-page .voice-enrollment .grow {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.voice-page .voice-enrollment .set > .grow {
-  flex-basis: 300px;
-}
 .voice-page .sc.v2 .pa-screen .pa-sheet {
   padding: clamp(16px, 4vw, 26px);
   overflow: auto;
@@ -99,16 +88,6 @@
   min-height: 42px;
   white-space: normal;
   height: auto;
-}
-.voice-page .voice-enrollment .set .mut {
-  font-size: 14px;
-  font-weight: 400;
-  margin-bottom: 14px;
-}
-.voice-page .voice-enrollment .set audio {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
 }
 @media (max-width: 700px) {
   .voice-page .voice-room-controls > * {
