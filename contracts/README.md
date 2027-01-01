@@ -34,6 +34,7 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 | `account/email-signup.request.json` | - | 이메일을 확인한 뒤 가입을 마치는 `POST /auth/signup` 요청 |
 | `account/password-login.request.json` | - | 이메일과 비밀번호로 로그인하는 `POST /auth/password/login` 요청 |
 | `account/password-reset.request.json` | - | 인증번호로 새 비밀번호를 정하는 `POST /auth/password/reset` 요청. 성공하면 본문 없이 204 |
+| `room/utterance-report.request.json` | - | 들은 통역을 확인해 달라고 하는 `POST /rooms/{room_id}/utterances/{utterance_id}/reports` 요청. 성공하면 본문 없이 204 |
 | `account/me.response.json` | 200, 201 | 내 정보. `GET /me`, `PATCH /me`, 가입 완료, 이메일 로그인이 같은 형식으로 응답한다. 본인에게만 보낸다 |
 | `error.invalid_request.json` | 422 | 필수 값 누락, 형식 오류 |
 | `error.login_required.json` | 401 | 로그인 세션이 없거나 만료됨 |

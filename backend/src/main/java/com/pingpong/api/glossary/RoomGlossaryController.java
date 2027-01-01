@@ -56,8 +56,7 @@ class RoomGlossaryController {
                     **우선순위:** P0 · **인증:** Participant
 
                     - 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다.
-                    - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
-                    - 이후 확장(REST 명세서): '통역 확인 요청'으로 시작한 교정이면 P1에서 `utterance_id`도 보낸다.\
+                    - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "201", description = "새 용어 등록", useReturnTypeSchema = true)
