@@ -34,6 +34,13 @@ export function letterOf(text: string) {
 export const targetOf = (source: Language): Language =>
   source === "ko" ? "en" : "ko";
 
+export const languageNames = {
+  ko: "한국어",
+  en: "영어",
+  ja: "일본어",
+  zh: "중국어",
+};
+
 /** 고치거나 새로 적는 칸의 내용 */
 export type Draft = {
   /** 펼친 줄의 용어. 새 용어면 비어 있다. */

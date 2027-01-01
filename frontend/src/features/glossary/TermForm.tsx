@@ -7,9 +7,8 @@ import {
 import { LanguageChoice } from "../room/formFields";
 import type { Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
-import { targetOf, type Draft } from "./termList";
+import { languageNames as languages, targetOf, type Draft } from "./termList";
 
-const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
 // MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
 const newTermLanguages = ["ko", "en"] as const;
 const examples: Record<string, string> = {
