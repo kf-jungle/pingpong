@@ -14,6 +14,7 @@ import type { Target } from "../settings/notifications";
 import type { Navigation } from "../workspace/serverRooms";
 import {
   historyPage,
+  onChange,
   mergeMessages,
   sendMessage,
   subscribeMessages,
@@ -24,6 +25,7 @@ import { ChatComposer } from "./ChatComposer";
 import { emptyDraft, type Draft } from "./mentionDraft";
 import { ChannelNotifications } from "../settings/NotificationCenter";
 import "./channelChat.css";
+import { MessageActions } from "./MessageActions";
 
 export function ChatTools({
   selected,
@@ -204,11 +206,35 @@ function Timeline({
       }),
     [user, channel],
   );
+  const [deleted, setDeleted] = useState(() => new Set<string>());
+  useEffect(
+    () =>
+      onChange((owner, event) => {
+        if (owner !== user) return;
+        if (!event) {
+          setLive([]);
+          return;
+        }
+        if (event.channelId !== channel) return;
+        const updated = event.updated;
+        if (updated) {
+          setLive((old) => mergeMessages(old, [updated]));
+        } else {
+          setDeleted((old) => new Set(old).add(event.id));
+          setLive((old) => old.filter((m) => m.id !== event.id));
+        }
+      }),
+    [channel, user],
+  );
   const messages = useMemo(
     () =>
-      mergeMessages(history.data?.pages.flatMap((p) => p.items) ?? [], live),
-    [history.data, live],
+      mergeMessages(
+        history.data?.pages.flatMap((p) => p.items) ?? [],
+        live,
+      ).filter((m) => !deleted.has(m.id)),
+    [history.data, live, deleted],
   );
+  const owner = members?.some((m) => m.userId === user && m.role === "owner");
   // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
   const rows = useMemo(() => {
     if (mentionsOnly)
@@ -402,6 +428,15 @@ function Timeline({
                   </details>
                 ) : (
                   <Body text={m.text} names={names} user={user} />
+                )}
+                {"authorId" in m && m.editedAt && <small>수정됨</small>}
+                {"authorId" in m && !m.roomInvite && (mine || owner) && (
+                  <MessageActions
+                    names={names}
+                    user={user}
+                    message={m}
+                    canEdit={mine && !!writable}
+                  />
                 )}
                 {local &&
                   (local.error ? (

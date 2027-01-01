@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import prefs from "../../../../contracts/account/notification-settings.response.json";
+import deleted from "../../../../contracts/websocket/message.deleted.json";
+import edited from "../../../../contracts/websocket/message.updated.json";
 import created from "../../../../contracts/websocket/message.created.json";
 import direct from "../../../../contracts/websocket/direct-message.created.json";
 import mentioned from "../../../../contracts/websocket/mention.created.json";
@@ -329,3 +331,13 @@ test.each(["ALL", "MUTE"] as const)(
     expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
   },
 );
+
+test("삭제·수정이 먼저 오면 뒤늦은 본문과 멘션 알림을 표시하지 않는다", async () => {
+  const { send, popup } = await openStream("change-first");
+  send(edited);
+  send(created);
+  send(deleted);
+  send(mentioned);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(popup).not.toHaveBeenCalled();
+});

@@ -1,9 +1,12 @@
+import edited from "../../../../contracts/websocket/message.updated.json";
+import deleted from "../../../../contracts/websocket/message.deleted.json";
 import direct from "../../../../contracts/websocket/direct-message.created.json";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   recover,
   mergeMessages,
   parseCreated,
+  parseChange,
   historyPage,
 } from "./messageApi";
 
@@ -106,5 +109,30 @@ test("서버가 DM으로 표시한 일반 글만 개인 대화로 분류한다",
       ...direct,
       data: { ...direct.data, channel_type: "unknown" },
     }),
+  ).toBeUndefined();
+});
+
+test("W13 수정 응답을 늦게 온 생성본과 이전 수정본이 덮어쓰지 않는다", () => {
+  const m = parseChange(edited)?.updated;
+  expect(m?.editedAt).toBeTruthy();
+  if (!m) throw new Error("수정 이벤트 누락");
+  const newer = { ...m, editedAt: "2027-01-02T00:00:00.000002Z", text: "최신" };
+  expect(
+    mergeMessages(
+      [newer],
+      [
+        { ...m, editedAt: "2027-01-02T00:00:00.000001Z" },
+        { ...m, editedAt: undefined },
+      ],
+    ),
+  ).toEqual([newer]);
+  expect(
+    parseChange({ type: "message.updated", data: { message: item("1") } }),
+  ).toBeUndefined();
+});
+test("W14에는 채널과 메시지 식별자가 필요하다", () => {
+  expect(parseChange(deleted)).toEqual({ channelId: "c_41", id: "m_41" });
+  expect(
+    parseChange({ type: "message.deleted", data: { message_id: "m" } }),
   ).toBeUndefined();
 });

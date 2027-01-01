@@ -45,6 +45,7 @@ class MessageTests {
     @Autowired SessionRepository<?> sessions;
     @Autowired JsonMapper json;
     @Autowired MessageService service;
+    @Autowired MessageRepository messages;
     @Autowired RoomInviteMessages invites;
     @MockitoBean DirectMessageAccess dm;
     private final HttpClient http = HttpClient.newHttpClient();
@@ -500,6 +501,139 @@ class MessageTests {
                     .isZero();
         } finally {
             proc.destroyForcibly();
+        }
+    }
+
+    private String change(String cookie, String channel, String id, String text, int expected)
+            throws Exception {
+        var uri = request(cookie, channel, null).uri() + "/" + id;
+        var builder =
+                HttpRequest.newBuilder(URI.create(uri))
+                        .header("Cookie", "SESSION=" + cookie)
+                        .timeout(Duration.ofSeconds(10));
+        if (text == null) builder.DELETE();
+        else
+            builder.header("Content-Type", "application/json")
+                    .method(
+                            "PATCH",
+                            HttpRequest.BodyPublishers.ofString(
+                                    json.writeValueAsString(Map.of("text", text))));
+        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return response.body();
+    }
+
+    @Test
+    @DisplayName("편집과 삭제는 권한을 다시 확인하고 변경을 한 번만 알리며 원문은 만료 시 정리한다")
+    void mutations() throws Exception {
+        var saved = call(a, "c_41", input("edit", "처음"), 201);
+        String id = saved.get("message_id").asString();
+        change(b, "c_41", id, "타인", 403);
+        change(b, "c_41", id, null, 403);
+        change(out, "c_41", id, null, 403);
+        change(a, "c_42", id, null, 404);
+        change(a, "c_41", id, "  ", 422);
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            var updated = json.readTree(change(a, "c_41", id, "수정 <@u_b>", 200));
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(event.at("/data/message")).isEqualTo(updated);
+            assertThat(event)
+                    .isEqualTo(
+                            json.readTree(
+                                    contract("websocket/message.updated", saved)
+                                            .toString()
+                                            .replace(
+                                                    "2027-01-02T00:00:00Z",
+                                                    updated.get("edited_at").asString())));
+            assertThat(call(b, "c_41", null, 200).at("/items/0")).isEqualTo(updated);
+            assertThat(change(a, "c_41", id, null, 204)).isEmpty();
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/message.deleted", saved));
+            change(a, "c_41", id, null, 404);
+            change(a, "c_41", id, "복원", 404);
+            call(a, "c_41", input("edit", "처음"), 404);
+            assertThat(call(b, "c_41", null, 200).get("items").size()).isZero();
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM messages m JOIN deleted_message_contents d USING(message_id) JOIN pending_message_deletions p USING(message_id) WHERE message_id=? AND m.body IS NULL AND d.body=? AND d.expires_at=m.deleted_at+interval '720 hours' AND p.actor_user_id=p.target_user_id")
+                                    .params(id, "수정 <@u_b>")
+                                    .query(Integer.class)
+                                    .single())
+                    .isOne();
+            db.sql("UPDATE deleted_message_contents SET expires_at=now() WHERE message_id=?")
+                    .param(id)
+                    .update();
+            messages.purgeExpired();
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM deleted_message_contents WHERE message_id=?")
+                                    .param(id)
+                                    .query(Integer.class)
+                                    .single())
+                    .isZero();
+        } finally {
+            ws.abort();
+        }
+        var target = call(b, "c_41", input("other", "삭제 대상"), 201);
+        change(a, "c_41", target.get("message_id").asString(), null, 204);
+    }
+
+    @Test
+    @DisplayName("차단된 DM은 편집을 거절하지만 본인 삭제를 상대에게 반영하고 감사 대상에서 제외한다")
+    void blockedDelete() throws Exception {
+        permit("dm_41");
+        var saved = call(a, "dm_41", input("dm", "이전"), 201);
+        String id = saved.get("message_id").asString();
+        when(dm.peerIfAllowed("u_a", "dm_41", ChannelPermission.WRITE))
+                .thenReturn(Optional.empty());
+        change(a, "dm_41", id, "변경", 403);
+        change(b, "dm_41", id, null, 403);
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            change(a, "dm_41", id, null, 204);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).get("type").asString())
+                    .isEqualTo("message.deleted");
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM pending_message_deletions WHERE message_id=?")
+                                    .param(id)
+                                    .query(Integer.class)
+                                    .single())
+                    .isZero();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("삭제 트랜잭션을 되돌리면 원문만 남고 보관본과 감사 전달 대기 및 소켓 이벤트는 남지 않는다")
+    void deleteRollback() throws Exception {
+        var saved = call(b, "c_41", input("rollback", "유지"), 201);
+        var id = saved.get("message_id").asString();
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(a, received);
+        try {
+            tx.executeWithoutResult(status -> {
+                service.delete("u_a", "c_41", id);
+                status.setRollbackOnly();
+            });
+            assertThat(call(a, "c_41", null, 200).at("/items/0")).isEqualTo(saved);
+            assertThat(
+                            db.sql(
+                                            "SELECT message_id FROM deleted_message_contents WHERE message_id=? UNION ALL SELECT message_id FROM pending_message_deletions WHERE message_id=?")
+                                    .params(id, id)
+                                    .query(String.class)
+                                    .list())
+                    .isEmpty();
+            assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+            change(a, "c_41", id, null, 204);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).get("type").asString())
+                    .isEqualTo("message.deleted");
+        } finally {
+            ws.abort();
         }
     }
 }

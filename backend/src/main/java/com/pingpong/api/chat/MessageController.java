@@ -102,7 +102,7 @@ class MessageController {
     }
 
     @Operation(
-            summary = "메시지 수정",
+            summary = "텍스트 메시지 수정",
             description =
                     """
                     **우선순위:** P0 · **인증:** 작성자
@@ -111,18 +111,22 @@ class MessageController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 메시지 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자가 아님")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 작성자 또는 쓰기 권한 확인 실패, `CANNOT_MESSAGE`: DM 전송 제한")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 공백 또는 4천 자 초과")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
     @PatchMapping("/channels/{channel_id}/messages/{message_id}")
     MessageResponse update(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId,
             @Valid @RequestBody UpdateMessageRequest request) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return messages.edit(auth.getName(), channelId, messageId, request.text());
     }
 
     @Operation(
-            summary = "메시지 삭제",
+            summary = "텍스트 메시지 삭제",
             description =
                     """
                     **우선순위:** P0 · **인증:** 작성자/Owner
@@ -136,9 +140,10 @@ class MessageController {
     @DeleteMapping("/channels/{channel_id}/messages/{message_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        messages.delete(auth.getName(), channelId, messageId);
     }
 
     @Operation(

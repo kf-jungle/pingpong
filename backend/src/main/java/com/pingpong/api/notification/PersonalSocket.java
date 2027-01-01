@@ -198,6 +198,24 @@ public class PersonalSocket extends TextWebSocketHandler {
         }
     }
 
+    public void deliverChange(
+            String user, String channel, String id, @Nullable MessageResponse updated) {
+        for (var ws : clients.getOrDefault(user, Map.of()).values()) {
+            try {
+                if (!active(ws, user)) {
+                    ws.close(CloseStatus.POLICY_VIOLATION);
+                    continue;
+                }
+                if (!access.can(user, channel, ChannelPermission.READ)) continue;
+                if (updated == null)
+                    send(ws, "message.deleted", Map.of("channel_id", channel, "message_id", id));
+                else send(ws, "message.updated", Map.of("message", updated));
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
+        }
+    }
+
     private void send(WebSocketSession ws, String type, Object data) throws IOException {
         ws.sendMessage(new TextMessage(json.writeValueAsString(new WsMessage<>(type, data))));
     }

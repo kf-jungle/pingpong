@@ -137,7 +137,7 @@ export function recoveredNotice(p: Preferences, m: ChatMessage) {
     m.channelId,
     m.id,
     m.authorId,
-    m.text.includes("<@" + p.userId + ">"),
+    !m.editedAt && m.text.includes("<@" + p.userId + ">"),
     m.nickname,
     m.text,
   );

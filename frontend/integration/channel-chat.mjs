@@ -342,6 +342,35 @@ try {
     .poll(async () => [...(await popups(b)), ...(await popups(second))])
     .toContain("#일반 · 새 메시지 20개 · 그중 내 멘션 20개");
   expect([...(await popups(b)), ...(await popups(second))]).toHaveLength(5);
+  // 순번이 늘지 않아도 재접속하면 이전 글의 편집과 삭제를 반영한다.
+  const observer = await open(process.env.TEST_B, "c_41");
+  await send(a, "재접속 수정 전");
+  await send(a, "재접속 삭제 대상");
+  await expect(bubbles(observer, "재접속 삭제 대상")).toHaveCount(1);
+  await disconnect(observer);
+  const old = bubbles(a, "재접속 수정 전");
+  await old.getByRole("button", { name: "메시지 작업" }).click();
+  await old.getByRole("button", { name: "수정", exact: true }).click();
+  await a
+    .getByRole("textbox", { name: "수정할 메시지" })
+    .fill("재접속 수정 완료");
+  await a.route("**" + channel + "/*", (route) => route.abort(), { times: 1 });
+  await old.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(old.getByRole("alert")).toContainText("변경하지 못했어요");
+  await expect(old.getByRole("textbox")).toHaveValue("재접속 수정 완료");
+  await old.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(bubbles(a, "재접속 수정 완료")).toHaveCount(1);
+  const removed = bubbles(a, "재접속 삭제 대상");
+  await removed.getByRole("button", { name: "메시지 작업" }).click();
+  await removed.getByRole("button", { name: "삭제", exact: true }).click();
+  await a.route("**" + channel + "/*", (route) => route.abort(), { times: 1 });
+  await removed.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(removed.getByRole("alert")).toContainText("변경하지 못했어요");
+  await removed.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(removed).toHaveCount(0);
+  await reconnect(observer);
+  await expect(bubbles(observer, "재접속 수정 완료")).toHaveCount(1);
+  await expect(bubbles(observer, "재접속 삭제 대상")).toHaveCount(0);
   // PP-41은 같은 서버의 실제 DM 기록을 읽는다. 미연동 PP-42의 상태·코드 응답은 여기에서만 대체한다.
   const dm = await b.context().newPage();
   pages.push(dm);
@@ -453,6 +482,49 @@ try {
   await dm.goto(origin + "/index.html");
   await expect(bubbles(dm, "같이 시작할까요?")).toHaveCount(1);
   await expect(bubbles(dm, "네, 준비됐어요.")).toHaveCount(1);
+  const messageToEdit = bubbles(first, "네, 준비됐어요.");
+  const draft = first.getByRole("textbox", { name: "메시지 입력" });
+  await draft.fill("작성 중인 새 글");
+  await messageToEdit.getByRole("button", { name: "메시지 작업" }).click();
+  await messageToEdit
+    .getByRole("button", { name: "수정", exact: true })
+    .click();
+  const editor = first.getByRole("textbox", { name: "수정할 메시지" });
+  await expect(messageToEdit.locator("p")).toBeHidden();
+  await editor.press("Shift+Enter");
+  await expect(editor).toHaveValue(/\n/);
+  await editor.press("Escape");
+  await expect(
+    messageToEdit.getByRole("button", { name: "메시지 작업" }),
+  ).toBeFocused();
+  await expect(messageToEdit.locator("p")).toBeVisible();
+  await messageToEdit.getByRole("button", { name: "메시지 작업" }).click();
+  await messageToEdit
+    .getByRole("button", { name: "수정", exact: true })
+    .click();
+  await editor.fill("수정한 약속 시간");
+  if (process.env.PP41_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP41_SCREENSHOTS + "/pp60-edit.png",
+    });
+  await first.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    first.getByRole("button", { name: "저장", exact: true }),
+  ).toBeInViewport();
+  if (process.env.PP41_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP41_SCREENSHOTS + "/pp60-edit-mobile.png",
+    });
+  await editor.press("Enter");
+  await first.setViewportSize({ width: 1280, height: 720 });
+  const changed = bubbles(first, "수정한 약속 시간");
+  await expect(bubbles(dm, "수정한 약속 시간")).toContainText("수정됨");
+  await expect(draft).toHaveValue("작성 중인 새 글");
+  await changed.getByRole("button", { name: "메시지 작업" }).click();
+  await changed.getByRole("button", { name: "삭제", exact: true }).click();
+  await changed.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(changed).toHaveCount(0);
+  await expect(bubbles(dm, "수정한 약속 시간")).toHaveCount(0);
   await join.click();
   await expect(dm.getByText("정원이 찼어요")).toBeVisible();
   await refresh.click();

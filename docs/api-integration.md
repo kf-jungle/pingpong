@@ -123,8 +123,8 @@
 | X | R037 | P0 | `DELETE /voice-samples/{voice_sample_id}` | `set-myvoice` | 녹음·특징값 삭제 | — |
 | X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | 12/31 채널 50개씩 조회, 누락 105개 중 복구 두 번째 요청 실패 후 재시도 성공. DM·스레드 대기 |
 | X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
-| X | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | — |
-| X | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | — |
+| O | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | 1/2 로컬 Chromium 작성자 수정·거절·요청 중단 후 재시도 (DM 접근 대역) |
+| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, PP-104 위임 대기 (DM 접근 대역) |
 | X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
 | X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
 | X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
@@ -210,8 +210,8 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W10 | P2 | 상철 | 방 | S→C `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | — |
 | X | W11 | P2 | 상철 | 방 | S→C `transcript.updated` | 대화 기록 시작·중지 | — |
 | O | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | 12/31 두 계정 실제 채널 전송, 응답 유실 시 중복 제거, 재접속 후 누락 조회. 탈퇴 후 발송 차단 |
-| X | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | — |
-| X | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | — |
+| O | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | 1/2 로컬 Chromium 두 세션 수정 반영·재접속, P1 제외 (DM 접근 대역) |
+| O | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | 1/2 로컬 Chromium 두 세션 삭제 반영·재접속 (DM 접근 대역) |
 | X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
 | X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |
 | O | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | 12/31 개인 멘션 시 두 탭에서 W12·W17 수신, 알림 요청 합계 1회. 무음 예외 복구 확인 |

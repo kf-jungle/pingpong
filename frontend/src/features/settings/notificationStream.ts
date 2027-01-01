@@ -1,4 +1,10 @@
-import { emitMessages, parseCreated, recover } from "../chat/messageApi";
+import {
+  emitMessages,
+  parseCreated,
+  recover,
+  parseChange,
+  emitChange,
+} from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
 import {
@@ -87,7 +93,12 @@ function viewing(channel: string) {
   );
 }
 
-export type Popup = { title?: string; body: string; directChannel?: string };
+export type Popup = {
+  key?: string;
+  title?: string;
+  body: string;
+  directChannel?: string;
+};
 export function listen(
   user: string,
   read: (purpose: "chat" | "popup") => Preferences | undefined,
@@ -95,7 +106,8 @@ export function listen(
   toast: (popup: Popup) => void,
   nameFor: (server: string, id: string) => string | undefined,
   openDirect: (channel: string) => void,
-  refreshDirect: () => void,
+  refreshHistory: () => void,
+  clearPreview?: (key: string) => void,
 ) {
   let stopped = false;
   let socket: WebSocket | undefined;
@@ -114,7 +126,10 @@ export function listen(
   for (const t of current()?.targets ?? [])
     if (t.channelId && t.latestSeq) positions.set(t.channelId, t.latestSeq);
 
-  function show({ body, title, directChannel }: Popup) {
+  // 삭제·수정이 생성보다 먼저 도착하거나 알림 선점 도중 발생할 수 있다.
+  const changedKeys = new Set<string>();
+  function show({ body, title, directChannel, key }: Popup) {
+    if (key && changedKeys.has(key)) return;
     if (!current("popup")) return;
     if (desktopAvailable(user)) {
       try {
@@ -131,7 +146,7 @@ export function listen(
         /* 시스템 알림 실패 시 앱에서 안내한다. */
       }
     }
-    if (focused()) toast({ title, body, directChannel });
+    if (focused()) toast({ title, body, directChannel, key });
   }
   // 중단된 페이지를 다시 조회해도 이미 선점한 글은 요약에 두 번 더하지 않는다.
   async function restore(
@@ -221,6 +236,16 @@ export function listen(
   function receive({ value, chatDelivered }: Pending, rechecked = false) {
     const p = current();
     if (!p) return;
+    const change = parseChange(value);
+    if (change) {
+      const key = JSON.stringify([user, change.channelId, change.id]);
+      changedKeys.add(key);
+      if (changedKeys.size > 4000)
+        changedKeys.delete(changedKeys.values().next().value!);
+      clearPreview?.(key);
+      emitChange(user, change);
+      return;
+    }
     const m = parseCreated(value);
     const channel = m?.channelId ?? noticeChannel(value);
     if (!channel) return;
@@ -277,6 +302,7 @@ export function listen(
           title: compact(m.nickname, 32) + " · 개인 메시지",
           body,
           directChannel: m.channelId,
+          key: JSON.stringify([user, m.channelId, m.id]),
         });
       });
       return;
@@ -291,7 +317,10 @@ export function listen(
       if (latest !== p && !notice(value, latest)?.allowed) return;
       const target = latest.targets.find((t) => t.channelId === n.channelId);
       if (!target) return;
-      show(preview(n, target, (id) => nameFor(target.serverId, id)));
+      show({
+        ...preview(n, target, (id) => nameFor(target.serverId, id)),
+        key: n.key,
+      });
     });
   }
 
@@ -335,8 +364,11 @@ export function listen(
             positions.delete(id);
             summaries.delete(id);
           }
-        // 서버별 알림 설정에는 DM 순번이 없다. 재연결되면 열어 둔 DM 기록을 다시 읽는다.
-        if (!ready && attempt > 0) refreshDirect();
+        // 이전 글의 수정·삭제는 새 글 순번에 나타나지 않아 열린 채널과 DM을 다시 읽는다.
+        if (!ready && attempt > 0) {
+          emitChange(user);
+          refreshHistory();
+        }
         ready = true;
         attempt = 0;
         // 조회 중 도착한 새 채널은 이번 응답에 빠질 수 있어 한 번 더 확인한다.

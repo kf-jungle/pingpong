@@ -45,9 +45,7 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        boolean direct = messages.lockDirect(channel);
-        if (!direct) messages.lockChannel(channel, user);
-        access.require(user, channel, ChannelPermission.READ);
+        boolean direct = lockConversation(user, channel);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
         if (thread != null
@@ -104,5 +102,37 @@ class MessageService {
         var saved = messages.insert(channel, user, id, body, null);
         events.publishEvent(new MessageDelivery.Committed(saved, recipient));
         return new Result(saved.message(), true);
+    }
+
+    private boolean lockConversation(String user, String channel) {
+        boolean direct = messages.lockDirect(channel);
+        if (!direct) messages.lockChannel(channel, user);
+        access.require(user, channel, ChannelPermission.READ);
+        return direct;
+    }
+
+    @Transactional
+    public MessageResponse edit(String user, String channel, String id, String text) {
+        boolean direct = lockConversation(user, channel);
+        access.require(user, channel, ChannelPermission.WRITE);
+        if (text == null || text.isBlank() || text.length() > 4000 || text.indexOf(0) >= 0)
+            throw invalid();
+        var existing = messages.lockText(channel, id);
+        if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (existing.text().equals(text)) return existing;
+        var updated = messages.edit(channel, id, text);
+        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, updated));
+        return updated;
+    }
+
+    @Transactional
+    public void delete(String user, String channel, String id) {
+        boolean direct = lockConversation(user, channel);
+        var existing = messages.lockText(channel, id);
+        // PP-104의 메시지 관리 판정 연동 전까지 일반 관리 권한으로 위임하지 않는다.
+        if (!existing.author().userId().equals(user) && (direct || !messages.owner(channel, user)))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        messages.delete(existing, user, direct);
+        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, null));
     }
 }

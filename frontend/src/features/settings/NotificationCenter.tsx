@@ -126,7 +126,12 @@ export function NotificationCenter() {
       },
       (channel) => openDirect(channel),
       () =>
-        void client.invalidateQueries({ queryKey: ["direct-messages", user] }),
+        void Promise.all(
+          ["direct-messages", "messages"].map((kind) =>
+            client.invalidateQueries({ queryKey: [kind, user] }),
+          ),
+        ),
+      (key) => setToast((old) => (old?.key === key ? null : old)),
     );
     return () => {
       stop();
