@@ -7,6 +7,7 @@ import { CallHeader, Participants } from "../call/Controls";
 import { CurrentRoom } from "./CurrentRoom";
 import { useRoom } from "./useRoom";
 import { RoomRealtime } from "./RoomRealtime";
+import * as roomCall from "./roomCall";
 import { useSession } from "./session";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -1571,3 +1572,60 @@ test.each(["none", "no_session", "ready"])(
     }
   },
 );
+
+test("음성 채널 첫 입장에는 복귀 토큰을 넘기지 않고 자동 연결을 한 번만 시작한다", async () => {
+  vi.useRealTimers();
+  const sockets: FakeWebSocket[] = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    },
+  );
+  const response = JSON.parse(loadContract("room/detail.response.json"));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(response)));
+  const join = vi.spyOn(roomCall, "joinRoomCall").mockResolvedValue();
+  roomCall.useRoomCall.setState({ callAttempted: false });
+  const session = {
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test-token",
+    livekitToken: "entry-token",
+  };
+  useSession.setState({
+    current: {
+      ...session,
+      freshVoice: true,
+      entry: {
+        consent: {
+          aiProcessing: true,
+          voiceEnrollment: false,
+          transcript: false,
+        },
+        session,
+      },
+    },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <RoomRealtime />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  });
+  await vi.waitFor(() => expect(join).toHaveBeenCalledTimes(1));
+  expect(join.mock.calls[0]).toHaveLength(2);
+  expect(useSession.getState().current?.freshVoice).toBeUndefined();
+  await act(async () =>
+    useSession.setState({ current: { ...useSession.getState().current! } }),
+  );
+  expect(join).toHaveBeenCalledTimes(1);
+});

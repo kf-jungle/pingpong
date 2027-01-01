@@ -158,7 +158,8 @@ class ServerService {
                                             row.getString("game"),
                                             row.getObject("capacity", Integer.class),
                                             removed ? null : row.getString("recruitment_title"),
-                                            speakers);
+                                            speakers,
+                                            removed);
                             return new ChannelResponse(
                                     id,
                                     category,

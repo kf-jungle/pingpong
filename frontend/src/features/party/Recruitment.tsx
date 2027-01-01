@@ -267,9 +267,15 @@ export function SwitchParty({
         const channel = server.channels.find(
           (c) => c.channelId === targetVoice.channelId && c.type === "voice",
         );
+        // 방을 나가기 전에 해당 회원의 재입장 가능 여부를 최신 서버 응답에서 확인한다.
+        if (channel?.voiceRoom?.reentryDenied === true) {
+          setError("방장이 내보낸 음성방이에요. 현재 방에 그대로 있어요.");
+          return;
+        }
         if (
           !server.voiceRoomsEnabled ||
           !channel ||
+          (channel.voiceRoom && channel.voiceRoom.reentryDenied !== false) ||
           channel.voiceRoom?.roomId !== targetVoice.expectedRoomId ||
           (targetVoice.fromRecruitment && !recruiting(channel)) ||
           (channel.voiceRoom?.capacity != null &&

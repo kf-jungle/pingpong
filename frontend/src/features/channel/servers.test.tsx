@@ -16,6 +16,7 @@ import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
+import { useSession } from "../room/session";
 import { useCategoryFolds } from "./categoryFolds";
 
 const contract = (name: string) =>
@@ -74,6 +75,7 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   useInvitation.setState(useInvitation.getInitialState(), true);
+  useSession.setState({ current: null });
   useCategoryFolds.setState({ folded: [] });
   setGuest();
   useAccount.setState({ status: "checking" }, true);
@@ -760,4 +762,67 @@ test("다른 기기에서 동의를 철회하면 다시 동의를 받기 전에�
   );
   fireEvent.click(consent.getByRole("button", { name: "취소" }));
   expect(calls).toEqual([]);
+});
+
+test("음성방 입장 요청은 먼저 조회한 최신 계정의 언어와 닉네임을 사용한다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  answers["POST /channels/c_2/join"] = () =>
+    Response.json({ code: "ROOM_SESSION_CHANGED" }, { status: 409 });
+  setup(serverPage);
+  const voice = await within(await channels()).findByRole("link", {
+    name: "음성 1",
+  });
+  act(() =>
+    setMember({
+      ...member,
+      aiProcessing: true,
+      speakLang: "ko",
+      listenLang: "en",
+    }),
+  );
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    nickname: "새 별명",
+    aiProcessing: true,
+    speakLang: "ja",
+    listenLang: "zh",
+  });
+  fireEvent.click(voice);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0][1]).toMatchObject({
+    nickname: "새 별명",
+    speak_lang: "ja",
+    listen_lang: "zh",
+  });
+});
+
+test("음성방 화면에서 이전 참여 상태를 확인하여 새 입장 없이 복귀한다", async () => {
+  const active = contract("voice-active.response");
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...contract("detail.response"), channels: [active] });
+  vi.mocked(roomApi.currentRoomSession).mockResolvedValue({
+    state: "ready",
+    roomId: active.voice_room.room_id,
+    participantId: "p_1",
+    sessionVersion: 7,
+    reconnectDeadlineAt: null,
+  });
+  const resume = vi.spyOn(roomApi, "resumeRoom").mockResolvedValue({
+    roomId: active.voice_room.room_id,
+    participantId: "p_1",
+    roomToken: "room-test",
+    livekitToken: "call-test",
+    resumeTarget: "call",
+    sessionVersion: 8,
+  });
+  setup("/screens/channel-voice?server_id=s_1&channel_id=c_2");
+  const button = await screen.findByRole("button", {
+    name: "기존 방으로 돌아가기",
+  });
+  fireEvent.click(button);
+  await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+  expect(
+    calls.filter(([key]) => key === "POST /channels/c_2/join"),
+  ).toHaveLength(0);
 });

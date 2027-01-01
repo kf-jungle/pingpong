@@ -51,15 +51,21 @@ export function CallStatusRetry() {
 
 export function CallBar({ docked = false }: { docked?: boolean }) {
   const restoring = useRoomCall(awaitingCallRestore);
-  const { call, error, retryStatus } = useRoomCall();
+  const { call, connecting, error, retryStatus } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
-  if (!call && !error && !retryStatus)
+  if (!call && !connecting && !error && !retryStatus)
     return docked ? (
       <Link className="web-return" to="/rooms/current">
         방으로 돌아가기
       </Link>
     ) : null;
-  const status = call && "음성 " + connectionLabels[call.connection];
+  const status = call
+    ? "음성 " + connectionLabels[call.connection]
+    : connecting
+      ? restoring
+        ? "통화 재연결 중"
+        : "통화 연결 중"
+      : "";
   const Icon = call?.micOn ? Mic : MicOff;
   return (
     <aside className="cr-ui cr-callbar" aria-label="음성 통화">
@@ -107,8 +113,8 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
       ) : restoring ? null : (
         <button
           type="button"
-          aria-label="안내 닫기"
-          title="안내 닫기"
+          aria-label={connecting ? "통화 연결 취소" : "안내 닫기"}
+          title={connecting ? "통화 연결 취소" : "안내 닫기"}
           onClick={leaveRoomCall}
         >
           <X size={18} aria-hidden="true" />

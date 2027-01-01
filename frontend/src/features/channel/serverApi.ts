@@ -26,6 +26,7 @@ const voiceRoom = z
     game: name,
     capacity: z.int().min(2).max(10).nullable(),
     recruitment_title: name.nullable(),
+    reentry_denied: z.boolean().optional(),
     voice_participants: z.array(
       z
         .object({
@@ -45,6 +46,7 @@ const voiceRoom = z
     game: v.game,
     capacity: v.capacity,
     recruitmentTitle: v.recruitment_title,
+    reentryDenied: v.reentry_denied,
     voiceParticipants: v.voice_participants,
   }));
 const channel = z

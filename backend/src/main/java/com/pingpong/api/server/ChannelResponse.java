@@ -36,7 +36,8 @@ record ChannelResponse(
             String game,
             @Nullable Integer capacity,
             @Nullable String recruitmentTitle,
-            List<Speaker> voiceParticipants) {}
+            List<Speaker> voiceParticipants,
+            boolean reentryDenied) {}
 
     record Speaker(int number, String nickname, Lang speakLang) {}
 }

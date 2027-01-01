@@ -137,6 +137,14 @@ class RoomController {
 
     @Operation(summary = "음성 채널 입장", description = "서버 멤버만 입장한다. 빈 채널은 처음 참여한 회원이 방장이 된다.")
     @SecurityRequirement(name = "session")
+    @ApiResponse(
+            responseCode = "403",
+            description =
+                    "`FORBIDDEN`: 서버 멤버가 아니거나 이미 방에 참여 중. `ROOM_REENTRY_DENIED`: 내보내진 방에 재입장할 수 없음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`ROOM_SESSION_CHANGED`: 방 변경 또는 모집 종료. `IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중")
     @PostMapping("/channels/{channel_id}/join")
     @ResponseStatus(HttpStatus.CREATED)
     JoinRoomResponse joinVoice(

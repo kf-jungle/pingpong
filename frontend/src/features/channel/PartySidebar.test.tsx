@@ -17,8 +17,10 @@ import { useRoomCall } from "../room/roomCall";
 import { roomDetailSchema } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
-import { Recruitment } from "../party/Recruitment";
-import { PartySidebar } from "./PartySidebar";
+import { Recruitment, SwitchParty } from "../party/Recruitment";
+import { ChannelPeople, PartySidebar } from "./PartySidebar";
+import * as serverApi from "./serverApi";
+import type { Channel } from "./serverApi";
 
 const detail = roomDetailSchema.parse(
   JSON.parse(
@@ -243,4 +245,132 @@ test("추가 페이지 실패 시 현재 통화와 기존 목록을 유지하고
   fireEvent.click(retry);
   await board.findByText("다른 파티");
   expect(useRoomCall.getState().call?.connection).toBe("connected");
+});
+
+test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화를 유지한다", async () => {
+  openParty();
+  const session = useSession.getState().current!;
+  const leave = vi.spyOn(roomApi, "leaveRoom");
+  const channel = {
+    channelId: "c_voice",
+    categoryId: null,
+    name: "음성 A",
+    type: "voice",
+    participants: 1,
+    langs: ["ko"],
+    voiceRoom: {
+      roomId: "r_denied",
+      game: "voice",
+      capacity: null,
+      recruitmentTitle: null,
+      voiceParticipants: [],
+      reentryDenied: true,
+    },
+  } satisfies Channel;
+  vi.spyOn(serverApi, "readServer").mockResolvedValue({
+    server: { serverId: "s_voice", name: "서버" },
+    canCreateChannel: false,
+    voiceRoomsEnabled: true,
+    categories: [],
+    channels: [channel],
+  });
+  render(
+    <MemoryRouter>
+      <SwitchParty
+        room={{
+          ...detail.room,
+          myId: session.participantId,
+          hostId: detail.room.hostParticipantId,
+          speakLang: "ko",
+          listenLang: "ko",
+          interpretationOn: false,
+          invite: null,
+          participants: [],
+        }}
+        move={{
+          session,
+          name: channel.name,
+          destination: {
+            originKey: "key",
+            partySearch: { game: "", lang: "", serverId: "s_voice" },
+            voice: {
+              serverId: "s_voice",
+              channelId: channel.channelId,
+              expectedRoomId: channel.voiceRoom.roomId,
+            },
+          },
+        }}
+        close={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "나가고 계속하기" }));
+  await screen.findByText(/방장이 내보낸 음성방/);
+  expect(leave).not.toHaveBeenCalled();
+  expect(useSession.getState().current).toBe(session);
+  expect(useRoomCall.getState().call?.connection).toBe("connected");
+});
+
+test("서버 음성방에서 통화만 종료해도 서버가 알려 준 다른 음성 참여자를 표시한다", () => {
+  openParty();
+  const session = useSession.getState().current!;
+  const mine = detail.participants.find(
+    (p) => p.participantId === session.participantId,
+  )!;
+  const other = detail.participants.find(
+    (p) => p.participantId !== session.participantId,
+  )!;
+  const channel = {
+    channelId: "c_1",
+    name: "음성 A",
+    categoryId: null,
+    type: "voice",
+    participants: 2,
+    langs: ["ko", "en"],
+    voiceRoom: {
+      roomId: session.roomId,
+      game: "voice",
+      capacity: null,
+      recruitmentTitle: null,
+      reentryDenied: false,
+      voiceParticipants: [
+        {
+          number: mine.number,
+          nickname: mine.nickname,
+          speakLang: mine.speakLang,
+        },
+        {
+          number: other.number,
+          nickname: other.nickname,
+          speakLang: other.speakLang,
+        },
+      ],
+    },
+  } satisfies Channel;
+  act(() => useRoomCall.setState({ call: null }));
+  render(<ChannelPeople channel={channel} />);
+  const list = within(screen.getByRole("list", { name: "음성 A 음성 참여자" }));
+  expect(list.getByText(other.nickname)).toBeTruthy();
+  expect(list.queryByText(mine.nickname)).toBeNull();
+});
+
+test("첫 통화 연결 중에 재연결 안내 대신 연결 취소를 제공한다", () => {
+  openParty();
+  act(() =>
+    useRoomCall.setState({ call: null, connecting: true, restoring: false }),
+  );
+  render(
+    <MemoryRouter initialEntries={["/screens/channel-voice"]}>
+      <ServerCallSlot />
+    </MemoryRouter>,
+  );
+  const controls = within(
+    screen.getByRole("complementary", { name: "음성 통화" }),
+  );
+  expect(controls.getByText("통화 연결 중", { exact: false })).toBeTruthy();
+  expect(controls.queryByText(/통화 재연결 중/)).toBeNull();
+  const cancel = controls.getByRole("button", { name: "통화 연결 취소" });
+  expect(cancel.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(cancel);
+  expect(useRoomCall.getState().connecting).toBe(false);
 });

@@ -14,6 +14,7 @@ export const useSession = create<{
     | (RoomSession & {
         entryCode?: string;
         freshHost?: boolean;
+        freshVoice?: boolean;
         entry?: RoomEntry | ConsentEntry;
         resumeTarget?: "room" | "call";
         sessionVersion?: number;

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { AudioLines, MicOff, Volume2, Headphones } from "lucide-react";
 import { SwitchParty, type Move } from "../party/Recruitment";
 import { VoiceEntry } from "./VoiceEntry";
+import { AvailableRoom } from "../room/RoomRecovery";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { gameName, languages, type VoiceTarget } from "../room/roomApi";
 import { joinRoomCall, useRoomCall } from "../room/roomCall";
@@ -35,6 +36,7 @@ export function VoiceChannel({
       !s.syncErrorCode,
   );
   const call = useRoomCall((s) => s.call);
+  const connecting = useRoomCall((s) => s.connecting);
   const [move, setMove] = useState<Move | null>(null);
   const active = channel.voiceRoom;
   const mine = !!room && room.voiceChannel?.channelId === channel.channelId;
@@ -130,9 +132,10 @@ export function VoiceChannel({
               {!call && ready && (
                 <button
                   type="button"
+                  disabled={connecting}
                   onClick={() => void joinRoomCall(current, room)}
                 >
-                  통화 연결
+                  {connecting ? "연결 중…" : "통화 연결"}
                 </button>
               )}
               {host && ready && (
@@ -193,6 +196,7 @@ export function VoiceChannel({
       {!participants.length && (
         <p className="voice-hint">현재 통화 중인 사람이 없어요.</p>
       )}
+      {!current && !joining && <AvailableRoom disabled={busy} />}
       {joining && !current && (
         <VoiceEntry target={joining} close={() => setJoining(null)} />
       )}

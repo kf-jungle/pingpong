@@ -103,8 +103,17 @@ function PartyLabel({
 
 export function ChannelPeople({ channel }: { channel: Channel }) {
   const current = useSession((s) => s.current);
-  const people = channel.voiceRoom?.voiceParticipants;
-  if (current && current.roomId === channel.voiceRoom?.roomId)
+  const inThisRoom = !!current && current.roomId === channel.voiceRoom?.roomId;
+  const connected = useRoomCall((s) => s.call?.connection === "connected");
+  const myNumber = useRoomSession((s) =>
+    inThisRoom && s.roomId === current?.roomId && s.myParticipantId
+      ? s.participants[s.myParticipantId]?.number
+      : undefined,
+  );
+  const people = channel.voiceRoom?.voiceParticipants.filter(
+    (p) => !inThisRoom || p.number !== myNumber,
+  );
+  if (current && inThisRoom && connected)
     return <CurrentParty session={current} rosterOnly />;
   if (!people?.length) return null;
   return (

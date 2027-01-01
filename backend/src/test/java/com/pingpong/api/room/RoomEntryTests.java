@@ -2093,6 +2093,7 @@ class RoomEntryTests {
                 var summary = channel.required("voice_room");
                 assertThat(summary.propertyNames()).isEqualTo(fixture.propertyNames());
                 assertThat(summary.required("capacity").isNull()).isTrue();
+                assertThat(summary.required("reentry_denied").asBoolean()).isFalse();
                 assertThat(summary.required("game").asString()).isEqualTo("pubg");
                 assertThat(summary.required("voice_participants"))
                         .isEqualTo(fixture.required("voice_participants"));
@@ -2137,6 +2138,36 @@ class RoomEntryTests {
                 .isEqualTo(RoomLimits.MAX_CAPACITY + 1);
         expect(patchRoom(room, room.token(), recruit), 200);
         for (var t : extra) assertThat(leave(room, t).statusCode()).isEqualTo(204);
+        // 내보낸 회원의 서버 상세에만 재입장 제한을 표시한다. 입장 API도 다시 거절한다.
+        var removed = member();
+        var removedCookie = memberCookie(sessions, removed.userId());
+        db.update(
+                "INSERT INTO server_members(server_id,user_id) VALUES (?,?)",
+                server,
+                removed.userId());
+        var removedEntry = expect(send(guest, path, fromPost, null, "Cookie", removedCookie), 201);
+        assertThat(
+                        remove(
+                                        room,
+                                        room.token(),
+                                        removedEntry.required("participant_id").asString())
+                                .statusCode())
+                .isEqualTo(204);
+        var removedChannels =
+                expect(send(guest, "/servers/" + server, null, null, "Cookie", removedCookie), 200)
+                        .required("channels");
+        for (var channel : removedChannels)
+            if (channel.required("channel_id").asString().equals(id)) {
+                var summary = channel.required("voice_room");
+                assertThat(summary.required("reentry_denied").asBoolean()).isTrue();
+                assertThat(summary.required("voice_participants").isEmpty()).isTrue();
+                assertThat(summary.required("recruitment_title").isNull()).isTrue();
+            }
+        error(
+                send(guest, path, fromPost, null, "Cookie", removedCookie),
+                403,
+                "ROOM_REENTRY_DENIED");
+
         expect(patchRoom(room, room.token(), close), 200);
         assertThat(
                         expect(send(guest, room.path(), null, token), 200)

@@ -29,7 +29,9 @@ export function RoomRealtime() {
       s.connectionState === "connected" && !s.authErrorCode && !s.syncErrorCode,
   );
   const room = useRoom(
-    currentSession?.freshHost || currentSession?.resumeTarget === "call"
+    currentSession?.freshHost ||
+      currentSession?.freshVoice ||
+      currentSession?.resumeTarget === "call"
       ? currentSession
       : null,
   );
@@ -47,6 +49,7 @@ export function RoomRealtime() {
       current: {
         ...currentSession,
         freshHost: undefined,
+        freshVoice: undefined,
         resumeTarget: undefined,
       },
     });
@@ -55,6 +58,9 @@ export function RoomRealtime() {
       if (room.invite && !room.invite.code)
         void issueRoomCode(currentSession, null);
       // 초대 발급 실패와 통화 실패는 각자 재시도한다. 복귀 토큰은 실제 복귀에만 쓴다.
+      if (!useRoomCall.getState().callAttempted)
+        void joinRoomCall(currentSession, room);
+    } else if (currentSession.freshVoice) {
       if (!useRoomCall.getState().callAttempted)
         void joinRoomCall(currentSession, room);
     } else {

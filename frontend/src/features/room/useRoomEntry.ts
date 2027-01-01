@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { read, update } from "../../app/store";
-import { noteEntryLanguages, prepareMemberEntry } from "../account/account";
+import {
+  currentMember,
+  noteEntryLanguages,
+  prepareMemberEntry,
+} from "../account/account";
+import { ApiError } from "../../shared/api/client";
 import { clearReturnPath } from "../account/returnPath";
 import { useInvitation } from "../onboarding/invitation";
 import {
@@ -9,7 +14,7 @@ import {
   requireRoomConnection,
   roomProfile,
 } from "./roomApi";
-import { rememberLanguages } from "./savedLanguages";
+import { rememberLanguages, savedLanguages } from "./savedLanguages";
 import { useSession } from "./session";
 
 export const entryKey = ["room", "entry"];
@@ -34,7 +39,18 @@ export function useRoomEntry() {
       unconfirmed: boolean;
     }) => {
       requireRoomConnection();
+      const before = currentMember();
+      if (voice && !before) throw new ApiError("LOGIN_REQUIRED", 0);
       await prepareMemberEntry(!voice || consentConfirmed === true);
+      if (voice) {
+        const latest = currentMember();
+        if (!latest || latest.userId !== before?.userId)
+          throw new ApiError("LOGIN_REQUIRED", 0);
+        const local = savedLanguages();
+        form.set("nickname", latest.nickname);
+        form.set("speak_lang", latest.speakLang ?? local.speakLang);
+        form.set("listen_lang", latest.listenLang ?? local.listenLang);
+      }
       return enterRoom(form, code, voice);
     },
     // 요청 중 다른 화면으로 이동해도 서버에서 확정한 입장 정보는 보존한다.
@@ -48,11 +64,7 @@ export function useRoomEntry() {
           ...current,
           entryCode: code,
           entry: { ...profile, session: current },
-          ...(voice
-            ? { resumeTarget: "call" as const }
-            : code
-              ? {}
-              : { freshHost: true }),
+          ...(voice ? { freshVoice: true } : code ? {} : { freshHost: true }),
         },
       });
       if (voice) void client.invalidateQueries({ queryKey: ["servers"] });

@@ -4,7 +4,7 @@ import { ApiError } from "../../shared/api/client";
 import { useMember } from "../account/account";
 import { roomEntryNotice } from "../onboarding/roomEntryNotice";
 import { RoomDialog } from "../room/RoomDialog";
-import { ElsewhereCheck } from "../room/RoomRecovery";
+import { AvailableRoom, ElsewhereCheck } from "../room/RoomRecovery";
 import { entryWarning, needsConfirmation } from "../room/entryWarning";
 import {
   inRoomElsewhere,
@@ -85,6 +85,10 @@ export function VoiceEntry({
             : roomEntryError(enter.error)}
         </p>
       )}
+      {enter.error instanceof ApiError &&
+        (enter.error.code === "FORBIDDEN" || inRoomElsewhere(enter.error)) && (
+          <AvailableRoom />
+        )}
       <footer className="cr-actions">
         <button type="button" onClick={close}>
           {changed ? "확인" : "취소"}

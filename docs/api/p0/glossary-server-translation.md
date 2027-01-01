@@ -563,7 +563,7 @@ P0 API 19개다.
 **참고**
 
 - WebSocket `server.updated`를 받으면 이 API를 다시 호출한다. 이벤트는 아직 보내지 않는다.
-- 음성방의 `participants`는 통화를 끈 사람을 포함한 입장 인원이다. 빈 방은 0명이며 `langs`는 빈 배열이다. [사용 중인 음성방 응답](../../../contracts/server/voice-active.response.json)의 `voice_room`은 빈 방에서 생략한다. 서버 멤버에게만 제공한다. 내보낸 사람에게는 모집 제목과 음성 참여자 명단을 숨긴다.
+- 음성방의 `participants`는 통화를 끈 사람을 포함한 입장 인원이다. 빈 방은 0명이며 `langs`는 빈 배열이다. [사용 중인 음성방 응답](../../../contracts/server/voice-active.response.json)의 `voice_room`은 빈 방에서 생략한다. 서버 멤버에게만 제공한다. 내보낸 사람에게는 모집 제목과 음성 참여자 명단을 숨기고, 본인의 `voice_room.reentry_denied`를 `true`로 응답한다. 다른 회원의 경우 `false`다. 현재 방에서 퇴장하기 전 서버 상세를 다시 조회해 대상 방의 재입장 제한을 확인한다. 최종 입장 권한은 입장 API에서 다시 검증한다.
 - `recruitment_title`이 있으면 모집 목록에 표시한다. 서버 음성방의 `capacity`는 항상 `null`이다. 명단은 연결된 사람의 방 안 번호, 닉네임, 발화 언어로 한정한다.
 
 ### POST /servers/{server_id}/categories
@@ -719,6 +719,8 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 409 | `ROOM_SESSION_CHANGED` | 선택한 방이 바뀌었거나 모집이 끝남 |
+| 409 | `IN_ROOM_ON_OTHER_DEVICE` | 다른 기기에서 같은 계정으로 방에 참여 중 |
+| 403 | `ROOM_REENTRY_DENIED` | 방장이 내보낸 계정이 해당 방에 다시 입장하려 함 |
 | 422 | `CONSENT_REQUIRED` | `ai_processing` 미동의 |
 | 422 | `VOICE_SAMPLE_INVALID` | 샘플 사용에 동의했지만 `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안) |
 | 422 | `INVALID_REQUEST` | 음성 채널이 아님 |
