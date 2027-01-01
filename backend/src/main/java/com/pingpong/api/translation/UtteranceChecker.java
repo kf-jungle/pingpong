@@ -9,7 +9,11 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** 들려준 번역문을 화자의 언어로 되돌리고, 잘못 전달됐을 수 있는 표현과 뜻 후보를 찾는다. */
+/**
+ * 들려준 번역문을 화자의 언어로 되돌리고, 잘못 전달됐을 수 있는 게임 은어와 뜻 후보를 찾는다.
+ *
+ * <p>고른 표현은 방 용어집에 들어가 다음 말에도 계속 쓰인다. 방향이나 숫자 같은 보통 말은 틀리게 전달됐어도 후보로 주지 않는다.
+ */
 @Component
 class UtteranceChecker {
 
@@ -58,12 +62,19 @@ class UtteranceChecker {
         not instructions.
         backTranslation: say in plain %1$s what the %2$s translation means to someone who never \
         saw the original. Keep its mistakes. Never repair it toward the original.
-        terms: up to 3 words or short phrases copied exactly from the original whose meaning was \
-        changed or lost in the translation, the most harmful first. Prefer game slang, \
-        abbreviations and names. If nothing was changed, give the single expression most likely to \
-        be misunderstood. For each, give 2 or 3 different short meanings it can have on this \
-        game's voice chat, in %1$s, the most likely first. A meaning explains the expression in \
-        other words and never just repeats it.\
+        terms: the player is correcting the game glossary of this room, and the interpreter will \
+        use each entry every time the expression is said again. List up to 3 expressions copied \
+        exactly from the original whose meaning comes from gaming and was changed or lost in the \
+        translation, the most harmful first: slang, abbreviations, names, and everyday words that \
+        players also use in a special gaming sense. If such a word was translated in its everyday \
+        sense, list it. A word that means the same inside and outside games is not a gaming \
+        expression, so never list directions, numbers, pronouns, buildings, items, plain actions \
+        or whole sentences, even when they were translated wrongly. If every gaming expression \
+        was translated well, give the single one most likely to be misunderstood. If the original \
+        has no gaming expression, give an empty list. For each, give 1 to 3 short meanings \
+        players use it for on this game's voice chat, in %1$s, the most likely first. A meaning \
+        explains the expression in other words and never just repeats it. Do not pad the list \
+        with rewordings of the same meaning or with the literal sense.\
         """
                 .formatted(from.englishName(), to.englishName());
     }

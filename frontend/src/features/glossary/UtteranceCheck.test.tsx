@@ -169,6 +169,17 @@ test("후보에 없는 말과 뜻은 직접 적고, 빈칸이면 보내지 않�
   expect(screen.getByText("통역 확인 요청이 왔어요")).toBeTruthy();
 });
 
+test("은어가 없어 후보가 비어 있으면 바로 직접 적는다", () => {
+  useRoomSession.setState({ utteranceChecks: [{ ...check, terms: [] }] });
+  show();
+
+  press("뜻 고치기");
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.getByLabelText("다르게 전달된 말 직접 쓰기")).toBeTruthy();
+  expect(screen.getByLabelText("내가 말한 뜻 직접 쓰기")).toBeTruthy();
+  expect(button("이 뜻으로 바꾸기")).toHaveProperty("disabled", true);
+});
+
 test("보관 시간이 지난 말은 고치던 중이어도 지우고, 남은 말은 둔다", () => {
   vi.useFakeTimers();
   try {

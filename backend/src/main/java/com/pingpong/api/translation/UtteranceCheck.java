@@ -15,7 +15,7 @@ public record UtteranceCheck(
         @NotNull @Schema(description = "들려준 번역문을 화자의 언어로 되돌린 글", example = "쟤는 개의 피야")
                 String backTranslation,
         @NotNull @Schema(description = "이 시각이 지나면 화면에서 지운다. 통역이 끝나고 30분 뒤다") Instant expiresAt,
-        @NotNull @Schema(description = "잘못 전달됐을 수 있는 표현. 없으면 빈 배열") List<Term> terms) {
+        @NotNull @Schema(description = "잘못 전달됐을 수 있는 게임 은어. 보통 말뿐이면 빈 배열") List<Term> terms) {
 
     public record Term(
             @NotNull @Schema(description = "원문에 있는 표현", example = "개피") String sourceText,

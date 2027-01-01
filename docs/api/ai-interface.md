@@ -454,7 +454,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`, `AI_LIMIT_REACHED`. 직접 입력으로 등록 |
-| P1 | 역번역 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | 확인을 요청받은 발화 하나의 원문과 번역문, 게임 이름 | 역번역, 잘못 전달된 것으로 보이는 표현과 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED`, `AI_LIMIT_REACHED` |
+| P1 | 역번역 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | 확인을 요청받은 발화 하나의 원문과 번역문, 게임 이름 | 역번역, 잘못 전달된 것으로 보이는 게임 은어와 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
 | P0 | 비공개 음성 명령 해석 | `POST /internal/voice-commands` | 발화와 권한 범위 | 명령, 인자, 확인 요청 | `AI_FAILED` |
 | P1 | 입력창·슬래시 명령 해석 | `POST /agent/messages` | 문장, 방 상태, 쓸 수 있는 명령 | 명령과 인자, 되묻기 | `AI_FAILED` |
