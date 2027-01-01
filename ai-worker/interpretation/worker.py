@@ -9,7 +9,7 @@ import time
 import uuid
 from array import array
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Set
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 
 import aiohttp
@@ -101,12 +101,16 @@ class Utterance:
     original_allowed: Callable[[str], bool]
     # 말하는 내내 원음이 켜져 있던 사람. 말을 시작할 때와 끝났을 때 모두 켜져 있어야 한다.
     original_listeners: frozenset[str]
+    # 받아쓸 소리가 시작된 시각(`time.monotonic()`). 말 앞의 조용한 구간부터 센다.
+    started_at: float
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float = 0
     cancelled: bool = False
     forced_end: bool = False
     # 말끝을 확인하기 전에 미리 시작한 인식과 번역
     draft: _Draft | None = None
+    # 번역이 끝난 언어와 번역문. 실패한 언어는 빈 글이다.
+    translations: dict[str, str] = field(default_factory=dict)
 
 
 class DeadlineClones(VoiceClones):
@@ -218,6 +222,9 @@ class Interpreter:
 
     def _update_listeners(self) -> None:
         participants = self._state.participants if self._state else {}
+        # 방 상태를 잠시 읽지 못했을 때는 나간 것이 아니다.
+        if self._state:
+            self._reports.forget_texts(participants.keys())
         # LiveKit과 방 명단 양쪽에서 계속 확인된 연결만 이전 발화를 이어받는다.
         remotes = self._room.remote_participants
         connections: dict[str, _Connection] = {}
@@ -432,8 +439,8 @@ class Interpreter:
                 if not current or current[1] is not audio:
                     break
                 if event.type == VADEventType.START_OF_SPEECH:
-                    utterance = self._begin(participant_id)
                     pcm = bytearray(event.frames[0].data)
+                    utterance = self._begin(participant_id, pcm)
                 elif not utterance:
                     continue
                 elif event.type == VADEventType.INFERENCE_DONE:
@@ -462,7 +469,8 @@ class Interpreter:
             await speech.aclose()
             await audio.aclose()
 
-    def _begin(self, participant_id: str) -> Utterance | None:
+    def _begin(self, participant_id: str, heard: bytes | bytearray = b"") -> Utterance | None:
+        """`heard`는 말이 시작됐다고 알기 전에 이미 들은 소리다."""
         room = self._played_state
         if not room or participant_id not in self._room.remote_participants:
             return None  # 아직 통역음 트랙이 없어 모두 원음을 듣는다.
@@ -484,6 +492,7 @@ class Interpreter:
             # shortcut: 팀에 들려주지 않는 음성 명령도 막지 못한다. PP-36에서 구분한다.
             self._clones.guard_original(participant_id, lambda _: True),
             self._original_listeners(participant_id),
+            time.monotonic() - len(heard) / (STT_SAMPLE_RATE_HZ * 2),
         )
         self._speaking[participant_id] = utterance
         return utterance
@@ -546,6 +555,9 @@ class Interpreter:
         utterance = self._interpreting.pop(task)
         if utterance.draft:
             utterance.draft.discard()  # 쓰지 않은 번역이 남아 있으면 멈춘다.
+        # 취소를 알아보려고 화자의 마지막 말을 계속 들고 있다. 글은 더 쓰지 않으므로 지운다.
+        utterance.draft = None
+        utterance.translations.clear()
         if task.cancelled():
             # 번호를 비워 두면 재생기가 기다리느라 다른 사람의 뒷말이 늦어진다.
             for language in {person.listen_lang for person in utterance.room.participants.values()}:
@@ -648,6 +660,7 @@ class Interpreter:
                 trace.fields["outcome"] = "cancelled"
                 self._skip(utterance, sequence, target_lang)
                 return
+            self._translated(utterance, stt, target_lang, translation)
             latency = self._latencies[sequence, target_lang]
             latency.translate = ms_since(waiting_since) if translation else None
             if not translation or not translation.text.strip():
@@ -686,6 +699,30 @@ class Interpreter:
                 tts.error_code and not utterance.original_allowed(speaker.participant_id)
             ):
                 self._log_latency(sequence, target_lang, "skipped")
+
+    def _translated(
+        self,
+        utterance: Utterance,
+        stt: SttResult | None,
+        target_lang: str,
+        translation: TranslationResult | None,
+    ) -> None:
+        """마지막 언어의 번역이 끝나면 글을 한 번만 보낸다. 합성과 재생을 기다리지 않는다."""
+        utterance.translations[target_lang] = translation.text.strip() if translation else ""
+        if not stt or utterance.translations.keys() != _target_langs(utterance):
+            return
+        if translations := {lang: text for lang, text in utterance.translations.items() if text}:
+            heard = _listeners(utterance).items()
+            self._reports.add_utterance(
+                self._room.name,
+                utterance.utterance_id,
+                utterance.speaker.participant_id,
+                utterance.started_at,
+                utterance.speaker.speak_lang,
+                stt.text,
+                translations,
+                {person: lang for person, lang in heard if lang in translations},
+            )
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
         """재생을 시작할 만큼 합성했을 때와, 그 전이나 재생 도중에 합성이 실패했을 때 불린다."""
@@ -938,10 +975,10 @@ def _needs_interpretation(listener: Participant, speaker: Participant) -> bool:
     )
 
 
-def _target_langs(utterance: Utterance) -> set[str]:
-    """이 말을 통역해 들려줄 언어."""
+def _listeners(utterance: Utterance) -> dict[str, str]:
+    """이 말을 통역해 들려줄 사람과 그 언어. 말하는 도중에 언어를 바꿔도 이 말은 그대로다."""
     return {
-        listener.listen_lang
+        listener.participant_id: listener.listen_lang
         for listener in utterance.room.participants.values()
         if _needs_interpretation(listener, utterance.speaker)
     }
@@ -955,6 +992,11 @@ def _track_keys(participants: Mapping[str, Participant], connected: Set[str]) ->
         for speaker_id, speaker in participants.items()
         if speaker_id in connected and _needs_interpretation(listener, speaker)
     }
+
+
+def _target_langs(utterance: Utterance) -> set[str]:
+    """이 말을 통역해 들려줄 언어."""
+    return set(_listeners(utterance).values())
 
 
 def _has_speech(pcm: bytearray, silence: float) -> bool:

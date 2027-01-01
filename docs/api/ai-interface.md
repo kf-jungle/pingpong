@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 역번역용으로 Redis에 잠시 보관 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 말하기 시작한 시각, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
 **`type`별 `data` 필드**
@@ -355,6 +355,13 @@ sequenceDiagram
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
 | `quality.recorded` | `audio_ms` | integer 또는 null | X | 인식에 보낸 소리 길이(밀리초). 말 앞뒤의 조용한 구간도 들어 있음 | 제안 |
 | `quality.recorded` | `voice` | string 또는 null | X | 내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null` | 제안 |
+| `utterance.finalized` | `utterance_id` | string | O | 발화 ID. 자막과 같은 값 | 현재 구현 |
+| `utterance.finalized` | `participant_id` | string | O | 말한 사람의 참여자 ID | 현재 구현 |
+| `utterance.finalized` | `started_at` | string(UTC 시각) | O | 말하기 시작한 시각. 말 앞의 조용한 구간부터 센다. 이때 이미 지금 안내에 동의한 사람의 말만 보관 | 현재 구현 |
+| `utterance.finalized` | `source_lang` | string | O | 말한 언어 | 현재 구현 |
+| `utterance.finalized` | `source_text` | string | O | 받아쓴 원문. 2000자 이하 | 현재 구현 |
+| `utterance.finalized` | `translations` | object(언어 코드별 string) | O | 번역에 성공한 언어만. 하나 이상이고 각각 4000자 이하 | 현재 구현 |
+| `utterance.finalized` | `listeners` | object(참여자 ID별 언어 코드) | O | 통역을 들은 사람과 그 언어. 말이 시작될 때의 설정이며, 번역에 실패한 언어를 듣는 사람은 뺀다 | 현재 구현 |
 
 **재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
 
@@ -374,7 +381,9 @@ sequenceDiagram
 - `endpoint_detected_at`과 `speech_ended_at`의 차이가 100ms 미만이면 너무 길어 중간에 끊은 발화로 보고 지연 계산에서 뺀다.
 - Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
 - `quality.recorded`에 음성과 대화 내용은 넣지 않음
-- `utterance.finalized`는 대화 기록에 동의한 참여자의 발화만 전송
+- `utterance.finalized`는 마지막 언어의 번역이 끝나면 발화마다 한 번 보낸다. 합성과 재생은 기다리지 않는다. 받아쓰지 못했거나 모든 번역이 실패한 발화는 보내지 않는다.
+- <a id="recent-utterances"></a>Spring Boot는 글만 Redis의 `room:{room_id}:utterance:{utterance_id}`에 두고, 화자가 나갈 때 지울 발화 번호를 `room:{room_id}:utterances:{participant_id}`에 모은다. 통역이 끝난 시각부터 30분이 지나거나 화자가 방을 나가면 지운다. 같은 `utterance_id`를 다시 받으면 먼저 둔 것을 남긴다. 대화 내용이므로 DB와 로그에는 남기지 않고, 워커는 이 키를 읽지 않는다.
+- 방에 들어올 때 필수인 AI 처리 동의에 이 보관과 사용 목적을 적었다. 선택인 대화 기록 동의와는 별개다.
 
 ### `POST /internal/voice-commands` (P0)
 
@@ -445,7 +454,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`, `AI_LIMIT_REACHED`. 직접 입력으로 등록 |
-| P1 | 역번역 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | 보관 중인 원문과 번역문 | 역번역, 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED` |
+| P1 | 역번역 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | 확인을 요청받은 발화 하나의 원문과 번역문, 게임 이름 | 역번역, 잘못 전달된 것으로 보이는 게임 은어와 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
 | P0 | 비공개 음성 명령 해석 | `POST /internal/voice-commands` | 발화와 권한 범위 | 명령, 인자, 확인 요청 | `AI_FAILED` |
 | P1 | 입력창·슬래시 명령 해석 | `POST /agent/messages` | 문장, 방 상태, 쓸 수 있는 명령 | 명령과 인자, 되묻기 | `AI_FAILED` |
@@ -695,6 +704,5 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 - 받아쓴 말이 명령인지 판단하는 위치와 방법, 명령인지 불확실하거나 명령과 대화의 경계가 불확실한 말을 통역할지, 판단이 끝나기 전에 중간 자막을 보낼지, QA에서 명령하는 원음이 거슬리면 막는 방법 (§7)
 - 호출어의 이름, 브라우저가 호출 시작과 끝을 워커에 알리는 방법 (LiveKit DataChannel 제안)
 - 되묻기와 확인을 기다리는 시간
-- 역번역에 쓸 최근 발화의 보관 시간, 대화 기록에 동의하지 않은 사람의 발화를 써도 되는지 (PRD 5-3은 동의한 경우에만 임시 보관)
 - 상용 API로 보내는 데이터의 범위 (음성, 발화, 명령, 참여자 닉네임)와 약관 표시
 - 목소리 특징값의 저장 위치와 보관 기간, 업로드한 녹음의 길이·소음을 검사하는 위치

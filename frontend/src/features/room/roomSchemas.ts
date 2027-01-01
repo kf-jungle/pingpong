@@ -193,6 +193,37 @@ export const termSchema = z
   }));
 export type Term = z.infer<typeof termSchema>;
 
+export const utteranceCheckSchema = z
+  .object({
+    utterance_id: z.string().min(1),
+    lang: langSchema,
+    source_lang: langSchema,
+    source_text: z.string().min(1),
+    back_translation: z.string().min(1),
+    expires_at: z.iso.datetime(),
+    terms: z.array(
+      z.object({
+        source_text: z.string().min(1),
+        meanings: z.array(z.string().min(1)).min(1),
+      }),
+    ),
+  })
+  .transform((v) => ({
+    // 같은 말도 들은 언어마다 번역이 달라 따로 확인한다.
+    id: v.utterance_id + ":" + v.lang,
+    lang: v.lang,
+    sourceLang: v.source_lang,
+    sourceText: v.source_text,
+    backTranslation: v.back_translation,
+    expiresAt: Date.parse(v.expires_at),
+    terms: v.terms.map((term) => ({
+      sourceText: term.source_text,
+      meanings: term.meanings,
+    })),
+  }));
+/** 누군가 통역 확인을 요청한 내 말 */
+export type UtteranceCheck = z.infer<typeof utteranceCheckSchema>;
+
 export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("auth.ok"),
@@ -261,6 +292,10 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("voice_clone.status"),
     data: voiceCloneStatusSchema,
+  }),
+  z.object({
+    type: z.literal("utterance.reported"),
+    data: utteranceCheckSchema,
   }),
 ]);
 export type RoomWsEvent = z.infer<typeof roomWsEventSchema>;

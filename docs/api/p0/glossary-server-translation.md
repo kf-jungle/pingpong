@@ -458,6 +458,7 @@ P0 API 19개다.
 | `source_text` | string | O | 최대 100자. 공백을 뺀 내용 필수 | 현재 구현 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `meaning` | string | O | [미리보기 요청](../../../backend/src/main/java/com/pingpong/api/glossary/PreviewTermRequest.java) 기준 200자 이하. 공백을 뺀 내용 필수 | 현재 구현 |
+| `target_lang` | string | X | 번역할 언어. 생략하면 한국어 원문은 영어, 그 밖의 원문은 한국어 | 현재 구현 |
 
 ```json
 {
@@ -492,13 +493,13 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘음 |
+| 422 | `INVALID_REQUEST` | 원래 표현이나 뜻이 비었거나, 원래 표현이 100자 또는 뜻이 200자를 넘거나, `target_lang`이 `source_lang`과 같음 |
 | 429 | `AI_LIMIT_REACHED` | 오늘 쓸 수 있는 [AI 횟수](../ai-interface.md#ai-daily-limit)를 다 씀 |
 | 502 | `AI_FAILED` | 번역 생성 실패. 사용자가 번역 표현을 직접 입력해 등록할 수 있음 |
 
 **참고**
 
-- MVP에서는 번역을 한 언어로만 만든다. 한국어 원문이면 영어, 그 밖의 원문이면 한국어다. 예시의 `zh`는 이후 확장이다.
+- 번역은 한 언어로만 만든다. '통역 확인 요청'으로 고칠 때는 청자가 들은 언어를 `target_lang`으로 보낸다. 응답 예시처럼 여러 언어를 한 번에 만드는 것은 이후 확장이다.
 - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
 
 ## 서버와 채널

@@ -5,6 +5,7 @@ import com.pingpong.api.call.VoiceCloneStatus;
 import com.pingpong.api.glossary.TermResponse;
 import com.pingpong.api.room.RoomParticipantResponse;
 import com.pingpong.api.room.RoomResponse;
+import com.pingpong.api.translation.UtteranceCheck;
 import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -93,6 +94,14 @@ public class RoomEventPublisher {
         sendToSessions(
                 registry.sessionsForParticipant(roomId, participantId),
                 new WsMessage<>("voice_clone.status", status));
+    }
+
+    /** 통역 확인 내용은 말한 사람에게만 전달한다. */
+    public void publishUtteranceReported(
+            String roomId, String speakerId, UtteranceCheck utterance) {
+        sendToSessions(
+                registry.sessionsForParticipant(roomId, speakerId),
+                new WsMessage<>("utterance.reported", utterance));
     }
 
     private void sendToSessions(List<WebSocketSession> sessions, WsMessage<?> message) {

@@ -1,4 +1,4 @@
-import type { Term } from "../room/roomSchemas";
+import { langSchema, type Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
 
 export type Viewer = "ko" | "en";
@@ -34,6 +34,30 @@ export function letterOf(text: string) {
 export const targetOf = (source: Language): Language =>
   source === "ko" ? "en" : "ko";
 
+/**
+ * 펼친 칸에서 먼저 고칠 번역의 언어. 내가 듣는 언어의 번역이 이상해서 여는 일이 많다.
+ * 내가 듣는 언어로 적힌 용어면 기본 언어를, 그 번역이 없으면 있는 번역을 고른다.
+ */
+export function openingTarget(
+  term: { sourceLang: Language; translations: Record<string, string> },
+  listenLang?: Language,
+): Language {
+  if (listenLang && listenLang !== term.sourceLang) return listenLang;
+  const usual = targetOf(term.sourceLang);
+  if (term.translations[usual]) return usual;
+  const [written] = langSchema.options.filter(
+    (lang) => term.translations[lang],
+  );
+  return written ?? usual;
+}
+
+export const languageNames = {
+  ko: "한국어",
+  en: "영어",
+  ja: "일본어",
+  zh: "중국어",
+};
+
 /** 고치거나 새로 적는 칸의 내용 */
 export type Draft = {
   /** 펼친 줄의 용어. 새 용어면 비어 있다. */
@@ -48,6 +72,8 @@ export type Draft = {
   moved?: boolean;
   sourceText: string;
   sourceLang: Language;
+  /** 고치고 있는 번역의 언어 */
+  targetLang: Language;
   translation: string;
   meaning: string;
   /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
@@ -71,8 +97,16 @@ export type Row = {
   letter: string;
 };
 
-/** 한국어를 쓰면 한국어와 ㄱㄴㄷ순, 영어를 쓰면 영어와 ABC순으로 줄을 세운다. */
-export function toRows(terms: GlossaryTerm[], viewer: Viewer): Row[] {
+/**
+ * 한국어를 쓰면 한국어와 ㄱㄴㄷ순, 영어를 쓰면 영어와 ABC순으로 줄을 세운다.
+ *
+ * @param reader 번역이 여러 언어로 있을 때 하나만 보여 줄 언어. 없으면 모두 보여 준다.
+ */
+export function toRows(
+  terms: GlossaryTerm[],
+  viewer: Viewer,
+  reader?: Language,
+): Row[] {
   const order = new Intl.Collator(viewer);
   return terms
     .map((term) => {
@@ -85,7 +119,8 @@ export function toRows(terms: GlossaryTerm[], viewer: Viewer): Row[] {
         lead,
         side: translated
           ? term.sourceText
-          : Object.values(term.translations).join(" · "),
+          : (reader && term.translations[reader]) ||
+            Object.values(term.translations).join(" · "),
         letter: letterOf(lead),
       };
     })

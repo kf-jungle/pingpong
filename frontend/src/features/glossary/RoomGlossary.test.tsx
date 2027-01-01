@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import defaultTerms from "../../../../contracts/glossary/default-terms.response.json";
+import type { RoomSettings, Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
 import { RoomGlossary } from "./RoomGlossary";
 import { roomTermsKey } from "./roomTerms";
@@ -62,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useRoomSession.setState({ mySettings: null });
   vi.unstubAllGlobals();
 });
 
@@ -71,7 +73,10 @@ const reduceMotion = (matches: boolean) =>
 
 /** 방장이 방의 게임이나 맵을 바꾼 것처럼 다시 그린다. */
 let play: (game: string, map?: string | null) => void;
-function reopen(speakLang: "ko" | "en" = "ko", map: string | null = null) {
+function reopen(
+  speakLang: Term["sourceLang"] = "ko",
+  map: string | null = null,
+) {
   cleanup();
   const client = new QueryClient();
   const room = (game: string, map: string | null) => (
@@ -265,6 +270,43 @@ test("목록을 읽지 못했다가 다시 불러온 뒤에도, 저장한 용어
   await screen.findByRole("button", { name: "확킬 고치기" });
 });
 
+test("중국어로 듣는 사람은 중국어 번역을 먼저 고치고, 영어 번역은 그대로 둔다", async () => {
+  useRoomSession.setState({
+    mySettings: { listenLang: "zh" } as RoomSettings,
+  });
+  items = [term("finish him")];
+  onSave = () => Promise.resolve(Response.json(items[0]));
+  reopen();
+  await startEditing();
+  expect(field("중국어 번역").value).toBe("");
+
+  fireEvent.click(screen.getByRole("radio", { name: "English" }));
+  expect(field("영어 번역").value).toBe("finish him");
+  fireEvent.click(screen.getByRole("radio", { name: "中文" }));
+  change("중국어 번역", "补掉");
+  submit();
+
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({
+    translations: { zh: "补掉" },
+    old_translations: { en: "finish him" },
+  });
+});
+
+test("통역 확인으로 중국어만 고친 용어도, 말한 사람이 용어집에서 다시 고친다", async () => {
+  items = [{ ...term(""), translations: { zh: "狗血" } as never }];
+  reopen();
+  await startEditing();
+  expect(field("중국어 번역").value).toBe("狗血");
+});
+
+test("한국어와 영어만 쓰는 방에서는 번역할 언어를 묻지 않는다", async () => {
+  items = [term("finish him")];
+  reopen();
+  await startEditing();
+  expect(screen.queryByText("번역할 언어")).toBeNull();
+});
+
 const makePreview = () => click("번역 만들기");
 async function writeMeaning(word: string, meaning: string) {
   await startAdding();
@@ -296,7 +338,12 @@ test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지
   expect(field("영어 번역").value).toBe("finish the knock");
   expect(status()).toContain("번역을 만들었어요");
   expect(posts(path + "/preview")).toEqual([
-    { source_text: "확킬", source_lang: "ko", meaning: "기절한 적을 마무리" },
+    {
+      source_text: "확킬",
+      source_lang: "ko",
+      target_lang: "en",
+      meaning: "기절한 적을 마무리",
+    },
   ]);
   expect(saves()).toEqual([]);
 
@@ -395,7 +442,7 @@ test("저장을 누른 사이 게임이 바뀌었으면 다른 사람이 고쳤�
   await write("뒷집", "back house");
   submit();
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "방의 게임이 바뀌어 저장하지 않았어요. 쓰는 곳을 확인하고 다시 저장해 주세요.",
+    "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임에서 쓸 용어가 맞으면 다시 저장해 주세요.",
   );
   expect(field("영어 번역").value).toBe("back house");
 });
@@ -1061,6 +1108,22 @@ test("방의 게임과 맵으로 기본 용어를 한 번만 읽고, 방에서 �
   expect(asked()).toHaveLength(1);
 });
 
+test("기본 용어는 내가 쓰는 언어의 번역만 보여 주고, 다른 언어로도 찾는다", async () => {
+  defaults = defaultTerms;
+  reopen("zh");
+  await screen.findByText("头盔");
+  expect(screen.queryByText(/helmet/)).toBeNull();
+  search("HELMET");
+  expect(words()).toEqual(["뚝배기"]);
+  // 보이지 않는 번역과 같은 말도 이미 있는 용어다.
+  click("추가");
+  expect(field("한국어 용어").value).toBe("");
+
+  // 내 언어의 번역이 없으면 있는 번역을 보여 준다.
+  reopen("ja");
+  await screen.findByText("helmet · 头盔");
+});
+
 test("기본 용어를 처음 고치면 보이던 번역과 비교하고, 뜻도 방에 함께 등록한다", async () => {
   defaults = defaultTerms;
   reopen();
@@ -1100,7 +1163,7 @@ test("기본 용어를 처음 고치면 보이던 번역과 비교하고, 뜻도
     return Promise.resolve(new Response(null, { status: 204 }));
   };
   click("뚝배기 되돌리기");
-  await screen.findByText("helmet · 头盔");
+  await screen.findByText("helmet");
   expect(screen.getByRole("heading", { name: "이 방 0" })).toBeTruthy();
   expect(document.activeElement).toBe(row("뚝배기"));
 });
