@@ -142,8 +142,44 @@
   border: 1px solid color-mix(in srgb, #8757ff 23%, var(--bg));
   text-align: center;
 }
+.voice-enrollment .voice-example {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.sc .voice-enrollment .voice-example-label,
+.sc .voice-enrollment .voice-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #5830b3;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.sc .voice-enrollment .voice-suggest {
+  background: transparent;
+  border: 0;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.sc .voice-enrollment .voice-suggest:enabled:hover {
+  background: #6932df12;
+}
+.sc .voice-enrollment .voice-suggest:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.sc .voice-enrollment .voice-suggest:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
 .sc .voice-enrollment .voice-script {
-  margin: 6px auto 24px;
+  margin: 0 auto;
   color: var(--st);
   font-size: clamp(18px, 2vw, 22px);
   font-weight: 600;
@@ -169,8 +205,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.voice-wave,
-.voice-baseline {
+.voice-wave {
   flex: 1;
   height: 34px;
   display: flex;
@@ -182,10 +217,6 @@
   flex: 1;
   border-radius: 6px;
   background: currentColor;
-}
-.voice-baseline {
-  background: radial-gradient(circle, currentColor 1.4px, transparent 1.6px)
-    left center / 5px 4px repeat-x;
 }
 .sc .voice-enrollment .btn.voice-record {
   min-width: min(154px, 100%);
@@ -207,6 +238,9 @@
 .sc .voice-enrollment .btn.voice-record[data-recording="true"] {
   background: #c52841;
 }
+.sc .voice-enrollment .btn.voice-record[data-recording="true"]:enabled:hover {
+  background: #a31e33;
+}
 .sc .voice-enrollment .btn.voice-record:disabled {
   opacity: 0.65;
   cursor: not-allowed;
@@ -222,6 +256,14 @@
   margin: 0;
   flex-wrap: wrap;
 }
+@media (max-width: 480px) {
+  /* 예시가 한 줄과 두 줄 사이를 오갈 때 다음 문장 버튼을 같은 자리에 둔다. */
+  .voice-enrollment .voice-script {
+    display: grid;
+    align-items: center;
+    min-block-size: 2lh;
+  }
+}
 @media (max-height: 620px) and (max-width: 480px) {
   .sc.v2 .gt-c.wide.voice-enrollment {
     padding-block: 8px;
@@ -232,8 +274,9 @@
   .voice-enrollment .voice-studio {
     padding: 10px;
   }
-  .sc .voice-enrollment .voice-script {
-    margin: 0 0 10px;
+  .voice-enrollment .voice-example {
+    margin-bottom: 6px;
+    gap: 2px;
   }
   .voice-studio [role="status"] {
     margin-top: 6px;

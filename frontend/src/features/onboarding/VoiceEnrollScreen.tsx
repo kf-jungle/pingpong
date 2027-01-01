@@ -1,13 +1,39 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Check, Mic, RotateCcw, Square, X } from "lucide-react";
+import {
+  Check,
+  MessageCircle,
+  Mic,
+  RefreshCw,
+  RotateCcw,
+  Square,
+  X,
+} from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { RoomVoice } from "../voice/RoomVoice";
 import { VoiceSummary } from "../voice/VoiceSummary";
 import { useSample, saveSample } from "../voice/sample";
+import { targetSpeechMs } from "../voice/speechTimer";
 import { encodeWav } from "../voice/recording";
 import { useRecording, recordingSeconds } from "../voice/useRecording";
 import { uploadSample, deleteSample } from "../voice/voiceApi";
 import "./voiceEnroll.css";
+
+const examples = [
+  "제 목소리 잘 들리세요? 저는 이제 준비됐어요.",
+  "다들 오늘 어땠어요? 저는 이제 막 집에 왔어요.",
+  "오랜만이에요. 요즘 무슨 게임 하세요?",
+  "잠깐만요. 물 한 잔만 가져올게요.",
+  "다들 어디로 갈까요? 저는 왼쪽으로 갈게요.",
+];
+
+function VoiceHeading({ description }: { description: string }) {
+  return (
+    <header>
+      <h1>내 목소리 등록</h1>
+      <p className="mut">{description}</p>
+    </header>
+  );
+}
 
 function Waveform({ level }: { level: number }) {
   const [levels, setLevels] = useState<number[]>(() => Array(42).fill(0));
@@ -59,34 +85,31 @@ export function VoiceEnrollScreen({
       </section>
       <section className="gt-r t-m">
         <div className="gt-in">
-          <header>
-            <h1>내 목소리 등록</h1>
-            <p className="mut">
-              {inRoom && uploaded
-                ? "이 방에서 복제를 켜면 다른 언어로 듣는 참여자에게 내 목소리로 통역돼요."
-                : uploaded
-                  ? "내 목소리로 합성한 통역 예시를 들어 보세요."
-                  : "한 문장만 녹음하면 내 목소리로 통역한 예시를 들을 수 있어요."}
-            </p>
-          </header>
           {uploaded ? (
-            <VoiceSummary
-              autoId={autoId}
-              onDelete={onDelete}
-              showRoomControls={!inRoom}
-            />
-          ) : (
             <>
-              {notice && <p role="status">{notice}</p>}
-              <VoiceRecorder
-                saving={saving}
-                setSaving={setSaving}
-                onUploaded={(id, expiry) => {
-                  setAutoId(id);
-                  saveSample(id, expiry);
-                }}
+              <VoiceHeading
+                description={
+                  inRoom
+                    ? "이 방에서 복제를 켜면 다른 언어로 듣는 참여자에게 내 목소리로 통역돼요."
+                    : "내 목소리로 합성한 통역 예시를 들어 보세요."
+                }
+              />
+              <VoiceSummary
+                autoId={autoId}
+                onDelete={onDelete}
+                showRoomControls={!inRoom}
               />
             </>
+          ) : (
+            <VoiceRecorder
+              notice={notice}
+              saving={saving}
+              setSaving={setSaving}
+              onUploaded={(id, expiry) => {
+                setAutoId(id);
+                saveSample(id, expiry);
+              }}
+            />
           )}
           {inRoom && uploaded ? (
             <RoomVoice onReturn={onContinue} />
@@ -110,23 +133,37 @@ export function VoiceEnrollScreen({
 }
 
 function VoiceRecorder({
+  notice,
   saving,
   setSaving,
   onUploaded,
 }: {
+  notice?: string;
   saving: boolean;
   setSaving: (saving: boolean) => void;
   onUploaded: (id: string, expiry?: number) => void;
 }) {
   const mic = useRecording();
+  const [example, setExample] = useState(0);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const transfer = useRef<AbortController | null>(null);
   useEffect(() => () => transfer.current?.abort(), []);
   const ready = mic.clip && !mic.busy;
-  const seconds = mic.recording
-    ? Math.min(recordingSeconds, Math.floor(mic.elapsedMs / 1000))
-    : 0;
+
+  function hint() {
+    if (saving) return "녹음을 업로드하고 있어요.";
+    if (ready) return "녹음이 끝났어요. 아직 업로드하지 않았어요.";
+    if (mic.recording) {
+      if (!mic.meter) return "말을 마치면 녹음 종료를 눌러 주세요.";
+      if (mic.meter.paused && mic.meter.spokenMs < 1000)
+        return "말소리가 들릴 때만 시간을 세요.";
+      if (mic.meter.paused) return "더 말하거나 녹음을 끝내도 돼요.";
+      return "말소리가 충분히 모이면 자동으로 끝나요.";
+    }
+    if (mic.busy) return "마이크와 녹음을 확인하고 있어요.";
+    return "예시 대신 하고 싶은 말을 하셔도 돼요.";
+  }
 
   function start() {
     setConsent(true);
@@ -178,11 +215,33 @@ function VoiceRecorder({
 
   return (
     <>
+      <VoiceHeading
+        description={
+          ready
+            ? "녹음한 목소리로 통역 예시를 만들어 보세요."
+            : `평소처럼 편하게 ${targetSpeechMs / 1000}초 정도 말해 주세요.`
+        }
+      />
+      {notice && !consent && <p role="status">{notice}</p>}
       <div className="voice-studio">
-        <p className="voice-script">
-          오른쪽 건물 뒤에서 잠깐 기다렸다가 우리 팀이 모두 모이면 다 같이
-          출발하자.
-        </p>
+        {!ready && (
+          <div className="voice-example">
+            <p className="voice-example-label">
+              <MessageCircle aria-hidden="true" size={17} /> 이렇게 말해 보세요
+            </p>
+            <p className="voice-script" aria-live="polite" aria-atomic="true">
+              “{examples[example]}”
+            </p>
+            <button
+              type="button"
+              className="voice-suggest"
+              disabled={mic.busy && !mic.recording}
+              onClick={() => setExample((i) => (i + 1) % examples.length)}
+            >
+              <RefreshCw aria-hidden="true" size={15} /> 다른 문장 보기
+            </button>
+          </div>
+        )}
         {ready ? (
           <div className="voice-controls">
             <button
@@ -206,21 +265,28 @@ function VoiceRecorder({
           </div>
         ) : (
           <div className="voice-controls">
-            <div className="voice-monitor">
-              {mic.recording ? (
-                <Waveform level={mic.level} />
-              ) : (
-                <span className="voice-baseline" aria-hidden="true" />
-              )}
-              <span role="timer">
-                00:{String(seconds).padStart(2, "0")} / 00:{recordingSeconds}
-              </span>
-            </div>
+            {mic.recording && (
+              <div className="voice-monitor">
+                {mic.meter ? (
+                  <>
+                    <Waveform level={mic.meter.level} />
+                    <span role="timer" aria-label="말한 시간">
+                      {(Math.floor(mic.meter.spokenMs / 100) / 10).toFixed(1)} /{" "}
+                      {targetSpeechMs / 1000}초
+                    </span>
+                  </>
+                ) : (
+                  <span role="timer" aria-label="녹음 시간">
+                    {Math.floor(mic.elapsedMs / 1000)} / {recordingSeconds}초
+                  </span>
+                )}
+              </div>
+            )}
             <button
               type="button"
               className="btn pri voice-record"
               data-recording={mic.recording}
-              aria-describedby={consent ? undefined : "voice-retention"}
+              aria-describedby={!mic.busy ? "voice-retention" : undefined}
               onClick={mic.recording ? mic.stop : mic.busy ? mic.cancel : start}
             >
               {mic.recording ? (
@@ -234,9 +300,7 @@ function VoiceRecorder({
                 ? "녹음 종료"
                 : mic.busy
                   ? "준비 취소"
-                  : consent
-                    ? "녹음 시작"
-                    : "동의하고 녹음 시작"}
+                  : "녹음 시작"}
             </button>
           </div>
         )}
@@ -244,25 +308,15 @@ function VoiceRecorder({
           role="status"
           className={mic.error || error ? "voice-error" : "mut sm"}
         >
-          {error ||
-            mic.error ||
-            (mic.recording
-              ? "다 읽으면 녹음을 종료해 주세요."
-              : mic.busy
-                ? "마이크와 녹음을 확인하고 있어요."
-                : saving
-                  ? "녹음을 업로드하고 있어요."
-                  : ready
-                    ? "녹음이 끝났어요. 아직 업로드하지 않았어요."
-                    : "평소 목소리로 5~8초 정도 자연스럽게 읽어 주세요.")}
+          {error || mic.error || hint()}
           {mic.error && mic.clip && " 이전 녹음이 유지돼요."}
         </p>
       </div>
       <div className="voice-retention">
         <p className="mut sm" id="voice-retention">
-          목소리 복제를 위한 녹음과 임시 보관은 선택 사항이에요. 언제든 삭제할
-          수 있어요. 방에 연결하지 않으면 1시간 뒤, 연결하면 마지막 방이 빌 때
-          삭제돼요. 회원은 최소 1시간 보관돼요.
+          녹음을 시작하면 목소리 복제를 위한 녹음과 임시 보관에 동의해요. 언제든
+          삭제할 수 있어요. 방에 연결하지 않으면 1시간 뒤, 연결하면 마지막 방이
+          빌 때 삭제돼요. 회원은 최소 1시간 보관돼요.
         </p>
         {consent && (
           <button

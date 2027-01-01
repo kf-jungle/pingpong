@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { monitorRecording, type SpeechMeter } from "./monitorRecording";
 import { decodeClip } from "./recording";
 
 export const recordingSeconds = 12;
@@ -6,7 +7,7 @@ export const recordingSeconds = 12;
 export function useRecording() {
   const [clip, setClip] = useState<Float32Array | null>(null);
   const [busy, setBusy] = useState(false);
-  const [level, setLevel] = useState(0);
+  const [meter, setMeter] = useState<SpeechMeter | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export function useRecording() {
     const { signal } = controller;
     active.current = controller;
     setElapsedMs(0);
-    setLevel(0);
+    setMeter(null);
     setBusy(true);
     setError("");
     try {
@@ -67,44 +68,23 @@ export function useRecording() {
         return;
       }
       signal.addEventListener("abort", release, { once: true });
-      if (window.AudioContext) {
-        const context = new AudioContext();
-        const analyser = context.createAnalyser();
-        analyser.fftSize = 1024;
-        const data = new Float32Array(analyser.fftSize);
-        let frame = 0;
-        function meter() {
-          if (signal.aborted) return;
-          analyser.getFloatTimeDomainData(data);
-          const rms = Math.sqrt(
-            data.reduce((sum, x) => sum + x * x, 0) / data.length,
-          );
-          setLevel(Math.min(100, Math.round(350 * rms)));
-          frame = requestAnimationFrame(meter);
-        }
-        signal.addEventListener(
-          "abort",
-          () => {
-            cancelAnimationFrame(frame);
-            void context.close();
-          },
-          { once: true },
-        );
-        context.createMediaStreamSource(stream).connect(analyser);
-        void context.resume().catch(() => setLevel(0));
-        meter();
-      }
       const device = new MediaRecorder(stream);
       const limit = recordingSeconds * 1000;
       recorder.current = device;
       const parts: Blob[] = [];
+      const monitor = new AbortController();
       const blob = await new Promise<Blob>((resolve, reject) => {
         device.ondataavailable = (e) => parts.push(e.data);
         device.onerror = () => reject(new Error("DEVICE_ERROR"));
-        device.onstop = () =>
+        device.onstop = () => {
+          monitor.abort();
           resolve(new Blob(parts, { type: device.mimeType }));
+        };
         device.start();
         setRecording(true);
+        void monitorRecording(stream, monitor.signal, setMeter, () => {
+          if (device.state === "recording") device.stop();
+        });
         const startedAt = performance.now();
         const clock = window.setInterval(() => {
           setElapsedMs(Math.min(limit, performance.now() - startedAt));
@@ -117,6 +97,7 @@ export function useRecording() {
         signal.addEventListener(
           "abort",
           () => {
+            monitor.abort();
             clearInterval(clock);
             clearTimeout(timer);
             clearTimeout(deadline);
@@ -137,10 +118,10 @@ export function useRecording() {
           e instanceof Error && e.message === "UNSUPPORTED"
             ? "HTTPS 또는 녹음이 지원되는 브라우저에서 다시 시도해 주세요."
             : e instanceof Error && e.message === "TOO_SHORT"
-              ? "녹음이 너무 짧아요. 2초 이상 천천히 읽어 주세요."
+              ? "녹음이 너무 짧아요. 2초 이상 말해 주세요."
               : e instanceof Error && e.message === "NO_INPUT"
                 ? "목소리가 잘 들리지 않아요. 마이크에 조금 더 가까이 말해 주세요."
-                : "녹음을 확인할 수 없어요. 마이크 권한과 음소거를 확인하고 문장을 다시 읽어 주세요.",
+                : "녹음을 확인할 수 없어요. 마이크 권한과 음소거를 확인한 뒤 다시 말해 주세요.",
         );
     } finally {
       if (active.current === controller) {
@@ -155,7 +136,7 @@ export function useRecording() {
   return {
     clip,
     elapsedMs,
-    level,
+    meter,
     busy,
     recording,
     cancel,

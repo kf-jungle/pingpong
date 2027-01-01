@@ -8,7 +8,7 @@ const sampleLength = blockSamples * blocks;
 // 상대 발화 알림이 음성보다 늦게 올 수 있다. 앞뒤로 320ms를 비워 둔다.
 const guardFrames = 8;
 
-function voice(frame: Float32Array) {
+export function measureSpeechFrame(frame: Float32Array) {
   let sum = 0;
   let energy = 0;
   let peak = 0;
@@ -81,7 +81,7 @@ export class SpeechSelection {
     if (this.block.length < framesPerBlock) return null;
     const segment = this.block;
     this.block = [];
-    const stats = segment.map(voice);
+    const stats = segment.map(measureSpeechFrame);
     const levels = stats.map((s) => s.rms);
     if (
       stats.some((s) => s.noisy) ||
