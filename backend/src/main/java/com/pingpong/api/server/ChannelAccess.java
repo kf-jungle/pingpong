@@ -16,33 +16,48 @@ public class ChannelAccess {
     private record Membership(String channelType, boolean owner) {}
 
     private final JdbcClient jdbc;
+    private final DirectMessageAccess direct;
 
-    ChannelAccess(JdbcClient jdbc) {
+    ChannelAccess(JdbcClient jdbc, DirectMessageAccess direct) {
         this.jdbc = jdbc;
+        this.direct = direct;
     }
 
-    /** 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다. */
+    /**
+     * 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다.
+     *
+     * <p>1:1 DM의 참여자가 차단 때문에 보내지 못할 때만 {@code CANNOT_MESSAGE}로 거절한다.
+     */
     public void require(String userId, String channelId, ChannelPermission permission) {
-        if (!can(userId, channelId, permission)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
+        if (can(userId, channelId, permission)) {
+            return;
         }
+        boolean participant =
+                direct.peerIfAllowed(userId, channelId, ChannelPermission.READ).isPresent();
+        throw new ApiException(participant ? ErrorCode.CANNOT_MESSAGE : ErrorCode.FORBIDDEN);
     }
 
-    /** DM은 참여자를 저장하는 테이블이 아직 없어 모두 거절한다. */
     public boolean can(String userId, String channelId, ChannelPermission permission) {
         return jdbc.sql(
                         """
                         SELECT c.type, m.owner
                         FROM channels c
-                        JOIN server_member_access m ON m.server_id = c.server_id
-                        WHERE c.channel_id = :channel AND m.user_id = :user
+                        LEFT JOIN server_member_access m
+                            ON m.server_id = c.server_id AND m.user_id = :user
+                        LEFT JOIN dm_members d
+                            ON d.channel_id = c.channel_id AND d.user_id = :user
+                        WHERE c.channel_id = :channel
+                            AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL)
                         """)
                 .param("channel", channelId)
                 .param("user", userId)
                 .query((row, index) ->
                         new Membership(row.getString("type"), row.getBoolean("owner")))
                 .optional()
-                .filter(member -> allows(member, permission))
+                .filter(member ->
+                        member.channelType().equals("direct")
+                                ? direct.peerIfAllowed(userId, channelId, permission).isPresent()
+                                : allows(member, permission))
                 .isPresent();
     }
 
