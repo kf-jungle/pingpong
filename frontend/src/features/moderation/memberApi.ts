@@ -87,15 +87,25 @@ const role = z
     position: z.number().int().positive(),
     manage_members: z.boolean(),
     manage_channels: z.boolean(),
+    create_invites: z.boolean(),
   })
   .transform(
-    ({ role_id, name, color, position, manage_members, manage_channels }) => ({
+    ({
+      role_id,
+      name,
+      color,
+      position,
+      manage_members,
+      manage_channels,
+      create_invites,
+    }) => ({
       roleId: role_id,
       name,
       color,
       position,
       manageMembers: manage_members,
       manageChannels: manage_channels,
+      createInvites: create_invites,
     }),
   );
 export type Role = z.output<typeof role>;
@@ -133,6 +143,7 @@ export function saveRole(
           color: details.color,
           manage_members: details.manageMembers,
           manage_channels: details.manageChannels,
+          create_invites: details.createInvites,
         };
   return request(
     roleId ? "R075" : "R074",

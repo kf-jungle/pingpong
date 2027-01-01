@@ -56,6 +56,7 @@ function RoleForm({
           color: String(values.get("color")),
           manageMembers: values.has("members"),
           manageChannels: values.has("channels"),
+          createInvites: values.has("invites"),
         };
         if (!role) return onSave(details);
 
@@ -68,6 +69,8 @@ function RoleForm({
           patch.manageMembers = details.manageMembers;
         if (details.manageChannels !== role.manageChannels)
           patch.manageChannels = details.manageChannels;
+        if (details.createInvites !== role.createInvites)
+          patch.createInvites = details.createInvites;
         if (!Object.keys(patch).length) return onCancel();
         onSave(patch);
       }}
@@ -111,6 +114,14 @@ function RoleForm({
             />
             채널 관리
           </label>
+          <label>
+            <input
+              type="checkbox"
+              name="invites"
+              defaultChecked={role?.createInvites}
+            />
+            초대하기
+          </label>
         </div>
         <div className="role-options">
           <button type="button" onClick={onCancel}>
@@ -125,9 +136,9 @@ function RoleForm({
   );
 }
 
-function permissions(members: boolean, channels: boolean) {
+function permissions(members: boolean, channels: boolean, invites: boolean) {
   return (
-    [members && "멤버 관리", channels && "채널 관리"]
+    [members && "멤버 관리", channels && "채널 관리", invites && "초대하기"]
       .filter(Boolean)
       .join(" · ") || "관리 권한 없음"
   );
@@ -243,7 +254,8 @@ export function ServerRoles({ serverId }: { serverId: string }) {
       </p>
       <small>
         멤버 관리는 자신보다 낮은 멤버에게만, 채널 관리는 기존 채널에만
-        적용돼요. 역할 변경은 서버 소유자만 가능해요.
+        적용돼요. 초대하기는 서버 초대 링크를 만들고 볼 수 있어요. 역할 변경은
+        서버 소유자만 가능해요.
       </small>
       {busy ? (
         <p role="status">
@@ -269,7 +281,11 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                     {role.name}
                   </b>
                   <small>
-                    {permissions(role.manageMembers, role.manageChannels)}
+                    {permissions(
+                      role.manageMembers,
+                      role.manageChannels,
+                      role.createInvites,
+                    )}
                   </small>
                 </span>
                 {owner && (
@@ -349,10 +365,11 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                       <b>{name}</b>
                       <small>
                         {m.role === "admin"
-                          ? "관리자 · 멤버 관리 · 채널 관리"
+                          ? "관리자 · 멤버 관리 · 채널 관리 · 초대하기"
                           : permissions(
                               assigned.some((r) => r.manageMembers),
                               assigned.some((r) => r.manageChannels),
+                              assigned.some((r) => r.createInvites),
                             )}
                       </small>
                     </span>

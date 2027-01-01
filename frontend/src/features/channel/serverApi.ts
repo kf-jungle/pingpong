@@ -11,7 +11,7 @@ import { langSchema } from "../room/roomSchemas";
 export const maxNameLength = 26;
 
 const name = z.string().regex(/\S/);
-const server = z
+export const server = z
   .object({ server_id: memberPathId, name, owner_user_id: memberPathId })
   .transform((v) => ({ serverId: v.server_id, name: v.name }));
 const category = z
@@ -55,7 +55,7 @@ export type ServerTemplate = "empty" | "friends" | "community";
 const api = createApi((path, init) =>
   sessionFetch(path, { ...init, cache: "no-store" }),
 );
-const request: typeof api = (...args) =>
+export const request: typeof api = (...args) =>
   api(...args).catch((error: unknown) => {
     noteLoginRequired(error);
     throw error;
