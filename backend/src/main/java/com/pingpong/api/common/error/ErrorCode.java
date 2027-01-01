@@ -22,6 +22,8 @@ public enum ErrorCode {
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "다른 닉네임을 골라 주세요."),
     LEAVE_ROOM_FIRST(HttpStatus.CONFLICT, "방에서 나온 뒤 로그인해 주세요."),
 
+    CHANNEL_PERMISSIONS_CHANGED(HttpStatus.CONFLICT, "채널 권한이 변경되었습니다. 다시 조회해 주세요."),
+
     // 방, 통화
     ROOM_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "방 입장 정보가 유효하지 않습니다. 다시 입장해 주세요."),
     INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "초대 코드를 찾을 수 없습니다."),

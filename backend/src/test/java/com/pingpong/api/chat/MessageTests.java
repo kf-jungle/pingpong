@@ -148,6 +148,48 @@ class MessageTests {
     }
 
     @Test
+    @DisplayName("설정 기능을 켜지 않은 서버는 로그인해도 권한 조회와 변경에 501을 유지한다")
+    void permissionApiDisabled() throws Exception {
+        var url = URI.create("http://127.0.0.1:" + port + "/api/v1/channels/c_41/permissions");
+        var req = HttpRequest.newBuilder(url).header("Cookie", "SESSION=" + a);
+        assertThat(
+                        http.send(req.GET().build(), HttpResponse.BodyHandlers.discarding())
+                                .statusCode())
+                .isEqualTo(501);
+        assertThat(
+                        http.send(
+                                        req.PUT(HttpRequest.BodyPublishers.noBody()).build(),
+                                        HttpResponse.BodyHandlers.discarding())
+                                .statusCode())
+                .isEqualTo(501);
+    }
+
+    @Test
+    @DisplayName("같은 세션에서 읽기만 회수해도 쓰기 요청을 거절하고 재허용하면 다시 전송한다")
+    void readRevocationBlocksWrite() throws Exception {
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',true)")
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,allowed,administrator)
+                        VALUES ('s_41','c_41','read','u_b',true,false), ('s_41','c_41','write','u_b',true,false)
+                        """)
+                .update();
+        call(b, "c_41", input("before", "허용"), 201);
+        db.sql(
+                        "UPDATE channel_permission_grants SET allowed=false WHERE channel_id='c_41' AND action='read'")
+                .update();
+        call(b, "c_41", null, 403);
+        call(b, "c_41", input("blocked", "차단"), 403);
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isEqualTo(1);
+        db.sql(
+                        "UPDATE channel_permission_grants SET allowed=true WHERE channel_id='c_41' AND action='read'")
+                .update();
+        call(b, "c_41", input("after", "복구"), 201);
+    }
+
+    @Test
     @DisplayName("권한 없는 조회와 전송, 잘못된 입력은 저장하지 않는다")
     void rejects() throws Exception {
         for (String channel : List.of("c_41", "dm_41", "missing", "c_43")) {
