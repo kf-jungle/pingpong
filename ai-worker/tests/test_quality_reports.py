@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -238,6 +239,23 @@ def test_drops_oldest_when_full() -> None:
             first = next(iter(reports._pending.values()))
             assert len(reports._pending) == quality_reports.MAX_PENDING
             assert first["data"]["utterance_id"] == "u_1"
+
+    _run(check)
+
+
+def test_forgets_unsent_text_after_consented_time() -> None:
+    """서버가 오래 멈춰도 동의받은 시간보다 오래 글을 들고 있지 않는다. 품질 기록은 남긴다."""
+
+    async def check() -> None:
+        async with _reports() as (reports, api):
+            api.replies = [503, 503]
+            reports.add("r_1", _latency(), "interpreted", 1575)
+            reports.add_utterance("r_1", "u_1", "p_1", "ko", "쟤 개피야", {"en": "He is one shot"})
+            await reports._send_pending()
+            assert len(reports._pending) == 2
+            with patch.object(quality_reports, "TEXT_LIFETIME", -timedelta(seconds=1)):
+                await reports._send_pending()
+            assert [event["type"] for event in reports._pending.values()] == ["quality.recorded"]
 
     _run(check)
 

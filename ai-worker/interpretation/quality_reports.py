@@ -24,6 +24,8 @@ TIMEOUT_SECONDS = 2
 # API 서버가 오래 멈추면 오래된 기록부터 버린다.
 MAX_PENDING = 500
 MAX_BATCH = 50
+# 필수 동의에 적은 보관 시간이다. 그동안 보내지 못한 글은 서버도 받지 않으므로 메모리에서 지운다.
+TEXT_LIFETIME = timedelta(minutes=30)
 
 
 class QualityReports:
@@ -118,6 +120,10 @@ class QualityReports:
             logger.warning("보내지 못한 통역 품질 기록: %d건", len(self._pending))
 
     async def _send_pending(self) -> None:
+        oldest = _utc(datetime.now(UTC) - TEXT_LIFETIME)
+        for event_id, event in list(self._pending.items()):
+            if event["type"] == "utterance.finalized" and str(event["at"]) < oldest:
+                del self._pending[event_id]
         while self._pending:
             if not await self._send(list(islice(self._pending.values(), MAX_BATCH))):
                 return
