@@ -94,7 +94,7 @@ test("홈에서 서버를 고르면 첫 글 채널이 열리고 왼쪽 메뉴가
   fireEvent.click(await servers.findByRole("link", { name: "새벽 스쿼드" }));
 
   await screen.findByRole("heading", { name: "모집" });
-  expect(screen.getByText("글 채널은 아직 준비 중이에요.")).toBeTruthy();
+  expect(location.search).toBe("?server_id=s_1&channel_id=c_1");
   expect(screen.queryByLabelText("메시지 입력")).toBeNull();
   expect(screen.queryByRole("navigation", { name: "서버 전환" })).toBeNull();
   expect(screen.queryByRole("link", { name: "대화 찾기" })).toBeNull();

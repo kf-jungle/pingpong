@@ -10,7 +10,7 @@ const {
   systemPreferences,
 } = require("electron");
 const path = require("node:path");
-const { home, trusted, microphone } = require("./policy.cjs");
+const { home, trusted, microphone, notifications } = require("./policy.cjs");
 let win,
   tray,
   calling = false,
@@ -55,11 +55,12 @@ function start() {
     (wc, permission, origin, details) =>
       wc === web &&
       trusted(origin) &&
-      permission === "media" &&
-      details.mediaType === "audio",
+      (permission === "notifications" ||
+        (permission === "media" && details.mediaType === "audio")),
   );
   web.session.setPermissionRequestHandler(
     async (wc, permission, done, details) => {
+      if (wc === web && notifications(permission, details)) return done(true);
       if (wc !== web || !microphone(permission, details)) return done(false);
       try {
         done(

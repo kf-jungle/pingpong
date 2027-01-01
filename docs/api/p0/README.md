@@ -3,7 +3,7 @@
 > 팀 노션 문서(2026-12-24 16:57 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
 - [지호: 로그인·내 정보·통화 (20개)](auth-profile-call.md)
-- [영민: 방·초대·친구·DM·파일 (27개)](room-friend-dm-file.md)
+- [영민: 방·초대·친구·DM·파일 (29개)](room-friend-dm-file.md)
 - [소희: 동의·목소리 샘플·메시지 (12개)](consent-voice-message.md)
 - [상철: 용어집·서버·채널·번역 (19개)](glossary-server-translation.md)
 
@@ -12,7 +12,7 @@
 | 상태 | 팀 검토 전 초안 |
 | 작성일 | 2026-12-24 |
 | 작성 기준 | [REST API 명세서](../rest.md) v0.10(2026-12-24), 노션 역할 분담의 담당 API |
-| 범위 | P0 API 78개. 지호 20, 영민 27, 소희 12, 상철 19 |
+| 범위 | P0 API 80개. 지호 20, 영민 29, 소희 12, 상철 19 |
 
 REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응답 필드는 담당자가 구현하면서 확정하도록 남겨 두었다. 그래서 필드 타입이 없고 P0 중 54개는 응답 형식도 없다. 이 문서는 그 부분을 채운 제안이다. 담당자가 맡은 페이지를 확인하고, 아래 "팀 확인이 필요한 항목"을 결정하면 확정할 수 있다.
 
@@ -330,6 +330,9 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `message_id` | string | O | 메시지 ID | 명세 |
+| `channel_seq` | string | O | 채널별 순번 | PP-41 |
+| `message_type` | string | X | 초대는 `ROOM_INVITE`, 일반 글은 생략 | PP-41 |
+| `room_invite` | object | X | [초대 ID, 방 ID, 방 이름과 발급 상태](../general/chat.md#room-invite). 초대에만 포함 | PP-41 |
 | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `author` | object | O | 작성자 | 명세 |
 | `author.user_id` | string | O | 작성자의 사용자 ID | 명세 |
@@ -350,6 +353,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",

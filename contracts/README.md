@@ -16,6 +16,12 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 `examples/speech.*.json`은 [실시간 자막 v1](../docs/api/ai-interface.md#caption-v1)의 워커·웹·앱 공통 예시다.
 
+[1:1 DM 일반 글](websocket/direct-message.created.json)과 초대는 `data.channel_type`이 `direct`인 W12를 발신자와 상대에게 보낸다.
+
+[DM 파티 초대](websocket/room-invite.created.json)는 W12로 보내는 `ROOM_INVITE` 메시지다. [연동 기준](../docs/api/general/chat.md#room-invite)에 따라 초대 코드를 제외하고 저장 당시 상태만 담는다.
+
+[채널 메시지](websocket/message.created.json)와 [개인 멘션](websocket/mention.created.json)은 같은 글의 두 이벤트다. [알림 설정](account/notification-settings.response.json)에서 최신 순번을 얻어 [누락 조회](chat/recovery.response.json)와 비교한다. 테스트 전용 계정과 문장을 사용한다.
+
 ## REST 공통 응답
 
 실패하면 모든 API가 `code`와 `message`만 담아 응답한다. 화면은 `code`로 분기한다. 전체 코드는 `backend`의 `ErrorCode`에 있다.

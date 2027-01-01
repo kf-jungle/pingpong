@@ -13,6 +13,12 @@ import { setGuest, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 
+// 순서대로 준비한 멤버·역할 응답을 전역 알림 조회가 먼저 소비하지 않게 한다.
+vi.mock("../settings/NotificationCenter", async (load) => ({
+  ...(await load<typeof import("../settings/NotificationCenter")>()),
+  NotificationCenter: () => null,
+}));
+
 function fixture(file: string) {
   return JSON.parse(
     readFileSync(resolve(process.cwd(), "../contracts/member", file), "utf8"),

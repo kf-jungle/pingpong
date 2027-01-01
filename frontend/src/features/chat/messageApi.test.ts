@@ -1,0 +1,110 @@
+import direct from "../../../../contracts/websocket/direct-message.created.json";
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  recover,
+  mergeMessages,
+  parseCreated,
+  historyPage,
+} from "./messageApi";
+
+afterEach(() => vi.unstubAllGlobals());
+function item(seq: string) {
+  return {
+    channel_id: "c",
+    message_id: "m" + seq,
+    channel_seq: seq,
+    author: { user_id: "u", nickname: "친구" },
+    text: "안녕",
+    created_at: "2026-12-31T00:00:00Z",
+  };
+}
+function page(ids: string[], next: string | null) {
+  return Response.json({
+    items: ids.map(item),
+    next_before: null,
+    next_after: next,
+    through: "105",
+  });
+}
+test("삭제로 순번에 공백이 생겨도 같은 상한으로 마지막 페이지까지 읽는다", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page(["4", "7"], "7"))
+    .mockResolvedValueOnce(page(["101", "104"], null));
+  vi.stubGlobal("fetch", fetch);
+  const ids: string[] = [];
+  await recover("c", "3", "105", new AbortController().signal, async (rows) => {
+    ids.push(...rows.map((r) => r.seq));
+  });
+  expect(ids).toEqual(["4", "7", "101", "104"]);
+  expect(fetch.mock.calls[1][0]).toContain("after=7&through=105");
+});
+test("멈춘 커서나 다른 채널의 글은 복구에 합치지 않는다", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([], "2"))
+    .mockResolvedValueOnce(page(["3"], null));
+  vi.stubGlobal("fetch", fetch);
+  const signal = new AbortController().signal;
+  const receive = vi.fn();
+  await expect(recover("c", "2", "105", signal, receive)).rejects.toThrow(
+    "INVALID_CURSOR",
+  );
+  await expect(historyPage("other", {}, signal)).rejects.toThrow(
+    "INVALID_RESPONSE",
+  );
+  expect(receive).not.toHaveBeenCalled();
+});
+test("REST 응답과 역순 소켓은 큰 순번도 정확히 정렬하고 한 번만 표시한다", () => {
+  const row = (seq: string) =>
+    parseCreated({ type: "message.created", data: { message: item(seq) } })!;
+  const a = row("9007199254740992"),
+    b = row("9007199254740993");
+  expect(
+    mergeMessages([b, a], [a, row("10"), row("9")]).map((m) => m.seq),
+  ).toEqual(["9", "10", a.seq, b.seq]);
+});
+
+test("초대와 일반 메시지를 구분하고 초대 코드와 잘못된 초대는 버린다", () => {
+  const invite = {
+    invite_id: "inv",
+    room_id: "room",
+    room_name: "듀오",
+    status: "ACTIVE",
+    invite_code: "not-for-chat",
+  };
+  const parse = (fields: Record<string, unknown>) =>
+    parseCreated({
+      type: "message.created",
+      data: { message: { ...item("1"), ...fields } },
+    });
+  const valid = { message_type: "ROOM_INVITE", room_invite: invite };
+  expect(parse(valid)?.roomInvite).toEqual({
+    inviteId: "inv",
+    roomId: "room",
+    roomName: "듀오",
+    status: "ACTIVE",
+  });
+  expect(parse({ ...valid, message_type: "TEXT" })).toBeUndefined();
+  expect(parse({ ...valid, room_invite: null })).toBeUndefined();
+  expect(
+    parse({ ...valid, room_invite: { ...invite, status: "INVALID" } }),
+  ).toBeUndefined();
+  expect(
+    parse({ ...valid, room_invite: { ...invite, invite_id: "../x" } }),
+  ).toBeUndefined();
+});
+
+test("서버가 DM으로 표시한 일반 글만 개인 대화로 분류한다", () => {
+  expect(parseCreated(direct)?.direct).toBe(true);
+  expect(
+    parseCreated({ type: direct.type, data: { message: direct.data.message } })
+      ?.direct,
+  ).toBeUndefined();
+  expect(
+    parseCreated({
+      ...direct,
+      data: { ...direct.data, channel_type: "unknown" },
+    }),
+  ).toBeUndefined();
+});

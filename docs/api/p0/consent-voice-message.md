@@ -145,6 +145,8 @@ P0 API 12개다.
 
 메시지 목록. 인증: Channel
 
+PP-41에서 서버 문자·공지 채널을 지원한다. 전체 필드는 [채팅 연동 계약](../general/chat.md#query)을 따른다. DM은 PP-50의 참여·차단 검사 연동 전까지 거절한다. 스레드·답장과 파일 첨부는 각각 PP-60과 파일 권한 연동 전까지 지정 시 422로 거절한다.
+
 **성공**
 
 - `200` 조회 성공. 메시지가 없으면 `items`는 빈 배열
@@ -154,21 +156,26 @@ P0 API 12개다.
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
-| `limit` | integer | X | 한 번에 받을 개수. 기본값과 최댓값은 미정 | 명세 |
+| `after` | string | X | 복구 시작 순번 제외. before와 함께 쓰지 않는다 | PP-41 |
+| `through` | string | X | after 조회의 상한 포함. 생략하면 최신 순번 | PP-41 |
+| `limit` | integer | X | 기본 50개, 1~100개 | 명세 |
 | `thread_root_id` | string | X | 지정하면 해당 스레드의 메시지만 조회 | 명세 |
 
 **응답**
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Message` 배열 | O | 최신 메시지부터 정렬 | 제안 |
-| `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | 제안 |
+| `items` | `Message` 배열 | O | 최신순, after 조회는 오래된 순 | PP-41 |
+| `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | PP-41 |
+| `next_after` | string 또는 null | O | 복구 다음 페이지 위치 | PP-41 |
+| `through` | string | O | 마지막 페이지까지 성공하면 이 순번까지 복구 완료 | PP-41 |
 
 ```json
 {
   "items": [
     {
       "message_id": "m_1",
+      "channel_seq": "12",
       "channel_id": "c_1",
       "author": {
         "user_id": "u_1",
@@ -191,7 +198,9 @@ P0 API 12개다.
       "created_at": "2026-12-30T12:00:00Z"
     }
   ],
-  "next_before": "m_1"
+  "next_before": "12",
+  "next_after": null,
+  "through": "12"
 }
 ```
 
@@ -208,6 +217,8 @@ P0 API 12개다.
 ### POST /channels/{channel_id}/messages
 
 메시지 전송. 인증: Channel
+
+PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위다. client_message_id는 1~128자이며 발신자와 채널이 같은 요청에서 본문이 달라지면 422 INVALID_REQUEST다. 작성자와 언어는 회원 정보에서 얻고 발화 언어 미설정 시 ko를 쓴다. 신규 저장 커밋 이후에만 W12·W17을 발송한다.
 
 **성공**
 
@@ -239,6 +250,7 @@ P0 API 12개다.
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",
@@ -296,6 +308,7 @@ P0 API 12개다.
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",

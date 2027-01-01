@@ -1,3 +1,4 @@
+import { NotificationCenter } from "./features/settings/NotificationCenter";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -87,6 +88,7 @@ function Pages() {
           <Routes />
         ) : (
           <AccountGate>
+            <NotificationCenter />
             <Routes />
           </AccountGate>
         )}

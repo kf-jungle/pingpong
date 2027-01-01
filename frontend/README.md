@@ -118,3 +118,17 @@ npm run test:e2e
 ```
 
 브라우저 테스트는 5195번 포트에서 앱을 실행한다. 개발 서버를 이미 켜 두었다면 같은 포트를 쓰거나 실행 중인 서버를 종료한 뒤 테스트한다.
+
+### 채널 채팅과 알림 통합 시험
+
+개발 서버는 화면 시안을 사용한다. 실제 채팅은 운영 빌드의 `/screens/channel-text`에서, 알림 설정은 `/screens/set-notify`에서 확인한다. 두 계정 시험은 임시 DB와 Redis에 테스트 회원 세션을 만들고 Spring에 운영 빌드를 연결한다. Docker와 Java 21, Playwright Chromium이 필요하다.
+
+```sh
+npm run build
+npx playwright test -c integration/notifications.config.ts
+cd ../backend
+PP41_BROWSER=1 ./gradlew test --tests '*.chat.MessageTests' --tests '*.notification.*' --rerun
+```
+
+- [PP-41 채널별 저장 순번과 누락 복구](src/features/chat/PP-41-design.md)
+- [PP-114 채널별 알림과 멘션 설정](src/features/settings/PP-114-design.md)

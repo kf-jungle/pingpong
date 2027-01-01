@@ -1,8 +1,8 @@
-# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 27개)
+# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 29개)
 
 > 팀 노션 문서(2026-12-24 16:54 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
-P0 API 27개다.
+P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연동 경로 제안이다.
 
 > 방 생성과 초대 입장의 약관 확인(`notice_version`, `terms_accepted`)은 2026-12-28 PP-14에서 추가했다. 오류와 구버전 처리는 [최초 입장 동의 이력](../../room-entry.md#최초-입장-동의-이력)을 참고한다.
 
@@ -27,6 +27,8 @@ P0 API 27개다.
 | GET | `/friends` | 친구 목록 | 200 | 있음 |
 | DELETE | `/friends/{user_id}` | 친구 삭제 | 204 | 없음 |
 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | 204 | 없음 |
+| GET | `/room-invites/{invite_id}/status` | [최신 상태 확인 제안](../general/chat.md#room-invite) | 200 | 있음 |
+| POST | `/room-invites/{invite_id}/resolve` | [참여 시 코드 교환 제안](../general/chat.md#room-invite) | 200 | 있음 |
 | POST | `/dms` | 1:1·그룹 DM 생성 | 201, 200 | 있음 |
 | GET | `/dms` | 최근 DM 목록 | 200 | 있음 |
 | POST | `/dms/{channel_id}/hide` | DM을 목록에서 숨기기 | 204 | 없음 |
@@ -760,39 +762,41 @@ P0 API 27개다.
 
 ### POST /rooms/{room_id}/friend-invites
 
-친구를 현재 방으로 초대. 인증: Participant(User)
-
-**성공**
-
-- `204` 초대와 메시지를 함께 저장했거나 같은 발신자가 같은 참여·수신자에 대해 같은 요청을 재시도했다. 응답 본문 없음. 요청 ID 생략 시 매번 별도 초대다.
+방에 참여 중인 회원이 친구를 현재 방으로 초대한다. 인증: Participant(User). 방 토큰으로 확인한 참여자에서 발신자를 얻는다.
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `user_id` | string | O | 초대할 친구의 사용자 ID | 명세 |
-| `request_id` | string | X | 중복 방지용 UUID. 같은 초대 재시도에만 재사용 | 제안 |
+| `request_id` | string | O | 중복 방지용 UUID. 같은 초대 재시도에만 재사용 | 합의 |
 
 ```json
 {
-  "user_id": "u_2"
+  "user_id": "u_2",
+  "request_id": "00000000-0000-4000-8000-000000000041"
 }
 ```
+
+**성공**
+
+- `204` 초대와 메시지를 함께 저장했거나 같은 발신자가 같은 참여·수신자에 대해 같은 요청을 재시도했다. 응답 본문 없음.
 
 **실패**
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 회원으로 참여 중이 아님 |
-| 422 | `INVALID_REQUEST` | 잘못된 입력 또는 기존 요청 ID를 다른 초대에 재사용 |
+| 422 | `INVALID_REQUEST` | 요청 ID 누락·잘못된 입력 또는 기존 요청 ID를 다른 초대에 재사용 |
 | 501 | `INTERNAL_ERROR` | DM 연동 제공자 없음 |
 | 404 | `USER_NOT_FOUND` | 없는 사용자 |
 | 403 | `CANNOT_MESSAGE` | 초대할 수 없는 상대. 차단 여부는 알리지 않음 |
 
 **참고**
 
-- [재시도 키를 포함한 요청](../../../contracts/friend/invite.request.json). DM을 통한 전송 연동이 없는 환경에서는 501로 중단한다. 초대 저장이나 전송에 성공한 것으로 표시하지 않는다.
-- 기존 계약은 `room.invited`로 초대 링크를 전달한다. DM의 `message.created`로 대체하는 방안은 [연동 합의 대기 중](../../features/friends/design.md)이다. 두 알림을 동시에 전송하지 않는다.
+- 두 필드가 필수다. [재시도 키를 포함한 요청](../../../contracts/friend/invite.request.json)은 최초 전송 시 UUID를 한 번 만들고 응답이 끊기면 그대로 재사용한다. 다른 초대에는 새 UUID를 사용한다.
+- PP-42의 실제 발급 경로를 유지한다. PP-50 DM 권한·전송 제공자 연동 전에는 501로 중단하며 초대를 저장했다거나 전송했다고 표시하지 않는다.
+- PP-42 발급과 PP-41의 `ROOM_INVITE` 메시지를 한 트랜잭션에서 저장하고 커밋 후 W12 `message.created`로 알리는 방식은 [#256 리뷰에서 합의](https://github.com/kf-jungle/pingpong/pull/256#pullrequestreview-6573724619)했다. 기존 `room.invited`와 중복 전송하지 않는다. 최신 상태 조회와 코드 교환은 [DM 초대 연동](../general/chat.md#room-invite)을 따른다.
 
 ## DM과 차단
 

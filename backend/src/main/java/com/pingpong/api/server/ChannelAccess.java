@@ -2,6 +2,7 @@ package com.pingpong.api.server;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,21 @@ public class ChannelAccess {
     ChannelAccess(JdbcClient jdbc, DirectMessageAccess direct) {
         this.jdbc = jdbc;
         this.direct = direct;
+    }
+
+    public Optional<String> directPeer(
+            String userId, String channelId, ChannelPermission permission) {
+        return direct.peerIfAllowed(userId, channelId, permission)
+                .filter(peer -> !peer.isBlank() && !peer.equals(userId));
+    }
+
+    /** 1:1 메시지와 초대 모두 발신과 수신 권한이 같은 두 사람을 가리켜야 한다. */
+    public Optional<String> deliveryPeer(String sender, String channel) {
+        return directPeer(sender, channel, ChannelPermission.WRITE)
+                .filter(peer ->
+                        directPeer(peer, channel, ChannelPermission.READ)
+                                .filter(sender::equals)
+                                .isPresent());
     }
 
     /**

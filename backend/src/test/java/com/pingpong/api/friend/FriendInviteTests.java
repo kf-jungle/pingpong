@@ -239,16 +239,27 @@ class FriendInviteTests {
     @Test
     @DisplayName("초대 수신자 ID의 널 문자는 조회 전에 거절한다")
     void rejectNulUserId() throws Exception {
-        assertThat(inviteResponse("{\"user_id\":\"u_2\\u0000\"}")).isEqualTo(422);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\\u0000\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(422);
     }
 
     @Test
     @DisplayName("잘못된 요청 ID나 없는 회원, 친구가 아닌 회원은 DM 저장까지 진행하지 않는다")
     void invalidInvite() throws Exception {
         assertThat(inviteResponse("{\"user_id\":\"u_2\",\"request_id\":\"bad\"}")).isEqualTo(422);
-        assertThat(inviteResponse("{\"user_id\":\"missing\"}")).isEqualTo(404);
+        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(422);
+        assertThat(inviteResponse("{\"user_id\":\"u_2\",\"request_id\":null}")).isEqualTo(422);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"missing\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(404);
         relations.delete("u_1", "u_2");
-        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(403);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(403);
         verifyNoInteractions(delivery);
     }
 
@@ -257,7 +268,10 @@ class FriendInviteTests {
     void guestCannotInvite() throws Exception {
         db.update(
                 "UPDATE participants SET user_id=NULL, guest_id='g_friend' WHERE participant_id='p_sender'");
-        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(403);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(403);
         verifyNoInteractions(delivery);
     }
 
