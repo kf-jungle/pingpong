@@ -367,6 +367,26 @@ class ServerMemberTests {
     }
 
     @Test
+    @DisplayName("용어집 권한을 모르는 이전 화면이 역할을 만들면 그 권한은 끈 채로 만든다")
+    void createsRoleWithoutGlossaryPermission() throws Exception {
+        var body =
+                json.readTree(Files.readString(EXAMPLES.resolve("role.create.request.json")))
+                        .asObject();
+        body.remove("manage_glossary");
+        createRole(body.toString());
+        mvc.perform(get(ROLES).session(login("u_1")))
+                .andExpect(jsonPath("$.roles[0].manage_glossary").value(false));
+
+        body.remove("manage_channels");
+        mvc.perform(
+                        post(ROLES)
+                                .session(login("u_1"))
+                                .contentType("application/json")
+                                .content(body.toString()))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     @DisplayName("기존 채널 관리 권한만으로는 카테고리나 새 채널을 만들 수 없다")
     void channelManagementDoesNotGrantCreation() throws Exception {
         var member = login("u_2");

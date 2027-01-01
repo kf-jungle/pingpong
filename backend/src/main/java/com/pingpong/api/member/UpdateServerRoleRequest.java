@@ -14,7 +14,10 @@ record CreateServerRoleRequest(
         boolean manageMembers,
         boolean manageChannels,
         boolean createInvites,
-        boolean manageGlossary) {
+        @Schema(
+                        requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                        description = "서버 용어집을 저장하고 지울 수 있다. 생략하면 `false`")
+                boolean manageGlossary) {
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     static CreateServerRoleRequest parse(JsonNode input) {
         var values = UpdateServerRoleRequest.parse(input);
@@ -23,17 +26,18 @@ record CreateServerRoleRequest(
                 || values.manageMembers() == null
                 || values.manageChannels() == null
                 || values.createInvites() == null
-                || values.manageGlossary() == null
                 || values.position() != null) {
             throw new IllegalArgumentException("역할 생성 요청 형식 오류");
         }
+        // 나중에 생긴 권한이라 배포 전에 연 화면은 보내지 않는다. 모르는 사이 켜지지 않게 끈 것으로 본다.
+        boolean manageGlossary = Boolean.TRUE.equals(values.manageGlossary());
         return new CreateServerRoleRequest(
                 values.name(),
                 values.color(),
                 values.manageMembers(),
                 values.manageChannels(),
                 values.createInvites(),
-                values.manageGlossary());
+                manageGlossary);
     }
 }
 
