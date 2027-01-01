@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { create } from "zustand";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { connectionLabels } from "../call/callLabels";
@@ -10,13 +12,28 @@ import {
 } from "./roomCall";
 import "./currentRoom.css";
 
+// 통화와 제어 버튼은 한 벌만 유지한다. 메뉴가 접히거나 사라지면 다시 화면 위에 둔다.
+const useCallSlot = create<HTMLDivElement | null>(() => null);
+function attachSlot(element: HTMLDivElement | null) {
+  useCallSlot.setState(element, true);
+}
+
+export function ServerCallSlot({ children }: { children?: ReactNode }) {
+  return (
+    <div ref={attachSlot} className="server-call-slot">
+      {children ?? <CallBar docked />}
+    </div>
+  );
+}
+
 /** 통화 제어가 없는 화면에서도 마이크를 끄고 통화를 나갈 수 있게 한다. */
 export function RoomCallBar() {
   const { pathname } = useLocation();
+  const slot = useCallSlot();
   // 방 화면과 홈에는 제어 버튼이 있다. 방을 불러오지 못해 버튼이 사라지면 그 화면이 CallBar를 보여 준다.
   if (pathname === "/rooms/current" || pathname === "/screens/home")
     return null;
-  return <CallBar />;
+  return slot ? null : <CallBar />;
 }
 
 export function CallStatusRetry() {
@@ -32,11 +49,16 @@ export function CallStatusRetry() {
   );
 }
 
-export function CallBar() {
+export function CallBar({ docked = false }: { docked?: boolean }) {
   const restoring = useRoomCall(awaitingCallRestore);
   const { call, error, retryStatus } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
-  if (!call && !error && !retryStatus) return null;
+  if (!call && !error && !retryStatus)
+    return docked ? (
+      <Link className="web-return" to="/rooms/current">
+        방으로 돌아가기
+      </Link>
+    ) : null;
   const status = call && "음성 " + connectionLabels[call.connection];
   const Icon = call?.micOn ? Mic : MicOff;
   return (
@@ -44,8 +66,15 @@ export function CallBar() {
       {inRoom ? (
         status && <b>{status}</b>
       ) : (
-        <Link to="/rooms/current">
-          {status && status + " · "}방으로 돌아가기
+        <Link to="/rooms/current" title="방으로 돌아가기">
+          {docked && status ? (
+            <>
+              {status}
+              <span className="sr-only"> · 방으로 돌아가기</span>
+            </>
+          ) : (
+            <>{status && status + " · "}방으로 돌아가기</>
+          )}
         </Link>
       )}
       {call ? (

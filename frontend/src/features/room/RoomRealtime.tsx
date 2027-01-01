@@ -1,3 +1,4 @@
+import { openPartyEntry } from "../party/partyNavigation";
 import { useEffect } from "react";
 import {
   connectRoomSession,
@@ -106,6 +107,10 @@ export function RoomRealtime() {
     if (isClosingRoom()) return;
     // 다른 기기에서 비밀번호를 바꿨다면 로그인도 끝났다. 회원 화면에 남지 않게 다시 확인한다.
     if (left && currentMember()) void checkAccount();
+    if (left && !state.removedByHost && state.afterLeave && currentMember()) {
+      openPartyEntry(navigate, state.afterLeave);
+      return;
+    }
     const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."

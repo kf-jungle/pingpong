@@ -90,6 +90,7 @@ class RoomEntryTests {
     private final HttpClient host = browser();
     private final HttpClient guest = browser();
     private final Set<String> createdRooms = new HashSet<>();
+    private final Set<String> voiceServers = new HashSet<>();
     private final Set<String> createdUsers = new HashSet<>();
     private final Set<String> memberSessions = new HashSet<>();
 
@@ -110,6 +111,14 @@ class RoomEntryTests {
             db.update("DELETE FROM room_terms WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM participants WHERE room_id = ?", createdRoomId);
             db.update("DELETE FROM rooms WHERE room_id = ?", createdRoomId);
+        }
+        for (var server : voiceServers) {
+            db.update("DELETE FROM channels WHERE server_id=?", server);
+            db.update("DELETE FROM channel_categories WHERE server_id=?", server);
+            db.update(
+                    "WITH deleted AS (DELETE FROM server_members WHERE server_id=?) DELETE FROM servers WHERE server_id=?",
+                    server,
+                    server);
         }
         for (var userId : createdUsers) {
             db.update("DELETE FROM users WHERE user_id = ?", userId);
@@ -880,6 +889,106 @@ class RoomEntryTests {
                         .header("Authorization", "Bearer " + token)
                         .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
         return host.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("사이드바에서만 공개 방의 음성 참여자를 번호순으로 조회하고 통화만 나가면 자리만 유지한다")
+    void publicVoiceRoster() throws Exception {
+        var room = create();
+        var cookie = memberCookie(sessions, member().userId());
+        String query = "?sidebar=true&limit=3";
+        error(send(host, "/rooms" + query, null, room.token()), 401, "LOGIN_REQUIRED");
+        db.update("UPDATE participants SET livekit_sid = 'test-sid' WHERE room_id = ?", room.id());
+        assertThat(search(cookie, query).required("items").size()).isZero();
+        expect(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 200);
+        assertThat(search(cookie, "").at("/items/0").has("voice_participants")).isFalse();
+        var summary = "?sidebar=true&summary=true";
+        assertThat(search(cookie, summary))
+                .isEqualTo(
+                        json.readTree(
+                                Path.of("../contracts/room/public-rooms-summary.response.json")
+                                        .toFile()));
+        assertThat(search(cookie, summary + "&lang=en").required("total").asLong()).isZero();
+        error(
+                send(guest, "/rooms?summary=true", null, null, "Cookie", cookie),
+                422,
+                "INVALID_REQUEST");
+        error(
+                send(guest, "/rooms" + summary + "&limit=1", null, null, "Cookie", cookie),
+                422,
+                "INVALID_REQUEST");
+        assertThat(search(cookie, "").has("total")).isFalse();
+        var onlyHost = search(cookie, query).at("/items/0/voice_participants");
+        assertThat(onlyHost.size()).isOne();
+        var fixture =
+                json.readTree(
+                        Path.of("../contracts/room/public-rooms-sidebar.response.json").toFile());
+        assertThat(onlyHost.required(0).propertyNames())
+                .isEqualTo(fixture.at("/items/0/voice_participants/0").propertyNames());
+        assertThat(onlyHost.at("/0/speak_lang").asString()).isEqualTo("ko");
+        JsonNode joined;
+        try (var other = browser()) {
+            joined = success(send(other, room.invite() + "/join", keyed(false).toString(), null));
+        }
+        // 정원이 찬 방은 음성 명단도 노출하지 않는다.
+        assertThat(search(cookie, summary).required("total").asLong()).isZero();
+        assertThat(search(cookie, query).required("items").size()).isZero();
+        db.update("UPDATE rooms SET capacity = 4 WHERE room_id = ?", room.id());
+        assertThat(search(cookie, query).at("/items/0/voice_participants")).isEqualTo(onlyHost);
+        var peer = joined.required("participant_id").asString();
+        db.update(
+                "UPDATE participants SET livekit_sid = 'second-sid', nickname = '새벽' WHERE participant_id = ?",
+                peer);
+        var both = search(cookie, query + "&lang=en").at("/items/0");
+        assertThat(both.propertyNames()).isEqualTo(fixture.at("/items/0").propertyNames());
+        assertThat(both.at("/voice_participants/0")).isEqualTo(onlyHost.required(0));
+        assertThat(both.at("/voice_participants/1/nickname").asString()).isEqualTo("새벽");
+        assertThat(both.at("/voice_participants/1/speak_lang").asString()).isEqualTo("en");
+        db.update(
+                "UPDATE participants SET reconnect_deadline_at = now() + interval '1 minute' WHERE participant_id = ?",
+                peer);
+        assertThat(search(cookie, query).at("/items/0/voice_participants")).isEqualTo(onlyHost);
+        db.update(
+                "UPDATE participants SET reconnect_deadline_at = NULL, resume_until = now() + interval '1 minute' WHERE participant_id = ?",
+                peer);
+        assertThat(search(cookie, query).at("/items/0/voice_participants")).isEqualTo(onlyHost);
+        db.update(
+                "UPDATE participants SET livekit_sid = NULL, resume_until = NULL WHERE room_id = ?",
+                room.id());
+        var silent = search(cookie, query).at("/items/0");
+        assertThat(silent.required("participants").asInt()).isEqualTo(2);
+        assertThat(silent.required("voice_participants").size()).isZero();
+        db.update(
+                "UPDATE room_invites SET revoked_at = now() WHERE room_id = ? AND is_link",
+                room.id());
+        assertThat(search(cookie, query).required("items").size()).isZero();
+    }
+
+    @Test
+    @DisplayName("참여 중이거나 내보내진 방의 명단은 사이드바 조회에서 제외한다")
+    void excludesOwnAndRemovedRoomsFromSidebar() throws Exception {
+        var viewer = member();
+        var cookie = memberCookie(sessions, viewer.userId());
+        var other = memberCookie(sessions, member().userId());
+        var me = addParticipation(viewer, "p_", 0);
+        db.update(
+                "UPDATE rooms SET capacity = 4, visibility = 'public' WHERE room_id = ?",
+                me.roomId());
+        db.update(
+                "UPDATE participants SET livekit_sid = 'test-sid' WHERE room_id = ? AND is_host",
+                me.roomId());
+        String query = "?sidebar=true";
+        assertThat(search(cookie, query).required("items").size()).isZero();
+        assertThat(search(other, query).at("/items/0/voice_participants").size()).isOne();
+        db.update(
+                "UPDATE participants SET left_at = now(), removed = true WHERE participant_id = ?",
+                me.participantId());
+        assertThat(search(cookie, query).required("items").size()).isZero();
+        assertThat(search(other, query).at("/items/0/voice_participants").size()).isOne();
+        db.update(
+                "UPDATE participants SET removed = false WHERE participant_id = ?",
+                me.participantId());
+        assertThat(search(cookie, query).at("/items/0/voice_participants").size()).isOne();
     }
 
     @Test
@@ -1915,5 +2024,134 @@ class RoomEntryTests {
                 "UPDATE participants SET left_at = CURRENT_TIMESTAMP WHERE room_id = ?", room.id());
         error(send(guest, room.invite(), null, null), 410, "INVITE_EXPIRED");
         error(send(guest, room.invite() + "/join", body, null), 410, "INVITE_EXPIRED");
+    }
+
+    @Test
+    @DisplayName("채널마다 한 방을 공유하고 모집 중지와 마지막 퇴장을 구분한다")
+    void voiceChannelRecruitment() throws Exception {
+        var owner = member();
+        var player = member();
+        var hostCookie = memberCookie(sessions, owner.userId());
+        var peerCookie = memberCookie(sessions, player.userId());
+        var server =
+                expect(
+                                send(
+                                        host,
+                                        "/servers",
+                                        "{\"name\":\"클랜\",\"template\":\"friends\"}",
+                                        null,
+                                        "Cookie",
+                                        hostCookie),
+                                201)
+                        .required("server_id")
+                        .asString();
+        voiceServers.add(server);
+        var id =
+                db.queryForObject(
+                        "SELECT channel_id FROM channels WHERE server_id=? AND type='voice'",
+                        String.class,
+                        server);
+        var path = "/channels/" + id + "/join";
+        var body = Files.readString(Path.of("../contracts/server/voice-join.request.json"));
+        error(send(guest, path, body, null, "Cookie", peerCookie), 403, "FORBIDDEN");
+        db.update(
+                "INSERT INTO server_members(server_id,user_id) VALUES (?,?)",
+                server,
+                player.userId());
+        error(
+                send(guest, path, body.replace("true", "false"), null, "Cookie", peerCookie),
+                422,
+                "CONSENT_REQUIRED");
+        var joined = expect(send(host, path, body, null, "Cookie", hostCookie), 201);
+        var room =
+                new Entry(
+                        joined.required("room_id").asString(),
+                        joined.required("participant_id").asString(),
+                        joined.required("room_token").asString(),
+                        "");
+        createdRooms.add(room.id());
+        var detail = expect(send(host, room.path(), null, room.token()), 200);
+        assertThat(detail.has("invite")).isFalse();
+        assertThat(detail.at("/room/voice_channel/channel_id").asString()).isEqualTo(id);
+        assertThat(detail.at("/room/capacity").isNull()).isTrue();
+        assertThat(detail.at("/room/game").asString()).isEqualTo("voice");
+        error(send(host, room.path() + "/invite-code", "", room.token()), 403, "FORBIDDEN");
+        error(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 403, "FORBIDDEN");
+        String recruit = example("recruitment");
+        String close = "{\"recruitment_title\":\"\"}";
+        expect(patchRoom(room, room.token(), recruit), 200);
+        assertThat(search(peerCookie, "").required("items").size()).isZero();
+        db.update("UPDATE participants SET livekit_sid='live-1' WHERE room_id=?", room.id());
+        var channels =
+                expect(send(guest, "/servers/" + server, null, null, "Cookie", peerCookie), 200)
+                        .required("channels");
+        var fixture =
+                json.readTree(Path.of("../contracts/server/voice-active.response.json").toFile())
+                        .required("voice_room");
+        for (var channel : channels)
+            if (channel.get("channel_id").asString().equals(id)) {
+                var summary = channel.required("voice_room");
+                assertThat(summary.propertyNames()).isEqualTo(fixture.propertyNames());
+                assertThat(summary.required("capacity").isNull()).isTrue();
+                assertThat(summary.required("game").asString()).isEqualTo("pubg");
+                assertThat(summary.required("voice_participants"))
+                        .isEqualTo(fixture.required("voice_participants"));
+                assertThat(summary.required("recruitment_title").asString()).isEqualTo("랭크 듀오");
+            }
+        var fromPost =
+                body.replaceFirst(
+                        "\\{",
+                        "{\"expected_room_id\":\"" + room.id() + "\",\"from_recruitment\":true,");
+        expect(patchRoom(room, room.token(), close), 200);
+        error(send(guest, path, fromPost, null, "Cookie", peerCookie), 409, "ROOM_SESSION_CHANGED");
+        expect(patchRoom(room, room.token(), recruit), 200);
+        var peer = expect(send(guest, path, fromPost, null, "Cookie", peerCookie), 201);
+        assertThat(peer.required("room_id").asString()).isEqualTo(room.id());
+        var token = peer.required("room_token").asString();
+        error(patchRoom(room, token, close), 403, "FORBIDDEN");
+        // 임시방 최대 정원을 넘겨도 서버 음성방의 입장과 모집은 계속된다.
+        var extra = new java.util.ArrayList<String>();
+        for (int i = 0; i < RoomLimits.MAX_CAPACITY - 1; i++) {
+            var person = member();
+            db.update(
+                    "INSERT INTO server_members(server_id,user_id) VALUES (?,?)",
+                    server,
+                    person.userId());
+            var accepted =
+                    expect(
+                            send(
+                                    guest,
+                                    path,
+                                    fromPost,
+                                    null,
+                                    "Cookie",
+                                    memberCookie(sessions, person.userId())),
+                            201);
+            assertThat(accepted.required("room_id").asString()).isEqualTo(room.id());
+            extra.add(accepted.required("room_token").asString());
+        }
+        assertThat(
+                        expect(send(host, room.path(), null, room.token()), 200)
+                                .required("participants")
+                                .size())
+                .isEqualTo(RoomLimits.MAX_CAPACITY + 1);
+        expect(patchRoom(room, room.token(), recruit), 200);
+        for (var t : extra) assertThat(leave(room, t).statusCode()).isEqualTo(204);
+        expect(patchRoom(room, room.token(), close), 200);
+        assertThat(
+                        expect(send(guest, room.path(), null, token), 200)
+                                .required("participants")
+                                .size())
+                .isEqualTo(2);
+        assertThat(leave(room, room.token()).statusCode()).isEqualTo(204);
+        expect(patchRoom(room, token, recruit), 200);
+        assertThat(leave(room, token).statusCode()).isEqualTo(204);
+        error(send(guest, path, fromPost, null, "Cookie", peerCookie), 409, "ROOM_SESSION_CHANGED");
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM rooms WHERE voice_channel_id=?",
+                                Integer.class,
+                                id))
+                .isZero();
     }
 }

@@ -11,7 +11,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 | POST | `/rooms` | 파티방 생성, 초대 링크 발급 | 201 | 있음 |
 | GET | `/rooms` | 공개 파티 목록 | 200 | 있음 |
 | GET | `/rooms/{room_id}` | 방 상태, 참여자, 내 설정 조회 | 200 | 있음 |
-| PATCH | `/rooms/{room_id}` | 공개 범위 변경 | 200 | 있음 |
+| PATCH | `/rooms/{room_id}` | 공개 범위 또는 서버 음성방 모집 변경 | 200 | 있음 |
 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급 | 200 | 있음 |
 | GET | `/invites/{code}` | 초대 정보 조회 | 200 | 있음 |
 | POST | `/invites/{code}/join` | 초대로 방 입장 | 201 | 있음 |
@@ -130,6 +130,10 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 
 회원 세션이 없으면 `401 LOGIN_REQUIRED`다. 공개 상태이고 활성 링크와 빈자리가 있는 방만 조회한다. 언어는 현재 참여자 중 한 명이라도 해당 언어로 말하면 일치한다. 인원과 언어 목록에는 필터와 일치하지 않는 참여자도 포함한다. 재접속 대기 중인 사람은 퇴장이 확정될 때까지 자리를 차지한다.
 
+서버 사이드바와 중앙 모집 목록에서 `sidebar=true`를 사용한다. 이때 로그인한 회원이 이미 참여 중이거나 내보내진 방은 페이지를 나누기 전에 제외한다. 명단에는 서버가 LiveKit 연결을 확인한 뒤 아직 통화를 나가지 않은 사람을 방 안의 번호순으로 담는다. 퇴장, 재접속 대기, 복귀 예약 중인 사람은 명단에서 뺀다. 음성 참여자가 없으면 빈 배열이다. 방 인원과 정원 계산은 그대로다. 기본 조회는 명단을 반환하지 않는다.
+
+사이드바는 `sidebar=true&summary=true`로 참여 가능한 팀 수만 받는다. 같은 필터와 참여 조건을 적용하고 `items`는 빈 배열, `next_before`는 `null`이다. 초대 코드와 음성 참여자는 돌려주지 않는다. `summary=true`에 `before` 또는 `limit`을 함께 보내거나 `sidebar=true`를 생략하면 `422 INVALID_REQUEST`다.
+
 목록은 자리를 예약하지 않는다. 선택한 `invite_code`로 초대를 확인하고 기존 입장 절차를 거친다. 마지막 자리가 먼저 찼다면 `409 ROOM_FULL`을 받은 쪽이 목록을 다시 조회한다.
 
 **성공**
@@ -140,6 +144,8 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
+| `summary` | boolean | X | 기본 `false`. `true`이면 페이지 조건 없이 서버 메뉴용 팀 수만 조회 | 제안 |
+| `sidebar` | boolean | X | 기본 `false`. `true`이면 다른 공개 파티의 음성 명단을 함께 조회 | 제안 |
 | `game` | string | X | 게임 키로 거르기 | 명세 |
 | `lang` | string | X | 참여자 언어로 거르기 | 명세 |
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
@@ -149,6 +155,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
+| `total` | integer | X | 요약 조회에서만 포함하는 참여 가능한 팀 수 | 제안 |
 | `items` | object 배열 | O | 공개 상태이고 빈자리가 있는 방 | 제안 |
 | `items[].name` | string | O | 방 이름 | 명세 |
 | `items[].game` | string | O | 게임 키 | 명세 |
@@ -157,9 +164,13 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 | `items[].capacity` | integer | O | 정원 | 명세 |
 | `items[].langs` | string 배열 | O | 참여자들이 쓰는 언어 | 명세 |
 | `items[].invite_code` | string | O | 링크 코드. `POST /invites/{code}/join`에 사용 | 명세 |
+| `items[].voice_participants` | object 배열 | X | 모집 목록에서만 포함. 음성 접속이 확인된 사람 | 제안 |
+| `items[].voice_participants[].number` | integer | O | 방 안의 표시 순서. 퇴장 후 재사용할 수 있음 | 제안 |
+| `items[].voice_participants[].nickname` | string | O | 이 방에서 사용하는 닉네임 | 제안 |
+| `items[].voice_participants[].speak_lang` | string | O | 말하기 언어 | 제안 |
 | `next_before` | string 또는 null | O | 같은 필터의 다음 조회에 `before`로 그대로 보낼 값. 마지막 페이지면 `null` | 제안 |
 
-[목록 응답 예시](../../../contracts/room/public-rooms.response.json) · 지원하지 않는 게임·언어, 잘못된 커서 또는 범위를 벗어난 개수는 `422 INVALID_REQUEST`로 거절한다.
+[요약 응답 예시](../../../contracts/room/public-rooms-summary.response.json) · [모집 응답 예시](../../../contracts/room/public-rooms-sidebar.response.json) · [목록 응답 예시](../../../contracts/room/public-rooms.response.json) · 지원하지 않는 게임·언어, 잘못된 커서 또는 범위를 벗어난 개수는 `422 INVALID_REQUEST`로 거절한다.
 
 ```json
 {
@@ -191,6 +202,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `room` | `Room` | O | 방 정보 | 명세 |
+| `room.voice_channel` | object | X | 서버 음성방에만 server_id, channel_id, recruitment_title, recruitment_game 포함. 모집을 마감하면 제목과 게임은 null. 초대 코드 미발급 | 현재 구현 |
 | `my_participant_id` | string | O | 내 참여자 ID | 제안 |
 | `invite` | object | X | 초대 정보. `room_code_view` 권한이 있는 참여자(기본은 방장)에게만 포함 | 명세 |
 | `invite.invite_url` | string | O | 초대 링크 | 명세 |
@@ -280,7 +292,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 
 ### PATCH /rooms/{room_id}
 
-공개 범위 변경. 인증: Host
+공개 범위 또는 서버 음성방 모집 변경. 인증: Host
 
 **성공**
 
@@ -290,7 +302,11 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `visibility` | string | X | 공개 범위. `public`, `private` | 명세 |
+| `visibility` | string | X | 공개 범위. 서버 음성방은 private 유지 | 현재 구현 |
+| `recruitment_title` | string | X | 서버 음성방 방장이 모집 시작·수정 시 제목 1~26자, 마감 시 빈 문자열을 보낸다. visibility와 동시 사용 불가 | 현재 구현 |
+| `recruitment_game` | string | X | 모집 제목과 함께 보낼 수 있는 게임 키. 생략하면 게임 지정 없이 모집하며 통화의 기본 용어집은 그대로 유지 | 현재 구현 |
+
+[모집 요청](../../../contracts/room/recruitment.request.json)은 서버 멤버 자격과 방장 권한을 확인한다. 마감해도 통화를 유지하고 `room.updated`로 변경 내용을 보낸다. 음성방은 인원수와 관계없이 모집할 수 있다.
 
 ```json
 {

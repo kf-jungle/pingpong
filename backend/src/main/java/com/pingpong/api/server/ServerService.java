@@ -1,5 +1,6 @@
 package com.pingpong.api.server;
 
+import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
@@ -7,6 +8,7 @@ import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.RoomLimits;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -92,20 +94,80 @@ class ServerService {
                         .param("server", serverId)
                         .query(CategoryResponse.class)
                         .list();
+        // 같은 읽기 트랜잭션에서 서버 전체 명단을 한 번에 읽는다. 미접속자는 정원과 언어에만 포함한다.
+        record Seat(String channelId, int number, String nickname, Lang lang, boolean connected) {}
+        var seats =
+                jdbc
+                        .sql(
+                                """
+                                SELECT c.channel_id,p.number,p.nickname,p.speak_lang,
+                                       (p.livekit_sid IS NOT NULL AND p.reconnect_deadline_at IS NULL
+                                         AND (p.resume_until IS NULL OR p.resume_until <= now())) AS connected
+                                FROM channels c JOIN rooms r ON r.voice_channel_id=c.channel_id
+                                JOIN participants p USING(room_id)
+                                WHERE c.server_id=? AND c.type='voice' AND p.left_at IS NULL
+                                ORDER BY c.channel_id, p.number
+                                """)
+                        .param(serverId)
+                        .query((row, n) ->
+                                new Seat(
+                                        row.getString("channel_id"),
+                                        row.getInt("number"),
+                                        row.getString("nickname"),
+                                        Lang.valueOf(
+                                                row.getString("speak_lang")
+                                                        .toUpperCase(Locale.ROOT)),
+                                        row.getBoolean("connected")))
+                        .list()
+                        .stream()
+                        .collect(Collectors.groupingBy(Seat::channelId));
         var channels =
                 jdbc.sql(
                                 """
-                                SELECT channel_id, category_id, name, type FROM channels
-                                WHERE server_id = :server ORDER BY created_at, channel_id
+                                SELECT c.channel_id,c.category_id,c.name,c.type,r.room_id,coalesce(r.recruitment_game,r.game) AS game,r.capacity,
+                                       r.recruitment_title,
+                                       EXISTS(SELECT 1 FROM participants x WHERE x.room_id=r.room_id
+                                           AND x.user_id=:viewer AND x.removed) AS removed
+                                FROM channels c LEFT JOIN rooms r ON c.channel_id=r.voice_channel_id
+                                WHERE c.server_id=:server ORDER BY c.created_at,c.channel_id
                                 """)
                         .param("server", serverId)
-                        .query((row, index) ->
-                                channel(
-                                        row.getString("channel_id"),
-                                        row.getString("category_id"),
-                                        row.getString("name"),
-                                        ChannelType.valueOf(
-                                                row.getString("type").toUpperCase(Locale.ROOT))))
+                        .param("viewer", userId)
+                        .query((row, index) -> {
+                            var id = row.getString("channel_id");
+                            var category = row.getString("category_id");
+                            var name = row.getString("name");
+                            var type =
+                                    ChannelType.valueOf(
+                                            row.getString("type").toUpperCase(Locale.ROOT));
+                            var roomId = row.getString("room_id");
+                            if (roomId == null || type != ChannelType.VOICE)
+                                return channel(id, category, name, type);
+                            var occupants = seats.getOrDefault(id, List.of());
+                            boolean removed = row.getBoolean("removed");
+                            var speakers =
+                                    occupants.stream()
+                                            .filter(p -> !removed && p.connected())
+                                            .map(p ->
+                                                    new ChannelResponse.Speaker(
+                                                            p.number(), p.nickname(), p.lang()))
+                                            .toList();
+                            var room =
+                                    new ChannelResponse.VoiceRoom(
+                                            roomId,
+                                            row.getString("game"),
+                                            row.getObject("capacity", Integer.class),
+                                            removed ? null : row.getString("recruitment_title"),
+                                            speakers);
+                            return new ChannelResponse(
+                                    id,
+                                    category,
+                                    name,
+                                    type,
+                                    occupants.size(),
+                                    occupants.stream().map(Seat::lang).distinct().toList(),
+                                    room);
+                        })
                         .list();
         var members =
                 jdbc.sql(
@@ -127,7 +189,7 @@ class ServerService {
                                         null))
                         .list();
         return new ServerDetailResponse(
-                server, server.ownerUserId().equals(userId), categories, channels, members);
+                server, server.ownerUserId().equals(userId), categories, channels, members, true);
     }
 
     @Transactional
@@ -207,12 +269,18 @@ class ServerService {
         return channel(channelId, categoryId, name, type);
     }
 
-    // 음성 채널 입장이 아직 없어 들어와 있는 사람은 항상 없다.
+    // 새 채널과 마지막 사람이 나간 채널은 빈 상태로 표시한다.
     private static ChannelResponse channel(
             String channelId, @Nullable String categoryId, String name, ChannelType type) {
         var voice = type == ChannelType.VOICE;
         return new ChannelResponse(
-                channelId, categoryId, name, type, voice ? 0 : null, voice ? List.of() : null);
+                channelId,
+                categoryId,
+                name,
+                type,
+                voice ? 0 : null,
+                voice ? List.of() : null,
+                null);
     }
 
     /** 서버, 카테고리, 채널 이름은 방 이름과 같은 규칙을 쓴다. */

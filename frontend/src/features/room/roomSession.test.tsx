@@ -914,7 +914,7 @@ function startEntry(
   return { sockets, fetchRoomDetail };
 }
 
-async function startLeave() {
+async function startLeave(target?: Parameters<typeof leaveRoomSession>[1]) {
   const session = {
     roomId: "r_7",
     participantId: "p_1",
@@ -934,7 +934,7 @@ async function startLeave() {
     }),
   );
   vi.stubGlobal("fetch", request);
-  const pending = leaveRoomSession(session);
+  const pending = leaveRoomSession(session, target);
   return { session, socket, finish, request, pending };
 }
 
@@ -967,6 +967,37 @@ test.each(["퇴장 알림", "204 응답"])(
       invite: null,
       participants: {},
     });
+  },
+);
+
+const destination = {
+  originKey: "board",
+  code: "public-link",
+  partySearch: { game: "pubg", lang: "ko", serverId: "s_1" },
+};
+
+test.each(["left", "removed", "response", "failed"])(
+  "파티 전환은 본인 퇴장이 확인될 때만 다음 입장 정보를 유지한다 (%s)",
+  async (reason) => {
+    const { socket, finish, pending } = await startLeave(destination);
+    if (reason === "left" || reason === "removed") {
+      const event = JSON.parse(loadContract("websocket/participant.left.json"));
+      socket.emitMessage(
+        JSON.stringify({
+          ...event,
+          data: { ...event.data, participant_id: "p_1", reason },
+        }),
+      );
+    }
+    finish(
+      reason === "failed"
+        ? Response.json({ code: "INTERNAL_ERROR" }, { status: 500 })
+        : new Response(null, { status: 204 }),
+    );
+    await pending;
+    expect(useRoomSession.getState().afterLeave).toEqual(
+      reason === "response" || reason === "left" ? destination : null,
+    );
   },
 );
 

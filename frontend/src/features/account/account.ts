@@ -135,7 +135,7 @@ export async function updatePassword(change: {
  * 회원으로 입장하기 직전에 로그인과 동의를 다시 확인한다.
  * 세션이 끝난 채 입장을 요청하면 서버가 오류 없이 새 게스트로 입장시킨다.
  */
-export async function prepareMemberEntry() {
+export async function prepareMemberEntry(allowConsentUpdate = true) {
   const before = currentMember();
   if (!before) return;
   try {
@@ -143,7 +143,8 @@ export async function prepareMemberEntry() {
     setMember(member);
     if (member.aiProcessing === true) return;
     // 다른 기기에서 동의를 껐다면 이 화면에서는 아직 다시 묻지 않았다.
-    if (before.aiProcessing === true) throw new ApiError("CONSENT_REQUIRED", 0);
+    if (!allowConsentUpdate || before.aiProcessing === true)
+      throw new ApiError("CONSENT_REQUIRED", 0);
     await updateMember({ aiProcessing: true });
   } catch (error) {
     noteLoginRequired(error);

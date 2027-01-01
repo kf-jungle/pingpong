@@ -395,6 +395,22 @@ test("배포 첫 화면에서 기존 방으로 복귀하면 홈을 거치지 않
   expect(request).toHaveBeenCalledTimes(4);
 });
 
+test("통화방을 열어 둔 회원은 로고로 홈에 갔다가 같은 방으로 돌아온다", async () => {
+  vi.stubEnv("DEV", false);
+  prepareMember();
+  useSession.setState({ current });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  fireEvent.click(await screen.findByRole("link", { name: "PingPong 홈" }));
+  const home = await screen.findByRole("region", { name: "참여 중인 임시방" });
+  expect(screen.getByRole("button", { name: "홈" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "임시방 만들기" })).toBeNull();
+  fireEvent.click(within(home).getByRole("link", { name: "방으로 돌아가기" }));
+  await screen.findByRole("heading", { name: "현재 방" });
+  expect(useSession.getState().current).toBe(current);
+});
+
 test("참여 중인 게스트는 홈 주소를 열어도 하나의 음성 채널이 있는 현재 방으로 돌아온다", async () => {
   vi.stubEnv("DEV", false);
   useSession.setState({ current });

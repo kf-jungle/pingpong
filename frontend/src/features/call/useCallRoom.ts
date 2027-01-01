@@ -30,7 +30,7 @@ export function useCallRoom(channel?: Room): CallRoom | undefined {
     return {
       ...room,
       name: live.name,
-      capacity: live.capacity,
+      capacity: live.capacity ?? room.capacity,
       members: live.participants.map((p) => ({
         key: p.id,
         // 실제 참여자에게 시연용 사용자 메뉴나 발화 표시를 연결하지 않는다.

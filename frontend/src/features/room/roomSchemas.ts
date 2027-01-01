@@ -65,14 +65,23 @@ export const roomInfoSchema = z
     name: z.string().min(1),
     game: z.string().min(1),
     map: z.string().nullable(),
-    capacity: z.int().min(2).max(10),
+    capacity: z.int().min(2).max(10).nullable(),
     visibility: z.enum(["public", "private"]),
     permissions: z.object({
       room_code_view: z.enum(["host", "all"]),
       glossary_edit: z.enum(["host", "all"]),
     }),
     host_participant_id: roomIdSchema,
+    voice_channel: z
+      .object({
+        server_id: roomIdSchema,
+        channel_id: roomIdSchema,
+        recruitment_title: z.string().nullable(),
+        recruitment_game: z.string().nullable().optional(),
+      })
+      .optional(),
   })
+  .refine((v) => v.capacity !== null || !!v.voice_channel)
   .transform((v) => ({
     name: v.name,
     game: v.game,
@@ -84,6 +93,14 @@ export const roomInfoSchema = z
       glossaryEdit: v.permissions.glossary_edit,
     },
     hostParticipantId: v.host_participant_id,
+    ...(v.voice_channel && {
+      voiceChannel: {
+        serverId: v.voice_channel.server_id,
+        channelId: v.voice_channel.channel_id,
+        recruitmentTitle: v.voice_channel.recruitment_title,
+        recruitmentGame: v.voice_channel.recruitment_game,
+      },
+    }),
   }));
 export type RoomInfo = z.infer<typeof roomInfoSchema>;
 

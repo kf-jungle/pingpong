@@ -1,0 +1,330 @@
+.web .web-grid .pg:has(> .recruit) {
+  container-type: inline-size;
+}
+.web .recruit {
+  --columns: minmax(0, 1fr) minmax(0, 1.14fr) 82px 96px;
+  --gap: clamp(14px, 2cqw, 32px);
+  color: var(--tx);
+  padding: 24px 16px 80px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.web .recruit :is(ul, li) {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.web .recruit :is(button, summary, .recruit-mine) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  background: transparent;
+  border: 1px solid var(--ln);
+  border-radius: 7px;
+  color: inherit;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.web .recruit :is(button, summary):hover {
+  background: var(--sy-tint);
+}
+.web .recruit button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.recruit summary::-webkit-details-marker {
+  display: none;
+}
+.recruit-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.recruit-filter {
+  position: relative;
+  min-width: 0;
+}
+.recruit-filter summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recruit-filter summary svg {
+  flex: none;
+  color: var(--mu);
+}
+.web .recruit .recruit-filter summary {
+  max-width: 100%;
+}
+.recruit-filter > div {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 5px);
+  left: 0;
+  display: grid;
+  min-width: 170px;
+  padding: 4px;
+  max-height: min(320px, 55dvh);
+  overflow: auto;
+  border: 1px solid var(--ln);
+  background: var(--bg, white);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px #161a3214;
+}
+.web .recruit .recruit-filter button {
+  justify-content: space-between;
+  border: 0;
+}
+.web .recruit-filter [aria-pressed="true"] {
+  color: var(--ac);
+}
+.web .recruit .recruit-tools .recruit-refresh {
+  border: 0;
+  color: var(--mu);
+  padding: 0 9px;
+}
+.web .recruit .recruit-create {
+  margin-left: auto;
+  color: white;
+  background: var(--ac);
+  border-color: transparent;
+}
+.web .recruit .recruit-create:hover {
+  background: #5000d2;
+}
+.web .recruit-columns,
+.web .recruit li.recruit-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: var(--gap);
+  align-items: center;
+  border-bottom: 1px solid var(--ln);
+}
+.web .recruit-columns {
+  padding: 0 0 12px;
+  color: var(--mu);
+  font-size: 13px;
+  font-weight: 550;
+}
+.recruit-columns span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recruit-columns span:nth-child(3),
+.recruit-size {
+  text-align: center;
+}
+.web .recruit li.recruit-row {
+  padding: 20px 0;
+}
+.recruit-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.recruit-title strong {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.web .recruit .recruit-art {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.web .recruit small {
+  display: block;
+  font-size: 13px;
+  color: var(--mu);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.recruit-title small,
+.recruit-size small {
+  margin-top: 3px;
+}
+.recruit-size {
+  font-weight: 600;
+}
+.recruit-size small {
+  font-weight: 400;
+}
+.web .recruit .recruit-mine {
+  border-color: transparent;
+  padding: 0;
+  color: var(--ac);
+}
+.web .recruit .recruit-join:hover {
+  color: var(--ac);
+}
+.web .recruit-voices,
+.web .recruit-voices > li {
+  display: flex;
+  align-items: center;
+}
+.web .recruit-voices {
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.web .recruit-voices > li {
+  gap: 6px;
+  font-size: 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.web .recruit-voices small {
+  font-size: 12px;
+  flex: none;
+}
+.web .recruit .cr-avatar {
+  font-size: 12px;
+  width: 25px;
+  height: 25px;
+  color: white;
+  background: #7550ae;
+}
+.web .recruit-voices li:nth-child(even) .cr-avatar {
+  background: #486892;
+}
+.web .recruit > p {
+  text-align: center;
+  color: var(--mu);
+  padding: 36px 0;
+}
+.web .recruit .recruit-more {
+  display: flex;
+  margin: 20px auto;
+}
+@container (max-width: 890px) {
+  .web .recruit {
+    padding-inline: 22px;
+    --columns: minmax(0, 1fr) minmax(0, 0.88fr) 65px 84px;
+  }
+  .web .recruit .recruit-art {
+    width: 42px;
+    height: 42px;
+  }
+  .recruit-title {
+    gap: 10px;
+  }
+}
+@container (max-width: 680px) {
+  .web .recruit {
+    padding: 14px 0 96px;
+  }
+  .web .recruit-columns {
+    display: block;
+    padding-bottom: 10px;
+  }
+  .web .recruit-columns span:not(:first-child) {
+    display: none;
+  }
+  .web .recruit li.recruit-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px 8px;
+    padding: 18px 0;
+  }
+  .recruit-size {
+    grid-area: 1/2;
+    text-align: right;
+  }
+  .web .recruit-voices {
+    gap: 7px 12px;
+  }
+  .web .recruit-voices > li {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .web .recruit .cr-avatar {
+    height: 22px;
+    width: 22px;
+  }
+  .web .recruit .recruit-join,
+  .web .recruit .recruit-mine {
+    min-height: 40px;
+    min-width: 78px;
+  }
+  .web .recruit .recruit-tools :is(summary, button) {
+    min-height: 40px;
+    padding-inline: 9px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .web .recruit .recruit-tools .recruit-refresh {
+    padding-inline: 5px;
+  }
+  .recruit-tools {
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+}
+@container (max-width: 380px) {
+  .web .recruit .recruit-tools .recruit-create {
+    padding-inline: 7px;
+  }
+  .web .recruit-tools .recruit-create svg {
+    display: none;
+  }
+  .web .recruit .recruit-tools summary {
+    padding-inline: 6px;
+  }
+  .web .recruit-title small {
+    font-size: 12px;
+  }
+  .web .recruit-voices small {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .web
+    .web-grid
+    .pg:has(> .recruit)
+    > .sy-page-head
+    .ph-x
+    .ib:is([aria-label="친구"], [aria-label="사용자 설정"]) {
+    display: none;
+  }
+}
+
+@container (max-width: 335px) {
+  .web .recruit-tools {
+    gap: 4px;
+  }
+  .web .recruit .recruit-tools summary {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+  .web .recruit .recruit-tools .recruit-refresh {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 760px) {
+  .web:has(.recruit) ~ .cr-callbar {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    translate: none;
+    border: 0;
+    border-top: 1px solid var(--cr-line);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    font-size: 14px;
+  }
+  .web:has(.recruit) ~ .cr-callbar a {
+    margin-right: auto;
+  }
+}

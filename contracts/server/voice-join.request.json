@@ -1,0 +1,10 @@
+{
+  "nickname": "여름",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "consents": {
+    "ai_processing": true,
+    "voice_sample": false,
+    "transcript": false
+  }
+}
