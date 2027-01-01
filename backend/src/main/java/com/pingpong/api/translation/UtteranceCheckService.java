@@ -1,0 +1,61 @@
+package com.pingpong.api.translation;
+
+import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.common.AiQuota;
+import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.websocket.RoomEventPublisher;
+import org.springframework.stereotype.Service;
+
+/** 청자가 고른 말이 어떻게 전달됐는지 만들어 화자에게만 보낸다. */
+@Service
+class UtteranceCheckService {
+
+    private final RecentUtterances utterances;
+    private final UtteranceChecker checker;
+    private final RoomParticipation participation;
+    private final RoomEventPublisher events;
+    private final AiQuota quota;
+
+    UtteranceCheckService(
+            RecentUtterances utterances,
+            UtteranceChecker checker,
+            RoomParticipation participation,
+            RoomEventPublisher events,
+            AiQuota quota) {
+        this.utterances = utterances;
+        this.checker = checker;
+        this.participation = participation;
+        this.events = events;
+        this.quota = quota;
+    }
+
+    /**
+     * 원문과 역번역은 화자에게만 보내고, 요청한 사람에게는 돌려주지 않는다.
+     *
+     * <p>같은 말을 같은 언어로 다시 요청하면 만들어 둔 결과를 한 번 더 보낸다. 화자의 연결이 끊겨 받지 못했을 수 있다.
+     *
+     * @param lang 요청한 사람이 들은 언어
+     */
+    void report(RoomParticipant me, String utteranceId, Lang lang) {
+        var personId =
+                participation
+                        .findPersonId(me.roomId(), me.participantId())
+                        .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+        var utterance =
+                utterances
+                        .find(me.roomId(), utteranceId)
+                        .filter(found -> found.translations().containsKey(lang))
+                        .orElseThrow(() -> new ApiException(ErrorCode.UTTERANCE_EXPIRED));
+
+        var check = utterance.checks().get(lang);
+        if (check == null) {
+            quota.use(personId);
+            check = checker.check(utterance, lang, participation.findGame(me.roomId()));
+            utterances.addCheck(me.roomId(), utterance, check);
+        }
+        events.publishUtteranceReported(me.roomId(), utterance.speakerId(), check);
+    }
+}

@@ -89,7 +89,7 @@ class RoomGlossaryController {
                     **우선순위:** P0 · **인증:** Participant
 
                     - 저장할 때 `old_translations`를 용어 등록 API에 그대로 보낸다.
-                    - MVP에서는 한국어 용어의 영어 표현, 그 밖의 언어 용어의 한국어 표현만 만든다.\
+                    - `target_lang`의 표현 하나를 만든다. 생략하면 한국어 용어는 영어, 그 밖의 언어 용어는 한국어 표현을 만든다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "미리 보기 생성", useReturnTypeSchema = true)

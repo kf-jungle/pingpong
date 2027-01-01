@@ -45,6 +45,36 @@ public class RoomParticipation {
                 .optional();
     }
 
+    /**
+     * 말한 글을 잠깐 보관해도 되는 사람인지 확인한다. 참여 중이고 필수 동의가 켜져 있어야 한다.
+     *
+     * <p>회원은 계정의 동의도 본다. 보관을 알리기 전에 입장해 아직 통화 중인 회원의 말은 남기지 않는다.
+     */
+    public boolean allowsKeepingSpeech(RoomParticipant participant) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM participants p LEFT JOIN users u ON u.user_id = p.user_id
+                            WHERE p.room_id = ? AND p.participant_id = ? AND p.left_at IS NULL
+                              AND p.ai_processing_consent
+                              AND (p.user_id IS NULL OR u.ai_processing_consent IS TRUE)
+                        )
+                        """)
+                .param(participant.roomId())
+                .param(participant.participantId())
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** 방에서 하는 게임. 방이 끝났으면 {@code NOT_FOUND} 로 알린다. */
+    public String findGame(String roomId) {
+        return jdbc.sql("SELECT game FROM rooms WHERE room_id = ?")
+                .param(roomId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
     /** 지금 참여 중인 방장인지 확인한다. */
     public boolean isHost(String roomId, String participantId) {
         return jdbc.sql(

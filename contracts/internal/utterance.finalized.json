@@ -1,0 +1,17 @@
+{
+  "events": [
+    {
+      "event_id": "e_12",
+      "type": "utterance.finalized",
+      "room_id": "r_1",
+      "at": "2026-12-24T03:00:00.950Z",
+      "data": {
+        "utterance_id": "u_9",
+        "participant_id": "p_1",
+        "source_lang": "ko",
+        "source_text": "쟤 개피야",
+        "translations": { "en": "He is dog blood", "zh": "他是狗血" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "type": "utterance.reported",
+  "data": {
+    "utterance_id": "u_9",
+    "lang": "zh",
+    "source_lang": "ko",
+    "source_text": "쟤 개피야",
+    "back_translation": "쟤는 개의 피야",
+    "terms": [{ "source_text": "개피", "meanings": ["체력이 거의 없음", "개의 피"] }]
+  }
+}

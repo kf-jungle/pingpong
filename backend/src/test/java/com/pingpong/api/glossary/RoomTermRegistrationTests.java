@@ -271,6 +271,21 @@ class RoomTermRegistrationTests {
     }
 
     @Test
+    @DisplayName("청자가 들은 언어를 보내면 그 언어의 표현을 만들고, 원래 언어와 같으면 거절한다")
+    void previewsInRequestedLanguage() throws Exception {
+        when(translator.translate("개피", Lang.KO, "체력이 거의 없음", Lang.ZH, "pubg")).thenReturn("残血");
+        var body =
+                """
+                {"source_text": "개피", "source_lang": "ko", "target_lang": "%s", "meaning": "체력이 거의 없음"}
+                """;
+
+        var preview = json.readTree(send("POST", "/preview", body.formatted("zh")).body());
+
+        assertThat(preview.required("translations")).isEqualTo(json.readTree("{\"zh\": \"残血\"}"));
+        assertThat(send("POST", "/preview", body.formatted("ko")).statusCode()).isEqualTo(422);
+    }
+
+    @Test
     @DisplayName("같은 용어를 다시 보내면 보낸 언어만 덮어쓰고 뜻과 등록자를 남긴다")
     void overwritesOnlySentLanguages() throws Exception {
         send(
