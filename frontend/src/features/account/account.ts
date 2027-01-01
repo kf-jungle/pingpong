@@ -149,8 +149,20 @@ export async function prepareMemberEntry(allowConsentUpdate = true) {
     // 다른 기기에서 동의를 껐다면 이 화면에서는 아직 다시 묻지 않았다.
     if (!allowConsentUpdate || before.aiProcessing === true)
       throw new ApiError("CONSENT_REQUIRED", 0);
-    await updateMember({ aiProcessing: true, expectedUserId: before.userId });
+    const saved = await patchMe({
+      aiProcessing: true,
+      expectedUserId: before.userId,
+    });
+    if (
+      currentMember()?.userId !== before.userId ||
+      saved.userId !== before.userId
+    )
+      throw new ApiError("ACCOUNT_UNAVAILABLE", 0);
+    setMember(saved);
   } catch (error) {
+    // 이전 계정의 늦은 401 응답으로 새 계정을 로그아웃시키지 않는다.
+    if (currentMember()?.userId !== before.userId)
+      throw new ApiError("ACCOUNT_UNAVAILABLE", 0);
     noteLoginRequired(error);
     // 입장을 요청하기 전의 실패다. 상태 0으로 바꿔 방이 이미 만들어졌을 수 있다고 안내하지 않는다.
     if (loggedOut(error)) throw new ApiError("LOGIN_REQUIRED", 0);

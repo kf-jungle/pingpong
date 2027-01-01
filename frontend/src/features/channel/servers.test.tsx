@@ -851,3 +851,40 @@ test("동의 확인 도중 다른 계정이 조회되면 동의 저장과 음성
   expect(patch).not.toHaveBeenCalled();
   expect(calls).toEqual([]);
 });
+
+test.each(["성공", "인증 만료"])(
+  "동의 저장 중 계정이 바뀌면 이전 계정의 %s 응답을 무시하고 입장하지 않는다",
+  async (result) => {
+    answers["GET /servers/s_1"] = () =>
+      Response.json(contract("detail.response"));
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const patch = vi
+      .spyOn(accountApi, "patchMe")
+      .mockImplementation(async () => {
+        await pending;
+        if (result === "인증 만료") throw new ApiError("LOGIN_REQUIRED", 401);
+        return { ...member, aiProcessing: true };
+      });
+    const enter = vi.spyOn(roomApi, "enterRoom");
+    setup(serverPage);
+    fireEvent.click(
+      await within(await channels()).findByRole("link", { name: "음성 1" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "동의하고 입장" }),
+    );
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    const next = { ...member, userId: "u_2", aiProcessing: false };
+    act(() => setMember(next));
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(useAccount.getState()).toEqual({ status: "member", member: next });
+    expect(enter).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  },
+);
