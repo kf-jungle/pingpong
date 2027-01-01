@@ -56,6 +56,19 @@ public class MemberRooms {
                 () -> rooms.activeParticipations(user), () -> rooms.lockEntry(user), change);
     }
 
+    /** 이 기기로 들어간 방만 남기고 다른 기기의 방에서 나간다. */
+    public <T> T leaveOtherDevices(CurrentUser user, Supplier<T> change) {
+        return leaveThen(
+                () -> {
+                    var here = rooms.activeInSession(user.ownerSessionRef());
+                    return rooms.activeParticipations(user).stream()
+                            .filter(room -> !here.contains(room))
+                            .toList();
+                },
+                () -> rooms.lockEntry(user),
+                change);
+    }
+
     private <T> T leaveThen(
             Supplier<List<RoomParticipant>> active, Runnable lockEntry, Supplier<T> change) {
         for (int i = 0; i < LEAVE_ATTEMPTS; i++) {
@@ -69,9 +82,11 @@ public class MemberRooms {
                                 .sorted()
                                 .forEach(id -> rooms.room(id, true));
                         lockEntry.run();
+                        // 잠그기 전 목록에는 조회하는 사이에 들어온 이 기기의 참여가 섞일 수 있다. 잠근 뒤의 목록으로만 나간다.
+                        var leaving = active.get();
                         // 기다리는 동안 새로 들어간 방은 잠그지 않았으므로 처음부터 다시 한다.
-                        if (!found.containsAll(active.get())) return Optional.<T>empty();
-                        found.forEach(party::leaveWithoutToken);
+                        if (!found.containsAll(leaving)) return Optional.<T>empty();
+                        leaving.forEach(party::leaveWithoutToken);
                         return Optional.of(change.get());
                     });
             if (done.isPresent()) return done.get();

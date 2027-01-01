@@ -37,9 +37,12 @@ class RoomInviteController {
 
                     - `{code}`에는 링크 코드와 6자리 코드를 모두 쓸 수 있다.
                     - 로그인 없이 조회하므로 참여자 닉네임과 ID는 넣지 않는다.
-                    - 정원이 찬 방도 200을 반환한다. 화면은 `participants`와 `capacity`를 비교해 안내하고, `ROOM_FULL`은 입장 요청에서 반환한다.\
+                    - 만석인 방에서도 내보낸 계정에는 403을, 다른 사용자에게는 200을 반환한다. 화면은 `participants`와 `capacity`를 비교해 안내하고, `ROOM_FULL`은 입장 요청에서 반환한다.\
                     """)
     @ApiResponse(responseCode = "200", description = "유효한 초대", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "403",
+            description = "`ROOM_REENTRY_DENIED`: 방장이 내보낸 계정으로 같은 방의 초대 조회")
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 초대, 종료된 방")
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 짧은 시간에 너무 많이 조회함")
@@ -49,7 +52,7 @@ class RoomInviteController {
                     @PathVariable
                     String code,
             HttpServletRequest http) {
-        var preview = rooms.preview(code);
+        var preview = rooms.preview(code, CurrentUser.existing(http).orElse(null));
         CurrentUser.of(http);
         return preview;
     }
@@ -64,11 +67,22 @@ class RoomInviteController {
                     - 목소리 복제가 끝나기를 기다리지 않고 입장한다. 준비되기 전에는 기본 음성을 쓰고, 진행 상태는 WebSocket `voice_clone.status`로 알린다.\
                     """)
     @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 중복 참여 또는 기존 요청의 활성 본인이 아님")
+    @ApiResponse(
+            responseCode = "403",
+            description =
+                    """
+                    - `ROOM_REENTRY_DENIED`: 방장이 내보낸 계정으로 같은 방에 재입장 시도
+                    - `FORBIDDEN`: 중복 참여 또는 기존 요청의 활성 본인이 아님\
+                    """)
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(
             responseCode = "409",
-            description = "`ROOM_FULL`: 정원이 참. `ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요")
+            description =
+                    """
+                    - `ROOM_FULL`: 정원이 참
+                    - `ROOM_SESSION_CHANGED`: 재시도 전 기존 참여 상태 확인 필요
+                    - `IN_ROOM_ON_OTHER_DEVICE`: 회원이 다른 기기에서 방에 참여 중\
+                    """)
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 초대, 종료된 방")
     @ApiResponse(
             responseCode = "422",
@@ -87,6 +101,12 @@ class RoomInviteController {
                     String code,
             @Valid @RequestBody JoinByInviteRequest request,
             HttpServletRequest http) {
-        return rooms.join(code, request, () -> sessions.live(http));
+        return rooms.join(
+                code,
+                request,
+                allowNewGuest ->
+                        allowNewGuest
+                                ? sessions.live(http)
+                                : CurrentUser.existing(http).orElse(null));
     }
 }

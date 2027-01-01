@@ -36,10 +36,10 @@
 |---|---|---|---|---|---|---|
 | X | R001 | P0 | `GET /auth/google` | `login` | Google OAuth 시작 (302) | — |
 | X | R002 | P0 | `GET /auth/google/callback` | `login` | Google 로그인 복귀, 처음 온 사람은 가입 화면으로 이동 | — |
-| X | R003 | P0 | `POST /auth/email/code` | `login-code` | 인증번호 발송 (가입, 비밀번호 재설정) | — |
+| X | R003 | P0 | `POST /auth/email/code` | `login-code`, `password` | 인증번호 발송 (가입, 비밀번호 찾기) | — |
 | X | R004 | P0 | `POST /auth/signup` | `profile-setup` | 이메일 가입 | — |
 | X | R005 | P0 | `POST /auth/password/login` | `login` | 이메일·비밀번호 로그인 | — |
-| X | R006 | P0 | `POST /auth/password/reset` | `password` | 비밀번호 재설정 | — |
+| X | R006 | P0 | `POST /auth/password/reset` | `password` | 인증번호로 새 비밀번호 설정 | — |
 | X | R007 | P0 | `POST /auth/logout` | `set-account` | 이 기기만 로그아웃하고 참여 중인 방에서 퇴장 | — |
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
 | X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
@@ -74,11 +74,11 @@
 | O | R042 | P0 | `GET /rooms/{room_id}/glossary` | `glossary` | 방 용어 목록 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 방 토큰으로 조회, 다른 요청이 고치면 알림을 받아 다시 읽음 |
 | O | R043 | P0 | `POST /rooms/{room_id}/glossary` | `glossary` | 방 용어 등록·교정 및 버전 갱신 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 기본 용어 교정, 먼저 고친 사람이 있으면 409와 지금 번역 표시 후 다시 저장. 워커 적용은 미검증 |
 | X | R044 | P0 | `POST /rooms/{room_id}/glossary/preview` | `call-fix` | 저장 전 의미 변환 미리보기 | — |
-| X | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | — |
-| X | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | — |
-| X | R054 | P0 | `GET /servers/{server_id}` | `channel-text` | 서버·카테고리·채널·멤버 조회 | — |
-| X | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | — |
-| X | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | — |
+| O | R052 | P0 | `POST /servers` | `server-create` | 서버 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 커뮤니티 템플릿 서버 생성. 두 번 눌러도 하나만 생성 |
+| O | R053 | P0 | `GET /servers` | `home` | 내 서버 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 소유자와 멤버의 목록 확인. 실패 후 다시 시도는 화면 테스트로 확인 |
+| O | R054 | P0 | `GET /servers/{server_id}` | `channel-text` | 서버·카테고리·채널·멤버 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 채널 순서, 새로고침 후 같은 채널, 멤버에게 추가 버튼 숨김 확인 |
+| O | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 카테고리를 추가하고 목록 갱신 확인. 소유자가 아니면 403은 서버 시험으로 확인 |
+| O | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 글 채널을 추가하고 목록 갱신 확인 |
 | X | R057 | P0 | `POST /channels/{channel_id}/join` | `channel-voice` | 음성 채널 입장 | — |
 | X | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | — |
 | X | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | — |
@@ -141,14 +141,14 @@
 | 연동 | ID | 우선 | 메서드와 경로 | 대표 화면 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|
 | O | R022 | P0 | `POST /rooms` | `party-confirm` | 파티 생성과 초대 링크 발급 | [12/28 로컬](room-entry.md) `POST /guest-sessions` 204 후 약관·버전을 포함해 생성, 정원 검증, 응답 유실 후 같은 요청 복구와 세션 유실 시 거절 |
-| X | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | — |
+| O | R023 | P0 | `GET /rooms` | `home` | 게임·언어별 공개 파티와 빈자리 조회 | [12/30 로컬](room-entry.md#pp38-check) 회원 홈에서 게임·언어 검색과 입장, 만석 후 필터 유지·목록 갱신, 세션 만료 시 로그인 이동 확인. Google만 시험용 인증 서버 사용 |
 | O | R024 | P0 | `GET /rooms/{room_id}` | `call-reconnect` | 재접속 시 방·인원·개인 설정 복원 | [12/28 로컬](room-entry.md) 입장 후 참여자와 내 설정 조회, 인증 누락 후 재시도. 새로고침 복귀·음성 재접속은 미검증 |
-| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력 |
+| O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력. [12/31 로컬](room-entry.md#pp38-check) 내보낸 계정은 403 안내 후 입장 요청 없이 홈 복귀 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
-| X | R031 | P0 | `PATCH /rooms/{room_id}` | `party-confirm` | 방 공개 범위 변경 | — |
+| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인 |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
-| X | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `call-member` | 참여자 내보내기·재입장 제한 | — |
+| O | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `party-call` | 참여자 내보내기·재입장 제한 | [12/30 로컬](room-entry.md#pp38-check) 게스트 통화 해제·초대 교체, 권한 거부와 자진 퇴장 경합, 시험 계정 재로그인 후 목록·링크·숫자 코드 입장 거부 확인 |
 | O | R136 | P0 | `GET /room-sessions/current` | `call-reconnect` | 현재 참여 중인 방 조회 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 게스트 참여·활성 탭 조회, 세션이 없을 때 새 입장 없이 안내 |
 | O | R137 | P0 | `POST /room-sessions/resume` | `call-reconnect` | 기존 참여자로 복귀 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 새로고침과 만석 초대에서 동일 참여자 복귀, 이전 통화 이동 취소와 상태 변경 시 409 재확인 |
 | O | R138 | P0 | `PUT /rooms/{room_id}/participants/me/call` | `channel-voice` | 통화 연결 또는 방 대기 전환 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) LiveKit 연결과 방 대기 전환, 같은 변경 번호의 뒤늦은 요청 409 후 재조회·갱신, 첫 연결 보고 503 모의 후 대기 전환·65초 뒤 자리 유지 |
@@ -158,7 +158,7 @@
 | X | R099 | P0 | `GET /friend-requests` | `friend-requests` | 받은·보낸 요청 목록 | — |
 | X | R100 | P0 | `POST /friend-requests/{request_id}/accept` | `friend-requests` | 요청 수락 | — |
 | X | R101 | P0 | `POST /friend-requests/{request_id}/decline` | `friend-requests` | 요청 거절 | — |
-| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 포함) | — |
+| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 확인 시 포함) | — |
 | X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
 | X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | — |
@@ -170,13 +170,13 @@
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
-| O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 |
-| X | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | — |
-| X | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | — |
-| X | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | — |
-| X | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | — |
-| O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 |
-| O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 |
+| O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
+| O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도 |
+| O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403 |
+| O | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순서·이름 수정 200·권한 변경 후 403 |
+| O | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 삭제 204·403·404 재조회 |
+| O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
+| O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
 | X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
@@ -195,9 +195,9 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
 | O | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | [12/28 로컬](room-entry.md) 신규 입장 시 방장 목록 갱신, 응답 유실 후 재시도 시 중복 알림 없음 |
-| X | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | 12/28 자진 퇴장 후 다른 브라우저에서 명단 갱신 확인. 내보내기 미검증 |
+| O | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | [12/30 로컬](room-entry.md#pp38-check) 자진 퇴장 시 명단 갱신, 내보내기 시 양쪽 브라우저에서 removed 수신과 대상 퇴장 확인 |
 | X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
-| X | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. 공개 범위 변경 미검증 |
+| O | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. [12/30 로컬](room-entry.md#pp38-check) 공개 전환 시 참여자 화면 갱신, 비방장 변경 거부 확인 |
 | X | W05 | P0 | 상철 | 방 | S→C `glossary.updated` | 방 용어 등록·교정·삭제 | — |
 | X | W06 | P0 | 지호 | 방 | S→C `interpretation.status` | 통역 장애·복구 | — |
 | X | W07 | P0 | 소희 | 방 | S→C `voice_clone.status` | 목소리 복제 상태 변경 | — |
@@ -251,6 +251,7 @@ REST 합계에 포함하지 않는다. 내부 HTTP는 워커가 Spring Boot에 �
 
 - **게스트 세션과 동의**　[POST /guest-sessions](../backend/src/main/java/com/pingpong/api/auth/GuestSessionController.java#L28) · [POST /guest-consents](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L52) · [PUT /guest-consents/{entryId}/transcript](../backend/src/main/java/com/pingpong/api/consent/GuestConsentController.java#L66)
 - **Google 가입**　[GET·POST /auth/google/signup](../backend/src/main/java/com/pingpong/api/auth/AuthController.java) · [명세](api/p0/auth-profile-call.md#get-authgooglesignup)
+- **이메일 가입의 인증번호 확인**　[POST /auth/email/verify](../backend/src/main/java/com/pingpong/api/auth/AuthController.java) · [명세](api/p0/auth-profile-call.md#post-authemailverify)
 - **방의 복제 설정**　[GET /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L34) · [PUT /rooms/{room_id}/participants/me/voice-sample](../backend/src/main/java/com/pingpong/api/voice/RoomVoiceController.java#L39)
 - **샘플 검증과 미리 듣기**　[POST /voice-samples/{id}/recognize](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L34) · [POST /voice-samples/{id}/preview](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L52) · [POST /internal/voice-clones/check](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L62) · [POST /internal/voice-clones/reference](../backend/src/main/java/com/pingpong/api/voice/VoiceCloneController.java#L70) · [GET /voice-samples/{id}/availability](../backend/src/main/java/com/pingpong/api/voice/VoiceSampleController.java#L64)
 

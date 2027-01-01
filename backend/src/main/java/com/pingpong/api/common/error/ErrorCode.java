@@ -14,6 +14,9 @@ public enum ErrorCode {
 
     // 계정
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "로그인하지 못했습니다."),
+    PASSWORD_RESET_REQUIRED(HttpStatus.FORBIDDEN, "비밀번호를 여러 번 틀렸습니다. 비밀번호 찾기로 새 비밀번호를 정해 주세요."),
+    PASSWORD_NOT_ALLOWED(
+            HttpStatus.UNPROCESSABLE_CONTENT, "너무 짧거나 길거나 흔한 비밀번호입니다. 다른 비밀번호를 정해 주세요."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "인증번호가 맞지 않거나 만료되었습니다."),
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "다른 닉네임을 골라 주세요."),
@@ -27,6 +30,7 @@ public enum ErrorCode {
     ROOM_SESSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "연결 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     IN_ROOM_ON_OTHER_DEVICE(HttpStatus.CONFLICT, "다른 기기에서 이 계정으로 방에 참여 중입니다."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),
+    ROOM_REENTRY_DENIED(HttpStatus.FORBIDDEN, "방장이 내보낸 계정은 이 방이 끝날 때까지 다시 입장할 수 없습니다."),
     CONSENT_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "필수 동의가 필요합니다."),
     CALL_ENDED(HttpStatus.GONE, "이미 끝난 통화입니다."),
 

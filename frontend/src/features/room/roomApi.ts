@@ -6,6 +6,8 @@ import { entryNoticeBody } from "../onboarding/roomEntryNotice";
 import {
   langSchema as language,
   roomDetailSchema,
+  roomInfoSchema,
+  type RoomInfo,
   inviteLink as link,
   invitePath,
   roomCode as code,
@@ -120,6 +122,54 @@ function roomTransport(path: string, init: RequestInit) {
   return fetch(apiOrigin() + path, { ...init, credentials: "omit" });
 }
 const roomRequest = createApi(roomTransport);
+
+const publicParties = z
+  .object({
+    items: z.array(
+      invitePreview
+        .extend({
+          invite_code: id.refine((value) => !code.safeParse(value).success),
+        })
+        .refine(
+          (item) => item.participants > 0 && item.participants < item.capacity,
+        )
+        .transform(({ invite_code, ...item }) => ({
+          ...item,
+          inviteCode: invite_code,
+        })),
+    ),
+    next_before: z.string().min(1).nullable(),
+  })
+  .transform(({ items, next_before }) => ({ items, nextBefore: next_before }));
+
+export function searchPublicParties(
+  game: string,
+  lang: string,
+  before: string | null,
+  signal: AbortSignal,
+) {
+  requireRoomConnection();
+  return api("R023", publicParties, {
+    query: {
+      ...(game && { game }),
+      ...(lang && { lang }),
+      ...(before && { before }),
+    },
+    signal,
+  });
+}
+
+export function updateRoomVisibility(
+  session: RoomSession,
+  visibility: RoomInfo["visibility"],
+) {
+  requireRoomConnection();
+  return roomRequest("R031", roomInfoSchema, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    body: { visibility },
+  });
+}
 
 export function previewInvite(code: string, signal?: AbortSignal) {
   if (!invitePath.test("/i/" + code))
@@ -265,6 +315,13 @@ export function leaveRoom(session: RoomSession) {
     headers: { Authorization: "Bearer " + session.roomToken },
   });
 }
+export function removeParticipant(session: RoomSession, participantId: string) {
+  requireRoomConnection();
+  return roomRequest("R033", z.undefined(), {
+    params: { room_id: session.roomId, participant_id: participantId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+  });
+}
 export function issueCode(session: RoomSession) {
   return roomRequest(
     "R032",
@@ -337,6 +394,16 @@ export function roomEntryError(error: unknown) {
   return roomError(error);
 }
 
+export function isReentryDenied(
+  error: unknown,
+): error is ApiError & { code: "ROOM_REENTRY_DENIED" } {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.code === "ROOM_REENTRY_DENIED"
+  );
+}
+
 export function inRoomElsewhere(error: unknown) {
   return error instanceof ApiError && error.code === "IN_ROOM_ON_OTHER_DEVICE";
 }
@@ -369,6 +436,8 @@ export function roomError(error: unknown) {
     ACCOUNT_UNAVAILABLE:
       "로그인 상태를 확인하지 못해 입장하지 않았어요. 다시 시도해 주세요.",
     ROOM_FULL: "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.",
+    ROOM_REENTRY_DENIED:
+      "방장이 회원님을 내보냈어요. 이 방이 끝날 때까지 같은 계정으로 다시 입장할 수 없어요.",
     CONSENT_REQUIRED: "이용약관과 음성 사용 및 AI 통역 처리에 동의해 주세요.",
     FORBIDDEN: "접근 권한이 없어요.",
     INVALID_REQUEST: "방 이름과 닉네임 등 입력 내용을 확인해 주세요.",

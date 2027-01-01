@@ -1,0 +1,389 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
+import {
+  currentMember,
+  noteLoginRequired,
+  useMember,
+} from "../account/account";
+import {
+  clearReturnPath,
+  readReturnPath,
+  friendDraft,
+  rememberFriendRequest,
+} from "../account/returnPath";
+import { RoomAvatar } from "../room/RoomAvatar";
+import { RoomDialog } from "../room/RoomDialog";
+import { useSession } from "../room/session";
+import {
+  answerRequest,
+  friendError,
+  listFriends,
+  listRequests,
+  removeFriend,
+  sendRequest,
+  type Friend,
+} from "./friendApi";
+import "./friends.css";
+
+function Profile({
+  person,
+  detail,
+  children,
+}: {
+  person: Friend;
+  detail: string;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="friend-row">
+      <RoomAvatar nickname={person.nickname} />
+      <div>
+        <strong>{person.nickname}</strong>{" "}
+        <span className="mut">#{person.tag}</span>
+        <small>{detail}</small>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function AddFriend({
+  pending = false,
+  send,
+}: {
+  pending?: boolean;
+  send?: (name: string, tag: string) => void;
+}) {
+  const navigate = useNavigate();
+  const inRoom = useSession((s) => !!s.current);
+  const [draft] = useState(() => {
+    const saved = send ? readReturnPath() : null;
+    return saved && "draft" in saved
+      ? friendDraft.safeParse(saved.draft).data
+      : null;
+  });
+  useEffect(() => {
+    if (draft) clearReturnPath();
+  }, [draft]);
+  const [nickname, setNickname] = useState(draft?.nickname ?? "");
+  const [tag, setTag] = useState(draft?.tag ?? "");
+  const [saveFailed, setSaveFailed] = useState(false);
+  const valid = friendDraft.safeParse({ nickname, tag }).success;
+  return (
+    <form
+      className="friend-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending || !valid) return;
+        if (send) send(nickname.trim(), tag);
+        else if (rememberFriendRequest(nickname.trim(), tag))
+          void navigate(inRoom ? "/rooms/current" : "/screens/login");
+        else setSaveFailed(true);
+      }}
+    >
+      {!send && (
+        <p>
+          친구 요청은 회원만 보낼 수 있어요. 상대 닉네임과 식별번호는 이 탭에
+          임시 저장돼요. 30분 안에 로그인하면 복원되고, 방에 새로 입장하면
+          삭제돼요.{" "}
+          {inRoom
+            ? "상대를 저장한 뒤 방에서 나가 로그인해 주세요."
+            : "로그인하거나 가입한 후 상대를 확인하고 요청을 보내세요."}
+        </p>
+      )}
+      {draft && <p>로그인 전에 입력한 상대를 확인한 뒤 요청을 보내세요.</p>}
+      <div className="friend-fields">
+        <label className="fld">
+          닉네임
+          <input
+            className="rev-input"
+            required
+            placeholder="20자 이내"
+            autoComplete="off"
+            disabled={pending}
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+          />
+        </label>
+        <label className="fld">
+          식별번호
+          <input
+            className="rev-input"
+            required
+            placeholder="숫자 4자리"
+            inputMode="numeric"
+            autoComplete="off"
+            pattern="[0-9]{4}"
+            maxLength={4}
+            disabled={pending}
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+          />
+        </label>
+        <button className="btn pri" type="submit" disabled={pending || !valid}>
+          {send
+            ? "친구 요청 보내기"
+            : inRoom
+              ? "저장하고 방으로 돌아가기"
+              : "로그인·가입 후 계속"}
+        </button>
+      </div>
+      {nickname && !friendDraft.shape.nickname.safeParse(nickname).success && (
+        <p role="alert">
+          닉네임은 앞뒤 공백을 제외하고 1~20자로 입력해 주세요. 잘못된 문자는
+          사용할 수 없어요.
+        </p>
+      )}
+      {saveFailed && (
+        <p role="alert">
+          이 브라우저에서 입력을 저장할 수 없어요.{" "}
+          <Link to={inRoom ? "/rooms/current" : "/screens/login"}>
+            로그인 후 다시 입력하기
+          </Link>
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function FriendPanel({ requests }: { requests: boolean }) {
+  const member = useMember();
+  const current = useSession((s) => s.current);
+  return (
+    <div className="pg-s web-content friend-panel">
+      <nav className="fb" aria-label="관련 화면">
+        <Link
+          className="btn"
+          to={requests ? "/screens/friends" : "/screens/friend-requests"}
+        >
+          {requests ? "친구 목록" : "친구 요청"}
+        </Link>
+        {!requests && (
+          <>
+            <Link className="btn" to="/screens/dm-group">
+              그룹 대화 만들기
+            </Link>
+            <Link className="btn" to="/screens/blocked">
+              차단 목록
+            </Link>
+          </>
+        )}
+        {!current && !member && (
+          <Link className="btn" to="/screens/login">
+            로그인
+          </Link>
+        )}
+        {current && !member && (
+          <Link className="btn" to="/rooms/current">
+            방으로 돌아가기
+          </Link>
+        )}
+      </nav>
+      {member ? (
+        <>
+          <p>
+            내 프로필{" "}
+            <strong>
+              {member.nickname} #{member.tag}
+            </strong>
+          </p>
+          <MemberPanel
+            key={member.userId + ":" + requests}
+            userId={member.userId}
+            requests={requests}
+          />
+        </>
+      ) : (
+        <AddFriend />
+      )}
+    </div>
+  );
+}
+
+function MemberPanel({
+  userId,
+  requests,
+}: {
+  userId: string;
+  requests: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const [remove, setRemove] = useState<Friend | null>(null);
+  const client = useQueryClient();
+  function loginError(error: unknown): never {
+    if (currentMember()?.userId === userId) noteLoginRequired(error);
+    throw error;
+  }
+  const query = useQuery({
+    queryKey: ["friends", userId, requests],
+    queryFn: async ({ signal }) =>
+      (requests ? listRequests(signal) : listFriends(signal)).catch(loginError),
+    gcTime: 0,
+    retry: false,
+    networkMode: "always",
+  });
+  const action = useMutation({
+    mutationFn: (change: () => Promise<string>) => change().catch(loginError),
+    retry: false,
+    networkMode: "always",
+    onSettled: () => {
+      if (currentMember()?.userId === userId)
+        return client.invalidateQueries({ queryKey: ["friends", userId] });
+    },
+  });
+  const busy = action.isPending || query.isPending;
+  const data = query.data;
+  const filter = search.trim().toLowerCase();
+  const friends =
+    data && "items" in data
+      ? data.items.filter((person) =>
+          (person.nickname + "#" + person.tag).toLowerCase().includes(filter),
+        )
+      : [];
+
+  return (
+    <>
+      {requests && (
+        <AddFriend
+          pending={busy}
+          send={(nickname, tag) =>
+            action.mutate(() => sendRequest(nickname, tag))
+          }
+        />
+      )}
+      <div className="fb">
+        {!requests && (
+          <input
+            type="search"
+            className="rev-input"
+            aria-label="친구 검색"
+            placeholder="닉네임 또는 식별번호 검색"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        )}
+        <button
+          className="btn"
+          disabled={query.isFetching || busy}
+          onClick={() => {
+            action.reset();
+            void query.refetch();
+          }}
+        >
+          새로고침
+        </button>
+      </div>
+      {action.isError && <p role="alert">{friendError(action.error)}</p>}
+      {action.isSuccess && <p role="status">{action.data}</p>}
+      {query.isPending && <p role="status">목록을 불러오고 있어요.</p>}
+      {query.isError && <p role="alert">{friendError(query.error)}</p>}
+      {data && "received" in data && (
+        <>
+          <section>
+            <h2>받은 요청 · {data.received.length}</h2>
+            {!data.received.length && (
+              <p className="mut">받은 친구 요청이 없어요.</p>
+            )}
+            <ul>
+              {data.received.map((item) => (
+                <Profile
+                  key={item.requestId}
+                  person={item.fromUser}
+                  detail="응답 대기 중"
+                >
+                  <button
+                    className="btn pri"
+                    disabled={busy}
+                    onClick={() =>
+                      action.mutate(() => answerRequest(item.requestId, true))
+                    }
+                  >
+                    수락
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() =>
+                      action.mutate(() => answerRequest(item.requestId, false))
+                    }
+                  >
+                    거절
+                  </button>
+                </Profile>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h2>보낸 요청 · {data.sent.length}</h2>
+            {!data.sent.length && (
+              <p className="mut">보낸 친구 요청이 없어요.</p>
+            )}
+            <ul>
+              {data.sent.map((item) => (
+                <Profile
+                  key={item.requestId}
+                  person={item.toUser}
+                  detail="수락 대기 중"
+                />
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+      {data && "items" in data && (
+        <section>
+          <h2>친구 목록 · {friends.length}</h2>
+          {!friends.length && (
+            <p className="web-empty">
+              {filter ? "검색 결과가 없어요." : "아직 추가한 친구가 없어요."}
+            </p>
+          )}
+          <ul>
+            {friends.map((person) => (
+              <Profile
+                key={person.userId}
+                person={person}
+                detail={
+                  person.status === "online"
+                    ? "온라인"
+                    : person.status === "offline"
+                      ? "오프라인"
+                      : "활동 상태 미확인"
+                }
+              >
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => setRemove(person)}
+                >
+                  친구 삭제
+                </button>
+              </Profile>
+            ))}
+          </ul>
+        </section>
+      )}
+      {remove && (
+        <RoomDialog title="친구 삭제" close={() => setRemove(null)}>
+          <p>
+            {remove.nickname} #{remove.tag}님을 삭제하면 서로의 친구 목록에서
+            사라져요.
+          </p>
+          <footer className="cr-actions">
+            <button onClick={() => setRemove(null)}>취소</button>
+            <button
+              className="cr-destructive"
+              onClick={() => {
+                setRemove(null);
+                action.mutate(() => removeFriend(remove.userId));
+              }}
+            >
+              삭제
+            </button>
+          </footer>
+        </RoomDialog>
+      )}
+    </>
+  );
+}

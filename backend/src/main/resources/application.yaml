@@ -51,6 +51,10 @@ google:
   token-uri: https://oauth2.googleapis.com/token
   jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
 
+mail:
+  # AWS SES 에 인증해 둔 도메인이다. 비우면 서버는 뜨고 인증번호 발송만 실패한다. 로컬(bootRun)의 기본값은 빈 값이다.
+  from: ${MAIL_FROM:PingPong <noreply@ping-pong.tech>}
+
 livekit:
   # 비밀 값이 아니다. 로컬에서는 .env 의 주소를 쓰고, 배포 환경에는 이 변수가 없어 기본값을 쓴다.
   url: ${LIVEKIT_URL:https://livekit.ping-pong.tech}

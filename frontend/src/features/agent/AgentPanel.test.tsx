@@ -19,9 +19,11 @@ import * as roomApi from "../room/roomApi";
 import { useSession } from "../room/session";
 
 const member = {
+  userId: "u_1",
   nickname: "연습회원",
   tag: "1234",
   email: null,
+  hasPassword: false,
   speakLang: "ko" as const,
   listenLang: "en" as const,
   aiProcessing: true,
@@ -62,8 +64,12 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (init.body) sent.push({ path, body: JSON.parse(String(init.body)) });
+    // 홈 메뉴가 내 서버를 읽는다.
+    if (path === "/api/v1/servers") return Response.json({ items: [] });
     if (path === "/api/v1/rooms/draft") return answer();
-    if (path === "/api/v1/rooms") return create();
+    if (path === "/api/v1/rooms" && init.method === "GET")
+      return Response.json({ items: [], next_before: null });
+    if (path === "/api/v1/rooms" && init.method === "POST") return create();
     return new Response(null, { status: 204 });
   });
 });

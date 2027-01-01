@@ -5,8 +5,10 @@ import {
   currentRoomSession,
   defaultRoomApi,
   issueCode,
+  updateRoomVisibility,
   requireRoomConnection,
   leaveRoom,
+  removeParticipant,
   roomError,
   type FetchRoomDetail,
   type RoomSession,
@@ -45,10 +47,13 @@ export type RoomSessionState = {
   removedByHost: boolean;
   left: boolean;
   leaving: boolean;
+  removing: boolean;
   leaveError: string | null;
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
+  changingVisibility: boolean;
+  visibilityError: string | null;
   issuingCode: boolean;
   issueError: string | null;
   codeBeforeIssue: string | null;
@@ -74,10 +79,13 @@ const initialSessionState: RoomSessionState = {
   removedByHost: false,
   left: false,
   leaving: false,
+  removing: false,
   leaveError: null,
   syncErrorCode: null,
   room: null,
   invite: null,
+  changingVisibility: false,
+  visibilityError: null,
   issuingCode: false,
   issueError: null,
   codeBeforeIssue: null,
@@ -122,26 +130,131 @@ export function refreshRoomForCall() {
   return refresh?.();
 }
 
+function isCurrentHost(session: RoomSession, generation: number) {
+  const state = useRoomSession.getState();
+  return (
+    generation === sessionGeneration &&
+    useSession.getState().current?.roomToken === session.roomToken &&
+    state.roomId === session.roomId &&
+    state.myParticipantId === session.participantId &&
+    state.room?.hostParticipantId === session.participantId
+  );
+}
+
+export async function changeRoomVisibility(
+  session: RoomSession,
+  visibility: RoomInfo["visibility"],
+) {
+  const generation = sessionGeneration;
+  const state = useRoomSession.getState();
+  if (
+    !isCurrentHost(session, generation) ||
+    state.changingVisibility ||
+    state.leaving ||
+    state.room?.visibility === visibility
+  )
+    return;
+  useRoomSession.setState({ changingVisibility: true, visibilityError: null });
+  try {
+    const updated = await updateRoomVisibility(session, visibility);
+    if (!isCurrentHost(session, generation)) return;
+    if (
+      updated.hostParticipantId !== session.participantId ||
+      updated.visibility !== visibility
+    ) {
+      throw new ApiError("INVALID_RESPONSE", 200);
+    }
+    // 더 늦게 온 HTTP 응답으로 승계나 공개 범위 변경 알림을 덮어쓰지 않는다.
+    if (useRoomSession.getState().room === state.room)
+      useRoomSession.setState({ room: updated });
+    if (activeSync || useRoomSession.getState().room?.visibility !== visibility)
+      await refreshRoomSession();
+  } catch (error) {
+    if (!isCurrentHost(session, generation)) return;
+    if (roomAccessError(error) === "ROOM_TOKEN_INVALID") {
+      endSession("ROOM_TOKEN_INVALID");
+      return;
+    }
+    useRoomSession.setState({ visibilityError: roomError(error) });
+    // 권한이 바뀌거나 변경 결과만 유실됐을 수 있어 최신 상태를 확인한다.
+    if (navigator.onLine !== false) await refreshRoomSession();
+  } finally {
+    if (generation === sessionGeneration)
+      useRoomSession.setState({ changingVisibility: false });
+  }
+}
+
+// 게스트인지 알려 주지 않는 계약이므로 내보내기 뒤에는 방장만 새 초대를 조회한다.
+function refreshAfterRemoval() {
+  useRoomSession.setState({
+    invite: null,
+    issueError: null,
+    codeBeforeIssue: null,
+  });
+  return refreshRoomSession();
+}
+
+export async function removeRoomParticipant(
+  session: RoomSession,
+  participantId: string,
+) {
+  const generation = sessionGeneration;
+  const state = useRoomSession.getState();
+  if (
+    !isCurrentHost(session, generation) ||
+    state.leaving ||
+    state.removing ||
+    state.issuingCode ||
+    participantId === session.participantId ||
+    !Object.hasOwn(state.participants, participantId)
+  )
+    return "참여자와 방장 권한을 다시 확인해 주세요.";
+  useRoomSession.setState({ removing: true });
+  try {
+    await removeParticipant(session, participantId);
+    // 소켓 알림이 먼저 도착한 경우 이미 새 초대를 조회하고 있다.
+    if (
+      isCurrentHost(session, generation) &&
+      Object.hasOwn(useRoomSession.getState().participants, participantId)
+    ) {
+      await refreshAfterRemoval();
+    }
+    return null;
+  } catch (error) {
+    if (!isCurrentHost(session, generation)) return null;
+    const rejection = roomAccessError(error);
+    if (rejection === "ROOM_TOKEN_INVALID") {
+      endSession(rejection);
+      return null;
+    }
+    if (
+      error instanceof ApiError &&
+      error.code === "CLIENT_OFFLINE" &&
+      error.status === 0
+    )
+      return roomError(error);
+    // 결과가 유실되어도 내보내기를 되풀이하지 않고 명단과 초대를 함께 확인한다.
+    await refreshAfterRemoval();
+    if (rejection === "NOT_FOUND") return "이미 방을 나간 참여자예요.";
+    if (rejection === "FORBIDDEN") return "참여자를 내보낼 권한이 없어요.";
+    return "내보내기 결과를 확인하지 못했어요. 참여자 목록을 다시 확인해 주세요.";
+  } finally {
+    if (generation === sessionGeneration)
+      useRoomSession.setState({ removing: false });
+  }
+}
+
 // 생성 직후와 초대창이 같은 발급 상태를 사용한다. 표시한 코드가 이미 바뀌었다면 재발급하지 않는다.
 export async function issueRoomCode(
   session: RoomSession,
   displayedCode: string | null,
 ) {
   const generation = sessionGeneration;
-  function isHost() {
-    const state = useRoomSession.getState();
-    return (
-      generation === sessionGeneration &&
-      useSession.getState().current?.roomToken === session.roomToken &&
-      state.roomId === session.roomId &&
-      state.myParticipantId === session.participantId &&
-      state.room?.hostParticipantId === session.participantId
-    );
-  }
   const state = useRoomSession.getState();
   if (
-    !isHost() ||
+    !isCurrentHost(session, generation) ||
     state.issuingCode ||
+    state.removing ||
     state.leaving ||
     state.invite?.roomCode !== displayedCode
   )
@@ -154,9 +267,13 @@ export async function issueRoomCode(
   try {
     requireRoomConnection();
     const code = await issueCode(session);
-    if (isHost()) updateRoomCode(code);
+    if (!isCurrentHost(session, generation)) return;
+    // 다른 탭의 내보내기로 링크가 교체됐다면 늦게 받은 숫자 코드도 신뢰하지 않는다.
+    if (useRoomSession.getState().invite?.inviteUrl !== state.invite.inviteUrl)
+      await refreshRoomSession();
+    else updateRoomCode(code);
   } catch (error) {
-    if (!isHost()) return;
+    if (!isCurrentHost(session, generation)) return;
     // 방장 권한만 바뀌었을 수 있으므로 발급을 반복하지 않고 방 정보만 확인한다.
     if (roomAccessError(error)) {
       useRoomSession.setState({
@@ -706,6 +823,15 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         event.data.participantId === useRoomSession.getState().myParticipantId
       ) {
         endSession("ROOM_TOKEN_INVALID", event.data.reason);
+        return;
+      }
+      if (
+        event.type === "participant.left" &&
+        event.data.reason === "removed" &&
+        (!before.room ||
+          before.room.hostParticipantId === before.myParticipantId)
+      ) {
+        void refreshAfterRemoval();
         return;
       }
       // 승계 알림에는 방장 전용 초대 정보가 없다. 승계 이전의 조회도 교체한다.

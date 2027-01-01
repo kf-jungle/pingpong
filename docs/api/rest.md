@@ -53,17 +53,18 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 |---|---|---|---|---|
 | P0 | GET | `/auth/google` | Google OAuth 시작 (302) | Public |
 | P0 | GET | `/auth/google/callback` | Google OAuth 콜백. 회원은 로그인, 처음 온 사람은 가입 화면으로 이동 (302) | Public |
-| P0 | GET | `/auth/google/signup` | 가입 대기 중인 Google 이메일 조회 | 가입 대기 세션 |
+| P0 | GET | `/auth/google/signup` | 가입 대기 중인 이메일 조회. Google과 이메일 가입이 함께 쓴다 | 가입 대기 세션 |
 | P0 | POST | `/auth/google/signup` | Google 가입 완료와 로그인 | 가입 대기 세션 |
 | P0 | POST | `/auth/email/code` | 인증번호 발송 (가입, 비밀번호 재설정) | Public |
-| P0 | POST | `/auth/signup` | 이메일 가입 | Public |
-| P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인 | Public |
-| P0 | POST | `/auth/password/reset` | 비밀번호 재설정 | Public |
+| P0 | POST | `/auth/email/verify` | 가입용 인증번호 확인과 가입 대기 시작 | Public |
+| P0 | POST | `/auth/signup` | 이메일 가입 완료와 로그인 | 가입 대기 세션 |
+| P0 | POST | `/auth/password/login` | 이메일·비밀번호 로그인. 연속 5번 틀리면 잠금 | Public |
+| P0 | POST | `/auth/password/reset` | 인증번호로 새 비밀번호 설정. 모든 기기에서 로그아웃하고 방에서 퇴장 | Public |
 | P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
 | P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
-| P0 | PUT | `/me/password` | 비밀번호 변경 | User |
+| P0 | PUT | `/me/password` | 비밀번호 변경. 다른 기기에서 로그아웃하고 방에서 퇴장 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
 | P1 | GET | `/me/privacy` | 개인정보·수신 범위 조회 | User |
@@ -94,7 +95,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
 | P0 | PATCH | `/rooms/{room_id}` | 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1 | Host |
 | P0 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급. 이전 6자리 코드만 만료 | Host |
-| P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 재입장 제한, 게스트는 초대 교체 | Host |
+| P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 계정별 재입장 제한, 게스트는 초대 교체 | Host |
 
 ## 4. 통화 · 통역 설정
 
@@ -144,7 +145,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | POST | `/servers` | 서버 생성. P1에서 `visibility` 추가 (생략하면 private) | User |
+| P0 | POST | `/servers` | 서버 생성. `template`으로 처음 채널 구성 선택. P1에서 `visibility` 추가 (생략하면 private) | User |
 | P0 | GET | `/servers` | 내 서버 목록 | User |
 | P0 | GET | `/servers/{server_id}` | 서버·카테고리·채널·멤버 조회 | Member |
 | P0 | POST | `/servers/{server_id}/categories` | 카테고리 생성 | Owner |
@@ -173,17 +174,17 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ## 7. 멤버 · 역할
 
-PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#member-admin)을 따른다. 사용자 정의 역할과 순서는 PP-103에서 다룬다.
+[기본 역할과 관리자 변경](#member-admin) · [서버별 역할과 겸임](#custom-roles)
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
 | P1 | GET | `/servers/{server_id}/members` | 멤버 목록 (역할 포함) | Member |
 | P1 | GET | `/servers/{server_id}/roles` | 역할 목록 | Member |
-| P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | 권한 |
-| P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | 권한 |
-| P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | 권한 |
-| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner (admin) |
-| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner (admin) |
+| P1 | POST | `/servers/{server_id}/roles` | 역할 생성 (이름, 색상, 권한) | Owner |
+| P1 | PATCH | `/servers/{server_id}/roles/{role_id}` | 역할 수정, 순서 변경 | Owner |
+| P1 | DELETE | `/servers/{server_id}/roles/{role_id}` | 역할 삭제 | Owner |
+| P1 | PUT | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 부여 | Owner |
+| P1 | DELETE | `/servers/{server_id}/members/{user_id}/roles/{role_id}` | 역할 회수 | Owner |
 
 <a id="member-admin"></a>
 
@@ -199,10 +200,33 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 | `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
 | `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
 | `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
+| `members[].role_ids` | 문자열 배열 | 해당 멤버가 맡은 서버별 역할 ID를 상위부터 나열한다. 기본 역할과 관리자는 제외하며, 배정이 없으면 빈 배열이다. |
 
-**R077·R078** 서버 소유자가 다른 멤버의 관리자 권한을 지정하거나 회수한다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
+**R077·R078** 서버 소유자가 다른 멤버에게 관리자 또는 해당 서버의 역할을 부여하거나 회수한다. `role_id`는 `admin` 또는 R073의 역할 ID다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
 
 세 경로 모두 요청자를 로그인 세션으로 식별한다. 로그인하지 않았으면 401 `LOGIN_REQUIRED`, 서버에 속하지 않으면 403 `FORBIDDEN`이다. 소유자가 아닌 사람의 변경과 소유자 본인에 대한 변경도 403이다. 소유자가 서버에 없는 대상을 지정하거나 지원하지 않는 역할 ID를 사용하면 404 `NOT_FOUND`다.
+
+<a id="custom-roles"></a>
+
+### 서버별 역할과 겸임
+
+**R073** 멤버가 조회하면 200과 [역할 목록](../../contracts/member/roles.response.json)을 받는다. `server_id`는 요청한 서버 ID다. `roles`에는 직접 만든 역할만 순서대로 들어가며 처음에는 빈 배열이다.
+
+| 역할 필드 | 형식과 의미 |
+|---|---|
+| `role_id` | 서버가 발급하는 문자열. 이름이나 순서를 바꿔도 유지된다. |
+| `name` | 앞뒤 공백을 제거한 표시 이름, 1~40자 |
+| `color` | `#` 다음에 16진수 여섯 자리. 예를 들어 `#2563EB` |
+| `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
+| `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
+| `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
+
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 네 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
+- **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
+- 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
+
+겸임하면 각 관리 권한을 하나 이상의 역할이 허용하는지 검사한다. 멤버 관리는 두 사람의 가장 높은 역할을 비교해 소유자, 관리자, 서버별 역할, 일반 멤버 순으로 엄격히 하위인 대상만 허용한다. 순위 변경·회수·삭제 후 다음 요청에서 다시 계산한다. 역할 변경은 소유자만 가능하다.
 
 ## 8. 채팅 · 파일
 
@@ -232,11 +256,11 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P0 | POST | `/friend-requests` | 친구 요청 (닉네임 + 식별번호) | User |
+| P0 | POST | `/friend-requests` | [친구 요청·역방향 자동 수락](p0/room-friend-dm-file.md#post-friend-requests) (닉네임 + 식별번호) | User |
 | P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
 | P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
 | P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
-| P0 | GET | `/friends` | 친구 목록 (활동 상태 포함) | User |
+| P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
@@ -338,7 +362,8 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 - **12/30 필수**　방 생성 후 방장이 `POST /rooms/r_7/invite-code`를 빈 본문으로 요청한다. 응답 예시는 `{"room_code":"042731"}`이다. 앞자리 0을 보존하는 문자열을 쓴다. 재발급 시 기존 6자리 코드는 만료되며 링크 코드는 유지한다.
 - **1/6 필수**　로그인한 사용자가 `GET /rooms?game=pubg&lang=ko`로 빈자리가 있는 공개 파티를 조회한다. 목록에는 링크 코드를 넣는다.
 - 두 코드 모두 `POST /invites/{code}/join`으로 입장한다. 입장 시 권한과 정원을 다시 검사한다. 만석은 `409 ROOM_FULL`, 만료된 초대는 `410 INVITE_EXPIRED`다. `visibility`를 public에서 private으로 바꾸면 목록에서만 숨기고 기존 초대는 유지한다.
-- 내보낸 회원은 방이 끝날 때까지 계정 기준으로 `403 FORBIDDEN`을 반환한다. 게스트를 내보내면 링크 코드와 발급된 6자리 코드를 모두 교체한다. 다른 초대자도 새 코드가 필요하며 새 초대를 얻은 게스트의 신원까지 판별할 수는 없다.
+- **회원을 내보내면** 방이 끝날 때까지 같은 계정의 초대 조회와 입장 요청을 모두 `403 ROOM_REENTRY_DENIED`로 거절한다. 기존 초대는 유지한다. 로그아웃 후에는 같은 사람인지 식별할 수 없어 유효한 기존 링크나 6자리 코드로 게스트 입장이 가능하다.
+- **게스트를 내보내면** 초대 링크와 이미 발급한 6자리 코드를 모두 교체한다. 기존 초대를 받은 다른 사람도 새 초대가 필요하다. 새 초대를 받은 게스트는 다시 입장할 수 있다.
 - 내보낸 사람의 `room_token`을 무효로 하고 LiveKit 연결도 끊는다. 방에는 `participant.left`(`reason: removed`)로 알린다.
 - 정원 확인과 입장은 한 번에 처리해, 동시에 들어와도 정원을 넘지 않게 한다.
 - 공개 서버 검색과 가입은 P1이다. 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다.
@@ -649,9 +674,7 @@ PP-102에서 구현하는 세 경로는 [기본 역할과 관리자 변경](#mem
 **인증 · 계정**
 
 - 로그인 유지 방식은 서버 세션과 쿠키로 정했다. [Google 로그인 설계](../features/login/design.md)
-- 로그인·인증번호 시도 횟수 제한 기준
-- 인증 메일 발송 서비스 선정
-- 동일 이메일의 Google 계정과 이메일 계정 연결 여부. 지금은 연결하지 않고 `EMAIL_TAKEN`을 반환한다. 이메일 가입(PP-34)에서 다시 확인
+- 로그인·인증번호 횟수 제한, 메일 발송 서비스(AWS SES), 같은 이메일의 계정 처리는 정했다. [이메일 로그인 설계](../features/login/email.md)
 
 **파티방 · 초대**
 

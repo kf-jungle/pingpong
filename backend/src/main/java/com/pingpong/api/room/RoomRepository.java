@@ -26,6 +26,8 @@ class RoomRepository {
     record Room(
             String name, String game, @Nullable String map, int capacity, Visibility visibility) {}
 
+    record PublicRoom(String roomId, PublicRoomResponse item) {}
+
     private static final int ENTRY_LOCK_NAMESPACE = 14;
     private static final int SESSION_LOCK_NAMESPACE = 15;
 
@@ -176,6 +178,55 @@ class RoomRepository {
                 .update();
     }
 
+    List<PublicRoom> publicRooms(
+            @Nullable String game, @Nullable Lang lang, @Nullable String before, int limit) {
+        // 언어 조건은 집계 후에 적용해야 다른 언어를 쓰는 참여자도 인원과 정원 비교에 포함된다.
+        return db.sql(
+                        """
+                        SELECT r.room_id, r.name, r.game, r.map, r.capacity, i.code,
+                               count(*) AS participants,
+                               array_agg(DISTINCT p.speak_lang ORDER BY p.speak_lang) AS langs
+                        FROM rooms r
+                        JOIN room_invites i ON i.room_id = r.room_id AND i.is_link AND i.revoked_at IS NULL
+                        JOIN participants p ON p.room_id = r.room_id AND p.left_at IS NULL
+                        WHERE r.visibility = 'public'
+                          AND (CAST(:game AS text) IS NULL OR r.game = :game)
+                          AND (CAST(:before AS text) IS NULL OR r.room_id < :before)
+                        GROUP BY r.room_id, i.code
+                        HAVING count(*) < r.capacity
+                           AND (CAST(:lang AS text) IS NULL OR bool_or(p.speak_lang = :lang))
+                        ORDER BY r.room_id DESC
+                        LIMIT :limit
+                        """)
+                .param("game", game)
+                .param("before", before)
+                .param("lang", lang == null ? null : lang.name().toLowerCase(Locale.ROOT))
+                .param("limit", limit)
+                .query((rs, n) -> {
+                    var langs =
+                            Arrays.stream((String[]) rs.getArray("langs").getArray())
+                                    .map(value -> Lang.valueOf(value.toUpperCase(Locale.ROOT)))
+                                    .toList();
+                    var item =
+                            new PublicRoomResponse(
+                                    rs.getString("name"),
+                                    rs.getString("game"),
+                                    rs.getString("map"),
+                                    rs.getInt("participants"),
+                                    rs.getInt("capacity"),
+                                    langs,
+                                    rs.getString("code"));
+                    return new PublicRoom(rs.getString("room_id"), item);
+                })
+                .list();
+    }
+
+    void updateVisibility(String roomId, Visibility visibility) {
+        db.sql("UPDATE rooms SET visibility = ? WHERE room_id = ?")
+                .params(visibility.name().toLowerCase(Locale.ROOT), roomId)
+                .update();
+    }
+
     Optional<Room> room(String id, boolean lock) {
         return db.sql(
                         "SELECT name, game, map, capacity, visibility FROM rooms WHERE room_id = ?"
@@ -201,19 +252,32 @@ class RoomRepository {
                 .orElse(false);
     }
 
-    boolean markLeft(RoomParticipant caller) {
+    boolean wasRemoved(String roomId, String userId) {
+        return db.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM participants WHERE room_id = ? AND user_id = ? AND removed
+                        )
+                        """)
+                .params(roomId, userId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    record Departure(boolean host, boolean guest) {}
+
+    Optional<Departure> markLeft(RoomParticipant participant, boolean removed) {
         return db.sql(
                         """
                         UPDATE participants SET left_at = GREATEST(clock_timestamp(), joined_at),
                             reconnect_deadline_at = NULL, resume_until = NULL, livekit_sid = NULL,
-                            session_version = session_version + 1
+                            session_version = session_version + 1, removed = ?
                         WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
-                        RETURNING is_host
+                        RETURNING is_host, guest_id IS NOT NULL AS guest
                         """)
-                .params(caller.roomId(), caller.participantId())
-                .query(Boolean.class)
-                .optional()
-                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+                .params(removed, participant.roomId(), participant.participantId())
+                .query((rs, n) -> new Departure(rs.getBoolean("is_host"), rs.getBoolean("guest")))
+                .optional();
     }
 
     int activeCount(String roomId) {
@@ -438,14 +502,15 @@ class RoomRepository {
                 == 1;
     }
 
-    void revokeNumber(String roomId) {
-        db.sql(
-                        """
-                        UPDATE room_invites SET revoked_at = CURRENT_TIMESTAMP
-                        WHERE room_id = ? AND NOT is_link AND revoked_at IS NULL
-                        """)
-                .param(roomId)
-                .update();
+    boolean revokeInvite(String roomId, boolean link) {
+        return db.sql(
+                                """
+                                UPDATE room_invites SET revoked_at = clock_timestamp()
+                                WHERE room_id = ? AND is_link = ? AND revoked_at IS NULL
+                                """)
+                        .params(roomId, link)
+                        .update()
+                == 1;
     }
 
     Optional<String> activeCode(String roomId, boolean link) {

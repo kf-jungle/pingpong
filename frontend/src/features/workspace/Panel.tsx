@@ -1,3 +1,4 @@
+import { FriendPanel } from "../friends/FriendPanel";
 import { Link } from "react-router";
 import { MessageSquare, Search, Users } from "lucide-react";
 import { panels, type Page } from "./pages";
@@ -6,6 +7,8 @@ import { useSession } from "../room/session";
 
 export function Panel({ id }: { id: keyof typeof panels }) {
   const current = useSession((s) => s.current);
+  if (id === "friends" || id === "friend-requests")
+    return <FriendPanel requests={id === "friend-requests"} />;
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   return (
