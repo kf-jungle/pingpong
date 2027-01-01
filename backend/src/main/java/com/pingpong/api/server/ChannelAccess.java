@@ -47,13 +47,15 @@ public class ChannelAccess {
                         LEFT JOIN dm_members d
                             ON d.channel_id = c.channel_id AND d.user_id = :user
                         WHERE c.channel_id = :channel
-                            AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL)
+                            AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL
+                                OR c.type = 'direct')
                         """)
                 .param("channel", channelId)
                 .param("user", userId)
                 .query((row, index) ->
                         new Membership(row.getString("type"), row.getBoolean("owner")))
                 .optional()
+                // 1:1은 참여와 차단을 함께 보는 곳에 맡긴다.
                 .filter(member ->
                         member.channelType().equals("direct")
                                 ? direct.peerIfAllowed(userId, channelId, permission).isPresent()

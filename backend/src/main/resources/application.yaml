@@ -78,11 +78,11 @@ springdoc:
   # 화면 위쪽 목록에서 담당자를 고른다. 패키지 하나는 담당자 한 명만 맡는다.
   group-configs:
     - group: auth-profile-call
-      display-name: "지호: 로그인·내 정보·통화"
-      packages-to-scan: com.pingpong.api.auth, com.pingpong.api.profile, com.pingpong.api.call, com.pingpong.api.audit
+      display-name: "지호: 로그인·내 정보·통화·DM"
+      packages-to-scan: com.pingpong.api.auth, com.pingpong.api.profile, com.pingpong.api.call, com.pingpong.api.dm, com.pingpong.api.audit
     - group: room-friend-dm-file
-      display-name: "영민: 방·초대·친구·DM·파일"
-      packages-to-scan: com.pingpong.api.room, com.pingpong.api.friend, com.pingpong.api.dm, com.pingpong.api.file, com.pingpong.api.member, com.pingpong.api.report, com.pingpong.api.usage
+      display-name: "영민: 방·초대·친구·차단·파일"
+      packages-to-scan: com.pingpong.api.room, com.pingpong.api.friend, com.pingpong.api.file, com.pingpong.api.member, com.pingpong.api.report, com.pingpong.api.usage
     - group: consent-voice-message
       display-name: "소희: 동의·목소리 샘플·메시지"
       packages-to-scan: com.pingpong.api.consent, com.pingpong.api.voice, com.pingpong.api.chat, com.pingpong.api.notification
