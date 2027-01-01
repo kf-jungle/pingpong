@@ -1,5 +1,4 @@
 import { useMutation } from "@tanstack/react-query";
-import { MessageCircleQuestion } from "lucide-react";
 import { useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
 import {
@@ -44,8 +43,7 @@ export function UtteranceCheckButton({
           disabled={report.isPending}
           onClick={() => report.mutate({ session, lang })}
         >
-          <MessageCircleQuestion size={15} aria-hidden="true" />
-          {report.isPending ? "요청하는 중" : "통역 확인 요청"}
+          {report.isPending ? "요청하는 중" : "이상해요"}
         </button>
       )}
       {report.isError && (

@@ -66,13 +66,13 @@ test("들은 언어로 확인을 요청하고, 실패하면 다시 누를 수 �
   replies = { "/utterances/u_9/reports": refused("AI_FAILED", 502) };
   show();
 
-  press("통역 확인 요청");
+  press("이상해요");
   expect((await screen.findByRole("alert")).textContent).toBe(
     "요청하지 못했어요. 다시 눌러 주세요.",
   );
   replies["/utterances/u_9/reports"] = () =>
     new Response(null, { status: 204 });
-  press("통역 확인 요청");
+  press("이상해요");
 
   await screen.findByText("확인을 요청했어요");
   expect(sent()).toEqual([
@@ -85,7 +85,7 @@ test("지난 말이면 용어집에서 직접 고치게 한다", async () => {
   replies = { "/utterances/u_9/reports": refused("UTTERANCE_EXPIRED", 410) };
   show();
 
-  press("통역 확인 요청");
+  press("이상해요");
   await screen.findByText(/지난 말이라 확인할 수 없어요/);
   press("용어집 열기");
 

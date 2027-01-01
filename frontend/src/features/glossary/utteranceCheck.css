@@ -16,7 +16,7 @@
 .utterance-card {
   position: fixed;
   right: 16px;
-  bottom: 88px;
+  bottom: 16px;
   z-index: 50;
   display: grid;
   gap: 12px;
@@ -103,8 +103,10 @@
   font-size: 18px;
 }
 @media (max-width: 720px) {
+  /* 아래에 있는 마이크와 통화 나가기 버튼을 가리지 않는다. */
   .utterance-card {
     right: 8px;
+    bottom: 136px;
     left: 8px;
     width: auto;
   }
