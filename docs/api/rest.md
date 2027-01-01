@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-30 |
+| 최종 수정 | 2026-12-31 |
 | 구간 | 브라우저 → Spring Boot |
 | Base URL | `/api/v1` (표에서는 생략) |
 | 상태 | 팀 검토 전. P1~P3 경로는 설계 후보 |
@@ -27,11 +27,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 6 | 서버 · 채널 | 11 | 9 | - | - | 20 |  |
 | 7 | 멤버 · 역할 | - | 7 | - | - | 7 |  |
 | 8 | 채팅 · 파일 | 12 | 6 | 1 | - | 19 |  |
-| 9 | 친구 · DM | 13 | - | - | - | 13 |  |
+| 9 | 친구 · DM | 15 | - | - | - | 15 |  |
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 78 | 41 | 22 | - | 141 |  |
+|  | **합계** | 80 | 41 | 22 | - | 143 |  |
 
 **인증 표기**
 
@@ -75,6 +75,14 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | PATCH | `/me/settings` | 테마, 글자 크기, 단축키, 화면 공유 기본값 저장 | User |
 | P1 | GET | `/me/notification-settings` | 알림 설정 조회 | User |
 | P1 | PATCH | `/me/notification-settings` | 전체·서버·채널별 알림 수정 | User |
+
+### 알림 설정 (PP-114)
+
+`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
+
+- targets는 가입 서버와 그 안의 문자·공지 채널 목록이다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
+- PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
+- 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
 ## 3. 파티방 · 초대
 
@@ -272,6 +280,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
+| P0 | GET | `/room-invites/{invite_id}/status` | [DM 초대 상태](general/chat.md#room-invite) · PP-42 경로 제안 | User |
+| P0 | POST | `/room-invites/{invite_id}/resolve` | [DM 초대 코드 교환](general/chat.md#room-invite) · PP-42 경로 제안 | User |
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
 | P0 | GET | `/dms` | 최근 DM 목록 | User |
 | P0 | POST | `/dms/{channel_id}/hide` | DM 목록에서 숨기기 | DM 참여자 |
@@ -577,6 +587,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - 확정한 초안은 이 방에만 적용. 공용 용어집에는 자동으로 넣지 않음
 
 ### 메시지
+
+일반 메시지 예시다. [1:1 파티 초대](general/chat.md#room-invite)에는 `message_type`과 `room_invite`가 추가된다.
 
 ```json
 {

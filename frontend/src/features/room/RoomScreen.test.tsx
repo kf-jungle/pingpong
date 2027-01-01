@@ -1449,6 +1449,14 @@ test.each(["숫자 코드", "링크", "만석 재조회"])(
       if (path === "/api/v1/servers") return Response.json({ items: [] });
       if (path.startsWith("/api/v1/rooms"))
         return Response.json(partiesFixture);
+      if (path === "/api/v1/me/notification-settings")
+        return Response.json({
+          user_id: memberFixture.user_id,
+          mode: "ALL",
+          mentions: true,
+          allow_mentions_when_muted: false,
+          targets: [],
+        });
       requests.push(init.method + " " + path);
       if (route === "만석 재조회" && requests.length === 1)
         return Response.json({ ...preview, participants: preview.capacity });

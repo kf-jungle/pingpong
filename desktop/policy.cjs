@@ -15,4 +15,8 @@ function microphone(permission, details) {
     details.mediaTypes[0] === "audio"
   );
 }
-module.exports = { home, trusted, microphone };
+function notifications(permission, details) {
+  return permission === "notifications" && details.isMainFrame === true &&
+    trusted(details.requestingUrl);
+}
+module.exports = { home, trusted, microphone, notifications };

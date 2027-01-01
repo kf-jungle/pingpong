@@ -20,7 +20,7 @@
 | [통화와 화면 공유](call.md) | [LiveKit 연결과 화자별 청취](call.md#call) · [개인 통화·영상·화면 공유](call.md#call-media) | 03·11 |
 | [인식과 번역](speech.md) | [워커의 발화와 언어 분배](speech.md#interpretation) · [말끝 판단과 발화 ID](speech.md#interpretation-endpoint) · [음성 인식과 지시 판별](speech.md#interpretation-recognition) · [게임 문맥과 언어별 번역](speech.md#interpretation-translation) · [용어집 버전과 오역 교정](speech.md#glossary) | 04·05 |
 | [목소리와 합성·재생](voice.md) | [목소리 샘플 등록과 삭제](voice.md#voice) · [복제 권한과 기본 목소리](voice.md#voice-access) · [TTS 모델과 음성 조각](voice.md#voice-model) · [합성 요청과 실패 처리](voice.md#playback-request) · [청자별 재생과 취소](voice.md#playback) | 04 |
-| [서버와 메시지](chat.md) | [상시 서버와 채널](chat.md#server) · [친구 관계·차단과 DM](chat.md#social) · [친구 설계](friends/design.md) · [채널과 DM의 공통 메시지](chat.md#messaging) · [메시지와 초대 문구 번역](chat.md#messaging-translation) · [일반 파일 업로드와 접근 권한](chat.md#messaging-files) | 07·09·10 |
+| [서버와 메시지](chat.md) | [상시 서버와 채널](chat.md#server) · [친구 관계·차단과 DM](chat.md#social) · [친구 설계](friends/design.md) · [DM과 차단 설계](dm/design.md) · [채널과 DM의 공통 메시지](chat.md#messaging) · [메시지와 초대 문구 번역](chat.md#messaging-translation) · [일반 파일 업로드와 접근 권한](chat.md#messaging-files) | 07·09·10 |
 | [명령과 권한](permissions.md) | [비공개 명령과 대화 기록](permissions.md#agent) · [멤버·역할·제재와 권한](permissions.md#safety) · [발언 경고와 감사 기록](permissions.md#safety-audit) | 06·08·12 |
 | [화면과 실시간 상태](client.md) | [웹 공통 구조와 화면 진입](client.md#client-shell) · [방 소켓과 실시간 이벤트 전달](client.md#client) · [데스크톱과 오버레이](client.md#client-desktop) | 14 |
 | [측정과 배포](operations.md) | [통역 지연과 장애 신호](operations.md#observability) · [통역 정확도와 실패 분류](operations.md#observability-quality) · [부하와 사용량 측정](operations.md#observability-load) · [배포와 모니터링](operations.md#observability-deployment) | 15 |
