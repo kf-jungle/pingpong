@@ -278,7 +278,7 @@ P0 API 27개다.
 
 ### PATCH /rooms/{room_id}
 
-공개 범위 변경. 인증: Host
+공개 범위, 게임, 맵 변경. 인증: Host
 
 **성공**
 
@@ -289,10 +289,13 @@ P0 API 27개다.
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `visibility` | string | X | 공개 범위. `public`, `private` | 명세 |
+| `game` | string | X | 게임 키. `GET /games`의 값 | 명세 |
+| `map` | string 또는 null | X | 맵 키. `null`이면 맵을 고르지 않은 것으로 바꿈. 게임을 바꾸면서 생략하면 맵을 비움 | 명세 |
 
 ```json
 {
-  "visibility": "public"
+  "game": "pubg",
+  "map": "erangel"
 }
 ```
 
@@ -320,11 +323,13 @@ P0 API 27개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 방장이 아님 |
+| 422 | `INVALID_REQUEST` | 지원하지 않는 게임이거나 그 게임에 없는 맵 |
 
 **참고**
 
-- P0는 `visibility`만 받는다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
-- 공개 범위가 바뀌면 커밋 후 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다. `visibility`를 생략하거나 현재 값과 같으면 방 정보만 반환한다.
+- 용어 팩과 `permissions` 변경은 P1이다.
+- 게임이나 맵을 바꾸면 다음 발화부터 그 게임의 기본 용어를 쓴다. 앞 게임에서 등록한 방 용어는 지우지 않고 숨기며, 그 게임으로 돌아오면 다시 쓴다. 모든 게임용(`all_games`) 용어는 계속 쓴다.
+- 방 정보가 바뀌면 커밋 후 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다. 보낸 값이 없거나 모두 현재 값과 같으면 방 정보만 반환한다.
 
 ## 초대와 입장·퇴장
 
