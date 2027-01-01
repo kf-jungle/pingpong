@@ -56,6 +56,7 @@ public class RecentUtterances {
             Lang sourceLang,
             String sourceText,
             Map<Lang, String> translations,
+            Map<String, Lang> listeners,
             Instant at) {
         var now = Instant.now();
         var left = Duration.between(now, at.plus(KEEP));
@@ -70,6 +71,7 @@ public class RecentUtterances {
                         sourceText,
                         now.plus(ttl).truncatedTo(ChronoUnit.MILLIS),
                         translations,
+                        listeners,
                         Map.of());
         try {
             var index = index(speaker);
@@ -107,6 +109,7 @@ public class RecentUtterances {
                                 utterance.sourceText(),
                                 utterance.expiresAt(),
                                 utterance.translations(),
+                                utterance.listeners(),
                                 checks));
         var key = key(roomId, utterance.utteranceId()).getBytes(StandardCharsets.UTF_8);
         return Boolean.TRUE.equals(

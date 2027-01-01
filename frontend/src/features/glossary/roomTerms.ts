@@ -120,16 +120,11 @@ export function previewRoomTerm(
 }
 
 /** 내가 들은 통역을 말한 사람에게 확인해 달라고 한다. 내용은 그 사람에게만 가고 여기로는 오지 않는다. */
-export function reportUtterance(
-  session: RoomTermSession,
-  utteranceId: string,
-  lang: Lang,
-) {
+export function reportUtterance(session: RoomTermSession, utteranceId: string) {
   const { headers } = inRoom(session);
   return request("R046", z.undefined(), {
     params: { room_id: session.roomId, utterance_id: utteranceId },
     headers,
-    body: { lang },
   });
 }
 

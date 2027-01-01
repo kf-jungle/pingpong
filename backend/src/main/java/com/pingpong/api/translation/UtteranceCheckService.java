@@ -2,7 +2,6 @@ package com.pingpong.api.translation;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.AiQuota;
-import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
@@ -38,9 +37,9 @@ class UtteranceCheckService {
      *
      * <p>같은 말을 같은 언어로 다시 요청하면 만들어 둔 결과를 한 번 더 보낸다. 화자의 연결이 끊겨 받지 못했을 수 있다.
      *
-     * @param lang 요청한 사람이 들은 언어
+     * <p>들은 언어는 워커가 말과 함께 보낸 값에서 찾는다. 통화 중에 바꿀 수 있어 화면의 지금 설정으로는 알 수 없다.
      */
-    void report(RoomParticipant me, String utteranceId, Lang lang) {
+    void report(RoomParticipant me, String utteranceId) {
         var personId =
                 participation
                         .findPersonId(me.roomId(), me.participantId())
@@ -48,8 +47,11 @@ class UtteranceCheckService {
         var utterance =
                 utterances
                         .find(me.roomId(), utteranceId)
-                        .filter(found -> found.translations().containsKey(lang))
                         .orElseThrow(() -> new ApiException(ErrorCode.UTTERANCE_EXPIRED));
+        var lang = utterance.listeners().get(me.participantId());
+        if (lang == null || !utterance.translations().containsKey(lang)) {
+            throw new ApiException(ErrorCode.UTTERANCE_EXPIRED);
+        }
         var game = participation.findGame(me.roomId());
         var check = utterance.checks().get(lang);
         if (check == null) quota.use(personId);

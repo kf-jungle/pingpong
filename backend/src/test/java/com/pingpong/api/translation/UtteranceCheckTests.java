@@ -120,6 +120,7 @@ class UtteranceCheckTests {
         screens.forEach(sessions::unregister);
         tokens.revoke(ROOM, "p_39");
         tokens.revoke(ROOM, "p_40");
+        tokens.revoke(ROOM, "p_41");
         redis.delete(redis.keys("room:r_39:*"));
         redis.delete(redis.keys("ai_usage:*"));
         db.update("DELETE FROM consent_history WHERE room_id = ?", ROOM);
@@ -141,11 +142,12 @@ class UtteranceCheckTests {
         }
     }
 
-    private HttpResponse<String> report(String lang) throws Exception {
-        return post(
-                "/api/v1/rooms/r_39/utterances/u_9/reports",
-                listenerToken,
-                json.writeValueAsString(Map.of("lang", lang)));
+    private HttpResponse<String> report() throws Exception {
+        return report(listenerToken);
+    }
+
+    private HttpResponse<String> report(String token) throws Exception {
+        return post("/api/v1/rooms/r_39/utterances/u_9/reports", token, "");
     }
 
     private void keep(Instant at) {
@@ -155,6 +157,7 @@ class UtteranceCheckTests {
                 Lang.KO,
                 "쟤 개피야",
                 Map.of(Lang.EN, "He is dog blood", Lang.ZH, "他是狗血"),
+                Map.of("p_40", Lang.ZH, "p_41", Lang.JA),
                 at);
     }
 
@@ -183,16 +186,15 @@ class UtteranceCheckTests {
                 Files.readString(Path.of("../contracts/internal/utterance.finalized.json"))
                         .replace("\"r_1\"", "\"r_39\"")
                         .replace("\"p_1\"", "\"p_39\"")
+                        .replace("\"p_3\"", "\"p_40\"")
                         .replace("2026-12-24T03:00:00.950Z", Instant.now().toString());
         assertThat(post("/internal/ai-events", WORKER, event).statusCode()).isEqualTo(204);
         assertThat(redis.getExpire(KEY)).isBetween(1790L, 1800L);
 
-        var body = Files.readString(Path.of("../contracts/room/utterance-report.request.json"));
-        var path = "/api/v1/rooms/r_39/utterances/u_9/reports";
-        var response = post(path, listenerToken, body);
+        var response = report();
         assertThat(response.statusCode()).isEqualTo(204);
         assertThat(response.body()).isEmpty();
-        assertThat(post(path, listenerToken, body).statusCode()).isEqualTo(204);
+        assertThat(report().statusCode()).isEqualTo(204);
 
         var expected =
                 json.readTree(
@@ -249,11 +251,25 @@ class UtteranceCheckTests {
     void keepsGuestsOnlyWithCurrentNotice() {
         var guest = new RoomParticipant(ROOM, "p_40");
         agree("p_40", "room-entry-v2");
-        utterances.keep(guest, "u_9", Lang.ZH, "他残血", Map.of(Lang.KO, "개피야"), Instant.now());
+        utterances.keep(
+                guest,
+                "u_9",
+                Lang.ZH,
+                "他残血",
+                Map.of(Lang.KO, "개피야"),
+                Map.of("p_39", Lang.KO),
+                Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
 
         agree("p_40", "room-entry-v3");
-        utterances.keep(guest, "u_9", Lang.ZH, "他残血", Map.of(Lang.KO, "개피야"), Instant.now());
+        utterances.keep(
+                guest,
+                "u_9",
+                Lang.ZH,
+                "他残血",
+                Map.of(Lang.KO, "개피야"),
+                Map.of("p_39", Lang.KO),
+                Instant.now());
         assertThat(redis.hasKey(KEY)).isTrue();
     }
 
@@ -276,7 +292,7 @@ class UtteranceCheckTests {
         keep(Instant.now());
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
 
-        assertThat(report("zh").statusCode()).isEqualTo(410);
+        assertThat(report().statusCode()).isEqualTo(410);
         verifyNoInteractions(checker);
     }
 
@@ -291,7 +307,7 @@ class UtteranceCheckTests {
                     return CHECK;
                 });
 
-        assertThat(report("zh").statusCode()).isEqualTo(410);
+        assertThat(report().statusCode()).isEqualTo(410);
         assertThat(speaker).isEmpty();
     }
 
@@ -299,10 +315,10 @@ class UtteranceCheckTests {
     @DisplayName("워커가 같은 말을 다시 보내도 만들어 둔 확인 결과가 남는다")
     void keepsCheckWhenSentAgain() throws Exception {
         keep(Instant.now());
-        assertThat(report("zh").statusCode()).isEqualTo(204);
+        assertThat(report().statusCode()).isEqualTo(204);
         keep(Instant.now());
 
-        assertThat(report("zh").statusCode()).isEqualTo(204);
+        assertThat(report().statusCode()).isEqualTo(204);
         verify(checker, times(1)).check(any(), any(), any());
     }
 
@@ -316,7 +332,7 @@ class UtteranceCheckTests {
         utterances.addCheck(ROOM, utterance, CHECK);
 
         assertThat(redis.keys("room:r_39:utterance*")).isEmpty();
-        var response = report("zh");
+        var response = report();
         assertThat(response.statusCode()).isEqualTo(410);
         assertThat(json.readTree(response.body()).required("code").stringValue())
                 .isEqualTo("UTTERANCE_EXPIRED");
@@ -324,17 +340,25 @@ class UtteranceCheckTests {
     }
 
     @Test
-    @DisplayName("그 언어로 통역하지 않은 말은 410, 언어가 없거나 모르는 값이면 422로 알린다")
-    void rejectsUnheardLanguage() throws Exception {
+    @DisplayName("통역으로 듣지 않은 사람이 요청하거나 들은 언어의 번역문이 없으면 410으로 알린다")
+    void rejectsWhoDidNotHear() throws Exception {
         keep(Instant.now());
+        assertThat(report(speakerToken).statusCode()).isEqualTo(410);
 
-        assertThat(report("ja").statusCode()).isEqualTo(410);
-        assertThat(report("fr").statusCode()).isEqualTo(422);
-        assertThat(
-                        post("/api/v1/rooms/r_39/utterances/u_9/reports", listenerToken, "{}")
-                                .statusCode())
-                .isEqualTo(422);
+        join("p_41", null, "g_41", 3, "ja");
+        var token = tokens.issueTokens(ROOM, "p_41").roomToken();
+        assertThat(report(token).statusCode()).isEqualTo(410);
         verifyNoInteractions(checker);
+    }
+
+    @Test
+    @DisplayName("통화 중에 듣는 언어를 바꿔도 그 말을 들은 언어로 확인한다")
+    void usesTheLanguageHeard() throws Exception {
+        keep(Instant.now());
+        db.update("UPDATE participants SET listen_lang = 'en' WHERE participant_id = 'p_40'");
+
+        assertThat(report().statusCode()).isEqualTo(204);
+        verify(checker).check(any(), eq(Lang.ZH), eq("pubg"));
     }
 
     @Test
@@ -346,9 +370,9 @@ class UtteranceCheckTests {
                 .thenThrow(new ApiException(ErrorCode.AI_FAILED))
                 .thenReturn(CHECK);
 
-        assertThat(report("zh").statusCode()).isEqualTo(502);
+        assertThat(report().statusCode()).isEqualTo(502);
         assertThat(speaker).isEmpty();
-        assertThat(report("zh").statusCode()).isEqualTo(204);
+        assertThat(report().statusCode()).isEqualTo(204);
         assertThat(speaker).hasSize(1);
     }
 
@@ -358,7 +382,7 @@ class UtteranceCheckTests {
         keep(Instant.now());
         for (var used = 0; used < 100; used++) quota.use("g_40");
 
-        assertThat(report("zh").statusCode()).isEqualTo(429);
+        assertThat(report().statusCode()).isEqualTo(429);
         verifyNoInteractions(checker);
     }
 }

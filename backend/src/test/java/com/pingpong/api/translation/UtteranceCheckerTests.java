@@ -29,6 +29,7 @@ class UtteranceCheckerTests {
                     "쟤 개피야",
                     EXPIRES_AT,
                     Map.of(Lang.EN, "He is dog blood", Lang.ZH, "他是狗血"),
+                    Map.of("p_2", Lang.EN, "p_3", Lang.ZH),
                     Map.of());
 
     private final TextAi ai = mock(TextAi.class);

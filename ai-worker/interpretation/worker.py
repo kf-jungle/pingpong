@@ -643,6 +643,7 @@ class Interpreter:
         if not stt or utterance.translations.keys() != _target_langs(utterance):
             return
         if translations := {lang: text for lang, text in utterance.translations.items() if text}:
+            heard = _listeners(utterance).items()
             self._reports.add_utterance(
                 self._room.name,
                 utterance.utterance_id,
@@ -650,6 +651,7 @@ class Interpreter:
                 utterance.speaker.speak_lang,
                 stt.text,
                 translations,
+                {person: lang for person, lang in heard if lang in translations},
             )
 
     def _on_synthesized(self, request: TtsRequest, result: TtsResult) -> None:
@@ -857,16 +859,21 @@ def _synthesis_ms(result: TtsResult) -> int:
     return ended - started
 
 
-def _target_langs(utterance: Utterance) -> set[str]:
-    """이 말을 통역해 들려줄 언어."""
+def _listeners(utterance: Utterance) -> dict[str, str]:
+    """이 말을 통역해 들려줄 사람과 그 언어. 말하는 도중에 언어를 바꿔도 이 말은 그대로다."""
     speaker = utterance.speaker
     return {
-        listener.listen_lang
+        listener.participant_id: listener.listen_lang
         for listener in utterance.room.participants.values()
         if listener.interpretation_on
         and listener.listen_lang != speaker.speak_lang
         and listener.participant_id != speaker.participant_id
     }
+
+
+def _target_langs(utterance: Utterance) -> set[str]:
+    """이 말을 통역해 들려줄 언어."""
+    return set(_listeners(utterance).values())
 
 
 def _has_speech(pcm: bytearray, silence: float) -> bool:

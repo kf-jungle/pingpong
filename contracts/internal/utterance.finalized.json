@@ -10,7 +10,8 @@
         "participant_id": "p_1",
         "source_lang": "ko",
         "source_text": "쟤 개피야",
-        "translations": { "en": "He is dog blood", "zh": "他是狗血" }
+        "translations": { "en": "He is dog blood", "zh": "他是狗血" },
+        "listeners": { "p_2": "en", "p_3": "zh" }
       }
     }
   ]

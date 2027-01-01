@@ -1,5 +1,4 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
 import {
   reportErrorMessage,
@@ -19,15 +18,12 @@ export function UtteranceCheckButton({
   openGlossary: () => void;
 }) {
   const session = useSession((s) => s.current);
-  const lang = useRoomSession((s) => s.mySettings?.listenLang);
   const report = useMutation({
     networkMode: "always",
-    mutationFn: (to: {
-      session: NonNullable<typeof session>;
-      lang: NonNullable<typeof lang>;
-    }) => reportUtterance(to.session, utteranceId, to.lang),
+    mutationFn: (current: NonNullable<typeof session>) =>
+      reportUtterance(current, utteranceId),
   });
-  if (!session || !lang) return null;
+  if (!session) return null;
   const expired = utteranceExpired(report.error);
   return (
     <span className="cr-ui utterance-ask">
@@ -41,7 +37,7 @@ export function UtteranceCheckButton({
         <button
           type="button"
           disabled={report.isPending}
-          onClick={() => report.mutate({ session, lang })}
+          onClick={() => report.mutate(session)}
         >
           {report.isPending ? "요청하는 중" : "이상해요"}
         </button>

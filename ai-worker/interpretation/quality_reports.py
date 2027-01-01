@@ -75,6 +75,7 @@ class QualityReports:
         source_lang: str,
         source_text: str,
         translations: dict[str, str],
+        listeners: dict[str, str],
     ) -> None:
         """번역을 마친 말의 글을 보낸다. 로그에는 남기지 않는다."""
         self._add(
@@ -87,6 +88,7 @@ class QualityReports:
                 "source_lang": source_lang,
                 "source_text": source_text,
                 "translations": translations,
+                "listeners": listeners,
             },
         )
 

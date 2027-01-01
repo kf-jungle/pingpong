@@ -67,6 +67,7 @@ class AiEventController {
                 data.sourceLang(),
                 data.sourceText(),
                 data.translations(),
+                data.listeners(),
                 event.at());
     }
 }

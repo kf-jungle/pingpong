@@ -151,18 +151,23 @@ def test_sends_text_once_after_last_translation(
                 add = reports.add_utterance
                 reports.add_utterance = lambda *args: (add(*args), sent.set())
                 _say(app)
+                # 번역하는 사이 듣는 언어를 바꿔도, 들은 언어는 말할 때의 것이다.
+                app._set_state(state)
                 await sent.wait()  # 합성은 아직 멈춰 있다.
                 hold.set()
                 await asyncio.gather(*app._interpreting)
             [event] = _of(reports._pending.values(), "utterance.finalized")
             assert event.keys() == UTTERANCE.keys()
             translations = dict(example["translations"])
+            listeners = {"one": "en", "two": "zh"}
             if failed_lang:
                 del translations[failed_lang]
+                del listeners["two"]
             assert event["data"] == example | {
                 "utterance_id": event["data"]["utterance_id"],
                 "participant_id": "speaker",
                 "translations": translations,
+                "listeners": listeners,
             }
 
     with caplog.at_level("INFO"):
@@ -250,7 +255,9 @@ def test_forgets_unsent_text_after_consented_time() -> None:
         async with _reports() as (reports, api):
             api.replies = [503, 503]
             reports.add("r_1", _latency(), "interpreted", 1575)
-            reports.add_utterance("r_1", "u_1", "p_1", "ko", "쟤 개피야", {"en": "He is one shot"})
+            reports.add_utterance(
+                "r_1", "u_1", "p_1", "ko", "쟤 개피야", {"en": "He is one shot"}, {"p_2": "en"}
+            )
             await reports._send_pending()
             assert len(reports._pending) == 2
             with patch.object(quality_reports, "TEXT_LIFETIME", -timedelta(seconds=1)):
@@ -272,7 +279,13 @@ def test_forgets_unsent_text_when_speaker_leaves() -> None:
             for speaker in ("speaker", "two"):
                 reports.add(app._room.name, _latency(), "interpreted", 1575)
                 reports.add_utterance(
-                    app._room.name, "u_" + speaker, speaker, "ko", "응", {"en": "Yes"}
+                    app._room.name,
+                    "u_" + speaker,
+                    speaker,
+                    "ko",
+                    "응",
+                    {"en": "Yes"},
+                    {"one": "en"},
                 )
             state = app._state
             assert state

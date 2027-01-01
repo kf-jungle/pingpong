@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import reported from "../../../../contracts/websocket/utterance.reported.json";
-import request from "../../../../contracts/room/utterance-report.request.json";
 import type { RoomSession } from "../room/roomApi";
 import { utteranceCheckSchema, type RoomSettings } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
@@ -26,7 +25,7 @@ const server = vi.fn(async (url: string, init: RequestInit) => {
 const sent = () =>
   server.mock.calls.map(([url, init]) => [
     url.slice(room.length),
-    JSON.parse(String(init.body)) as unknown,
+    init.body && (JSON.parse(String(init.body)) as unknown),
   ]);
 const refused = (code: string, status: number) => () =>
   Response.json({ code, message: "" }, { status });
@@ -66,7 +65,7 @@ function show() {
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
 
-test("들은 언어로 확인을 요청하고, 실패하면 다시 누를 수 있다", async () => {
+test("언어를 보내지 않고 확인을 요청하고, 실패하면 다시 누를 수 있다", async () => {
   replies = { "/utterances/u_9/reports": refused("AI_FAILED", 502) };
   show();
 
@@ -80,8 +79,8 @@ test("들은 언어로 확인을 요청하고, 실패하면 다시 누를 수 �
 
   await screen.findByText("확인을 요청했어요");
   expect(sent()).toEqual([
-    ["/utterances/u_9/reports", request],
-    ["/utterances/u_9/reports", request],
+    ["/utterances/u_9/reports", undefined],
+    ["/utterances/u_9/reports", undefined],
   ]);
 });
 

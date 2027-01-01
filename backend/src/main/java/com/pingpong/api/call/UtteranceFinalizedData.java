@@ -15,4 +15,6 @@ record UtteranceFinalizedData(
         @NotNull @Schema(description = "말한 언어") Lang sourceLang,
         @NotBlank @Size(max = 2000) @Schema(description = "받아쓴 원문") String sourceText,
         @NotEmpty @Schema(description = "통역한 언어별 번역문. 번역에 실패한 언어는 없음")
-                Map<Lang, @NotBlank @Size(max = 4000) String> translations) {}
+                Map<Lang, @NotBlank @Size(max = 4000) String> translations,
+        @NotEmpty @Schema(description = "통역을 들은 참여자 ID별 언어. 번역에 실패한 언어를 듣는 사람은 없음")
+                Map<@NotBlank String, @NotNull Lang> listeners) {}

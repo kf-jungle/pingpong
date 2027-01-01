@@ -7,13 +7,11 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -61,15 +59,15 @@ class UtteranceController {
 
                     - 그 말의 원문과 번역문을 OpenAI로 보내 역번역과 뜻 후보를 만들고, 화자에게만 `utterance.reported`를 보낸다.
                     - 응답에는 내용을 담지 않는다. 다 만든 뒤에 응답하므로 몇 초 걸릴 수 있다.
-                    - 같은 말을 같은 언어로 다시 요청하면 AI를 부르지 않고 만들어 둔 내용을 다시 보낸다.
+                    - 요청한 사람이 그 말을 들은 언어는 서버가 찾으므로 요청 본문이 없다.
+                    - 같은 언어로 들은 말을 다시 요청하면 AI를 부르지 않고 만들어 둔 내용을 다시 보낸다.
                     - `UTTERANCE_EXPIRED`면 방 용어집에서 직접 고치도록 안내한다.\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "204", description = "화자에게 보냄. 응답 본문 없음")
     @ApiResponse(
             responseCode = "410",
-            description = "`UTTERANCE_EXPIRED`: 30분이 지났거나, 화자가 나갔거나, 그 언어로 통역하지 않은 말")
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: `lang`이 없거나 지원하지 않는 언어")
+            description = "`UTTERANCE_EXPIRED`: 30분이 지났거나, 화자가 나갔거나, 요청한 사람이 통역으로 듣지 않은 말")
     @ApiResponse(
             responseCode = "429",
             description = "`AI_LIMIT_REACHED`: 요청한 사람의 오늘 AI 사용 횟수를 모두 씀")
@@ -79,8 +77,7 @@ class UtteranceController {
     void report(
             @PathVariable("room_id") String roomId,
             @PathVariable("utterance_id") String utteranceId,
-            @AuthenticationPrincipal RoomParticipant me,
-            @Valid @RequestBody ReportUtteranceRequest request) {
-        checks.report(me, utteranceId, request.lang());
+            @AuthenticationPrincipal RoomParticipant me) {
+        checks.report(me, utteranceId);
     }
 }

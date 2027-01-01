@@ -104,7 +104,14 @@ class RoomCleanupJobsTests {
         var key = "room:" + me.roomId() + ":state";
         var glossary = "room:" + me.roomId() + ":glossary:v1";
         var stale = redis.opsForValue().get(key);
-        utterances.keep(me, "u_1", Lang.KO, "테스트 문장", Map.of(Lang.EN, "test"), Instant.now());
+        utterances.keep(
+                me,
+                "u_1",
+                Lang.KO,
+                "테스트 문장",
+                Map.of(Lang.EN, "test"),
+                Map.of("p_2", Lang.EN),
+                Instant.now());
         var utterance = "room:" + me.roomId() + ":utterance:u_1";
         assertThat(redis.hasKey(utterance)).isTrue();
         rooms.leave(me, token);
