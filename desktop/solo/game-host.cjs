@@ -177,7 +177,9 @@ function openGame() {
       config?.kind !== "start" ||
       consent !== true ||
       !["zh", "en"].includes(source) ||
-      !["dpdf", "bandit80"].includes(preset) ||
+      !(mode === "discord"
+        ? preset === "discord"
+        : ["dpdf", "bandit80"].includes(preset)) ||
       ![suppression, voiceGain].every(
         (x) => Number.isFinite(x) && x >= 0 && x <= 1,
       ) ||
@@ -185,7 +187,10 @@ function openGame() {
       volume < 0 ||
       volume > 1 ||
       !output ||
-      !((mode === "live" && input) || (mode === "file" && file))
+      !(
+        (["live", "discord"].includes(mode) && input) ||
+        (mode === "file" && file)
+      )
     )
       return fail("DEVICE");
     run({
@@ -198,7 +203,7 @@ function openGame() {
       suppression,
       voice_gain: voiceGain,
       spoken: spoken === true,
-      input: mode === "live" ? input : null,
+      input: mode === "file" ? null : input,
       path: mode === "file" ? file : null,
     });
   }

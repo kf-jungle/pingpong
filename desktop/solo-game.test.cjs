@@ -96,6 +96,9 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
       { input: 2 },
       { output: 0 },
       { mode: "file" },
+      { mode: "discord" },
+      { preset: "discord" },
+      { mode: "discord", preset: "discord", consent: false },
       { suppression: 1.1 },
       { voice_gain: -1 },
     ])
@@ -122,7 +125,20 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
     assert.equal(listen.stdin.read(), null);
     powerMonitor.emit("lock-screen");
     assert.equal(listen.killed, true);
-    send(base);
+    send({
+      ...base,
+      mode: "discord",
+      preset: "discord",
+      volume: 0,
+      spoken: true,
+    });
+    const discord = JSON.parse(jobs.at(-1).stdin.read().toString());
+    assert.deepEqual(discord, {
+      ...config,
+      preset: "discord",
+      spoken: true,
+      volume: 0,
+    });
     assert.equal(jobs.length, 3);
     send({ kind: "stop" });
     assert.equal(jobs.at(-1).killed, true);

@@ -22,7 +22,7 @@ typedef struct {
     void *model;
     Filter filter;
     Ring file, analysis, voice;
-    int from_file;
+    int from_file, direct;
     float suppression, volume, previous[2][SAMPLES], probability[2];
     float history[N * 2], last_filter[480];
     float transient, treble_gain, envelope, gain, bass1, bass2;
@@ -70,6 +70,7 @@ API void pp_suppression(Engine *e, float strength) {
         e->suppression = strength;
 }
 
+API void pp_direct(Engine *e) { e->direct = 1; }
 API void pp_destroy(Engine *e) { free(e); }
 API int pp_file(Engine *e, const float *x) { return put(&e->file, x); }
 API int pp_voice(Engine *e, const float *x) { return put(&e->voice, x); }
@@ -94,6 +95,15 @@ static int render(Engine *e, const float *in, float *out) {
         if (!isfinite(l) || !isfinite(r) || fabsf(l) > 8 || fabsf(r) > 8)
             return 0;
         e->history[phase * N + i] = (l + r) * 16384.f;
+    }
+    if (e->direct) {
+        float speech[SAMPLES];
+        int has_voice = take(&e->voice, speech);
+        for (int j = 0; j < SAMPLES; j++) {
+            float y = in[j] * e->volume + (has_voice ? speech[j] : 0.f);
+            out[j] = fminf(.98f, fmaxf(-.98f, y));
+        }
+        return 1;
     }
     if (phase) {
         for (int i = 0; i < NN; i++) {
@@ -172,7 +182,7 @@ static int render(Engine *e, const float *in, float *out) {
         float remove = e->suppression * g * (residual - .004f * e->bass2 - treble * hp);
         for (int ch = 0; ch < 2; ch++) {
             int j = 2 * i + ch;
-            float y = (old[j] - remove + (has_voice ? speech[j] : 0.f)) * e->volume;
+            float y = (old[j] - remove) * e->volume + (has_voice ? speech[j] : 0.f);
             out[j] = fminf(.98f, fmaxf(-.98f, y));
         }
     }

@@ -54,6 +54,11 @@ class Sound:
                 rn.rnnoise_destroy(self.model)
             raise RuntimeError("MODEL")
 
+    def direct(self) -> None:
+        self.lib.pp_direct.argtypes = [PTR]
+        self.lib.pp_direct.restype = None
+        self.lib.pp_direct(self.ctx)
+
     def suppression(self, value: float) -> None:
         self.lib.pp_suppression.argtypes = [PTR, ct.c_float]
         self.lib.pp_suppression.restype = None

@@ -22,6 +22,12 @@ def test_devices_and_consent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
         "BlackHole 2ch",
         "Stereo Mix",
         "CABLE Output (VB-Audio Virtual Cable)",
+        "CABLE-A Output (VB-Audio Cable A)",
+        "CABLE-A Out (VB-Audio Virtual Cable)",
+        "CABLE Output (VB-Audio Cable A)",
+        "CABLE-B Output (VB-Audio Cable B)",
+        "CABLE-C Out (VB-Audio Cable C)",
+        "CABLE-D Output (VB-Audio Cable D)",
     ]
     rows = [
         dict(
@@ -40,7 +46,7 @@ def test_devices_and_consent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     )
     monkeypatch.setattr(game.sd, "query_devices", lambda: rows)
     dev = game.devices()
-    assert [d["index"] for d in dev["inputs"]] == [0, 4]
+    assert [d["index"] for d in dev["inputs"]] == [0, 4, 10, 11, 12]
     assert [d["index"] for d in dev["outputs"]] == [2]
     cfg = dict(consent=True, input=dev["inputs"][0], output=dev["outputs"][0])
     game.validate(cfg, dev)
@@ -49,6 +55,8 @@ def test_devices_and_consent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     game.validate({**cfg, "path": str(audio), "input": None}, dev)
     for changes in [
         dict(consent=False),
+        dict(input=dict(index=7, name=names[7])),
+        dict(preset="discord", path=str(audio), input=None),
         dict(input=None),
         dict(input=dict(index=0, name="Mic")),
         dict(output=cfg["input"]),
@@ -101,6 +109,44 @@ def test_voice_mix_does_not_change_stereo_or_block(device: Sound) -> None:
     out = render(device, np.zeros_like(data), 8)
     assert np.array_equal(out, data) and not device.queued and device.gaps == 1
     assert not render(device, np.zeros_like(data)).any()
+
+
+@pytest.mark.parametrize("direct", [True, False])
+def test_mute_source_only(device: Sound, direct: bool) -> None:
+    muted = Sound(ROOT, False, 0.0)
+    try:
+        if direct:
+            muted.direct()
+        source = np.full((N, 2), 0.24, "f")
+        speech = np.full_like(source, 0.13)
+        captured = np.empty_like(source)
+        for i in range(6):
+            if i == 3:
+                muted.enqueue(speech)
+            out = render(muted, source)
+            assert muted.read(captured) and np.array_equal(captured, source)
+            assert np.array_equal(out, speech) if i == 3 else not out.any()
+    finally:
+        muted.close()
+    if direct:
+        device.direct()
+        assert np.array_equal(render(device, source), source)
+
+
+def test_discord_skips_separation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("game_mix.Interpreter", Mock())
+    monkeypatch.setattr("game_mix.Segments", Mock())
+    monkeypatch.setattr("game_mix.StreamingDPDF", Mock(side_effect=AssertionError))
+    monkeypatch.setattr("game_mix.StreamingBandit", Mock(side_effect=AssertionError))
+    mix = GameMix(ROOT, "discord", "en", Mock())
+    try:
+        mix.segments.push.return_value = []
+        data = QUIET + [0.2, 0.6]
+        mix.push(data, lambda: 0.01)
+        raw, mono = mix.segments.push.call_args.args
+        assert raw is data and np.allclose(mono, 0.4)
+    finally:
+        mix.close()
 
 
 def test_invalid_input_stops_in_silence(device: Sound) -> None:

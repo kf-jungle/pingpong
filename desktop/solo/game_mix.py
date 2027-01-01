@@ -89,9 +89,11 @@ class GameMix:
         self, root: Path, preset: str, source: str, emit: Event, spoken: bool = False
     ) -> None:
         self.root, self.emit = root, emit
-        if preset not in ("dpdf", "bandit80") or source not in ("zh", "en"):
+        if preset not in ("dpdf", "bandit80", "discord") or source not in ("zh", "en"):
             raise ValueError("CONFIG")
-        self.split = Split(StreamingDPDF(root) if preset == "dpdf" else StreamingBandit(root))
+        self.split = None
+        if preset != "discord":
+            self.split = Split(StreamingDPDF(root) if preset == "dpdf" else StreamingBandit(root))
         self.segments = Segments(root)
         self.model = Interpreter(root, source, "ko")
         self.model.warmup()
@@ -150,7 +152,8 @@ class GameMix:
                 self.active = self.pool.submit(self.translate, audio)
 
     def push(self, data: np.ndarray, now: Callable[[], float]) -> None:
-        for original, voice in self.split.push(data):
+        frames = self.split.push(data) if self.split else [(data, data.mean(axis=1))]
+        for original, voice in frames:
             for job in self.segments.push(original, voice):
                 if self.waiting:
                     self.emit(dict(kind="skip", code="LATE"))

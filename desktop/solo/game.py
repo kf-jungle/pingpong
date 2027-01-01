@@ -35,7 +35,7 @@ def devices() -> dict:
         cable = (api == "Core Audio" and name == "BlackHole 2ch") or (
             api == "Windows WASAPI"
             and re.fullmatch(
-                r"CABLE(?:-[ABCD])? Out(?:put)? \(VB-Audio (?:Virtual Cable|Cable [ABCD])\)",
+                r"CABLE(?:-[BCD])? Out(?:put)? \(VB-Audio (?:Virtual Cable|Cable [BCD])\)",
                 name,
                 re.I,
             )
@@ -51,7 +51,7 @@ def validate(config: dict, listing: dict) -> None:
     if config.get("consent") is not True or config.get("output") not in listing["outputs"]:
         raise ValueError("DEVICE")
     if config.get("path"):
-        if config.get("input") is not None:
+        if config.get("input") is not None or config.get("preset") == "discord":
             raise ValueError("DEVICE")
         path = Path(config["path"])
         if path.suffix.lower() != ".wav" or path.is_symlink() or not path.is_file():
@@ -65,9 +65,13 @@ def process(config: dict, root: Path) -> None:
 
     validate(config, devices())
     preset = config["preset"]
-    model = "dpdfnet2_48khz_hr.onnx" if preset == "dpdf" else "bandit_v2_speech.onnx"
-    verify(root, LIVE | {model: LAB[model]})
-    volume = config.get("volume", 0.6)
+    direct = preset == "discord"
+    required = LIVE
+    if not direct:
+        model = "dpdfnet2_48khz_hr.onnx" if preset == "dpdf" else "bandit_v2_speech.onnx"
+        required = LIVE | {model: LAB[model]}
+    verify(root, required)
+    volume = config.get("volume", 0.0 if direct else 0.6)
     strength = config.get("suppression", 1.0)
     voice_gain = config.get("voice_gain", 1.0)
     if not all(0 <= v <= 1 for v in (volume, strength, voice_gain)):
@@ -75,7 +79,10 @@ def process(config: dict, root: Path) -> None:
     with ExitStack() as stack:
         audio = Sound(root, bool(config.get("path")), volume)
         stack.callback(audio.close)
-        audio.suppression(strength)
+        if direct:
+            audio.direct()
+        else:
+            audio.suppression(strength)
         file = None
         if config.get("path"):
             file = stack.enter_context(wave.open(config["path"], "rb"))
@@ -142,7 +149,7 @@ def process(config: dict, root: Path) -> None:
                         dict(
                             kind="level",
                             peak=min(1.0, peak),
-                            ms=2 * N // 48,
+                            ms=0 if direct else 2 * N // 48,
                             device=device_ms,
                             gaps=audio.gaps,
                         )
