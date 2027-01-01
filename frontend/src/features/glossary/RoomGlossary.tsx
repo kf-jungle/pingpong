@@ -102,8 +102,10 @@ export function RoomGlossary({
     return toRows(
       (defaults.data ?? []).filter((term) => !inRoom.has(wordKey(term))),
       viewer,
+      // 기본 용어에는 네 언어가 모두 있다. 다 보여 주면 줄이 길어져 내가 쓰는 언어만 보여 준다.
+      speakLang === "ko" ? "en" : speakLang,
     );
-  }, [defaults.data, terms.data, viewer]);
+  }, [defaults.data, terms.data, viewer, speakLang]);
 
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
@@ -511,9 +513,10 @@ export function RoomGlossary({
       onClick={() => {
         if (adding) return turn(undefined);
         // 찾던 말이 이미 있는 용어면 그 말을 채우지 않는다.
-        const exists = [...roomRows, ...gameRows].some(
-          ({ lead, side }) =>
-            isSameWord(query, lead) || isSameWord(query, side),
+        const exists = [...roomRows, ...gameRows].some(({ term }) =>
+          [term.sourceText, ...Object.values(term.translations)].some((word) =>
+            isSameWord(query, word),
+          ),
         );
         add(exists ? "" : query.trim());
       }}
