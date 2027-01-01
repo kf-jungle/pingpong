@@ -90,10 +90,10 @@
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
 | X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
 | O | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 되돌리면 기본 번역으로 복귀. 권한 거절은 화면 테스트로만 확인 |
-| X | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집과 서버 용어집 목록 | — |
-| X | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | — |
-| X | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 불러오기 | — |
-| X | R139 | P1 | `DELETE /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집 삭제 | — |
+| O | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집과 서버 용어집 목록 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 다른 멤버가 저장한 서버 용어집이 보이고, 역할을 맡긴 뒤에만 저장할 서버와 삭제가 나오는 것 확인 |
+| O | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 서버 용어집으로 저장 확인. 권한 거절은 자동 시험으로만 확인 |
+| O | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 불러오기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 방에 있던 용어 유지와 안내, 워커의 읽기 함수로 용어 반영 확인 |
+| O | R139 | P1 | `DELETE /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집 삭제 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 한 번 더 묻고 지우며 불러온 용어가 남는 것 확인 |
 | X | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-settings` | 채널 이름·설정 수정 | — |
 | X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
@@ -147,7 +147,7 @@
 | O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력. [12/31 로컬](room-entry.md#pp38-check) 내보낸 계정은 403 안내 후 입장 요청 없이 홈 복귀 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
-| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위, 게임, 맵 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인 |
+| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위, 게임, 맵 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인. 1/1 로컬에서 게임을 바꾸면 다른 참여자 화면의 게임과 용어 수가 함께 바뀌는 것 확인 |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
 | O | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `party-call` | 참여자 내보내기·재입장 제한 | [12/30 로컬](room-entry.md#pp38-check) 게스트 통화 해제·초대 교체, 권한 거부와 자진 퇴장 경합, 시험 계정 재로그인 후 목록·링크·숫자 코드 입장 거부 확인 |
 | O | R136 | P0 | `GET /room-sessions/current` | `call-reconnect` | 현재 참여 중인 방 조회 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 게스트 참여·활성 탭 조회, 세션이 없을 때 새 입장 없이 안내 |
