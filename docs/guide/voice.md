@@ -23,7 +23,7 @@ sequenceDiagram
  R-->>U: 조회 결과와 변경 상태
 ```
 
-소희가 담당하는 [전용 PUT](../api/voice-sample.md#설정과-보관)에서 복제 설정을 바꿉니다. [R034 설정 초안](../api/p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)은 언어와 통역 설정만 받습니다. 지호가 기존 요청 DTO에 남은 복제 필드를 정리할 때 방 조회와 Redis의 상태 필드는 유지합니다. [통화 설정 PATCH](../../backend/src/main/java/com/pingpong/api/call/RoomCallController.java)는 아직 501을 반환합니다.
+소희가 담당하는 [전용 PUT](../api/voice-sample.md#설정과-보관)에서 복제 설정을 바꿉니다. [R034 설정 변경](../api/p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)은 언어와 통역 설정만 받습니다. 방 조회와 Redis의 복제 상태 필드는 유지합니다.
 
 <a id="c2"></a>
 

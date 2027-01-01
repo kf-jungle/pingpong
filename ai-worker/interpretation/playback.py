@@ -937,6 +937,18 @@ class RoomPlayback:
             b"",
         )
 
+    def is_sending(self, listener_id: str, speaker_id: str) -> bool:
+        """이 화자의 말이 이 청자에게 재생 중이거나 합성·재생을 기다리고 있다."""
+        listener = self._listeners.get(listener_id)
+        if not listener:
+            return False
+        playing = listener.playing.get(speaker_id)
+        return (
+            (playing is not None and not playing[1].done())
+            or speaker_id in listener.reserved.values()
+            or any(clip.request.participant_id == speaker_id for clip in listener.pending.values())
+        )
+
     async def drain(self) -> None:
         """모든 submit이 반환된 후 남은 출력을 기다린다. 기기 재생 확인과는 별개다."""
         while True:

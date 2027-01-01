@@ -7,6 +7,7 @@ import com.pingpong.api.voice.DefaultVoice;
 import jakarta.annotation.PreDestroy;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,9 @@ public class RoomStateService {
     private static final Logger log = LoggerFactory.getLogger(RoomStateService.class);
     private static final int CAS_ATTEMPTS = 4;
     private static final int MAX_RETRIES = 6;
+    // 목소리 복제와 기록 동의는 RoomVoiceSync와 RoomConsentSync가 맞추므로 여기서 비교하지 않는다.
+    private static final List<String> SETTINGS =
+            List.of("speak_lang", "listen_lang", "interpretation_on");
     // 커밋 순서와 콜백 순서는 다를 수 있다. 최신 상태와 일치할 때만 상태와 알림을 함께 공개한다.
     private static final RedisScript<Long> PUBLISH =
             RedisScript.of(
@@ -264,6 +268,16 @@ public class RoomStateService {
     @Transactional(propagation = Propagation.MANDATORY)
     void onParticipantLeft(String roomId, boolean roomEnded) {
         // Redis 장애가 퇴장 확정을 막지 않도록 읽기도 커밋 이후에 한다.
+        publishAfterCommit(roomId, roomEnded);
+    }
+
+    /** 저장한 언어와 통역 설정을 커밋 뒤에 공개한다. Redis 장애로 저장이 취소되지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void onSettingsChanged(String roomId) {
+        publishAfterCommit(roomId, false);
+    }
+
+    private void publishAfterCommit(String roomId, boolean roomEnded) {
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
@@ -356,10 +370,10 @@ public class RoomStateService {
             var stale = staleParticipants(state, participants);
             var members = state.withArrayProperty("participants");
             var events = new ArrayList<String>();
-            var existing = new HashSet<String>();
+            var existing = new HashMap<String, ObjectNode>();
             for (var member : members) {
                 if (!stale.contains(id(member))) {
-                    existing.add(id(member));
+                    existing.put(id(member), (ObjectNode) member);
                 } else {
                     events.add(event(state, "participant.left", member));
                 }
@@ -368,9 +382,16 @@ public class RoomStateService {
 
             // 뒤의 입장이 먼저 공개되면 앞서 확정된 참여자도 함께 반영한다.
             for (var participant : participants) {
-                if (existing.add(id(participant))) {
+                var member = existing.putIfAbsent(id(participant), participant);
+                if (member == null) {
                     members.add(participant);
                     events.add(event(state, "participant.joined", participant));
+                } else {
+                    var changed = copySettings(participant, member);
+                    if (!changed.isEmpty()) {
+                        changed.put("participant_id", id(member));
+                        events.add(event(state, "settings.updated", changed));
+                    }
                 }
             }
             if (glossary != null && glossary > state.required("glossary_version").intValue()) {
@@ -392,6 +413,19 @@ public class RoomStateService {
                 return true;
         }
         return false;
+    }
+
+    /** 저장된 설정을 워커용 상태에 옮기고 달라진 필드만 돌려준다. */
+    private ObjectNode copySettings(ObjectNode saved, ObjectNode member) {
+        var changed = json.createObjectNode();
+        for (var field : SETTINGS) {
+            var value = saved.required(field);
+            if (!value.equals(member.path(field))) {
+                member.set(field, value);
+                changed.set(field, value);
+            }
+        }
+        return changed;
     }
 
     private String event(ObjectNode state, String type, JsonNode data) {

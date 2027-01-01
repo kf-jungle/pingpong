@@ -26,6 +26,7 @@ from interpretation.stages.tts import TtsRequest, TtsResult
 
 ROOT = Path(__file__).resolve().parents[2]
 LISTENER = "p_2"
+SPEAKER = "p_1"
 
 
 async def run_audio(*args: str) -> None:
@@ -165,7 +166,7 @@ async def check() -> None:
     )
     worker, listener = rtc.Room(), rtc.Room()
     source = rtc.AudioSource(SAMPLE_RATE_HZ, 1)
-    output = LiveKitOutput({LISTENER: source})
+    output = LiveKitOutput({(LISTENER, SPEAKER): source})
     sent = b""
 
     async def send(listener_id: str, request: TtsRequest, pcm: bytes) -> None:
@@ -194,7 +195,9 @@ async def check() -> None:
                 rtc.ParticipantTrackPermission(participant_identity=LISTENER, allow_all=True)
             ],
         )
-        track = rtc.LocalAudioTrack.create_audio_track(f"interpretation:{LISTENER}", source)
+        track = rtc.LocalAudioTrack.create_audio_track(
+            f"interpretation:{LISTENER}:{SPEAKER}", source
+        )
         await participant.publish_track(track)
         stream = rtc.AudioStream(await subscribed, sample_rate=SAMPLE_RATE_HZ, num_channels=1)
         received = bytearray()
