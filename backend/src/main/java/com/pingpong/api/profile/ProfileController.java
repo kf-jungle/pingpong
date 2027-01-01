@@ -73,18 +73,26 @@ class ProfileController {
                     - 바꿀 필드만 보낸다.
                     - 닉네임을 바꿔도 식별번호는 그대로다.
                     - `ai_processing`을 `false`로 바꾸면 모든 기기에서 참여 중인 방을 나간다. 퇴장하지 못하면 동의도 바꾸지 않고 오류를 반환한다.
+                    - `ai_processing`을 `true`로 바꾸려면 화면에 보여 준 안내의 버전을 `notice_version`에 담는다.
                     - 프로필 사진과 활동 상태는 아직 받지 않는다. 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낼 예정이다.
                     - 이후 확장(REST 명세서): 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 내 정보 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 닉네임 규칙 위반, 아직 받지 않는 필드")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`INVALID_REQUEST`: 닉네임 규칙 위반, 예전 안내로 한 동의, 아직 받지 않는 필드")
     @ApiResponse(responseCode = "409", description = "`NICKNAME_TAKEN`: 같은 닉네임과 식별번호를 쓰는 회원이 있음")
     @PatchMapping("/me")
     MyProfileResponse updateMe(
             @Valid @RequestBody UpdateProfileRequest request, HttpServletRequest http) {
         // 저장하지 못하는 값을 받고 성공으로 답하지 않는다.
         if (request.avatarFileId() != null || request.status() != null) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        // 문구가 바뀌기 전에 연 화면은 예전 안내를 보여 준다. 그 동의를 지금 문구에 대한 동의로 저장하지 않는다.
+        if (Boolean.TRUE.equals(request.aiProcessing())
+                && !MemberAccounts.NOTICE_VERSION.equals(request.noticeVersion())) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         var user = CurrentUser.of(http);

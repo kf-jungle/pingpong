@@ -118,6 +118,12 @@ class MemberLoginTests {
 
         assertThat(expect(withdrawConsent(), 200).required("ai_processing").asBoolean()).isFalse();
         assertThat(activeRooms(userId)).isZero();
+
+        // 안내가 바뀌기 전에 연 화면은 버전을 보내지 않거나 예전 버전을 보낸다.
+        error(send("PATCH", "/me", "{\"ai_processing\":true}"), 422, "INVALID_REQUEST");
+        error(agree("account-v2"), 422, "INVALID_REQUEST");
+        assertThat(me().required("ai_processing").asBoolean()).isFalse();
+        assertThat(expect(agree("account-v3"), 200).required("ai_processing").asBoolean()).isTrue();
     }
 
     @Test
@@ -265,6 +271,11 @@ class MemberLoginTests {
         return new Room(
                 data.required("room_id").asString(),
                 "/invites/" + link.substring("/i/".length()) + "/join");
+    }
+
+    private HttpResponse<String> agree(String version) throws Exception {
+        return send(
+                "PATCH", "/me", "{\"ai_processing\":true,\"notice_version\":\"" + version + "\"}");
     }
 
     private HttpResponse<String> withdrawConsent() throws Exception {

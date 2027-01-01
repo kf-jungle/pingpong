@@ -48,7 +48,8 @@ public class RoomParticipation {
     /**
      * 말한 글을 잠깐 보관해도 되는 사람인지 확인한다. 참여 중이고 필수 동의가 켜져 있어야 한다.
      *
-     * <p>회원은 계정의 동의도 본다. 보관을 알리기 전에 입장해 아직 통화 중인 회원의 말은 남기지 않는다.
+     * <p>보관을 알리기 전에 입장해 아직 통화 중인 사람의 말은 남기지 않는다. 회원은 계정의 동의를, 게스트는 지금 문구에 동의한 이력을 본다. 게스트의 이력은 24시간
+     * 뒤에 지워지므로 그보다 긴 통화에서는 보관을 멈춘다.
      */
     public boolean allowsKeepingSpeech(RoomParticipant participant) {
         return jdbc.sql(
@@ -57,11 +58,17 @@ public class RoomParticipation {
                             SELECT 1 FROM participants p LEFT JOIN users u ON u.user_id = p.user_id
                             WHERE p.room_id = ? AND p.participant_id = ? AND p.left_at IS NULL
                               AND p.ai_processing_consent
-                              AND (p.user_id IS NULL OR u.ai_processing_consent IS TRUE)
+                              AND CASE WHEN p.user_id IS NOT NULL THEN u.ai_processing_consent IS TRUE
+                                  ELSE EXISTS (
+                                      SELECT 1 FROM consent_history h
+                                      WHERE h.actor_id = p.participant_id AND h.room_id = p.room_id
+                                        AND h.notice_version = ?)
+                                  END
                         )
                         """)
                 .param(participant.roomId())
                 .param(participant.participantId())
+                .param(PartyRoomService.NOTICE_VERSION)
                 .query(Boolean.class)
                 .single();
     }

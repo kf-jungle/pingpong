@@ -117,6 +117,7 @@ class UtteranceCheckTests {
         tokens.revoke(ROOM, "p_40");
         redis.delete(redis.keys("room:r_39:*"));
         redis.delete(redis.keys("ai_usage:*"));
+        db.update("DELETE FROM consent_history WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM users WHERE user_id = 'u_39'");
@@ -211,6 +212,7 @@ class UtteranceCheckTests {
         assertThat(redis.getExpire(KEY)).isBetween(590L, 600L);
 
         // 워커의 시계가 빨라도 30분을 넘기지 않는다.
+        redis.delete(KEY);
         keep(Instant.now().plus(Duration.ofHours(1)));
         assertThat(redis.getExpire(KEY)).isBetween(1790L, 1800L);
     }
@@ -226,6 +228,52 @@ class UtteranceCheckTests {
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
         keep(Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
+    }
+
+    @Test
+    @DisplayName("보관을 알리기 전에 들어온 게스트의 말은 보관하지 않는다")
+    void keepsGuestsOnlyWithCurrentNotice() {
+        var guest = new RoomParticipant(ROOM, "p_40");
+        agree("p_40", "room-entry-v2");
+        utterances.keep(guest, "u_9", Lang.ZH, "他残血", Map.of(Lang.KO, "개피야"), Instant.now());
+        assertThat(redis.hasKey(KEY)).isFalse();
+
+        agree("p_40", "room-entry-v3");
+        utterances.keep(guest, "u_9", Lang.ZH, "他残血", Map.of(Lang.KO, "개피야"), Instant.now());
+        assertThat(redis.hasKey(KEY)).isTrue();
+    }
+
+    private void agree(String participantId, String version) {
+        db.update(
+                """
+                INSERT INTO consent_history (event_id, actor_id, room_id, action, notice_version,
+                    ai_processing, voice_sample, transcript, expires_at)
+                VALUES (gen_random_uuid(), ?, ?, 'SPEAK', ?, true, false, false, now() + interval '1 day')
+                """,
+                participantId,
+                ROOM,
+                version);
+    }
+
+    @Test
+    @DisplayName("퇴장을 정리하기 전이라도 나간 사람의 말은 AI 로 보내지 않는다")
+    void sendsNothingAfterSpeakerLeft() throws Exception {
+        keep(Instant.now());
+        db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_39'");
+
+        assertThat(report("zh").statusCode()).isEqualTo(410);
+        verifyNoInteractions(checker);
+    }
+
+    @Test
+    @DisplayName("워커가 같은 말을 다시 보내도 만들어 둔 확인 결과가 남는다")
+    void keepsCheckWhenSentAgain() throws Exception {
+        keep(Instant.now());
+        assertThat(report("zh").statusCode()).isEqualTo(204);
+        keep(Instant.now());
+
+        assertThat(report("zh").statusCode()).isEqualTo(204);
+        verify(checker, times(1)).check(any(), any(), any());
     }
 
     @Test

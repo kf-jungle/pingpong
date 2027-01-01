@@ -48,6 +48,10 @@ class UtteranceCheckService {
                 utterances
                         .find(me.roomId(), utteranceId)
                         .filter(found -> found.translations().containsKey(lang))
+                        // 퇴장 정리는 몇 초 늦을 수 있다. 방금 나갔거나 동의를 끈 사람의 말은 밖으로 보내지 않는다.
+                        .filter(found ->
+                                participation.allowsKeepingSpeech(
+                                        new RoomParticipant(me.roomId(), found.speakerId())))
                         .orElseThrow(() -> new ApiException(ErrorCode.UTTERANCE_EXPIRED));
 
         var check = utterance.checks().get(lang);

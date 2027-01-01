@@ -30,9 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 class AuthController {
-    /** 가입 화면의 약관과 AI 처리 안내 버전. 문구가 바뀌면 함께 올린다. */
-    private static final String NOTICE_VERSION = "account-v3";
-
     // 이메일 가입은 받는 정보가 달라 안내 문구와 버전을 따로 둔다.
     private static final String EMAIL_NOTICE_VERSION = "account-email-v2";
 
@@ -169,7 +166,7 @@ class AuthController {
         var pending = PendingSignup.of(http);
         // 이메일로 시작한 가입을 여기서 마치면 로그인할 방법이 없는 계정이 된다.
         if (pending.sub() == null) throw new ApiException(ErrorCode.LOGIN_FAILED);
-        var nickname = checkSignup(request, pending, NOTICE_VERSION);
+        var nickname = checkSignup(request, pending, MemberAccounts.NOTICE_VERSION);
         return rooms.changeSession(
                 CurrentUser.sessionRef(http.getSession()),
                 () -> {
@@ -185,7 +182,7 @@ class AuthController {
                                     nickname,
                                     request.speakLang(),
                                     request.listenLang(),
-                                    NOTICE_VERSION);
+                                    MemberAccounts.NOTICE_VERSION);
                     var profile = accounts.get(userId);
                     sessions.signIn(userId, http, response);
                     return profile;

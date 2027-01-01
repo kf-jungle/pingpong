@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방이나 나간 사람의 말은 버림 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하지 않은 사람의 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
 **`type`별 `data` 필드**
@@ -380,7 +380,7 @@ sequenceDiagram
 - Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
 - `quality.recorded`에 음성과 대화 내용은 넣지 않음
 - `utterance.finalized`는 마지막 언어의 번역이 끝나면 발화마다 한 번 보낸다. 합성과 재생은 기다리지 않는다. 받아쓰지 못했거나 모든 번역이 실패한 발화는 보내지 않는다.
-- <a id="recent-utterances"></a>Spring Boot는 글만 Redis의 `room:{room_id}:utterance:{utterance_id}`에 두고, 화자가 나갈 때 지울 발화 번호를 `room:{room_id}:utterances:{participant_id}`에 모은다. 통역이 끝난 시각부터 30분이 지나거나 화자가 방을 나가면 지운다. 대화 내용이므로 DB와 로그에는 남기지 않고, 워커는 이 키를 읽지 않는다.
+- <a id="recent-utterances"></a>Spring Boot는 글만 Redis의 `room:{room_id}:utterance:{utterance_id}`에 두고, 화자가 나갈 때 지울 발화 번호를 `room:{room_id}:utterances:{participant_id}`에 모은다. 통역이 끝난 시각부터 30분이 지나거나 화자가 방을 나가면 지운다. 같은 `utterance_id`를 다시 받으면 먼저 둔 것을 남긴다. 대화 내용이므로 DB와 로그에는 남기지 않고, 워커는 이 키를 읽지 않는다.
 - 방에 들어올 때 필수인 AI 처리 동의에 이 보관과 사용 목적을 적었다. 선택인 대화 기록 동의와는 별개다.
 
 ### `POST /internal/voice-commands` (P0)

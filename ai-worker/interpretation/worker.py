@@ -483,6 +483,9 @@ class Interpreter:
         utterance = self._interpreting.pop(task)
         if utterance.draft:
             utterance.draft.discard()  # 쓰지 않은 번역이 남아 있으면 멈춘다.
+        # 취소를 알아보려고 화자의 마지막 말을 계속 들고 있다. 글은 더 쓰지 않으므로 지운다.
+        utterance.draft = None
+        utterance.translations.clear()
         if task.cancelled():
             # 번호를 비워 두면 재생기가 기다리느라 다른 사람의 뒷말이 늦어진다.
             for language in {person.listen_lang for person in utterance.room.participants.values()}:

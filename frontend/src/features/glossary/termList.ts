@@ -1,4 +1,4 @@
-import type { Term } from "../room/roomSchemas";
+import { langSchema, type Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
 
 export type Viewer = "ko" | "en";
@@ -34,6 +34,23 @@ export function letterOf(text: string) {
 export const targetOf = (source: Language): Language =>
   source === "ko" ? "en" : "ko";
 
+/**
+ * 펼친 칸에서 먼저 고칠 번역의 언어. 내가 듣는 언어의 번역이 이상해서 여는 일이 많다.
+ * 내가 듣는 언어로 적힌 용어면 기본 언어를, 그 번역이 없으면 있는 번역을 고른다.
+ */
+export function openingTarget(
+  term: { sourceLang: Language; translations: Record<string, string> },
+  listenLang?: Language,
+): Language {
+  if (listenLang && listenLang !== term.sourceLang) return listenLang;
+  const usual = targetOf(term.sourceLang);
+  if (term.translations[usual]) return usual;
+  const [written] = langSchema.options.filter(
+    (lang) => term.translations[lang],
+  );
+  return written ?? usual;
+}
+
 export const languageNames = {
   ko: "한국어",
   en: "영어",
@@ -51,6 +68,8 @@ export type Draft = {
   termId?: string;
   sourceText: string;
   sourceLang: Language;
+  /** 고치고 있는 번역의 언어 */
+  targetLang: Language;
   translation: string;
   meaning: string;
   /** 처음 펼쳤을 때의 뜻. 사용자가 뜻을 바꿨는지 가린다. */

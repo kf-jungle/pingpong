@@ -12,7 +12,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.connection.RedisStringCommands.SetOption;
+import org.springframework.data.redis.connection.SetCondition;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.types.Expiration;
@@ -72,13 +72,11 @@ public class RecentUtterances {
             var index = index(speaker);
             redis.opsForSet().add(index, utteranceId);
             redis.expire(index, KEEP);
-            redis.opsForValue()
-                    .set(
-                            key(speaker.roomId(), utteranceId),
-                            json.writeValueAsString(utterance),
-                            ttl);
-            // 확인하고 저장하는 사이에 나갔으면 퇴장 정리가 이 말을 보지 못했을 수 있다.
-            if (!participation.allowsKeepingSpeech(speaker)) forget(speaker);
+            var key = key(speaker.roomId(), utteranceId);
+            // 워커가 응답을 받지 못해 다시 보낸 말이면 그사이 만든 확인 결과를 남긴다.
+            redis.opsForValue().setIfAbsent(key, json.writeValueAsString(utterance), ttl);
+            // 확인하고 저장하는 사이에 나갔으면 퇴장 정리가 이 말을 보지 못했을 수 있다. 번호 목록도 이미 지워졌을 수 있어 직접 지운다.
+            if (!participation.allowsKeepingSpeech(speaker)) redis.delete(key);
         } catch (DataAccessException error) {
             log.warn("최근 발화를 보관하지 못했다 type={}", error.getClass().getSimpleName());
         }
@@ -111,8 +109,8 @@ public class RecentUtterances {
                                         .set(
                                                 key,
                                                 value,
-                                                Expiration.keepTtl(),
-                                                SetOption.ifPresent()));
+                                                SetCondition.ifPresent(),
+                                                Expiration.keepTtl()));
     }
 
     /** 방을 나간 사람의 말을 모두 지운다. 지울 것이 없으면 아무 일도 하지 않는다. */
