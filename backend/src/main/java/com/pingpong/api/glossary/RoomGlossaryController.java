@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "방 용어집")
 @RestController
@@ -130,20 +129,5 @@ class RoomGlossaryController {
             HttpServletRequest httpRequest) {
         var deleted = roomTerms.delete(me, termId, RoomTokenService.bearer(httpRequest));
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.DELETE, deleted);
-    }
-
-    @Operation(
-            summary = "[P1] 저장한 용어집을 방에 적용",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** Host
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "roomToken")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @PostMapping("/rooms/{room_id}/glossary-sets")
-    void applySet(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

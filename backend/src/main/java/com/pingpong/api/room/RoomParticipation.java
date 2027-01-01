@@ -60,6 +60,35 @@ public class RoomParticipation {
                 .single();
     }
 
+    /** 지금 참여 중인 사람의 회원 ID. 게스트면 비어 있다. */
+    public Optional<String> findMemberId(String roomId, String participantId) {
+        return jdbc.sql(
+                        """
+                        SELECT user_id FROM participants
+                        WHERE room_id = ? AND participant_id = ? AND user_id IS NOT NULL
+                          AND left_at IS NULL
+                        """)
+                .param(roomId)
+                .param(participantId)
+                .query(String.class)
+                .optional();
+    }
+
+    /** 이 회원이 지금 그 방에 참여 중인지 확인한다. */
+    public boolean isActiveMember(String roomId, String userId) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM participants
+                            WHERE room_id = ? AND user_id = ? AND left_at IS NULL
+                        )
+                        """)
+                .param(roomId)
+                .param(userId)
+                .query(Boolean.class)
+                .single();
+    }
+
     /** 인증된 방장의 현재 숫자 코드를 조회한다. 미발급이면 새로 발급하지 않고 null을 반환한다. */
     public @Nullable String currentInviteCode(RoomParticipant caller) {
         // 권한과 코드를 같은 시점에 읽고, 방장이 아닌 경우와 코드가 없는 경우를 구분한다.

@@ -744,12 +744,8 @@ class RoomTermRegistrationTests {
                         call -> {
                             if (state().required("version").intValue() == 2) {
                                 var changed = (ObjectNode) state();
-                                redis.opsForValue()
-                                        .set(
-                                                STATE,
-                                                json.writeValueAsString(
-                                                        changed.put("version", 3)
-                                                                .put("map", "erangel")));
+                                changed.put("version", 3).putArray("participants");
+                                redis.opsForValue().set(STATE, json.writeValueAsString(changed));
                             }
                             return redis.execute(
                                     call.<RedisScript<Long>>getArgument(0),
@@ -760,9 +756,10 @@ class RoomTermRegistrationTests {
                 .when(busyRedis)
                 .execute(any(RedisScript.class), anyList(), any(Object[].class));
 
-        new RoomGlossarySnapshots(busyRedis, json, defaultTerms).publishNext(ROOM, List.of());
+        new RoomGlossarySnapshots(busyRedis, json, defaultTerms)
+                .publishNext(ROOM, new RoomTerms.Room("pubg", "erangel"), List.of());
 
-        assertThat(state().required("map").stringValue()).isEqualTo("erangel");
+        assertThat(state().required("participants").size()).isZero();
         assertThat(state().required("version").intValue()).isEqualTo(4);
         assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
     }
@@ -775,7 +772,8 @@ class RoomTermRegistrationTests {
 
         assertThatThrownBy(() ->
                         new RoomGlossarySnapshots(brokenRedis, json, defaultTerms)
-                                .publishNext(ROOM, List.of()))
+                                .publishNext(
+                                        ROOM, new RoomTerms.Room("pubg", "erangel"), List.of()))
                 .isInstanceOf(RedisConnectionFailureException.class);
         verify(brokenRedis, times(3)).opsForValue();
     }

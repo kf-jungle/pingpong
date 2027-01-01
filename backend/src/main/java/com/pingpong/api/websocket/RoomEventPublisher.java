@@ -7,6 +7,7 @@ import com.pingpong.api.room.RoomParticipantResponse;
 import com.pingpong.api.room.RoomResponse;
 import java.util.Collection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,7 +66,8 @@ public class RoomEventPublisher {
                 new WsMessage<>("room.updated", new RoomUpdatedData(room)));
     }
 
-    public void publishGlossaryUpdated(String roomId, GlossaryAction action, TermResponse term) {
+    public void publishGlossaryUpdated(
+            String roomId, GlossaryAction action, @Nullable TermResponse term) {
         sendToSessions(
                 registry.sessionsInRoom(roomId),
                 new WsMessage<>("glossary.updated", new GlossaryUpdatedData(action, term)));

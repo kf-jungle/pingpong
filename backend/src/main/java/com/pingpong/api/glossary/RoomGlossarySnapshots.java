@@ -68,11 +68,13 @@ public class RoomGlossarySnapshots {
     }
 
     /**
-     * 합친 용어를 다음 번호로 저장하고, 방 상태가 그 번호를 가리키게 한 뒤 워커에 알린다. 워커는 다음 발화부터 쓴다.
+     * 합친 용어를 다음 번호로 저장하고, 방 상태가 그 번호와 지금 게임을 가리키게 한 뒤 워커에 알린다. 워커는 다음 발화부터 쓴다.
+     *
+     * <p>게임과 용어집을 한 번에 바꿔, 새 게임의 발화를 앞 게임의 용어로 통역하는 순간이 없게 한다.
      *
      * <p>끝내 저장하지 못하면 예외를 낸다. 응답만 못 받고 실제로는 저장됐을 수도 있지만, 다음에 성공할 때 DB 의 용어로 전체를 다시 쓰므로 어긋난 채 남지 않는다.
      */
-    void publishNext(String roomId, List<SnapshotTerm> terms) {
+    void publishNext(String roomId, RoomTerms.Room room, List<SnapshotTerm> terms) {
         RETRY.invoke(() -> {
             var channel = "room:" + roomId;
             var stateKey = channel + ":state";
@@ -82,7 +84,10 @@ public class RoomGlossarySnapshots {
             }
             var glossaryVersion = state.required("glossary_version").intValue() + 1;
             var stateVersion = state.required("version").longValue() + 1;
-            state.put("glossary_version", glossaryVersion).put("version", stateVersion);
+            state.put("glossary_version", glossaryVersion)
+                    .put("version", stateVersion)
+                    .put("game", room.game())
+                    .put("map", room.map());
 
             var saved =
                     redis.execute(

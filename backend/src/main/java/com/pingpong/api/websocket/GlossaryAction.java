@@ -7,5 +7,9 @@ public enum GlossaryAction {
     UPSERT,
 
     @JsonProperty("delete")
-    DELETE
+    DELETE,
+
+    /** 용어가 한꺼번에 바뀌었다. 화면은 목록을 다시 읽는다. */
+    @JsonProperty("reload")
+    RELOAD
 }

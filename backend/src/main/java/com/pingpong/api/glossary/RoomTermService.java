@@ -7,6 +7,7 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipation;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,12 +15,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 방 용어를 등록하거나 고치거나 지우고, 그 방의 다음 발화부터 반영한다. */
 @Service
-class RoomTermService {
+public class RoomTermService {
 
     record Registered(TermResponse term, boolean isNew) {}
 
@@ -32,6 +36,10 @@ class RoomTermService {
         static Key of(String sourceLang, String sourceText) {
             var word = sourceText.replaceAll("(?U)\\s+", "");
             return new Key(sourceLang, word.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT));
+        }
+
+        static Key of(TermEntry term) {
+            return of(term.sourceLang(), term.sourceText());
         }
     }
 
@@ -62,7 +70,18 @@ class RoomTermService {
 
     List<TermResponse> list(RoomParticipant me) {
         requireActive(me);
-        return roomTerms.findAll(me.roomId()).stream().map(RoomTermService::toResponse).toList();
+        return visible(me.roomId()).stream().map(RoomTermService::toResponse).toList();
+    }
+
+    /** 저장할 용어집에 담을 용어. 지금 방의 용어집 화면에 나오는 것과 같다. */
+    List<TermEntry> visibleEntries(String roomId) {
+        return visible(roomId).stream().map(RoomTerm::entry).toList();
+    }
+
+    private List<RoomTerm> visible(String roomId) {
+        var room =
+                roomTerms.findRoom(roomId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        return visible(roomTerms.findAll(roomId), room.game());
     }
 
     /**
@@ -86,11 +105,11 @@ class RoomTermService {
                         .findPersonId(me.roomId(), me.participantId())
                         .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
 
-        var registered = roomTerms.findAll(me.roomId());
+        var registered = visible(roomTerms.findAll(me.roomId()), room.game());
         var current = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
         var oldMeaning =
                 registered.stream()
-                        .filter(term -> Key.of(term.sourceLang(), term.sourceText()).equals(key))
+                        .filter(term -> Key.of(term.entry()).equals(key))
                         .map(RoomTerm::meaning)
                         .filter(Objects::nonNull)
                         .findFirst()
@@ -128,13 +147,11 @@ class RoomTermService {
 
         var room = lockRoom(me, token);
         var defaults = defaultTerms.find(room.game(), room.map());
-        var before = roomTerms.findAll(me.roomId());
+        var all = roomTerms.findAll(me.roomId());
+        var before = visible(all, room.game());
 
         // 방을 잠갔으므로 확인하고 저장하는 사이에 같은 용어가 새로 생기지 않는다.
-        var existing =
-                before.stream()
-                        .filter(term -> Key.of(term.sourceLang(), term.sourceText()).equals(key))
-                        .findFirst();
+        var existing = before.stream().filter(term -> Key.of(term.entry()).equals(key)).findFirst();
 
         if (request.oldTranslations() != null) {
             var seen = toCodes(request.oldTranslations());
@@ -146,16 +163,40 @@ class RoomTermService {
             }
         }
 
-        var saved =
-                roomTerms.save(
-                        me.roomId(),
-                        me.participantId(),
-                        existing.map(RoomTerm::sourceText).orElse(sourceText),
-                        sourceLang,
-                        request.meaning() == null ? null : request.meaning().strip(),
-                        translations);
-        var merged = merge(defaults, roomTerms.findAll(me.roomId()));
-        snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
+        // 쓰는 곳을 보내지 않으면 새 용어는 지금 게임에서만 쓰고, 있던 용어는 그대로 둔다.
+        boolean allGames =
+                request.allGames() != null
+                        ? request.allGames()
+                        : existing.filter(term -> term.game() == null).isPresent();
+        var game = allGames ? null : room.game();
+        RoomTerm saved;
+        if (existing.isEmpty()) {
+            saved =
+                    roomTerms.insert(
+                            me.roomId(),
+                            me.participantId(),
+                            new TermEntry(
+                                    game,
+                                    sourceText,
+                                    sourceLang,
+                                    request.meaning() == null ? null : request.meaning().strip(),
+                                    translations));
+        } else {
+            var termId = existing.get().termId();
+            // 이 게임의 용어를 모두 쓰게 바꾸면, 그동안 이 용어에 가려져 있던 모든 게임용 용어를 대신한다.
+            all.stream()
+                    .filter(term -> !term.termId().equals(termId))
+                    .filter(term -> Objects.equals(term.game(), game))
+                    .filter(term -> Key.of(term.entry()).equals(key))
+                    .forEach(term -> roomTerms.delete(term.termId()));
+            saved =
+                    roomTerms.update(
+                            termId,
+                            game,
+                            request.meaning() == null ? null : request.meaning().strip(),
+                            translations);
+        }
+        publish(me.roomId(), room);
 
         return new Registered(toResponse(saved), existing.isEmpty());
     }
@@ -174,10 +215,62 @@ class RoomTermService {
         }
 
         roomTerms.delete(termId);
-        var merged =
-                merge(defaultTerms.find(room.game(), room.map()), roomTerms.findAll(me.roomId()));
-        snapshots.publishNext(me.roomId(), List.copyOf(merged.values()));
+        publish(me.roomId(), room);
         return toResponse(term);
+    }
+
+    /** 저장한 용어집의 용어를 방에 복사한다. 쓰는 게임이 겹치는 같은 말이 방에 있으면 방의 것을 남긴다. */
+    @Transactional
+    LoadGlossarySetResponse addAll(RoomParticipant me, List<TermEntry> terms, String token) {
+        var room = lockRoom(me, token);
+        if (!participation.isHost(me.roomId(), me.participantId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+        var inRoom =
+                roomTerms.findAll(me.roomId()).stream()
+                        .collect(Collectors.groupingBy(term -> Key.of(term.entry())));
+        var added = new ArrayList<TermEntry>();
+        for (var term : terms) {
+            var same = inRoom.getOrDefault(Key.of(term), List.of());
+            if (same.stream().anyMatch(it -> sharesGame(it.game(), term.game()))) continue;
+            roomTerms.insert(me.roomId(), me.participantId(), term);
+            added.add(term);
+        }
+        if (!added.isEmpty()) publish(me.roomId(), room);
+        var hidden = added.stream().filter(term -> !sharesGame(term.game(), room.game())).count();
+        return new LoadGlossarySetResponse(added.size(), terms.size() - added.size(), (int) hidden);
+    }
+
+    /** 방의 게임이나 맵을 바꾼 트랜잭션 안에서 부른다. 워커가 읽는 게임과 용어집을 함께 바꾸지 못하면 방도 바꾸지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onGameChanged(String roomId, String game, @Nullable String map) {
+        publish(roomId, new RoomTerms.Room(game, map));
+    }
+
+    private void publish(String roomId, RoomTerms.Room room) {
+        var merged =
+                merge(
+                        defaultTerms.find(room.game(), room.map()),
+                        visible(roomTerms.findAll(roomId), room.game()));
+        snapshots.publishNext(roomId, room, List.copyOf(merged.values()));
+    }
+
+    /** 지금 게임에서 쓰는 방 용어. 같은 말이 모든 게임용과 이 게임용으로 다 있으면 이 게임의 것만 남긴다. */
+    private static List<RoomTerm> visible(List<RoomTerm> terms, String game) {
+        var ofGame =
+                terms.stream()
+                        .filter(term -> game.equals(term.game()))
+                        .map(term -> Key.of(term.entry()))
+                        .collect(Collectors.toSet());
+        return terms.stream()
+                .filter(term -> sharesGame(term.game(), game))
+                .filter(term -> term.game() != null || !ofGame.contains(Key.of(term.entry())))
+                .toList();
+    }
+
+    /** null 은 모든 게임이라는 뜻이다. */
+    private static boolean sharesGame(@Nullable String one, @Nullable String other) {
+        return one == null || other == null || one.equals(other);
     }
 
     /** 방을 잠그고 아직 참여 중인지 확인한다. 이 뒤로 트랜잭션이 끝날 때까지 다른 사람은 이 방의 용어를 바꾸지 못한다. */
@@ -225,7 +318,7 @@ class RoomTermService {
             merged.put(Key.of(term.sourceLang(), term.sourceText()), term);
         }
         for (var term : roomTerms) {
-            var key = Key.of(term.sourceLang(), term.sourceText());
+            var key = Key.of(term.entry());
             var translations = new HashMap<String, String>();
             if (merged.containsKey(key)) {
                 translations.putAll(merged.get(key).translations());
@@ -250,6 +343,7 @@ class RoomTermService {
                 lang(term.sourceLang()),
                 term.meaning(),
                 toLangs(term.translations()),
+                term.game() == null,
                 term.createdBy());
     }
 
