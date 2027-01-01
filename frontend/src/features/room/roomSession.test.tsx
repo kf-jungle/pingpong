@@ -1321,6 +1321,24 @@ test("교체된 참여자 번호로 늦은 퇴장이 와도 새 참여자의 상
   ]);
 });
 
+test("내보낸 사람의 늦은 언어 변경 알림은 명단에 되살리지 않고 다시 조회한다", async () => {
+  const { sockets, fetchRoomDetail } = startEntry();
+  sockets[0].emitOpen();
+  sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  await Promise.resolve();
+  const left = JSON.parse(loadContract("websocket/participant.left.json"));
+  left.data.count = 1;
+  sockets[0].emitMessage(JSON.stringify(left));
+  const updated = JSON.parse(
+    loadContract("websocket/participant.updated.json"),
+  );
+  updated.data.participant.participant_id = left.data.participant_id;
+  updated.data.count = 2;
+  sockets[0].emitMessage(JSON.stringify(updated));
+  expect(Object.keys(useRoomSession.getState().participants)).toEqual(["p_1"]);
+  expect(fetchRoomDetail).toHaveBeenCalledTimes(2);
+});
+
 function enterWithToken() {
   const session = {
     roomId: "r_7",

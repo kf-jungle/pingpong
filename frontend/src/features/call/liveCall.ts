@@ -52,6 +52,8 @@ const CHECK_MS = 1000;
 const STALL_MS = 2500;
 // 워커가 방에 들어와 통역음을 보내기까지 로컬에서 7초쯤 걸렸다. 그동안은 고장이라고 알리지 않는다.
 const PREPARE_MS = 15000;
+// 워커는 0.5초 조용해야 말이 끝났다고 본다. LiveKit은 0.3초만 쉬어도 0.4초 동안 말하지 않는다고 알리므로(로컬 실측) 더 기다린다.
+const QUIET_MS = 500;
 
 export function createLiveCall(
   me: Omit<CallParticipant, "nickname" | "speakLang">,
@@ -74,6 +76,9 @@ export function createLiveCall(
   let timer: ReturnType<typeof setInterval> | undefined;
   // 통역이 필요한 상대마다 언제까지 준비 중으로 볼지. 한 번 들린 뒤에는 0이다.
   let preparingUntil = new Map<string, number>();
+  // 상대마다 조용해진 시각. 말하는 중이면 Infinity다.
+  let quietSince = new Map<string, number>();
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
 
   // 사용자가 0%로 맞춰도 통역 대체 상태(volumes)까지 바뀌면 안 되므로 음량은 따로 곱한다.
   function speakerGain(speakerId: string) {
@@ -109,6 +114,8 @@ export function createLiveCall(
     const now = performance.now();
     const deadlines = preparingUntil;
     preparingUntil = new Map();
+    const quiet = quietSince;
+    quietSince = new Map();
     const previous = volumes;
     volumes = {};
     for (const participant of room.remoteParticipants.values()) {
@@ -131,10 +138,19 @@ export function createLiveCall(
           interpretation = "preparing";
         else if (interpretation === "off") interpretation = "ok";
       }
+      // 통화에 들어온 뒤로 말한 적이 없으면 이미 조용한 것으로 본다.
+      const before = quiet.get(participant.identity) ?? -Infinity;
+      const since = participant.isSpeaking ? Infinity : Math.min(before, now);
+      quietSince.set(participant.identity, since);
+      if (since === now) {
+        // 1초마다 하는 점검만 기다리면 그사이 시작한 말에서 원음과 통역음이 겹친다.
+        clearTimeout(quietTimer);
+        quietTimer = setTimeout(update, QUIET_MS);
+      }
       // 말하는 도중에 들어온 통역은 다음 말부터 적용되므로, 하던 말은 끝까지 원음으로 들려준다.
       const replaced =
         interpreted &&
-        (previous[participant.identity] === 0 || !participant.isSpeaking);
+        (previous[participant.identity] === 0 || now - since >= QUIET_MS);
       volumes[participant.identity] = replaced ? 0 : 1;
       const share = replaced ? (originalVolumes[speakLang] ?? 0) / 100 : 1;
       participant.setVolume(share * speakerGain(participant.identity));
@@ -209,6 +225,7 @@ export function createLiveCall(
     .on(RoomEvent.Disconnected, () => {
       unbind();
       clearInterval(timer);
+      clearTimeout(quietTimer);
     })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (!isAudio(track) || receptions.has(track)) return;

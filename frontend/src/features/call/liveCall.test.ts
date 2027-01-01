@@ -480,8 +480,19 @@ test("상대가 말하는 언어를 바꿔도 하던 말은 원음으로 끝까�
   await live.seconds(3);
   // 말하는 중에 통역이 들어왔다. 이 말은 통역되지 않으므로 원음을 끊지 않는다.
   expect(live.original("p_2")).toBe(1);
-  live.speaking.delete("p_2");
-  await live.seconds(1);
+  const speak = (on: boolean) => {
+    if (on) live.speaking.add("p_2");
+    else live.speaking.delete("p_2");
+    live.room.emit(RoomEvent.ActiveSpeakersChanged, []);
+  };
+  // 잠깐 쉬었다 이어 가면 워커에게는 같은 말이라 통역음이 없다.
+  speak(false);
+  await live.seconds(0.4);
+  speak(true);
+  await live.seconds(3);
+  expect(live.original("p_2")).toBe(1);
+  speak(false);
+  await live.seconds(0.5);
   expect([live.original("p_2"), live.translated("p_2")]).toEqual([0, 1]);
   live.speaking.add("p_2");
   live.call.setParticipants([me, { ...speaker, speakLang: "en" }]);

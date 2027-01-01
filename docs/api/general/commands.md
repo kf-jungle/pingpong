@@ -216,7 +216,7 @@
 | `lang` | string | 필수 | 상철 | 원음 언어 |
 | `on` | boolean | 필수 | 상철 | 원음 청취 여부 |
 
-브라우저는 지호의 [`setOriginalAudio(lang, on)`](../../../frontend/src/features/room/roomCall.ts)를 부릅니다. 그 언어로 말하는 사람의 원음을 통역음과 함께 들려줍니다. 처음 켜면 원음 비율은 30%이고, 이미 정한 비율이 있으면 바꾸지 않습니다. 끄면 통역음만 들립니다.
+브라우저는 지호의 [`setOriginalAudio(lang, on)`](../../../frontend/src/features/room/roomCall.ts)를 부릅니다. 그 언어로 말하는 사람의 원음을 통역음과 함께 들려줍니다. 처음 켜면 원음 비율은 30%이고, 이미 정한 비율이 있으면 바꾸지 않습니다. 끄면 비율이 0%가 되어 통역음만 들리고, 다시 켜면 30%부터 시작합니다.
 
 <a id="result"></a>
 

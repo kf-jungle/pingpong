@@ -12,6 +12,7 @@ import {
   roomAccessError,
   useRoomSession,
 } from "./roomSession";
+import type { RoomSettings } from "./roomSchemas";
 import { rememberLanguages } from "./savedLanguages";
 import { useSession } from "./session";
 
@@ -79,6 +80,25 @@ function failureMessage(change: RoomSettingsChange, next: RoomSettingsChange) {
   return messages.join(" ");
 }
 
+function isSaved(change: RoomSettingsChange, settings: RoomSettings) {
+  return (Object.keys(change) as (keyof RoomSettingsChange)[]).every(
+    (key) => change[key] === settings[key],
+  );
+}
+
+/** 저장이 확인된 뒤에 할 일 */
+function settle(
+  mine: Saving,
+  change: RoomSettingsChange,
+  settings: RoomSettings,
+) {
+  if (change.speakLang || change.listenLang)
+    rememberLanguages(settings.speakLang, settings.listenLang);
+  // 켜는 사이에 다시 껐으면 원음을 유지한다.
+  if (change.interpretationOn && mine.next.interpretationOn === undefined)
+    setRoomOriginalOnly(false);
+}
+
 async function sendChanges(mine: Saving) {
   while (Object.keys(mine.next).length > 0) {
     const change = mine.next;
@@ -87,20 +107,22 @@ async function sendChanges(mine: Saving) {
       const settings = await updateRoomSettings(mine.session, change);
       if (saving !== mine) return;
       applyRoomSettings(settings);
-      if (change.speakLang || change.listenLang)
-        rememberLanguages(settings.speakLang, settings.listenLang);
-      // 켜는 사이에 다시 껐으면 원음을 유지한다.
-      if (change.interpretationOn && mine.next.interpretationOn === undefined)
-        setRoomOriginalOnly(false);
+      settle(mine, change, settings);
     } catch (error) {
       if (saving !== mine) return;
       const rejected = roomAccessError(error);
       if (rejected) mine.next = {};
-      // 실패한 항목을 그새 다시 골랐으면 마지막 선택의 결과만 알린다.
-      const message = failureMessage(change, mine.next);
-      if (message) useRoomSettings.setState({ error: message });
       // 권한이 끝났거나 응답만 잃었을 수 있으므로 서버에 저장된 값을 다시 확인한다.
-      if (rejected || entryOutcomeUnknown(error)) void refreshRoomSession();
+      if (rejected || entryOutcomeUnknown(error)) await refreshRoomSession();
+      if (saving !== mine) return;
+      const saved = useRoomSession.getState().mySettings;
+      if (saved && !rejected && isSaved(change, saved)) {
+        settle(mine, change, saved);
+      } else {
+        // 실패한 항목을 그새 다시 골랐으면 마지막 선택의 결과만 알린다.
+        const message = failureMessage(change, mine.next);
+        if (message) useRoomSettings.setState({ error: message });
+      }
     }
     useRoomSettings.setState({ pending: mine.next });
   }

@@ -132,7 +132,7 @@ def test_language_change_waits_for_speech_in_progress() -> None:
 
 
 def test_turning_off_interpretation_stops_at_once() -> None:
-    """통역을 끈 사람에게는 하던 말도 바로 멈추고, 다시 켜면 다음 말부터 새 트랙으로 보낸다."""
+    """통역을 끈 사람에게는 하던 말도 바로 멈추고, 다시 켜면 새 트랙으로 보낸다."""
 
     async def run() -> None:
         async with _call(_speech) as (app, _):
@@ -149,12 +149,13 @@ def test_turning_off_interpretation_stops_at_once() -> None:
             app._end(speech, bytearray(PCM), time.monotonic())
             await asyncio.gather(*app._interpreting)
             await app._player.drain()
-            # 끈 동안에는 원음을 들었으므로 그 말의 통역을 다시 들려주지 않는다.
+            # 끄기 전에 쓰던 트랙으로는 더 보내지 않는다. 그 말의 통역은 새 트랙으로 한 번 나간다.
             first.capture_frame.assert_not_awaited()
+            again.capture_frame.assert_awaited_once()
             _say(app)
             await asyncio.gather(*app._interpreting)
             await app._player.drain()
-            again.capture_frame.assert_awaited()
+            assert again.capture_frame.await_count == 2
             assert second.capture_frame.await_count == 2
 
     asyncio.run(run())

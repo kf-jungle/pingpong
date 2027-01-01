@@ -478,13 +478,21 @@ function applyRoomEvent(
 ): Partial<RoomSessionState> {
   switch (event.type) {
     case "participant.joined":
-    case "participant.updated":
+    case "participant.updated": {
+      const { participant } = event.data;
+      // 내보낸 직후에 늦게 온 변경 알림으로 나간 사람을 되살리지 않는다. 내가 입장 알림을 놓친 것이면 인원수가 달라 다시 조회한다.
+      if (
+        event.type === "participant.updated" &&
+        !Object.hasOwn(state.participants, participant.participantId)
+      )
+        return {};
       return {
         participants: {
           ...state.participants,
-          [event.data.participant.participantId]: event.data.participant,
+          [participant.participantId]: participant,
         },
       };
+    }
     case "participant.left": {
       const rest = { ...state.participants };
       delete rest[event.data.participantId];

@@ -556,6 +556,12 @@ test("통역 끄기는 저장에 실패해도 내 기기에서 원음을 유지�
   expect(get).toHaveBeenCalledTimes(2);
   expect(useRoomSession.getState().mySettings?.interpretationOn).toBe(true);
   expect(useRoomCall.getState().originalOnly).toBe(true);
+  get.mockImplementation(async () =>
+    Response.json({
+      ...detail,
+      my_settings: { ...detail.my_settings, interpretation_on: false },
+    }),
+  );
   setRoomInterpretationEnabled(true);
   await vi.advanceTimersByTimeAsync(0);
   expect(useRoomSettings.getState().error).toContain("켜지 못해");
@@ -570,6 +576,28 @@ test("통역 끄기는 저장에 실패해도 내 기기에서 원음을 유지�
   await vi.advanceTimersByTimeAsync(0);
   expect(useRoomCall.getState().originalOnly).toBe(true);
   expect(live.setInterpretationEnabled).not.toHaveBeenCalledWith(true);
+});
+
+test("저장은 됐고 응답만 잃었으면 조회한 값으로 확인해 실패로 알리지 않는다", async () => {
+  const { patch, live, get } = await startCall();
+  patch.mockRejectedValue(new TypeError("offline"));
+  const saved = { ...detail.my_settings, listen_lang: "ja" };
+  get.mockImplementation(async () =>
+    Response.json({ ...detail, my_settings: saved }),
+  );
+  setRoomInterpretationEnabled(false);
+  saveRoomSettings({ listenLang: "ja" });
+  setRoomInterpretationEnabled(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(useRoomSettings.getState()).toEqual({ pending: {}, error: "" });
+  expect(live.setListenLang).toHaveBeenLastCalledWith("ja");
+  expect(savedLanguages().listenLang).toBe("ja");
+  expect(useRoomCall.getState().originalOnly).toBe(false);
+  // 조회까지 실패하면 저장됐는지 알 수 없으므로 실패로 알린다.
+  get.mockRejectedValue(new TypeError("offline"));
+  saveRoomSettings({ listenLang: "zh" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(useRoomSettings.getState().error).toContain("이전 언어를 유지");
 });
 
 test("저장 전에 시작된 방 조회가 늦게 끝나도 새 설정을 되돌리지 않는다", async () => {
