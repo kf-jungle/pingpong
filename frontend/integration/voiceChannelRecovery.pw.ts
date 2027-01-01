@@ -49,3 +49,58 @@ test("새로고침한 음성 채널에서 새 입장 없이 기존 참여를 복
   await expect(page).toHaveURL(/\/rooms\/current$/);
   expect(newEntries).toBe(0);
 });
+
+test("동의한 계정으로만 저장하고 토큰 만료 후 같은 채널에서 직접 재입장한다", async ({
+  page,
+}) => {
+  await page.routeWebSocket("**/ws/rooms/*", (socket) => {
+    socket.onMessage(
+      () => void socket.close({ code: 4401, reason: "ROOM_TOKEN_INVALID" }),
+    );
+  });
+  let agreed = false;
+  const saves: unknown[] = [];
+  let entries = 0;
+  await page.route("**/api/v1/me", (route) => {
+    if (route.request().method() === "PATCH") {
+      saves.push(route.request().postDataJSON());
+      agreed = true;
+    }
+    return route.fulfill({ json: { ...member, ai_processing: agreed } });
+  });
+  await page.route("**/api/v1/servers", (route) =>
+    route.fulfill({ json: servers }),
+  );
+  await page.route("**/api/v1/servers/s_1", (route) =>
+    route.fulfill({ json: { ...server, channels: [active] } }),
+  );
+  await page.route("**/api/v1/room-sessions/current", (route) =>
+    route.fulfill({ json: { state: "none" } }),
+  );
+  await page.route("**/api/v1/channels/c_2/join", (route) => {
+    entries++;
+    return route.fulfill({
+      status: 201,
+      json: { ...resumed, room_id: active.voice_room.room_id },
+    });
+  });
+  await page.route("**/api/v1/rooms/r_1", (route) =>
+    route.fulfill({ status: 401, json: { code: "ROOM_TOKEN_INVALID" } }),
+  );
+  await page.goto("/screens/channel-voice?server_id=s_1&channel_id=c_2");
+  const enter = page.getByRole("button", { name: "음성방 입장", exact: true });
+  await enter.click();
+  await expect(page.getByText(/최대 30분.*OpenAI/)).toBeVisible();
+  await page.getByRole("button", { name: "동의하고 입장" }).click();
+  await expect(page.getByText(/이전 연결이 만료됐어요/)).toBeVisible();
+  expect(saves).toEqual([
+    expect.objectContaining({
+      expected_user_id: member.user_id,
+      ai_processing: true,
+    }),
+  ]);
+  expect(entries).toBe(1);
+  await enter.click();
+  await expect.poll(() => entries).toBe(2);
+  expect(saves).toHaveLength(1);
+});

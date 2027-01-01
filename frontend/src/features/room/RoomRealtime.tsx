@@ -1,3 +1,4 @@
+import { channelPath } from "../channel/serverApi";
 import { openPartyEntry } from "../party/partyNavigation";
 import { useEffect } from "react";
 import {
@@ -101,6 +102,16 @@ export function RoomRealtime() {
       current.roomId !== state.roomId
     )
       return;
+    if (!left && current.voiceOrigin) {
+      const { serverId, channelId } = current.voiceOrigin;
+      useSession.setState({ current: null });
+      if (!isClosingRoom())
+        void navigate(channelPath(serverId, { type: "voice", channelId }), {
+          replace: true,
+          state: { expiredVoice: channelId },
+        });
+      return;
+    }
     const call = import.meta.env.DEV ? read().invitedCall : null;
     const invited =
       call?.roomId === current.roomId &&

@@ -23,7 +23,7 @@ export type PartyDestination = {
   partySearch: PartySearch;
   originKey: string;
   code?: string;
-  voice?: VoiceTarget & { serverId: string };
+  voice?: VoiceTarget;
 };
 
 // 초대 코드는 메모리에만 보관한다. 입장 화면이 최신 정원과 수신 권한을 다시 확인한다.

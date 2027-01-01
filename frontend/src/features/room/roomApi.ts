@@ -266,6 +266,7 @@ export function roomProfile(form: FormData) {
 }
 
 export type VoiceTarget = {
+  serverId: string;
   channelId: string;
   expectedRoomId?: string;
   fromRecruitment?: boolean;

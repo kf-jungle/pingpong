@@ -34,13 +34,14 @@ export function useRoomEntry() {
     }: {
       form: FormData;
       code?: string;
-      voice?: VoiceTarget;
+      voice?: VoiceTarget & { openedBy: string };
       consentConfirmed?: boolean;
       unconfirmed: boolean;
     }) => {
       requireRoomConnection();
       const before = currentMember();
-      if (voice && !before) throw new ApiError("LOGIN_REQUIRED", 0);
+      if (voice && before?.userId !== voice.openedBy)
+        throw new ApiError("LOGIN_REQUIRED", 0);
       await prepareMemberEntry(!voice || consentConfirmed === true);
       if (voice) {
         const latest = currentMember();
@@ -64,7 +65,17 @@ export function useRoomEntry() {
           ...current,
           entryCode: code,
           entry: { ...profile, session: current },
-          ...(voice ? { freshVoice: true } : code ? {} : { freshHost: true }),
+          ...(voice
+            ? {
+                freshVoice: true,
+                voiceOrigin: {
+                  serverId: voice.serverId,
+                  channelId: voice.channelId,
+                },
+              }
+            : code
+              ? {}
+              : { freshHost: true }),
         },
       });
       if (voice) void client.invalidateQueries({ queryKey: ["servers"] });

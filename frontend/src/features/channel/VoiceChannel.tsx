@@ -49,6 +49,8 @@ export function VoiceChannel({
   const game = mine ? room.voiceChannel?.recruitmentGame : active?.game;
   const connected = mine && call?.connection === "connected";
   const [joining, setJoining] = useState<VoiceTarget | null>(null);
+  // 토큰 만료로 세션이 사라져도 이전 클릭으로 다시 입장하지 않는다.
+  if (current && joining) setJoining(null);
   const consumed = useRef<string | null>(null);
   const open = useEffectEvent(() => {
     const voice = location.state?.openVoice;
@@ -153,6 +155,7 @@ export function VoiceChannel({
               disabled={busy || (!!current && !ready)}
               onClick={() =>
                 join({
+                  serverId,
                   channelId: channel.channelId,
                   expectedRoomId: active?.roomId,
                 })
@@ -164,6 +167,11 @@ export function VoiceChannel({
           )}
         </div>
       </div>
+      {!current && location.state?.expiredVoice === channel.channelId && (
+        <p role="status" className="voice-hint">
+          이전 연결이 만료됐어요. 이 채널에서 다시 입장해 주세요.
+        </p>
+      )}
       {title && (
         <h3>
           음성 참여자 <span>{participants.length}</span>

@@ -122,8 +122,19 @@ class MemberLoginTests {
         // 안내가 바뀌기 전에 연 화면은 버전을 보내지 않거나 예전 버전을 보낸다.
         error(send("PATCH", "/me", "{\"ai_processing\":true}"), 422, "INVALID_REQUEST");
         error(agree("account-v2"), 422, "INVALID_REQUEST");
+        var consent = (ObjectNode) json.readTree(example("account/voice-consent"));
+        error(send("PATCH", "/me", consent.toString()), 403, "FORBIDDEN");
         assertThat(me().required("ai_processing").asBoolean()).isFalse();
-        assertThat(expect(agree("account-v3"), 200).required("ai_processing").asBoolean()).isTrue();
+        assertThat(
+                        expect(
+                                        send(
+                                                "PATCH",
+                                                "/me",
+                                                consent.put("expected_user_id", userId).toString()),
+                                        200)
+                                .required("ai_processing")
+                                .asBoolean())
+                .isTrue();
 
         // 예전 안내에 한 동의는 지우지 않고 다시 묻기만 한다.
         db.update(

@@ -753,6 +753,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         useSession.setState({
           current: {
             ...current,
+            voiceOrigin: detail.room.voiceChannel ?? undefined,
             entry: { consent: detail.myConsents, session: current },
           },
         });

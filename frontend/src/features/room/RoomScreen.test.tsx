@@ -21,7 +21,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import * as roomTerms from "../glossary/roomTerms";
 import * as roomApi from "./roomApi";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
@@ -56,6 +56,9 @@ const preview = {
 };
 
 let sendRoomEvent: (event: object) => void;
+function VoiceRoute() {
+  return <h1>음성 채널{useLocation().search}</h1>;
+}
 function openRoom(path: string, reactStrictMode = false) {
   vi.stubGlobal(
     "WebSocket",
@@ -92,6 +95,7 @@ function openRoom(path: string, reactStrictMode = false) {
         <RoomRealtime />
         <Link to="/screens/set-account">테스트 화면 이동</Link>
         <Routes>
+          <Route path="/screens/channel-voice" element={<VoiceRoute />} />
           <Route path="/screens/code" element={<h1>코드 입력 화면</h1>} />
           <Route
             path="/screens/set-account"
@@ -2404,4 +2408,21 @@ test("소켓 알림도 내보내기 응답도 유실되면 상세 조회가 실�
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "초대" })).toBeNull();
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("음성방 토큰이 만료되면 초대 코드 없이 원래 음성 채널로 돌아간다", async () => {
+  const voice = {
+    ...current,
+    voiceOrigin: { serverId: "s_a", channelId: "c_b" },
+  };
+  useSession.setState({ current: voice });
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ code: "ROOM_TOKEN_INVALID" }, { status: 401 }),
+  );
+  openRoom("/rooms/current");
+  await screen.findByRole("heading", {
+    name: "음성 채널?server_id=s_a&channel_id=c_b",
+  });
+  expect(useSession.getState().current).toBeNull();
+  expect(screen.queryByText("초대 코드 입력")).toBeNull();
 });

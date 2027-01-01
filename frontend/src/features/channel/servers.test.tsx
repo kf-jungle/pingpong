@@ -703,6 +703,8 @@ test("서버 모집은 같은 음성방으로 연결하고 마감된 방은 명�
   ).toEqual(["채팅 채널", "음성 채널"]);
   fireEvent.click(board.getByRole("button", { name: "랭크 듀오 참여하기" }));
   const dialog = await screen.findByRole("dialog", { name: "음성 사용 동의" });
+  expect(dialog.textContent).toContain("최대 30분");
+  expect(dialog.textContent).toContain("그 말의 글과 번역문을 OpenAI로");
   expect(location.search).toBe("?server_id=s_voice&channel_id=c_2");
   expect(
     dialog.querySelector("[name=capacity],[name=game],[name=nickname]"),
@@ -825,4 +827,27 @@ test("음성방 화면에서 이전 참여 상태를 확인하여 새 입장 없
   expect(
     calls.filter(([key]) => key === "POST /channels/c_2/join"),
   ).toHaveLength(0);
+});
+
+test("동의 확인 도중 다른 계정이 조회되면 동의 저장과 음성방 입장을 모두 중단한다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  setup(serverPage);
+  const voice = await within(await channels()).findByRole("link", {
+    name: "음성 1",
+  });
+  fireEvent.click(voice);
+  const confirm = await screen.findByRole("button", { name: "동의하고 입장" });
+  const patch = vi.spyOn(accountApi, "patchMe");
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    userId: "u_2",
+    aiProcessing: false,
+  });
+  fireEvent.click(confirm);
+  await waitFor(() =>
+    expect(useAccount.getState()).toMatchObject({ member: { userId: "u_2" } }),
+  );
+  expect(patch).not.toHaveBeenCalled();
+  expect(calls).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import { useMember } from "../account/account";
@@ -23,6 +23,7 @@ export function VoiceEntry({
   close: () => void;
 }) {
   const member = useMember();
+  const [openedBy] = useState(member?.userId);
   const client = useQueryClient();
   const enter = useRoomEntry();
   const started = useRef(false);
@@ -31,6 +32,7 @@ export function VoiceEntry({
   function submit(confirmed: boolean) {
     if (
       !member ||
+      member.userId !== openedBy ||
       client.isMutating({ mutationKey: entryKey }) ||
       (!confirmed && (consent || uncertain))
     )
@@ -44,7 +46,7 @@ export function VoiceEntry({
     form.set("ai_processing", "on");
     enter.mutate({
       form,
-      voice: target,
+      voice: { ...target, openedBy: member.userId },
       unconfirmed: uncertain,
       consentConfirmed: confirmed && consent,
     });
@@ -56,6 +58,17 @@ export function VoiceEntry({
     start();
   }, []);
   if (enter.isPending) return <p role="status">음성방에 연결하고 있어요…</p>;
+  if (member && member.userId !== openedBy)
+    return (
+      <RoomDialog title="계정이 변경됐어요" close={close}>
+        <p role="alert">현재 계정을 확인하고 음성 채널을 다시 선택해 주세요.</p>
+        <footer className="cr-actions">
+          <button type="button" onClick={close}>
+            확인
+          </button>
+        </footer>
+      </RoomDialog>
+    );
   if (!member || (!consent && !uncertain && !enter.isError)) return null;
   const changed =
     enter.error instanceof ApiError &&
@@ -68,6 +81,7 @@ export function VoiceEntry({
       {consent && (
         <>
           <p>{roomEntryNotice.speech}</p>
+          <p>{roomEntryNotice.call_text}</p>
           <details className="voice-terms">
             <summary>음성 및 통역 처리 안내</summary>
             <p>{roomEntryNotice.translation}</p>
