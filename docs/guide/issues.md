@@ -65,6 +65,5 @@
 | ID | 처리 방식 | 관련 연결 | 확인할 질문 | 흐름 |
 |---|---|---|---|
 | A2 | 문서 정리 | [E02](../agreements/README.md#e02) · [E03](../agreements/README.md#e03) | 소켓 첫 메시지 인증과 기존 제안의 차이를 어떻게 기록할까? | [인증](entry.md#a2) |
-| C1 | 문서 정리 | [V18](../agreements/README.md#v18) | 전용 PUT 기준으로 R034의 복제 변경 예시를 정리했는가? | [목소리](voice.md#c1) |
 
 [결정과 보류를 남기는 방법](../decisions/README.md) · [등급별 리뷰 범위](../COLLABORATION.md)

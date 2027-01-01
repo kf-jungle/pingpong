@@ -45,7 +45,7 @@
 | X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
-| X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
+| X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
@@ -80,11 +80,11 @@
 | O | R055 | P0 | `POST /servers/{server_id}/categories` | `server-options` | 카테고리 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 카테고리를 추가하고 목록 갱신 확인. 소유자가 아니면 403은 서버 시험으로 확인 |
 | O | R056 | P0 | `POST /servers/{server_id}/channels` | `channel-create` | 채널 유형에 맞게 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 시험용 세션으로 글 채널을 추가하고 목록 갱신 확인 |
 | X | R057 | P0 | `POST /channels/{channel_id}/join` | `channel-voice` | 음성 채널 입장 | — |
-| X | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | — |
-| X | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | — |
-| X | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | — |
-| X | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | — |
-| X | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | — |
+| O | R058 | P0 | `POST /servers/{server_id}/invites` | `server-invites` | 서버 초대 링크 생성 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 만들기와 앞 링크 만료 확인 |
+| O | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 초대 권한이 있는 회원의 목록, 일반 멤버 403 확인 |
+| O | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 지운 뒤 만료 안내 확인 |
+| O | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 전 조회, 지운 링크 410 확인 |
+| O | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 뒤 가입, 다시 요청해도 한 번만 가입 확인 |
 | X | R083 | P0 | `POST /channels/{channel_id}/translations` | `channel-text` | 메시지 번역 (여러 건) | — |
 | X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |

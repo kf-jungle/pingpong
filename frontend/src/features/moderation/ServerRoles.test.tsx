@@ -159,6 +159,26 @@ test("삭제 권한을 잃으면 재조회 후 변경 버튼이 사라진다", a
   expect(screen.queryByRole("button", { name: "역할 만들기" })).toBeNull();
 });
 
+test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", async () => {
+  const updated = { ...first, create_invites: true };
+  const transport = setup()
+    .mockResolvedValueOnce(Response.json(members))
+    .mockResolvedValueOnce(Response.json(list))
+    .mockResolvedValueOnce(Response.json(updated))
+    .mockResolvedValueOnce(Response.json(members))
+    .mockResolvedValueOnce(
+      Response.json({ ...list, roles: [updated, second] }),
+    );
+  render(<App />);
+  fireEvent.click(await action("운영진 수정"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "초대하기" }));
+  fireEvent.click(await action("저장"));
+  await screen.findByText("멤버 관리 · 초대하기");
+  expect(JSON.parse(String(transport.mock.calls[2][1]?.body))).toEqual({
+    create_invites: true,
+  });
+});
+
 test("이름만 수정하면 이전 화면의 권한과 색상은 전송하지 않는다", async () => {
   const updated = { ...first, name: "부길드장", manage_members: false };
   const transport = setup()

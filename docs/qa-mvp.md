@@ -139,7 +139,7 @@
 | --- | --- | --- |
 | 진행 | [방 생성·입장](room-entry.md) | 브라우저 네트워크에서 게스트 세션 확보 후 생성(R022), 숫자 코드 발급(R032), 초대 조회(R025), 입장(R026), 상세(R024)를 확인한다. 신규 생성·입장은 201, 방장에게 입장 알림은 한 번이다. |
 | 진행 | PostgreSQL·Redis | 읽기 전용으로 `participants`의 같은 방에서 `left_at`이 비어 있는 두 참여자를 찾는다. 커밋 후 `room:{roomId}:state`의 참여자 ID, 말하기·듣기 언어, 통역 켬·복제 끔이 일치하는지 본다. |
-| 통화 | [LiveKit](../frontend/src/features/call/liveCall.ts) | 통화 토큰 재발급(R035)과 두 마이크 송수신을 본다. 워커가 동의한 사람의 원본 마이크만 입력받고 각 청자가 자신의 `interpretation:{participantId}` 트랙만 받는지 확인한다. 통역음을 다시 인식하지 않아야 한다. |
+| 통화 | [LiveKit](../frontend/src/features/call/liveCall.ts) | 통화 토큰 재발급(R035)과 두 마이크 송수신을 본다. 워커가 동의한 사람의 원본 마이크만 입력받고 각 청자가 자신의 `interpretation:{listenerId}:{speakerId}` 트랙만 받는지 확인한다. 세 명 이상이 겹쳐 말할 때 한 명만 음소거해도 나머지 통역이 들리는지 확인한다. 통역음을 다시 인식하지 않아야 한다. |
 | B | STT·번역 | 같은 발화의 공급자, 최종 여부, 목표 언어, 오류와 소요 시간을 본다. 중간·최종 결과 비교는 같은 화자와 발화로 별도 모의 시험한다. 현재 통화 워커는 최종 인식만 요청한다. |
 | A·진행 | TTS·재생 | 합성 성공 → 대기열 → 송출 → 청취 순으로 본다. 발화 순번과 실제 들린 순서·횟수를 대조한다. 도착순 재생에서는 늦게 합성된 앞 문장이 뒤로 밀릴 수 있다. |
 | 통화·진행 | 원음 전환·복구 | 워커 미입장·이탈과 단계별 실패를 구분한다. 실패한 문장은 이미 들었거나 마감이 지나면 다시 보내지 않는다. 다음 발화의 원음, 복구 후 통역과 음량, 중복·잔여 음성을 확인한다. |
@@ -153,7 +153,7 @@
 | 현재 관찰 가능 | 실제 모델 사용 시 [STT](../ai-worker/interpretation/stages/stt.py)·[번역](../ai-worker/interpretation/stages/translation.py) 로그의 `duration_ms`, `error_code`, 워커의 발화 순번과 수신 트랙의 패킷 증가를 확인한다. 모의 단계의 시간은 실측에서 뺀다. 로그만으로 문장 의미는 판정할 수 없다. |
 | 워커 보고·서버 집계 구현, 배포 환경 미검증 | [워커](../ai-worker/interpretation/quality_reports.py)가 1초마다 `quality.recorded`를 보내고 [품질 저장·집계](../backend/src/main/java/com/pingpong/api/call/InterpretationQuality.java)가 중복을 제거한다. [방별 요약](features/operations.md#observability)은 DB에서 조회한다. [R038](api/p0/auth-profile-call.md)의 방향별 건수와 `worker_latency_p50_ms`·`worker_latency_p95_ms`는 워커 송출까지다. 빈 결과는 0ms로 해석하지 않는다. |
 | 추가 연결·계측 필요 | 실제 통화 TTS 시간, 합성 준비부터 송출 시작까지의 대기 시간, 실제 말끝과 청자 첫 출력의 자동 연결·시계 보정, 핵심 지시 전달 완료 시각이 필요하다. 현재 [기기 보고 모듈](../ai-worker/interpretation/playback_report.py)과 로컬 출력 시험만으로 실통화 지연을 확정할 수 없다. |
-| 별도 검증 필요 | 현재 웹은 원음 음량을 자동으로 0 또는 1로 조절한다. 개인별 지정 음량·원음 설정 복원은 그 설정을 바꿀 수 있는 배포본에서만 판정한다. |
+| 별도 검증 필요 | 통역 상태에 따라 원음을 자동으로 켜고 끄는 동안에도 팀원별 음량, 음소거, 원음 비율은 유지한다. PP-35가 배포된 뒤에 판정한다. |
 
 ## 6. 문제 발생 시 확인 방법
 

@@ -31,7 +31,7 @@ try {
     timeout: 5000,
   });
   const config = JSON.parse((await lines.next()).value);
-  await page.evaluate(async ({ token, listener, trackSid }) => {
+  await page.evaluate(async ({ token, trackName, trackSid }) => {
     const context = window.context;
     if (context.state !== "running") throw new Error("재생 권한 없음");
     const worklet = new Blob(
@@ -72,7 +72,7 @@ try {
           if (
             speaker.identity !== "worker" ||
             pub.trackSid !== trackSid ||
-            pub.trackName !== "interpretation:" + listener ||
+            pub.trackName !== trackName ||
             track.kind !== "audio"
           ) {
             reject(new Error("다른 트랙이 구독됨"));

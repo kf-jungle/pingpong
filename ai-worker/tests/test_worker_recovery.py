@@ -111,8 +111,8 @@ def test_late_audio_after_reconnect(change: str, fallback: bool) -> None:
             return await _voice(request, lambda _: None, **options)
 
         async with _call(delayed) as (app, room):
-            first = app._tracks.sources["one"].capture_frame
-            second = app._tracks.sources["two"].capture_frame
+            first = app._tracks.sources["one", "speaker"].capture_frame
+            second = app._tracks.sources["two", "speaker"].capture_frame
             with patch("interpretation.worker._to_playback_rate", return_value=PCM):
                 _say(app)
                 await started.wait()
@@ -139,11 +139,16 @@ def test_late_audio_after_reconnect(change: str, fallback: bool) -> None:
                     await _settle(app)
                     mic.aclose.assert_not_awaited()
                     assert app._microphones["speaker"][1] is mic
+                    # 명단에 돌아온 화자의 말은 새 트랙으로 보내고 이전 트랙은 다시 쓰지 않는다.
+                    first.assert_not_awaited()
+                    second.assert_not_awaited()
+                    first = app._tracks.sources["one", "speaker"].capture_frame
+                    second = app._tracks.sources["two", "speaker"].capture_frame
                 if change == "one":
                     # 다시 연결한 청자는 새 트랙으로 듣고 이전 트랙에는 아무것도 보내지 않는다.
                     first.assert_not_awaited()
-                    assert app._tracks.sources["one"].capture_frame is not first
-                    first = app._tracks.sources["one"].capture_frame
+                    assert app._tracks.sources["one", "speaker"].capture_frame is not first
+                    first = app._tracks.sources["one", "speaker"].capture_frame
                     first.assert_not_awaited()
                 _say(app)
                 await asyncio.gather(*app._interpreting)
@@ -174,7 +179,8 @@ def test_mic_disconnect_drops_only_its_sounds() -> None:
 
     async def run() -> None:
         async with _call() as (app, room):
-            source = app._tracks.sources["one"]
+            source = app._tracks.sources["one", "speaker"]
+            other = app._tracks.sources["one", "two"]
             current = Mock()
             app._microphones["speaker"] = (current, Mock(aclose=AsyncMock()))
             remote = room.remote_participants["speaker"]
@@ -192,7 +198,8 @@ def test_mic_disconnect_drops_only_its_sounds() -> None:
             source.clear_queue.assert_called_once()
             pause.set()
             await app._player.drain()
-            assert source.capture_frame.await_count == 2
+            source.capture_frame.assert_awaited_once()
+            other.capture_frame.assert_awaited_once()
 
     asyncio.run(run())
 
@@ -202,8 +209,8 @@ def test_listener_reconnect_clears_only_its_buffer() -> None:
 
     async def run() -> None:
         async with _call() as (app, room):
-            first = app._tracks.sources["one"]
-            second = app._tracks.sources["two"]
+            first = app._tracks.sources["one", "speaker"]
+            second = app._tracks.sources["two", "speaker"]
             pause = asyncio.Event()
             first.wait_for_playout.side_effect = pause.wait
             second.wait_for_playout.side_effect = pause.wait
@@ -219,7 +226,7 @@ def test_listener_reconnect_clears_only_its_buffer() -> None:
             pause.set()
             await app._player.drain()
             first.capture_frame.assert_awaited_once()
-            app._tracks.sources["one"].capture_frame.assert_not_awaited()
+            app._tracks.sources["one", "speaker"].capture_frame.assert_not_awaited()
             assert second.capture_frame.await_count == 2
 
     asyncio.run(run())

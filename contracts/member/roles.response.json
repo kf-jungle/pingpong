@@ -7,6 +7,7 @@
       "color": "#2563EB",
       "manage_members": true,
       "manage_channels": false,
+      "create_invites": false,
       "position": 1
     },
     {
@@ -15,6 +16,7 @@
       "color": "#168268",
       "manage_members": false,
       "manage_channels": true,
+      "create_invites": false,
       "position": 2
     }
   ]
