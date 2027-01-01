@@ -23,12 +23,15 @@ const MINE = "";
 export function GlossarySets({
   session,
   game,
+  listedGame,
   host,
   hasTerms,
   onBack,
 }: {
   session: RoomTermSession;
   game: string;
+  /** 이 화면을 열기 전 용어 목록에서 본 게임 */
+  listedGame: string;
   host: boolean;
   /** 이 방에 저장할 용어가 있는지 */
   hasTerms: boolean;
@@ -46,6 +49,8 @@ export function GlossarySets({
   });
   const [name, setName] = useState("");
   const [serverId, setServerId] = useState(MINE);
+  // 화면을 연 뒤 방장이 게임을 바꾸면 한 번 거절된다. 알린 뒤에는 지금 게임의 용어로 저장한다.
+  const [seenGame, setSeenGame] = useState(listedGame);
   /** 지울지 한 번 더 묻고 있는 용어집 */
   const [asking, setAsking] = useState<string>();
   const back = useRef<HTMLButtonElement>(null);
@@ -59,9 +64,10 @@ export function GlossarySets({
       saveGlossarySet(session.roomId, {
         name: name.trim(),
         serverId: to || undefined,
-        game,
+        game: seenGame,
       }),
     onSuccess: () => setName(""),
+    onError: () => setSeenGame(game),
     // 실패해도 권한이 바뀌었거나 이미 저장됐을 수 있어 목록을 다시 읽는다.
     onSettled: reread,
   });

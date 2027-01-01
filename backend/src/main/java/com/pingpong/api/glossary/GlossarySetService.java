@@ -78,7 +78,10 @@ class GlossarySetService {
                         .findMemberId(me.roomId(), me.participantId())
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         findReadable(userId, setId);
-        return roomTerms.addAll(me, sets.findTerms(setId), token);
+        var terms = sets.findTerms(setId);
+        // 빈 용어집은 저장할 수 없다. 확인한 뒤 다른 사람이 지운 것이다.
+        if (terms.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
+        return roomTerms.addAll(me, terms, token);
     }
 
     private void requireInRoom(String roomId, String userId) {

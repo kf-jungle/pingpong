@@ -71,20 +71,23 @@ const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 const status = () => screen.getByRole("status").textContent;
 async function open(host = true) {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const at = (game: string) => (
+    <QueryClientProvider client={client}>
       <RoomGlossary
         session={{ roomId: "r_7", roomToken: "token" }}
         speakLang="ko"
-        game="valorant"
+        game={game}
         map={null}
         host={host}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(at("valorant"));
   if (terms.length) await screen.findByText("뒷집");
   else await screen.findByText("아직 고친 용어가 없어요.");
   click("저장·불러오기");
+  return { play: (game: string) => rerender(at(game)) };
 }
 
 test("불러오면 넣은 수, 그대로 둔 수, 숨긴 수를 알리고 방 용어를 다시 읽는다", async () => {
@@ -171,6 +174,24 @@ test("저장하는 사이 서버 권한을 잃으면 이유를 알리고 내 용
   expect(screen.getByLabelText<HTMLInputElement>("용어집 이름").value).toBe(
     "우리 팀 콜",
   );
+});
+
+test("화면을 연 사이 게임이 바뀌었으면 한 번 알린 뒤에 새 게임의 용어로 저장한다", async () => {
+  answer = refuse("ROOM_GAME_CHANGED", 409);
+  const { play } = await open();
+  fireEvent.change(await screen.findByLabelText("용어집 이름"), {
+    target: { value: "발로란트 콜" },
+  });
+  play("pubg");
+  click("저장");
+  await screen.findByRole("alert");
+  answer = () => Response.json(mine, { status: 201 });
+  click("저장");
+  await waitFor(() => expect(status()).toContain("저장했어요"));
+  expect(sent("POST").map(({ body }) => body)).toEqual([
+    expect.objectContaining({ game: "valorant" }),
+    expect.objectContaining({ game: "pubg" }),
+  ]);
 });
 
 test("방장이 아니면 불러오기 없이 저장만 한다", async () => {

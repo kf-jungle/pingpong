@@ -480,8 +480,20 @@ class GlossarySetTests {
 
         change("r_a/g_1", "{\"game\":\"pubg\"}").andExpect(status().isOk());
         assertThat(listed("r_a/g_1")).containsExactly("뒷집");
+
+        // 모든 게임용이어도 지금 게임의 같은 말에 가려져 있으면 지우지 않는다.
+        change("r_a/g_1", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+        var everywhere =
+                read(register("r_a/g_1", "뒷집", "rear house", ",\"all_games\":true"))
+                        .get("term_id")
+                        .asString();
+        change("r_a/g_1", "{\"game\":\"pubg\"}").andExpect(status().isOk());
+        inRoom("r_a/g_1", delete(path("r_a/g_1", "/glossary/" + everywhere)))
+                .andExpect(status().isConflict());
+
         inRoom("r_a/g_1", delete(path("r_a/g_1", "/glossary/" + term)))
                 .andExpect(status().isNoContent());
+        assertThat(workerUses("r_a", "뒷집")).isEqualTo("rear house");
     }
 
     @Test

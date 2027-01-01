@@ -90,7 +90,7 @@ public class RoomTermService {
         return visible(roomTerms.findAll(roomId), game);
     }
 
-    /** 화면을 보는 사이 방장이 게임을 바꿨으면 거절한다. 그대로 바꾸면 보고 있던 게임이 아니라 다른 게임의 용어가 바뀐다. */
+    /** 화면을 보는 사이 방장이 게임을 바꿨으면 거절한다. 그대로 저장하면 다른 게임의 용어가 된다. */
     private static void requireSameGame(@Nullable String seen, String now) {
         if (seen != null && !seen.equals(now)) {
             throw new ApiException(ErrorCode.ROOM_GAME_CHANGED);
@@ -225,7 +225,9 @@ public class RoomTermService {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
         // 화면에서는 숨은 용어를 지울 수 없다. 지우려는 사이 방장이 게임을 바꾼 것이다.
-        if (term.game() != null) requireSameGame(term.game(), room.game());
+        if (!visible(me.roomId(), room.game()).contains(term)) {
+            throw new ApiException(ErrorCode.ROOM_GAME_CHANGED);
+        }
 
         roomTerms.delete(termId);
         publish(me.roomId(), room);

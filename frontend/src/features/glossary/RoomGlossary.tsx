@@ -609,6 +609,7 @@ export function RoomGlossary({
       <GlossarySets
         session={session}
         game={game}
+        listedGame={listedGame}
         host={host}
         hasTerms={!!terms.data?.length}
         onBack={() => {
