@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { VoiceChannel } from "./VoiceChannel";
 import { channelIcons } from "./channelIcons";
 import type { ChannelType, OpenServer } from "./serverApi";
 
@@ -25,8 +26,15 @@ function status({
   return "채널을 찾을 수 없어요.";
 }
 
-/** 글, 음성, 공지는 아직 연결하지 않았다. 쓸 수 있는 것처럼 보이는 입력창을 두지 않는다. */
 export function ChannelPanel(props: OpenServer) {
+  if (!props.guest && props.channels && props.channel?.type === "voice")
+    return (
+      <VoiceChannel
+        key={props.channel.channelId}
+        channel={props.channel}
+        serverId={props.serverId}
+      />
+    );
   const Icon = props.channel && channelIcons[props.channel.type];
   return (
     <div className="pg-s web-content">

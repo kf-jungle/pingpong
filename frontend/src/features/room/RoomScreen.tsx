@@ -1,3 +1,4 @@
+import { partyListPath } from "../party/partyNavigation";
 import { inviteCodeFromPath } from "./roomSchemas";
 import { RoomRecovery } from "./RoomRecovery";
 import { type ReactNode, useEffect, useState } from "react";
@@ -58,7 +59,7 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
   )
     return (
       <Navigate
-        to="/screens/home"
+        to={partyListPath(state.partySearch)}
         replace
         state={{ partySearch: state.partySearch, partyError: query.error.code }}
       />
@@ -218,7 +219,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   if (pathname === "/rooms/join" && !invite && state?.partySearch)
     return (
       <Navigate
-        to="/screens/home"
+        to={partyListPath(state.partySearch)}
         replace
         state={{ partySearch: state.partySearch }}
       />
@@ -239,7 +240,7 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
         </Link>
         {state?.partySearch ? (
           <Link
-            to="/screens/home"
+            to={partyListPath(state.partySearch)}
             replace
             state={{ partySearch: state.partySearch }}
           >

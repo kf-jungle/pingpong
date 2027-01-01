@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "name": "에란겔 스쿼드",
+      "game": "pubg",
+      "map": "erangel",
+      "participants": 3,
+      "capacity": 4,
+      "langs": ["ko", "en"],
+      "invite_code": "public-example",
+      "voice_participants": [
+        { "number": 1, "nickname": "여름", "speak_lang": "ko" },
+        { "number": 3, "nickname": "Alex", "speak_lang": "en" }
+      ]
+    }
+  ],
+  "next_before": null
+}

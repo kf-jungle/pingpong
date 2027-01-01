@@ -1,19 +1,10 @@
-import { useEffect, useId, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { noteLoginRequired } from "../account/account";
-import { useInvitation } from "../onboarding/invitation";
-import { ApiError } from "../../shared/api/client";
-import {
-  gameName,
-  games,
-  languages,
-  searchPublicParties,
-} from "../room/roomApi";
+import { useState } from "react";
+import { Link, useLocation } from "react-router";
+import { gameName, games, languages } from "../room/roomApi";
+import { usePublicParties } from "./usePublicParties";
 
 export function PublicParties() {
-  const { state, key } = useLocation();
-  const navigate = useNavigate();
+  const { state } = useLocation();
   const filters = state?.partySearch;
   const [game, setGame] = useState<string>(() =>
     typeof filters?.game === "string" && Object.hasOwn(games, filters.game)
@@ -32,33 +23,7 @@ export function PublicParties() {
         ? "초대가 만료됐어요. 다른 파티를 선택해 주세요."
         : "",
   );
-  // 계정 전환이나 입장 화면에서 돌아온 뒤에는 이전 세션의 링크를 재사용하지 않는다.
-  const view = useId();
-  const query = useInfiniteQuery({
-    queryKey: ["public-parties", view, game, lang],
-    queryFn: ({ pageParam, signal }) =>
-      searchPublicParties(game, lang, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextBefore,
-    networkMode: "always",
-    gcTime: 0,
-    retry: false,
-  });
-  function join(code: string) {
-    // 초대 코드는 방문 기록에 남기지 않고, 입장 화면에서 빈자리를 다시 조회한다.
-    useInvitation.setState({
-      pending: { code, originKey: key },
-      failure: null,
-    });
-    void navigate("/rooms/join", {
-      state: { inviteFrom: key, partySearch: { game, lang } },
-    });
-  }
-  const login =
-    query.error instanceof ApiError && query.error.code === "LOGIN_REQUIRED";
-  useEffect(() => {
-    if (login) noteLoginRequired(query.error);
-  }, [login, query.error]);
+  const { query, join, login } = usePublicParties(game, lang);
   return (
     <section className="public-parties" aria-label="공개 파티">
       <header>

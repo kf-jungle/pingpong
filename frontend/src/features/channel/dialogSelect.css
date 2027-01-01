@@ -1,0 +1,81 @@
+.cr-dialog .dialog-select {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  position: relative;
+  font-size: 14px;
+}
+.cr-dialog .dialog-select label {
+  font-weight: 550;
+}
+.cr-dialog .dialog-select [role="combobox"],
+.cr-dialog .dialog-select [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.cr-dialog .dialog-select [role="combobox"] {
+  padding: 0 12px;
+  height: 46px;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: white;
+}
+.cr-dialog .dialog-select [role="combobox"] span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-dialog .dialog-select [role="combobox"] svg {
+  color: var(--cr-muted);
+}
+.cr-dialog .dialog-select [aria-expanded="true"] {
+  border-color: var(--cr-accent);
+  outline: none;
+}
+.cr-dialog .dialog-select [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.cr-dialog .dialog-select [role="listbox"] {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 5px);
+  inset-inline: 0;
+  padding: 4px;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cr-line);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 5px 16px #15132613;
+}
+.cr-dialog .dialog-select [data-side="up"] {
+  top: auto;
+  bottom: 51px;
+}
+.cr-dialog .dialog-select [role="option"] {
+  min-height: 36px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.dialog-select [aria-selected="true"] {
+  color: var(--cr-accent);
+}
+.dialog-select [role="option"][data-active="true"] {
+  background: #f2ecff;
+}
+.dialog-select [role="option"]:hover {
+  background: var(--cr-soft);
+}
+@media (pointer: coarse) {
+  .cr-dialog .dialog-select [role="option"] {
+    min-height: 44px;
+  }
+}
