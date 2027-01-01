@@ -1015,6 +1015,7 @@ def _to_snapshot(room_id: str, state: RoomState) -> RoomSnapshot:
         participants,
         state.terms,
         state.glossary_error,
+        state.map,
     )
 
 
