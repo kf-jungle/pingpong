@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 from interpretation.room_state import RoomState, watch_room_state
@@ -58,3 +59,51 @@ def test_용어집_응답이_오지_않아도_목소리_복제_끔을_먼저_알
     changes = asyncio.run(run())
 
     assert [state.participants["p_1"].voice_clone_on for state in changes if state] == [True, False]
+
+
+def test_설정_변경_알림을_받으면_다음_확인을_기다리지_않고_새_설정을_읽는다() -> None:
+    contracts = Path(__file__).parents[2] / "contracts/redis"
+    state = json.loads((contracts / "state.json").read_text())
+    notice = json.loads((contracts / "settings.updated.json").read_text())
+    changed = asyncio.Event()
+
+    async def get(key: str) -> str:
+        return json.dumps(state) if key.endswith(":state") else json.dumps(GLOSSARY)
+
+    async def get_message(*, timeout: float) -> dict[str, str] | None:  # noqa: ASYNC109 - redis-py와 같은 인자
+        await changed.wait()
+        changed.clear()
+        return {"type": "message", "data": json.dumps(notice)}
+
+    @asynccontextmanager
+    async def pubsub() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock(get_message=get_message)
+
+    async def run() -> list[RoomState | None]:
+        changes: asyncio.Queue[RoomState | None] = asyncio.Queue()
+        redis = Mock(exists=AsyncMock(return_value=1), get=get, pubsub=pubsub)
+        watching = asyncio.create_task(watch_room_state(redis, "r_7", changes.put_nowait))
+        async with asyncio.timeout(1):
+            changed.set()  # 처음 상태를 읽게 한다.
+            before = await changes.get()
+            # API 서버는 상태를 먼저 저장하고 알린다.
+            state["version"] = notice["version"]
+            settings = dict(notice["data"])
+            speaker = settings.pop("participant_id")
+            next(p for p in state["participants"] if p["participant_id"] == speaker).update(
+                settings
+            )
+            changed.set()
+            after = await changes.get()
+            while after and after.participants == before.participants:
+                after = await changes.get()
+        watching.cancel()
+        return [before, after]
+
+    before, after = asyncio.run(run())
+
+    assert before and after
+    assert before.participants["p_1"].listen_lang == "ko"
+    assert after.participants["p_1"].listen_lang == "ja"
+    assert after.participants["p_1"].speak_lang == "ko"
+    assert after.participants["p_2"] == before.participants["p_2"]

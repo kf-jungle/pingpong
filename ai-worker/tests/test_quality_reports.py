@@ -179,7 +179,7 @@ def test_outage_does_not_touch_interpretation(
                 reports.add("r_1", _latency("u_0"), "interpreted", 1575)
                 await asyncio.sleep(0.05)  # 첫 요청이 나가 있는 동안 말한다.
                 assert outage == "refused" or api.requests
-                source = app._tracks.sources["one"]
+                source = app._tracks.sources["one", "speaker"]
                 source.capture_frame.side_effect = lambda _: played.set()
                 with caplog.at_level(logging.INFO, "interpretation.latency"):
                     _say(app)
@@ -232,7 +232,7 @@ def test_records_voice_actually_played(clone_failed: bool) -> None:
             app._clones._token = TOKEN
             app._clones._check = AsyncMock(return_value=True)
             app._clones._clone = AsyncMock(side_effect=clone)
-            app._tracks.sources["one"].capture_frame.side_effect = lambda _: played.set()
+            app._tracks.sources["one", "speaker"].capture_frame.side_effect = lambda _: played.set()
             _say(app)
             room.name = "r_1"  # 가짜 방의 이름은 JSON으로 보낼 수 없다.
             await played.wait()
@@ -264,7 +264,7 @@ def test_diagnostic_log_and_record_share_timings(
     async def check() -> None:
         async with _reports() as (reports, _), _call(voice) as (app, room):
             app._reports = reports
-            app._tracks.sources["one"].capture_frame.side_effect = lambda _: played.set()
+            app._tracks.sources["one", "speaker"].capture_frame.side_effect = lambda _: played.set()
             _say(app)
             room.name = "r_1"
             await played.wait()

@@ -15,6 +15,9 @@ _FRAME_SAMPLES = SAMPLE_RATE_HZ // 50
 _FRAME_BYTES = _FRAME_SAMPLES * 2
 _POLL_SECONDS = 0.01
 
+# 통역음 트랙 하나를 가리킨다. (듣는 사람 ID, 말한 사람 ID)
+type TrackKey = tuple[str, str]
+
 
 def speed_up_speech(pcm: bytes, speed: float) -> bytes:
     """밀린 통역 한 문장을 음높이는 그대로 두고 빠르게 재생한다."""
@@ -81,7 +84,7 @@ class _Voice:
 
 
 class _Mix:
-    """청자별 송출 작업 하나만 LiveKit 버퍼에 쓰고 화자는 프레임 경계에서 합류한다."""
+    """트랙마다 송출 작업 하나만 LiveKit 버퍼에 쓴다. 겹친 음성은 프레임 경계에서 섞는다."""
 
     def __init__(self) -> None:
         self.streams: dict[asyncio.Future[None], _Voice] = {}
@@ -135,7 +138,7 @@ class _Mix:
 
 
 class LiveKitOutput:
-    def __init__(self, sources: Mapping[str, rtc.AudioSource]) -> None:
+    def __init__(self, sources: Mapping[TrackKey, rtc.AudioSource]) -> None:
         self._sources = sources
         self._mixes: dict[rtc.AudioSource, tuple[_Mix, asyncio.Task[None]]] = {}
 
@@ -143,9 +146,10 @@ class LiveKitOutput:
         self, listener_id: str, request: TtsRequest, pcm: bytes | SpeechStream
     ) -> None:
         """합성 중인 통역음은 뒷부분을 이어 받으며 보낸다. 합성이 실패하면 거기서 멈춘다."""
-        source = self._sources.get(listener_id)
+        key = listener_id, request.participant_id
+        source = self._sources.get(key)
         if source is None or listener_id == request.participant_id:
-            raise ValueError("청자 전용 트랙이 없습니다.")
+            raise ValueError("이 화자의 말을 청자에게 보낼 트랙이 없습니다.")
         if source.sample_rate != SAMPLE_RATE_HZ or source.num_channels != 1:
             raise ValueError("통역 트랙은 24kHz 모노여야 합니다.")
         speech = pcm if isinstance(pcm, SpeechStream) else SpeechStream(pcm)
@@ -159,13 +163,11 @@ class LiveKitOutput:
             await asyncio.wait({entry[1]})
             if self._mixes.get(source) is entry:
                 del self._mixes[source]
-        if self._sources.get(listener_id) is not source:
+        if self._sources.get(key) is not source:
             raise RuntimeError("송출 중에 청자 트랙이 변경되었습니다.")
         if entry is None or entry[1].done():
             mix = _Mix()
-            task = asyncio.create_task(
-                mix.run(source, lambda: self._sources.get(listener_id) is source)
-            )
+            task = asyncio.create_task(mix.run(source, lambda: self._sources.get(key) is source))
             entry = self._mixes[source] = mix, task
         mix, task = entry
         done = asyncio.get_running_loop().create_future()

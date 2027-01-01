@@ -45,7 +45,7 @@
 | X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
-| X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역·복제 변경 | — |
+| X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
 | X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |

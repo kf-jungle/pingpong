@@ -137,7 +137,7 @@ function Call({
       <table>
         <thead>
           <tr>
-            {["참여자", "말하는 언어", "상태", "원음 음량"].map((k) => (
+            {["참여자", "말하는 언어", "상태", "듣는 소리"].map((k) => (
               <th key={k}>{k}</th>
             ))}
           </tr>
@@ -161,7 +161,13 @@ function Call({
                       ? "말하는 중"
                       : "듣는 중"}
                 </td>
-                <td data-volume={volume}>{volume ?? "-"}</td>
+                <td data-volume={volume}>
+                  {volume === undefined
+                    ? "-"
+                    : volume === 0
+                      ? "통역음"
+                      : "원음"}
+                </td>
               </tr>
             );
           })}

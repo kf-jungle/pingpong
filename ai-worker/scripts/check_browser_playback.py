@@ -21,7 +21,15 @@ from interpretation.room_snapshot import RoomSnapshot
 from interpretation.stages.translation import TranslationResult
 from interpretation.stages.tts import TtsRequest, TtsResult
 from interpretation.voice_playback import create_voice_playback
-from scripts.check_playback import LISTENER, ROOT, envelope, example, local_token, local_voice
+from scripts.check_playback import (
+    LISTENER,
+    ROOT,
+    SPEAKER,
+    envelope,
+    example,
+    local_token,
+    local_voice,
+)
 
 
 def browser_player(
@@ -119,7 +127,7 @@ async def listen(
             rtc.ParticipantTrackPermission(participant_identity=LISTENER, allow_all=True)
         ],
     )
-    track = rtc.LocalAudioTrack.create_audio_track(f"interpretation:{LISTENER}", source)
+    track = rtc.LocalAudioTrack.create_audio_track(f"interpretation:{LISTENER}:{SPEAKER}", source)
     publication = await member.publish_track(track)
     process = await asyncio.create_subprocess_exec(
         "node",
@@ -131,7 +139,7 @@ async def listen(
     try:
         assert process.stdin and process.stdout
         config = dict(
-            token=local_token(name, LISTENER), listener=LISTENER, trackSid=publication.sid
+            token=local_token(name, LISTENER), trackName=track.name, trackSid=publication.sid
         )
         process.stdin.write(json.dumps(config).encode() + b"\n")
         if await process.stdout.readline() != b"ready\n":
@@ -198,7 +206,7 @@ async def check(model: str, fallback: bool = False) -> None:
     }
     worker = rtc.Room()
     source = rtc.AudioSource(SAMPLE_RATE_HZ, 1)
-    output = LiveKitOutput({LISTENER: source})
+    output = LiveKitOutput({(LISTENER, SPEAKER): source})
     sent: dict[str, bytes] = {}
 
     async def send(listener_id: str, request: TtsRequest, pcm: bytes) -> None:

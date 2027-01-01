@@ -20,7 +20,7 @@ RESULT = TtsResult(**json.loads((STAGES / "tts.result.json").read_text()))
 def test_송출은_청자_트랙에만_20ms씩_마지막까지_보낸다() -> None:
     source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
     other = Mock(spec=rtc.AudioSource)
-    output = LiveKitOutput({"p_2": source, "p_3": other})
+    output = LiveKitOutput({("p_2", "p_1"): source, ("p_3", "p_1"): other})
     pcm = b"\x10\x01" * 481
     asyncio.run(output("p_2", REQUEST, pcm))
     frames = [call.args[0] for call in source.capture_frame.await_args_list]
@@ -35,7 +35,7 @@ def test_재생_도중_취소하면_버퍼를_비우고_취소를_전달한다()
     source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
     source.capture_frame.side_effect = asyncio.CancelledError
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(LiveKitOutput({"p_2": source})("p_2", REQUEST, b"\x01\x00"))
+        asyncio.run(LiveKitOutput({("p_2", "p_1"): source})("p_2", REQUEST, b"\x01\x00"))
     source.clear_queue.assert_called_once()
 
 
@@ -69,7 +69,7 @@ def test_합성_시간초과는_재생_보고_누락에_포함하지_않는다()
 def test_동시_화자는_한_프레임에_섞고_짧은_말이_끝나도_긴_말을_끝까지_보낸다() -> None:
     async def run() -> None:
         source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-        output = LiveKitOutput({"p_2": source})
+        output = LiveKitOutput({("p_2", "p_1"): source, ("p_2", "p_3"): source})
         other = replace(REQUEST, participant_id="p_3", sequence=2)
         first = b"\xff\x7f" * 480
         second = b"\x00\x40" * 480
@@ -82,10 +82,31 @@ def test_동시_화자는_한_프레임에_섞고_짧은_말이_끝나도_긴_�
     asyncio.run(run())
 
 
+def test_겹친_두_화자의_말은_트랙마다_그대로_나가_섞이지_않는다() -> None:
+    async def run() -> None:
+        sources = {
+            ("p_2", speaker): Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
+            for speaker in ("p_1", "p_3")
+        }
+        output = LiveKitOutput(sources)
+        speech = {"p_1": b"\xff\x7f" * 480, "p_3": b"\x00\x40" * 480}
+        await asyncio.gather(
+            *(
+                output("p_2", replace(REQUEST, participant_id=speaker), pcm)
+                for speaker, pcm in speech.items()
+            )
+        )
+        for speaker, pcm in speech.items():
+            [call] = sources["p_2", speaker].capture_frame.await_args_list
+            assert bytes(call.args[0].data) == pcm
+
+    asyncio.run(run())
+
+
 def test_한_화자만_취소하면_다른_화자의_프레임과_버퍼는_유지한다() -> None:
     async def run() -> None:
         source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-        output = LiveKitOutput({"p_2": source})
+        output = LiveKitOutput({("p_2", "p_1"): source, ("p_2", "p_3"): source})
         started, release = asyncio.Event(), asyncio.Event()
 
         async def capture(frame: rtc.AudioFrame) -> None:
@@ -114,7 +135,7 @@ def test_한_화자만_취소하면_다른_화자의_프레임과_버퍼는_유�
 def test_재생_도중_합류한_화자는_다음_프레임부터_섞인다() -> None:
     async def run() -> None:
         source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-        output = LiveKitOutput({"p_2": source})
+        output = LiveKitOutput({("p_2", "p_1"): source, ("p_2", "p_3"): source})
         started, release = asyncio.Event(), asyncio.Event()
 
         async def capture(frame: rtc.AudioFrame) -> None:
@@ -138,7 +159,7 @@ def test_재생_도중_합류한_화자는_다음_프레임부터_섞인다() ->
 def test_혼합_송출이_실패하면_두_화자에게_알리고_다음_발화는_다시_보낸다() -> None:
     async def run() -> None:
         source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-        output = LiveKitOutput({"p_2": source})
+        output = LiveKitOutput({("p_2", "p_1"): source, ("p_2", "p_3"): source})
         source.capture_frame.side_effect = OSError
         other = replace(REQUEST, participant_id="p_3", sequence=2)
         pcm = b"\x00\x04" * 480
@@ -161,7 +182,7 @@ def test_첫_프레임은_송출_성공_후에만_기록한다(fails: bool) -> N
     from interpretation.diagnostics import recording
 
     source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-    output = LiveKitOutput({"p_2": source})
+    output = LiveKitOutput({("p_2", "p_1"): source})
     with recording("delivery", "u_" + "a" * 32, time.monotonic()) as trace:
         if fails:
             source.capture_frame.side_effect = RuntimeError("capture failed")
@@ -184,7 +205,7 @@ def test_진단_출력이_실패해도_송출_결과와_다음_발화를_유지�
     monkeypatch.setattr(diagnostics.logger, "info", log)
     monkeypatch.setattr(diagnostics.logger, "warning", log)
     source = Mock(spec=rtc.AudioSource, sample_rate=24000, num_channels=1)
-    output = LiveKitOutput({"p_2": source})
+    output = LiveKitOutput({("p_2", "p_1"): source})
 
     async def send() -> None:
         with diagnostics.recording("delivery", "u_" + "a" * 32, time.monotonic()):

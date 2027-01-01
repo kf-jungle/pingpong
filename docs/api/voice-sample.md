@@ -24,7 +24,7 @@
 
 [세 구간 인식](../../backend/src/main/java/com/pingpong/api/voice/VoiceSampleService.java)은 `audio/wav`만 받는다. 16 kHz 모노 PCM16에서 구간 사이 두 번의 무음은 각각 4,000표본(250ms)이다. `clip_samples`에는 무음을 빼고 적는다. 등록 크기는 헤더를 포함해 `44 + 2 × (8,000 + 세 구간 표본 수의 합)`바이트여야 한다.
 
-복제 변경은 위 PUT으로 보낸다. [R034 통화 설정](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)의 기존 요청 DTO에서 복제 필드를 제거하는 작업은 지호 담당이다. 방 조회 응답과 Redis의 `voice_clone_on`은 유지한다.
+복제 변경은 위 PUT으로 보낸다. [R034 통화 설정](p0/auth-profile-call.md#patch-roomsroom_idparticipantsmesettings)은 복제 필드를 받지 않는다. 방 조회 응답과 Redis의 `voice_clone_on`은 유지한다.
 
 - 켤 때는 본인 소유의 준비된 `voice_sample_id`와 `voice_clone_on=true`를 보낸다. 기존 목소리 동의가 없으면 사용자가 명시적으로 동의한 경우에만 `grant_voice_consent=true`를 보낸다. 미동의·미준비는 409, ID 누락은 422다.
 - 끌 때는 `{"voice_clone_on":false}`를 보낸다. 녹음과 동의는 유지한다.

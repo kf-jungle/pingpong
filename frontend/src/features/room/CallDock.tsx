@@ -17,31 +17,72 @@ import { useMember } from "../account/account";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomDialog } from "./RoomDialog";
 import { gameName, languages } from "./roomApi";
-import { setRoomInterpretationVolume, useRoomCall } from "./roomCall";
+import {
+  setRoomInterpretationVolume,
+  setRoomOriginalVolume,
+  useRoomCall,
+} from "./roomCall";
 import type { CallView, DemoState } from "./RoomCallDemo";
 import type { Room } from "./useRoom";
 
-export function InterpretationVolume() {
+function VolumeSlider({
+  label,
+  volume,
+  max,
+  onChange,
+}: {
+  label: string;
+  volume: number;
+  max: number;
+  onChange: (volume: number) => void;
+}) {
   const id = useId();
-  const volume = useRoomCall((s) => s.interpretationVolume);
   return (
     <div className="cr-volume">
-      <label htmlFor={id}>통역 음량</label>
+      <label htmlFor={id}>{label}</label>
       <input
         type="range"
         min={0}
-        max={200}
+        max={max}
         step={5}
         value={volume}
         id={id}
         aria-valuetext={volume + "%"}
-        onChange={(event) =>
-          setRoomInterpretationVolume(event.currentTarget.valueAsNumber)
-        }
+        onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
       />
       <output htmlFor={id}>{volume}%</output>
     </div>
   );
+}
+
+export function InterpretationVolume() {
+  return (
+    <VolumeSlider
+      label="통역 음량"
+      volume={useRoomCall((s) => s.interpretationVolume)}
+      max={200}
+      onChange={setRoomInterpretationVolume}
+    />
+  );
+}
+
+/** 통역해서 듣는 언어마다 원음을 얼마나 함께 들을지 정한다. */
+function OriginalVolumes({ room }: { room: Room }) {
+  const volumes = useRoomCall((s) => s.originalVolumes);
+  const langs = new Set(
+    room.participants
+      .filter((p) => p.id !== room.myId && p.speakLang !== room.listenLang)
+      .map((p) => p.speakLang),
+  );
+  return [...langs].map((lang) => (
+    <VolumeSlider
+      key={lang}
+      label={languages[lang] + " 원음 함께 듣기"}
+      volume={volumes[lang] ?? 0}
+      max={100}
+      onChange={(volume) => setRoomOriginalVolume(lang, volume)}
+    />
+  ));
 }
 
 function DockMenu({
@@ -110,17 +151,11 @@ export function CallDock({
   const output = useId();
   const micHint = call.mic ? "마이크 끄기" : "마이크 켜기";
   const toggleMic = () => change({ mic: !call.mic });
-  const listenAction = call.demo
-    ? () => change({ listen: !call.listen })
-    : restoreSound;
-  const listenHint = call.demo
-    ? call.listen
+  const listenHint = restoreSound
+    ? "브라우저가 차단한 소리 켜기"
+    : call.listen
       ? "듣기 끄기"
-      : "듣기 켜기"
-    : restoreSound
-      ? "브라우저가 차단한 소리 켜기"
-      : "듣기 옵션";
-  const canTranslate = call.demo || room.interpretationOn;
+      : "듣기 켜기";
   const toggleTranslate = () => change({ translate: !call.translate });
   const tools = showConnection && call.live;
   return (
@@ -173,15 +208,8 @@ export function CallDock({
           <div className="cr-controls" role="group" aria-label="통화 도구">
             <button
               type="button"
-              disabled={!canTranslate}
               aria-label="통역"
-              title={
-                !canTranslate
-                  ? "이 방에서 통역을 사용할 수 없어요."
-                  : call.translate
-                    ? "통역 끄기"
-                    : "통역 켜기"
-              }
+              title={call.translate ? "통역 끄기" : "통역 켜기"}
               aria-pressed={call.translate}
               onClick={toggleTranslate}
             >
@@ -288,9 +316,10 @@ export function CallDock({
                   type="button"
                   aria-label="듣기"
                   title={listenHint}
-                  onClick={listenAction}
-                  popoverTarget={listenAction ? undefined : output}
-                  aria-pressed={call.demo ? call.listen : undefined}
+                  onClick={
+                    restoreSound ?? (() => change({ listen: !call.listen }))
+                  }
+                  aria-pressed={call.listen}
                 >
                   {call.listen ? (
                     <Headphones size={18} aria-hidden="true" />
@@ -314,14 +343,15 @@ export function CallDock({
                     소리 켜기
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={!canTranslate}
-                  onClick={toggleTranslate}
-                >
+                <button type="button" onClick={toggleTranslate}>
                   {call.translate ? "원음으로 듣기" : "번역음으로 듣기"}
                 </button>
-                {!call.demo && call.translate && <InterpretationVolume />}
+                {!call.demo && call.translate && (
+                  <>
+                    <InterpretationVolume />
+                    <OriginalVolumes room={room} />
+                  </>
+                )}
               </DockMenu>
             </>
           )}
@@ -354,8 +384,7 @@ export function CallDock({
               </p>
               {!call.demo && (
                 <small>
-                  말하기와 듣기 언어는 다음에 방을 만들거나 초대로 입장할 때
-                  변경할 수 있어요.
+                  말하기와 듣기 언어는 방 설정의 ‘통역 언어’에서 바꿀 수 있어요.
                 </small>
               )}
             </RoomDialog>

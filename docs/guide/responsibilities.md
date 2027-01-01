@@ -17,7 +17,7 @@
 
 ### 지호
 
-[담당 API](../api-integration.md#지호)　**합의** [A1 철회 경합](entry.md#a1) · [B2 긴급·취소](speech.md#b2) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [B1 말끝](speech.md#b1) · [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2) · [C1 복제 설정](voice.md#c1)
+[담당 API](../api-integration.md#지호)　**합의** [A1 철회 경합](entry.md#a1) · [B2 긴급·취소](speech.md#b2) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [B1 말끝](speech.md#b1) · [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2)　**정리됨** [C1 복제 설정](voice.md#c1)
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|
@@ -40,7 +40,7 @@
 
 ### 소희
 
-[담당 API](../api-integration.md#소희)　**합의** [A1 철회 경합](entry.md#a1) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2) · [C1 복제 설정](voice.md#c1)
+[담당 API](../api-integration.md#소희)　**합의** [A1 철회 경합](entry.md#a1) · [B3 용어 적용](terms.md#b3) · [D2 비공개 명령](../features/permissions.md#d2)　**실험** [C2 재시도](voice.md#c2)　**공동 검증** [A3 복귀](recovery.md#a3) · [C3 원음 복구](recovery.md#c3) · [D1 지연](speech.md#d1)　**문서 정리** [A2 인증](entry.md#a2)　**정리됨** [C1 복제 설정](voice.md#c1)
 
 | 영역 | 책임과 인계 지점 | 작업 문서 |
 |---|---|---|

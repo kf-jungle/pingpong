@@ -11,9 +11,9 @@
 - **받음**　[E06 통화 연결 · 영민](../agreements/README.md#e06) / [V13 통역 트랙 · 영민](../agreements/README.md#v13) / [N14 음량 제어 · 소희](../agreements/README.md#n14)
 - **전달**　[E05 연결 종료 · 영민](../agreements/README.md#e05) / [V01 마이크 · 지호](../agreements/README.md#v01) / [N01 비공개 호출 · 상철](../agreements/README.md#n01)
 - **분담**　[V18 지호의 통화 설정과 소희의 복제 변경](../agreements/README.md#v18)
-- **합의** [D2 비공개 명령](../features/permissions.md#d2)　**공동 검증** [A3 복귀](../guide/recovery.md#a3) · [C3 원음 복구](../guide/recovery.md#c3)　**문서 정리** [C1 복제 설정](../guide/voice.md#c1)
+- **합의** [D2 비공개 명령](../features/permissions.md#d2)　**공동 검증** [A3 복귀](../guide/recovery.md#a3) · [C3 원음 복구](../guide/recovery.md#c3)　**정리됨** [C1 복제 설정](../guide/voice.md#c1)
 
-원음 통화는 워커가 중단돼도 유지한다. 방 접속과 통화 접속을 구분한다. 참여자 ID와 미디어 트랙을 연결한다. 웹은 청자 전용 트랙과 화자별 실패 언어를 확인한다. 통역이 꺼졌거나 동일 언어거나 화자 언어를 모르면 원음을 사용한다.
+원음 통화는 워커가 중단돼도 유지한다. 방 접속과 통화 접속을 구분한다. 참여자 ID와 미디어 트랙을 연결한다. 웹은 청자 전용 트랙과 화자별 실패 언어를 확인한다. 통역이 꺼졌거나 동일 언어거나 화자 언어를 모르면 원음을 사용한다. 통화 중 언어 변경, 팀원별 음량과 음소거, 원음 비율은 [PP-35 결정 기록](PP-35.md)을 따른다.
 
 **책임과 인계**　지호는 트랙·음량·음소거·연결 복구를 정한다. 방 복귀 여부는 영민, 소켓 안내 전달은 소희의 영역이다. 통역 실패 시 같은 발화의 대체 원음을 누가 재생하는지 [재생 큐](voice.md#playback)와 확인한다.
 
