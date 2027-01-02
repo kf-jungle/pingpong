@@ -147,6 +147,43 @@
 .cr-dialog footer {
   justify-content: flex-end;
 }
+.cr-dialog .room-voice-controls {
+  display: grid;
+  gap: 12px;
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+.cr-dialog .room-voice-controls .h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.cr-voice-progress {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.cr-voice-progress progress {
+  appearance: none;
+  min-width: 0;
+  flex: 1;
+  height: 6px;
+  border: 0;
+  background: var(--cr-soft);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.cr-voice-progress progress::-webkit-progress-bar {
+  background: var(--cr-soft);
+}
+.cr-voice-progress progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--cr-accent);
+}
+.cr-voice-progress progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--cr-accent);
+}
 .cr-dialog > a {
   text-align: center;
 }
@@ -1504,5 +1541,17 @@
     white-space: normal;
     line-height: 1.25;
     padding-inline: 1px;
+  }
+}
+
+.cr-main .cr-voice-mobile {
+  display: none;
+}
+@media (max-width: 720px) {
+  .cr-main .cr-voice-mobile {
+    display: block;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
   }
 }

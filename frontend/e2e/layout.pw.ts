@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import rooms from "../../contracts/room/public-rooms.response.json" with { type: "json" };
 
 for (const [width, height] of [
   [1440, 900],
@@ -15,6 +16,18 @@ for (const [width, height] of [
       page.on("console", (msg) => {
         if (msg.type() === "error") errors.push("콘솔 오류");
       });
+      // 가입 다음 화면인 홈에서도 로그인 세션에 의존하지 않고 실제 목록을 배치한다.
+      // 조회 실패와 로그인 만료는 publicParties.pw.ts에서 별도로 검사한다.
+      await page.route(/\/api\/v1\/rooms(?:\?.*)?$/, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: rooms })
+          : route.continue(),
+      );
+      await page.route("**/api/v1/voice-profile", (route) =>
+        route.fulfill({
+          json: { user_id: null, voice_sample_id: null, auto_voice: false },
+        }),
+      );
       await page.setViewportSize({ width, height });
       await page.goto("/dev/screens");
       const links = page.locator(".dev-row");

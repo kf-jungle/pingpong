@@ -1,3 +1,4 @@
+import { useEnrollment } from "../voice/roomEnrollment";
 import { reconnectRoomSession, useRoomSession } from "../room/roomSession";
 
 /**
@@ -5,6 +6,7 @@ import { reconnectRoomSession, useRoomSession } from "../room/roomSession";
  * 시안(미연결) 상태에서는 아무것도 렌더링하지 않아 기존 화면에 영향을 주지 않는다.
  */
 export function RoomStatusBanner() {
+  const enrolling = useEnrollment((state) => state.phase !== "idle");
   const {
     connectionState,
     authErrorCode,
@@ -101,12 +103,11 @@ export function RoomStatusBanner() {
     );
   }
 
-  if (voiceCloneStatus?.state === "collecting") {
+  if (voiceCloneStatus?.state === "collecting" && !enrolling) {
     return (
       <div className="ban" role="status">
         <span className="grow">
-          목소리 복제를 준비 중입니다({voiceCloneStatus.attempt}/5). 준비가 끝날
-          때까지 기본 목소리로 통역됩니다.
+          목소리 복제를 준비 중이에요. 준비될 때까지 기본 목소리로 통역해요.
         </span>
       </div>
     );

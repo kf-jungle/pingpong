@@ -15,6 +15,7 @@ import { roomCode } from "./roomSchemas";
 import { joinRoomCall, useRoomCall } from "./roomCall";
 import { useRoom } from "./useRoom";
 import { useSession } from "./session";
+import { applyEntryVoice } from "../voice/roomEnrollment";
 
 // 경로나 동의 객체 갱신은 연결 수명에 영향을 주지 않는다.
 export function RoomRealtime() {
@@ -29,6 +30,23 @@ export function RoomRealtime() {
     (s) =>
       s.connectionState === "connected" && !s.authErrorCode && !s.syncErrorCode,
   );
+  const entrySession = currentSession?.entry?.session;
+  const micReady = useRoomCall(
+    (s) => s.call?.connection === "connected" && s.call.micOn,
+  );
+  const aiConsent = currentSession?.entry?.consent.aiProcessing;
+  useEffect(() => {
+    if (!readyForCall || !micReady || !entrySession || !aiConsent) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(
+      () => void applyEntryVoice(entrySession, controller.signal),
+      0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [entrySession, aiConsent, readyForCall, micReady]);
   const room = useRoom(
     currentSession?.freshHost ||
       currentSession?.freshVoice ||
