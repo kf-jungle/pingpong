@@ -300,11 +300,16 @@ class ServerServiceTests {
                                ('c_3', 's_1', NULL, '공지', 'announcement')
                         """)
                 .update();
+        db.sql("UPDATE servers SET rules = ?, rules_version = 2 WHERE server_id = 's_1'")
+                .param("팀원을 존중하고 개인 정보를 공유하지 마세요.")
+                .update();
+        db.sql("UPDATE server_members SET seen_rules_version = 2 WHERE server_id = 's_1'").update();
         for (var user : List.of("u_1", "u_2")) {
             var list = mvc.perform(get(SERVERS).session(login(user))).andExpect(status().isOk());
             assertThat(read(list)).isEqualTo(json.readTree(contract("list.response")));
             var expected = (ObjectNode) json.readTree(contract("detail.response"));
             expected.put("can_create_channel", user.equals("u_1"));
+            ((ObjectNode) expected.get("onboarding")).put("can_edit", user.equals("u_1"));
             assertThat(detail(user, "s_1")).isEqualTo(expected);
         }
     }

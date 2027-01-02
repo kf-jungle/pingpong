@@ -176,6 +176,9 @@ class ServerInviteTests {
         assertThat(created.propertyNames())
                 .containsExactlyElementsOf(contract("create.response").propertyNames());
 
+        db.sql("UPDATE servers SET rules = ?, rules_version = 2 WHERE server_id = 'is_1'")
+                .param("팀원을 존중하고 개인 정보를 공유하지 마세요.")
+                .update();
         var preview = contract("preview.response").put("server_id", "is_1").put("member_count", 3);
         assertThat(read(preview(code).andExpect(status().isOk()))).isEqualTo(preview);
     }

@@ -74,7 +74,11 @@ beforeEach(() => {
     "GET /servers/s_1": () => Response.json(contract("detail.response")),
     "GET /servers/s_1/invites": () => Response.json(list),
     "GET /server-invites/Qm4Zt8": () =>
-      Response.json(contract("invite-preview.response")),
+      Response.json({
+        ...contract("invite-preview.response"),
+        rules: null,
+        rules_version: 0,
+      }),
   };
   vi.stubGlobal(
     "fetch",
@@ -236,6 +240,49 @@ test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연�
   expect(location.pathname).toBe("/screens/channel-text");
   expect(new URLSearchParams(location.search).get("server_id")).toBe("s_1");
   expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
+});
+
+test("초대받은 서버에 규칙이 있으면 지금 규칙에 동의해야 들어간다", async () => {
+  const preview = contract("invite-preview.response");
+  answers["GET /server-invites/Qm4Zt8"] = () => Response.json(preview);
+  joinWithSettings();
+  const enter = answers["POST /server-invites/Qm4Zt8/join"];
+  answers["POST /server-invites/Qm4Zt8/join"] = () => {
+    answers["GET /server-invites/Qm4Zt8"] = () =>
+      Response.json({ ...preview, rules: "새로 바뀐 규칙", rules_version: 3 });
+    answers["POST /server-invites/Qm4Zt8/join"] = enter;
+    return fail("SERVER_RULES_NOT_AGREED", 409)();
+  };
+  await screen.findByText(preview.rules);
+  const agree = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "규칙을 읽었고 동의해요",
+  });
+  const join = screen.getByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  fireEvent.click(join);
+
+  await screen.findByText("새로 바뀐 규칙");
+  screen.getByText(/다시 읽고 동의해 주세요/);
+  expect(agree.checked).toBe(false);
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([
+    ["POST /server-invites/Qm4Zt8/join", contract("join.request")],
+    ["POST /server-invites/Qm4Zt8/join", { rules_version: 3 }],
+  ]);
+});
+
+test("로그인하지 않아도 규칙을 읽지만 동의는 로그인한 뒤에 한다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  setup("/s/Qm4Zt8", false);
+  await screen.findByText(contract("invite-preview.response").rules);
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
 test("가입하면 새 서버의 채널을 볼 수 있게 된 뒤에 그 서버를 연다", async () => {

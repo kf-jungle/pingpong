@@ -173,15 +173,16 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 초대 권한 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
-| P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
+| P0 | POST | `/server-invites/{code}/join` | 서버 가입. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
 | P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
 | P1 | GET | `/channels/{channel_id}/permissions` | 채널 접근 권한 조회 | 권한 |
 | P1 | PUT | `/channels/{channel_id}/permissions` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | 권한 |
 | P1 | POST | `/servers/{server_id}/clone` | [카테고리·채널 구성을 복사해 새 서버 생성](#server-copy) | Owner |
-| P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
+| P1 | PATCH | `/servers/{server_id}/onboarding` | [이용 규칙·환영 문구 설정](#server-onboarding) | Owner, 관리자 |
+| P1 | PUT | `/servers/{server_id}/rules/seen` | [서버 규칙을 읽었다고 저장](#server-onboarding) | Member |
 | P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
-| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
+| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND`. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
 <a id="public-servers"></a>
@@ -233,6 +234,25 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - 복사한 뒤에는 어느 쪽을 바꿔도 다른 쪽에 영향이 없다.
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 이름이 비었거나 26자를 넘으면 422 `INVALID_REQUEST`이고 아무것도 만들지 않는다.
+
+<a id="server-onboarding"></a>
+
+### 가입 규칙 (P1)
+
+서버 상세(`GET /servers/{server_id}`)의 `onboarding`으로 읽는다.
+
+| 필드 | 의미 |
+|---|---|
+| `rules` | 이용 규칙. 없으면 `null` |
+| `rules_version` | 규칙을 쓰거나 고칠 때마다 오르는 번호. 쓴 적이 없으면 0 |
+| `rules_unread` | 조회한 멤버가 지금 규칙을 아직 읽지 않았는지 |
+| `can_edit` | 조회한 멤버가 가입 안내를 고칠 수 있는지. 소유자와 관리자만 `true` |
+
+**R068** 소유자나 관리자가 [바꿀 값만](../../contracts/server/onboarding.request.json) 보낸다. 200과 [바뀐 `onboarding`](../../contracts/server/onboarding.response.json)을 받는다. `rules`는 앞뒤 공백을 뺀 1000자까지이고, 비었거나 `null`이면 지운다. 같은 글이면 번호가 오르지 않는다.
+
+**R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
+
+**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. 규칙이 있으면 R062와 R070에 [동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 규칙이 없으면 본문을 생략한다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다.
 
 ## 7. 멤버 · 역할
 

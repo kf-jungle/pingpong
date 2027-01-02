@@ -173,6 +173,7 @@ function showBoard() {
             empty: false,
             channel: undefined,
             canCreateChannel: false,
+            rulesUnread: false,
           }}
         />
       </MemoryRouter>
@@ -268,6 +269,12 @@ test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화�
     },
   } satisfies Channel;
   vi.spyOn(serverApi, "readServer").mockResolvedValue({
+    onboarding: {
+      rules: null,
+      rulesVersion: 0,
+      rulesUnread: false,
+      canEdit: false,
+    },
     server: {
       serverId: "s_voice",
       name: "서버",

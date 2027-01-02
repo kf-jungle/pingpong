@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
 import { memberPathId } from "../moderation/memberApi";
 import { langSchema } from "../room/roomSchemas";
-import { request, server, serverError } from "./serverApi";
+import { request, rulesFields, server, serverError } from "./serverApi";
 
 const publicServer = z
   .object({
@@ -12,6 +12,7 @@ const publicServer = z
     official: z.boolean(),
     member_count: z.number().int().nonnegative(),
     langs: z.array(langSchema),
+    ...rulesFields,
   })
   .transform((v) => ({
     serverId: v.server_id,
@@ -20,7 +21,10 @@ const publicServer = z
     official: v.official,
     memberCount: v.member_count,
     langs: v.langs,
+    rules: v.rules,
+    rulesVersion: v.rules_version,
   }));
+export type PublicServer = z.infer<typeof publicServer>;
 
 export type ServerFilters = { name: string; game: string; official: boolean };
 
@@ -46,8 +50,16 @@ export async function discoverServers(
   return items;
 }
 
-export function joinPublicServer(serverId: string) {
-  return request("R070", server, { params: { server_id: serverId } });
+/** 규칙이 있는 서버는 화면에서 동의한 규칙의 번호를 함께 보낸다. */
+export function joinPublicServer({
+  serverId,
+  rules,
+  rulesVersion,
+}: PublicServer) {
+  return request("R070", server, {
+    params: { server_id: serverId },
+    ...(rules && { body: { rules_version: rulesVersion } }),
+  });
 }
 
 export function publicJoinError(error: unknown) {

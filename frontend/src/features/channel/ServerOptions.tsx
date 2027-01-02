@@ -1,9 +1,10 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
 import { games } from "../room/roomApi";
 import { Retry } from "./Retry";
 import { ServerCopy } from "./ServerCopy";
+import { ServerRules } from "./ServerRules";
 import {
   maxNameLength,
   serverError,
@@ -13,6 +14,7 @@ import {
   type Server,
   type ServerChanges,
 } from "./serverApi";
+import { useEdits } from "./useEdits";
 import "./serverOptions.css";
 
 const visibilities = [
@@ -20,7 +22,7 @@ const visibilities = [
   { value: "public", text: "공개" },
 ] as const satisfies { value: Server["visibility"]; text: string }[];
 
-/** 주소에 적힌 서버의 이름, 대표 게임, 공개 여부. 소유자만 바꾼다. */
+/** 주소에 적힌 서버의 설정. 규칙은 모든 멤버가 읽고 나머지는 소유자만 바꾼다. */
 export function ServerOptions() {
   const opened = useOpenServer();
   const member = useMember();
@@ -39,26 +41,19 @@ export function ServerOptions() {
     ) : (
       <p role="status">서버 설정을 불러오는 중이에요.</p>
     );
-  if (data.server.ownerUserId !== member.userId)
-    return <p className="web-empty">이 설정은 서버 소유자만 바꿀 수 있어요.</p>;
+  const { serverId, ownerUserId } = data.server;
+  const owner = ownerUserId === member.userId;
   return (
-    <Fragment key={data.server.serverId}>
-      <Options server={data.server} />
-      <ServerCopy serverId={data.server.serverId} />
+    <Fragment key={serverId}>
+      {owner && <Options server={data.server} />}
+      <ServerRules serverId={serverId} onboarding={data.onboarding} />
+      {owner && <ServerCopy serverId={serverId} />}
     </Fragment>
   );
 }
 
 function Options({ server }: { server: Server }) {
-  // 고친 값만 보낸다. 다른 창에서 바꾼 값을 되돌리지 않는다.
-  const [edit, setEdit] = useState<ServerChanges>({});
-  // 서버 값과 같아진 것은 바로 잊는다. 남겨 두면 다른 창에서 비공개로 바꾼 서버를
-  // 이 창에서 저장할 때 다시 공개한다.
-  const pending = Object.entries(edit).filter(
-    ([key, value]) => value !== server[key as keyof ServerChanges],
-  );
-  if (pending.length < Object.keys(edit).length)
-    setEdit(Object.fromEntries(pending));
+  const [edit, setEdit] = useEdits(server);
   const save = useUpdateServer(server.serverId);
   const { name, game, visibility } = { ...server, ...edit };
   const changes: ServerChanges = {

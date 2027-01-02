@@ -25,7 +25,14 @@ const contract = (name: string) =>
 const fail = (code: string, status: number) => () =>
   Response.json({ code }, { status });
 const detail = contract("detail.response");
-const discovered = contract("discover.response");
+// 규칙이 없는 서버는 지금까지처럼 한 번만 묻고 들어간다.
+const discovered = {
+  items: contract("discover.response").items.map((server: object) => ({
+    ...server,
+    rules: null,
+    rules_version: 0,
+  })),
+};
 
 let answers: Record<string, () => Response | Promise<Response>>;
 const calls: [string, unknown][] = [];
@@ -185,6 +192,57 @@ test("가입하는 동안 찾는 조건을 바꿀 수 없고 끝나면 새 서�
     expect((control as HTMLButtonElement).disabled).toBe(true);
   finish(Response.json(joined, { status: 201 }));
   await waitFor(() => expect(location.search).toContain("server_id=s_2"));
+});
+
+test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌면 새 규칙에 다시 동의받는다", async () => {
+  const [server, other] = contract("discover.response").items;
+  const changed = { ...server, rules: "새로 바뀐 규칙", rules_version: 3 };
+  const joined = { ...contract("join.response"), server_id: "s_2" };
+  answers["GET /discover/servers"] = () =>
+    Response.json({ items: [server, other] });
+  answers["GET /servers/s_2"] = () =>
+    Response.json({ ...detail, server: joined });
+  answers["POST /servers/s_2/join"] = () => {
+    answers["GET /discover/servers"] = () =>
+      Response.json({ items: [changed, other] });
+    answers["POST /servers/s_2/join"] = () =>
+      Response.json(joined, { status: 201 });
+    return fail("SERVER_RULES_NOT_AGREED", 409)();
+  };
+  const confirm = vi.spyOn(window, "confirm");
+  setup(explore);
+  const open = await screen.findByRole("button", {
+    name: server.name + " 참여하기",
+  });
+  calls.length = 0;
+  fireEvent.click(open);
+  const dialog = within(
+    await screen.findByRole("dialog", { name: server.name }),
+  );
+  dialog.getByText(server.rules);
+  dialog.getByText(/나가는 기능은 아직 없어요/);
+  const agree = dialog.getByRole<HTMLInputElement>("checkbox");
+  const join = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  fireEvent.click(join);
+
+  await dialog.findByText("새로 바뀐 규칙");
+  dialog.getByText(/다시 읽고 동의해 주세요/);
+  expect(agree.checked).toBe(false);
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
+  fireEvent.click(join);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(location.search).toContain("server_id=s_2");
+  expect(confirm).not.toHaveBeenCalled();
+  expect(calls.filter(([key]) => key.startsWith("POST"))).toEqual([
+    ["POST /servers/s_2/join", contract("join.request")],
+    ["POST /servers/s_2/join", { rules_version: 3 }],
+  ]);
 });
 
 test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
@@ -381,9 +439,80 @@ test("소유자는 서버를 복사해 새 서버를 열고, 두 번 눌러도 �
   ]);
 });
 
-test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
+/** 서버 상세의 가입 안내만 바꾼 응답 */
+const withOnboarding = (change: object) => () =>
+  Response.json({
+    ...detail,
+    onboarding: { ...detail.onboarding, ...change },
+  });
+
+test("관리자는 규칙을 고치고 지우며 바꾼 값만 보낸다", async () => {
+  answers["GET /servers/s_1"] = withOnboarding({ rules: null });
+  const saved = contract("onboarding.response");
+  answers["PATCH /servers/s_1/onboarding"] = () => {
+    answers["GET /servers/s_1"] = withOnboarding(saved);
+    return Response.json(saved);
+  };
   setup(options, "u_2");
-  await screen.findByText("이 설정은 서버 소유자만 바꿀 수 있어요.");
+  const form = within(await screen.findByRole("form", { name: "서버 규칙" }));
+  const text = form.getByLabelText<HTMLTextAreaElement>("서버 규칙");
+  const save = form.getByRole<HTMLButtonElement>("button", {
+    name: "규칙 저장",
+  });
+  fireEvent.change(text, { target: { value: "  \n" } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(text, { target: { value: saved.rules + "\n" } });
+  fireEvent.click(save);
+  await form.findByText("저장했어요.");
+  expect(text.value).toBe(saved.rules);
+  expect(save.disabled).toBe(true);
+
+  fireEvent.change(text, { target: { value: "" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls).toEqual([
+    ["PATCH /servers/s_1/onboarding", contract("onboarding.request")],
+    ["PATCH /servers/s_1/onboarding", { rules: null }],
+  ]);
+  // 서버 이름과 복사는 소유자만 다룬다.
+  expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
+});
+
+test("규칙이 바뀌면 빨간 점이 보이고, 설정에서 규칙을 보면 사라진다", async () => {
+  answers["GET /servers/s_1"] = withOnboarding({
+    rules_unread: true,
+    can_edit: false,
+  });
+  answers["PUT /servers/s_1/rules/seen"] = () => {
+    answers["GET /servers/s_1"] = withOnboarding({ can_edit: false });
+    return new Response(null, { status: 204 });
+  };
+  setup("/screens/channel-text?server_id=s_1", "u_2");
+  const button = await screen.findByRole("button", {
+    name: /새벽 스쿼드\s*바뀐 규칙이 있어요/,
+  });
+  expect(calls).toEqual([]);
+  fireEvent.click(button);
+  fireEvent.click(
+    await screen.findByRole("link", { name: /서버 설정 및 규칙\s*바뀐 규칙/ }),
+  );
+  await screen.findByText(detail.onboarding.rules);
+  await waitFor(() =>
+    expect(screen.queryByText("바뀐 규칙이 있어요")).toBeNull(),
+  );
+  expect(calls).toEqual([
+    ["PUT /servers/s_1/rules/seen", contract("rules-seen.request")],
+  ]);
+});
+
+test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
+  answers["GET /servers/s_1"] = withOnboarding({
+    rules: null,
+    can_edit: false,
+  });
+  setup(options, "u_2");
+  await screen.findByText("아직 규칙이 없어요.");
+  expect(screen.queryByRole("form", { name: "서버 규칙" })).toBeNull();
   expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
   expect(screen.queryByRole("region", { name: "서버 복사" })).toBeNull();
   // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.

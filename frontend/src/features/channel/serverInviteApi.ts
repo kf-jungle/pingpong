@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
 import { memberPathId } from "../moderation/memberApi";
-import { request, server, serverError } from "./serverApi";
+import { request, rulesFields, server, serverError } from "./serverApi";
 
 const code = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const invite = z
@@ -24,8 +24,14 @@ const preview = z
     server_id: memberPathId,
     name: z.string().regex(/\S/),
     member_count: z.number().int().nonnegative(),
+    ...rulesFields,
   })
-  .transform((v) => ({ name: v.name, memberCount: v.member_count }));
+  .transform((v) => ({
+    name: v.name,
+    memberCount: v.member_count,
+    rules: v.rules,
+    rulesVersion: v.rules_version,
+  }));
 
 export type ServerInvite = z.infer<typeof invite>;
 export type InviteExpiry = "day" | "week" | "never";
@@ -76,8 +82,12 @@ export async function previewInvite(inviteCode: string, signal: AbortSignal) {
   return request("R061", preview, { params: { code: inviteCode }, signal });
 }
 
-export function joinServer(inviteCode: string) {
-  return request("R062", server, { params: { code: inviteCode } });
+/** 규칙이 있는 서버는 동의한 규칙의 번호를 함께 보낸다. */
+export function joinServer(inviteCode: string, rulesVersion?: number) {
+  return request("R062", server, {
+    params: { code: inviteCode },
+    ...(rulesVersion && { body: { rules_version: rulesVersion } }),
+  });
 }
 
 export function inviteError(error: unknown) {

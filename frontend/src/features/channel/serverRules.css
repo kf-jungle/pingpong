@@ -1,0 +1,36 @@
+.server-rules {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.server-rules p {
+  margin: 0;
+}
+.web .web-grid .server-rules p,
+.cr-dialog .server-rules p {
+  text-align: left;
+}
+.server-rules-text {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #e3e5ec;
+  border-radius: 12px;
+  background: white;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.server-rules label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.server-rules input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

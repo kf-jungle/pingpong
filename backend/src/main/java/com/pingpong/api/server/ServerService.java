@@ -30,9 +30,11 @@ class ServerService {
             " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility ";
 
     private final JdbcClient jdbc;
+    private final ServerOnboardingService onboarding;
 
-    ServerService(JdbcClient jdbc) {
+    ServerService(JdbcClient jdbc, ServerOnboardingService onboarding) {
         this.jdbc = jdbc;
+        this.onboarding = onboarding;
     }
 
     @Transactional
@@ -98,7 +100,10 @@ class ServerService {
                         .query(ServerResponse.class)
                         .single();
         // 주인도 명단에 있어야 커밋된다.
-        addMember(userId, server.serverId());
+        jdbc.sql("INSERT INTO server_members (server_id, user_id) VALUES (:server, :user)")
+                .param("server", server.serverId())
+                .param("user", userId)
+                .update();
         return server;
     }
 
@@ -149,7 +154,8 @@ class ServerService {
         }
         return jdbc.sql(
                         """
-                        SELECT s.server_id, s.name, s.game, o.account_type = 'business' AS official,
+                        SELECT s.server_id, s.name, s.game, s.rules, s.rules_version,
+                               o.account_type = 'business' AS official,
                                (SELECT count(*) FROM server_members m
                                 WHERE m.server_id = s.server_id) AS member_count,
                                ARRAY(SELECT u.speak_lang
@@ -180,13 +186,15 @@ class ServerService {
                                 row.getInt("member_count"),
                                 Arrays.stream((String[]) row.getArray("langs").getArray())
                                         .map(lang -> Lang.valueOf(lang.toUpperCase(Locale.ROOT)))
-                                        .toList()))
+                                        .toList(),
+                                row.getString("rules"),
+                                row.getInt("rules_version")))
                 .list();
     }
 
     /** 초대 없이 공개 서버에 들어간다. 비공개 서버는 없는 서버와 똑같이 답해 있는지 알리지 않는다. */
     @Transactional
-    Joined join(String userId, String serverId) {
+    Joined join(String userId, String serverId, @Nullable Integer rulesVersion) {
         // 비공개로 바꾸는 요청과 겹치면 그 요청이 끝난 뒤의 공개 범위로 판단한다.
         jdbc.sql(
                         """
@@ -197,12 +205,37 @@ class ServerService {
                 .optional()
                 .filter(open -> open)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return admit(userId, serverId);
+        return admit(userId, serverId, rulesVersion);
     }
 
-    /** 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다. */
-    Joined admit(String userId, String serverId) {
-        boolean created = addMember(userId, serverId);
+    /**
+     * 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다.
+     *
+     * <p>규칙이 있으면 지금 규칙의 번호를 보낸 사람만 받고 동의한 번호와 시각을 남긴다. 부르는 쪽이 서버 행을 잠가 확인하는 사이 규칙이 바뀌지 않는다. 이미 들어온
+     * 멤버에게는 다시 묻지 않는다.
+     */
+    Joined admit(String userId, String serverId, @Nullable Integer rulesVersion) {
+        boolean created =
+                jdbc.sql(
+                                        """
+                                        INSERT INTO server_members (server_id, user_id, seen_rules_version,
+                                            agreed_rules_version, agreed_rules_at)
+                                        SELECT server_id, :user, rules_version,
+                                            CASE WHEN rules IS NOT NULL THEN rules_version END,
+                                            CASE WHEN rules IS NOT NULL THEN clock_timestamp() END
+                                        FROM servers
+                                        WHERE server_id = :server
+                                          AND (rules IS NULL OR rules_version = CAST(:version AS integer))
+                                        ON CONFLICT DO NOTHING
+                                        """)
+                                .param("server", serverId)
+                                .param("user", userId)
+                                .param("version", rulesVersion)
+                                .update()
+                        == 1;
+        if (!created && !isMember(userId, serverId)) {
+            throw new ApiException(ErrorCode.SERVER_RULES_NOT_AGREED);
+        }
         var server =
                 jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
                         .param("server", serverId)
@@ -211,16 +244,18 @@ class ServerService {
         return new Joined(server, created);
     }
 
-    private boolean addMember(String userId, String serverId) {
+    private boolean isMember(String userId, String serverId) {
         return jdbc.sql(
-                                """
-                                INSERT INTO server_members (server_id, user_id)
-                                VALUES (:server, :user) ON CONFLICT DO NOTHING
-                                """)
-                        .param("server", serverId)
-                        .param("user", userId)
-                        .update()
-                == 1;
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM server_members
+                            WHERE server_id = :server AND user_id = :user
+                        )
+                        """)
+                .param("server", serverId)
+                .param("user", userId)
+                .query(Boolean.class)
+                .single();
     }
 
     List<ServerResponse> list(String userId) {
@@ -351,7 +386,13 @@ class ServerService {
                                         null))
                         .list();
         return new ServerDetailResponse(
-                server, server.ownerUserId().equals(userId), categories, channels, members, true);
+                server,
+                server.ownerUserId().equals(userId),
+                categories,
+                channels,
+                members,
+                true,
+                onboarding.get(userId, serverId));
     }
 
     @Transactional

@@ -91,6 +91,24 @@ const channel = z
     langs: v.langs,
     ...(v.voice_room && { voiceRoom: v.voice_room }),
   }));
+/** 규칙이 없으면 null이다. 배포하는 동안 이전 서버는 규칙을 보내지 않는다. */
+export const rulesFields = {
+  rules: name.nullable().default(null),
+  rules_version: z.int().nonnegative().default(0),
+};
+export const onboarding = z
+  .object({
+    ...rulesFields,
+    rules_unread: z.boolean(),
+    can_edit: z.boolean(),
+  })
+  .transform((v) => ({
+    rules: v.rules,
+    rulesVersion: v.rules_version,
+    rulesUnread: v.rules_unread,
+    canEdit: v.can_edit,
+  }));
+export type Onboarding = z.infer<typeof onboarding>;
 const detail = z
   .object({
     server,
@@ -98,6 +116,12 @@ const detail = z
     voice_rooms_enabled: z.boolean().optional(),
     categories: z.array(category),
     channels: z.array(channel),
+    onboarding: onboarding.default({
+      rules: null,
+      rulesVersion: 0,
+      rulesUnread: false,
+      canEdit: false,
+    }),
   })
   .transform((v) => ({
     server: v.server,
@@ -105,7 +129,9 @@ const detail = z
     voiceRoomsEnabled: v.voice_rooms_enabled,
     categories: v.categories,
     channels: v.channels,
+    onboarding: v.onboarding,
   }));
+export type ServerDetail = z.infer<typeof detail>;
 
 export type Server = z.infer<typeof server>;
 /** 바꿀 값만 담는다. 대표 게임은 null이면 지운다. */
@@ -147,7 +173,7 @@ export function createChannel(
 }
 
 /** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
-function useServerKey() {
+export function useServerKey() {
   const member = useMember();
   return ["servers", member && member.userId];
 }
@@ -179,7 +205,7 @@ export function useUpdateServer(serverId: string) {
     networkMode: "always",
     // 목록을 다시 받지 못해도 저장한 값이 보이게 한다.
     onSuccess: (saved) => {
-      client.setQueryData<z.infer<typeof detail> | null>(
+      client.setQueryData<ServerDetail | null>(
         [...key, "detail", serverId],
         (old) => old && { ...old, server: saved },
       );
@@ -210,9 +236,7 @@ export function recruiting(channel: Channel) {
 }
 export function useServer(serverId: string | null, watch = false) {
   const key = useServerKey();
-  const { data, isError, isPending, refetch } = useQuery<z.infer<
-    typeof detail
-  > | null>({
+  const { data, isError, isPending, refetch } = useQuery<ServerDetail | null>({
     ...options,
     queryKey: [...key, "detail", serverId],
     refetchInterval: (query) =>
@@ -287,6 +311,8 @@ export type OpenServer = {
   empty: boolean;
   canCreateChannel: boolean;
   name: string | undefined;
+  /** 규칙이 생기거나 바뀐 뒤 아직 읽지 않았다. */
+  rulesUnread: boolean;
   channel: Channel | undefined;
   channels?: Channel[];
 };
@@ -308,6 +334,7 @@ export function useOpenServer(): OpenServer | null {
     empty: channelId === null && channels?.length === 0,
     canCreateChannel: !!server.data?.canCreateChannel,
     name: server.data?.server.name,
+    rulesUnread: !!server.data?.onboarding.rulesUnread,
     channels: server.data?.voiceRoomsEnabled ? channels : undefined,
     // 서버만 고르면 첫 글 채널을 연다.
     channel:
@@ -334,6 +361,10 @@ export const channelPath = (
   { channelId, type }: Pick<Channel, "channelId" | "type">,
 ) => pathOf(type, { server_id: serverId, channel_id: channelId });
 
+/** 가입하는 사이에 규칙이 생겼거나 바뀌었다. */
+export const rulesChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "SERVER_RULES_NOT_AGREED";
+
 export function serverError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "LOGIN_REQUIRED":
@@ -344,6 +375,8 @@ export function serverError(error: unknown) {
       return "카테고리를 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.";
     case "INVALID_REQUEST":
       return "이름을 확인해 주세요.";
+    case "SERVER_RULES_NOT_AGREED":
+      return "서버 규칙이 새로 생겼거나 바뀌었어요. 다시 읽고 동의해 주세요.";
     default:
       return "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
   }

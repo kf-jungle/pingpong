@@ -9,9 +9,11 @@ import {
   joinPublicServer,
   maxPublicServers,
   publicJoinError,
+  type PublicServer,
   type ServerFilters,
 } from "./publicServerApi";
 import { Retry } from "./Retry";
+import { RulesDialog } from "./RulesDialog";
 import { maxNameLength, serverPath, useServers } from "./serverApi";
 import { useServerJoin } from "./useServerJoin";
 // 공개 파티 목록과 같은 모양을 쓴다.
@@ -50,6 +52,18 @@ function Search({ userId }: { userId: string }) {
   const mine = useServers();
   const join = useServerJoin(joinPublicServer);
   const busy = join.isPending || join.isSuccess;
+  // 규칙을 읽고 있는 서버. 목록에서 찾아 그사이 바뀐 규칙이 바로 보이게 한다.
+  const [reading, setReading] = useState<string>();
+  const read = found.data?.find((server) => server.serverId === reading);
+  const rules = read?.rules;
+  function enter(server: PublicServer) {
+    join.mutate(server, {
+      onSuccess: ({ serverId }) =>
+        void navigate(serverPath(serverId), { state: { openMenu: true } }),
+      // 그사이 비공개로 바뀐 서버를 목록에서 지우고 바뀐 규칙을 받는다.
+      onError: () => void found.refetch(),
+    });
+  }
   function search(change: Partial<ServerFilters>) {
     join.reset();
     setFilters({ ...filters, name: name.trim(), ...change });
@@ -102,7 +116,9 @@ function Search({ userId }: { userId: string }) {
           공식 서버만
         </label>
       </form>
-      {join.error && <p role="alert">{publicJoinError(join.error)}</p>}
+      {join.error && !rules && (
+        <p role="alert">{publicJoinError(join.error)}</p>
+      )}
       {found.isError ? (
         <Retry
           text="공개 서버를 불러오지 못했어요."
@@ -154,6 +170,11 @@ function Search({ userId }: { userId: string }) {
                   disabled={busy}
                   aria-label={server.name + " 참여하기"}
                   onClick={() => {
+                    if (server.rules) {
+                      join.reset();
+                      setReading(server.serverId);
+                      return;
+                    }
                     // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
                     if (
                       !window.confirm(
@@ -161,17 +182,10 @@ function Search({ userId }: { userId: string }) {
                       )
                     )
                       return;
-                    join.mutate(server.serverId, {
-                      onSuccess: ({ serverId }) =>
-                        void navigate(serverPath(serverId), {
-                          state: { openMenu: true },
-                        }),
-                      // 그사이 비공개로 바뀐 서버를 목록에서 지운다.
-                      onError: () => void found.refetch(),
-                    });
+                    enter(server);
                   }}
                 >
-                  {busy && join.variables === server.serverId
+                  {busy && join.variables?.serverId === server.serverId
                     ? "들어가는 중…"
                     : "참여하기"}
                 </button>
@@ -182,6 +196,17 @@ function Search({ userId }: { userId: string }) {
       )}
       {(found.data?.length ?? 0) >= maxPublicServers && (
         <p>{maxPublicServers}개까지만 보여요. 이름이나 게임으로 좁혀 보세요.</p>
+      )}
+      {read && rules && (
+        <RulesDialog
+          server={read}
+          rules={rules}
+          busy={busy}
+          error={join.error}
+          close={() => setReading(undefined)}
+          change={join.reset}
+          join={() => enter(read)}
+        />
       )}
     </section>
   );

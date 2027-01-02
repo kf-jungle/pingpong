@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
@@ -6,7 +6,8 @@ import type { Member } from "../account/accountApi";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { rememberReturnPath } from "../account/returnPath";
 import { RoomDialog } from "../room/RoomDialog";
-import { serverPath } from "./serverApi";
+import { RulesConsent } from "./RulesConsent";
+import { rulesChanged, serverPath } from "./serverApi";
 import {
   inviteEnded,
   inviteError,
@@ -35,7 +36,11 @@ function Join({ code, member }: { code: string; member: Member | null }) {
     retry: false,
     gcTime: 0,
   });
-  const join = useServerJoin(() => joinServer(code));
+  const join = useServerJoin((rules?: number) => joinServer(code, rules));
+  // 동의한 규칙의 번호. 그사이 규칙이 바뀌면 번호가 달라져 다시 동의해야 한다.
+  const [agreed, setAgreed] = useState<number>();
+  const rules = server.data?.rules;
+  const version = rules ? server.data?.rulesVersion : undefined;
   useEffect(() => {
     document.title = title + " · PingPong";
   }, []);
@@ -69,15 +74,35 @@ function Join({ code, member }: { code: string; member: Member | null }) {
             다시 시도
           </button>
         )}
+        {server.data && !ended && rules && (
+          <RulesConsent
+            rules={rules}
+            agreed={agreed === version}
+            disabled={busy}
+            onChange={
+              // 동의는 계정에 남기므로 로그인한 뒤에 받는다.
+              member
+                ? (checked) => {
+                    join.reset();
+                    setAgreed(checked ? version : undefined);
+                  }
+                : undefined
+            }
+          />
+        )}
         {server.data &&
           !ended &&
           (member ? (
             <button
               type="button"
               className="cr-primary"
-              disabled={busy}
+              disabled={busy || (version !== undefined && agreed !== version)}
               onClick={() =>
-                join.mutate(undefined, {
+                join.mutate(version, {
+                  // 바뀐 규칙을 받아 다시 보여 준다.
+                  onError: (error) => {
+                    if (rulesChanged(error)) void server.refetch();
+                  },
                   // 기다리다 화면을 닫았으면 부르지 않는다. 보던 화면에 그대로 둔다.
                   onSuccess: ({ serverId }) =>
                     // 뒤로 가기로 이미 쓴 초대 화면에 돌아오지 않게 한다.

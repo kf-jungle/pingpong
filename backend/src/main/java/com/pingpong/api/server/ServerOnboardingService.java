@@ -1,0 +1,80 @@
+package com.pingpong.api.server;
+
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 서버에 들어오는 사람에게 보여 줄 안내. 소유자와 관리자가 고치고 모든 멤버가 읽는다. */
+@Service
+class ServerOnboardingService {
+    private final JdbcClient jdbc;
+
+    ServerOnboardingService(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    ServerOnboardingResponse get(String userId, String serverId) {
+        return jdbc.sql(
+                        """
+                        SELECT s.rules, s.rules_version,
+                               s.rules IS NOT NULL AND m.seen_rules_version < s.rules_version
+                                   AS rules_unread,
+                               a.owner OR a.administrator AS can_edit
+                        FROM servers s
+                        JOIN server_members m USING (server_id)
+                        JOIN server_member_access a USING (server_id, user_id)
+                        WHERE server_id = :server AND user_id = :user
+                        """)
+                .param("server", serverId)
+                .param("user", userId)
+                .query(ServerOnboardingResponse.class)
+                .optional()
+                // 없는 서버도 같은 오류를 주어 있는지 알리지 않는다.
+                .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    }
+
+    /** 규칙이 그대로면 번호를 올리지 않는다. 고친 사람은 이미 읽은 것으로 본다. */
+    @Transactional
+    ServerOnboardingResponse update(
+            String userId, String serverId, UpdateOnboardingRequest request) {
+        if (!get(userId, serverId).canEdit()) throw new ApiException(ErrorCode.FORBIDDEN);
+        jdbc.sql(
+                        """
+                        UPDATE servers SET
+                            rules = CASE WHEN :changesRules THEN CAST(:rules AS text) ELSE rules END,
+                            rules_version = rules_version
+                                + CASE WHEN CAST(:rules AS text) IS DISTINCT FROM rules
+                                       AND CAST(:rules AS text) IS NOT NULL THEN 1 ELSE 0 END
+                        WHERE server_id = :server
+                        """)
+                .param("changesRules", request.changesRules())
+                .param("rules", request.rules())
+                .param("server", serverId)
+                .update();
+        var saved = get(userId, serverId);
+        if (!request.changesRules()) return saved;
+        markSeen(userId, serverId, saved.rulesVersion());
+        return get(userId, serverId);
+    }
+
+    /** 읽는 사이에 규칙이 또 바뀌었으면 새 규칙은 읽지 않은 것으로 남긴다. */
+    void markSeen(String userId, String serverId, int version) {
+        int updated =
+                jdbc.sql(
+                                """
+                                UPDATE server_members m
+                                SET seen_rules_version = greatest(
+                                    m.seen_rules_version, least(:version, s.rules_version))
+                                FROM servers s
+                                WHERE s.server_id = m.server_id
+                                  AND m.server_id = :server AND m.user_id = :user
+                                """)
+                        .param("version", version)
+                        .param("server", serverId)
+                        .param("user", userId)
+                        .update();
+        if (updated == 0) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+}
