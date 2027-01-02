@@ -192,16 +192,20 @@ class VoiceCommandTests {
     private void understands(Volume volume) {
         when(interpreter.interpret(any(), any(), any(), any()))
                 .thenReturn(Optional.ofNullable(volume));
+        namedBy("Alex", "알렉스");
+    }
+
+    /** 2번을 부르는 이름들. 질문을 들려주는 동안 만든다. */
+    private void namedBy(String... names) {
+        when(interpreter.candidates(any(), any(), any()))
+                .thenReturn(
+                        List.of(
+                                new VoiceAnswer.Candidate(2, List.of(names)),
+                                new VoiceAnswer.Candidate(3, List.of("소희"))));
     }
 
     private static Volume aimedAt(Integer number) {
-        return new Volume(
-                QUIETER,
-                Optional.ofNullable(number),
-                number == null,
-                List.of(
-                        new VoiceAnswer.Candidate(2, List.of("Alex", "알렉스")),
-                        new VoiceAnswer.Candidate(3, List.of("소희"))));
+        return new Volume(QUIETER, Optional.ofNullable(number), number == null);
     }
 
     private JsonNode say(String text) throws Exception {
@@ -341,14 +345,12 @@ class VoiceCommandTests {
     @DisplayName("같은 이름으로 답하면 번호를 알려 주고 번호로 고르게 한다")
     void asksNumberForSameName() throws Exception {
         db.update("UPDATE participants SET nickname = 'Alex' WHERE participant_id = 'p_3'");
-        understands(
-                new Volume(
-                        QUIETER,
-                        Optional.empty(),
-                        false,
+        understands(new Volume(QUIETER, Optional.empty(), false));
+        when(interpreter.candidates(any(), any(), any()))
+                .thenReturn(
                         List.of(
                                 new VoiceAnswer.Candidate(2, List.of("Alex")),
-                                new VoiceAnswer.Candidate(3, List.of("Alex")))));
+                                new VoiceAnswer.Candidate(3, List.of("Alex"))));
         var id = say("알렉스 소리 줄여 줘").path("command_id").asString();
 
         var question = say("Alex", id);
@@ -402,7 +404,7 @@ class VoiceCommandTests {
         assertOutcome(say("소리 줄여 줘"), "done", null);
 
         // 방에 없는 이름을 말했으면 남은 한 사람으로 바꿔 듣지 않는다.
-        understands(new Volume(QUIETER, Optional.empty(), false, aimedAt(null).candidates()));
+        understands(new Volume(QUIETER, Optional.empty(), false));
         assertOutcome(say("민수 소리 줄여 줘"), "clarifying", null);
 
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_2'");
@@ -564,6 +566,7 @@ class VoiceCommandTests {
     @Test
     @DisplayName("두 명령이 함께 되물으면 나중 질문만 남기고 앞 질문은 끝났다고 알린다")
     void keepsOnlyLatestQuestion() throws Exception {
+        namedBy("Alex");
         var slow = new CountDownLatch(1);
         when(interpreter.interpret(eq("느린 명령"), any(), any(), any()))
                 .thenAnswer(call -> {
@@ -593,5 +596,30 @@ class VoiceCommandTests {
         assertThat(notice.at("/data/command_id").asString()).isEqualTo(earlier);
         assertOutcome(say("2번", earlier), "cancelled", "CONFIRM_EXPIRED");
         assertOutcome(say("2번", latest), "done", null);
+    }
+
+    @Test
+    @DisplayName("부르는 이름을 아직 못 만들었으면 1초 안에 닉네임과 번호로만 답을 가린다")
+    void answersWithoutWaitingForNames() throws Exception {
+        understands(aimedAt(null));
+        var ready = new CountDownLatch(1);
+        when(interpreter.candidates(any(), any(), any()))
+                .thenAnswer(call -> {
+                    ready.await(5, TimeUnit.SECONDS);
+                    return List.of();
+                });
+        try {
+            var id = say("소리 줄여 줘").path("command_id").asString();
+
+            var started = System.nanoTime();
+            assertOutcome(say("알렉스", id), "clarifying", "COMMAND_NOT_FOUND");
+            assertThat(System.nanoTime() - started).isLessThan(TimeUnit.SECONDS.toNanos(1));
+        } finally {
+            ready.countDown();
+        }
+
+        namedBy("Alex");
+        var next = say("소리 줄여 줘").path("command_id").asString();
+        assertOutcome(say("2번", next), "done", null);
     }
 }

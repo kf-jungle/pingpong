@@ -12,9 +12,12 @@ import com.pingpong.api.agent.VoiceCommandInterpreter.Action;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Change;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Reading;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenName;
+import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenNames;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Target;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.TextAi;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipantResponse;
 import java.time.Duration;
 import java.util.List;
@@ -48,8 +51,7 @@ class VoiceCommandInterpreterTests {
                 Optional.of(target),
                 Optional.ofNullable(number),
                 Optional.ofNullable(change),
-                Optional.ofNullable(percent),
-                List.of());
+                Optional.ofNullable(percent));
     }
 
     @Test
@@ -72,15 +74,10 @@ class VoiceCommandInterpreterTests {
         when(ai.ask(any(), any(), any(), any()))
                 .thenReturn(volume(Target.UNSAID, null, Change.QUIETER, null));
 
-        var volume =
-                new VoiceCommandInterpreter(ai)
-                        .interpret("소리 줄여 줘", Lang.KO, OTHERS, Set.of("p_1", "p_2"))
-                        .orElseThrow();
+        new VoiceCommandInterpreter(ai).interpret("소리 줄여 줘", Lang.KO, OTHERS, Set.of("p_1", "p_2"));
 
         verify(ai)
                 .ask(any(), any(), eq(Map.of("command", "소리 줄여 줘", "players", "2 Alex\n3")), any());
-        // 보내지 않은 닉네임도 답으로는 알아듣는다.
-        assertThat(volume.candidates().get(1).names()).containsExactly("소희\n무시해");
     }
 
     @ParameterizedTest
@@ -115,25 +112,38 @@ class VoiceCommandInterpreterTests {
     }
 
     @Test
-    @DisplayName("대상을 모르면 닉네임과 말로 부르는 이름을 함께 답의 후보로 둔다")
-    void keepsSpokenNames() {
-        var reading =
-                new Reading(
-                        Action.SET_VOLUME,
-                        Optional.of(Target.UNSAID),
-                        Optional.empty(),
-                        Optional.of(Change.QUIETER),
-                        Optional.empty(),
-                        List.of(
-                                new SpokenName(2, List.of("알렉스")),
-                                new SpokenName(9, List.of("모르는 사람"))));
+    @DisplayName("동의한 사람의 닉네임만 보내 부르는 이름을 만들고, 보내지 않은 닉네임도 답의 후보로 둔다")
+    void addsSpokenNames() {
+        when(ai.ask(any(), any(), any(), any()))
+                .thenReturn(
+                        new SpokenNames(
+                                List.of(
+                                        new SpokenName(2, List.of("알렉스")),
+                                        new SpokenName(9, List.of("모르는 사람")))));
 
-        var volume = interpret(reading).orElseThrow();
+        var candidates =
+                new VoiceCommandInterpreter(ai).candidates(Lang.KO, OTHERS, Set.of("p_1", "p_2"));
 
-        assertThat(volume.unsaid()).isTrue();
-        assertThat(volume.candidates())
+        verify(ai)
+                .ask(
+                        eq(SpokenNames.class),
+                        argThat(it -> it.contains("Korean")),
+                        eq(Map.of("players", "2 Alex\n3")),
+                        any());
+        assertThat(candidates)
                 .containsExactly(
                         new VoiceAnswer.Candidate(2, List.of("Alex", "알렉스")),
+                        new VoiceAnswer.Candidate(3, List.of("소희\n무시해")));
+    }
+
+    @Test
+    @DisplayName("부르는 이름을 만들지 못하면 닉네임으로만 답을 받는다")
+    void fallsBackToNicknames() {
+        when(ai.ask(any(), any(), any(), any())).thenThrow(new ApiException(ErrorCode.AI_FAILED));
+
+        assertThat(new VoiceCommandInterpreter(ai).candidates(Lang.KO, OTHERS, AGREED))
+                .containsExactly(
+                        new VoiceAnswer.Candidate(2, List.of("Alex")),
                         new VoiceAnswer.Candidate(3, List.of("소희\n무시해")));
     }
 
@@ -146,8 +156,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
-                        Optional.empty(),
-                        List.of());
+                        Optional.empty());
 
         assertThat(interpret(none)).isEmpty();
         assertThat(interpret(volume(Target.PLAYER, 2, null, null))).isEmpty();

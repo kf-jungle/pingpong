@@ -19,9 +19,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,9 +52,13 @@ class VoiceCommandService {
     /** 워커는 응답을 10초까지 기다리고 연결이 끊기면 한 번 다시 보낸다. 그보다 넉넉히 기억한다. */
     private static final Duration KEEP_EVENTS = Duration.ofMinutes(1);
 
+    /** 답인지는 1초 안에 알려야 한다. 이름이 그때까지 준비되지 않으면 닉네임과 번호로만 가린다. */
+    private static final Duration NAMES_WAIT = Duration.ofMillis(500);
+
     /**
      * 처리 중인 명령. 대상을 되물으면 답이 올 때까지 사람마다 하나씩 둔다.
      *
+     * @param candidates 답이 될 수 있는 사람들. 질문을 들려주는 동안 말로 부르는 이름을 만든다.
      * @param endsAt 답을 기다리는 마지막 시각({@code System.nanoTime}). 다시 물으면 새로 정해져, 앞 질문의 타이머가 새 질문을 끝내지
      *     않는다.
      */
@@ -60,7 +68,7 @@ class VoiceCommandService {
             Lang lang,
             VolumeChange change,
             List<RoomParticipantResponse> others,
-            List<VoiceAnswer.Candidate> candidates,
+            Future<List<VoiceAnswer.Candidate>> candidates,
             long endsAt) {}
 
     /** 요청 ID 가 겹쳐도 다른 사람의 응답이 나가지 않게 사람까지 함께 본다. */
@@ -81,6 +89,7 @@ class VoiceCommandService {
     private final Map<RoomParticipant, Question> questions = new ConcurrentHashMap<>();
     private final Map<Event, CompletableFuture<VoiceCommandResponse>> events =
             new ConcurrentHashMap<>();
+    private final ExecutorService names = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService timers =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon().name("voice-command-timer").factory());
@@ -107,6 +116,7 @@ class VoiceCommandService {
     @PreDestroy
     void stopTimers() {
         timers.shutdownNow();
+        names.shutdownNow();
     }
 
     /** 같은 {@code event_id} 는 한 번만 처리한다. 처리 중에 다시 오면 끝나기를 기다려 같은 응답을 돌려준다. */
@@ -201,21 +211,29 @@ class VoiceCommandService {
                     VoiceCommandTexts.noOneElse(lang));
         }
         var command = volume.get();
-        var question =
-                new Question(
-                        commandId, me, lang, command.change(), others, command.candidates(), 0);
         // 둘만 있으면 이름을 말하지 않아도 누구인지 분명하다.
         var number =
                 command.unsaid() && others.size() == 1
                         ? Optional.of(others.getFirst().number())
                         : command.number();
-        return number.map(it -> changeVolume(question, find(others, it)))
-                .orElseGet(() -> ask(question, VoiceCommandTexts.askWho(lang, command.change())));
+        if (number.isPresent()) {
+            return changeVolume(commandId, me, lang, command.change(), find(others, number.get()));
+        }
+        var question =
+                new Question(
+                        commandId,
+                        me,
+                        lang,
+                        command.change(),
+                        others,
+                        names.submit(() -> interpreter.candidates(lang, others, agreed)),
+                        0);
+        return ask(question, VoiceCommandTexts.askWho(lang, command.change()));
     }
 
     /** 답이 아니면 비운다. 질문은 그대로 남는다. */
     private Optional<VoiceCommandResponse> answer(Question question, String text) {
-        var answer = VoiceAnswer.read(text, question.candidates());
+        var answer = VoiceAnswer.read(text, candidates(question));
         if (answer instanceof VoiceAnswer.NotAnswer) return Optional.empty();
         // 시간이 지나 질문이 끝나는 것과 답이 겹치면 먼저 끝낸 쪽만 처리한다.
         if (!questions.remove(question.me(), question)) {
@@ -235,11 +253,28 @@ class VoiceCommandService {
                 });
     }
 
+    private static List<VoiceAnswer.Candidate> candidates(Question question) {
+        try {
+            return question.candidates().get(NAMES_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (TimeoutException | ExecutionException ex) {
+            log.warn("음성 명령의 답에 쓸 이름이 아직 없습니다: {}", ex.getClass().getSimpleName());
+        }
+        return VoiceCommandInterpreter.candidates(question.others(), List.of());
+    }
+
     private VoiceCommandResponse pick(Question question, List<Integer> numbers) {
         var people = numbers.stream().map(it -> find(question.others(), it)).toList();
         return switch (people.size()) {
             case 0 -> ask(question, VoiceCommandTexts.askWho(question.lang(), question.change()));
-            case 1 -> changeVolume(question, people.getFirst());
+            case 1 ->
+                    changeVolume(
+                            question.commandId(),
+                            question.me(),
+                            question.lang(),
+                            question.change(),
+                            people.getFirst());
             default -> ask(question, VoiceCommandTexts.askNumber(question.lang(), people));
         };
     }
@@ -263,7 +298,8 @@ class VoiceCommandService {
         if (earlier != null) {
             // 두 명령을 함께 해석하다 둘 다 되물었다. 나중 질문만 남기고 앞 질문은 끝났다고 알린다.
             show(
-                    earlier,
+                    earlier.commandId(),
+                    earlier.me(),
                     VoiceCommandState.CANCELLED,
                     null,
                     ErrorCode.CONFIRM_EXPIRED.name(),
@@ -271,7 +307,7 @@ class VoiceCommandService {
             notifyWorker(earlier);
         }
         timers.schedule(() -> expire(asked), answerWait.toMillis(), TimeUnit.MILLISECONDS);
-        show(question, VoiceCommandState.CLARIFYING, null, null, text);
+        show(question.commandId(), question.me(), VoiceCommandState.CLARIFYING, null, null, text);
         return new VoiceCommandResponse(
                 question.commandId(),
                 VoiceCommandState.CLARIFYING,
@@ -279,24 +315,25 @@ class VoiceCommandService {
                 new VoiceCommandReply(text, question.lang()));
     }
 
-    private VoiceCommandResponse changeVolume(Question command, RoomParticipantResponse target) {
-        var change = command.change();
+    private VoiceCommandResponse changeVolume(
+            String commandId,
+            RoomParticipant me,
+            Lang lang,
+            VolumeChange change,
+            RoomParticipantResponse target) {
         ClientCommands.Result result;
         long started = System.nanoTime();
         try {
             result =
                     screen.run(
-                            command.me(),
-                            command.commandId(),
+                            me,
+                            commandId,
                             SET_VOLUME,
                             new VolumeArgs(target.participantId(), change.mode(), change.value()));
         } catch (ApiException ex) {
-            return fail(command.commandId(), command.me(), command.lang(), ex.errorCode());
+            return fail(commandId, me, lang, ex.errorCode());
         } finally {
-            log.info(
-                    "음성 명령 실행 command_id={} duration_ms={}",
-                    command.commandId(),
-                    millisSince(started));
+            log.info("음성 명령 실행 command_id={} duration_ms={}", commandId, millisSince(started));
         }
         if (!result.ok()) {
             // 화면이 음량을 바꾸지 못하는 이유는 대상이 나간 것뿐이다.
@@ -304,26 +341,25 @@ class VoiceCommandService {
                     ErrorCode.NOT_FOUND.name().equals(result.code())
                             ? ErrorCode.NOT_FOUND
                             : ErrorCode.RESULT_UNKNOWN;
-            return fail(command.commandId(), command.me(), command.lang(), code);
+            return fail(commandId, me, lang, code);
         }
         var values = result.values();
         if (values == null || !values.path("before").isInt() || !values.path("after").isInt()) {
-            return fail(
-                    command.commandId(), command.me(), command.lang(), ErrorCode.RESULT_UNKNOWN);
+            return fail(commandId, me, lang, ErrorCode.RESULT_UNKNOWN);
         }
         var levels = new Levels(values.path("before").intValue(), values.path("after").intValue());
         var text =
                 VoiceCommandTexts.volumeChanged(
-                        command.lang(), target.nickname(), levels.before(), levels.after());
-        show(command, VoiceCommandState.DONE, levels, null, text);
+                        lang, target.nickname(), levels.before(), levels.after());
+        show(commandId, me, VoiceCommandState.DONE, levels, null, text);
         return new VoiceCommandResponse(
-                command.commandId(),
+                commandId,
                 VoiceCommandState.DONE,
                 null,
                 // 결과를 소리로 들을지는 사람마다 기기에서 정한다. 질문과 실패는 늘 들려준다.
                 Boolean.FALSE.equals(result.readAloud())
                         ? null
-                        : new VoiceCommandReply(text, command.lang()));
+                        : new VoiceCommandReply(text, lang));
     }
 
     private VoiceCommandResponse fail(
@@ -369,20 +405,27 @@ class VoiceCommandService {
 
     private boolean end(Question question) {
         if (!questions.remove(question.me(), question)) return false;
-        show(question, VoiceCommandState.CANCELLED, null, ErrorCode.CONFIRM_EXPIRED.name(), null);
+        show(
+                question.commandId(),
+                question.me(),
+                VoiceCommandState.CANCELLED,
+                null,
+                ErrorCode.CONFIRM_EXPIRED.name(),
+                null);
         return true;
     }
 
     private void show(
-            Question command,
+            String commandId,
+            RoomParticipant me,
             VoiceCommandState state,
             @Nullable Levels values,
             @Nullable String code,
             @Nullable String text) {
         publisher.publishAgentReply(
-                command.me().roomId(),
-                command.me().participantId(),
-                new AgentReply(command.commandId(), state, SET_VOLUME, values, code, text));
+                me.roomId(),
+                me.participantId(),
+                new AgentReply(commandId, state, SET_VOLUME, values, code, text));
     }
 
     /** 워커가 그 사람의 다음 말을 다시 통역하게 한다. 알림을 놓쳐도 워커가 12초 뒤에 스스로 돌아온다. */
