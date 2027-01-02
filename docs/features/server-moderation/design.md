@@ -106,4 +106,5 @@
 
 - PP-43·PP-50·PP-52·PP-60·PP-107이 들어간 `main`과 합쳤다. [서버 통합 시험](../../../backend/src/test/java/com/pingpong/api/member/ServerModerationTests.java)에서 규칙이 있는 서버도 동의 여부와 무관하게 차단을 먼저 거절하고, 차단 중 서버 조회와 규칙 읽음 처리가 403인 것을 확인했다. 타임아웃 중 메시지 수정은 403이다.
 - [접속 상태 시험](../../../backend/src/test/java/com/pingpong/api/profile/PresenceTests.java)에서 차단된 회원과 남은 멤버가 서로의 상태를 받지 않는 것을 확인했다. 소켓은 모의 객체이고 DB는 PostgreSQL이다.
-- 합친 뒤 실제 브라우저 시험은 다시 하지 않았다.
+- [실제 웹 시험](../../../frontend/integration/moderation.mjs)을 합친 코드로 다시 실행해 통과했다. 규칙이 있는 서버의 가입 창도 나중에 나갈 수 있다고 안내하도록 맞췄으며, 이 문구는 [웹 회귀 시험](../../../frontend/src/features/channel/publicServers.test.tsx)으로만 확인했다.
+- 타임아웃 중에는 본인이 쓴 실제 글의 수정이 403이고, 해제 후에는 200인 것을 확인했다.

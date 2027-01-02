@@ -191,16 +191,20 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   ]);
 });
 
-test.each(["응답 전", "응답 후"])(
+// 가입한 뒤의 서버 목록이 늦게 도착해 다음 시험에 남지 않도록 회원을 나눈다.
+test.each([
+  ["응답 전", "u_6"],
+  ["응답 후", "u_7"],
+])(
   "차단 %s에 도착한 이전 명단으로 열기를 표시하지 않고 차단 해제 후 재시도한다",
-  async (order) => {
+  async (order, userId) => {
     const list = "GET /servers";
     const join = "POST /servers/s_2/join";
     answers[list] = fail("INTERNAL_ERROR", 500);
     let rejectJoin!: (response: Response) => void;
     answers[join] = () => new Promise((resolve) => (rejectJoin = resolve));
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    setup(explore);
+    setup(explore, userId);
     const notice =
       await screen.findByText(/이미 들어간 서버를 구분하지 못했어요/);
     let finish!: (response: Response) => void;
@@ -361,7 +365,7 @@ test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌
     await screen.findByRole("dialog", { name: server.name }),
   );
   dialog.getByText(server.rules);
-  dialog.getByText(/나가는 기능은 아직 없어요/);
+  dialog.getByText(/멤버 관리에서 서버를 나갈 수 있어요/);
   const agree = dialog.getByRole<HTMLInputElement>("checkbox");
   const join = dialog.getByRole<HTMLButtonElement>("button", {
     name: "서버에 들어가기",

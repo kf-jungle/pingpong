@@ -171,6 +171,16 @@ class ServerModerationTests {
     @Test
     @DisplayName("타임아웃은 글쓰기와 반응만 막고, 만료되거나 해제하면 기존 역할의 쓰기를 복원한다")
     void timeout() throws Exception {
+        var written =
+                mvc.perform(
+                                body(post(CHAT), TEXT.replace("test-a", "test-own"))
+                                        .session(login("u_2")))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String own =
+                CHAT + "/" + com.jayway.jsonpath.JsonPath.<String>read(written, "$.message_id");
         apply(put(TIMEOUT), "timeout");
         apply(put(TIMEOUT), "timeout");
         assertThat(actions()).isOne();
@@ -189,7 +199,7 @@ class ServerModerationTests {
         mvc.perform(get(MEMBERS).session(login("u_3")))
                 .andExpect(jsonPath("$.members[1].timeout_until").isEmpty());
         blocked(body(post(CHAT), TEXT));
-        blocked(body(patch(CHAT + "/m_1"), "{\"text\":\"수정\"}"));
+        blocked(body(patch(own), "{\"text\":\"수정\"}"));
         blocked(put(CHAT + "/m_1/reactions/example"));
         blocked(delete(CHAT + "/m_1/reactions/example"));
         mvc.perform(
@@ -198,6 +208,9 @@ class ServerModerationTests {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MODERATION_CONFLICT"));
         apply(delete(TIMEOUT), "clear-timeout");
+        mvc.perform(body(patch(own), "{\"text\":\"수정\"}").session(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("수정"));
         mvc.perform(body(post(CHAT), TEXT).session(member)).andExpect(status().isCreated());
         mvc.perform(
                         body(put(TIMEOUT), example("timeout").replace("0122", "0422"))

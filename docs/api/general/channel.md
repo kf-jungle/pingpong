@@ -59,8 +59,6 @@
 |---|---|---|---|---|
 | `server_id` | string | 필수 | 상철 | 서버별 고유 ID |
 | `name` | string | 필수 | 상철 | 서버 이름 |
-| `game` | string 또는 null | 필수 | 상철 | 대표 게임 키. 고르지 않으면 `null` |
-| `visibility` | string | 필수 | 상철 | 공개 범위. `public` 또는 `private` |
 | `owner_user_id` | string | 필수 | 지호 | 소유자의 회원 ID를 상철이 연결. 10.13 진입은 로그인 회원 ID와 비교하고 R065·R066에서 다시 확인 |
 | `game` | string 또는 null | 필수 | 상철 | 대표 게임 키. 고르지 않았으면 `null` |
 | `visibility` | string | 필수 | 상철 | `public`, `private` |
