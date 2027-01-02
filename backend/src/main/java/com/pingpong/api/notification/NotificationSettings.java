@@ -59,6 +59,19 @@ class NotificationSettings {
                                                 t.latestSeq(),
                                                 readable.get(t.channelId())))
                         .toList();
+        // 숨긴 대화도 새 글은 실시간으로 알리므로 함께 준다. 글이 없는 대화는 놓친 글도 없어 뺀다.
+        var dms =
+                db.sql(
+                                """
+                                SELECT channel_id,h.last_seq::text AS latest_seq,
+                                NOT EXISTS (SELECT 1 FROM user_blocks b
+                                WHERE (b.blocker_id,b.blocked_id) IN ((p.user_low_id,p.user_high_id),(p.user_high_id,p.user_low_id))) AS can_write
+                                FROM dm_members JOIN dm_pairs p USING(channel_id) JOIN channel_message_heads h USING(channel_id)
+                                WHERE user_id=? AND h.last_seq>0 ORDER BY channel_id
+                                """)
+                        .param(user)
+                        .query(NotificationDm.class)
+                        .list();
         return db.sql(
                         """
                         SELECT mode,mentions,allow_mentions_when_muted FROM notification_defaults WHERE user_id=?
@@ -66,9 +79,14 @@ class NotificationSettings {
                 .param(user)
                 .query((r, i) ->
                         new NotificationResponse(
-                                user, r.getString(1), r.getBoolean(2), r.getBoolean(3), targets))
+                                user,
+                                r.getString(1),
+                                r.getBoolean(2),
+                                r.getBoolean(3),
+                                targets,
+                                dms))
                 .optional()
-                .orElseGet(() -> new NotificationResponse(user, "ALL", true, false, targets));
+                .orElseGet(() -> new NotificationResponse(user, "ALL", true, false, targets, dms));
     }
 
     @Transactional

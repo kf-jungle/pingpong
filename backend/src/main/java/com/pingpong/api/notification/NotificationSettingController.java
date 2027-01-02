@@ -42,9 +42,13 @@ record NotificationTarget(
         String latestSeq,
         Boolean canWrite) {}
 
+/** 놓친 1:1 DM을 찾는 기준. 차단한 사이면 {@code canWrite}가 false다. */
+record NotificationDm(String channelId, String latestSeq, boolean canWrite) {}
+
 record NotificationResponse(
         String userId,
         String mode,
         boolean mentions,
         boolean allowMentionsWhenMuted,
-        List<NotificationTarget> targets) {}
+        List<NotificationTarget> targets,
+        List<NotificationDm> dms) {}

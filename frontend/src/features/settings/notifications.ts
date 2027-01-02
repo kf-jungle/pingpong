@@ -24,6 +24,16 @@ export const settingsSchema = z
         mode: mode.nullish(),
       }),
     ),
+    // 먼저 배포된 웹이 이전 서버의 응답을 받을 수 있다.
+    dms: z
+      .array(
+        z.object({
+          channel_id: id,
+          latest_seq: sequence,
+          can_write: z.boolean(),
+        }),
+      )
+      .optional(),
   })
   .transform((v) => ({
     userId: v.user_id,
@@ -38,6 +48,11 @@ export const settingsSchema = z
       latestSeq: t.latest_seq,
       canWrite: t.can_write,
       mode: t.mode,
+    })),
+    dms: v.dms?.map((d) => ({
+      channelId: d.channel_id,
+      latestSeq: d.latest_seq,
+      canWrite: d.can_write,
     })),
   }));
 export type Preferences = z.infer<typeof settingsSchema>;
@@ -131,7 +146,22 @@ export function notice(raw: unknown, p: Preferences) {
     data.text,
   );
 }
+/** 1:1 DM은 계정 기본값만 따른다. 차단한 사이의 지난 글은 알리지 않는다. */
+export function allowsDirect(p: Preferences, channel: string) {
+  return (
+    p.mode === "ALL" &&
+    !!p.dms?.some((d) => d.channelId === channel && d.canWrite)
+  );
+}
 export function recoveredNotice(p: Preferences, m: ChatMessage) {
+  if (p.dms?.some((d) => d.channelId === m.channelId))
+    return m.authorId === p.userId
+      ? undefined
+      : {
+          key: JSON.stringify([p.userId, m.channelId, m.id]),
+          allowed: allowsDirect(p, m.channelId),
+          mention: false,
+        };
   return decision(
     p,
     m.channelId,

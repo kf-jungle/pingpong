@@ -78,9 +78,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ### 알림 설정 (PP-114)
 
-`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
+`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`, `dms`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
 
 - targets는 가입 서버와 그 안에서 읽기 권한이 있는 문자·공지 채널 목록이다. 읽을 수 있는 채널이 없어도 서버 행은 유지한다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 해당 회원의 채널별 쓰기 권한을 반영한다. 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
+- dms는 글이 하나 이상 있는 내 1:1 DM 목록이며 목록에서 숨긴 대화도 포함한다. 각 항목은 `{"channel_id": "dm_41", "latest_seq": "3", "can_write": true}` 형식이다. 연결이 끊긴 동안 놓친 DM은 latest_seq와 마지막으로 받은 순번을 비교해 [메시지 조회](#8-채팅--파일)의 after·through로 읽는다. can_write는 서로 연락할 수 있는지이며 어느 쪽이든 차단했으면 false다. false인 대화의 지난 글은 알리지 않는다. 그룹 DM은 메시지 전송이 생길 때 추가한다.
 - PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
 - 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
