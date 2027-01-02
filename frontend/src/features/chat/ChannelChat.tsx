@@ -13,8 +13,10 @@ import {
   LockKeyhole,
   RotateCw,
   CircleAlert,
+  Flag,
 } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
+import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
 import { listMembers } from "../moderation/memberApi";
 import { useMember } from "../account/account";
 import type { Target } from "../settings/notifications";
@@ -197,6 +199,7 @@ function Timeline({
     () => new Map(members?.map((m) => [m.userId, m.nickname])),
     [members],
   );
+  const [report, setReport] = useState<ReportTarget | null>(null);
   const [live, setLive] = useState<ChatMessage[]>([]);
   const [draft, change] = useState(emptyDraft);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
@@ -431,6 +434,32 @@ function Timeline({
                 {Array.from(nickname)[0]}
               </div>
               <div>
+                {!mine && (
+                  <button
+                    type="button"
+                    className="chat-report"
+                    aria-label={nickname + " 메시지 신고"}
+                    aria-haspopup="dialog"
+                    title="메시지 또는 작성자 신고"
+                    onClick={() =>
+                      setReport({
+                        kind: "MESSAGE",
+                        id: m.id,
+                        label: nickname,
+                        authorId: m.authorId,
+                        channelId: channel,
+                        direct: !server,
+                        preview: m.text,
+                        inviteRoomName:
+                          "roomInvite" in m
+                            ? m.roomInvite?.roomName
+                            : undefined,
+                      })
+                    }
+                  >
+                    <Flag size={15} aria-hidden="true" />
+                  </button>
+                )}
                 <strong>{nickname}</strong>
                 {mine && <small>나</small>}
                 <MessageTime value={m.createdAt} />
@@ -491,6 +520,7 @@ function Timeline({
           );
         })}
       </div>
+      {report && <ReportDialog target={report} close={() => setReport(null)} />}
       {writable ? (
         <ChatComposer
           members={

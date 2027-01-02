@@ -4,7 +4,6 @@ import response from "../../../../contracts/voice/create.response.json";
 import {
   uploadSample,
   previewSample,
-  recognizeSample,
   deleteSample,
   voiceFetch,
 } from "./voiceApi";
@@ -17,19 +16,17 @@ const file = new Blob([new Uint8Array(request.size_bytes)], {
 });
 const ticket = { ...response, expires_at: "2099-01-01T00:00:00Z" };
 
-it("세 문장 사이에 250ms 무음을 넣고 16kHz 모노 WAV 하나로 만든다", async () => {
-  const blob = encodeWav([
-    new Float32Array([1]),
-    new Float32Array([-1]),
-    new Float32Array([0.5]),
-  ]);
+it("한 문장을 무음 삽입 없이 16kHz 모노 PCM16 WAV로 만든다", async () => {
+  const blob = encodeWav(new Float32Array([1, -1, 0.5]));
   const view = new DataView(await blob.arrayBuffer());
+  expect(view.getUint16(22, true)).toBe(1);
   expect(view.getUint32(24, true)).toBe(16000);
-  expect(view.getUint32(40, true)).toBe(8003 * 2);
+  expect(view.getUint16(34, true)).toBe(16);
+  expect(view.getUint32(40, true)).toBe(6);
+  expect(view.byteLength).toBe(50);
   expect(view.getInt16(44, true)).toBe(32767);
-  expect(view.getInt16(46, true)).toBe(0);
-  expect(view.getInt16(44 + 4001 * 2, true)).toBe(-32767);
-  expect(view.getInt16(44 + 8002 * 2, true)).toBe(16384);
+  expect(view.getInt16(46, true)).toBe(-32767);
+  expect(view.getInt16(48, true)).toBe(16384);
 });
 
 it("메타데이터만 API에 보내고 PUT이 성공한 뒤에만 ID를 돌려준다", async () => {
@@ -102,7 +99,6 @@ it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰�
     .fn()
     .mockResolvedValueOnce(Response.json(ticket))
     .mockResolvedValueOnce(new Response(null, { status: 200 }))
-    .mockResolvedValueOnce(Response.json({ texts: ["하나", "둘", "셋"] }))
     .mockResolvedValueOnce(
       Response.json({ code: "VOICE_CLONE_UNAVAILABLE" }, { status: 409 }),
     )
@@ -112,7 +108,6 @@ it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰�
 
   const signal = new AbortController().signal;
   const id = await uploadSample(file, signal);
-  await recognizeSample(id, Array(3).fill(new Float32Array(32000)), signal);
   await expect(previewSample(id, signal)).rejects.toMatchObject({
     status: 409,
   });
@@ -125,7 +120,6 @@ it("배포 웹에서는 샘플 API에만 세션 쿠키를 보내고 방 토큰�
   ).toEqual([
     [root, "include"],
     [ticket.upload_url, "omit"],
-    [root + "/" + id + "/recognize", "include"],
     [root + "/" + id + "/preview", "include"],
     [root + "/" + id, "include"],
     ["https://api.ping-pong.tech" + room, "omit"],

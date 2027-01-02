@@ -1,9 +1,12 @@
 """등록한 화자의 복제음을 합성하고 첫 재생 전 실패만 기본음으로 대체한다."""
 
 import asyncio
+import base64
 import json
 import logging
+import math
 import re
+import struct
 import time
 from collections import defaultdict
 from collections.abc import Callable
@@ -141,7 +144,7 @@ class VoiceClones:
             return True
         return len(self._token) >= 32 and await self._check(participant_id, None, timeout_ms)
 
-    async def _reference(self, participant_id: str, sample_id: str) -> str:
+    async def _reference(self, participant_id: str, sample_id: str) -> str | list[float]:
         async with (
             asyncio.timeout(0.15),
             self._session.post(
@@ -165,6 +168,17 @@ class VoiceClones:
             data = json.loads(body)
         if not isinstance(data, dict) or len(data) != 1:
             raise ValueError("화자 응답은 하나의 입력만 허용합니다.")
+        if "x_vector_f32le" in data:
+            encoded = data["x_vector_f32le"]
+            if not isinstance(encoded, str) or len(encoded) != 10924:
+                raise ValueError("화자 특징 형식 오류")
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) != 8192:
+                raise ValueError("화자 특징 길이 오류")
+            values = list(struct.unpack("<2048f", raw))
+            if not any(values) or not all(math.isfinite(v) and abs(v) <= 65504 for v in values):
+                raise ValueError("화자 특징 범위 오류")
+            return values
         if "voice" in data:
             name = data["voice"]
             if not isinstance(name, str) or not re.fullmatch(r"pp_[a-f0-9]{32}", name):

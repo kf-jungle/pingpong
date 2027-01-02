@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "방 용어집")
 @RestController
@@ -64,7 +63,9 @@ class RoomGlossaryController {
     @ApiResponse(
             responseCode = "403",
             description = "`FORBIDDEN`: 기존 용어를 수정할 `glossary_edit` 권한이 없음")
-    @ApiResponse(responseCode = "409", description = "`TERM_CONFLICT`: 화면에서 본 번역이 그사이 바뀜")
+    @ApiResponse(
+            responseCode = "409",
+            description = "`TERM_CONFLICT`: 화면에서 본 번역이 그사이 바뀜. `ROOM_GAME_CHANGED`: 방의 게임이 그사이 바뀜")
     @ApiResponse(
             responseCode = "422",
             description = "`INVALID_REQUEST`: 원래 표현이나 번역이 비었거나 너무 김, 원래 언어의 번역을 보냄")
@@ -120,6 +121,9 @@ class RoomGlossaryController {
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 등록자도 방장도 아님")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 이 방에 없는 용어. 이미 지웠을 때도 같음")
+    @ApiResponse(
+            responseCode = "409",
+            description = "`ROOM_GAME_CHANGED`: 방의 게임이 그사이 바뀌어 지금은 숨은 용어")
     @DeleteMapping("/rooms/{room_id}/glossary/{term_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(
@@ -129,20 +133,5 @@ class RoomGlossaryController {
             HttpServletRequest httpRequest) {
         var deleted = roomTerms.delete(me, termId, RoomTokenService.bearer(httpRequest));
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.DELETE, deleted);
-    }
-
-    @Operation(
-            summary = "[P1] 저장한 용어집을 방에 적용",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** Host
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "roomToken")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @PostMapping("/rooms/{room_id}/glossary-sets")
-    void applySet(@PathVariable("room_id") String roomId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

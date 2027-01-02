@@ -8,6 +8,9 @@ import org.jspecify.annotations.Nullable;
 /** 방을 만들 수 있는 게임과 맵. 기본 용어는 DB 의 {@code game_pack_links} 가 같은 키로 잇는다. */
 public final class Games {
 
+    /** 방장이 아직 게임을 고르지 않은 서버 음성방의 값. 고를 수 있는 게임이 아니다. */
+    public static final String NOT_CHOSEN = "voice";
+
     static final List<GameResponse> ALL =
             List.of(
                     new GameResponse(

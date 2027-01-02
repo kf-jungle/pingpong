@@ -2,6 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import currentRoom from "../../contracts/room/current.response.json" with { type: "json" };
 
 async function mockNoRoom(page: Page) {
+  await page.route("**/api/v1/voice-profile", (route) =>
+    route.fulfill({
+      json: { user_id: null, voice_sample_id: null, auto_voice: false },
+    }),
+  );
   await page.route("**/api/v1/room-sessions/current", (route) => {
     expect(route.request().method()).toBe("GET");
     return route.fulfill({ json: { state: "none" } });
@@ -327,7 +332,10 @@ for (const action of ["만들기", "임시방 입장"]) {
     await nickname.fill("손님");
     await listen.check();
     const group = page.getByRole("group", { name: "통역 및 기록 동의" });
-    const all = page.getByRole("checkbox", { name: /전체 동의/ });
+    const all = page.getByRole("checkbox", {
+      name: "전체 동의",
+      exact: true,
+    });
     const checked = group.locator("input:checked");
     await expect(page.getByRole("radio", { name: /목소리/ })).toHaveCount(0);
     await expect(group.getByRole("checkbox", { name: /필수/ })).toHaveCount(2);
@@ -335,8 +343,15 @@ for (const action of ["만들기", "임시방 입장"]) {
       group.getByRole("checkbox", { name: /선택.*기록/ }),
     ).toHaveCount(1);
     await expect(checked).toHaveCount(0);
+    const voice = group.getByRole("checkbox", { name: /내 목소리로 통역하기/ });
     await all.check();
+    await expect(voice).toBeChecked();
+    await expect(checked).toHaveCount(4);
+    await voice.uncheck();
+    await expect(all).toHaveJSProperty("indeterminate", true);
     await expect(checked).toHaveCount(3);
+    await voice.check();
+    await expect(all).toBeChecked();
     await all.uncheck();
     await expect(checked).toHaveCount(0);
     const submit = page.getByRole("button", { name: action, exact: true });
@@ -354,6 +369,7 @@ for (const action of ["만들기", "임시방 입장"]) {
       ["게스트 이용약관", "실제 통화방", "닫기"],
       ["음성 사용 및 실시간 AI 통역 처리", "AI 모델 서버", "Escape"],
       ["음성 사용 및 실시간 AI 통역 처리", "AI 모델 서버", "cancel"],
+      ["내 목소리로 통역하기", "내 말소리 3초", "확인"],
       ["대화 기록 저장", "모두가 동의", "확인"],
     ]) {
       const show = group.getByRole("button", { name: title + " 보기" });

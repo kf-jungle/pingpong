@@ -58,6 +58,7 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private final JsonMapper json;
     private final RoomPresence presence;
     private final RoomPresenceScanner scanner;
+    private final ClientCommands commands;
     private final Duration authTimeout;
     private final ScheduledExecutorService scheduler;
     private final ConcurrentHashMap<String, ScheduledFuture<?>> authTimers =
@@ -70,7 +71,9 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             JsonMapper json,
             @Value("${pingpong.websocket.auth-timeout:5s}") Duration authTimeout,
             RoomPresence presence,
-            RoomPresenceScanner scanner) {
+            RoomPresenceScanner scanner,
+            ClientCommands commands) {
+        this.commands = commands;
         this.scanner = scanner;
         this.presence = presence;
         this.roomTokenService = roomTokenService;
@@ -237,7 +240,14 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
 
     private void handleAuthenticatedMessage(WebSocketSession session, String payload) {
         try {
-            json.readTree(payload);
+            var root = json.readTree(payload);
+            var me = registry.owner(session);
+            var data = root.path("data");
+            if (me != null
+                    && data.isObject()
+                    && "client.command_result".equals(textField(root, "type"))) {
+                commands.complete(me, json.treeToValue(data, ClientCommands.Result.class));
+            }
         } catch (JacksonException ex) {
             log.warn("인증된 방 WebSocket에서 잘못된 JSON을 받았습니다: sessionId={}", session.getId());
         }

@@ -177,20 +177,22 @@ class RoomController {
     }
 
     @Operation(
-            summary = "공개 범위 변경",
+            summary = "공개 범위, 게임, 맵 변경",
             description =
                     """
                     **우선순위:** P0 · **인증:** Host
 
-                    - 임시방은 `visibility`, 음성 채널은 `recruitment_title`로 모집을 변경한다. 생략하거나 현재 값과 같으면 변경과 알림 없이 현재 방 정보를 반환한다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
+                    - 바꿀 값만 보낸다. 모두 생략하거나 현재 값과 같으면 변경과 알림 없이 현재 방 정보를 반환한다.
+                    - 게임이나 맵을 바꾸면 다음 발화부터 그 게임의 용어집을 쓴다. 앞 게임에서 등록한 방 용어는 지우지 않고 숨긴다. 게임만 바꾸면 맵은 비운다.
+                    - 음성 채널은 `recruitment_title`로 모집을 변경한다. 모집은 다른 값과 함께 보낼 수 없다.
                     - 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다.
-                    - 이후 확장(REST 명세서): 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1\
+                    - 이후 확장(REST 명세서): 권한 범위(`permissions`) 변경은 P1\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "변경한 방 정보 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아님")
     @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 방 토큰이 없거나 무효함")
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 공개 범위")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 공개 범위, 지원하지 않는 게임이나 맵")
     @PatchMapping("/rooms/{room_id}")
     RoomResponse update(
             @PathVariable("room_id") String roomId,
@@ -203,7 +205,7 @@ class RoomController {
                     RoomTokenService.bearer(http),
                     request.recruitmentTitle(),
                     request.recruitmentGame());
-        return rooms.updateVisibility(caller, RoomTokenService.bearer(http), request.visibility());
+        return rooms.update(caller, RoomTokenService.bearer(http), request);
     }
 
     @Operation(

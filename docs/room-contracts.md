@@ -46,7 +46,7 @@ erDiagram
 ## 한 발화 대조 순서
 
 1. [게스트 입장 요청](../contracts/room/join.request.json)을 [모의 세션](../backend/src/test/java/com/pingpong/api/room/FakeRoomSession.java)에 전달한다. [입장 응답](../contracts/room.entry.response.json)의 방은 `r_7`, 참여자는 `p_1`이다. 퇴장 API와 연결 끊김 확정이 겹치면 한 번만 퇴장한다. 먼저 재접속한 경우 이전 연결의 퇴장 알림은 무시한다.
-2. [Redis 형식](api/ai-interface.md#4-redis-spring-boot가-쓰고-워커가-읽음)에 따라 Spring만 [용어집](../contracts/redis/glossary.json)을 `room:r_7:glossary:v1`에 먼저 쓰고 [방 상태](../contracts/redis/state.json)를 `room:r_7:state`에 쓴다. 방 변경 번호 `version=2`와 용어집 번호 `glossary_version=1`은 다르다. 워커는 방 상태가 가리키는 버전만 읽는다. 그 용어집을 읽지 못하면 같은 방에서 마지막으로 정상 조회한 용어를 쓰고, 그것도 없으면 용어 없이 통역한다. 형식이 틀린 용어는 그 용어만 뺀다.
+2. [Redis 형식](api/ai-interface.md#4-redis-spring-boot가-쓰고-워커가-읽음)에 따라 Spring만 [용어집](../contracts/redis/glossary.json)을 `room:r_7:glossary:v1`에 먼저 쓰고 [방 상태](../contracts/redis/state.json)를 `room:r_7:state`에 쓴다. 방 변경 번호 `version=2`와 용어집 번호 `glossary_version=1`은 다르다. 워커는 방 상태가 가리키는 버전만 읽는다. 그 용어집을 읽지 못하면 같은 방에서 마지막으로 정상 조회한 용어를 쓴다. 그것이 없으면 용어 없이 통역한다. 게임이나 맵이 바뀌면 새 용어집을 읽기 전에 앞의 용어부터 뺀다. 형식이 틀린 용어는 그 용어만 뺀다.
 3. 워커는 [인식 입력](../contracts/stages/stt.request.json)의 화자 `p_1`과 발화 `u_1`을 유지한다. `p_2`의 수신 언어 `en`으로 번역하고, 화자 `p_1`의 `default_01`을 [합성 요청](../contracts/stages/tts.request.json)에 넣는다. 워커가 넘긴 발화 순번 `sequence=1`을 합성 요청에 담고 재시도 때도 유지한다. 순번 부여와 재생은 이 예시에서 다루지 않는다.
 4. 번역 실패나 빈 문장은 합성을 건너뛴다. 복제 실패 시 남은 시간 안에서 기본 음성을 한 번 시도한다. [성공](../contracts/stages/tts.result.json), [시간 초과](../contracts/stages/tts.timeout.json), [실패](../contracts/stages/tts.failed.json)의 시간은 모의 값이다.
 

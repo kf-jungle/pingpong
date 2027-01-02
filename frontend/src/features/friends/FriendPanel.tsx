@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { Flag } from "lucide-react";
 import {
   currentMember,
   noteLoginRequired,
@@ -13,6 +14,7 @@ import {
   rememberFriendRequest,
 } from "../account/returnPath";
 import { dmError, dmPath, openDm } from "../dm/dmApi";
+import { ReportDialog } from "../moderation/ReportDialog";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { entryOutcomeUnknown } from "../room/roomApi";
@@ -212,6 +214,7 @@ function MemberPanel({
   requests: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [report, setReport] = useState<Friend | null>(null);
   const [remove, setRemove] = useState<Friend | null>(null);
   const [block, setBlock] = useState<Friend | null>(null);
   const client = useQueryClient();
@@ -405,12 +408,36 @@ function MemberPanel({
                 >
                   차단
                 </button>
+                {person.userId !== userId && (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={
+                      person.nickname + "#" + person.tag + " 계정 신고"
+                    }
+                    aria-haspopup="dialog"
+                    title="계정 신고"
+                    onClick={() => setReport(person)}
+                  >
+                    <Flag size={16} aria-hidden="true" />
+                  </button>
+                )}
               </Profile>
             ))}
           </ul>
         </section>
       )}
       {block && <BlockDialog person={block} close={() => setBlock(null)} />}
+      {report && (
+        <ReportDialog
+          target={{
+            kind: "USER",
+            id: report.userId,
+            label: report.nickname + "#" + report.tag,
+          }}
+          close={() => setReport(null)}
+        />
+      )}
       {remove && (
         <RoomDialog title="친구 삭제" close={() => setRemove(null)}>
           <p>

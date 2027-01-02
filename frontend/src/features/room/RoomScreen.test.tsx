@@ -33,7 +33,7 @@ import * as accountApi from "../account/accountApi";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
-import { reconnectRoomSession } from "./roomSession";
+import { reconnectRoomSession, useRoomSession } from "./roomSession";
 import { RoomScreen } from "./RoomScreen";
 import { beginEntry, canRetryInvite, needsConfirmation } from "./entryWarning";
 import { useRoomCall } from "./roomCall";
@@ -652,6 +652,7 @@ function mockVoiceConnection() {
   const setMicrophone = vi.fn();
   const startSound = vi.fn();
   vi.spyOn(liveCall, "createLiveCall").mockImplementation((_, __, update) => ({
+    collectVoice: vi.fn(),
     join,
     setMicrophone,
     setInterpretationEnabled: vi.fn(),
@@ -2133,7 +2134,7 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
           ),
         );
         fireEvent.click(
-          screen.getByRole("link", { name: "목소리 등록 및 샘플 관리" }),
+          screen.getByRole("link", { name: "직접 녹음 및 샘플 관리" }),
         );
       }
       if (choice === "기본 목소리 선택") {
@@ -2156,7 +2157,9 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
         fireEvent.click(apply);
       }
       await screen.findByRole("button", { name: "통화 연결" });
-      await screen.findByText("복제 켜짐");
+      await within(
+        await screen.findByRole("button", { name: "내 목소리" }),
+      ).findByText("내 목소리 사용 중");
       expect(changes).toEqual(
         Array(choice === "적용" ? 2 : 1).fill({
           voice_sample_id: "vs_test",
@@ -2212,6 +2215,95 @@ test("방장이 공개 범위를 바꿀 때 방 토큰만 보내고 중복 요�
     screen.getByRole("button", { name: "상단 초대 코드 복사" }).textContent,
   ).toBe("012345");
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("방장은 방 위쪽에서 게임을 바로 바꾸고, 다른 참여자는 지금 게임만 본다", async () => {
+  useSession.setState({ current });
+  const info = await details("012345").json();
+  const playing = { ...info.room, game: "pubg", map: "erangel" };
+  const changed = delayedResponse();
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ...info, room: playing }))
+    .mockResolvedValueOnce(
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...info, room: playing }))
+    .mockReturnValueOnce(changed.promise);
+  vi.stubGlobal("fetch", request);
+  openRoom("/rooms/current");
+  const trigger = await screen.findByRole("button", {
+    name: "배틀그라운드 · 에란겔",
+  });
+  const panel = document.getElementById(
+    trigger.getAttribute("popovertarget")!,
+  )!;
+  const close = vi.fn();
+  panel.hidePopover = close;
+  const toggle = (newState: "open" | "closed") =>
+    fireEvent(panel, Object.assign(new Event("toggle"), { newState }));
+  toggle("open");
+  panel.style.display = "grid";
+  const menu = within(panel);
+  const pressed = () =>
+    menu
+      .getAllByRole("button", { pressed: true })
+      .map((button) => button.textContent);
+  expect(pressed()).toEqual(["배틀그라운드", "에란겔"]);
+
+  // 실패하면 이유를 읽을 수 있게 열어 둔다.
+  fireEvent.click(menu.getByRole("button", { name: "모든 맵" }));
+  await menu.findByRole("alert");
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(close).not.toHaveBeenCalled();
+
+  const valorant = menu.getByRole<HTMLButtonElement>("button", {
+    name: "발로란트",
+  });
+  await waitFor(() => expect(valorant.disabled).toBe(false));
+  fireEvent.click(valorant);
+  expect(valorant.disabled).toBe(true);
+  fireEvent.click(valorant);
+  expect(request).toHaveBeenCalledTimes(4);
+  const game = { game: "valorant", map: null };
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/rooms/" + current.roomId,
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify(game) }),
+  );
+  changed.resolve(Response.json({ ...info.room, ...game }));
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  expect(pressed()).toEqual(["발로란트"]);
+  expect(trigger.textContent).toBe("발로란트");
+  expect(document.activeElement).toBe(trigger);
+  // 맵이 없는 게임에는 맵을 묻지 않는다.
+  expect(menu.queryByRole("group", { name: "맵" })).toBeNull();
+
+  // 기다리는 동안 메뉴를 닫고 다른 일을 하고 있으면 키보드 위치를 빼앗지 않는다.
+  const late = delayedResponse();
+  request.mockReturnValueOnce(late.promise);
+  fireEvent.click(menu.getByRole("button", { name: "오버워치 2" }));
+  toggle("closed");
+  const invite = screen.getByRole("button", { name: "참여자 초대" });
+  invite.focus();
+  const next = { game: "overwatch2", map: null };
+  late.resolve(Response.json({ ...info.room, ...next }));
+  await waitFor(() => expect(trigger.textContent).toBe("오버워치 2"));
+  expect(document.activeElement).toBe(invite);
+  expect(close).toHaveBeenCalledTimes(1);
+
+  // 지금 게임을 누르면 요청 없이 닫는다.
+  toggle("open");
+  fireEvent.click(menu.getByRole("button", { name: "오버워치 2" }));
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(5);
+
+  act(() =>
+    useRoomSession.setState(({ room }) => ({
+      room: room && { ...room, hostParticipantId: "p_new" },
+    })),
+  );
+  expect(panel.isConnected).toBe(false);
+  expect(screen.getAllByText("오버워치 2").length).toBeGreaterThan(0);
 });
 
 test("공개 전환이 거절되면 새 방장을 다시 조회하고 이전 방장의 변경 버튼을 숨긴다", async () => {

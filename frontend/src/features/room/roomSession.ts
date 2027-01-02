@@ -6,18 +6,23 @@ import {
   currentRoomSession,
   defaultRoomApi,
   issueCode,
-  updateRoomVisibility,
+  updateRoom,
   updateRoomRecruitment,
   requireRoomConnection,
   leaveRoom,
   removeParticipant,
   roomError,
   type FetchRoomDetail,
+  type RoomChange,
   type RoomSession,
 } from "./roomApi";
 import { useSession } from "./session";
+import { useReadAloud } from "../agent/readAloud";
 import type {
+  AgentReply,
+  ClientCommand,
   InterpretationStatus,
+  Lang,
   RoomDetail,
   RoomInfo,
   RoomInvite,
@@ -56,8 +61,9 @@ export type RoomSessionState = {
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
-  changingVisibility: boolean;
-  visibilityError: string | null;
+  /** 서버에 보내고 기다리는 방 정보 변경 */
+  changingRoom: RoomChange | null;
+  roomChangeError: { change: RoomChange; message: string } | null;
   issuingCode: boolean;
   issueError: string | null;
   codeBeforeIssue: string | null;
@@ -76,6 +82,8 @@ export type RoomSessionState = {
   utteranceChecks: UtteranceCheck[];
   /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
   closedChecks: string[];
+  /** 음성 명령의 마지막 질문이나 결과. 나에게만 온다. */
+  agentReply: AgentReply | null;
 };
 
 const initialSessionState: RoomSessionState = {
@@ -93,8 +101,8 @@ const initialSessionState: RoomSessionState = {
   syncErrorCode: null,
   room: null,
   invite: null,
-  changingVisibility: false,
-  visibilityError: null,
+  changingRoom: null,
+  roomChangeError: null,
   issuingCode: false,
   issueError: null,
   codeBeforeIssue: null,
@@ -109,6 +117,7 @@ const initialSessionState: RoomSessionState = {
   glossaryChanges: 0,
   utteranceChecks: [],
   closedChecks: [],
+  agentReply: null,
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -121,6 +130,8 @@ let syncRetry: ReturnType<typeof setTimeout> | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
+/** 이 방에서 실행한 음성 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
+const commandResults = new Map<string, object>();
 let refresh: (() => Promise<void>) | null = null;
 
 export function refreshRoomSession() {
@@ -171,7 +182,7 @@ export async function changeRecruitment(
     )
       throw new ApiError("INVALID_RESPONSE", 200);
     if (useRoomSession.getState().room === state.room)
-      useRoomSession.setState({ room: updated });
+      useRoomSession.setState((now) => withRoom(now, updated));
     if (activeSync) await refreshRoomSession();
   } catch (e) {
     if (isCurrentHost(session, generation) && navigator.onLine !== false)
@@ -179,33 +190,48 @@ export async function changeRecruitment(
     throw e;
   }
 }
-export async function changeRoomVisibility(
-  session: RoomSession,
-  visibility: RoomInfo["visibility"],
-) {
+
+/** 게임을 바꾸면 서버가 앞 게임의 방 용어를 숨긴다. 어디에서 알게 되든 용어도 다시 읽게 한다. */
+const withRoom = (
+  { room: before, glossaryChanges }: RoomSessionState,
+  room: RoomInfo,
+) => ({
+  room,
+  glossaryChanges:
+    before && before.game !== room.game ? glossaryChanges + 1 : glossaryChanges,
+});
+
+const isApplied = (room: RoomInfo | null, change: RoomChange) =>
+  !!room &&
+  Object.entries(change).every(
+    ([key, value]) => room[key as "visibility" | "game" | "map"] === value,
+  );
+
+/** 방장이 공개 범위나 게임, 맵을 바꾼다. */
+export async function changeRoom(session: RoomSession, change: RoomChange) {
   const generation = sessionGeneration;
   const state = useRoomSession.getState();
   if (
     !isCurrentHost(session, generation) ||
-    state.changingVisibility ||
+    state.changingRoom ||
     state.leaving ||
-    state.room?.visibility === visibility
+    isApplied(state.room, change)
   )
     return;
-  useRoomSession.setState({ changingVisibility: true, visibilityError: null });
+  useRoomSession.setState({ changingRoom: change, roomChangeError: null });
   try {
-    const updated = await updateRoomVisibility(session, visibility);
+    const updated = await updateRoom(session, change);
     if (!isCurrentHost(session, generation)) return;
     if (
       updated.hostParticipantId !== session.participantId ||
-      updated.visibility !== visibility
+      !isApplied(updated, change)
     ) {
       throw new ApiError("INVALID_RESPONSE", 200);
     }
-    // 더 늦게 온 HTTP 응답으로 승계나 공개 범위 변경 알림을 덮어쓰지 않는다.
+    // 더 늦게 온 HTTP 응답으로 승계나 방 정보 변경 알림을 덮어쓰지 않는다.
     if (useRoomSession.getState().room === state.room)
-      useRoomSession.setState({ room: updated });
-    if (activeSync || useRoomSession.getState().room?.visibility !== visibility)
+      useRoomSession.setState((now) => withRoom(now, updated));
+    if (activeSync || !isApplied(useRoomSession.getState().room, change))
       await refreshRoomSession();
   } catch (error) {
     if (!isCurrentHost(session, generation)) return;
@@ -213,12 +239,14 @@ export async function changeRoomVisibility(
       endSession("ROOM_TOKEN_INVALID");
       return;
     }
-    useRoomSession.setState({ visibilityError: roomError(error) });
+    useRoomSession.setState({
+      roomChangeError: { change, message: roomError(error) },
+    });
     // 권한이 바뀌거나 변경 결과만 유실됐을 수 있어 최신 상태를 확인한다.
     if (navigator.onLine !== false) await refreshRoomSession();
   } finally {
     if (generation === sessionGeneration)
-      useRoomSession.setState({ changingVisibility: false });
+      useRoomSession.setState({ changingRoom: null });
   }
 }
 
@@ -488,7 +516,7 @@ function applyRoomDetail(
         ? state.sessionVersion
         : Math.max(detail.mySessionVersion, state.sessionVersion ?? 0),
     myParticipantId: baseState.myParticipantId,
-    room: baseState.room,
+    ...withRoom(state, detail.room),
     invite: baseState.invite,
     // 발급 전과 같은 코드라면 실제 재발급 실패 안내를 유지한다.
     ...(!detail.invite ||
@@ -559,7 +587,7 @@ function applyRoomEvent(
       if (!Object.hasOwn(state.participants, event.data.room.hostParticipantId))
         return {};
       return {
-        room: event.data.room,
+        ...withRoom(state, event.data.room),
         ...(event.data.room.hostParticipantId !== state.myParticipantId
           ? { invite: null, issueError: null, codeBeforeIssue: null }
           : {}),
@@ -573,6 +601,13 @@ function applyRoomEvent(
         state.utteranceChecks.some((check) => check.id === event.data.id)
         ? {}
         : { utteranceChecks: [...state.utteranceChecks, event.data] };
+    case "agent.reply":
+      // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
+      return event.data.text === null &&
+        event.data.commandId !== state.agentReply?.commandId
+        ? {}
+        : { agentReply: event.data };
+    case "client.command":
     case "glossary.updated":
     case "auth.ok":
     case "auth.error":
@@ -700,6 +735,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   let denied = options.previousAccessError;
   const fetchDetail = options.fetchRoomDetail ?? defaultRoomApi.fetchRoomDetail;
 
+  commandResults.clear();
   useRoomSession.setState({
     ...initialSessionState,
     roomId: options.roomId,
@@ -868,6 +904,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         markGlossaryChanged();
         return;
       }
+      if (event.type === "client.command") {
+        activeSocket?.send("client.command_result", runCommand(event.data));
+        return;
+      }
       const before = useRoomSession.getState();
       // 연속 승계에서 앞선 방장의 알림이 늦으면 대기열에도 남기지 않는다.
       if (
@@ -973,21 +1013,79 @@ export function setRoomParticipantMuted(participantId: string, muted: boolean) {
 export function scaleRoomParticipantVolume(
   participantId: string,
   percent: number,
+) {
+  return changeVolume(participantId, (before) => (before * percent) / 100);
+}
+
+function changeVolume(
+  participantId: string,
+  next: (before: number) => number,
 ): { before: number; after: number } | null {
-  const { participants, participantVolumes, myParticipantId } =
-    useRoomSession.getState();
-  if (
-    participantId === myParticipantId ||
-    !Object.hasOwn(participants, participantId)
-  )
-    return null;
-  const before = participantVolumes[participantId] ?? 100;
-  const after = Math.min(
-    200,
-    Math.max(0, Math.round((before * percent) / 100)),
-  );
+  if (!isTeammate(participantId)) return null;
+  const before =
+    useRoomSession.getState().participantVolumes[participantId] ?? 100;
+  const after = Math.min(200, Math.max(0, Math.round(next(before))));
   setRoomParticipantVolume(participantId, after);
   return { before, after };
+}
+
+function isTeammate(participantId: string) {
+  const { participants, myParticipantId } = useRoomSession.getState();
+  return (
+    participantId !== myParticipantId &&
+    Object.hasOwn(participants, participantId)
+  );
+}
+
+// 원음 비율은 통화 쪽에 있고 통화가 이 파일을 불러 쓴다. 서로 부르지 않도록 함수를 넘겨받는다.
+let setOriginal: ((lang: Lang, on: boolean) => boolean) | null = null;
+export function onOriginalCommand(set: typeof setOriginal) {
+  setOriginal = set;
+}
+
+function execute(command: ClientCommand): {
+  values: object | null;
+  code: string | null;
+} {
+  const done = { values: null, code: null };
+  if (command.name === "set_original_audio") {
+    if (!setOriginal) return { values: null, code: "CLIENT_UNAVAILABLE" };
+    return setOriginal(command.lang, command.on)
+      ? done
+      : { values: null, code: "INVALID_REQUEST" };
+  }
+  const { participantId } = command;
+  if (!isTeammate(participantId)) return { values: null, code: "NOT_FOUND" };
+  if (command.name === "set_muted") {
+    setRoomParticipantMuted(participantId, command.muted);
+    return done;
+  }
+  const { mode, value } = command;
+  const levels =
+    mode === "scale"
+      ? scaleRoomParticipantVolume(participantId, value)
+      : changeVolume(participantId, () => value);
+  const { mutedParticipants } = useRoomSession.getState();
+  return {
+    values: { ...levels, muted: mutedParticipants.includes(participantId) },
+    code: null,
+  };
+}
+
+function runCommand(command: ClientCommand) {
+  const { commandId } = command;
+  const earlier = commandResults.get(commandId);
+  if (earlier) return earlier;
+  const { values, code } = execute(command);
+  const result = {
+    command_id: commandId,
+    ok: code === null,
+    values,
+    code,
+    read_aloud: useReadAloud.getState().readAloud,
+  };
+  commandResults.set(commandId, result);
+  return result;
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {
