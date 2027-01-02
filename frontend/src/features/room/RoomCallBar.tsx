@@ -1,5 +1,5 @@
 import { useDisplay } from "../../shared/display/language";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
@@ -8,7 +8,9 @@ import {
   awaitingCallRestore,
   leaveRoomCall,
   setRoomMicrophone,
+  shareNotices,
   startRoomSound,
+  stopRoomShare,
   useRoomCall,
 } from "./roomCall";
 import "./currentRoom.css";
@@ -51,6 +53,34 @@ export function CallStatusRetry() {
       </button>
     </div>
   );
+}
+
+const NOTICE_MS = 10_000;
+
+/** 공유 안내를 보여 준다. 읽을 시간을 주고 지우며, 화면이 가려진 동안은 시간을 세지 않는다. */
+export function ShareNotice() {
+  const { t } = useDisplay();
+  const notice = useRoomCall((s) => s.shareNotice);
+  useEffect(() => {
+    // 소리 없이 보낸다는 안내는 공유하는 동안 계속 맞는 말이다.
+    if (!notice || notice === shareNotices.silent) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(
+        () => useRoomCall.setState({ shareNotice: "" }),
+        NOTICE_MS,
+      );
+    };
+    wait();
+    document.addEventListener("visibilitychange", wait);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wait);
+    };
+  }, [notice]);
+  return notice && <p role="status">{t(notice)}</p>;
 }
 
 export function CallBar({ docked = false }: { docked?: boolean }) {
@@ -98,6 +128,14 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
               {t("소리 켜기")}
             </button>
           )}
+          {call.sharing && (
+            <>
+              <span>{t("화면 공유 중")}</span>
+              <button type="button" onClick={stopRoomShare}>
+                {t("공유 종료")}
+              </button>
+            </>
+          )}
           <button
             type="button"
             aria-label={t("마이크")}
@@ -129,6 +167,7 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
         </button>
       )}
       {error && <p role="alert">{t(error)}</p>}
+      <ShareNotice />
       <CallStatusRetry />
     </aside>
   );

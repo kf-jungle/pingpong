@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import faulthandler
 import logging
 import time
 import uuid
@@ -14,7 +15,14 @@ from functools import partial
 
 import aiohttp
 from livekit import rtc
-from livekit.agents import AgentServer, AutoSubscribe, JobContext, cli, inference
+from livekit.agents import (
+    AgentServer,
+    AutoSubscribe,
+    JobContext,
+    JobExecutorType,
+    cli,
+    inference,
+)
 from livekit.agents.vad import VADEventType
 from redis.asyncio import Redis
 
@@ -1256,17 +1264,37 @@ def _to_playback_rate(audio: bytes) -> bytes:
     return b"".join(bytes(frame.data) for frame in frames)
 
 
+def _subscribe_microphones(room: rtc.Room) -> None:
+    """통역할 마이크만 받는다. 화면 공유 소리는 통역에 쓰지 않는다."""
+    for participant in room.remote_participants.values():
+        for publication in participant.track_publications.values():
+            if publication.source == rtc.TrackSource.SOURCE_MICROPHONE:
+                publication.set_subscribed(True)
+
+
 @server.rtc_session()
 async def interpret_room(ctx: JobContext) -> None:
     settings = load_settings()
     redis = Redis.from_url(settings.redis_url)
     interpreter = Interpreter(ctx.room, settings, lambda: ctx.shutdown("통역 오류"))
-    await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    ctx.room.on("track_published", lambda *_: _subscribe_microphones(ctx.room))
+    # 완전히 다시 연결되면 SDK가 구독을 되살리지 않아 마이크 소리가 끊긴다.
+    ctx.room.on("reconnected", lambda: _subscribe_microphones(ctx.room))
+    await ctx.connect(auto_subscribe=AutoSubscribe.SUBSCRIBE_NONE)
+    _subscribe_microphones(ctx.room)
     interpreter.watch(redis)
+    # Windows에서는 작업이 주 프로세스의 스레드로 돌아 여기서 끝내면 다른 방까지 꺼진다.
+    stall_guard = (
+        asyncio.create_task(_exit_when_stalled())
+        if ctx.proc.executor_type is JobExecutorType.PROCESS
+        else None
+    )
 
     async def close() -> None:
         await interpreter.close()
         await redis.aclose()
+        if stall_guard:
+            stall_guard.cancel()
 
     ctx.add_shutdown_callback(close)
 
@@ -1274,12 +1302,33 @@ async def interpret_room(ctx: JobContext) -> None:
 _background: set[asyncio.Task[None]] = set()
 
 
+# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
+# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
+STALL_SECONDS = 3
+STALL_CHECK_SECONDS = 0.5
+
+
+async def _exit_when_stalled() -> None:
+    """취소할 때까지 종료 예약을 뒤로 미룬다. 이벤트 루프가 멈추면 미루지 못해 프로세스가 끝난다."""
+    try:
+        while True:
+            # 기록에는 파일, 함수 이름, 줄 번호만 남고 변수 값은 남지 않는다.
+            faulthandler.dump_traceback_later(STALL_SECONDS + STALL_CHECK_SECONDS, exit=True)
+            await asyncio.sleep(STALL_CHECK_SECONDS)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
+def _running_identities() -> set[str]:
+    return {job.accept_arguments.identity for job in server.active_jobs}
+
+
 @server.on("worker_registered")
 def _on_registered(*_: object) -> None:
     # 등록되기 전에 배정을 요청하면 받을 워커가 없다. 다시 연결될 때도 불리므로 한 번만 시작한다.
     if not _background:
         _background.add(asyncio.create_task(check_connections(load_settings())))
-        _background.add(asyncio.create_task(rejoin_rooms()))
+        _background.add(asyncio.create_task(rejoin_rooms(_running_identities)))
 
 
 if __name__ == "__main__":

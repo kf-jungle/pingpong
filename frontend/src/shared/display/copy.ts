@@ -3125,11 +3125,6 @@ export const copy: Record<string, readonly [string, string, string]> = {
     "現在、調整することができる声の参加者はいません。",
     "目前没有需要调节的声音参与者。",
   ],
-  "화면 공유는 아직 지원하지 않아요.": [
-    "Screen sharing is not yet supported.",
-    "画面の共有は、まだサポートされていません。",
-    "屏幕共享功能目前尚不支持。",
-  ],
   "개를 불러왔어요. 다음 말부터 써요.": [
     "I’ve brought the dog in. I’ll start writing from the next sentence.",
     "犬を呼んできました。次の文から書き始めます。",
@@ -5184,12 +5179,6 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "サーバー切替から「サーバーを通報」、参加者音量から「発言を通報」を選べます。",
       "在服务器切换菜单选择举报服务器，或在参与者音量菜单选择举报语音发言。",
     ],
-  "언어, 마이크와 스피커 설정, 초대 문구 말투, 데스크톱 알림 설정, 음성 명령 결과를 소리로 들을지":
-    [
-      "Language, mic and speaker settings, invitation tone, desktop alerts and spoken command results",
-      "言語、マイクとスピーカーの設定、招待文の口調、デスクトップ通知、音声コマンド結果の読み上げ設定",
-      "语言、麦克风与扬声器设置、邀请语气、桌面通知设置、是否播报语音指令结果",
-    ],
   "이 녹음은 통화에 쓰지 않으면 1시간 뒤에 삭제돼요. 통화에 쓰면 모두가 방을 나갈 때까지 보관해요.":
     [
       "Unused recordings are deleted after 1 hour. Recordings used in a call are kept until everyone leaves.",
@@ -5357,12 +5346,6 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "Voice features from a manual recording or 3 seconds of speech collected within 1 minute of a call after auto-enrollment consent, plus time of automatic-use consent",
       "手動録音または自動登録同意後に通話中1分以内に収集した3秒の発話から抽出した声の特徴と自動使用同意時刻",
       "手动录音或同意自动注册后在通话 1 分钟内采集的 3 秒语音所提取的声音特征及同意自动使用的时间",
-    ],
-  "통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를 조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.":
-    [
-      "Use the arrow beside headphones during calls to adjust listening mode, interpretation volume and original audio. Screen sharing isn't supported yet.",
-      "通話中はヘッドホン横の矢印で聞き取りモード、通訳音量、原音の同時再生を調整できます。画面共有は未対応です。",
-      "通话时可用耳机旁的箭头调整收听模式、口译音量及原声混听。暂不支持屏幕共享。",
     ],
   "동의가 꺼지지 않았을 수 있어요. 방에 참여 중이고 마이크가 켜져 있으면 음성 통역이 계속될 수 있어요. 동의를 다시 꺼 주세요.":
     [
@@ -6107,4 +6090,137 @@ export const copy: Record<string, readonly [string, string, string]> = {
     "{0}#{1}の管理者権限を解除しますか？",
     "撤销 {0}#{1} 管理员权限？",
   ],
+  "화면 공유 끝내기": [
+    "Stop sharing your screen",
+    "画面共有を終了",
+    "停止屏幕共享",
+  ],
+  "통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를 조절할 수 있어요.":
+    [
+      "Use the arrow beside the headphones during calls to adjust listening mode, interpretation volume and original audio.",
+      "通話中はヘッドホン横の矢印で聞き取りモード、通訳音量、原音の同時再生を調整できます。",
+      "通话时可用耳机旁的箭头调整收听模式、口译音量及原声混听。",
+    ],
+  "통화에 연결된 뒤 공유할 수 있어요.": [
+    "Connect to the call before sharing.",
+    "通話に接続してから共有できます。",
+    "连接通话后即可共享。",
+  ],
+  "화면 공유 중": ["Sharing screen", "画面共有中", "正在共享屏幕"],
+  "공유 종료": ["Stop sharing", "共有を終了", "停止共享"],
+  "다음 창에서 보여 줄 화면이나 앱 창을 골라 주세요.": [
+    "Choose a screen or app window to share in the next prompt.",
+    "次の画面で共有する画面またはアプリのウィンドウを選んでください。",
+    "请在下一个窗口中选择要共享的屏幕或应用窗口。",
+  ],
+  화질: ["Resolution", "解像度", "分辨率"],
+  "초당 화면 수": ["Frames per second", "フレームレート", "每秒帧数"],
+  "화질을 올리면 인터넷과 컴퓨터를 더 많이 써요.": [
+    "Higher resolutions use more bandwidth and processing power.",
+    "解像度を上げると通信量とパソコンの負荷が増えます。",
+    "提高分辨率会增加带宽和计算机资源用量。",
+  ],
+  "컴퓨터 소리 함께 보내기": [
+    "Share computer audio",
+    "パソコンの音声も共有",
+    "同时共享电脑声音",
+  ],
+  "음악이나 알림처럼 다른 앱에서 나는 소리도 함께 들려요.": [
+    "Others will also hear music, notifications and sounds from other apps.",
+    "音楽や通知など他のアプリの音も共有されます。",
+    "其他人也能听到音乐、通知等其他应用的声音。",
+  ],
+  "이 브라우저에서는 소리를 함께 보낼 수 없어요. 최신 Chrome이나 Edge를 사용해 주세요.":
+    [
+      "This browser can’t share audio. Use the latest Chrome or Edge.",
+      "このブラウザでは音声を共有できません。最新版のChromeまたはEdgeをお使いください。",
+      "此浏览器无法共享声音。请使用最新版 Chrome 或 Edge。",
+    ],
+  "다음에도 이 설정 쓰기": [
+    "Remember these settings",
+    "次回もこの設定を使う",
+    "记住这些设置",
+  ],
+  "화면 고르는 중…": ["Choosing a screen…", "画面を選択中…", "正在选择屏幕…"],
+  "화면 고르기": ["Choose screen", "画面を選択", "选择屏幕"],
+  "전체 화면을 바꾸지 못했어요. 다시 시도해 주세요.": [
+    "Couldn’t switch full-screen mode. Try again.",
+    "全画面表示を切り替えられませんでした。もう一度お試しください。",
+    "无法切换全屏模式。请重试。",
+  ],
+  "공유 소리 음량": ["Shared audio volume", "共有音声の音量", "共享声音音量"],
+  "전체 화면 끝내기": ["Exit full screen", "全画面表示を終了", "退出全屏"],
+  "전체 화면": ["Full screen", "全画面表示", "全屏"],
+  "내 화면을 공유하고 있어요": [
+    "You’re sharing your screen",
+    "自分の画面を共有しています",
+    "您正在共享屏幕",
+  ],
+  "소리 없음": ["No audio", "音声なし", "无声音"],
+  "{0}님이 화면을 공유하고 있어요": [
+    "{0} is sharing their screen",
+    "{0}が画面を共有しています",
+    "{0} 正在共享屏幕",
+  ],
+  "{0}님 화면 그만 보기": [
+    "Stop viewing {0}’s screen",
+    "{0}の画面の視聴を終了",
+    "停止观看 {0} 的屏幕",
+  ],
+  "{0}님 화면 보기": [
+    "View {0}’s screen",
+    "{0}の画面を見る",
+    "观看 {0} 的屏幕",
+  ],
+  "{0}님의 화면": ["{0}’s screen", "{0}の画面", "{0} 的屏幕"],
+  "그만 보기": ["Stop viewing", "視聴を終了", "停止观看"],
+  "데스크톱 앱에서는 아직 화면을 공유할 수 없어요. 웹에서 공유해 주세요.": [
+    "Screen sharing isn’t available in the desktop app yet. Share from the web app.",
+    "デスクトップアプリは画面共有に未対応です。ウェブから共有してください。",
+    "桌面应用暂不支持屏幕共享，请在网页版共享。",
+  ],
+  "이 브라우저에서는 화면을 공유할 수 없어요.": [
+    "This browser can’t share your screen.",
+    "このブラウザでは画面を共有できません。",
+    "此浏览器不支持屏幕共享。",
+  ],
+  "화면 공유가 끝났어요.": [
+    "Screen sharing ended.",
+    "画面共有が終了しました。",
+    "屏幕共享已结束。",
+  ],
+  "통화에 다시 연결된 뒤 공유해 주세요.": [
+    "Reconnect to the call before sharing.",
+    "通話に再接続してから共有してください。",
+    "请重新连接通话后再共享。",
+  ],
+  "소리 없이 공유하고 있어요. 소리도 보내려면 다시 공유하면서 브라우저 창에서 소리를 켜 주세요.":
+    [
+      "Sharing without audio. To include audio, share again and enable audio in the browser prompt.",
+      "音声なしで共有中です。音声も送るには共有をやり直しブラウザの選択画面で音声をオンにしてください。",
+      "正在无声共享。如需共享声音，请重新共享并在浏览器窗口中开启声音。",
+    ],
+  "화면을 보내지 못했어요. 통화는 그대로예요. 다시 시도해 주세요.": [
+    "Couldn’t share your screen. Your call is still connected. Try again.",
+    "画面を共有できませんでした。通話は続いています。もう一度お試しください。",
+    "无法共享屏幕。通话仍在继续，请重试。",
+  ],
+  "공유를 시작하지 않았어요. 권한을 막았다면 브라우저와 시스템 설정을 확인해 주세요.":
+    [
+      "Sharing didn’t start. If permissions are blocked, check your browser and system settings.",
+      "共有を開始しませんでした。許可していない場合はブラウザとシステムの設定を確認してください。",
+      "未开始共享。如已阻止权限，请检查浏览器和系统设置。",
+    ],
+  "언어, 마이크와 스피커 설정, 화면 공유 설정, 초대 문구 말투, 데스크톱 알림 설정, 음성 명령 결과를 소리로 들을지":
+    [
+      "Language, mic and speaker settings, screen sharing settings, invitation tone, desktop alerts and spoken command results",
+      "言語、マイクとスピーカーの設定、画面共有設定、招待文の口調、デスクトップ通知、音声コマンド結果の読み上げ設定",
+      "语言、麦克风与扬声器设置、屏幕共享设置、邀请语气、桌面通知设置、是否播报语音指令结果",
+    ],
+  "서울에 있는 PingPong 서버(AWS). 공유한 화면과 소리를 같은 통화에 있는 사람에게 전달하고 저장하지 않음. 보기를 누른 사람에게만 재생됨":
+    [
+      "PingPong server (AWS Seoul). Shared screen and audio are relayed to people in the same call without being stored. Only those who select View see and hear the stream.",
+      "ソウルのPingPongサーバー（AWS）。共有画面と音声は同じ通話の参加者に転送し、保存しません。「表示」を選んだ人にのみ再生されます。",
+      "首尔 PingPong 服务器（AWS）。共享的画面和声音会转发给同一通话的参与者，不予保存。仅向点击“查看”的人播放。",
+    ],
 };
