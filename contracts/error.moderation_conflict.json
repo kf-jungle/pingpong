@@ -1,0 +1,4 @@
+{
+  "code": "MODERATION_CONFLICT",
+  "message": "이미 처리했거나 대상의 상태가 바뀌었습니다. 목록을 다시 확인해 주세요."
+}

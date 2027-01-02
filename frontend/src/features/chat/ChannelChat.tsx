@@ -24,6 +24,7 @@ import { ApiError } from "../../shared/api/client";
 import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
 import { listMembers } from "../moderation/memberApi";
 import { useMember } from "../account/account";
+import { usePreferences } from "../settings/usePreferences";
 import type { Target } from "../settings/notifications";
 import type { Navigation } from "../workspace/serverRooms";
 import {
@@ -203,6 +204,40 @@ function Timeline({
     retry: false,
   });
   const members = roster.data?.members;
+  const {
+    query: { refetch: refreshAccess },
+  } = usePreferences({ enabled: !!server, watchChat: !!server });
+  const timeoutUntil = members?.find((m) => m.userId === user)?.timeoutUntil;
+  const refreshRoster = roster.refetch;
+  const previousWrite = useRef(channelWritable);
+  useEffect(() => {
+    // 타임아웃이 새로 걸리면 최신 종료 시각을 명단에서 읽는다.
+    if (server && previousWrite.current && !channelWritable)
+      void refreshRoster({ cancelRefetch: false });
+    previousWrite.current = channelWritable;
+  }, [server, channelWritable, refreshRoster]);
+  useEffect(() => {
+    if (!server || !timeoutUntil) return;
+    const delay = Date.parse(timeoutUntil) - Date.now();
+    if (delay <= 0) return;
+    // 화면의 시계로 권한을 부여하지 않고 만료 시점에 서버 판정을 다시 받는다.
+    const timer = window.setTimeout(
+      () => {
+        void refreshAccess();
+        void refreshRoster();
+      },
+      Math.min(delay + 250, 604801000),
+    );
+    return () => window.clearTimeout(timer);
+  }, [server, timeoutUntil, refreshAccess, refreshRoster]);
+  useEffect(() => {
+    if (
+      server &&
+      history.error instanceof ApiError &&
+      history.error.status === 403
+    )
+      void refreshAccess();
+  }, [server, history.error, refreshAccess]);
   const names = useMemo(
     () => new Map(members?.map((m) => [m.userId, m.nickname])),
     [members],
@@ -362,6 +397,8 @@ function Timeline({
       const denied = error instanceof ApiError && error.status === 403;
       // 상대가 차단했거나 내가 나간 대화다. 다시 읽어 입력창이나 대화를 닫는다.
       if (denied && !server) void history.refetch();
+      // 타임아웃이나 차단으로 막혔을 수 있다. 쓰기 권한을 다시 읽는다.
+      if (denied && server) void refreshAccess();
       const reason = denied
         ? server
           ? "이 채널에 쓸 권한이 없어요."

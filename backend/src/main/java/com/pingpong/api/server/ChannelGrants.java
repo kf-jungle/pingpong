@@ -49,9 +49,15 @@ class ChannelGrants {
 
     record Settings(boolean configured, boolean privateChannel, Set<Grant> grants) {}
 
-    record Membership(String serverId, String channelType, boolean owner, Settings settings) {
+    record Membership(
+            String serverId,
+            String channelType,
+            boolean owner,
+            boolean timedOut,
+            Settings settings) {
         // 현재 회원에게 해당하는 규칙만 입력된다. 겸임한 역할끼리는 순서와 관계없이 허용이 이긴다.
         boolean allows(Action action) {
+            if (timedOut && (action == Action.WRITE || action == Action.SPEAK)) return false;
             if (owner) return true;
             // 서로 다른 역할에서 읽기와 쓰기를 받을 수 있으므로 각각 합산한 뒤 결합한다.
             return (action != Action.WRITE || permits(Action.READ)) && permits(action);
@@ -203,8 +209,8 @@ class ChannelGrants {
         if (!users.isEmpty()
                 && jdbc.sql(
                                         """
-                                        SELECT user_id FROM server_members
-                                        WHERE server_id=:server AND user_id = ANY(:ids) ORDER BY user_id FOR KEY SHARE
+                                        SELECT user_id FROM server_member_access
+                                        WHERE server_id=:server AND user_id = ANY(:ids) ORDER BY user_id
                                         """)
                                 .param("server", server)
                                 .param("ids", new SqlArrayValue("text", users.toArray()))
@@ -237,7 +243,9 @@ class ChannelGrants {
     // 단건과 목록이 동일한 멤버십·역할·개인 설정을 읽는다. DM은 단건 검사에서만 다룬다.
     private static final String MEMBER_RULES =
             """
-            SELECT c.channel_id, c.server_id, c.type, m.owner, p.channel_id IS NOT NULL AS configured, p.is_private,
+            SELECT c.channel_id, c.server_id, c.type, m.owner,
+                   coalesce(m.timeout_until > statement_timestamp(), false) AS timed_out,
+                   p.channel_id IS NOT NULL AS configured, p.is_private,
                    g.action, g.role_id, g.user_id, g.administrator, g.allowed
             FROM channels c
             LEFT JOIN server_member_access m ON m.server_id = c.server_id AND m.user_id = :member
@@ -312,6 +320,7 @@ class ChannelGrants {
                 rs.getString("server_id"),
                 rs.getString("type"),
                 rs.getBoolean("owner"),
+                rs.getBoolean("timed_out"),
                 readSettings(rs));
     }
 
