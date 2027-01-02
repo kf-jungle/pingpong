@@ -21,8 +21,9 @@ class ServerRoleService {
 
     @Transactional
     ServerRolesResponse list(String actor, String serverId) {
+        access.holdPermissions(serverId);
         if (jdbc.sql(
-                        "SELECT user_id FROM server_members WHERE server_id = :server AND user_id = :actor FOR SHARE")
+                        "SELECT user_id FROM server_member_access WHERE server_id = :server AND user_id = :actor")
                 .param("server", serverId)
                 .param("actor", actor)
                 .query(String.class)

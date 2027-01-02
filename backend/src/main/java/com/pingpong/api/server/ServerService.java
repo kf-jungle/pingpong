@@ -99,10 +99,10 @@ class ServerService {
         return jdbc.sql(
                         """
                         SELECT s.server_id, s.name, s.game, o.account_type = 'business' AS official,
-                               (SELECT count(*) FROM server_members m
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count,
                                ARRAY(SELECT u.speak_lang
-                                     FROM server_members m JOIN users u USING (user_id)
+                                     FROM server_member_access m JOIN users u USING (user_id)
                                      WHERE m.server_id = s.server_id AND u.speak_lang IS NOT NULL
                                      GROUP BY u.speak_lang
                                      ORDER BY count(*) DESC, u.speak_lang) AS langs
@@ -151,6 +151,13 @@ class ServerService {
 
     /** 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다. */
     Joined admit(String userId, String serverId) {
+        // 서버 행의 공유 잠금을 얻은 뒤 새 쿼리로 확인한다. 차단 중에도 역할 보존을 위해 멤버 행은 남는다.
+        if (jdbc.sql(
+                        "SELECT 1 FROM server_moderation WHERE server_id=? AND user_id=? AND banned_at IS NOT NULL")
+                .params(serverId, userId)
+                .query(Integer.class)
+                .optional()
+                .isPresent()) throw new ApiException(ErrorCode.SERVER_BANNED);
         boolean created = addMember(userId, serverId);
         var server =
                 jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
@@ -178,6 +185,7 @@ class ServerService {
                                 + SERVER_COLUMNS
                                 + """
                                 FROM servers s JOIN server_members m USING (server_id)
+                                JOIN server_member_access a USING (server_id, user_id)
                                 WHERE m.user_id = :user
                                 ORDER BY m.joined_at, s.server_id
                                 """)

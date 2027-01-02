@@ -34,6 +34,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 | 파일 | HTTP | 경우 |
 |---|---|---|
 | [member/list.response.json](member/list.response.json) | 200 | [R072 서버 멤버 목록](../docs/api/rest.md#member-admin). R077·R078 관리자 및 역할 부여·회수는 요청·응답 본문 없이 성공 시 204 |
+| [타임아웃](member/timeout.request.json) · [해제](member/clear-timeout.request.json) · [강퇴](member/kick.request.json) · [차단](member/ban.request.json) · [차단 해제](member/unban.request.json) · [탈퇴](member/leave.request.json) | 204 | [R122~124·R126~127·R148](../docs/api/rest.md#상시-서버-제재--pp-120) 요청. 실행자 대조와 중복 방지용 ID를 포함한다. |
+| [차단 목록](member/bans.response.json) | 200 | R125 대상별 차단 시각과 해제 가능 여부 |
 | [member/roles.response.json](member/roles.response.json) | 200 | [R073 서버별 역할 목록](../docs/api/rest.md#custom-roles) |
 | [member/role.create.request.json](member/role.create.request.json) · [member/role.update.request.json](member/role.update.request.json) | 201 · 200 | R074 생성과 R075 순서 변경 요청. 응답은 R073의 역할 한 건이다. R076 삭제는 본문 없이 204 |
 | `room.entry.response.json` | 201 | 방 입장 성공. 이후 `/rooms/{room_id}` API에 `Authorization: Bearer <room_token>`을 보낸다 |

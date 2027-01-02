@@ -333,6 +333,98 @@ class MessageTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("기존 개인 소켓에서 서버 차단·강퇴 뒤 글과 멘션은 끊기고 같은 상대의 DM은 유지된다")
+    void moderationStopsServerDelivery(boolean ban) throws Exception {
+        createPair();
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            var before = call(a, "c_41", input("before", "안녕 <@u_b>"), 201);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).at("/data/message"))
+                    .isEqualTo(before);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/mention.created", before));
+
+            var path = ban ? "/bans/u_b" : "/members/u_b";
+            var body =
+                    json.writeValueAsString(
+                            Map.of(
+                                    "expected_user_id",
+                                    "u_a",
+                                    "request_id",
+                                    UUID.randomUUID(),
+                                    "reason",
+                                    "제재 시험"));
+            var action =
+                    HttpRequest.newBuilder(
+                                    URI.create(
+                                            "http://127.0.0.1:"
+                                                    + port
+                                                    + "/api/v1/servers/s_41"
+                                                    + path))
+                            .timeout(Duration.ofSeconds(10))
+                            .header("Cookie", "SESSION=" + a)
+                            .header("Content-Type", "application/json")
+                            .method(
+                                    ban ? "PUT" : "DELETE",
+                                    HttpRequest.BodyPublishers.ofString(body))
+                            .build();
+            assertThat(http.send(action, HttpResponse.BodyHandlers.discarding()).statusCode())
+                    .isEqualTo(204);
+            call(b, "c_41", null, 403);
+            call(b, "c_41", input("denied", "전송 거부"), 403);
+
+            // 다른 수신자에게 같은 글이 도달해야 발송 큐 자체의 실패를 미전달로 오인하지 않는다.
+            var echoed = new LinkedBlockingQueue<String>();
+            var sender = subscribe(a, echoed);
+            try {
+                var after = call(a, "c_41", input("after", "제재 후 <@u_b>"), 201);
+                assertThat(json.readTree(echoed.poll(5, TimeUnit.SECONDS)).at("/data/message"))
+                        .isEqualTo(after);
+            } finally {
+                sender.abort();
+            }
+            var direct = call(a, "dm_41", input("direct", "개인 메시지"), 201);
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(event.at("/data/channel_type").asString()).isEqualTo("direct");
+            assertThat(event.at("/data/message")).isEqualTo(direct);
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("서버 차단 커밋을 기다린 채팅 전송은 새 소속을 다시 읽고 저장을 거부한다")
+    void sendWaitsForBan() throws Exception {
+        var send = request(b, "c_41", input("race", "차단과 동시 전송"));
+        var pending =
+                tx.execute(status -> {
+                    db.sql("SELECT server_id FROM servers WHERE server_id='s_41' FOR NO KEY UPDATE")
+                            .query(String.class)
+                            .single();
+                    db.sql(
+                                    "INSERT INTO server_moderation(server_id,user_id,banned_at) VALUES ('s_41','u_b',now())")
+                            .update();
+                    var response = http.sendAsync(send, HttpResponse.BodyHandlers.discarding());
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    while (!db.sql(
+                                    "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
+                            .query(Boolean.class)
+                            .single()) {
+                        assertThat(response.isDone()).isFalse();
+                        assertThat(System.nanoTime()).isLessThan(deadline);
+                        java.util.concurrent.locks.LockSupport.parkNanos(
+                                TimeUnit.MILLISECONDS.toNanos(20));
+                    }
+                    return response;
+                });
+        assertThat(pending.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(403);
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isZero();
+    }
+
     private RoomInviteMessages.Command invitation(String channel, UUID requestId, String invite) {
         return new RoomInviteMessages.Command(
                 channel, "u_a", requestId, invite, "r_1", "듀오 <@u_b>");

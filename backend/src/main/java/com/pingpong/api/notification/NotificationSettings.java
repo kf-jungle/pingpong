@@ -2,6 +2,7 @@ package com.pingpong.api.notification;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.ServerAccess;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import java.util.Set;
@@ -14,7 +15,10 @@ class NotificationSettings {
     private final JdbcClient db;
     private final ChannelAccess access;
 
-    NotificationSettings(JdbcClient db, ChannelAccess access) {
+    private final ServerAccess servers;
+
+    NotificationSettings(JdbcClient db, ChannelAccess access, ServerAccess servers) {
+        this.servers = servers;
         this.db = db;
         this.access = access;
     }
@@ -98,7 +102,6 @@ class NotificationSettings {
                     .update();
         } else {
             if (channel != null) {
-                access.require(user, channel, ChannelPermission.READ);
                 server =
                         db.sql(
                                         "SELECT server_id FROM channels WHERE channel_id=? AND type IN ('text','announcement')")
@@ -107,8 +110,9 @@ class NotificationSettings {
                                 .optional()
                                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
             }
-            if (!db.sql(
-                            "SELECT 1 FROM server_members WHERE server_id=? AND user_id=? FOR KEY SHARE")
+            servers.holdPermissions(server);
+            if (channel != null) access.require(user, channel, ChannelPermission.READ);
+            if (!db.sql("SELECT 1 FROM server_member_access WHERE server_id=? AND user_id=?")
                     .params(server, user)
                     .query(Integer.class)
                     .optional()

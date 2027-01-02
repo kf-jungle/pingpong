@@ -59,6 +59,7 @@ export function publicJoinError(error: unknown) {
   const code = error instanceof ApiError ? error.code : undefined;
   if (code === "NOT_FOUND")
     return "이제 공개하지 않는 서버예요. 다른 서버를 찾아보세요.";
+  if (code === "SERVER_BANNED") return "이 서버에서 차단되어 가입할 수 없어요.";
   if (code === "FORBIDDEN")
     return "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.";
   return serverError(error);

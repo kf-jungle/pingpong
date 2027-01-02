@@ -12,50 +12,65 @@ class ServerMemberService {
     private final JdbcClient jdbc;
 
     private final ServerAccess access;
+    private final ServerModerationAccess moderation;
 
-    ServerMemberService(JdbcClient jdbc, ServerAccess access) {
+    ServerMemberService(JdbcClient jdbc, ServerAccess access, ServerModerationAccess moderation) {
         this.access = access;
+        this.moderation = moderation;
         this.jdbc = jdbc;
     }
 
-    // 조회 도중 멤버가 떠나거나 권한이 바뀌어도 응답 전체가 같은 시점을 보도록 한 번에 읽는다.
+    @Transactional
     ServerMembersResponse list(String actor, String serverId) {
-        record Row(String name, boolean owner, ServerMembersResponse.Member member) {}
+        access.holdPermissions(serverId);
+        var moderator = moderation.moderator(actor, serverId);
+        record Row(String name, ServerMembersResponse.Member member) {}
         var rows =
                 jdbc.sql(
                                 """
-                                SELECT a.server_name, a.owner, m.user_id, u.nickname, u.tag, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
-                                       CASE WHEN m.owner THEN 'owner' WHEN m.administrator THEN 'admin'
-                                            ELSE 'member' END AS role
-                                FROM server_member_access a
-                                JOIN server_management_access m ON m.server_id = a.server_id
+                                SELECT m.server_name, m.user_id, u.nickname, u.tag, m.owner, m.administrator,
+                                       m.top_position, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
+                                       CASE WHEN a.timeout_until > statement_timestamp() THEN a.timeout_until END AS timeout_until
+                                FROM server_management_access m
+                                JOIN server_member_access a USING(server_id, user_id)
                                 JOIN users u ON u.user_id = m.user_id
-                                WHERE a.server_id = :server AND a.user_id = :actor
+                                WHERE m.server_id = :server
                                 ORDER BY m.owner DESC, m.user_id
                                 """)
                         .param("server", serverId)
-                        .param("actor", actor)
-                        .query((rs, index) ->
-                                new Row(
-                                        rs.getString("server_name"),
-                                        rs.getBoolean("owner"),
-                                        new ServerMembersResponse.Member(
-                                                rs.getString("user_id"),
-                                                rs.getString("nickname"),
-                                                rs.getString("tag"),
-                                                rs.getString("role"),
-                                                List.of(
-                                                        (String[])
-                                                                rs.getArray("role_ids")
-                                                                        .getArray()))))
+                        .query((rs, index) -> {
+                            var rank =
+                                    new ServerModerationAccess.Rank(
+                                            rs.getString("user_id"),
+                                            rs.getBoolean("owner"),
+                                            rs.getBoolean("administrator"),
+                                            rs.getObject("top_position", Integer.class));
+                            boolean canModerate = moderator.canModerate(rank);
+                            var until = rs.getTimestamp("timeout_until");
+                            return new Row(
+                                    rs.getString("server_name"),
+                                    new ServerMembersResponse.Member(
+                                            rank.userId(),
+                                            rs.getString("nickname"),
+                                            rs.getString("tag"),
+                                            rank.owner()
+                                                    ? "owner"
+                                                    : rank.admin() ? "admin" : "member",
+                                            List.of((String[]) rs.getArray("role_ids").getArray()),
+                                            canModerate,
+                                            until != null
+                                                            && (canModerate
+                                                                    || actor.equals(rank.userId()))
+                                                    ? until.toInstant()
+                                                    : null));
+                        })
                         .list();
-        if (rows.isEmpty()) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        if (rows.isEmpty()) throw new ApiException(ErrorCode.FORBIDDEN);
         return new ServerMembersResponse(
                 serverId,
                 rows.getFirst().name(),
-                rows.getFirst().owner(),
+                moderator.actor().owner(),
+                moderator.allowed(),
                 rows.stream().map(Row::member).toList());
     }
 
@@ -69,12 +84,12 @@ class ServerMemberService {
         // 배정 도중 탈퇴하거나 다른 서버의 역할을 연결할 수 없도록 대상을 먼저 확인한다.
         if (jdbc.sql(
                         """
-                        SELECT user_id FROM server_members
-                        WHERE server_id = :server AND user_id = :target
+                        SELECT m.user_id FROM server_members m JOIN server_member_access a USING (server_id, user_id)
+                        WHERE m.server_id = :server AND m.user_id = :target
                         AND (:role = 'admin' OR EXISTS (
                             SELECT 1 FROM server_custom_roles
                             WHERE server_id = :server AND role_id = :role
-                        )) FOR UPDATE
+                        )) FOR UPDATE OF m
                         """)
                 .param("server", serverId)
                 .param("target", userId)

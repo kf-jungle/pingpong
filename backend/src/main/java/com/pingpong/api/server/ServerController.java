@@ -142,7 +142,9 @@ class ServerController {
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "서버 가입", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 확인 창을 연 회원과 로그인한 회원이 다름")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 확인 창을 연 회원과 로그인한 회원이 다름. `SERVER_BANNED`: 서버 차단 중")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 비공개이거나 없는 서버")
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 회원 ID 누락")
     @PostMapping("/servers/{server_id}/join")

@@ -1,8 +1,11 @@
+import { useState } from "react";
+import { BanConfirmation } from "./BanConfirmation";
 import type { CSSProperties } from "react";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
 import { ChannelServerMenu, PartyAccountTools } from "../../shared/layouts";
 export function BansScreen() {
+  const [target, setTarget] = useState<string | null>(null);
   return (
     <>
       <div
@@ -199,7 +202,11 @@ export function BansScreen() {
                         <td>민재</td>
                         <td className="num mut">12월 22일</td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn" type="button">
+                          <button
+                            className="btn"
+                            type="button"
+                            onClick={() => setTarget("林然 #8046")}
+                          >
                             차단 해제
                           </button>
                         </td>
@@ -226,7 +233,11 @@ export function BansScreen() {
                         <td>서아</td>
                         <td className="num mut">12월 15일</td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn" type="button">
+                          <button
+                            className="btn"
+                            type="button"
+                            onClick={() => setTarget("하람 #6104")}
+                          >
                             차단 해제
                           </button>
                         </td>
@@ -253,7 +264,11 @@ export function BansScreen() {
                         <td>서아</td>
                         <td className="num mut">11월 30일</td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn" type="button">
+                          <button
+                            className="btn"
+                            type="button"
+                            onClick={() => setTarget("Bruno #5527")}
+                          >
                             차단 해제
                           </button>
                         </td>
@@ -267,6 +282,13 @@ export function BansScreen() {
         </section>
       </div>
       <Agent />
+      {target && (
+        <BanConfirmation
+          action="unban"
+          target={target}
+          onCancel={() => setTarget(null)}
+        />
+      )}
     </>
   );
 }

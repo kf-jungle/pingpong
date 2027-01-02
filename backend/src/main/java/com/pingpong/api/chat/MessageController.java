@@ -1,5 +1,7 @@
 package com.pingpong.api.chat;
 
+import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -27,7 +29,10 @@ import org.springframework.web.server.ResponseStatusException;
 class MessageController {
     private final MessageService messages;
 
-    MessageController(MessageService messages) {
+    private final ChannelAccess access;
+
+    MessageController(MessageService messages, ChannelAccess access) {
+        this.access = access;
         this.messages = messages;
     }
 
@@ -111,13 +116,15 @@ class MessageController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 메시지 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자가 아님")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 쓰기 권한이 없거나 작성자가 아님")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
     @PatchMapping("/channels/{channel_id}/messages/{message_id}")
     MessageResponse update(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId,
             @Valid @RequestBody UpdateMessageRequest request) {
+        access.require(auth.getName(), channelId, ChannelPermission.WRITE);
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 

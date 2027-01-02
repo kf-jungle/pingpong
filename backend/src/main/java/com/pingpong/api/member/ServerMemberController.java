@@ -10,10 +10,10 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "서버 멤버")
 @RestController
@@ -22,7 +22,10 @@ class ServerMemberController {
 
     private final ServerMemberService members;
 
-    ServerMemberController(ServerMemberService members) {
+    private final ServerModerationService moderation;
+
+    ServerMemberController(ServerMemberService members, ServerModerationService moderation) {
+        this.moderation = moderation;
         this.members = members;
     }
 
@@ -74,94 +77,151 @@ class ServerMemberController {
     }
 
     @Operation(
+            summary = "[P2] 차단 목록",
+            description = "소유자 또는 제재를 위임받은 멤버가 해제 가능 여부와 함께 조회한다. 사유는 공개하지 않는다.")
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "200", description = "최근 차단 순 목록")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @GetMapping("/servers/{server_id}/bans")
+    ServerBansResponse listBans(
+            Authentication authentication, @PathVariable("server_id") String serverId) {
+        return moderation.listBans(authentication.getName(), serverId);
+    }
+
+    @Operation(
             summary = "[P2] 타임아웃 적용",
             description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+                    "expected_user_id, request_id 필수. duration_seconds 필수, reason 선택. 기간은 현재 시각부터 재설정한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
     @PutMapping("/servers/{server_id}/members/{user_id}/timeout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     void setTimeout(
-            @PathVariable("server_id") String serverId, @PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("user_id") String userId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(),
+                serverId,
+                userId,
+                ModerationRequest.Action.TIMEOUT,
+                request);
     }
 
     @Operation(
             summary = "[P2] 타임아웃 해제",
-            description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            description = "expected_user_id, request_id 필수. 활성 타임아웃만 해제한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
     @DeleteMapping("/servers/{server_id}/members/{user_id}/timeout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     void clearTimeout(
-            @PathVariable("server_id") String serverId, @PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("user_id") String userId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(),
+                serverId,
+                userId,
+                ModerationRequest.Action.CLEAR_TIMEOUT,
+                request);
     }
 
     @Operation(
             summary = "[P2] 서버에서 강제 퇴장",
-            description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            description = "expected_user_id, request_id 필수. reason 선택. 멤버와 역할 배정을 제거한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
     @DeleteMapping("/servers/{server_id}/members/{user_id}")
-    void kick(@PathVariable("server_id") String serverId, @PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(
-            summary = "[P2] 차단 목록",
-            description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @GetMapping("/servers/{server_id}/bans")
-    void listBans(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void kick(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("user_id") String userId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(), serverId, userId, ModerationRequest.Action.KICK, request);
     }
 
     @Operation(
             summary = "[P2] 서버 차단",
-            description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            description = "expected_user_id, request_id 필수. reason 필수. 역할을 보존하고 타임아웃을 종료한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
     @PutMapping("/servers/{server_id}/bans/{user_id}")
-    void ban(@PathVariable("server_id") String serverId, @PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void ban(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("user_id") String userId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(), serverId, userId, ModerationRequest.Action.BAN, request);
     }
 
     @Operation(
             summary = "[P2] 서버 차단 해제",
-            description =
-                    """
-                    **우선순위:** P2 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
+            description = "expected_user_id, request_id 필수. reason 필수. 현존 역할 범위만 복원한다.")
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
     @DeleteMapping("/servers/{server_id}/bans/{user_id}")
-    void unban(@PathVariable("server_id") String serverId, @PathVariable("user_id") String userId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unban(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @PathVariable("user_id") String userId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(),
+                serverId,
+                userId,
+                ModerationRequest.Action.UNBAN,
+                request);
+    }
+
+    @Operation(
+            summary = "[P2] 서버 나가기",
+            description = "expected_user_id, request_id 필수. 소유자와 차단된 회원은 나갈 수 없다.")
+    @SecurityRequirement(name = "session")
+    @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
+    @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN")
+    @ApiResponse(responseCode = "409", description = "MODERATION_CONFLICT")
+    @ApiResponse(responseCode = "422", description = "INVALID_REQUEST")
+    @DeleteMapping("/servers/{server_id}/members/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void leave(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @RequestBody ModerationRequest request) {
+        moderation.apply(
+                authentication.getName(),
+                serverId,
+                authentication.getName(),
+                ModerationRequest.Action.LEAVE,
+                request);
     }
 }

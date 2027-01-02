@@ -82,6 +82,8 @@ export function joinServer(inviteCode: string) {
 
 export function inviteError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {
+    case "SERVER_BANNED":
+      return "이 서버에서 차단되어 가입할 수 없어요.";
     case "INVITE_NOT_FOUND":
       return "없는 초대 링크예요. 주소를 다시 확인해 주세요.";
     case "INVITE_EXPIRED":

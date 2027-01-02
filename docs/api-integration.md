@@ -14,8 +14,8 @@
 | [지호](#지호) | 23 | 8 | 3 | 34 |
 | [상철](#상철) | 19 | 17 | 6 | 42 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
-| [영민](#영민) | 23 | 10 | 10 | 43 |
-| REST 전체 | 77 | 43 | 22 | 142 |
+| [영민](#영민) | 23 | 10 | 11 | 44 |
+| REST 전체 | 77 | 43 | 23 | 143 |
 
 ## 함께 확인할 흐름
 
@@ -90,7 +90,7 @@
 | O | R059 | P0 | `GET /servers/{server_id}/invites` | `server-invites` | 유효한 초대 목록 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 초대 권한이 있는 회원의 목록, 일반 멤버 403 확인 |
 | O | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 지운 뒤 만료 안내 확인 |
 | O | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 전 조회, 지운 링크 410 확인 |
-| O | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 뒤 가입, 다시 요청해도 한 번만 가입 확인 |
+| O | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 뒤 가입, 다시 요청해도 한 번만 가입 확인 / [1/2 PP-120](features/server-moderation/design.md#pp120-public) 차단 중 유효한 초대도 403과 안내 |
 | X | R083 | P0 | `POST /channels/{channel_id}/translations` | `channel-text` | 메시지 번역 (여러 건) | — |
 | X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
@@ -106,8 +106,8 @@
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
 | X | R068 | P1 | `PUT /servers/{server_id}/onboarding` | `server-options` | 이용 규칙·환영 문구 설정 | — |
 | O | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 공개와 비공개 전환, 이름 변경이 메뉴에 반영. 일반 멤버 403, `official`을 보내면 422 |
-| O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 |
-| O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 |
+| O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 / [1/2 PP-120](features/server-moderation/design.md#pp120-public) 차단 403과 강퇴 후 재가입 201 |
+| O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 / [1/2 PP-120](features/server-moderation/design.md#pp120-public) 차단 회원을 인원과 사용 언어에서 제외 |
 | X | R129 | P1 | `POST /agent/messages` | `set-agent` | AI 입력·슬래시 명령 전송 및 결과 확인 | — |
 | X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
 | X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
@@ -185,12 +185,13 @@
 | O | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | [1/2 로컬](features/reports/design.md#웹-신고-접수-검증) 운영 빌드에서 채팅 글·작성자·서버·DM 글·초대 접수 201, 중복 409 및 DB 5건 확인. [두 탭에서 계정 전환](features/reports/design.md#계정-전환-중-신고-검증) 시 403, 추가 저장 없음. [음성방](features/reports/design.md#음성방-신고-통합-검증) LiveKit 통화에서 6건 접수, 중복 409·게스트 대상 404 확인 |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
 | X | R118 | P2 | `PATCH /reports/{report_id}` | `review` | 신고 처리 상태 변경 | — |
-| X | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | — |
-| X | R123 | P2 | `DELETE /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 해제 | — |
-| X | R124 | P2 | `DELETE /servers/{server_id}/members/{user_id}` | `sanction` | 서버에서 강제 퇴장 | — |
-| X | R125 | P2 | `GET /servers/{server_id}/bans` | `bans` | 차단 목록 | — |
-| X | R126 | P2 | `PUT /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 | — |
-| X | R127 | P2 | `DELETE /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 해제 | — |
+| O | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 제한 적용 204, 세션 변경 403 확인 |
+| O | R123 | P2 | `DELETE /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 해제 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 제한 해제 204, 세션 변경 403 확인 |
+| O | R124 | P2 | `DELETE /servers/{server_id}/members/{user_id}` | `sanction` | 서버에서 강제 퇴장 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 목록에서 퇴장 204, 세션 변경 403 확인 |
+| O | R125 | P2 | `GET /servers/{server_id}/bans` | `bans` | 차단 목록 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 조회·재시도 200, 세션 변경 403 확인 |
+| O | R126 | P2 | `PUT /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 차단 후 멤버 목록 제외 204, 세션 변경 403 확인 |
+| O | R127 | P2 | `DELETE /servers/{server_id}/bans/{user_id}` | `bans` | 서버 차단 해제 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 해제 후 명단 복구 204, 세션 변경 403 확인 |
+| O | R148 | P2 | `DELETE /servers/{server_id}/members/me` | `members` | 서버 나가기 | [1/2 웹 연동](features/server-moderation/design.md#pp120-web) 탈퇴 후 홈 이동 204, 세션 변경 403 확인 |
 
 ## 실시간 이벤트
 

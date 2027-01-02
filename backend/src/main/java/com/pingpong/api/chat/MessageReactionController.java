@@ -1,12 +1,15 @@
 package com.pingpong.api.chat;
 
 import com.pingpong.api.common.ItemsResponse;
+import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class MessageReactionController {
+    private final ChannelAccess access;
+
+    MessageReactionController(ChannelAccess access) {
+        this.access = access;
+    }
 
     @Operation(
             summary = "이모지 반응 추가",
@@ -32,14 +40,17 @@ class MessageReactionController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "추가 완료. 응답 본문 없음")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 쓰기 권한이 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
     @PutMapping("/channels/{channel_id}/messages/{message_id}/reactions/{emoji}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void addReaction(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId,
             @Parameter(description = "이모지. URL 인코딩해서 보낸다", example = "👍") @PathVariable
                     String emoji) {
+        access.require(auth.getName(), channelId, ChannelPermission.WRITE);
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 
@@ -53,14 +64,17 @@ class MessageReactionController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "취소 완료. 응답 본문 없음")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 쓰기 권한이 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
     @DeleteMapping("/channels/{channel_id}/messages/{message_id}/reactions/{emoji}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeReaction(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId,
             @Parameter(description = "이모지. URL 인코딩해서 보낸다", example = "👍") @PathVariable
                     String emoji) {
+        access.require(auth.getName(), channelId, ChannelPermission.WRITE);
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 

@@ -170,7 +170,9 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   });
   calls.length = 0;
   fireEvent.click(join);
-  expect(confirm.mock.calls[0][0]).toContain("나가는 기능은 아직 없어요");
+  expect(confirm.mock.calls[0][0]).toContain(
+    "나중에 멤버 관리에서 서버를 나갈 수 있어요.",
+  );
   expect(calls).toEqual([]);
 
   confirm.mockReturnValue(true);
@@ -179,6 +181,62 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   // 확인 창을 본 회원을 함께 보낸다.
   expect(calls).toEqual([["POST /servers/s_2/join", contract("join.request")]]);
 });
+
+test.each(["응답 전", "응답 후"])(
+  "차단 %s에 도착한 이전 명단으로 열기를 표시하지 않고 차단 해제 후 재시도한다",
+  async (order) => {
+    const list = "GET /servers";
+    const join = "POST /servers/s_2/join";
+    answers[list] = fail("INTERNAL_ERROR", 500);
+    let rejectJoin!: (response: Response) => void;
+    answers[join] = () => new Promise((resolve) => (rejectJoin = resolve));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    setup(explore);
+    const notice =
+      await screen.findByText(/이미 들어간 서버를 구분하지 못했어요/);
+    let finish!: (response: Response) => void;
+    answers[list] = () => new Promise((resolve) => (finish = resolve));
+    fireEvent.click(
+      within(notice.parentElement!).getByRole("button", { name: /다시/ }),
+    );
+    const enter = () =>
+      screen.getByRole("button", { name: "배틀그라운드 공식 참여하기" });
+    fireEvent.click(enter());
+    const blocked = "이 서버에서 차단되어 가입할 수 없어요.";
+    await waitFor(() => expect(rejectJoin).toBeDefined());
+    const deny = async () => {
+      rejectJoin(Response.json({ code: "SERVER_BANNED" }, { status: 403 }));
+      await screen.findByText(blocked);
+    };
+    if (order === "응답 후") await deny();
+    const { items } = contract("list.response");
+    const stale = { ...items[0], server_id: "s_2" };
+    finish(Response.json({ items: [...items, stale] }));
+    await screen.findByRole("link", { name: "새벽 스쿼드 열기" });
+    if (order === "응답 전") {
+      expect(
+        screen.queryByRole("link", { name: "배틀그라운드 공식 열기" }),
+      ).toBeNull();
+      await deny();
+    }
+    expect(screen.getByText(blocked)).toBeTruthy();
+    expect(screen.queryByText(/로그인한 계정이 바뀌었어요/)).toBeNull();
+    expect(screen.queryByText(/서버에 들어갔어요/)).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "배틀그라운드 공식 열기" }),
+    ).toBeNull();
+    expect(location.pathname).toBe(explore);
+
+    const joined = { ...contract("join.response"), server_id: "s_2" };
+    answers[list] = () => Response.json({ items: [...items, stale] });
+    answers[join] = () => Response.json(joined, { status: 201 });
+    answers["GET /servers/s_2"] = () =>
+      Response.json({ ...detail, server: joined });
+    fireEvent.click(enter());
+    await waitFor(() => expect(location.search).toContain("server_id=s_2"));
+    expect(calls.filter(([key]) => key === join)).toHaveLength(2);
+  },
+);
 
 test("다른 탭에서 계정이 바뀌어 거절되면 이유를 알린다", async () => {
   answers["POST /servers/s_2/join"] = fail("FORBIDDEN", 403);

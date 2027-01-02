@@ -142,6 +142,16 @@ export function ServerSwitch({
                 서버에 초대
               </Link>
               {member && (
+                <Link
+                  className="sy-item"
+                  to={serverScreen("members", current.serverId)}
+                  onClick={close}
+                >
+                  <Users className="ic" aria-hidden="true" />
+                  멤버 관리
+                </Link>
+              )}
+              {member && (
                 <button
                   type="button"
                   className="sy-item"
