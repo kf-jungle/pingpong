@@ -28,6 +28,7 @@ import {
   openingTarget,
   toRows,
   wordKey,
+  writtenIn,
   type Draft,
   type Row,
 } from "./termList";
@@ -114,6 +115,7 @@ export function RoomGlossary({
       lang === listenLang ||
       Object.values(participants).some((person) => person.speakLang === lang),
   );
+  const people = Object.values(participants);
   const roomRows = useMemo(
     () => toRows(terms.data ?? [], viewer),
     [terms.data, viewer],
@@ -210,7 +212,8 @@ export function RoomGlossary({
           : {
               ...now,
               translation: made.translations[asked.targetLang] ?? "",
-              seen: made.old,
+              // 응답은 전 번역이 닉네임인지 알려 주지 않는다.
+              seen: { ...made.old, aliasOf: nowOf(asked)?.aliasOf },
               fromAi: true,
             },
       ),
@@ -302,10 +305,12 @@ export function RoomGlossary({
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
         targetLang,
-        translation: term.translations[targetLang] ?? "",
+        translation: writtenIn(term, targetLang),
         meaning: term.meaning ?? "",
         openedMeaning: term.meaning ?? "",
         seen: term,
+        // 닉네임이 같은 다른 사람일 수 있어 미리 골라 두지 않는다.
+        ...(term.aliasOf && { alias: {} }),
       },
       key,
     );
@@ -410,12 +415,28 @@ export function RoomGlossary({
     event.preventDefault();
     if (!draft || locked || preview.isPending || !terms.data) return;
     resetResults();
-    if (!draft.sourceText.trim() || !draft.translation.trim()) {
+    const { alias } = draft;
+    if (
+      !draft.sourceText.trim() ||
+      !(alias ? alias.participantId : draft.translation.trim())
+    ) {
       // 화면 낭독기가 이유까지 읽도록 오류를 먼저 그린 뒤 초점을 옮긴다.
       flushSync(() => setTried(true));
       event.currentTarget
         .querySelector<HTMLElement>('[aria-invalid="true"]')
         ?.focus();
+      return;
+    }
+    if (alias) {
+      save.mutate({
+        sourceText: draft.sourceText.trim(),
+        sourceLang: draft.sourceLang,
+        meaning: "",
+        translations: {},
+        oldTranslations: nowOf(draft)?.translations ?? {},
+        game: draft.game,
+        aliasParticipantId: alias.participantId,
+      });
       return;
     }
     const meaning = draft.meaning.trim();
@@ -457,6 +478,7 @@ export function RoomGlossary({
           of.allGames ?? lookup(terms.data, wordKey(of))?.allGames ?? false
         }
         roomLangs={roomLangs}
+        people={people}
         tried={tried}
         busy={
           save.isPending
@@ -537,7 +559,9 @@ export function RoomGlossary({
         >
           <b>{row.lead}</b>
           <span>{showSide && row.side}</span>
-          {!isOpen && row.term.meaning && <small>{row.term.meaning}</small>}
+          {!isOpen && (row.term.aliasOf || row.term.meaning) && (
+            <small>{row.term.aliasOf ? "별명" : row.term.meaning}</small>
+          )}
         </button>
         {!isOpen && (
           <button

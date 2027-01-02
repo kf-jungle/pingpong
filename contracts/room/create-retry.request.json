@@ -7,7 +7,7 @@
   "nickname": "방장",
   "speak_lang": "ko",
   "listen_lang": "ko",
-  "notice_version": "room-entry-v4",
+  "notice_version": "room-entry-v5",
   "terms_accepted": true,
   "consents": { "ai_processing": true, "voice_sample": false, "transcript": false }
 }
