@@ -176,7 +176,11 @@ try {
   await go(a, "/screens/dm?channel_id=" + direct);
   await say(a, "해제한 뒤의 글");
   await expect(log(b).getByText("해제한 뒤의 글")).toBeVisible();
-  step("차단하면 양쪽이 보내지 못하고 해제하면 바로 보낸다");
+  await say(b, "해제된 뒤의 답장");
+  await expect(
+    log(a).getByText("해제된 뒤의 답장", { exact: true }),
+  ).toHaveCount(1);
+  step("차단하면 양쪽이 보내지 못하고 해제하면 상대도 바로 답장한다");
 
   // 그룹 대화
   await go(a, "/screens/friends");
