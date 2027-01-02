@@ -483,6 +483,17 @@ class Interpreter:
         connection = self._connections.get(participant_id)
         if not connection:
             return None
+        # 참여자 설정은 트랙을 만든 뒤에 쓰지만 게임과 용어는 트랙과 상관없어 바로 쓴다.
+        # 연결은 방 상태가 있는 동안만 남아 있으므로 여기서는 `_state`가 비어 있지 않다.
+        latest = self._state
+        room = replace(
+            room,
+            glossary_version=latest.glossary_version,
+            game=latest.game,
+            map=latest.map,
+            terms=latest.terms,
+            glossary_error=latest.glossary_error,
+        )
         utterance = Utterance(
             f"u_{uuid.uuid4().hex}",
             speaker,
@@ -1015,6 +1026,7 @@ def _to_snapshot(room_id: str, state: RoomState) -> RoomSnapshot:
         participants,
         state.terms,
         state.glossary_error,
+        state.map,
     )
 
 

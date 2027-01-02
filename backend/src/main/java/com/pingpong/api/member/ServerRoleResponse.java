@@ -11,6 +11,7 @@ record ServerRoleResponse(
         @Schema(description = "1이 가장 높은 사용자 정의 역할") int position,
         boolean manageMembers,
         boolean manageChannels,
-        @Schema(description = "서버 초대 링크를 만들고 볼 수 있다") boolean createInvites) {}
+        @Schema(description = "서버 초대 링크를 만들고 볼 수 있다") boolean createInvites,
+        @Schema(description = "서버 용어집을 저장하고 지울 수 있다") boolean manageGlossary) {}
 
 record ServerRolesResponse(@NotNull String serverId, @NotNull List<ServerRoleResponse> roles) {}

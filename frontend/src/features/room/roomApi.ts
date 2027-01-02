@@ -28,8 +28,10 @@ export const games = {
   lostark: "로스트아크",
   minecraft: "마인크래프트",
 };
+/** 서버 음성방은 방장이 고르기 전까지 게임이 없다. */
+export const isGameChosen = (key: string) => key !== "voice";
 export function gameName(key: string) {
-  if (key === "voice") return "음성방";
+  if (!isGameChosen(key)) return "음성방";
   return Object.hasOwn(games, key) ? games[key as keyof typeof games] : key;
 }
 export const gameMaps: Partial<
@@ -202,15 +204,16 @@ export function updateRoomRecruitment(
     body: { recruitment_title: title, ...(game && { recruitment_game: game }) },
   });
 }
-export function updateRoomVisibility(
-  session: RoomSession,
-  visibility: RoomInfo["visibility"],
-) {
+
+export type RoomChange =
+  Pick<RoomInfo, "visibility"> | Pick<RoomInfo, "game" | "map">;
+
+export function updateRoom(session: RoomSession, change: RoomChange) {
   requireRoomConnection();
   return roomRequest("R031", roomInfoSchema, {
     params: { room_id: session.roomId },
     headers: { Authorization: "Bearer " + session.roomToken },
-    body: { visibility },
+    body: change,
   });
 }
 
