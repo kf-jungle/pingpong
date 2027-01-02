@@ -1,13 +1,20 @@
 package com.pingpong.api.agent;
 
+import com.pingpong.api.agent.PendingCommands.Pending;
+import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
+import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.glossary.RoomTermService;
+import com.pingpong.api.glossary.SpokenTerms;
 import com.pingpong.api.room.RoomParticipantResponse;
 import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.websocket.AgentConfirm;
 import com.pingpong.api.websocket.ClientCommands;
 import com.pingpong.api.websocket.RoomEventPublisher;
 import jakarta.annotation.PreDestroy;
@@ -18,27 +25,24 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 말로 한 명령을 해석해 실행하고, 대상이 분명하지 않으면 되묻는다.
+ * 말로 한 명령을 해석해 실행한다. 대상이 분명하지 않으면 되묻고, 방 전체가 바뀌는 명령은 확인을 받는다.
  *
- * <p>되물은 질문과 처리한 요청은 서버 메모리에 둔다. 서버가 다시 켜지면 질문을 잊고, 그 답에는 {@code CONFIRM_EXPIRED} 로 답한다. 서버를 여러 대로
- * 늘리면 답이 다른 서버로 갈 수 있으므로 그때 옮긴다.
+ * <p>처리한 요청은 서버 메모리에 둔다. 답을 기다리는 명령은 {@link PendingCommands} 가 맡는다.
  */
 @Service
 class VoiceCommandService {
@@ -49,20 +53,45 @@ class VoiceCommandService {
     private static final Duration KEEP_EVENTS = Duration.ofMinutes(1);
 
     /**
-     * 처리 중인 명령. 대상을 되물으면 답이 올 때까지 사람마다 하나씩 둔다.
+     * 누구에게 할지 되물은 명령
      *
+     * @param aliases 참여자 ID 마다 용어집에 등록한 별명
      * @param candidates 답이 될 수 있는 사람들. 질문을 들려주는 동안 말로 부르는 이름을 만든다.
-     * @param endsAt 답을 기다리는 마지막 시각({@code System.nanoTime}). 다시 물으면 새로 정해져, 앞 질문의 타이머가 새 질문을 끝내지
-     *     않는다.
      */
-    private record Question(
+    record Question(
             String commandId,
             RoomParticipant me,
             Lang lang,
             PlayerChange change,
             List<RoomParticipantResponse> others,
-            Future<List<VoiceAnswer.Candidate>> candidates,
-            long endsAt) {}
+            Map<String, List<String>> aliases,
+            Future<List<VoiceAnswer.Candidate>> candidates)
+            implements Pending {
+
+        @Override
+        public String command() {
+            return change.command();
+        }
+    }
+
+    /**
+     * 저장해도 되는지 확인받는 용어
+     *
+     * @param translations 묻는 동안 만드는 언어별 번역
+     */
+    record Confirmation(
+            String commandId,
+            RoomParticipant me,
+            Lang lang,
+            SpokenTerms.Draft draft,
+            CompletableFuture<Map<Lang, String>> translations)
+            implements Pending {
+
+        @Override
+        public String command() {
+            return "upsert_room_glossary";
+        }
+    }
 
     /** 요청 ID 가 겹쳐도 다른 사람의 응답이 나가지 않게 사람까지 함께 본다. */
     private record Event(RoomParticipant me, String id) {}
@@ -75,18 +104,27 @@ class VoiceCommandService {
 
     private record Levels(int before, int after) {}
 
+    private record RoomCode(@Nullable String roomCode) {}
+
+    private record TermToConfirm(
+            String sourceText,
+            @Nullable String oldMeaning,
+            String newMeaning,
+            @Nullable Map<Lang, String> translations) {}
+
+    private record SavedTerm(String sourceText, String newMeaning) {}
+
     private final VoiceCommandInterpreter interpreter;
     private final ClientCommands screen;
     private final RoomEventPublisher publisher;
     private final RoomParticipation participation;
     private final AiQuota quota;
-    private final StringRedisTemplate redis;
-    private final JsonMapper json;
-    private final Duration answerWait;
-    private final Map<RoomParticipant, Question> questions = new ConcurrentHashMap<>();
+    private final PendingCommands pending;
+    private final SpokenTerms terms;
+    private final RoomTermService glossary;
     private final Map<Event, CompletableFuture<VoiceCommandResponse>> events =
             new ConcurrentHashMap<>();
-    private final ExecutorService names = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService background = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService timers =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon().name("voice-command-timer").factory());
@@ -97,23 +135,23 @@ class VoiceCommandService {
             RoomEventPublisher publisher,
             RoomParticipation participation,
             AiQuota quota,
-            StringRedisTemplate redis,
-            JsonMapper json,
-            @Value("${pingpong.voice-command.answer-wait:10s}") Duration answerWait) {
+            PendingCommands pending,
+            SpokenTerms terms,
+            RoomTermService glossary) {
         this.interpreter = interpreter;
         this.screen = screen;
         this.publisher = publisher;
         this.participation = participation;
         this.quota = quota;
-        this.redis = redis;
-        this.json = json;
-        this.answerWait = answerWait;
+        this.pending = pending;
+        this.terms = terms;
+        this.glossary = glossary;
     }
 
     @PreDestroy
-    void stopTimers() {
+    void stop() {
         timers.shutdownNow();
-        names.shutdownNow();
+        background.shutdownNow();
     }
 
     /** 같은 {@code event_id} 는 한 번만 처리한다. 처리 중에 다시 오면 끝나기를 기다려 같은 응답을 돌려준다. */
@@ -134,29 +172,28 @@ class VoiceCommandService {
     }
 
     private VoiceCommandResponse handle(RoomParticipant me, VoiceCommandRequest request) {
-        var question = questions.get(me);
-        if (question != null && System.nanoTime() - question.endsAt() >= 0) {
-            // 타이머가 밀려 아직 남아 있는 질문이다.
-            expire(question);
-            question = null;
-        }
+        var held = pending.find(me);
         if (request.commandId() != null) {
-            if (question == null || !question.commandId().equals(request.commandId())) {
+            if (held == null || !held.pending().commandId().equals(request.commandId())) {
                 return expired(request.commandId());
             }
-            return answer(question, request.text())
+            return answer(held, request.text())
                     .orElseGet(() ->
                             new VoiceCommandResponse(
                                     request.commandId(),
-                                    VoiceCommandState.CLARIFYING,
+                                    switch (held.pending()) {
+                                        case Question question -> VoiceCommandState.CLARIFYING;
+                                        case Confirmation confirmation ->
+                                                VoiceCommandState.NEEDS_CONFIRM;
+                                    },
                                     ErrorCode.COMMAND_NOT_FOUND.name(),
                                     null));
         }
-        if (question != null) {
+        if (held != null) {
             // 질문 중에 다시 불러 한 말은 답일 수도, 새 명령일 수도 있다.
-            var answered = answer(question, request.text());
+            var answered = answer(held, request.text());
             if (answered.isPresent()) return answered.get();
-            end(question);
+            pending.replace(held);
         }
         return start(me, request.lang(), request.text());
     }
@@ -180,11 +217,12 @@ class VoiceCommandService {
                 participation.findParticipants(me.roomId()).stream()
                         .filter(it -> !it.participantId().equals(me.participantId()))
                         .toList();
-        Optional<PlayerCommand> understood;
+        var aliases = glossary.findAliases(me.roomId());
+        Optional<Command> understood;
         long started = System.nanoTime();
         try {
             quota.use(personId.get());
-            understood = interpreter.interpret(text, lang, others, agreed);
+            understood = interpreter.interpret(text, lang, others, agreed, aliases);
         } catch (ApiException ex) {
             return fail(commandId, me, lang, ex.errorCode());
         } finally {
@@ -198,6 +236,22 @@ class VoiceCommandService {
                     ErrorCode.COMMAND_NOT_FOUND.name(),
                     null);
         }
+        return switch (understood.get()) {
+            case PlayerCommand command ->
+                    changePlayer(commandId, me, lang, command, others, aliases);
+            case InviteCodeCommand command -> tellRoomCode(commandId, me, lang);
+            case TermCommand(var word, var meaning) ->
+                    confirmTerm(commandId, me, lang, word, meaning);
+        };
+    }
+
+    private VoiceCommandResponse changePlayer(
+            String commandId,
+            RoomParticipant me,
+            Lang lang,
+            PlayerCommand command,
+            List<RoomParticipantResponse> others,
+            Map<String, List<String>> aliases) {
         if (others.isEmpty()) {
             return finish(
                     commandId,
@@ -207,7 +261,6 @@ class VoiceCommandService {
                     ErrorCode.NOT_FOUND,
                     VoiceCommandTexts.noOneElse(lang));
         }
-        var command = understood.get();
         var target =
                 command.unsaid()
                         ? onlyChoice(me, command.change(), others)
@@ -222,9 +275,156 @@ class VoiceCommandService {
                         lang,
                         command.change(),
                         others,
-                        names.submit(() -> candidates(me, lang, others)),
-                        0);
+                        aliases,
+                        background.submit(() -> candidates(me, lang, others, aliases)));
         return ask(question, VoiceCommandTexts.askWho(lang, command.change()));
+    }
+
+    /** 방 코드는 방장에게만 알려 준다. 코드가 없어도 새로 만들지 않는다. */
+    private VoiceCommandResponse tellRoomCode(String commandId, RoomParticipant me, Lang lang) {
+        String code;
+        try {
+            code = participation.currentInviteCode(me);
+        } catch (ApiException ex) {
+            return fail(commandId, me, lang, ex.errorCode());
+        }
+        publisher.publishAgentReply(
+                me.roomId(),
+                me.participantId(),
+                new AgentReply(
+                        commandId,
+                        VoiceCommandState.DONE,
+                        "get_invite_code",
+                        new RoomCode(code),
+                        null,
+                        VoiceCommandTexts.roomCode(lang, code)));
+        // 여섯 자리 수로 읽지 않고 한 자리씩 읽게 한다.
+        var digits = code == null ? null : String.join(", ", code.split(""));
+        return new VoiceCommandResponse(
+                commandId,
+                VoiceCommandState.DONE,
+                null,
+                new VoiceCommandReply(VoiceCommandTexts.roomCode(lang, digits), lang));
+    }
+
+    /** 방 전체의 통역이 바뀌므로 저장하기 전에 묻는다. 번역은 묻고 답하는 동안 만든다. */
+    private VoiceCommandResponse confirmTerm(
+            String commandId, RoomParticipant me, Lang lang, String word, String meaning) {
+        SpokenTerms.Draft draft;
+        try {
+            draft = terms.draft(me, word, lang, meaning);
+        } catch (ApiException ex) {
+            return failTerm(commandId, me, lang, ex.errorCode());
+        }
+        var confirmation = new Confirmation(commandId, me, lang, draft, new CompletableFuture<>());
+        var held = pending.hold(confirmation);
+        showDraft(confirmation, null);
+        background.submit(() -> translate(held, confirmation));
+        return new VoiceCommandResponse(
+                commandId,
+                VoiceCommandState.NEEDS_CONFIRM,
+                null,
+                new VoiceCommandReply(VoiceCommandTexts.confirmTerm(lang, word, meaning), lang));
+    }
+
+    private void translate(PendingCommands.Held held, Confirmation confirmation) {
+        try {
+            var translations = terms.translate(confirmation.me(), confirmation.draft());
+            confirmation.translations().complete(translations);
+            if (pending.isWaiting(held)) showDraft(confirmation, translations);
+        } catch (RuntimeException ex) {
+            confirmation.translations().completeExceptionally(ex);
+            // 저장할 번역이 없으니 답을 기다리지 않고 바로 알린다.
+            if (pending.take(held)) {
+                var failed = failTerm(confirmation, ex);
+                pending.notifyWorker(confirmation, failed.reply());
+            }
+        }
+    }
+
+    private void showDraft(Confirmation confirmation, @Nullable Map<Lang, String> translations) {
+        var draft = confirmation.draft();
+        publisher.publishAgentConfirmRequest(
+                confirmation.me().roomId(),
+                confirmation.me().participantId(),
+                new AgentConfirmRequest(
+                        confirmation.commandId(),
+                        confirmation.command(),
+                        new TermToConfirm(
+                                draft.sourceText(),
+                                draft.oldMeaning(),
+                                draft.meaning(),
+                                translations)));
+    }
+
+    /** 화면에서 먼저 답했다. 번역을 기다리는 동안 다른 사람의 연결을 막지 않게 따로 처리한다. */
+    @EventListener
+    void onScreenAnswer(AgentConfirm answer) {
+        background.submit(() -> {
+            var held = pending.find(answer.me());
+            if (held == null
+                    || !(held.pending() instanceof Confirmation confirmation)
+                    || !confirmation.commandId().equals(answer.commandId())
+                    || !pending.take(held)) {
+                return;
+            }
+            // 저장이 끝나기 전에 알려야 그 사람의 다음 말이 답으로 빠지지 않는다.
+            pending.notifyWorker(confirmation, null);
+            settle(confirmation, answer.yes());
+        });
+    }
+
+    private VoiceCommandResponse settle(Confirmation confirmation, boolean yes) {
+        var commandId = confirmation.commandId();
+        var me = confirmation.me();
+        var lang = confirmation.lang();
+        if (!yes) {
+            return finish(
+                    commandId,
+                    me,
+                    lang,
+                    VoiceCommandState.CANCELLED,
+                    null,
+                    VoiceCommandTexts.cancelled(lang));
+        }
+        var draft = confirmation.draft();
+        try {
+            terms.save(me, draft, confirmation.translations().join());
+        } catch (CompletionException ex) {
+            return failTerm(confirmation, ex.getCause());
+        } catch (RuntimeException ex) {
+            return failTerm(confirmation, ex);
+        }
+        var text = VoiceCommandTexts.termSaved(lang, draft.sourceText(), draft.meaning());
+        publisher.publishAgentReply(
+                me.roomId(),
+                me.participantId(),
+                new AgentReply(
+                        commandId,
+                        VoiceCommandState.DONE,
+                        confirmation.command(),
+                        new SavedTerm(draft.sourceText(), draft.meaning()),
+                        null,
+                        text));
+        // 소리로 들을지는 화면이 실행 결과와 함께 알려 준다. 서버에서 끝나는 명령은 알 수 없어 늘 들려준다.
+        return new VoiceCommandResponse(
+                commandId, VoiceCommandState.DONE, null, new VoiceCommandReply(text, lang));
+    }
+
+    private VoiceCommandResponse failTerm(Confirmation confirmation, Throwable cause) {
+        var code = ErrorCode.INTERNAL_ERROR;
+        if (cause instanceof ApiException known) {
+            code = known.errorCode();
+        } else {
+            log.warn("음성 명령의 용어를 저장하지 못했습니다: {}", cause.getClass().getSimpleName());
+        }
+        return failTerm(confirmation.commandId(), confirmation.me(), confirmation.lang(), code);
+    }
+
+    private VoiceCommandResponse failTerm(
+            String commandId, RoomParticipant me, Lang lang, ErrorCode code) {
+        return finish(
+                commandId, me, lang, failure(code), code, VoiceCommandTexts.termFailed(lang, code));
     }
 
     /** 누구인지 말하지 않아도 분명하면 그 사람. 되물어야 하면 비운다. */
@@ -245,38 +445,52 @@ class VoiceCommandService {
     }
 
     /** 답이 아니면 비운다. 질문은 그대로 남는다. */
-    private Optional<VoiceCommandResponse> answer(Question question, String text) {
-        var answer = VoiceAnswer.read(text, candidates(question));
-        if (answer instanceof VoiceAnswer.NotAnswer) return Optional.empty();
-        // 시간이 지나 질문이 끝나는 것과 답이 겹치면 먼저 끝낸 쪽만 처리한다.
-        if (!questions.remove(question.me(), question)) {
-            return Optional.of(expired(question.commandId()));
-        }
-        return Optional.of(
-                switch (answer) {
-                    case VoiceAnswer.Picked(var numbers) -> pick(question, numbers);
-                    default ->
-                            finish(
-                                    question.commandId(),
-                                    question.me(),
-                                    question.lang(),
-                                    VoiceCommandState.CANCELLED,
-                                    null,
-                                    VoiceCommandTexts.cancelled(question.lang()));
-                });
+    private Optional<VoiceCommandResponse> answer(PendingCommands.Held held, String text) {
+        return switch (held.pending()) {
+            case Question question ->
+                    switch (VoiceAnswer.read(text, candidates(question))) {
+                        case VoiceAnswer.NotAnswer no -> Optional.empty();
+                        case VoiceAnswer.Picked(var numbers) ->
+                                Optional.of(end(held, () -> pick(question, numbers)));
+                        case VoiceAnswer.Cancelled no ->
+                                Optional.of(end(held, () -> cancel(question)));
+                    };
+            case Confirmation confirmation ->
+                    VoiceAnswer.readYesNo(text)
+                            .map(yes -> end(held, () -> settle(confirmation, yes)));
+        };
+    }
+
+    /** 시간이 지나 질문이 끝나는 것과 답이 겹치면 먼저 끝낸 쪽만 처리한다. */
+    private VoiceCommandResponse end(
+            PendingCommands.Held held, Supplier<VoiceCommandResponse> next) {
+        return pending.take(held) ? next.get() : expired(held.pending().commandId());
+    }
+
+    private VoiceCommandResponse cancel(Question question) {
+        return finish(
+                question.commandId(),
+                question.me(),
+                question.lang(),
+                VoiceCommandState.CANCELLED,
+                null,
+                VoiceCommandTexts.cancelled(question.lang()));
     }
 
     /** 첫 해석을 기다리는 동안 동의를 거둘 수 있어 보내기 바로 전에 다시 확인한다. */
     private List<VoiceAnswer.Candidate> candidates(
-            RoomParticipant me, Lang lang, List<RoomParticipantResponse> others) {
+            RoomParticipant me,
+            Lang lang,
+            List<RoomParticipantResponse> others,
+            Map<String, List<String>> aliases) {
         var agreed = participation.findAgreed(me.roomId(), Instant.now());
         return agreed.contains(me.participantId())
-                ? interpreter.candidates(lang, others, agreed)
-                : VoiceCommandInterpreter.candidates(others, List.of());
+                ? interpreter.candidates(lang, others, agreed, aliases)
+                : VoiceCommandInterpreter.candidates(others, aliases, List.of());
     }
 
     /**
-     * 부르는 이름이 아직 없으면 기다리지 않고 닉네임과 번호로만 가린다.
+     * 부르는 이름이 아직 없으면 기다리지 않고 닉네임, 별명, 번호로만 가린다.
      *
      * <p>질문을 다 듣기 전에 외친 말은 급한 말일 수 있다. 기다리는 만큼 통역이 늦고, 워커는 판단이 너무 늦으면 그 말을 통역하지 않는다.
      */
@@ -288,7 +502,7 @@ class VoiceCommandService {
                     "음성 명령의 답에 쓸 이름을 만들지 못했습니다: {}",
                     named.exceptionNow().getClass().getSimpleName());
         }
-        return VoiceCommandInterpreter.candidates(question.others(), List.of());
+        return VoiceCommandInterpreter.candidates(question.others(), question.aliases(), List.of());
     }
 
     private VoiceCommandResponse pick(Question question, List<Integer> numbers) {
@@ -311,30 +525,7 @@ class VoiceCommandService {
     }
 
     private VoiceCommandResponse ask(Question question, String text) {
-        var endsAt = System.nanoTime() + answerWait.toNanos();
-        var asked =
-                new Question(
-                        question.commandId(),
-                        question.me(),
-                        question.lang(),
-                        question.change(),
-                        question.others(),
-                        question.candidates(),
-                        endsAt);
-        var earlier = questions.put(question.me(), asked);
-        if (earlier != null) {
-            // 두 명령을 함께 해석하다 둘 다 되물었다. 나중 질문만 남기고 앞 질문은 끝났다고 알린다.
-            show(
-                    earlier.commandId(),
-                    earlier.me(),
-                    earlier.change(),
-                    VoiceCommandState.CANCELLED,
-                    null,
-                    ErrorCode.CONFIRM_EXPIRED.name(),
-                    null);
-            notifyWorker(earlier);
-        }
-        timers.schedule(() -> expire(asked), answerWait.toMillis(), TimeUnit.MILLISECONDS);
+        pending.hold(question);
         show(
                 question.commandId(),
                 question.me(),
@@ -455,12 +646,17 @@ class VoiceCommandService {
 
     private VoiceCommandResponse fail(
             String commandId, RoomParticipant me, Lang lang, ErrorCode code) {
-        var state =
-                switch (code) {
-                    case CONSENT_REQUIRED, AI_LIMIT_REACHED -> VoiceCommandState.REJECTED;
-                    default -> VoiceCommandState.FAILED;
-                };
-        return finish(commandId, me, lang, state, code, VoiceCommandTexts.failed(lang, code));
+        return finish(
+                commandId, me, lang, failure(code), code, VoiceCommandTexts.failed(lang, code));
+    }
+
+    /** 다시 해도 같은 까닭으로 막히면 거절, 지금만 안 된 것이면 실패로 알린다. */
+    private static VoiceCommandState failure(ErrorCode code) {
+        return switch (code) {
+            case CONSENT_REQUIRED, AI_LIMIT_REACHED, FORBIDDEN, INVALID_REQUEST ->
+                    VoiceCommandState.REJECTED;
+            default -> VoiceCommandState.FAILED;
+        };
     }
 
     private VoiceCommandResponse finish(
@@ -485,28 +681,6 @@ class VoiceCommandService {
                 commandId, VoiceCommandState.CANCELLED, ErrorCode.CONFIRM_EXPIRED.name(), null);
     }
 
-    /** 답이 없었다. 게임 중이라 못 들은 것일 수 있어 말로 다시 알리지는 않는다. */
-    private void expire(Question question) {
-        try {
-            if (end(question)) notifyWorker(question);
-        } catch (RuntimeException ex) {
-            log.warn("음성 명령의 질문을 끝내지 못했습니다: {}", ex.getClass().getSimpleName());
-        }
-    }
-
-    private boolean end(Question question) {
-        if (!questions.remove(question.me(), question)) return false;
-        show(
-                question.commandId(),
-                question.me(),
-                question.change(),
-                VoiceCommandState.CANCELLED,
-                null,
-                ErrorCode.CONFIRM_EXPIRED.name(),
-                null);
-        return true;
-    }
-
     private void show(
             String commandId,
             RoomParticipant me,
@@ -519,29 +693,6 @@ class VoiceCommandService {
                 me.roomId(),
                 me.participantId(),
                 new AgentReply(commandId, state, change.command(), values, code, text));
-    }
-
-    /** 워커가 그 사람의 다음 말을 다시 통역하게 한다. 알림을 놓쳐도 워커가 12초 뒤에 스스로 돌아온다. */
-    private void notifyWorker(Question question) {
-        var channel = "room:" + question.me().roomId();
-        try {
-            var state = redis.opsForValue().get(channel + ":state");
-            var event =
-                    json.createObjectNode()
-                            .put("type", "agent.pending_ended")
-                            .put(
-                                    "version",
-                                    state == null
-                                            ? 0
-                                            : json.readTree(state).path("version").asInt(0));
-            event.putObject("data")
-                    .put("command_id", question.commandId())
-                    .put("participant_id", question.me().participantId())
-                    .putNull("reply");
-            redis.convertAndSend(channel, json.writeValueAsString(event));
-        } catch (DataAccessException | JacksonException ex) {
-            log.warn("질문이 끝났다고 워커에 알리지 못했습니다: {}", ex.getClass().getSimpleName());
-        }
     }
 
     private static long millisSince(long started) {

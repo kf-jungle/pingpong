@@ -796,4 +796,82 @@ class RoomTermRegistrationTests {
                 .isInstanceOf(RedisConnectionFailureException.class);
         verify(brokenRedis, times(3)).opsForValue();
     }
+
+    private HttpResponse<String> registerAlias(String participantId) throws Exception {
+        return send(
+                "POST",
+                Files.readString(Path.of("../contracts/glossary/alias.register.request.json"))
+                        .replace("p_2", participantId));
+    }
+
+    @Test
+    @DisplayName("별명은 그 사람의 닉네임으로 통역하고, 회원 ID 는 저장만 하고 보내지 않는다")
+    void interpretsAliasAsNickname() throws Exception {
+        db.update("INSERT INTO users (user_id, nickname, tag) VALUES ('u_alias', '친구', '2301')");
+        try {
+            joinAsGuest("p_friend");
+            db.update(
+                    "UPDATE participants SET user_id = 'u_alias', guest_id = NULL WHERE participant_id = 'p_friend'");
+
+            var response = registerAlias("p_friend");
+
+            assertThat(response.statusCode()).isEqualTo(201);
+            assertThat(response.body()).doesNotContain("u_alias");
+            var term = json.readTree(response.body());
+            assertThat(term.required("alias_of").stringValue()).isEqualTo("친구");
+            assertThat(term.required("all_games").booleanValue()).isTrue();
+            assertThat(term.required("translations"))
+                    .isEqualTo(json.readTree("{\"en\":\"친구\",\"ja\":\"친구\",\"zh\":\"친구\"}"));
+            var sent = termInVersion(2, "찬영");
+            assertThat(sent.propertyNames())
+                    .containsExactlyInAnyOrder(
+                            "term_id", "layer", "source_text", "source_lang", "translations");
+            assertThat(sent.at("/translations/ja").stringValue()).isEqualTo("친구");
+            assertThat(
+                            db.queryForObject(
+                                    "SELECT alias_user_id FROM room_terms WHERE room_id = ?",
+                                    String.class,
+                                    ROOM))
+                    .isEqualTo("u_alias");
+        } finally {
+            db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
+            db.update("DELETE FROM participants WHERE participant_id = 'p_friend'");
+            db.update("DELETE FROM users WHERE user_id = 'u_alias'");
+        }
+    }
+
+    @Test
+    @DisplayName("별명을 용어로 바꾸면 다른 언어에 남은 닉네임도 지운다")
+    void dropsNicknamesWhenAliasBecomesTerm() throws Exception {
+        joinAsGuest("p_friend");
+        assertThat(registerAlias("p_friend").statusCode()).isEqualTo(201);
+
+        var changed =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "찬영", "source_lang": "ko", "translations": {"en": "praise"},
+                         "old_translations": {"en": "친구", "ja": "친구", "zh": "친구"}}
+                        """);
+
+        assertThat(changed.statusCode()).isEqualTo(200);
+        var term = json.readTree(changed.body());
+        assertThat(term.required("alias_of").isNull()).isTrue();
+        assertThat(term.required("translations")).isEqualTo(json.readTree("{\"en\":\"praise\"}"));
+    }
+
+    @Test
+    @DisplayName("방에 없는 사람의 별명이나 번역을 함께 보낸 별명은 저장하지 않는다")
+    void rejectsAliasOfSomeoneElse() throws Exception {
+        assertThat(registerAlias("p_gone").statusCode()).isEqualTo(404);
+        var both =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "찬영", "source_lang": "ko", "translations": {"en": "Alex"},
+                         "alias_participant_id": "p_23"}
+                        """);
+        assertThat(both.statusCode()).isEqualTo(422);
+        assertThat(savedTerms()).isZero();
+    }
 }

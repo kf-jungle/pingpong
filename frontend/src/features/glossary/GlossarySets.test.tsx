@@ -26,6 +26,7 @@ const term = {
   source_lang: "ko",
   meaning: null,
   translations: { en: "back house" },
+  alias_of: null,
   all_games: false,
   created_by: "p_1",
 };

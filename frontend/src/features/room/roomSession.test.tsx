@@ -1130,6 +1130,80 @@ test("핑퐁의 질문과 결과를 잠깐 보여 주고, 질문이 끝나면 �
   expect(screen.getByRole("status").textContent).toBe("");
 });
 
+test("말로 바꾸려는 용어를 보여 주고, 화면에서 답하면 한 번만 보낸다", async () => {
+  const { socket } = await startCommands();
+  render(<AgentReplyNotice />);
+  const request = JSON.parse(
+    loadContract("websocket/agent.confirm_request.json"),
+  ) as { data: { values: object } };
+  const ask = (translations?: null) =>
+    act(() =>
+      socket.emitMessage(
+        JSON.stringify({
+          ...request,
+          data: {
+            ...request.data,
+            values: {
+              ...request.data.values,
+              ...(translations === null && { translations }),
+            },
+          },
+        }),
+      ),
+    );
+  const card = () => screen.queryByRole("region", { name: "용어 바꾸기 확인" });
+  const answers = () =>
+    socket.sent
+      .map((raw) => JSON.parse(raw) as { type: string })
+      .filter(({ type }) => type === "agent.confirm");
+
+  ask(null);
+  expect(card()?.textContent).toContain("번역을 만들고 있어요.");
+  ask();
+  expect(card()?.textContent).toContain("knocked");
+  fireEvent.click(screen.getByRole("button", { name: "이 방에서 쓰기" }));
+  expect(answers()).toEqual([
+    JSON.parse(loadContract("websocket/agent.confirm.json")),
+  ]);
+  // 늦게 다시 온 질문이 답을 또 받지 않는다.
+  ask();
+  fireEvent.click(screen.getByRole("button", { name: "그대로 두기" }));
+  expect(answers()).toHaveLength(1);
+
+  act(() =>
+    socket.emitMessage(loadContract("websocket/agent.reply.term.json")),
+  );
+  expect(card()).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe(
+    "이제 눕혔다를 기절로 통역할게요.",
+  );
+});
+
+test("답하지 않아 질문이 끝나면 확인 창을 닫는다", async () => {
+  const { socket } = await startCommands();
+  render(<AgentReplyNotice />);
+  const request = loadContract("websocket/agent.confirm_request.json");
+  act(() => socket.emitMessage(request));
+  const ended = {
+    type: "agent.reply",
+    data: {
+      command_id: "cmd_3",
+      state: "cancelled",
+      name: "upsert_room_glossary",
+      values: null,
+      code: "CONFIRM_EXPIRED",
+      text: null,
+    },
+  };
+  act(() => socket.emitMessage(JSON.stringify(ended)));
+  expect(screen.queryByRole("region")).toBeNull();
+
+  act(() => socket.emitMessage(request.replace("cmd_3", "cmd_5")));
+  expect(screen.getByRole("region")).toBeTruthy();
+  act(() => vi.advanceTimersByTime(12000));
+  expect(screen.queryByRole("region")).toBeNull();
+});
+
 function startEntry(
   fetchRoomDetail: FetchRoomDetail = vi.fn(async () => loadRoomDetail()),
 ) {

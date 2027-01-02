@@ -12,12 +12,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
+import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.glossary.RoomGlossarySnapshots;
 import com.pingpong.api.websocket.RoomSessionRegistry;
 import com.pingpong.api.websocket.RoomWebSocketHandler;
 import java.net.URI;
@@ -39,6 +43,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +85,9 @@ class VoiceCommandTests {
     @Autowired RoomTokenService tokens;
     @Autowired RoomSessionRegistry sessions;
     @Autowired RoomWebSocketHandler socket;
+    @Autowired RoomGlossarySnapshots snapshots;
     @MockitoBean VoiceCommandInterpreter interpreter;
+    @MockitoBean TextAi ai;
     @LocalServerPort int port;
 
     /** 요청자의 화면이 받은 이벤트. 음량 명령에는 {@link #screenResult} 로 답한다. */
@@ -188,6 +195,9 @@ class VoiceCommandTests {
         for (var id : List.of("p_1", "p_2")) tokens.revoke(ROOM, id);
         redis.delete(redis.keys("ai_usage:*"));
         redis.delete("room:" + ROOM + ":state");
+        snapshots.deleteAll(ROOM);
+        db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
+        db.update("DELETE FROM room_invites WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM users WHERE user_id = 'u_44'");
@@ -198,18 +208,63 @@ class VoiceCommandTests {
     }
 
     private void understands(PlayerCommand volume) {
-        when(interpreter.interpret(any(), any(), any(), any()))
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
                 .thenReturn(Optional.ofNullable(volume));
         namedBy("Alex", "알렉스");
     }
 
     /** 2번을 부르는 이름들. 질문을 들려주는 동안 만든다. */
     private void namedBy(String... names) {
-        when(interpreter.candidates(any(), any(), any()))
+        when(interpreter.candidates(any(), any(), any(), any()))
                 .thenReturn(
                         List.of(
                                 new VoiceAnswer.Candidate(2, List.of(names)),
                                 new VoiceAnswer.Candidate(3, List.of("소희"))));
+    }
+
+    private void understandsTerm(String word, String meaning) {
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(new TermCommand(word, meaning)));
+    }
+
+    /** 용어의 번역을 만드는 모델. 번역할 언어의 이름을 표현으로 돌려준다. */
+    private void translates(Runnable before) {
+        when(ai.ask(any(), any(), any()))
+                .thenAnswer(call -> {
+                    before.run();
+                    String instructions = call.getArgument(1);
+                    var language =
+                            Stream.of("English", "Japanese", "Chinese")
+                                    .filter(it -> instructions.contains(it + "-speaking"))
+                                    .findFirst()
+                                    .orElseThrow();
+                    return json.readValue(
+                            "{\"expression\":\"" + language + "\"}", call.<Class<?>>getArgument(0));
+                });
+    }
+
+    private void openGlossary() throws Exception {
+        snapshots.createForNewRoom(ROOM, "pubg", null);
+        redis.opsForValue()
+                .set(
+                        "room:" + ROOM + ":state",
+                        contract("redis/state.json").replace("\"r_1\"", '"' + ROOM + '"'));
+    }
+
+    private List<Map<String, Object>> savedTerms() {
+        return db.queryForList(
+                "SELECT source_text, meaning, translations::text, created_by FROM room_terms WHERE room_id = ?",
+                ROOM);
+    }
+
+    private void answerOnScreen(WebSocketSession session, String commandId, String answer)
+            throws Exception {
+        socket.handleMessage(
+                session,
+                new TextMessage(
+                        contract("websocket/agent.confirm.json")
+                                .replace("\"cmd_3\"", '"' + commandId + '"')
+                                .replace("\"yes\"", '"' + answer + '"')));
     }
 
     private void withoutValues() {
@@ -495,7 +550,7 @@ class VoiceCommandTests {
         assertThat(nextOnScreen("client.command").at("/args/target_participant_id").asString())
                 .isEqualTo("p_2");
         // 답은 AI 에 보내지 않는다.
-        verify(interpreter, times(1)).interpret(any(), any(), any(), any());
+        verify(interpreter, times(1)).interpret(any(), any(), any(), any(), any());
 
         assertOutcome(say("2번", id), "cancelled", "CONFIRM_EXPIRED");
     }
@@ -521,7 +576,7 @@ class VoiceCommandTests {
     void asksNumberForSameName() throws Exception {
         db.update("UPDATE participants SET nickname = 'Alex' WHERE participant_id = 'p_3'");
         understands(new PlayerCommand(QUIETER, Optional.empty(), false));
-        when(interpreter.candidates(any(), any(), any()))
+        when(interpreter.candidates(any(), any(), any(), any()))
                 .thenReturn(
                         List.of(
                                 new VoiceAnswer.Candidate(2, List.of("Alex")),
@@ -595,7 +650,7 @@ class VoiceCommandTests {
         var second = send("same", "알렉스 소리 줄여 줘", null);
 
         assertThat(second).isEqualTo(first);
-        verify(interpreter, times(1)).interpret(any(), any(), any(), any());
+        verify(interpreter, times(1)).interpret(any(), any(), any(), any(), any());
         nextOnScreen("client.command");
         nextOnScreen("agent.reply");
         assertThat(screen).isEmpty();
@@ -670,13 +725,13 @@ class VoiceCommandTests {
         assertThat(none.path("reply").isNull()).isTrue();
         assertThat(screen).isEmpty();
 
-        when(interpreter.interpret(any(), eq(Lang.KO), any(), any()))
+        when(interpreter.interpret(any(), eq(Lang.KO), any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.AI_FAILED));
         assertOutcome(say("알렉스 소리 줄여 줘"), "failed", "AI_FAILED");
 
         for (var key : redis.keys("ai_usage:*")) redis.opsForValue().set(key, "100");
         assertOutcome(say("알렉스 소리 줄여 줘"), "rejected", "AI_LIMIT_REACHED");
-        verify(interpreter, times(2)).interpret(any(), any(), any(), any());
+        verify(interpreter, times(2)).interpret(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -723,7 +778,7 @@ class VoiceCommandTests {
                     ai_processing, voice_sample, transcript, expires_at, recorded_at)
                 SELECT gen_random_uuid(), id, ?, 'SPEAK', version, true, false, false,
                     now() + interval '23 hours', now() - interval '1 hour'
-                FROM (VALUES ('p_2', 'room-entry-v4'), ('p_3', 'room-entry-v3')) AS agreed(id, version)
+                FROM (VALUES ('p_2', 'room-entry-v5'), ('p_3', 'room-entry-v3')) AS agreed(id, version)
                 """,
                 ROOM);
         try {
@@ -731,17 +786,17 @@ class VoiceCommandTests {
 
             assertOutcome(say("알렉스 소리 줄여 줘"), "done", null);
 
-            verify(interpreter).interpret(any(), any(), any(), eq(Set.of("p_1", "p_2")));
+            verify(interpreter).interpret(any(), any(), any(), eq(Set.of("p_1", "p_2")), any());
 
             // 첫 해석을 기다리는 사이에 동의를 거두면 부르는 이름을 만들 때는 보내지 않는다.
-            when(interpreter.interpret(any(), any(), any(), any()))
+            when(interpreter.interpret(any(), any(), any(), any(), any()))
                     .thenAnswer(call -> {
                         db.update(
                                 "UPDATE participants SET ai_processing_consent = false WHERE participant_id = 'p_2'");
                         return Optional.of(aimedAt(null));
                     });
             say("소리 줄여 줘");
-            verify(interpreter, timeout(3000)).candidates(any(), any(), eq(Set.of("p_1")));
+            verify(interpreter, timeout(3000)).candidates(any(), any(), eq(Set.of("p_1")), any());
         } finally {
             db.update("DELETE FROM consent_history WHERE room_id = ?", ROOM);
         }
@@ -752,12 +807,12 @@ class VoiceCommandTests {
     void keepsOnlyLatestQuestion() throws Exception {
         namedBy("Alex");
         var slow = new CountDownLatch(1);
-        when(interpreter.interpret(eq("느린 명령"), any(), any(), any()))
+        when(interpreter.interpret(eq("느린 명령"), any(), any(), any(), any()))
                 .thenAnswer(call -> {
                     slow.await(3, TimeUnit.SECONDS);
                     return Optional.of(aimedAt(null));
                 });
-        when(interpreter.interpret(eq("빠른 명령"), any(), any(), any()))
+        when(interpreter.interpret(eq("빠른 명령"), any(), any(), any(), any()))
                 .thenReturn(Optional.of(aimedAt(null)));
         var later = new CompletableFuture<JsonNode>();
         Thread.ofPlatform()
@@ -769,7 +824,7 @@ class VoiceCommandTests {
                         later.completeExceptionally(ex);
                     }
                 });
-        verify(interpreter, timeout(3000)).interpret(eq("느린 명령"), any(), any(), any());
+        verify(interpreter, timeout(3000)).interpret(eq("느린 명령"), any(), any(), any(), any());
         var earlier = say("빠른 명령").path("command_id").asString();
 
         slow.countDown();
@@ -787,7 +842,7 @@ class VoiceCommandTests {
     void answersWithoutWaitingForNames() throws Exception {
         understands(aimedAt(null));
         var ready = new CountDownLatch(1);
-        when(interpreter.candidates(any(), any(), any()))
+        when(interpreter.candidates(any(), any(), any(), any()))
                 .thenAnswer(call -> {
                     ready.await(5, TimeUnit.SECONDS);
                     return List.of();
@@ -810,5 +865,229 @@ class VoiceCommandTests {
         } finally {
             ready.countDown();
         }
+    }
+
+    @Test
+    @DisplayName("방장에게만 방 코드를 한 자리씩 읽어 주고 그 사람 화면에만 보여 준다")
+    void tellsRoomCodeOnlyToHost() throws Exception {
+        db.update(
+                "INSERT INTO room_invites (code, room_id, is_link) VALUES ('048291', ?, false)",
+                ROOM);
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(new InviteCodeCommand()));
+
+        var response = say("방 코드 알려 줘");
+
+        assertOutcome(response, "done", null);
+        assertThat(reply(response)).isEqualTo("방 코드예요. 0, 4, 8, 2, 9, 1.");
+        var expected =
+                contract("websocket/agent.reply.room_code.json")
+                        .replace("cmd_4", response.path("command_id").asString());
+        assertThat(nextOnScreen("agent.reply")).isEqualTo(json.readTree(expected).path("data"));
+        assertThat(teammate).isEmpty();
+
+        db.update(
+                """
+                INSERT INTO consent_history (event_id, actor_id, room_id, action, notice_version,
+                    ai_processing, voice_sample, transcript, expires_at, recorded_at)
+                VALUES (gen_random_uuid(), 'p_2', ?, 'SPEAK', 'room-entry-v5', true, false, false,
+                    now() + interval '23 hours', now() - interval '1 hour')
+                """,
+                ROOM);
+        try {
+            var refused = send("p_2", "e_" + events.incrementAndGet(), "방 코드 알려 줘", null);
+            assertOutcome(refused, "rejected", "FORBIDDEN");
+            assertThat(reply(refused)).isEqualTo("방 코드는 방장만 볼 수 있어요.");
+            assertThat(teammate.poll(3, TimeUnit.SECONDS).toString()).doesNotContain("048291");
+        } finally {
+            db.update("DELETE FROM consent_history WHERE room_id = ?", ROOM);
+        }
+    }
+
+    @Test
+    @DisplayName("방 코드를 아직 만들지 않았으면 새로 만들지 않고 없다고 알린다")
+    void doesNotIssueRoomCode() throws Exception {
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(new InviteCodeCommand()));
+
+        var response = say("방 코드 알려 줘");
+
+        assertOutcome(response, "done", null);
+        assertThat(reply(response)).startsWith("아직 방 코드가 없어요.");
+        assertThat(nextOnScreen("agent.reply").at("/values/room_code").isNull()).isTrue();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM room_invites WHERE room_id = ?",
+                                Integer.class,
+                                ROOM))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("용어는 뜻으로 묻고, 좋다고 답해야 저장해 방 전체에 알린다")
+    void savesTermAfterYes() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        var ready = new CountDownLatch(1);
+        translates(() -> join(ready));
+
+        var question = say("눕혔다는 기절이야");
+
+        assertOutcome(question, "needs_confirm", null);
+        assertThat(reply(question)).isEqualTo("눕혔다를 기절로 통역할까요?");
+        var id = question.path("command_id").asString();
+        var request = nextOnScreen("agent.confirm_request");
+        assertThat(request.at("/values/translations").isNull()).isTrue();
+        ready.countDown();
+        var expected =
+                contract("websocket/agent.confirm_request.json")
+                        .replace("cmd_3", id)
+                        .replace("knocked", "English")
+                        .replace("ダウン", "Japanese")
+                        .replace("击倒", "Chinese");
+        assertThat(nextOnScreen("agent.confirm_request"))
+                .isEqualTo(json.readTree(expected).path("data"));
+        assertThat(savedTerms()).isEmpty();
+        assertOutcome(say("3번 뒤에 적!", id), "needs_confirm", "COMMAND_NOT_FOUND");
+
+        var done = say("응", id);
+
+        assertOutcome(done, "done", null);
+        assertThat(reply(done)).isEqualTo("이제 눕혔다를 기절로 통역할게요.");
+        assertThat(nextOnScreen("glossary.updated").at("/term/source_text").asString())
+                .isEqualTo("눕혔다");
+        var saved = contract("websocket/agent.reply.term.json").replace("cmd_3", id);
+        assertThat(nextOnScreen("agent.reply")).isEqualTo(json.readTree(saved).path("data"));
+        var other = teammate.poll(3, TimeUnit.SECONDS);
+        assertThat(other.path("type").asString()).isEqualTo("glossary.updated");
+        assertThat(teammate).isEmpty();
+        assertThat(savedTerms())
+                .singleElement()
+                .satisfies(it -> {
+                    assertThat(it)
+                            .containsEntry("meaning", "기절")
+                            .containsEntry("created_by", "p_1");
+                    assertThat(it.get("translations").toString())
+                            .contains("English", "Japanese", "Chinese");
+                });
+    }
+
+    private static void join(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    @DisplayName("아니라고 답하거나 답이 없으면 전에 쓰던 뜻을 그대로 둔다")
+    void keepsTermWithoutYes() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+
+        var refused = say("눕혔다는 기절이야").path("command_id").asString();
+        assertOutcome(say("아니야", refused), "cancelled", null);
+
+        var ignored = say("눕혔다는 기절이야").path("command_id").asString();
+        var notice = notices.poll(5, TimeUnit.SECONDS);
+        assertThat(notice.path("type").asString()).isEqualTo("agent.pending_ended");
+        assertThat(notice.at("/data/command_id").asString()).isEqualTo(ignored);
+        assertOutcome(say("응", ignored), "cancelled", "CONFIRM_EXPIRED");
+        assertThat(savedTerms()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("화면에서 먼저 답하면 그 답으로 끝내고 워커에 알린다. 다른 사람의 답은 받지 않는다")
+    void acceptsAnswerFromRequestersScreen() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+        nextOnScreen("agent.confirm_request");
+
+        answerOnScreen(theirs, id, "yes");
+        assertThat(notices.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        answerOnScreen(mine, id, "yes");
+
+        JsonNode notice;
+        do {
+            notice = notices.poll(5, TimeUnit.SECONDS);
+            assertThat(notice).isNotNull();
+        } while (!notice.path("type").asString().equals("agent.pending_ended"));
+        assertThat(notice.at("/data/command_id").asString()).isEqualTo(id);
+        assertThat(notice.at("/data/reply").isNull()).isTrue();
+        assertThat(teammate.poll(3, TimeUnit.SECONDS).path("type").asString())
+                .isEqualTo("glossary.updated");
+        assertThat(savedTerms()).hasSize(1);
+        assertOutcome(say("응", id), "cancelled", "CONFIRM_EXPIRED");
+    }
+
+    @Test
+    @DisplayName("번역을 만들지 못하면 답을 기다리지 않고 바꾸지 않았다고 말로 알린다")
+    void tellsWhenTranslationFails() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        when(ai.ask(any(), any(), any())).thenThrow(new ApiException(ErrorCode.AI_FAILED));
+
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+
+        var notice = notices.poll(5, TimeUnit.SECONDS);
+        assertThat(notice.at("/data/command_id").asString()).isEqualTo(id);
+        assertThat(notice.at("/data/reply/text").asString()).startsWith("번역을 만들지 못해서");
+        assertOutcome(say("응", id), "cancelled", "CONFIRM_EXPIRED");
+        assertThat(savedTerms()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("묻는 사이 다른 사람이 같은 용어를 바꿨으면 덮어쓰지 않는다")
+    void doesNotOverwriteNewerTerm() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations)
+                VALUES (?, 'p_2', 'pubg', '눕혔다', 'ko', '{"en": "downed"}')
+                """,
+                ROOM);
+
+        var failed = say("응", id);
+
+        assertOutcome(failed, "failed", "TERM_CONFLICT");
+        assertThat(reply(failed)).startsWith("그사이 다른 사람이");
+        assertThat(savedTerms())
+                .singleElement()
+                .satisfies(it -> assertThat(it).containsEntry("created_by", "p_2"));
+    }
+
+    @Test
+    @DisplayName("용어집에 등록한 별명을 해석에 쓰고, 되물은 뒤에는 AI 없이 별명으로 답을 알아듣는다")
+    void findsPlayerByAlias() throws Exception {
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations,
+                    alias_nickname, alias_user_id)
+                VALUES (?, 'p_1', NULL, '찬영', 'ko', '{"en": "옛 닉네임"}', '옛 닉네임', 'u_44_2'),
+                       (?, 'p_1', NULL, '하늘', 'ko', '{"en": "소희"}', '소희', NULL),
+                       (?, 'p_1', NULL, '바다', 'ko', '{"en": "나간 사람"}', '나간 사람', NULL)
+                """
+                        .replace(
+                                "'u_44_2'", "(SELECT user_id FROM users WHERE user_id = 'u_44_2')"),
+                ROOM,
+                ROOM,
+                ROOM);
+        understands(aimedAt(null));
+        when(interpreter.candidates(any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException());
+
+        var question = say("소리 줄여 줘");
+
+        verify(interpreter).interpret(any(), any(), any(), any(), eq(Map.of("p_3", List.of("하늘"))));
+        var done = say("하늘", question.path("command_id").asString());
+        assertOutcome(done, "done", null);
+        assertThat(reply(done)).isEqualTo("소희 소리를 줄였어요.");
     }
 }

@@ -196,6 +196,7 @@ export const termSchema = z
     source_lang: langSchema,
     meaning: z.string().nullable(),
     translations: z.record(z.string(), z.string()),
+    alias_of: z.string().nullable(),
     all_games: z.boolean(),
     created_by: z.string().min(1),
   })
@@ -205,6 +206,8 @@ export const termSchema = z
     sourceLang: v.source_lang,
     meaning: v.meaning,
     translations: v.translations,
+    /** 팀원을 부르는 별명이면 그 사람의 닉네임. 번역도 모두 이 닉네임이다. */
+    aliasOf: v.alias_of,
     allGames: v.all_games,
     createdBy: v.created_by,
   }));
@@ -310,6 +313,27 @@ export const agentReplySchema = z
   }));
 export type AgentReply = z.infer<typeof agentReplySchema>;
 
+/** 저장해도 되는지 묻는 방 용어. 번역이 만들어지면 같은 `command_id`로 다시 온다. */
+export const agentConfirmSchema = z
+  .object({
+    command_id: z.string().min(1),
+    name: z.literal("upsert_room_glossary"),
+    values: z.object({
+      source_text: z.string().min(1),
+      old_meaning: z.string().nullable(),
+      new_meaning: z.string().min(1),
+      translations: z.record(z.string(), z.string()).nullable(),
+    }),
+  })
+  .transform((v) => ({
+    commandId: v.command_id,
+    sourceText: v.values.source_text,
+    oldMeaning: v.values.old_meaning,
+    newMeaning: v.values.new_meaning,
+    translations: v.values.translations,
+  }));
+export type AgentConfirm = z.infer<typeof agentConfirmSchema>;
+
 export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("auth.ok"),
@@ -390,6 +414,10 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("agent.reply"),
     data: agentReplySchema,
+  }),
+  z.object({
+    type: z.literal("agent.confirm_request"),
+    data: agentConfirmSchema,
   }),
 ]);
 export type RoomWsEvent = z.infer<typeof roomWsEventSchema>;

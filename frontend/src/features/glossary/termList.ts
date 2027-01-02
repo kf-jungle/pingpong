@@ -76,6 +76,8 @@ export type Draft = {
   targetLang: Language;
   translation: string;
   meaning: string;
+  /** 팀원을 부르는 별명. 누구인지 고르기 전이면 안이 비어 있다. */
+  alias?: { participantId?: string };
   /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
   allGames?: boolean;
   /** 처음 펼쳤을 때의 뜻. 사용자가 뜻을 바꿨는지 가린다. */
@@ -119,7 +121,8 @@ export function toRows(
         lead,
         side: translated
           ? term.sourceText
-          : (reader && term.translations[reader]) ||
+          : term.aliasOf ||
+            (reader && term.translations[reader]) ||
             Object.values(term.translations).join(" · "),
         letter: letterOf(lead),
       };

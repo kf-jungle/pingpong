@@ -12,6 +12,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import aliasRequest from "../../../../contracts/glossary/alias.register.request.json";
 import defaultTerms from "../../../../contracts/glossary/default-terms.response.json";
 import type { RoomSettings, Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
@@ -24,7 +25,8 @@ const term = (en: string) => ({
   source_text: "확킬",
   source_lang: "ko",
   meaning: null as string | null,
-  translations: { en },
+  translations: { en } as Record<string, string>,
+  alias_of: null as string | null,
   all_games: false,
   created_by: "p_1",
 });
@@ -1423,4 +1425,54 @@ test("영어로 말하는 참여자에게는 영어를 먼저, ABC순으로 보�
   // 앞에 보이는 말이 번역이어도 어떤 용어를 고치는지 알 수 있다.
   expect(within(row("airdrop")).getByText("보급")).toBeTruthy();
   expect(field("영어 번역").value).toBe("airdrop");
+});
+
+test("팀원 별명은 사람만 고르고, 번역은 서버가 닉네임으로 채운다", async () => {
+  const person = (participantId: string, number: number, nickname: string) => ({
+    participantId,
+    number,
+    nickname,
+    speakLang: "ko" as const,
+  });
+  useRoomSession.setState({
+    participants: {
+      p_1: person("p_1", 1, "나"),
+      p_2: person("p_2", 2, "Alex"),
+    },
+  });
+  try {
+    const saved = {
+      ...term(""),
+      source_text: "찬영",
+      translations: { en: "Alex", ja: "Alex", zh: "Alex" },
+      alias_of: "Alex",
+      all_games: true,
+    };
+    onSave = () => {
+      items = [saved];
+      return Promise.resolve(Response.json(saved));
+    };
+    await startAdding();
+    fireEvent.click(screen.getByRole("radio", { name: "팀원 별명" }));
+    expect(screen.queryByLabelText("영어 번역")).toBeNull();
+    change("한국어 별명", "찬영");
+    submit();
+    expect(screen.getByText("누구인지 골라 주세요.")).toBeTruthy();
+    expect(saves()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Alex" }));
+    submit();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]).toMatchObject(aliasRequest);
+
+    const row = (await screen.findByText("찬영")).closest("li")!;
+    expect(row.textContent).toBe("찬영Alex별명");
+    fireEvent.click(within(row).getByRole("button", { name: "찬영 고치기" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "Alex" }).checked,
+    ).toBe(true);
+    expect(screen.queryByRole("radio", { name: "용어" })).toBeNull();
+  } finally {
+    useRoomSession.setState({ participants: {} });
+  }
 });

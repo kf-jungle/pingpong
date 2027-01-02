@@ -56,6 +56,24 @@ public class RoomParticipation {
                 .list();
     }
 
+    /**
+     * 지금 참여 중인 사람을 별명의 주인과 맞춰 볼 때 쓴다.
+     *
+     * @param userId 회원 ID. 게스트면 null 이다. 화면이나 AI 로 보내지 않는다.
+     */
+    public record Identity(String participantId, String nickname, @Nullable String userId) {}
+
+    public List<Identity> findIdentities(String roomId) {
+        return jdbc.sql(
+                        """
+                        SELECT participant_id, nickname, user_id FROM participants
+                        WHERE room_id = ? AND left_at IS NULL ORDER BY number
+                        """)
+                .param(roomId)
+                .query(Identity.class)
+                .list();
+    }
+
     /** 지금 참여 중인 사람이 통역을 듣는 언어 */
     public Optional<Lang> findListenLang(String roomId, String participantId) {
         return jdbc.sql(
