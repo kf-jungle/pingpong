@@ -66,6 +66,17 @@
   overflow-wrap: anywhere;
   padding: 9px 10px;
 }
+/* 누가 들어왔다는 글은 대화와 구분되게 가운데에 작게 보인다. */
+.chat-timeline article.chat-joined {
+  display: block;
+  text-align: center;
+  color: var(--mu);
+}
+.chat-timeline article.chat-joined p {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+}
 .chat-timeline strong {
   font-size: 14px;
 }

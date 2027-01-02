@@ -174,15 +174,16 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 초대 권한 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
-| P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
+| P0 | POST | `/server-invites/{code}/join` | 서버 가입. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
 | P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
 | P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 조회 (기본 비활성) | Owner |
 | P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
-| P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
-| P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
-| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
-| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
+| P1 | POST | `/servers/{server_id}/clone` | [카테고리·채널 구성을 복사해 새 서버 생성](#server-copy) | Owner |
+| P1 | PATCH | `/servers/{server_id}/onboarding` | [이용 규칙·환영 문구 설정](#server-onboarding) | Owner, 관리자 |
+| P1 | PUT | `/servers/{server_id}/rules/seen` | [서버 규칙을 읽었다고 저장](#server-onboarding) | Member |
+| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위·초대 범위 수정](#public-servers) | Owner |
+| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND`. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
 채널에 별도 설정이 있으면 서버 멤버 기본값보다 [채널별 권한 규칙](../features/permissions.md#pp-104)을 우선한다([N11 합의](../agreements/README.md#history)). 서버 채널에서 메시지를 보내려면 읽기와 쓰기가 모두 허용되어야 한다. 두 권한은 각각 합산하므로 서로 다른 역할에서 받아도 된다.
@@ -218,10 +219,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `name` | 문자열 | 서버 이름. 만들 때와 같은 규칙 |
 | `game` | 문자열 또는 null | 대표 게임 키(`GET /games`). null이면 지운다 |
 | `visibility` | 문자열 | `public`, `private`. 비공개로 돌려도 이미 들어온 멤버는 남는다 |
+| `members_can_invite` | 불리언 | `true`이면 멤버 누구나 서버 초대 링크를 만든다. 새 서버와 기존 서버 모두 `true`로 시작한다. `false`이면 소유자, 관리자, [초대하기를 켠 역할](#custom-roles)만 만들고 다른 멤버가 만든 링크는 멈춘다 |
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
-**R070** 가입 확인 창을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+**R070** 가입 화면을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
 
 **R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
 
@@ -239,6 +241,42 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `official` | 공식 표시 |
 | `member_count` | 소유자를 포함한 멤버 수 |
 | `langs` | 멤버가 계정에 정한 말하기 언어. 쓰는 사람이 많은 순서이며 정한 사람이 없으면 빈 배열 |
+
+<a id="server-copy"></a>
+
+### 서버 복사 (P1)
+
+**R067** 소유자가 [새 서버 이름](../../contracts/server/clone.request.json)을 보낸다. 201과 [새 `Server`](../../contracts/server/clone.response.json)를 받는다. 채널은 `GET /servers/{server_id}`로 읽는다.
+
+- 카테고리와 채널의 이름, 종류, 순서를 복사한다. ID는 모두 새로 만든다.
+- 대화, 멤버, 초대, 역할, 가입 안내는 복사하지 않는다. 새 서버는 비공개이고 대표 게임이 없다.
+- 비공개 채널은 비공개로 복사한다. 허용한 역할과 멤버는 복사하지 않으므로 소유자만 읽는다. 다른 채널은 권한 설정 없이 만든다.
+- 복사한 뒤에는 어느 쪽을 바꿔도 다른 쪽에 영향이 없다.
+
+소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 이름이 비었거나 26자를 넘으면 422 `INVALID_REQUEST`이고 아무것도 만들지 않는다.
+
+<a id="server-onboarding"></a>
+
+### 가입 규칙과 환영 글 (P1)
+
+서버 상세(`GET /servers/{server_id}`)의 `onboarding`으로 읽는다.
+
+| 필드 | 의미 |
+|---|---|
+| `rules` | 이용 규칙. 없으면 `null` |
+| `rules_version` | 규칙을 쓰거나 고칠 때마다 오르는 번호. 쓴 적이 없으면 0 |
+| `rules_unread` | 조회한 멤버가 지금 규칙을 아직 읽지 않았는지 |
+| `can_edit` | 조회한 멤버가 가입 안내를 고칠 수 있는지. 소유자와 관리자만 `true` |
+| `welcome_channel_id` | 환영 글을 올릴 채널. 고르지 않았거나 `can_edit`이 `false`이면 `null` |
+| `welcome_text` | 환영 문구. 없거나 `can_edit`이 `false`이면 `null` |
+
+**R068** 소유자나 관리자가 [바꿀 값만](../../contracts/server/onboarding.request.json) 보낸다. 200과 [바뀐 `onboarding`](../../contracts/server/onboarding.response.json)을 받는다. `rules`는 앞뒤 공백을 뺀 1000자까지이고, 비었거나 `null`이면 지운다. 같은 글이면 번호가 오르지 않는다. `welcome_text`는 300자까지이고 지우는 방법은 같다. `welcome_channel_id`는 이 서버의 `text` 채널만 받고 `null`이면 환영 글을 올리지 않는다. 다른 채널이면 404 `NOT_FOUND`, 빈 요청이나 모르는 필드, 너무 긴 글이면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
+
+**R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
+
+**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. R062와 R070은 [가입 화면을 연 회원과, 규칙이 있으면 동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`이고, 읽지 않은 회원의 동의로 남기지 않는다. 본문 없이 보내는 이전 웹의 R062는 규칙이 없을 때만 가입한다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다. 차단된 사람이면 403 `SERVER_BANNED`이고 규칙에 동의해도 가입할 수 없다.
+
+**환영 글** 처음 가입하면(201) 고른 채널에 [`MEMBER_JOINED` 메시지](general/chat.md#member-joined)를 저장하고 W12로 보낸다. 가입이 취소되면 환영 글도 남지 않는다.
 
 ## 7. 멤버 · 역할
 
@@ -290,7 +328,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
-| `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
+| `create_invites` | 불리언. 서버의 [`members_can_invite`](#public-servers)가 `false`여도 서버 초대 링크를 만들고 볼 수 있다. |
 | `manage_messages` | 불리언. 소유자에게만 반환한다. 읽을 수 있는 서버 채널에서 동급·하위 작성자의 글을 삭제할 수 있다. 소유자 글과 타인 글 수정은 제외한다. |
 | `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 

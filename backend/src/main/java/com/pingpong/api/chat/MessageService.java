@@ -105,7 +105,7 @@ class MessageService {
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (previous.roomInvite() != null || !previous.text().equals(body)) throw invalid();
+            if (previous.messageType() != null || !previous.text().equals(body)) throw invalid();
             return new Result(previous, false);
         }
         var saved = messages.insert(channel, user, id, body, null);

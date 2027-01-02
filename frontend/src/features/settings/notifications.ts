@@ -96,6 +96,7 @@ const message = z.object({
   channel_id: id,
   author,
   text: z.string(),
+  message_type: z.string().optional(),
 });
 const event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message.created"), data: z.object({ message }) }),
@@ -126,6 +127,8 @@ export function notice(raw: unknown, p: Preferences) {
   const data = parsed.data.data;
   if ("message" in data) {
     const m = data.message;
+    // 환영 글은 대화가 아니다. 사람이 들어올 때마다 모두에게 알리지 않는다.
+    if (m.message_type === "MEMBER_JOINED") return;
     return decision(
       p,
       m.channel_id,
@@ -154,6 +157,7 @@ export function allowsDirect(p: Preferences, channel: string) {
   );
 }
 export function recoveredNotice(p: Preferences, m: ChatMessage) {
+  if (m.joined) return;
   if (p.dms?.some((d) => d.channelId === m.channelId))
     return m.authorId === p.userId
       ? undefined

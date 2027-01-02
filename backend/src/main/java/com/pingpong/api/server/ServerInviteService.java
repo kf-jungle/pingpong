@@ -115,8 +115,8 @@ class ServerInviteService {
     ServerInvitePreviewResponse preview(String code) {
         return jdbc.sql(
                         """
-                        SELECT s.server_id, s.name,
-                               (SELECT count(*) FROM server_members m
+                        SELECT s.server_id, s.name, s.rules, s.rules_version,
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count
                         FROM servers s WHERE s.server_id = :server
                         """)
@@ -126,7 +126,7 @@ class ServerInviteService {
     }
 
     @Transactional
-    ServerService.Joined join(String userId, String code) {
+    ServerService.Joined join(String userId, String code, @Nullable Integer rulesVersion) {
         // 만들기와 같은 순서로 서버를 먼저 잠근다.
         jdbc.sql("SELECT server_id FROM server_invites WHERE code = :code")
                 .param("code", code)
@@ -134,7 +134,7 @@ class ServerInviteService {
                 .optional()
                 .ifPresent(access::holdPermissions);
         // 가입하는 사이에 링크를 지우면 어느 쪽이 먼저인지 정해지도록 잠근다.
-        return servers.admit(userId, activeServer(code, "FOR SHARE"));
+        return servers.admit(userId, activeServer(code, "FOR SHARE"), rulesVersion);
     }
 
     private String activeServer(String code, String lock) {

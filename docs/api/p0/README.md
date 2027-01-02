@@ -333,7 +333,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 |---|---|---|---|---|
 | `message_id` | string | O | 메시지 ID | 명세 |
 | `channel_seq` | string | O | 채널별 순번 | PP-41 |
-| `message_type` | string | X | 초대는 `ROOM_INVITE`, 일반 글은 생략 | PP-41 |
+| `message_type` | string | X | 초대는 `ROOM_INVITE`, [새 멤버 환영 글](../general/chat.md#member-joined)은 `MEMBER_JOINED`, 일반 글은 생략 | PP-41 |
 | `room_invite` | object | X | [초대 ID, 방 ID, 방 이름과 발급 상태](../general/chat.md#room-invite). 초대에만 포함 | PP-41 |
 | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `author` | object | O | 작성자 | 명세 |
@@ -475,6 +475,7 @@ DM.
 | `owner_user_id` | string | O | 서버 소유자의 사용자 ID | 제안 |
 | `game` | string 또는 null | O | 대표 게임 키. 고르지 않았으면 null | 현재 구현 |
 | `visibility` | string | O | `public`, `private`. 새 서버는 `private` | 현재 구현 |
+| `members_can_invite` | boolean | O | 멤버 누구나 초대할 수 있는지. 새 서버는 `true` | 현재 구현 |
 
 ```json
 {
@@ -482,7 +483,8 @@ DM.
   "name": "새벽 스쿼드",
   "owner_user_id": "u_1",
   "game": null,
-  "visibility": "private"
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 
