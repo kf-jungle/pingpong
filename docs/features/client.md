@@ -47,6 +47,8 @@
 [게임 오버레이 설계 이력 (PP-83)](PP-83.md)
 [외부 음성 채팅 수신 설계 이력 (PP-165)](PP-165.md)
 
+[키를 누르는 동안만 말하기 (PP-86)](PP-86.md)
+
 [소희](../guide/responsibilities.md#소희) · 설계 중심
 
 - **전달**　[N14 음량 제어 · 지호](../agreements/README.md#n14)

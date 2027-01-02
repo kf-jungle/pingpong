@@ -535,6 +535,19 @@
   background: #ede7fc;
   color: var(--cr-accent);
 }
+.cr-talk-key {
+  color: var(--cr-muted);
+}
+.cr-talk-key svg {
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+.cr-talk-key[data-pressed="true"] {
+  color: var(--cr-accent);
+}
+.cr-dock .cr-talk-key {
+  margin-bottom: 8px;
+}
 .cr-controls {
   display: grid;
   gap: 6px;

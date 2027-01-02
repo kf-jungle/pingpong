@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { connectionLabels } from "../call/callLabels";
+import { TalkKeyHint } from "../call/TalkKeyHint";
 import {
   awaitingCallRestore,
   leaveRoomCall,
@@ -136,6 +137,7 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
           >
             <Icon size={18} aria-hidden="true" />
           </button>
+          <TalkKeyHint micOn={call.micOn} />
           <button
             type="button"
             className="cr-danger"

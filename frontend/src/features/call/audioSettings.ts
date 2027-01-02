@@ -4,6 +4,12 @@ import { z } from "zod";
 import type { Room, AudioProcessorOptions } from "livekit-client";
 
 const percent = z.number().min(0).max(100);
+/** 눌러서 말하기에 쓸 수 있는 키. 한국어·영어·일본어·중국어 자판에서 키 번호가 같고, 뗀 것을 항상 알 수 있는 키만 받는다. 새로고침 같은 브라우저 키는 뺀다. */
+export function talkKeyAllowed(code: string) {
+  return /^(Key[A-Z]|Digit\d|F([1-46-9]|10|1[3-9]|2[0-4])|Insert|Delete|Home|End|Page(Up|Down))$/.test(
+    code,
+  );
+}
 const schema = z.object({
   input: z.string(),
   output: z.string(),
@@ -12,6 +18,8 @@ const schema = z.object({
   threshold: percent,
   suppression: z.boolean().default(true),
   autoNoise: z.boolean().default(false),
+  transmit: z.enum(["auto", "press"]).catch("auto"),
+  talkKey: z.string().refine(talkKeyAllowed).catch(""),
 });
 type Settings = z.infer<typeof schema>;
 const key = "pingpong.audio.v1";
@@ -23,6 +31,8 @@ export function restore(raw: string | null): Settings {
       // 분리 전 두 기준을 함께 쓰던 기기는 사용자가 정한 차단 기준을 보존한다.
       if (!("suppression" in saved) && settings.threshold > 0)
         settings.autoNoise = false;
+      // 키가 없으면 목소리를 보낼 방법이 없다.
+      if (!settings.talkKey) settings.transmit = "auto";
       return settings;
     } catch {
       /* 손상된 저장값은 기본값으로 복구한다. */
@@ -35,6 +45,8 @@ export function restore(raw: string | null): Settings {
     threshold: 0,
     autoNoise: true,
     suppression: true,
+    transmit: "auto",
+    talkKey: "",
   };
 }
 function read() {
@@ -75,6 +87,11 @@ function save(change: Partial<Settings>) {
 }
 export function setAutoNoise(autoNoise: boolean) {
   save({ autoNoise });
+}
+/** 키를 골라야 눌러서 말하기로 바뀐다. 음성 감지로 돌아가도 고른 키는 남긴다. */
+export function setTransmit(transmit: Settings["transmit"], talkKey?: string) {
+  const key = talkKey ?? useAudio.getState().talkKey;
+  save({ transmit: key ? transmit : "auto", talkKey: key });
 }
 export function suppressionMatches(
   settings: MediaTrackSettings,
@@ -253,12 +270,17 @@ export function aboveThreshold(energy: number, threshold: number) {
   return energy >= thresholdPower(threshold);
 }
 const modules = new WeakMap<AudioContext, Promise<void>>();
-function controls({ send, threshold, autoNoise }: Settings, report: boolean) {
+function controls(
+  { send, threshold, autoNoise, transmit }: Settings,
+  report: boolean,
+) {
+  // 키를 뗀 동안의 무음을 배경 소리로 배우면 다시 눌렀을 때 잡음이 통과한다. 눌러서 말하기에서는 입력 감도를 쓰지 않는다.
+  const press = transmit === "press";
   return {
     send: send / 100,
     report,
-    manual: autoNoise ? 0 : thresholdPower(threshold),
-    auto: autoNoise,
+    manual: press || autoNoise ? 0 : thresholdPower(threshold),
+    auto: !press && autoNoise,
   };
 }
 export async function connectInput(
@@ -320,9 +342,13 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
   src.connect(meter).connect(gain).connect(out);
   let until = 0;
   function tick() {
-    const { threshold, send, autoNoise } = useAudio.getState();
+    const { threshold, send, autoNoise, transmit } = useAudio.getState();
     meter.getFloatTimeDomainData(data);
-    if (autoNoise || aboveThreshold(rms(data), threshold))
+    if (
+      autoNoise ||
+      transmit === "press" ||
+      aboveThreshold(rms(data), threshold)
+    )
       until = ctx.currentTime + 0.18;
     gain.gain.setTargetAtTime(
       ctx.currentTime < until ? send / 100 : 0,
@@ -342,8 +368,25 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
 
 /** 첫 음절을 보존하는 버퍼 때문에 마이크 소리가 늦게 나가는 시간. 입력 기준을 쓰지 않으면 버퍼를 거치지 않는다. */
 export function microphoneDelayMs() {
-  const { autoNoise, threshold } = useAudio.getState();
+  const { autoNoise, threshold, transmit } = useAudio.getState();
+  if (transmit === "press") return 0;
   return autoNoise || threshold > 0 ? 30 : 0;
+}
+
+// 통화 중인 마이크에서 키를 누르는 동안만 소리를 통과시키는 지점
+let talkGate: GainNode | undefined;
+// 소리를 갑자기 끊으면 튀는 소리가 나므로 약 10ms에 걸쳐 바꾼다.
+const FADE_SECONDS = 0.002;
+/** 지금부터 `seconds`초 동안만 내 목소리를 보낸다. 0이면 바로 막는다. 닫힘까지 오디오 시계에 예약하므로 화면이 멈춰도 닫힌다. */
+export function holdTalk(seconds: number) {
+  if (!talkGate || useAudio.getState().transmit !== "press") return;
+  const { gain, context } = talkGate;
+  const now = context.currentTime;
+  gain.cancelScheduledValues(now);
+  if (seconds) gain.setTargetAtTime(1, now, FADE_SECONDS);
+  gain.setTargetAtTime(0, now + seconds, FADE_SECONDS);
+  // 서서히 줄이는 것만으로는 정확히 0이 되지 않는다.
+  gain.setValueAtTime(0, now + seconds + FADE_SECONDS * 5);
 }
 
 function microphoneProcessor() {
@@ -357,17 +400,29 @@ function microphoneProcessor() {
       // 통화 트랙은 유지하되 테스트 음성이 30ms 버퍼에 남지 않도록 처리 전에 차단한다.
       const input = ctx.createGain();
       input.gain.value = 0;
-      src.connect(input);
-      const disconnect = await connectInput(ctx, input, out);
+      // 위 차단은 소리 설정이 바뀔 때마다 다시 열리므로 키로 여닫는 지점을 따로 둔다.
+      const talk = ctx.createGain();
+      talk.gain.value = 0;
+      talkGate = talk;
+      src.connect(input).connect(talk);
+      const disconnect = await connectInput(ctx, talk, out);
+      let mode: Settings["transmit"] | undefined;
       function sync() {
-        input.gain.value = useAudio.getState().monitoring ? 0 : 1;
+        const { monitoring, transmit } = useAudio.getState();
+        input.gain.value = monitoring ? 0 : 1;
+        if (transmit === mode) return;
+        mode = transmit;
+        talk.gain.cancelScheduledValues(0);
+        talk.gain.value = transmit === "press" ? 0 : 1;
       }
       sync();
       const unsubscribe = useAudio.subscribe(sync);
       this.processedTrack = out.stream.getAudioTracks()[0];
       release = () => {
         unsubscribe();
+        if (talkGate === talk) talkGate = undefined;
         src.disconnect();
+        input.disconnect();
         disconnect();
         out.stream.getTracks().forEach((t) => t.stop());
       };

@@ -54,6 +54,7 @@ import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry, ShareNotice } from "./RoomCallBar";
+import { useTalkKey } from "../call/pushToTalk";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGame } from "./RoomGame";
 import { RoomReport } from "./RoomReport";
@@ -701,6 +702,9 @@ export function RoomView({
   } = useRoomCall();
   const notice = useAudio((s) => s.notice);
   const deafened = useAudio((s) => s.deafened);
+  const talkKeyPressed = useTalkKey((s) => s.pressed);
+  const waitingForKey =
+    useAudio((s) => s.transmit === "press") && !talkKeyPressed;
   const settingsError = useRoomSettings((s) => s.error);
   const turningOn = useRoomSettings((s) => !!s.pending.interpretationOn);
   // 언어 창이 열려 있으면 그 안에서 알린다.
@@ -786,7 +790,7 @@ export function RoomView({
     enrollment === "starting"
       ? "등록 시작 중"
       : enrollment === "collecting"
-        ? `${call.mic ? "목소리 수집 중" : "수집 일시정지"} ${collected.toFixed(1)}/${enrollmentSeconds}초`
+        ? `${call.mic && !waitingForKey ? "목소리 수집 중" : "수집 일시정지"} ${collected.toFixed(1)}/${enrollmentSeconds}초`
         : enrollment === "preparing"
           ? "복제 준비 중"
           : enrollment === "stopping"

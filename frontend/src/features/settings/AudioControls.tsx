@@ -348,36 +348,45 @@ export function AudioControls({ children }: { children: ReactNode }) {
           {slider("listen", "전체 출력 음량")}
         </div>
       </div>
-      <div className="pp-row">
-        <div>
-          <b>자동 입력 감도</b>
-          <p className="pp-note">
-            {state.autoNoise
-              ? "주변 소리에 맞춰 입력 기준을 조절해요."
-              : "기준을 높이면 더 큰 소리만 전달돼요."}
-          </p>
+      {/* 눌러서 말하기에서는 키가 송출을 정하므로 입력 감도를 쓰지 않는다. */}
+      {state.transmit === "auto" && (
+        <div className="pp-row">
+          <div>
+            <b>자동 입력 감도</b>
+            <p className="pp-note">
+              {state.autoNoise
+                ? "주변 소리에 맞춰 입력 기준을 조절해요."
+                : "기준을 높이면 더 큰 소리만 전달돼요."}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="sy-toggle"
+            role="switch"
+            aria-label="자동 입력 감도"
+            aria-checked={state.autoNoise}
+            onClick={() => {
+              setLimit(0);
+              setAutoNoise(!state.autoNoise);
+            }}
+          >
+            <span>자동 입력 감도</span>
+            <i />
+          </button>
         </div>
-        <button
-          type="button"
-          className="sy-toggle"
-          role="switch"
-          aria-label="자동 입력 감도"
-          aria-checked={state.autoNoise}
-          onClick={() => {
-            setLimit(0);
-            setAutoNoise(!state.autoNoise);
-          }}
-        >
-          <span>자동 입력 감도</span>
-          <i />
-        </button>
-      </div>
-      {!state.autoNoise && slider("threshold", "입력 감도")}
-      {testing && state.autoNoise && limit > 0 && state.send > 0 && (
-        <span className="mut sm">
-          자동 입력 기준 {Math.round(20 * Math.log10(limit))} dB
-        </span>
       )}
+      {state.transmit === "auto" &&
+        !state.autoNoise &&
+        slider("threshold", "입력 감도")}
+      {testing &&
+        state.transmit === "auto" &&
+        state.autoNoise &&
+        limit > 0 &&
+        state.send > 0 && (
+          <span className="mut sm">
+            자동 입력 기준 {Math.round(20 * Math.log10(limit))} dB
+          </span>
+        )}
       <div
         className="meter"
         role="meter"

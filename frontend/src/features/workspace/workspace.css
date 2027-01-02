@@ -232,6 +232,9 @@
   width: 100%;
   flex: none;
 }
+.web .web-grid .web-content .web-settings .pp-row {
+  width: 100%;
+}
 .web .web-grid .web-content .fld {
   display: flex;
   flex-direction: column;

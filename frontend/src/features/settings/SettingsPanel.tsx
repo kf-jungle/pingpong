@@ -4,6 +4,7 @@ import type { settings } from "../workspace/pages";
 import { useMember } from "../account/account";
 import { AccountSettings } from "../account/AccountSettings";
 import { AudioControls } from "./AudioControls";
+import { TransmitMode } from "./TransmitMode";
 import { RoomConsentSettings } from "./RoomConsentSettings";
 import { languages } from "../room/roomApi";
 
@@ -66,13 +67,7 @@ export function SettingsPanel({ id }: { id: Setting }) {
       <div className="pg-s web-content">
         <div className="web-settings">
           <AudioControls>
-            <label className="fld">
-              마이크 전송 방식
-              <select className="rev-input" disabled>
-                <option>음성 감지</option>
-                <option>눌러서 말하기</option>
-              </select>
-            </label>
+            <TransmitMode />
           </AudioControls>
           <Link to="/screens/set-myvoice">내 목소리 관리</Link>
         </div>
