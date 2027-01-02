@@ -87,6 +87,7 @@ class PrivateChannelTests {
     @Autowired JsonMapper json;
     @Autowired ChannelCalls calls;
     @Autowired ChannelAccess access;
+    @Autowired ServerService servers;
     @MockitoSpyBean RoomEventPublisher events;
     private final HttpClient http = HttpClient.newHttpClient();
     private final List<String> logins = new ArrayList<>();
@@ -708,6 +709,50 @@ class PrivateChannelTests {
         assertThat(names(detail(owner), "channels")).containsExactlyInAnyOrder("운영진", "모두의 음성");
         call(owner, "DELETE", "/channels/" + TEXT, null, 403);
         call(minjae, "GET", "/channels/" + TEXT + "/messages", null, 403);
+    }
+
+    @Test
+    @DisplayName("환영 글을 올리는 채널을 지우는 사이에 누가 가입해도 둘 다 끝나고 환영 채널은 비워진다")
+    void deletesWelcomeChannelWhileJoining() throws Exception {
+        run("INSERT INTO users(user_id,nickname,tag) VALUES ('u_105_new','새봄','0505')");
+        run(
+                "UPDATE servers SET visibility='public', welcome_channel_id='c_105_text' WHERE server_id='s_105p'");
+        var deleted = new AtomicReference<CompletableFuture<HttpResponse<String>>>();
+
+        tx.executeWithoutResult(status -> {
+            // 가입은 서버 행을 읽기로 잠근 뒤 환영 글을 쓴다. 그 사이에 삭제가 끼어든다.
+            db.sql("SELECT 1 FROM servers WHERE server_id='s_105p' FOR SHARE")
+                    .query(Integer.class)
+                    .single();
+            deleted.set(
+                    http.sendAsync(
+                            request(owner, "DELETE", "/channels/" + TEXT, null),
+                            HttpResponse.BodyHandlers.ofString()));
+            awaitBlocked();
+            servers.join("u_105_new", SERVER, null);
+        });
+
+        assertThat(deleted.get().get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM server_members WHERE server_id='s_105p' AND user_id='u_105_new'"))
+                .isEqualTo(1);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM servers WHERE server_id='s_105p' AND welcome_channel_id IS NULL"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("관리자도 볼 수 없는 채널은 환영 채널로 고르지 못하고, 없는 채널과 똑같이 답한다")
+    void hidesFromOnboarding() throws Exception {
+        run("INSERT INTO server_member_roles VALUES ('s_105p','u_105_near','admin')");
+        var path = "/servers/" + SERVER + "/onboarding";
+
+        for (var channel : List.of(TEXT, "c_105_none")) {
+            call(neighbor, "PATCH", path, "{\"welcome_channel_id\":\"" + channel + "\"}", 404);
+        }
+        call(owner, "PATCH", path, "{\"welcome_channel_id\":\"" + TEXT + "\"}", 200);
     }
 
     @Test

@@ -162,6 +162,8 @@ sequenceDiagram
 | **방 · 통화** |  |  |
 | `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내 |
 | `ROOM_REENTRY_DENIED` | 403 | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회하거나 재입장을 요청함. 방이 끝날 때까지 재입장할 수 없음 |
+| `SERVER_BANNED` | 403 | 서버에서 차단된 사람이 초대 링크나 공개 서버로 가입하려 함 |
+| `SERVER_RULES_NOT_AGREED` | 409 | 서버 규칙에 동의하지 않았거나 읽는 사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
 | `INVITE_EXPIRED` | 410 | 만료되거나 지운 초대, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |

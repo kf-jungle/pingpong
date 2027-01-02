@@ -14,4 +14,5 @@ record ServerDetailResponse(
         @NotNull @Schema(description = "채널. 없으면 빈 배열") List<ChannelResponse> channels,
         @NotNull @Schema(description = "멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다")
                 List<UserResponse> members,
-        boolean voiceRoomsEnabled) {}
+        boolean voiceRoomsEnabled,
+        @NotNull @Schema(description = "가입 안내") ServerOnboardingResponse onboarding) {}

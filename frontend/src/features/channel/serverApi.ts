@@ -21,6 +21,8 @@ export const server = z
     // 배포하는 동안 이전 서버는 두 값을 보내지 않는다. 그 서버에는 공개 서버가 없다.
     game: name.nullable().default(null),
     visibility: z.enum(["public", "private"]).default("private"),
+    // 이전 서버는 이 값을 보내지 않고 일반 멤버의 초대를 막는다.
+    members_can_invite: z.boolean().default(false),
   })
   .transform((v) => ({
     serverId: v.server_id,
@@ -28,6 +30,7 @@ export const server = z
     ownerUserId: v.owner_user_id,
     game: v.game,
     visibility: v.visibility,
+    membersCanInvite: v.members_can_invite,
   }));
 const category = z
   .object({ category_id: memberPathId, name })
@@ -91,6 +94,28 @@ const channel = z
     langs: v.langs,
     ...(v.voice_room && { voiceRoom: v.voice_room }),
   }));
+/** 규칙이 없으면 null이다. 배포하는 동안 이전 서버는 규칙을 보내지 않는다. */
+export const rulesFields = {
+  rules: name.nullable().default(null),
+  rules_version: z.int().nonnegative().default(0),
+};
+export const onboarding = z
+  .object({
+    ...rulesFields,
+    rules_unread: z.boolean(),
+    can_edit: z.boolean(),
+    welcome_channel_id: memberPathId.nullable(),
+    welcome_text: name.nullable(),
+  })
+  .transform((v) => ({
+    rules: v.rules,
+    rulesVersion: v.rules_version,
+    rulesUnread: v.rules_unread,
+    canEdit: v.can_edit,
+    welcomeChannelId: v.welcome_channel_id,
+    welcomeText: v.welcome_text,
+  }));
+export type Onboarding = z.infer<typeof onboarding>;
 const detail = z
   .object({
     server,
@@ -100,6 +125,14 @@ const detail = z
     voice_rooms_enabled: z.boolean().optional(),
     categories: z.array(category),
     channels: z.array(channel),
+    onboarding: onboarding.default({
+      rules: null,
+      rulesVersion: 0,
+      rulesUnread: false,
+      canEdit: false,
+      welcomeChannelId: null,
+      welcomeText: null,
+    }),
   })
   .transform((v) => ({
     server: v.server,
@@ -108,13 +141,14 @@ const detail = z
     voiceRoomsEnabled: v.voice_rooms_enabled,
     categories: v.categories,
     channels: v.channels,
+    onboarding: v.onboarding,
   }));
+export type ServerDetail = z.infer<typeof detail>;
 
-type ServerDetail = z.infer<typeof detail>;
 export type Server = z.infer<typeof server>;
 /** 바꿀 값만 담는다. 대표 게임은 null이면 지운다. */
 export type ServerChanges = Partial<
-  Pick<Server, "name" | "game" | "visibility">
+  Pick<Server, "name" | "game" | "visibility" | "membersCanInvite">
 >;
 export type ChannelType = z.infer<typeof channelType>;
 export type Channel = z.infer<typeof channel>;
@@ -132,6 +166,11 @@ export const request: typeof api = (...args) =>
 
 export function createServer(body: { name: string; template: ServerTemplate }) {
   return request("R052", server, { body });
+}
+
+/** 카테고리와 채널 구성만 복사한 새 서버를 만든다. */
+export function copyServer(serverId: string, body: { name: string }) {
+  return request("R067", server, { params: { server_id: serverId }, body });
 }
 
 export function createCategory(serverId: string, body: { name: string }) {
@@ -157,7 +196,7 @@ export function deleteChannel(channelId: string) {
 }
 
 /** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
-function useServerKey() {
+export function useServerKey() {
   const member = useMember();
   return ["servers", member && member.userId];
 }
@@ -181,15 +220,16 @@ export function useUpdateServer(serverId: string) {
   const key = useServerKey();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (changes: ServerChanges) =>
+    mutationFn: ({ membersCanInvite, ...changes }: ServerChanges) =>
       request("R069", server, {
         params: { server_id: serverId },
-        body: changes,
+        // 값이 undefined인 필드는 JSON에 실리지 않는다.
+        body: { ...changes, members_can_invite: membersCanInvite },
       }),
     networkMode: "always",
     // 목록을 다시 받지 못해도 저장한 값이 보이게 한다.
     onSuccess: (saved) => {
-      client.setQueryData<z.infer<typeof detail> | null>(
+      client.setQueryData<ServerDetail | null>(
         [...key, "detail", serverId],
         (old) => old && { ...old, server: saved },
       );
@@ -344,6 +384,8 @@ export type OpenServer = {
   empty: boolean;
   canCreateChannel: boolean;
   name: string | undefined;
+  /** 규칙이 생기거나 바뀐 뒤 아직 읽지 않았다. */
+  rulesUnread: boolean;
   channel: Channel | undefined;
   channels?: Channel[];
 };
@@ -380,6 +422,7 @@ export function useOpenServer(requireChannel = false): OpenServer | null {
     empty: channelId === null && channels?.length === 0,
     canCreateChannel: !!server.data?.canCreateChannel,
     name: server.data?.server.name,
+    rulesUnread: !!server.data?.onboarding.rulesUnread,
     channels: server.data?.voiceRoomsEnabled ? channels : undefined,
     // 서버만 고르면 첫 글 채널을 연다.
     channel:
@@ -410,6 +453,14 @@ export const channelPermissionsPath = (serverId: string, channelId: string) =>
   "/screens/channel-settings?" +
   new URLSearchParams({ server_id: serverId, channel_id: channelId });
 
+/** 가입할 때의 403. 다른 탭에서 로그인한 계정이 바뀌었다. */
+export const accountChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "FORBIDDEN";
+
+/** 가입하는 사이에 규칙이 생겼거나 바뀌었다. */
+export const rulesChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "SERVER_RULES_NOT_AGREED";
+
 export function serverError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "LOGIN_REQUIRED":
@@ -420,6 +471,10 @@ export function serverError(error: unknown) {
       return "카테고리를 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.";
     case "INVALID_REQUEST":
       return "이름을 확인해 주세요.";
+    case "SERVER_BANNED":
+      return "이 서버에서 차단되어 들어갈 수 없어요.";
+    case "SERVER_RULES_NOT_AGREED":
+      return "서버 규칙이 새로 생겼거나 바뀌었어요. 다시 읽고 동의해 주세요.";
     default:
       return "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
   }

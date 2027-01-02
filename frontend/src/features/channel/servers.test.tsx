@@ -412,6 +412,8 @@ test("만드는 동안에는 창을 닫지 못하고 다른 화면으로 가면 
   fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
   expect(location.pathname).toBe("/screens/server-create");
   history.back();
+  // 뒤에 있던 화면의 제목은 창이 닫히기 전에도 보인다. 창이 사라진 뒤에 답을 보낸다.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await screen.findByRole("heading", { name: "친구" });
   finish();
   await waitFor(() => expect(calls).toHaveLength(1));

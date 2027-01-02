@@ -23,8 +23,13 @@ import "./servers.css";
 export function ServerSwitch({
   current,
 }: {
-  current: Pick<OpenServer, "serverId" | "name"> | null;
+  current: Pick<OpenServer, "serverId" | "name" | "rulesUnread"> | null;
 }) {
+  const unread = current?.rulesUnread && (
+    <span className="server-dot">
+      <span className="sr-only">바뀐 규칙이 있어요</span>
+    </span>
+  );
   const servers = useServers();
   const id = useId();
   const { button, menu, open, setOpen } = useMenu();
@@ -54,6 +59,7 @@ export function ServerSwitch({
       >
         <img className="sy-mark" src="/pingpong.svg" alt="" />
         <b className="t">{current ? (current.name ?? "서버") : "홈"}</b>
+        {unread}
         <ChevronDown className="ic" aria-hidden="true" />
       </button>
       {open && (
@@ -109,6 +115,7 @@ export function ServerSwitch({
               >
                 <Settings className="ic" aria-hidden="true" />
                 서버 설정 및 규칙
+                {unread}
               </Link>
               <Link
                 className="sy-item"

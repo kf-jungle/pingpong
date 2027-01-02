@@ -203,6 +203,8 @@ class PublicServerTests {
                 "{\"visibility\":\"everyone\"}",
                 "{\"visibility\":0}",
                 "{\"visibility\":null}",
+                "{\"members_can_invite\":null}",
+                "{\"members_can_invite\":\"no\"}",
                 "{\"official\":true,\"visibility\":\"public\"}",
                 "{\"account_type\":\"business\",\"visibility\":\"public\"}"
             })
@@ -221,6 +223,10 @@ class PublicServerTests {
         open("s_1", "u_1");
         update("u_2", "s_2", "{\"game\":\"pubg\",\"visibility\":\"public\"}")
                 .andExpect(status().isOk());
+
+        db.sql("UPDATE servers SET rules = ?, rules_version = 2 WHERE server_id = 's_2'")
+                .param("팀원을 존중하고 개인 정보를 공유하지 마세요.")
+                .update();
 
         var result = send("u_5", get(DISCOVER)).andExpect(status().isOk());
         assertThat(read(result)).isEqualTo(json.readTree(contract("discover.response")));

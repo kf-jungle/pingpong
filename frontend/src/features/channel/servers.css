@@ -123,3 +123,14 @@
   place-items: center;
   text-decoration: none;
 }
+/* 아직 읽지 않은 서버 규칙 */
+.server-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+}
+.server-menu .server-dot {
+  margin-left: auto;
+}

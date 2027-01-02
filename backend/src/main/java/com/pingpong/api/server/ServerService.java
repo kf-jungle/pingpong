@@ -11,6 +11,7 @@ import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.ChannelCalls;
 import com.pingpong.api.room.RoomLimits;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -31,35 +33,35 @@ class ServerService {
 
     // Visibility 이름으로 읽도록 공개 범위를 대문자로 바꾼다.
     private static final String SERVER_COLUMNS =
-            " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility ";
+            " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility,"
+                    + " s.members_can_invite ";
 
     private final JdbcClient jdbc;
     private final ServerAccess access;
     private final ChannelAccess channelAccess;
     private final ChannelCalls calls;
+    private final ServerOnboardingService onboarding;
+    private final ApplicationEventPublisher events;
 
     ServerService(
-            JdbcClient jdbc, ServerAccess access, ChannelAccess channelAccess, ChannelCalls calls) {
+            JdbcClient jdbc,
+            ServerAccess access,
+            ChannelAccess channelAccess,
+            ChannelCalls calls,
+            ServerOnboardingService onboarding,
+            ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.access = access;
         this.channelAccess = channelAccess;
         this.calls = calls;
+        this.onboarding = onboarding;
+        this.events = events;
     }
 
     @Transactional
     ServerResponse create(String userId, CreateServerRequest request) {
-        var name = validName(request.name());
-        var server =
-                jdbc.sql(
-                                "INSERT INTO servers AS s (name, owner_user_id) VALUES (:name, :user) RETURNING"
-                                        + SERVER_COLUMNS)
-                        .param("name", name)
-                        .param("user", userId)
-                        .query(ServerResponse.class)
-                        .single();
+        var server = insertServer(userId, validName(request.name()));
         var serverId = server.serverId();
-        // 주인도 명단에 있어야 커밋된다.
-        addMember(userId, serverId);
         if (request.template() != null) {
             for (var group : request.template().groups()) {
                 var categoryId =
@@ -74,6 +76,85 @@ class ServerService {
         return server;
     }
 
+    /**
+     * 카테고리와 채널 구성만 새 서버로 옮긴다. 대화, 멤버, 초대, 역할은 원본에만 남는다.
+     *
+     * <p>옮기는 사이에 원본의 채널이 바뀌어도 한 시점의 구성을 복사한다.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    ServerResponse copy(String userId, String sourceId, CopyServerRequest request) {
+        requireOwner(userId, sourceId);
+        var server = insertServer(userId, validName(request.name()));
+        var serverId = server.serverId();
+        var copies = new HashMap<String, String>();
+        for (var category : categories(sourceId)) {
+            copies.put(
+                    category.categoryId(), insertCategory(serverId, category.name()).categoryId());
+        }
+        record Source(
+                @Nullable String categoryId, String name, String type, boolean privateChannel) {}
+        var channels =
+                jdbc.sql(
+                                """
+                                SELECT c.category_id, c.name, c.type,
+                                       coalesce(p.is_private, false) AS private_channel
+                                FROM channels c
+                                LEFT JOIN channel_permission_settings p USING (channel_id)
+                                WHERE c.server_id = :server ORDER BY c.created_at, c.channel_id
+                                """)
+                        .param("server", sourceId)
+                        .query(Source.class)
+                        .list();
+        for (var channel : channels) {
+            var copied =
+                    insertChannel(
+                            serverId,
+                            copies.get(channel.categoryId()),
+                            channel.name(),
+                            ChannelType.valueOf(channel.type().toUpperCase(Locale.ROOT)));
+            // 허용한 역할과 멤버는 복사하지 않으므로 소유자만 본다.
+            if (channel.privateChannel()) {
+                jdbc.sql(
+                                """
+                                INSERT INTO channel_permission_settings (server_id, channel_id, is_private)
+                                VALUES (:server, :channel, true)
+                                """)
+                        .param("server", serverId)
+                        .param("channel", copied.channelId())
+                        .update();
+            }
+        }
+        return server;
+    }
+
+    private ServerResponse insertServer(String userId, String name) {
+        var server =
+                jdbc.sql(
+                                "INSERT INTO servers AS s (name, owner_user_id) VALUES (:name, :user) RETURNING"
+                                        + SERVER_COLUMNS)
+                        .param("name", name)
+                        .param("user", userId)
+                        .query(ServerResponse.class)
+                        .single();
+        // 주인도 명단에 있어야 커밋된다.
+        jdbc.sql("INSERT INTO server_members (server_id, user_id) VALUES (:server, :user)")
+                .param("server", server.serverId())
+                .param("user", userId)
+                .update();
+        return server;
+    }
+
+    private List<CategoryResponse> categories(String serverId) {
+        return jdbc.sql(
+                        """
+                        SELECT category_id, name FROM channel_categories
+                        WHERE server_id = :server ORDER BY created_at, category_id
+                        """)
+                .param("server", serverId)
+                .query(CategoryResponse.class)
+                .list();
+    }
+
     /** 보낸 값만 바꾼다. 비공개로 바꿔도 이미 들어온 멤버는 남는다. */
     @Transactional
     ServerResponse update(String userId, String serverId, UpdateServerRequest request) {
@@ -84,7 +165,9 @@ class ServerService {
                         UPDATE servers s SET
                             name = coalesce(CAST(:name AS text), s.name),
                             game = CASE WHEN :changesGame THEN CAST(:game AS text) ELSE s.game END,
-                            visibility = coalesce(CAST(:visibility AS text), s.visibility)
+                            visibility = coalesce(CAST(:visibility AS text), s.visibility),
+                            members_can_invite =
+                                coalesce(CAST(:membersCanInvite AS boolean), s.members_can_invite)
                         WHERE s.server_id = :server
                         RETURNING
                         """
@@ -95,6 +178,7 @@ class ServerService {
                 .param(
                         "visibility",
                         visibility == null ? null : visibility.name().toLowerCase(Locale.ROOT))
+                .param("membersCanInvite", request.membersCanInvite())
                 .param("server", serverId)
                 .query(ServerResponse.class)
                 .single();
@@ -110,11 +194,12 @@ class ServerService {
         }
         return jdbc.sql(
                         """
-                        SELECT s.server_id, s.name, s.game, o.account_type = 'business' AS official,
-                               (SELECT count(*) FROM server_members m
+                        SELECT s.server_id, s.name, s.game, s.rules, s.rules_version,
+                               o.account_type = 'business' AS official,
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count,
                                ARRAY(SELECT u.speak_lang
-                                     FROM server_members m JOIN users u USING (user_id)
+                                     FROM server_member_access m JOIN users u USING (user_id)
                                      WHERE m.server_id = s.server_id AND u.speak_lang IS NOT NULL
                                      GROUP BY u.speak_lang
                                      ORDER BY count(*) DESC, u.speak_lang) AS langs
@@ -141,13 +226,15 @@ class ServerService {
                                 row.getInt("member_count"),
                                 Arrays.stream((String[]) row.getArray("langs").getArray())
                                         .map(lang -> Lang.valueOf(lang.toUpperCase(Locale.ROOT)))
-                                        .toList()))
+                                        .toList(),
+                                row.getString("rules"),
+                                row.getInt("rules_version")))
                 .list();
     }
 
     /** 초대 없이 공개 서버에 들어간다. 비공개 서버는 없는 서버와 똑같이 답해 있는지 알리지 않는다. */
     @Transactional
-    Joined join(String userId, String serverId) {
+    Joined join(String userId, String serverId, @Nullable Integer rulesVersion) {
         // 비공개로 바꾸는 요청과 겹치면 그 요청이 끝난 뒤의 공개 범위로 판단한다.
         jdbc.sql(
                         """
@@ -158,12 +245,36 @@ class ServerService {
                 .optional()
                 .filter(open -> open)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return admit(userId, serverId);
+        return admit(userId, serverId, rulesVersion);
     }
 
-    /** 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다. */
-    Joined admit(String userId, String serverId) {
-        boolean created = addMember(userId, serverId);
+    /**
+     * 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다.
+     *
+     * <p>규칙이 있으면 지금 규칙의 번호를 보낸 사람만 받고 동의한 번호와 시각을 남긴다. 부르는 쪽이 서버 행을 잠가 확인하는 사이 규칙이 바뀌지 않는다. 이미 들어온
+     * 멤버에게는 다시 묻지 않는다.
+     */
+    Joined admit(String userId, String serverId, @Nullable Integer rulesVersion) {
+        boolean created =
+                jdbc.sql(
+                                        """
+                                        INSERT INTO server_members (server_id, user_id, seen_rules_version,
+                                            agreed_rules_version, agreed_rules_at)
+                                        SELECT server_id, :user, rules_version,
+                                            CASE WHEN rules IS NOT NULL THEN rules_version END,
+                                            CASE WHEN rules IS NOT NULL THEN clock_timestamp() END
+                                        FROM servers
+                                        WHERE server_id = :server
+                                          AND (rules IS NULL OR rules_version = CAST(:version AS integer))
+                                        ON CONFLICT DO NOTHING
+                                        """)
+                                .param("server", serverId)
+                                .param("user", userId)
+                                .param("version", rulesVersion)
+                                .update()
+                        == 1;
+        if (!created) requireMember(userId, serverId);
+        if (created) events.publishEvent(new MemberJoined(serverId, userId));
         var server =
                 jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
                         .param("server", serverId)
@@ -172,16 +283,24 @@ class ServerService {
         return new Joined(server, created);
     }
 
-    private boolean addMember(String userId, String serverId) {
-        return jdbc.sql(
+    /** 차단해도 역할을 되돌리려고 멤버 정보는 남긴다. 정보가 있는데 server_member_access에 없으면 차단된 사람이다. */
+    private void requireMember(String userId, String serverId) {
+        boolean allowed =
+                jdbc.sql(
                                 """
-                                INSERT INTO server_members (server_id, user_id)
-                                VALUES (:server, :user) ON CONFLICT DO NOTHING
+                                SELECT EXISTS (
+                                    SELECT 1 FROM server_member_access a
+                                    WHERE a.server_id = m.server_id AND a.user_id = m.user_id
+                                )
+                                FROM server_members m
+                                WHERE m.server_id = :server AND m.user_id = :user
                                 """)
                         .param("server", serverId)
                         .param("user", userId)
-                        .update()
-                == 1;
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.SERVER_RULES_NOT_AGREED));
+        if (!allowed) throw new ApiException(ErrorCode.SERVER_BANNED);
     }
 
     List<ServerResponse> list(String userId) {
@@ -190,6 +309,7 @@ class ServerService {
                                 + SERVER_COLUMNS
                                 + """
                                 FROM servers s JOIN server_members m USING (server_id)
+                                JOIN server_member_access a USING (server_id, user_id)
                                 WHERE m.user_id = :user
                                 ORDER BY m.joined_at, s.server_id
                                 """)
@@ -215,15 +335,7 @@ class ServerService {
                         .optional()
                         // 없는 서버도 같은 오류를 주어 있는지 알리지 않는다.
                         .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
-        var categories =
-                jdbc.sql(
-                                """
-                                SELECT category_id, name FROM channel_categories
-                                WHERE server_id = :server ORDER BY created_at, category_id
-                                """)
-                        .param("server", serverId)
-                        .query(CategoryResponse.class)
-                        .list();
+        var categories = categories(serverId);
         // 같은 읽기 트랜잭션에서 서버 전체 명단을 한 번에 읽는다. 미접속자는 정원과 언어에만 포함한다.
         record Seat(String channelId, int number, String nickname, Lang lang, boolean connected) {}
         var seats =
@@ -331,7 +443,8 @@ class ServerService {
                 categories.stream().filter(c -> !hidden.contains(c.categoryId())).toList(),
                 channels,
                 members,
-                true);
+                true,
+                onboarding.get(userId, serverId));
     }
 
     private static Set<String> categoryIds(List<ChannelResponse> channels) {
@@ -360,6 +473,7 @@ class ServerService {
     @Transactional
     UpdateChannelResponse renameChannel(
             String userId, String channelId, UpdateChannelRequest request) {
+        access.holdChannelPermissions(channelId);
         lockManagedChannel(userId, channelId);
         var name = validName(request.name());
         jdbc.sql("UPDATE channels SET name = :name WHERE channel_id = :channel")
@@ -373,6 +487,7 @@ class ServerService {
     /** 통화 중이면 모두 내보내고 지운다. 글, 알림과 권한 설정은 외래 키가 함께 지운다. */
     @Transactional
     void deleteChannel(String userId, String channelId) {
+        access.lockChannelServer(channelId);
         lockManagedChannel(userId, channelId);
         calls.end(channelId);
         jdbc.sql("DELETE FROM channels WHERE channel_id = :channel")
@@ -380,9 +495,8 @@ class ServerService {
                 .update();
     }
 
-    // 관리 권한이 있어도 볼 수 없는 채널은 고치지 못한다. 권한 변경이나 입장과 겹치면 그것이 끝난 뒤의 상태로 확인한다.
+    // 관리 권한이 있어도 볼 수 없는 채널은 고치지 못한다. 서버 행을 먼저 잠그고 부르면 권한 변경이나 입장이 끝난 뒤의 상태로 확인한다.
     private void lockManagedChannel(String userId, String channelId) {
-        access.holdChannelPermissions(channelId);
         jdbc.sql("SELECT 1 FROM channels WHERE channel_id = :channel FOR UPDATE")
                 .param("channel", channelId)
                 .query(Integer.class)

@@ -1,5 +1,7 @@
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "member_count": 2
+  "member_count": 2,
+  "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+  "rules_version": 2
 }
