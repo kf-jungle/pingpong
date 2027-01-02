@@ -935,3 +935,53 @@ test("누구나 초대를 켰는지 모르는 사이 다른 창에서 끄면 이
   await form.findByText("저장했어요.");
   expect(calls).toEqual([["PATCH /servers/s_1", { name: "저녁 스쿼드" }]]);
 });
+
+test("환영 글을 올리지 않기로 하면 가려진 문구는 보내지 않는다", async () => {
+  const onboarding = {
+    ...detail.onboarding,
+    welcome_channel_id: null,
+    welcome_text: null,
+  };
+  answers["GET /servers/s_1"] = () => Response.json({ ...detail, onboarding });
+  answers["PATCH /servers/s_1/onboarding"] = () =>
+    Response.json({ ...onboarding, rules: "새 규칙" });
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "가입 안내" }));
+  const channel = form.getByLabelText<HTMLSelectElement>("환영 글을 올릴 채널");
+  fireEvent.change(channel, { target: { value: channel.options[1].value } });
+  fireEvent.change(form.getByLabelText("환영 문구"), {
+    target: { value: "쓰다 만 문구" },
+  });
+  fireEvent.change(channel, { target: { value: "" } });
+  fireEvent.change(form.getByLabelText("서버 규칙"), {
+    target: { value: "새 규칙" },
+  });
+  calls.length = 0;
+  fireEvent.click(form.getByRole("button", { name: "가입 안내 저장" }));
+  await form.findByText("저장했어요.");
+  expect(calls[0]).toEqual([
+    "PATCH /servers/s_1/onboarding",
+    { rules: "새 규칙" },
+  ]);
+});
+
+test("고른 채널이 그사이 없어지면 올리지 않음으로 보이지 않게 한다", async () => {
+  const onboarding = { ...detail.onboarding, welcome_channel_id: null };
+  answers["GET /servers/s_1"] = () => Response.json({ ...detail, onboarding });
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "가입 안내" }));
+  const channel = form.getByLabelText<HTMLSelectElement>("환영 글을 올릴 채널");
+  const gone = channel.options[1].value;
+  fireEvent.change(channel, { target: { value: gone } });
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      onboarding,
+      channels: detail.channels.filter(
+        (each: { channel_id: string }) => each.channel_id !== gone,
+      ),
+    });
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await form.findByRole("option", { name: "찾을 수 없는 채널" });
+  expect(channel.value).toBe(gone);
+});

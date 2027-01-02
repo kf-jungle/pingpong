@@ -42,10 +42,13 @@ export function OnboardingForm({
     ...(value.welcomeChannelId !== saved.welcomeChannelId && {
       welcomeChannelId: value.welcomeChannelId || null,
     }),
-    ...(welcomeText !== saved.welcomeText && {
-      welcomeText: welcomeText || null,
-    }),
+    // 채널을 고르지 않으면 문구 칸이 가려진다. 보이지 않는 값은 보내지 않는다.
+    ...(value.welcomeChannelId &&
+      welcomeText !== saved.welcomeText && {
+        welcomeText: welcomeText || null,
+      }),
   };
+  const textChannels = channels.filter((channel) => channel.type === "text");
   function change(next: Partial<typeof saved>) {
     save.reset();
     setEdit({ ...edit, ...next });
@@ -83,13 +86,18 @@ export function OnboardingForm({
           onChange={(event) => change({ welcomeChannelId: event.target.value })}
         >
           <option value="">올리지 않음</option>
-          {channels
-            .filter((channel) => channel.type === "text")
-            .map((channel) => (
-              <option key={channel.channelId} value={channel.channelId}>
-                {channel.name}
-              </option>
-            ))}
+          {/* 고른 채널이 없어졌는데 올리지 않음으로 보이지 않게 한다. */}
+          {value.welcomeChannelId &&
+            !textChannels.some(
+              (channel) => channel.channelId === value.welcomeChannelId,
+            ) && (
+              <option value={value.welcomeChannelId}>찾을 수 없는 채널</option>
+            )}
+          {textChannels.map((channel) => (
+            <option key={channel.channelId} value={channel.channelId}>
+              {channel.name}
+            </option>
+          ))}
         </select>
       </label>
       {value.welcomeChannelId && (
