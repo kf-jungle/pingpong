@@ -1040,6 +1040,7 @@ P0 API 19개다.
 | 403 | `SERVER_BANNED` | 이 서버에서 차단됨 |
 | 409 | `SERVER_RULES_NOT_AGREED` | 규칙에 동의하지 않았거나 그사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | 410 | `INVITE_EXPIRED` | 만료된 코드 |
+| 422 | `INVALID_REQUEST` | 본문을 보냈지만 `expected_user_id`가 없음 |
 
 **참고**
 

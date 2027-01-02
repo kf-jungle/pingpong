@@ -340,6 +340,28 @@ test("규칙에 동의하고 들어간 뒤 응답만 끊기면 창을 닫고 바
   screen.getByRole("link", { name: items[0].name + " 열기" });
 });
 
+test("가입의 응답과 목록 다시 받기가 모두 실패해도 들어간 서버를 바로 열 수 있다", async () => {
+  const { items } = contract("discover.response");
+  answers["GET /discover/servers"] = () => Response.json({ items });
+  answers["POST /servers/s_2/join"] = () => {
+    const mine = contract("list.response").items;
+    answers["GET /servers"] = () =>
+      Response.json({ items: [...mine, { ...mine[0], server_id: "s_2" }] });
+    answers["GET /discover/servers"] = fail("INTERNAL_ERROR", 500);
+    throw new TypeError("Failed to fetch");
+  };
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: items[0].name + " 참여하기" }),
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "서버에 들어가기" }));
+  await screen.findByText("공개 서버를 불러오지 못했어요.");
+  await screen.findByText(/서버에 들어갔어요/);
+  screen.getByRole("link", { name: items[0].name + " 열기" });
+});
+
 test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
   setup(explore);
   expect(await cards()).toHaveLength(2);
