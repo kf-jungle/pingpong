@@ -9,6 +9,7 @@ from functools import partial
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from livekit import rtc
 
 from interpretation.config import Settings
 from interpretation.playback import OriginalAudio
@@ -173,6 +174,36 @@ def _queue_original(app: Interpreter, speaker: str, sequence: int) -> None:
         sink=partial(app._play, "original"),
     )
     app._player.skip(sequence, "en", snapshot=speech.start, original=original)
+
+
+def test_screen_share_audio_is_not_interpreted() -> None:
+    """공유한 소리는 인식에 넘기지 않고, 공유가 끝나도 같은 사람의 마이크 통역은 이어진다."""
+
+    async def run() -> None:
+        with patch("interpretation.worker.rtc.AudioStream") as stream:
+            async with _call() as (app, room):
+                speaker = room.remote_participants["speaker"]
+                speaker.kind = rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
+                listen = AsyncMock()
+                with patch.object(app, "_listen", listen):
+                    shared = Mock()
+                    app._on_track_subscribed(
+                        shared, Mock(source=rtc.TrackSource.SOURCE_SCREENSHARE_AUDIO), speaker
+                    )
+                    assert not app._microphones
+                    stream.assert_not_called()
+
+                    stream.return_value.aclose = AsyncMock()
+                    mic = Mock()
+                    app._on_track_subscribed(
+                        mic, Mock(source=rtc.TrackSource.SOURCE_MICROPHONE), speaker
+                    )
+                    await _settle(app)
+                    listen.assert_called_once()
+                    app._on_track_unsubscribed(shared, Mock(), speaker)
+                    assert app._microphones["speaker"][0] is mic
+
+    asyncio.run(run())
 
 
 def test_mic_disconnect_drops_only_its_sounds() -> None:

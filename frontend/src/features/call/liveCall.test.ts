@@ -1,6 +1,7 @@
 import {
   Room,
   RoomEvent,
+  Track,
   type RemoteAudioTrack,
   type RemoteParticipant,
   type RemoteTrack,
@@ -50,6 +51,7 @@ test.each([
       identity: speaker.participantId,
       isAgent: false,
       isSpeaking: false,
+      getTrackPublication: () => undefined,
       setVolume: original,
     } as unknown as RemoteParticipant);
 
@@ -278,6 +280,7 @@ test("마이크 테스트 동안 원음과 통역음을 끄고 종료하면 현�
     identity: speaker.participantId,
     isAgent: false,
     isSpeaking: false,
+    getTrackPublication: () => undefined,
     setVolume: original,
   } as unknown as RemoteParticipant);
   const translation = vi.fn();
@@ -339,6 +342,7 @@ function groupCall(others = [speaker, ja, zh]) {
       get isSpeaking() {
         return speaking.has(id);
       },
+      getTrackPublication: () => undefined,
       setVolume: originals[id],
     } as unknown as RemoteParticipant);
   }
@@ -563,4 +567,173 @@ test("음소거한 사람이 나가도 남은 통역음이 다시 커지지 않�
   live.call.setParticipants([me]);
   live.call.setParticipantVolumes({});
   expect(live.translated("p_2")).toBe(0);
+});
+
+function screenTrack() {
+  return Object.assign(new EventTarget(), {
+    readyState: "live",
+    stop: vi.fn(),
+  }) as unknown as MediaStreamTrack;
+}
+const encoding = {
+  maxBitrate: 2_000_000,
+  maxFramerate: 30,
+  priority: "low",
+} as const;
+
+test("공유한 화면과 소리는 보기를 누른 동안에만 받고 마이크 수신은 건드리지 않는다", () => {
+  const on = vi.spyOn(Room.prototype, "on");
+  let state!: CallState;
+  const call = createLiveCall(me, [me, speaker], (next) => {
+    state = next;
+  });
+  const room = on.mock.contexts[0] as Room;
+  const publication = () => {
+    const attached: unknown[] = [];
+    const shared = {
+      isDesired: true,
+      setSubscribed: vi.fn((wanted: boolean) => {
+        shared.isDesired = wanted;
+      }),
+      track: {
+        attachedElements: attached,
+        attach: vi.fn((element: unknown) => attached.push(element)),
+        detach: vi.fn(() => attached.splice(0)),
+      },
+    };
+    return shared;
+  };
+  const screen = publication();
+  const sound = publication();
+  const mic = publication();
+  const setVolume = vi.fn();
+  const sharer = {
+    identity: speaker.participantId,
+    isAgent: false,
+    isSpeaking: false,
+    isScreenShareEnabled: true,
+    setVolume,
+    getTrackPublication: (source: Track.Source) =>
+      ({
+        [Track.Source.ScreenShare as string]: screen,
+        [Track.Source.ScreenShareAudio]: sound,
+        [Track.Source.Microphone]: mic,
+      })[source],
+  };
+  room.remoteParticipants.set(
+    speaker.participantId,
+    sharer as unknown as RemoteParticipant,
+  );
+  vi.spyOn(room, "state", "get").mockReturnValue("connected" as never);
+  const published = () =>
+    room.emit(
+      RoomEvent.TrackPublished,
+      screen as unknown as RemoteTrackPublication,
+      sharer as unknown as RemoteParticipant,
+    );
+
+  published();
+  expect(state.shares).toEqual([speaker.participantId]);
+  expect(state.watching).toBeUndefined();
+  expect([screen.isDesired, sound.isDesired]).toEqual([false, false]);
+  expect(sound.track.attach).not.toHaveBeenCalled();
+
+  const element = {} as HTMLVideoElement;
+  call.watch(speaker.participantId);
+  call.setScreen(element);
+  call.setShareVolume(50);
+  expect([screen.isDesired, sound.isDesired]).toEqual([true, true]);
+  expect(screen.track.attachedElements).toEqual([element]);
+  expect(sound.track.attachedElements).toHaveLength(1);
+  expect(setVolume).toHaveBeenCalledWith(0.5, Track.Source.ScreenShareAudio);
+  expect(state.watching).toEqual({
+    participantId: speaker.participantId,
+    audio: true,
+  });
+
+  call.watch();
+  expect([screen.isDesired, sound.isDesired]).toEqual([false, false]);
+  expect(sound.track.attachedElements).toHaveLength(0);
+  expect(state.shares).toEqual([speaker.participantId]);
+
+  call.watch(speaker.participantId);
+  sharer.isScreenShareEnabled = false;
+  published();
+  expect(state.watching).toBeUndefined();
+  expect(sound.isDesired).toBe(false);
+  expect(mic.setSubscribed).not.toHaveBeenCalled();
+});
+
+test("공유를 끝내면 영상과 소리를 함께 멈추고, 송출하는 사이에 끝내도 남기지 않는다", async () => {
+  const on = vi.spyOn(Room.prototype, "on");
+  let state!: CallState;
+  const call = createLiveCall(me, [me], (next) => {
+    state = next;
+  });
+  const local = (on.mock.contexts[0] as Room).localParticipant;
+  const publish = vi
+    .spyOn(local, "publishTrack")
+    .mockResolvedValue({} as never);
+  const unpublish = vi
+    .spyOn(local, "unpublishTrack")
+    .mockResolvedValue(undefined);
+
+  const video = screenTrack();
+  const audio = screenTrack();
+  expect(await call.startShare({ video, audio, encoding })).toBe(true);
+  expect(publish.mock.calls.map(([, options]) => options?.source)).toEqual([
+    Track.Source.ScreenShare,
+    Track.Source.ScreenShareAudio,
+  ]);
+  expect(state.sharing).toEqual({ audio: true });
+  // 공유하던 창을 닫으면 영상만 끝나므로 소리도 우리가 멈춰야 한다.
+  video.dispatchEvent(new Event("ended"));
+  expect(audio.stop).toHaveBeenCalled();
+  expect(state.sharing).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(unpublish.mock.calls.map(([track]) => track)).toEqual([video, audio]);
+
+  let finish!: () => void;
+  publish.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = () => resolve({} as never);
+    }),
+  );
+  const late = screenTrack();
+  unpublish.mockClear();
+  const starting = call.startShare({ video: late, encoding });
+  await call.stopShare();
+  expect(late.stop).toHaveBeenCalled();
+  unpublish.mockClear();
+  finish();
+  expect(await starting).toBe(false);
+  expect(unpublish).toHaveBeenCalledWith(late, true);
+  expect(state.sharing).toBeUndefined();
+});
+
+test("공유 소리만 실패하면 영상은 유지하고, 영상이 실패하면 둘 다 멈춘다", async () => {
+  const on = vi.spyOn(Room.prototype, "on");
+  let state!: CallState;
+  const call = createLiveCall(me, [me], (next) => {
+    state = next;
+  });
+  const local = (on.mock.contexts[0] as Room).localParticipant;
+  vi.spyOn(local, "unpublishTrack").mockResolvedValue(undefined);
+  const publish = vi.spyOn(local, "publishTrack");
+
+  publish.mockResolvedValueOnce({} as never).mockRejectedValueOnce(Error());
+  const video = screenTrack();
+  const audio = screenTrack();
+  expect(await call.startShare({ video, audio, encoding })).toBe(false);
+  expect(state.sharing).toEqual({ audio: false });
+  expect(audio.stop).toHaveBeenCalled();
+  expect(video.stop).not.toHaveBeenCalled();
+  await call.stopShare();
+
+  publish.mockRejectedValueOnce(Error());
+  const next = { video: screenTrack(), audio: screenTrack(), encoding };
+  await expect(call.startShare(next)).rejects.toThrow();
+  expect(next.video.stop).toHaveBeenCalled();
+  expect(next.audio.stop).toHaveBeenCalled();
+  expect(state.sharing).toBeUndefined();
 });

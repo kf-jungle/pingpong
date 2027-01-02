@@ -1427,12 +1427,24 @@ def _to_playback_rate(audio: bytes) -> bytes:
     return b"".join(bytes(frame.data) for frame in frames)
 
 
+def _subscribe_microphones(room: rtc.Room) -> None:
+    """통역할 마이크만 받는다. 화면 공유 소리는 통역에 쓰지 않는다."""
+    for participant in room.remote_participants.values():
+        for publication in participant.track_publications.values():
+            if publication.source == rtc.TrackSource.SOURCE_MICROPHONE:
+                publication.set_subscribed(True)
+
+
 @server.rtc_session()
 async def interpret_room(ctx: JobContext) -> None:
     settings = load_settings()
     redis = Redis.from_url(settings.redis_url)
     interpreter = Interpreter(ctx.room, settings, lambda: ctx.shutdown("통역 오류"))
-    await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    ctx.room.on("track_published", lambda *_: _subscribe_microphones(ctx.room))
+    # 완전히 다시 연결되면 SDK가 구독을 되살리지 않아 마이크 소리가 끊긴다.
+    ctx.room.on("reconnected", lambda: _subscribe_microphones(ctx.room))
+    await ctx.connect(auto_subscribe=AutoSubscribe.SUBSCRIBE_NONE)
+    _subscribe_microphones(ctx.room)
     interpreter.watch(redis)
     # Windows에서는 작업이 주 프로세스의 스레드로 돌아 여기서 끝내면 다른 방까지 꺼진다.
     stall_guard = (

@@ -111,7 +111,7 @@ public class RoomTokenService {
         return new RoomTokens(token, signLiveKitToken(participant));
     }
 
-    /** 마이크 소리만 내보낼 수 있다. 화면 공유와 카메라를 만들 때 소스를 추가한다. */
+    /** 마이크와 화면 공유만 내보낼 수 있다. 카메라를 만들 때 소스를 추가한다. */
     private String signLiveKitToken(RoomParticipant participant) {
         var token = new AccessToken(livekitApiKey, livekitApiSecret);
         token.setIdentity(participant.participantId());
@@ -119,7 +119,7 @@ public class RoomTokenService {
         token.addGrants(
                 new RoomJoin(true),
                 new RoomName(participant.roomId()),
-                new CanPublishSources(List.of("microphone")),
+                new CanPublishSources(List.of("microphone", "screen_share", "screen_share_audio")),
                 new CanPublishData(false));
         return token.toJwt();
     }

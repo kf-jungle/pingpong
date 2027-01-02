@@ -8,6 +8,7 @@ import {
   ConnectionState,
   Room,
   RoomEvent,
+  Track,
   isAudioTrack,
   type RemoteAudioTrack,
   type RemoteParticipant,
@@ -16,6 +17,7 @@ import {
 
 import { captureSpeech } from "../voice/captureSpeech";
 import { bindAudio, microphone, callVolume } from "./audioSettings";
+import { stopCapture, type ScreenCapture } from "./screenShare";
 export type CallParticipant = {
   participantId: string;
   nickname: string;
@@ -35,6 +37,12 @@ export type CallState = {
   speaking: string[];
   /** 방에 있는 상대를 원음으로 듣는지. 통역음으로 대신 듣는 동안에는 0이고, 원음을 함께 듣는 비율은 넣지 않는다. */
   volumes: Record<string, number>;
+  /** 내가 화면을 공유하는 중이면 소리도 함께 보내는지 */
+  sharing?: { audio: boolean };
+  /** 화면을 공유하는 상대 */
+  shares?: string[];
+  /** 지금 화면을 보고 있는 상대와 공유 소리가 있는지 */
+  watching?: { participantId: string; audio: boolean };
 };
 type Speaker = { nickname?: string; avatarUrl?: string } & Pick<
   CallParticipant,
@@ -55,6 +63,10 @@ const STALL_MS = 2500;
 const PREPARE_MS = 15000;
 // 워커는 0.5초 조용해야 말이 끝났다고 본다. LiveKit은 0.3초만 쉬어도 0.4초 동안 말하지 않는다고 알리므로(로컬 실측) 더 기다린다.
 const QUIET_MS = 500;
+const SHARE_SOURCES = [
+  Track.Source.ScreenShare,
+  Track.Source.ScreenShareAudio,
+] as const;
 
 export function createLiveCall(
   me: Omit<CallParticipant, "nickname" | "speakLang">,
@@ -62,7 +74,12 @@ export function createLiveCall(
   onChange: (state: CallState) => void,
 ) {
   // HTML 오디오 요소의 음량 상한은 100%다. 참여자별 원음과 통역음을 별도로 키울 수 있게 한다.
-  const room = new Room({ webAudioMix: true });
+  // 보는 사람이 없거나 작게 보는 화면은 그만큼 덜 보내고 덜 받는다.
+  const room = new Room({
+    webAudioMix: true,
+    adaptiveStream: true,
+    dynacast: true,
+  });
   let personalVolumes: Record<string, number> = {};
   let originalVolumes: Record<string, number> = {};
   let listenLang = me.listenLang;
@@ -82,6 +99,63 @@ export function createLiveCall(
   // 상대마다 조용해진 시각. 말하는 중이면 Infinity다.
   let quietSince = new Map<string, number>();
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  let share: { capture: ScreenCapture; published: boolean } | undefined;
+  let watching: string | undefined;
+  let screen: HTMLVideoElement | null = null;
+  let shareGain = 1;
+
+  // 통화에 연결하면 모든 트랙을 자동으로 받는다. 마이크와 통역음은 그대로 두고 보지 않는 공유만 끊는다.
+  function syncShare(person: RemoteParticipant) {
+    const wanted = person.identity === watching;
+    for (const source of SHARE_SOURCES) {
+      const shared = person.getTrackPublication(source);
+      if (!shared) continue;
+      if (shared.isDesired !== wanted) shared.setSubscribed(wanted);
+      if (!wanted) shared.track?.detach();
+    }
+    if (!wanted) return;
+    const video = person.getTrackPublication(Track.Source.ScreenShare)?.track;
+    if (video && screen && !video.attachedElements.includes(screen))
+      video.attach(screen);
+    const audio = person.getTrackPublication(
+      Track.Source.ScreenShareAudio,
+    )?.track;
+    if (audio && !audio.attachedElements.length) audio.attach(new Audio());
+    // 사람별 음량은 목소리에만 쓴다. 공유 소리에는 따로 정한 음량과 전체 듣기 음량을 곱한다.
+    person.setVolume(shareGain * callVolume(), Track.Source.ScreenShareAudio);
+  }
+
+  /** 공유 종료, 브라우저의 공유 중지, 창 닫기가 모두 여기로 온다. 마이크는 건드리지 않는다. */
+  async function stopShare(target = share) {
+    if (!target || share !== target) return;
+    share = undefined;
+    const { video, audio } = target.capture;
+    stopCapture(target.capture);
+    update();
+    await withdraw(video);
+    if (audio) await withdraw(audio);
+  }
+
+  async function withdraw(track: MediaStreamTrack) {
+    try {
+      await room.localParticipant.unpublishTrack(track, true);
+    } catch {
+      // 캡처는 이미 멈췄으므로 남은 정리는 통화가 끝날 때 SDK가 한다.
+      console.warn("공유한 화면을 통화에서 거두지 못했습니다.");
+    }
+  }
+
+  /** 보던 사람이 통화에서 나갔으면 시청도 끝낸다. */
+  function endWatchIfLeft() {
+    if (
+      !watching ||
+      room.state !== ConnectionState.Connected ||
+      room.remoteParticipants.has(watching)
+    )
+      return;
+    watching = undefined;
+    update();
+  }
 
   // 사용자가 0%로 맞춰도 통역 대체 상태(volumes)까지 바뀌면 안 되므로 음량은 따로 곱한다.
   function speakerGain(speakerId: string) {
@@ -124,8 +198,18 @@ export function createLiveCall(
     quietSince = new Map();
     const previous = volumes;
     volumes = {};
+    const shares: string[] = [];
+    if (watching && room.state === ConnectionState.Connected) {
+      const person = room.remoteParticipants.get(watching);
+      // 완전히 다시 연결할 때 SDK는 명단을 비운 뒤에 상태를 바꾼다. 정말 나갔는지는 그 뒤에 확인한다.
+      if (!person) queueMicrotask(endWatchIfLeft);
+      else if (!person.isScreenShareEnabled) watching = undefined;
+    }
     for (const participant of room.remoteParticipants.values()) {
       if (participant.isAgent) continue;
+      if (participant.isScreenShareEnabled) shares.push(participant.identity);
+      // 영상 없이 공유 소리만 올라와 있어도 보지 않으면 받지 않는다.
+      syncShare(participant);
       const speakLang = speakLangs.get(participant.identity);
       // 언어를 모르는 사람은 통역되는지 알 수 없으므로 원음을 들려준다.
       const translate =
@@ -184,6 +268,16 @@ export function createLiveCall(
       soundBlocked: !room.canPlaybackAudio,
       speaking,
       volumes,
+      shares,
+      ...(share?.published && { sharing: { audio: !!share.capture.audio } }),
+      ...(watching && {
+        watching: {
+          participantId: watching,
+          audio: !!room.remoteParticipants
+            .get(watching)
+            ?.getTrackPublication(Track.Source.ScreenShareAudio),
+        },
+      }),
     });
   }
 
@@ -232,8 +326,22 @@ export function createLiveCall(
       unbind();
       clearInterval(timer);
       clearTimeout(quietTimer);
+      if (share) stopCapture(share.capture);
+      share = undefined;
+    })
+    .on(RoomEvent.LocalTrackPublished, ({ source, track }) => {
+      // 다시 연결하면 SDK가 트랙을 내렸다 올린다. 그 사이에 끝낸 공유가 뒤늦게 올라가면 거둔다.
+      if (!track || !SHARE_SOURCES.some((shared) => shared === source)) return;
+      const { video, audio } = share?.capture ?? {};
+      if (![video, audio].includes(track.mediaStreamTrack))
+        void withdraw(track.mediaStreamTrack);
     })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      // 공유한 화면과 소리는 보기를 누른 사람에게만 재생한다.
+      if (SHARE_SOURCES.some((source) => source === publication.source)) {
+        update();
+        return;
+      }
       if (!isAudio(track) || receptions.has(track) || replies.has(track))
         return;
       if (participant.isAgent) {
@@ -270,6 +378,8 @@ export function createLiveCall(
     RoomEvent.ParticipantDisconnected,
     RoomEvent.ActiveSpeakersChanged,
     RoomEvent.LocalTrackPublished,
+    RoomEvent.TrackPublished,
+    RoomEvent.TrackUnpublished,
     RoomEvent.TrackMuted,
     RoomEvent.TrackUnmuted,
     RoomEvent.ParticipantAttributesChanged,
@@ -330,6 +440,86 @@ export function createLiveCall(
         if (!on || room.localParticipant.sid === sid) throw error;
         await this.setMicrophone(on);
       }
+    },
+    /** 고른 화면을 보낸다. 소리까지 보냈으면 true이고, 소리만 실패하면 영상은 유지한다. */
+    async startShare(capture: ScreenCapture) {
+      const mine = { capture: { ...capture }, published: false };
+      share = mine;
+      const { video, audio } = capture;
+      video.addEventListener("ended", () => void stopShare(mine));
+      const local = room.localParticipant;
+      // 송출하는 사이에 공유를 끝냈으면 늦게 올라간 트랙을 거둔다.
+      const publish = async (
+        track: MediaStreamTrack,
+        options: Parameters<typeof local.publishTrack>[1],
+      ) => {
+        await local.publishTrack(track, options);
+        if (share !== mine) await withdraw(track);
+      };
+      try {
+        await publish(video, {
+          source: Track.Source.ScreenShare,
+          name: "screen",
+          screenShareEncoding: capture.encoding,
+          // 작은 화질을 함께 보내면 움직임이 많은 화면에서 초당 30프레임이 11~14로 떨어진다.
+          simulcast: false,
+        });
+      } catch (error) {
+        await stopShare(mine);
+        throw error;
+      }
+      if (share !== mine) return false;
+      // 고른 직후에 창이 닫히면 위에서 기다리기 전에 이미 끝났을 수 있다.
+      if (video.readyState === "ended") {
+        await stopShare(mine);
+        return false;
+      }
+      mine.published = true;
+      const dropAudio = () => {
+        audio?.stop();
+        delete mine.capture.audio;
+        update();
+      };
+      if (audio) {
+        audio.addEventListener("ended", dropAudio);
+        try {
+          await publish(audio, {
+            source: Track.Source.ScreenShareAudio,
+            name: "screen-audio",
+            audioPreset: { maxBitrate: 64_000 },
+            forceStereo: true,
+            dtx: false,
+            red: false,
+          });
+        } catch {
+          // 소리를 못 보내도 화면은 보여 준다. 호출한 쪽이 소리 없이 공유 중이라고 알린다.
+          dropAudio();
+        }
+      }
+      update();
+      return share === mine && !!mine.capture.audio;
+    },
+    stopShare: () => stopShare(),
+    /** 한 번에 한 사람의 화면만 본다. 값이 없으면 그만 본다. */
+    watch(participantId?: string) {
+      const before = watching && room.remoteParticipants.get(watching);
+      watching = participantId;
+      if (before) syncShare(before);
+      update();
+    },
+    /** 화면을 그릴 요소. 영상이 나중에 도착해도 이 요소에 붙인다. */
+    setScreen(element: HTMLVideoElement | null) {
+      const person = watching && room.remoteParticipants.get(watching);
+      if (person && screen)
+        person
+          .getTrackPublication(Track.Source.ScreenShare)
+          ?.track?.detach(screen);
+      screen = element;
+      if (element) update();
+    },
+    setShareVolume(percent: number) {
+      shareGain = percent / 100;
+      update();
     },
     /** 자동 재생이 막혔을 때 버튼을 누른 순간에 불러야 한다. */
     startSound: () => room.startAudio(),
