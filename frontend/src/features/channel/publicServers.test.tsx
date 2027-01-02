@@ -91,14 +91,14 @@ afterEach(async () => {
 });
 
 const explore = "/screens/explore";
-const cards = async (title = "공개 서버") =>
-  within(await screen.findByRole("region", { name: title })).findAllByRole(
+const cards = async () =>
+  within(await screen.findByRole("list", { name: "공개 서버" })).findAllByRole(
     "listitem",
   );
 
-test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들어간 서버는 따로 모아 연다", async () => {
+test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들어간 서버는 연다", async () => {
   setup(explore);
-  const [official, ...rest] = await cards();
+  const [official, mine, ...rest] = await cards();
   expect(rest).toEqual([]);
   for (const text of ["공식", "배틀그라운드", "멤버 3명", "한국어", "English"])
     expect(within(official).getByText(text)).toBeTruthy();
@@ -108,8 +108,6 @@ test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들
     }),
   ).toBeTruthy();
 
-  const [mine, ...others] = await cards("참여 중");
-  expect(others).toEqual([]);
   expect(within(mine).queryByText("공식")).toBeNull();
   const open = within(mine).getByRole("link", {
     name: "새벽 스쿼드 열기",
@@ -118,18 +116,18 @@ test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들
   expect(within(mine).queryByRole("button")).toBeNull();
 });
 
-test("내 서버 목록을 받지 못하면 공개 서버를 모두 보여 주고 다시 받는다", async () => {
+test("내 서버 목록을 받지 못하면 이미 들어간 서버를 모른다고 알리고 다시 받는다", async () => {
   const listed = answers["GET /servers"];
   answers["GET /servers"] = fail("INTERNAL_ERROR", 500);
   setup(explore);
   expect(await cards()).toHaveLength(2);
-  expect(screen.queryByRole("region", { name: "참여 중" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "새벽 스쿼드 열기" })).toBeNull();
   const notice = screen.getByText(/이미 들어간 서버를 구분하지 못했어요/);
   answers["GET /servers"] = listed;
   fireEvent.click(
     within(notice.parentElement!).getByRole("button", { name: /다시/ }),
   );
-  expect(await cards("참여 중")).toHaveLength(1);
+  await screen.findByRole("link", { name: "새벽 스쿼드 열기" });
   expect(screen.queryByText(/구분하지 못했어요/)).toBeNull();
 });
 
@@ -204,14 +202,11 @@ test("가입하는 동안 찾는 조건을 바꿀 수 없고 끝나면 새 서�
 
 test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
   setup(explore);
-  await cards("참여 중");
+  expect(await cards()).toHaveLength(2);
   answers["GET /discover/servers"] = () =>
     Response.json({ items: discovered.items.slice(0, 1) });
   fireEvent.click(screen.getByRole("button", { name: "찾기" }));
-  await waitFor(() =>
-    expect(screen.queryByRole("region", { name: "참여 중" })).toBeNull(),
-  );
-  expect(await cards()).toHaveLength(1);
+  await waitFor(async () => expect(await cards()).toHaveLength(1));
 });
 
 test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 뺀다", async () => {
@@ -226,9 +221,7 @@ test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 �
     await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
   );
   await screen.findByText(/이제 공개하지 않는 서버예요/);
-  await waitFor(() =>
-    expect(screen.queryByRole("region", { name: "공개 서버" })).toBeNull(),
-  );
+  await waitFor(async () => expect(await cards()).toHaveLength(1));
   expect(location.pathname).toBe(explore);
 });
 

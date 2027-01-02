@@ -23,17 +23,11 @@
   gap: 6px;
   min-height: 40px;
 }
-.server-cards h2 {
-  margin: 0 0 8px;
-  color: var(--mu);
-  font-size: 13px;
-  font-weight: 400;
-}
 /* 이름이 길거나 언어가 많은 카드 옆에서도 버튼을 아래에 맞춘다. */
-.sc.v2 .server-cards .dsc {
+.sc.v2 .server-cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
 }
-.sc.v2 .server-cards .dsc > li {
+.sc.v2 .server-cards > li {
   grid-template-rows: auto auto auto auto 1fr auto;
 }
 /* 게임을 고르지 않은 서버는 그림 자리가 비어 있다. */
