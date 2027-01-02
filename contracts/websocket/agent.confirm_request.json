@@ -1,0 +1,17 @@
+{
+  "type": "agent.confirm_request",
+  "data": {
+    "command_id": "cmd_3",
+    "name": "upsert_room_glossary",
+    "values": {
+      "source_text": "눕혔다",
+      "old_meaning": null,
+      "new_meaning": "기절",
+      "translations": {
+        "en": "knocked",
+        "ja": "ダウン",
+        "zh": "击倒"
+      }
+    }
+  }
+}

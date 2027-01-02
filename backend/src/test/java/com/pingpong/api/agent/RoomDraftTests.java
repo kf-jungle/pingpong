@@ -101,7 +101,7 @@ class RoomDraftTests {
             db.update(
                     """
                     INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version)
-                    VALUES ('u_56', '플레이어', '0056', ?, 'account-v4')
+                    VALUES ('u_56', '플레이어', '0056', ?, 'account-v5')
                     ON CONFLICT (user_id) DO UPDATE SET ai_processing_consent = EXCLUDED.ai_processing_consent
                     """,
                     value);
@@ -338,7 +338,7 @@ class RoomDraftTests {
         @DisplayName("회원의 방 초안과 초대 문구를 합쳐 세고, 하루 횟수를 다 쓰면 AI 를 부르지 않는다")
         void sharesDailyLimitWithDraft() throws Exception {
             db.update(
-                    "INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version) VALUES ('u_56', '플레이어', '0056', true, 'account-v4')");
+                    "INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version) VALUES ('u_56', '플레이어', '0056', true, 'account-v5')");
             try {
                 db.update(
                         "UPDATE participants SET user_id = 'u_56', guest_id = NULL WHERE participant_id = 'p_56'");

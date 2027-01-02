@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -32,7 +34,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"pingpong.channel-permissions.enabled=true", "server.address=127.0.0.1"})
+        properties = {
+            "pingpong.channel-permissions.enabled=true",
+            "server.address=127.0.0.1",
+            "spring.web.resources.static-locations=file:../frontend/dist/"
+        })
 @Import(TestcontainersConfiguration.class)
 class ChannelPermissionApiTests {
     static final String CHANNEL = "c_104";
@@ -143,6 +149,32 @@ class ChannelPermissionApiTests {
 
     private JsonNode get() throws Exception {
         return call(owner, PATH, null, 200);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PP104_BROWSER", matches = "1")
+    @DisplayName("소유자 화면에서 설정한 권한과 충돌 복구를 세 계정의 실제 요청으로 확인한다")
+    void browser() throws Exception {
+        var pb =
+                new ProcessBuilder("node", "integration/channel-permissions.mjs")
+                        .directory(new java.io.File("../frontend"))
+                        .redirectErrorStream(true);
+        pb.environment().put("TEST_PORT", Integer.toString(port));
+        pb.environment().put("TEST_OWNER", owner);
+        pb.environment().put("TEST_MEMBER", member);
+        pb.environment().put("TEST_ADMIN", admin);
+        var proc = pb.start();
+        try {
+            assertThat(proc.waitFor(110, TimeUnit.SECONDS)).isTrue();
+            assertThat(proc.exitValue())
+                    .as(
+                            new String(
+                                    proc.getInputStream().readAllBytes(),
+                                    java.nio.charset.StandardCharsets.UTF_8))
+                    .isZero();
+        } finally {
+            proc.destroyForcibly();
+        }
     }
 
     @Test

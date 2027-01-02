@@ -12,6 +12,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import aliasRequest from "../../../../contracts/glossary/alias.register.request.json";
 import defaultTerms from "../../../../contracts/glossary/default-terms.response.json";
 import type { RoomSettings, Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
@@ -24,7 +25,8 @@ const term = (en: string) => ({
   source_text: "확킬",
   source_lang: "ko",
   meaning: null as string | null,
-  translations: { en },
+  translations: { en } as Record<string, string>,
+  alias_of: null as string | null,
   all_games: false,
   created_by: "p_1",
 });
@@ -1423,4 +1425,109 @@ test("영어로 말하는 참여자에게는 영어를 먼저, ABC순으로 보�
   // 앞에 보이는 말이 번역이어도 어떤 용어를 고치는지 알 수 있다.
   expect(within(row("airdrop")).getByText("보급")).toBeTruthy();
   expect(field("영어 번역").value).toBe("airdrop");
+});
+
+test("별명 태그를 고르면 사람만 찾아 고르고, 번역은 서버가 닉네임으로 채운다", async () => {
+  const person = (participantId: string, number: number, nickname: string) => ({
+    participantId,
+    number,
+    nickname,
+    speakLang: "ko" as const,
+  });
+  useRoomSession.setState({
+    participants: {
+      p_1: person("p_1", 1, "나"),
+      p_2: person("p_2", 2, "Alex"),
+      p_3: person("p_3", 3, "밤티"),
+      p_4: person("p_4", 4, "밤티"),
+    },
+  });
+  try {
+    const saved = {
+      ...term(""),
+      source_text: "찬영",
+      translations: { en: "Alex", ja: "Alex", zh: "Alex" },
+      alias_of: "Alex",
+      all_games: true,
+    };
+    onSave = () => {
+      items = [saved];
+      return Promise.resolve(Response.json(saved));
+    };
+    await startAdding();
+    change("한국어 용어", "찬영");
+    change("영어 번역", "Chan-young");
+    const tag = (name: string) =>
+      screen.getByRole<HTMLInputElement>("radio", { name });
+    const owner = () =>
+      screen.getByRole<HTMLInputElement>("combobox", { name: "누구의 별명" });
+    const found = () =>
+      screen.queryAllByRole("option").map((it) => it.textContent);
+    expect(tag("단어").checked).toBe(true);
+    fireEvent.click(tag("별명"));
+    expect(screen.queryByLabelText("영어 번역")).toBeNull();
+    // 잘못 눌렀다가 돌아와도 적던 번역은 남는다.
+    fireEvent.click(tag("단어"));
+    expect(field("영어 번역").value).toBe("Chan-young");
+    fireEvent.click(tag("별명"));
+    submit();
+    expect(screen.getByText("누구인지 골라 주세요.")).toBeTruthy();
+    expect(saves()).toHaveLength(0);
+
+    // 검색칸을 누르면 방에 있는 사람이 모두 나온다. 닉네임이 같은 두 사람은 번호로 가린다.
+    expect(found()).toEqual([]);
+    fireEvent.click(owner());
+    expect(found()).toEqual(["나나", "AAlex", "밤3번 밤티", "밤4번 밤티"]);
+    // “밤티”를 치는 사이에도 목록이 비지 않는다.
+    for (const text of ["ㅂ", "바", "밤", "밤ㅌ", "밤티"]) {
+      fireEvent.change(owner(), { target: { value: text } });
+      expect(found()).toEqual(["밤3번 밤티", "밤4번 밤티"]);
+    }
+    fireEvent.change(owner(), { target: { value: "없는 사람" } });
+    expect(screen.getByText("찾는 사람이 없어요.")).toBeTruthy();
+    // 고르지 않고 엔터를 눌러도 저장하지 않는다.
+    fireEvent.keyDown(owner(), { key: "Enter" });
+    expect(owner().value).toBe("없는 사람");
+    fireEvent.change(owner(), { target: { value: "al" } });
+    fireEvent.keyDown(owner(), { key: "Enter" });
+    expect(owner().value).toBe("Alex");
+    expect(found()).toEqual([]);
+    submit();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]).toMatchObject(aliasRequest);
+
+    const row = (await screen.findByText("찬영")).closest("li")!;
+    expect(row.textContent).toBe("찬영Alex별명");
+    fireEvent.click(within(row).getByRole("button", { name: "찬영 고치기" }));
+    // 지금 방의 Alex는 별명을 등록할 때의 Alex와 다른 사람일 수 있다.
+    expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
+    expect(owner().value).toBe("");
+    submit();
+    expect(saves()).toHaveLength(1);
+
+    // 별명을 용어로 바꿀 때 닉네임을 번역으로 이어 쓰지 않는다.
+    fireEvent.click(tag("단어"));
+    expect(field("영어 번역").value).toBe("");
+    expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
+    change("뜻", "칭찬");
+    expect(screen.queryByText(/번역은 그대로예요/)).toBeNull();
+    onPreview = () =>
+      Promise.resolve(previewed("compliment", saved.translations));
+    fireEvent.click(screen.getByRole("button", { name: "번역 만들기" }));
+    await waitFor(() => expect(field("영어 번역").value).toBe("compliment"));
+    fireEvent.click(screen.getByRole("radio", { name: "日本語" }));
+    expect(field("일본어 번역").value).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: "English" }));
+    change("영어 번역", "praise");
+    submit();
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]).toMatchObject({
+      source_text: "찬영",
+      translations: { en: "praise" },
+      old_translations: saved.translations,
+    });
+    expect(saves()[1]).not.toHaveProperty("alias_participant_id");
+  } finally {
+    useRoomSession.setState({ participants: {} });
+  }
 });
