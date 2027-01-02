@@ -4,7 +4,6 @@ import { MessageSquare, Search, Users } from "lucide-react";
 import { serverPath } from "./serverRooms";
 import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
-import { RoomReport } from "../room/RoomReport";
 import { useSession } from "../room/session";
 import { ServerInvites } from "../channel/ServerInvites";
 
@@ -21,12 +20,6 @@ export function Panel({
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   if (id === "server-invites") return <ServerInvites />;
-  if (id === "round-report" && current)
-    return (
-      <div className="pg-s web-content">
-        <RoomReport session={current} />
-      </div>
-    );
   return (
     <div className="pg-s web-content">
       {page.links && (

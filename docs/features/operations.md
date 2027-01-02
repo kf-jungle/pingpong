@@ -23,7 +23,7 @@ SELECT speed, total_ms, longest_stage, audio_ms, voice FROM interpretation_quali
 WHERE room_id = '<방 ID>' AND speed IS NOT NULL ORDER BY total_ms DESC;
 ```
 
-**청자 기기에서 들린 때까지 보기**　`interpretation_playback_summary`가 방과 방향마다 한 줄을 준다. `p50_ms`·`p95_ms`는 화자 기기의 말끝부터 청자 기기의 첫 소리까지, `completed_p50_ms`·`completed_p95_ms`는 통역음이 끝까지 들린 때까지다. 재지 못한 말은 이유별 건수로 따로 센다. `p95_confirmed`가 `false`면 표본이 20개보다 적거나 재지 못한 말이 5%를 넘으므로 P95로 통과를 판정하지 않는다. 재생 기록이 없는 말은 송출하고 1분이 지나야 미보고로 세므로 통화가 끝나고 1분 뒤에 조회한다. 이 기능을 배포하기 전의 통화는 모두 미보고로 보인다. 같은 값을 통화 중에는 방 설정의 "통역에 걸린 시간"에서 본다. [설계 이력 (PP-25)](PP-25.md)
+**청자 기기에서 들린 때까지 보기**　`interpretation_playback_summary`가 방과 방향마다 한 줄을 준다. `p50_ms`·`p95_ms`는 화자 기기의 말끝부터 청자 기기의 첫 소리까지, `completed_p50_ms`·`completed_p95_ms`는 통역음이 끝까지 들린 때까지다. 재지 못한 말은 이유별 건수로 따로 센다. `p95_confirmed`가 `false`면 표본이 20개보다 적거나 재지 못한 말이 5%를 넘으므로 P95로 통과를 판정하지 않는다. 재생 기록이 없는 말은 송출하고 1분이 지나야 미보고로 세므로 통화가 끝나고 1분 뒤에 조회한다. 이 기능을 배포하기 전의 통화는 모두 미보고로 보인다. 개발 서버(`npm run dev`)에서는 통화 중 방 설정의 "통역에 걸린 시간"에서도 같은 값을 본다. 배포한 웹에는 이 화면이 없다. [설계 이력 (PP-25)](PP-25.md)
 
 ```sql
 SELECT * FROM interpretation_playback_summary ORDER BY last_output_at DESC LIMIT 10;

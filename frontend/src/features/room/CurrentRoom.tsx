@@ -895,7 +895,8 @@ export function RoomView({
         <button type="button" onClick={() => setPanel("glossary")}>
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
-        {session && (
+        {/* 통화 품질을 재는 개발자용이라 배포한 웹에는 넣지 않는다. */}
+        {import.meta.env.DEV && session && (
           <button type="button" onClick={() => setPanel("report")}>
             <Timer size={19} aria-hidden="true" />
             통역에 걸린 시간
@@ -915,12 +916,6 @@ export function RoomView({
             game={room.game}
             map={room.map}
           />
-        </RoomDialog>
-      )
-    ) : panel === "report" ? (
-      session && (
-        <RoomDialog title="통역에 걸린 시간" close={close}>
-          <RoomReport session={session} />
         </RoomDialog>
       )
     ) : panel === "voice" ? (
@@ -969,7 +964,13 @@ export function RoomView({
           </button>
         </footer>
       </RoomDialog>
-    ) : !import.meta.env.DEV ? null : panel === "devices" ? (
+    ) : !import.meta.env.DEV ? null : panel === "report" ? (
+      session && (
+        <RoomDialog title="통역에 걸린 시간" close={close}>
+          <RoomReport session={session} />
+        </RoomDialog>
+      )
+    ) : panel === "devices" ? (
       <DeviceCheck
         close={close}
         start={() => {
