@@ -2,7 +2,7 @@ package com.pingpong.api.agent;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-enum VoiceCommandState {
+public enum VoiceCommandState {
     @JsonProperty("done")
     DONE,
 
