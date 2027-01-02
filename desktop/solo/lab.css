@@ -1,0 +1,102 @@
+#browse {
+  padding: 12px 14px;
+  width: 100%;
+  margin: 14px 0 6px;
+}
+#name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#browse svg {
+  color: var(--accent);
+  flex: none;
+}
+.method {
+  font-size: 15px;
+  font-weight: 650;
+  display: block;
+  margin: 14px 0 20px;
+}
+#clock {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#comparison {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tracks {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  margin: 10px 0 14px;
+  background: #edeff3;
+  border-radius: 10px;
+}
+.tracks button {
+  border: 0;
+  font-size: 14px;
+  padding: 8px 0;
+  justify-content: center;
+  flex: 1;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+}
+.tracks button:last-child {
+  flex: 1.2;
+}
+.tracks button[aria-pressed="true"] {
+  color: var(--strong);
+  font-weight: 650;
+  background: var(--paper);
+}
+.tracks button:disabled {
+  opacity: 0.52;
+}
+.seek {
+  position: relative;
+  height: 46px;
+}
+.seek canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.seek input {
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+.seek input::-webkit-slider-thumb {
+  appearance: none;
+  width: 3px;
+  height: 46px;
+  border-radius: 4px;
+  background: #401294;
+}
+#translation {
+  margin-top: 12px;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--ink);
+}
+#translation:empty {
+  display: none;
+}
+#info {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+@media (max-width: 435px) {
+  .tracks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

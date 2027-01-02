@@ -7,6 +7,16 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "solo": "electron . --solo",
+    "game": "node solo/voice-build.cjs && electron . --game",
+    "solo:setup": "uv sync --project solo --locked --group lab && uv run --project solo --no-sync python solo/assets.py --lab",
+    "solo:smoke": "electron tests/solo-smoke.cjs",
+    "solo:measure": "electron tests/solo-smoke.cjs --measure",
+    "solo:check": "uv run --project solo --no-sync python solo/entry.py --check solo/models",
+    "solo:lab": "electron tests/solo-lab.cjs",
+    "solo:windows": "npm run solo:setup && node solo/windows.cjs && electron-builder --win --x64 --dir --publish never --config solo/builder-windows.cjs",
+    "solo:pack": "npm run solo:engine && electron-builder --dir --publish never --config solo/builder.cjs",
+    "solo:engine": "node solo/voice-build.cjs && uv sync --project solo --locked --group lab --group build && uv run --project solo --no-sync python solo/assets.py --lab && uv run --project solo --no-sync pyinstaller --onedir --noconfirm --collect-binaries sherpa_onnx --collect-all _sounddevice_data --name receiver --specpath solo/build --distpath solo/dist --workpath solo/build solo/entry.py",
     "layout": "electron tests/layout/layout.cjs",
     "test": "node --test *.test.cjs",
     "pack": "electron-builder --dir",
@@ -23,7 +33,15 @@
       "*.cjs",
       "!*.test.cjs",
       "*.html",
-      "*.png"
+      "*.png",
+      "solo/*.cjs",
+      "!solo/builder*.cjs",
+      "!solo/windows*.cjs",
+      "!solo/voice-build.cjs",
+      "solo/*.js",
+      "solo/*.mjs",
+      "solo/*.css",
+      "solo/*.html"
     ],
     "mac": {
       "target": "dmg",

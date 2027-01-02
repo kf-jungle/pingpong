@@ -40,6 +40,7 @@ async def _voice(
 @asynccontextmanager
 async def _call(synthesize: Callable = _voice) -> AsyncIterator[tuple[Interpreter, Mock]]:
     room = Mock()
+    room.name = "r_1"
     room.remote_participants = {i: Mock(identity=i, sid=i) for i in ("speaker", "one", "two")}
     room.local_participant.attributes = {}
     room.local_participant.set_attributes = AsyncMock()
