@@ -1,7 +1,7 @@
 import { emitMessages, parseCreated, recover } from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
-import { updatedDm } from "../dm/dmApi";
+import { getDm, noAccess, updatedDm } from "../dm/dmApi";
 import {
   allows,
   compact,
@@ -219,7 +219,31 @@ export function listen(
   type Pending = { value: unknown; chatDelivered?: boolean };
   const waiting: Pending[] = [];
   const limit = 500;
-  function receive({ value, chatDelivered }: Pending, rechecked = false) {
+  const groupChanges = new Map<string, number>();
+  // 기다리는 동안 나간 그룹의 글은 알리지 않는다. 알림 설정에는 참여 여부가 없어 그 대화를 조회한다.
+  async function inGroup(
+    channel: string,
+    signal: AbortSignal,
+    retry = true,
+  ): Promise<boolean> {
+    const before = groupChanges.get(channel);
+    try {
+      await getDm(channel, signal);
+    } catch (error) {
+      // 끝내 확인하지 못하면 나갔을 수 있어 알리지 않는다. 글은 대화와 목록에서 볼 수 있다.
+      if (!retry || signal.aborted || noAccess(error)) return false;
+      return inGroup(channel, signal, false);
+    }
+    // 응답을 기다리는 사이에 나갔을 수도 있다.
+    return (
+      groupChanges.get(channel) === before || inGroup(channel, signal, retry)
+    );
+  }
+  function receive(
+    { value, chatDelivered }: Pending,
+    rechecked = false,
+    joined?: (channel: string) => Promise<boolean>,
+  ) {
     const p = current();
     if (!p) return;
     const m = parseCreated(value);
@@ -251,6 +275,13 @@ export function listen(
         waiting.push({ value, chatDelivered: true });
         if (waiting.length === 1 && settingsReady) sync();
       }
+      return;
+    }
+    if (m?.group && joined) {
+      // 확인하는 사이 설정도 바뀔 수 있어 방금 받은 글처럼 다시 판정한다.
+      void joined(channel).then(
+        (yes) => yes && receive({ value, chatDelivered: true }),
+      );
       return;
     }
     notify(value, m, verified);
@@ -340,10 +371,18 @@ export function listen(
         if (!ready) refreshDirect();
         ready = true;
         attempt = 0;
+        const checks = new Map<string, Promise<boolean>>();
+        const joined = (channel: string) => {
+          const check = checks.get(channel) ?? inGroup(channel, signal);
+          checks.set(channel, check);
+          return check;
+        };
         // 조회 중 도착한 새 채널은 이번 응답에 빠질 수 있어 한 번 더 확인한다.
         waiting
           .splice(0)
-          .forEach((item, index) => receive(item, index < beforeRefresh));
+          .forEach((item, index) =>
+            receive(item, index < beforeRefresh, joined),
+          );
         let failed = false;
         for (const t of p.targets) {
           if (signal.aborted) return;
@@ -388,8 +427,10 @@ export function listen(
       }
       // 내용 없이 번호만 온다. 권한은 다시 조회할 때 확인한다.
       const changed = updatedDm(value);
-      if (changed) refreshDirect(changed);
-      else if (ready) receive({ value });
+      if (changed) {
+        groupChanges.set(changed, (groupChanges.get(changed) ?? 0) + 1);
+        refreshDirect(changed);
+      } else if (ready) receive({ value });
       else if (waiting.length < limit) waiting.push({ value });
       else ws.close();
     };
