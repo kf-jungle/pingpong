@@ -1,0 +1,51 @@
+.agent-reply-area {
+  position: fixed;
+  /* 글 입력칸과 통화 도구 위에 둔다. */
+  bottom: 96px;
+  right: 16px;
+  left: 16px;
+  z-index: 50;
+  display: grid;
+  justify-items: center;
+  /* 통화와 게임 화면을 가리지 않게 글 밖은 그대로 누를 수 있다. */
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .agent-reply-area {
+    bottom: 184px;
+  }
+}
+.agent-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #171f36;
+  color: #fff;
+  font-size: 14px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.agent-reply svg {
+  flex: none;
+}
+.agent-read-aloud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+.agent-read-aloud span {
+  display: grid;
+  gap: 2px;
+}
+.agent-read-aloud input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: #6100ff;
+}

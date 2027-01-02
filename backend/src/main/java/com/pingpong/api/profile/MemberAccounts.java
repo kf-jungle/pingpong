@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MemberAccounts {
     /** 가입 화면과 설정에서 보여 주는 약관과 AI 처리 안내의 버전. 문구가 바뀌면 함께 올린다. */
-    public static final String NOTICE_VERSION = "account-v3";
+    public static final String NOTICE_VERSION = "account-v4";
 
     private static final int TAG_ATTEMPTS = 32;
 
