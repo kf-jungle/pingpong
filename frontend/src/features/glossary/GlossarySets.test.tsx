@@ -229,6 +229,7 @@ test("방장이 아니고 지울 권한이 없어도 이름을 누르면 안의 
   expect([...words.children].map((word) => word.textContent)).toEqual([
     "개피one shot체력이 거의 없음",
     "뒷집back house",
+    "찬영Alex별명",
   ]);
   click(shared.name);
   expect(screen.queryByText("one shot")).toBeNull();
