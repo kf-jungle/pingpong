@@ -185,6 +185,24 @@ test("카드가 먼저 와도 같은 버전의 원문이 덮어쓰지 않고, �
   expect(mergeMessages([changed!], [card!])[0]).toEqual(changed);
   expect(mergeMessages([card!], [changed!])[0]).toEqual(changed);
 });
+test("YouTube는 이전 응답에 카드가 있어도 원문 링크만 남긴다", () => {
+  const text = "https://www.youtube.com/watch?v=abcdefghijk";
+  const raw = {
+    ...preview.data.message,
+    text,
+    link_preview: { ...preview.data.message.link_preview, url: text },
+  };
+  const parsed = parseCreated({
+    type: "message.created",
+    data: { message: raw },
+  });
+  expect(parsed?.text).toBe(text);
+  expect(parsed?.linkPreview).toBeUndefined();
+  expect(
+    parseChange({ type: "message.updated", data: { message: raw } }),
+  ).toBeUndefined();
+});
+
 test("미리보기 오류와 미검사 자료는 원문 표시를 막지 않는다", () => {
   const m = {
     ...item("5"),

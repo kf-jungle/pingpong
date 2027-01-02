@@ -900,7 +900,7 @@ class MessageTests {
     @EnabledIfEnvironmentVariable(named = "PP112_BROWSER", matches = "1")
     @DisplayName("두 계정이 내장 자료와 미리보기를 실시간으로 받고 새로 열어도 유지한다")
     void mediaBrowser() throws Exception {
-        var game = new PreviewSource.Target("620", false);
+        var game = new PreviewSource.Target("620");
         doReturn(
                         Optional.of(
                                 new MessageResponse.LinkPreview(
@@ -1199,7 +1199,7 @@ class MessageTests {
     @Test
     @DisplayName("링크 실패 후 다음 미리보기를 수신하며, 수정·삭제된 글에는 늦은 카드가 붙지 않는다")
     void previewRecovery() throws Exception {
-        var target = new PreviewSource.Target("620", false);
+        var target = new PreviewSource.Target("620");
         var card = new MessageResponse.LinkPreview(target.url(), "게임 제목", "설명");
         doThrow(new java.net.SocketTimeoutException())
                 .doReturn(Optional.of(card))
@@ -1244,7 +1244,7 @@ class MessageTests {
     @Test
     @DisplayName("반응과 고정 뒤 도착한 미리보기를 고정 목록과 대화에서 함께 읽는다")
     void pinnedPreview() throws Exception {
-        var target = new PreviewSource.Target("620", false);
+        var target = new PreviewSource.Target("620");
         doReturn(Optional.empty()).when(previews).fetch(target);
         String id =
                 call(a, "c_41", input("pin-card", target.url()), 201).get("message_id").asString();

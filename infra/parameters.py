@@ -19,7 +19,6 @@ PARAMETERS = {
         "VOICE_STT_URL": False,
         "TEXT_AI_MODEL": False,
         "OPENAI_API_KEY": True,
-        "YOUTUBE_API_KEY": True,
         "GOOGLE_CLIENT_ID": False,
         "GOOGLE_CLIENT_SECRET": True,
         "VOICE_CLONE_WORKER_TOKEN": True,
@@ -68,7 +67,7 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
         "VOICE_EMBEDDING_URL", "VOICE_EMBEDDING_TOKEN", "VOICE_EMBEDDING_KEY",
         "VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED", "TEXT_AI_MODEL",
         "OPENAI_API_KEY",
-        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "YOUTUBE_API_KEY",
+        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
     }
 
     def read(names: set[str]) -> dict:

@@ -72,12 +72,19 @@ try {
   await send(first, "오늘 첫 우승!");
   await expect(peer.getByRole("img", { name: "우승 스티커" })).toBeVisible();
   await first.setViewportSize({ width: 1280, height: 720 });
+  const video = "https://youtu.be/abcdefghijk?si=a123&t=20";
+  await send(first, video);
+  const original = peer.getByRole("link", { name: video, exact: true });
+  await expect(original).toHaveAttribute("href", video);
   await send(first, "https://store.steampowered.com/app/620/");
   await expect(peer.getByRole("link", { name: /Portal 2/ })).toBeVisible();
   await expect(bubbles(peer, "Portal 2")).not.toContainText("수정됨");
   await capture("sent");
 
+  await expect(bubbles(peer, video).locator(".chat-preview")).toHaveCount(0);
   await peer.goto(origin + "/index.html");
+  await expect(original).toHaveAttribute("href", video);
+  await expect(bubbles(peer, video).locator(".chat-preview")).toHaveCount(0);
   await expect(peer.getByRole("link", { name: /Portal 2/ })).toBeVisible();
   await expect(peer.getByRole("img", { name: "우승 스티커" })).toBeVisible();
   await expect(peer.getByRole("img", { name: "박수 GIF" })).toBeVisible();

@@ -37,9 +37,7 @@ export type Media = z.infer<typeof mediaFile>;
 export const linkPreview = z.object({
   url: z
     .string()
-    .regex(
-      /^https:\/\/(?:store\.steampowered\.com\/app\/[1-9]\d{0,9}\/|www\.youtube\.com\/watch\?v=[\w-]{11})$/,
-    ),
+    .regex(/^https:\/\/store\.steampowered\.com\/app\/[1-9]\d{0,9}\/$/),
   title: z.string().trim().min(1).max(240),
   description: z.string().max(360),
 });

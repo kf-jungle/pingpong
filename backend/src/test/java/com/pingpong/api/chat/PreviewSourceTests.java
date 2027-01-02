@@ -5,26 +5,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.InetAddress;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class PreviewSourceTests {
-    private final PreviewSource source = new PreviewSource(JsonMapper.builder().build(), "");
+    private final PreviewSource source = new PreviewSource();
 
     @Test
-    void 공개_서비스의_ID만_남기고_코드와_비밀_주소는_제외한다() throws Exception {
-        String video = "https://youtu.be/abcdefghijk?si=a123&t=20";
-        var target = PreviewSource.first("한번 봐요 " + video).orElseThrow();
-        assertThat(target.url()).isEqualTo("https://www.youtube.com/watch?v=abcdefghijk");
-        assertThat(source.fetch(target)).isEmpty();
-        assertThat(
-                        PreviewSource.first(
-                                "https://store.steampowered.com/app/620/Portal_2/?l=koreana"))
-                .contains(new PreviewSource.Target("620", false));
-        assertThat(PreviewSource.first("https://youtube.com/shorts/abcdefghijk")).contains(target);
+    void 유튜브는_조회하지_않고_함께_보낸_스팀_링크만_선택한다() {
+        String steam = "https://store.steampowered.com/app/620/Portal_2/?l=koreana";
+        for (String video :
+                List.of(
+                        "https://www.youtube.com/watch?v=abcdefghijk",
+                        "https://m.youtube.com/watch?v=abcdefghijk",
+                        "https://youtu.be/abcdefghijk?si=a123&t=20",
+                        "https://youtube.com/shorts/abcdefghijk")) {
+            assertThat(PreviewSource.first(video)).isEmpty();
+            assertThat(PreviewSource.first(video + " " + steam))
+                    .contains(new PreviewSource.Target("620"));
+        }
+    }
+
+    @Test
+    void 코드와_비밀_주소는_제외한다() throws Exception {
+        String steam = "https://store.steampowered.com/app/620/";
         for (String skipped :
                 List.of(
-                        "`" + video + "`",
-                        "\u0060\u0060\u0060\n" + video + "\n\u0060\u0060\u0060",
+                        "`" + steam + "`",
+                        "```\n" + steam + "\n```",
                         "https://www.youtube.com.evil.test/watch?v=abcdefghijk",
                         "http://youtu.be/abcdefghijk",
                         "https://youtu.be/abcdefghijk?token=secret",
@@ -43,17 +49,8 @@ class PreviewSourceTests {
     }
 
     @Test
-    void 공개_영상만_표시하고_트래킹_이미지는_무시한다() {
-        var video = new PreviewSource.Target("abcdefghijk", true);
-        String data =
-                """
-                {"items":[{"status":{"privacyStatus":"public"},"snippet":{"title":"경기","description":"연습"}}]}
-                """;
-        assertThat(source.parse(video, data).orElseThrow().title()).isEqualTo("경기");
-        for (String status : List.of("private", "unlisted", "other"))
-            assertThat(source.parse(video, data.replace("public", status))).isEmpty();
-        assertThat(source.parse(video, "{}")).isEmpty();
-        var game = new PreviewSource.Target("620", false);
+    void 스팀_상점의_제목과_설명만_읽고_트래킹_이미지는_무시한다() {
+        var game = new PreviewSource.Target("620");
         assertThat(source.parse(game, "<title>로그인</title>")).isEmpty();
         var card =
                 source.parse(
@@ -69,7 +66,7 @@ class PreviewSourceTests {
             named = "PP112_LIVE",
             matches = "1")
     void 실제_상점_공개_메타데이터를_확인한다() throws Exception {
-        assertThat(source.fetch(new PreviewSource.Target("620", false)).orElseThrow().title())
+        assertThat(source.fetch(new PreviewSource.Target("620")).orElseThrow().title())
                 .contains("Portal 2");
     }
 }

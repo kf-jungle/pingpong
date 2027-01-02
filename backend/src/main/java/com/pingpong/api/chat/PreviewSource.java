@@ -14,9 +14,7 @@ import okhttp3.Dns;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import org.jsoup.Jsoup;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class PreviewSource {
@@ -25,18 +23,11 @@ class PreviewSource {
     private static final Pattern STEAM =
             Pattern.compile(
                     "https://store\\.steampowered\\.com/app/([1-9][0-9]{0,9})(?:/[\\w%.-]*)?/?(?:\\?(?:l|snr|utm_source)=[\\w.-]+)?");
-    private static final Pattern YOUTUBE =
-            Pattern.compile(
-                    "https://(?:(?:www\\.|m\\.)?youtube\\.com/(?:watch\\?v=|shorts/)|youtu\\.be/)([\\w-]{11})([?&].*)?");
-    private static final Pattern PARAMS =
-            Pattern.compile("(?:si|t|start|feature)=[\\w-]+(?:&(?:si|t|start|feature)=[\\w-]+)*");
 
-    // URL을 그대로 요청하지 않는다. 경로에서 ID만 추출해 고정된 서비스 주소를 만든다.
-    record Target(String id, boolean video) {
+    // 사용자 URL 대신 앱 ID로 고정된 Steam 상점 주소를 만든다.
+    record Target(String id) {
         String url() {
-            return video
-                    ? "https://www.youtube.com/watch?v=" + id
-                    : "https://store.steampowered.com/app/" + id + "/";
+            return "https://store.steampowered.com/app/" + id + "/";
         }
     }
 
@@ -45,21 +36,11 @@ class PreviewSource {
         while (matcher.find()) {
             String candidate = matcher.group(1).replaceFirst("[.,!)]++$", "");
             var steam = STEAM.matcher(candidate);
-            if (steam.matches()) return Optional.of(new Target(steam.group(1), false));
-            var youtube = YOUTUBE.matcher(candidate);
-            if (candidate.length() <= 256 && youtube.matches()) {
-                String params = youtube.group(2);
-                if (params == null
-                        || (params.startsWith(candidate.contains("watch?v=") ? "&" : "?")
-                                && PARAMS.matcher(params.substring(1)).matches()))
-                    return Optional.of(new Target(youtube.group(1), true));
-            }
+            if (steam.matches()) return Optional.of(new Target(steam.group(1)));
         }
         return Optional.empty();
     }
 
-    private final JsonMapper json;
-    private final String key;
     private final OkHttpClient http =
             new OkHttpClient.Builder()
                     .proxy(Proxy.NO_PROXY)
@@ -72,14 +53,8 @@ class PreviewSource {
                     .readTimeout(Duration.ofSeconds(2))
                     .build();
 
-    PreviewSource(JsonMapper json, @Value("${YOUTUBE_API_KEY:}") String key) {
-        this.json = json;
-        this.key = key;
-    }
-
     private static List<InetAddress> resolve(String host) throws UnknownHostException {
-        if (!host.equals("store.steampowered.com") && !host.equals("www.googleapis.com"))
-            throw new UnknownHostException();
+        if (!host.equals("store.steampowered.com")) throw new UnknownHostException();
         // 연결에 사용하는 DNS 응답에서 직접 고른 IPv4만 돌려준다.
         var addresses =
                 Dns.SYSTEM.lookup(host).stream().filter(PreviewSource::publicAddress).toList();
@@ -103,22 +78,14 @@ class PreviewSource {
     }
 
     Optional<LinkPreview> fetch(Target target) throws IOException {
-        var request = new Request.Builder();
-        if (target.video()) {
-            if (key.isBlank()) return Optional.empty();
-            request.url(
-                            "https://www.googleapis.com/youtube/v3/videos?part=status,snippet&fields=items(status(privacyStatus),snippet(title,description))&id="
-                                    + target.id())
-                    .header("X-Goog-Api-Key", key);
-        } else request.url(target.url() + "?l=koreana");
-        try (var response = http.newCall(request.build()).execute()) {
+        var request = new Request.Builder().url(target.url() + "?l=koreana").build();
+        try (var response = http.newCall(request).execute()) {
             if (response.code() != 200 || response.body() == null) return Optional.empty();
             var body = response.body();
-            String expected = target.video() ? "application/json" : "text/html";
             if (!response.header("Content-Type", "")
                     .split(";", 2)[0]
                     .strip()
-                    .equalsIgnoreCase(expected)) return Optional.empty();
+                    .equalsIgnoreCase("text/html")) return Optional.empty();
             // Steam 전체 페이지 대신 앞부분의 메타데이터만 읽는다.
             byte[] bytes = body.byteStream().readNBytes(LIMIT);
             return parse(target, new String(bytes, StandardCharsets.UTF_8));
@@ -126,18 +93,9 @@ class PreviewSource {
     }
 
     Optional<LinkPreview> parse(Target target, String data) {
-        String title, description;
-        if (target.video()) {
-            var item = json.readTree(data).path("items").path(0);
-            if (!"public".equals(item.path("status").path("privacyStatus").asString("")))
-                return Optional.empty();
-            title = item.path("snippet").path("title").asString("");
-            description = item.path("snippet").path("description").asString("");
-        } else {
-            var head = Jsoup.parse(data).head();
-            title = head.select("meta[property=og:title]").attr("content");
-            description = head.select("meta[property=og:description]").attr("content");
-        }
+        var head = Jsoup.parse(data).head();
+        String title = head.select("meta[property=og:title]").attr("content");
+        String description = head.select("meta[property=og:description]").attr("content");
         if (title.isBlank()) return Optional.empty();
         return Optional.of(
                 new LinkPreview(target.url(), shorten(title, 120), shorten(description, 180)));
