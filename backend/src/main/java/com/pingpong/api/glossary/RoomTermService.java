@@ -168,7 +168,9 @@ public class RoomTermService {
     Current findCurrent(String roomId, String sourceText, Lang sourceLang) {
         var key = Key.of(code(sourceLang), sourceText);
         var room = findRoom(roomId);
-        var registered = visible(roomId, room.game());
+        // 화면에 보일 뜻과 저장할 때 비교할 용어가 어긋나지 않게 한 번만 읽는다.
+        var all = roomTerms.findAll(roomId);
+        var registered = visible(roomId, all, room.game());
         var applied = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
         var meaning =
                 find(registered, key)
@@ -178,12 +180,12 @@ public class RoomTermService {
                 room.game(),
                 applied == null ? Map.of() : toLangs(applied.translations()),
                 meaning,
-                findStored(roomId, room.game(), key).orElse(null));
+                findStored(all, room.game(), key).orElse(null));
     }
 
     /** 별명을 주인의 지금 닉네임으로 바꾸지 않는다. 주인이 들어오거나 나가도 용어가 바뀐 것은 아니다. */
-    private Optional<RoomTerm> findStored(String roomId, String game, Key key) {
-        return find(ofGame(roomTerms.findAll(roomId), game), key);
+    private static Optional<RoomTerm> findStored(List<RoomTerm> all, String game, Key key) {
+        return find(ofGame(all, game), key);
     }
 
     private static Optional<RoomTerm> find(List<RoomTerm> terms, Key key) {
@@ -250,7 +252,8 @@ public class RoomTermService {
         var room = lockRoom(me);
         requireSameGame(request.game(), room.game());
         var key = Key.of(code(request.sourceLang()), request.sourceText());
-        if (!findStored(me.roomId(), room.game(), key).equals(Optional.ofNullable(seen))) {
+        if (!findStored(roomTerms.findAll(me.roomId()), room.game(), key)
+                .equals(Optional.ofNullable(seen))) {
             throw new ApiException(ErrorCode.TERM_CONFLICT);
         }
         return save(me, request, room);
