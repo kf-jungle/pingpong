@@ -11,6 +11,8 @@ import { useMember } from "../account/account";
 import { ReportDialog, type ReportTarget } from "./ReportDialog";
 import { ApiError } from "../../shared/api/client";
 import { changeAdmin, listMembers, memberPathId } from "./memberApi";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import "./serverMembers.css";
 import { ServerRoles } from "./ServerRoles";
 
@@ -83,7 +85,11 @@ function MemberList({ serverId }: { serverId: string }) {
   const queryKey = ["server-members", serverId];
   const roster = useQuery({
     queryKey,
-    queryFn: ({ signal }) => listMembers(serverId, signal),
+    queryFn: async ({ signal }) => {
+      const latest = trackPresence();
+      const found = await listMembers(serverId, signal);
+      return { ...found, members: latest(found.members) };
+    },
     networkMode: "always",
     retry: false,
     gcTime: 0,
@@ -169,7 +175,7 @@ function MemberList({ serverId }: { serverId: string }) {
         </small>
       )}
       <ul aria-label="서버 멤버" aria-busy={busy}>
-        {visible.map(({ userId, nickname, tag, role }) => {
+        {visible.map(({ userId, nickname, tag, role, status }) => {
           const assign = role === "member";
           const action = assign ? "관리자 지정" : "관리자 회수";
           return (
@@ -177,6 +183,9 @@ function MemberList({ serverId }: { serverId: string }) {
               <span>
                 <b>{nickname}</b> <small>#{tag}</small>
               </span>
+              <small>
+                <PresenceLabel status={status} />
+              </small>
               <span className={"member-role member-role-" + role}>
                 {roles[role]}
               </span>

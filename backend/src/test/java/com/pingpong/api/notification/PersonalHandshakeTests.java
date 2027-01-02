@@ -86,7 +86,9 @@ class PersonalHandshakeTests {
                                         @Override
                                         public CompletionStage<?> onText(
                                                 WebSocket ws, CharSequence text, boolean last) {
-                                            received.add(text.toString());
+                                            // 접속하면 활동 상태도 같은 소켓으로 온다. 여기서는 메시지만 본다.
+                                            if (!text.toString().contains("presence.updated"))
+                                                received.add(text.toString());
                                             ws.request(1);
                                             return null;
                                         }
