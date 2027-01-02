@@ -100,7 +100,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.web .web-grid .web-content > [role="alert"] > button {
+.web .web-grid :is(.web-content, .server-options) > [role="alert"] > button {
   margin-left: 8px;
   color: var(--st);
   font-weight: 600;

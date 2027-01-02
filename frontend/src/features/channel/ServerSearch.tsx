@@ -48,7 +48,9 @@ function Search({ userId }: { userId: string }) {
     gcTime: 0,
   });
   const mine = useServers();
-  const join = useServerJoin(joinPublicServer);
+  const join = useServerJoin((serverId: string) =>
+    joinPublicServer(serverId, userId),
+  );
   const busy = join.isPending || join.isSuccess;
   function search(change: Partial<ServerFilters>) {
     join.reset();
@@ -69,8 +71,8 @@ function Search({ userId }: { userId: string }) {
       onError: () => void found.refetch(),
     });
   }
-  const joined = (server: PublicServer) =>
-    mine.data?.some((my) => my.serverId === server.serverId);
+  const joined = (serverId?: string) =>
+    mine.data?.some((my) => my.serverId === serverId);
   return (
     <>
       <form
@@ -111,7 +113,13 @@ function Search({ userId }: { userId: string }) {
         disabled={busy}
         onChange={(game) => search({ game })}
       />
-      {join.error && <p role="alert">{publicJoinError(join.error)}</p>}
+      {join.error &&
+        (joined(join.variables) ? (
+          // 응답만 끊기고 가입은 됐다.
+          <p role="status">서버에 들어갔어요. 열기를 눌러 주세요.</p>
+        ) : (
+          <p role="alert">{publicJoinError(join.error)}</p>
+        ))}
       {found.isError ? (
         <Retry
           text="공개 서버를 불러오지 못했어요."
@@ -142,7 +150,7 @@ function Search({ userId }: { userId: string }) {
             {found.data.map((server) => (
               <li key={server.serverId}>
                 <About server={server} />
-                {joined(server) ? (
+                {joined(server.serverId) ? (
                   <Link
                     className="btn blk"
                     to={serverPath(server.serverId)}

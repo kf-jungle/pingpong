@@ -189,7 +189,11 @@ export function useUpdateServer(serverId: string) {
       );
     },
     // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
-    onSettled: () => void client.invalidateQueries({ queryKey: key }),
+    // 실패했으면 지금 값을 알 때까지 저장 중으로 두어 옛 값을 보고 고치지 못하게 한다.
+    onSettled: (_saved, error) => {
+      const again = client.invalidateQueries({ queryKey: key });
+      return error ? again : undefined;
+    },
   });
 }
 

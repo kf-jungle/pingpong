@@ -220,7 +220,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
-**R070** 본문 없이 보낸다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+**R070** 가입 확인 창을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
 
 **R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
 

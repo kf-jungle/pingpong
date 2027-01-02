@@ -47,12 +47,19 @@ export async function discoverServers(
   return items;
 }
 
-export function joinPublicServer(serverId: string) {
-  return request("R070", server, { params: { server_id: serverId } });
+/** 다른 탭에서 계정이 바뀌었으면 서버가 거절하도록 확인 창을 본 회원을 함께 보낸다. */
+export function joinPublicServer(serverId: string, userId: string) {
+  return request("R070", server, {
+    params: { server_id: serverId },
+    body: { expected_user_id: userId },
+  });
 }
 
 export function publicJoinError(error: unknown) {
-  return error instanceof ApiError && error.code === "NOT_FOUND"
-    ? "이제 공개하지 않는 서버예요. 다른 서버를 찾아보세요."
-    : serverError(error);
+  const code = error instanceof ApiError ? error.code : undefined;
+  if (code === "NOT_FOUND")
+    return "이제 공개하지 않는 서버예요. 다른 서버를 찾아보세요.";
+  if (code === "FORBIDDEN")
+    return "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.";
+  return serverError(error);
 }

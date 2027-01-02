@@ -40,10 +40,26 @@ export function ServerOptions() {
     );
   if (data.server.ownerUserId !== member.userId)
     return <p className="web-empty">이 설정은 서버 소유자만 바꿀 수 있어요.</p>;
-  return <Options key={data.server.serverId} server={data.server} />;
+  return (
+    <Options
+      key={data.server.serverId}
+      server={data.server}
+      outdated={failed}
+      refetch={() => void refetch()}
+    />
+  );
 }
 
-function Options({ server }: { server: Server }) {
+function Options({
+  server,
+  outdated,
+  refetch,
+}: {
+  server: Server;
+  /** 마지막으로 다시 받기에 실패했다. 이미 공개된 서버를 비공개로 보여 주고 있을 수 있다. */
+  outdated: boolean;
+  refetch: () => void;
+}) {
   // 고친 값만 보낸다. 다른 창에서 바꾼 값을 되돌리지 않는다.
   const [edit, setEdit] = useState<ServerChanges>({});
   // 서버 값과 같아진 것은 바로 잊는다. 남겨 두면 다른 창에서 비공개로 바꾼 서버를
@@ -54,6 +70,7 @@ function Options({ server }: { server: Server }) {
   if (pending.length < Object.keys(edit).length)
     setEdit(Object.fromEntries(pending));
   const save = useUpdateServer(server.serverId);
+  const locked = save.isPending || outdated;
   const { name, game, visibility } = { ...server, ...edit };
   const changes: ServerChanges = {
     ...(name.trim() !== server.name && { name: name.trim() }),
@@ -80,7 +97,7 @@ function Options({ server }: { server: Server }) {
           className="rev-input"
           required
           maxLength={maxNameLength}
-          disabled={save.isPending}
+          disabled={locked}
           value={name}
           onChange={(event) => change({ name: event.target.value })}
         />
@@ -89,7 +106,7 @@ function Options({ server }: { server: Server }) {
         대표 게임
         <select
           className="rev-input"
-          disabled={save.isPending}
+          disabled={locked}
           value={game ?? ""}
           onChange={(event) => change({ game: event.target.value || null })}
         >
@@ -108,7 +125,7 @@ function Options({ server }: { server: Server }) {
           name="visibility"
           options={visibilities}
           value={visibility}
-          disabled={save.isPending}
+          disabled={locked}
           soft
           onChange={(value) => change({ visibility: value })}
         />
@@ -122,11 +139,21 @@ function Options({ server }: { server: Server }) {
       <button
         type="submit"
         className="btn pri"
-        disabled={save.isPending || Object.keys(changes).length === 0}
+        disabled={locked || Object.keys(changes).length === 0}
       >
         {save.isPending ? "저장하는 중…" : "저장"}
       </button>
-      {save.error && <p role="alert">{serverError(save.error)}</p>}
+      {outdated ? (
+        <Retry
+          text="지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요."
+          retry={() => {
+            save.reset();
+            refetch();
+          }}
+        />
+      ) : (
+        save.error && <p role="alert">{serverError(save.error)}</p>
+      )}
       {save.isSuccess && <p role="status">저장했어요.</p>}
     </form>
   );

@@ -1,6 +1,8 @@
 package com.pingpong.api.server;
 
 import com.pingpong.api.common.ItemsResponse;
+import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.common.error.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -135,15 +137,23 @@ class ServerController {
                     """
                     **우선순위:** P1 · **인증:** User
 
-                    - 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.\
+                    - 가입 확인 창을 연 회원을 함께 보낸다. 여러 번 보내도 한 번만 가입한다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "서버 가입", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 확인 창을 연 회원과 로그인한 회원이 다름")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 비공개이거나 없는 서버")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 회원 ID 누락")
     @PostMapping("/servers/{server_id}/join")
     ResponseEntity<ServerResponse> join(
-            Authentication authentication, @PathVariable("server_id") String serverId) {
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @Valid @RequestBody JoinServerRequest request) {
+        // 다른 탭에서 계정이 바뀌면 확인 창을 보지 않은 회원이 가입하게 된다.
+        if (!request.expectedUserId().equals(authentication.getName())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
         var joined = servers.join(authentication.getName(), serverId);
         return ResponseEntity.status(joined.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(joined.server());
