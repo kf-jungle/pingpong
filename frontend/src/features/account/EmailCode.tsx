@@ -44,7 +44,7 @@ export function CodeField({
       />
       {error && (
         <p className="entry-error" role="alert" id={id + "-error"}>
-          {error}
+          {t(error)}
         </p>
       )}
     </div>
@@ -67,7 +67,7 @@ export function EmailCode({
   sentNotice: string;
   children: (email: string) => ReactNode;
 }) {
-  const { t } = useDisplay();
+  const { t, locale } = useDisplay();
   const typed = useSignup((s) => s.email);
   const email = account ?? typed.trim();
   const [invalid, setInvalid] = useState("");
@@ -92,10 +92,14 @@ export function EmailCode({
       {rejected === "INVALID_REQUEST"
         ? t("이메일 주소를 확인해 주세요.")
         : rejected === "TOO_MANY_REQUESTS"
-          ? "인증번호를 너무 자주 요청했어요. 1분 뒤에 다시 받아 주세요. 계속 안 되면 내일 다시 시도해 주세요."
-          : accountError(
-              send.error,
-              "인증번호를 요청하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+          ? t(
+              "인증번호를 너무 자주 요청했어요. 1분 뒤에 다시 받아 주세요. 계속 안 되면 내일 다시 시도해 주세요.",
+            )
+          : t(
+              accountError(
+                send.error,
+                "인증번호를 요청하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+              ),
             )}
     </p>
   );
@@ -149,8 +153,14 @@ export function EmailCode({
       <p role="status">
         {email}
         {sent.until
-          ? ` 주소로 요청했어요. ${sent.until.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })}까지 입력해 주세요.`
-          : " 주소로 받은 인증번호를 입력해 주세요."}
+          ? t(
+              " 주소로 요청했어요. {0}까지 입력해 주세요.",
+              sent.until.toLocaleTimeString(locale, {
+                hour: "numeric",
+                minute: "2-digit",
+              }),
+            )
+          : " " + t("주소로 받은 인증번호를 입력해 주세요.")}
       </p>
       {children(email)}
       <p className="hint">{sentNotice}</p>
@@ -166,7 +176,7 @@ export function EmailCode({
               setSent(null);
             }}
           >
-            이메일 고치기
+            {t("이메일 고치기")}
           </button>
         )}
         <button
@@ -178,8 +188,8 @@ export function EmailCode({
           {send.isPending
             ? t("요청하는 중…")
             : waitingSince
-              ? "1분 뒤 다시 받기"
-              : "인증번호 다시 받기"}
+              ? t("1분 뒤 다시 받기")
+              : t("인증번호 다시 받기")}
         </button>
       </div>
     </div>

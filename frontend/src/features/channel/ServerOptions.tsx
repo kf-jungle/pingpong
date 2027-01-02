@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Fragment } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
@@ -36,22 +37,26 @@ const opening = ["visibility", "membersCanInvite"] as const;
 
 /** 주소에 적힌 서버의 설정. 규칙은 모든 멤버가 읽고 나머지는 소유자만 바꾼다. */
 export function ServerOptions() {
+  const { t } = useDisplay();
   const opened = useOpenServer();
   const member = useMember();
   const { data, denied, failed, refetch } = useServer(opened?.serverId ?? null);
   if (!opened)
-    return <p className="web-empty">설정할 서버를 먼저 열어 주세요.</p>;
+    return <p className="web-empty">{t("설정할 서버를 먼저 열어 주세요.")}</p>;
   if (!member)
-    return <p className="web-empty">로그인하면 서버 설정을 볼 수 있어요.</p>;
-  if (denied) return <p className="web-empty">이 서버를 볼 수 없어요.</p>;
+    return (
+      <p className="web-empty">{t("로그인하면 서버 설정을 볼 수 있어요.")}</p>
+    );
+  if (denied)
+    return <p className="web-empty">{t("이 서버를 볼 수 없어요.")}</p>;
   if (!data)
     return failed ? (
       <Retry
-        text="서버 설정을 불러오지 못했어요."
+        text={t("서버 설정을 불러오지 못했어요.")}
         retry={() => void refetch()}
       />
     ) : (
-      <p role="status">서버 설정을 불러오는 중이에요.</p>
+      <p role="status">{t("서버 설정을 불러오는 중이에요.")}</p>
     );
   const { serverId, ownerUserId } = data.server;
   const owner = ownerUserId === member.userId;
@@ -80,6 +85,7 @@ function Options({
   outdated: boolean;
   refetch: () => void;
 }) {
+  const { t } = useDisplay();
   const save = useUpdateServer(server.serverId);
   const locked = save.isPending || outdated;
   const unsure = !locked && save.isError && entryOutcomeUnknown(save.error);
@@ -108,7 +114,7 @@ function Options({
   return (
     <form
       className="pp-stack server-options"
-      aria-label="서버 설정"
+      aria-label={t("서버 설정")}
       onSubmit={(event) => {
         event.preventDefault();
         setEdit(changes);
@@ -116,7 +122,7 @@ function Options({
       }}
     >
       <label className="fld">
-        서버 이름
+        {t("서버 이름")}
         <input
           className="rev-input"
           required
@@ -127,25 +133,25 @@ function Options({
         />
       </label>
       <label className="fld">
-        대표 게임
+        {t("대표 게임")}
         <select
           className="rev-input"
           disabled={locked}
           value={game ?? ""}
           onChange={(event) => change({ game: event.target.value || null })}
         >
-          <option value="">고르지 않음</option>
+          <option value="">{t("고르지 않음")}</option>
           {Object.entries(games).map(([key, label]) => (
             <option key={key} value={key}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
       </label>
       <div className="fld">
-        공개 여부
+        {t("공개 여부")}
         <Choice
-          label="공개 여부"
+          label={t("공개 여부")}
           name="visibility"
           options={visibilities}
           value={visibility}
@@ -155,15 +161,19 @@ function Options({
         />
         <p className="mut">
           {visibility === "private"
-            ? "초대받은 사람만 들어올 수 있어요." +
-              (changes.visibility ? " 이미 들어온 사람은 그대로 남아요." : "")
-            : "로그인한 회원 누구나 찾아서 들어오고, 지금까지 나눈 대화도 볼 수 있어요. 들어온 사람을 내보내는 기능은 아직 없어요."}
+            ? t("초대받은 사람만 들어올 수 있어요.") +
+              (changes.visibility
+                ? " " + t("이미 들어온 사람은 그대로 남아요.")
+                : "")
+            : t(
+                "로그인한 회원 누구나 찾아서 들어오고, 지금까지 나눈 대화도 볼 수 있어요. 들어온 사람을 내보내는 기능은 아직 없어요.",
+              )}
         </p>
       </div>
       <div className="fld">
-        초대할 수 있는 사람
+        {t("초대할 수 있는 사람")}
         <Choice
-          label="초대할 수 있는 사람"
+          label={t("초대할 수 있는 사람")}
           name="inviters"
           options={inviters}
           value={membersCanInvite ? "everyone" : "staff"}
@@ -175,10 +185,12 @@ function Options({
         />
         <p className="mut">
           {membersCanInvite
-            ? "멤버라면 누구나 초대 링크를 만들 수 있어요."
-            : "소유자, 관리자, 초대하기를 켠 역할만 초대 링크를 만들 수 있어요." +
+            ? t("멤버라면 누구나 초대 링크를 만들 수 있어요.")
+            : t(
+                "소유자, 관리자, 초대하기를 켠 역할만 초대 링크를 만들 수 있어요.",
+              ) +
               (changes.membersCanInvite === false
-                ? " 저장하면 다른 멤버가 만든 링크는 멈춰요."
+                ? " " + t("저장하면 다른 멤버가 만든 링크는 멈춰요.")
                 : "")}
         </p>
       </div>
@@ -187,7 +199,7 @@ function Options({
         className="btn pri"
         disabled={locked || Object.keys(changes).length === 0}
       >
-        {save.isPending ? "저장하는 중…" : "저장"}
+        {save.isPending ? t("저장하는 중…") : t("저장")}
       </button>
       <SaveStatus
         save={save}

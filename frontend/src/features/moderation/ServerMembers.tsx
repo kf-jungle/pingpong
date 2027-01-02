@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import {
   useIsMutating,
@@ -36,14 +37,15 @@ export function ServerMembers({
   serverId: string;
   showRoles?: boolean;
 }) {
+  const { t } = useDisplay();
   const valid = memberPathId.safeParse(serverId).success;
   return (
     <main className="cr-ui server-members">
       <header>
         <Link to="/screens/home">
-          <img src="/wordmark.svg" alt="PingPong 홈" width="108" />
+          <img src="/wordmark.svg" alt={t("PingPong 홈")} width="108" />
         </Link>
-        <h1>{showRoles ? "역할 관리" : "멤버 관리"}</h1>
+        <h1>{showRoles ? t("역할 관리") : t("멤버 관리")}</h1>
         {valid && (
           <Link
             to={
@@ -53,12 +55,12 @@ export function ServerMembers({
               encodeURIComponent(serverId)
             }
           >
-            {showRoles ? "멤버 관리" : "역할 관리"}
+            {showRoles ? t("멤버 관리") : t("역할 관리")}
           </Link>
         )}
       </header>
       {!valid ? (
-        <p role="alert">서버를 먼저 선택해 주세요.</p>
+        <p role="alert">{t("서버를 먼저 선택해 주세요.")}</p>
       ) : showRoles ? (
         <ServerRoles serverId={serverId} />
       ) : (
@@ -69,6 +71,7 @@ export function ServerMembers({
 }
 
 function MemberList({ serverId }: { serverId: string }) {
+  const { t } = useDisplay();
   const viewerId = useMember()?.userId;
   const [report, setReport] = useState<{
     viewerId: string;
@@ -114,14 +117,16 @@ function MemberList({ serverId }: { serverId: string }) {
   if (error)
     return (
       <>
-        <p role="alert">멤버 목록을 불러오지 못했어요. {message(error)}</p>
+        <p role="alert">
+          {t("멤버 목록을 불러오지 못했어요.")} {t(message(error))}
+        </p>
         <button disabled={isFetching} onClick={() => void roster.refetch()}>
-          다시 시도
+          {t("다시 시도")}
         </button>
       </>
     );
   if (!data || !roster.isFetchedAfterMount)
-    return <p role="status">멤버 목록을 불러오는 중이에요.</p>;
+    return <p role="status">{t("멤버 목록을 불러오는 중이에요.")}</p>;
 
   const keyword = filter.trim().toLowerCase();
   const visible = data.members.filter((m) =>
@@ -132,7 +137,11 @@ function MemberList({ serverId }: { serverId: string }) {
     <>
       <div className="cr-actions">
         <h2>
-          {data.serverName} <small>{data.members.length}명</small>
+          {data.serverName}{" "}
+          <small>
+            {data.members.length}
+            {t("명")}
+          </small>
         </h2>
         <button
           disabled={busy}
@@ -142,33 +151,35 @@ function MemberList({ serverId }: { serverId: string }) {
           }}
         >
           <RotateCw size={16} aria-hidden="true" />
-          새로고침
+          {t("새로고침")}
         </button>
       </div>
       <label>
         <Search size={18} aria-hidden="true" />
         <input
           type="search"
-          aria-label="이름이나 번호로 찾기"
-          placeholder="이름이나 번호로 찾기"
+          aria-label={t("이름이나 번호로 찾기")}
+          placeholder={t("이름이나 번호로 찾기")}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
       </label>
       {busy ? (
         <p role="status">
-          {saving ? "권한을 변경하고 있어요." : "목록을 갱신하고 있어요."}
+          {saving ? t("권한을 변경하고 있어요.") : t("목록을 갱신하고 있어요.")}
         </p>
       ) : change.error ? (
-        <p role="alert">{message(change.error)} 최신 목록을 확인해 주세요.</p>
+        <p role="alert">
+          {t(message(change.error))} {t("최신 목록을 확인해 주세요.")}
+        </p>
       ) : change.isSuccess ? (
-        <p role="status">관리자 권한 변경 후 목록을 갱신했어요.</p>
+        <p role="status">{t("관리자 권한 변경 후 목록을 갱신했어요.")}</p>
       ) : (
         <small>
-          서버 소유자만 관리자를 지정하거나 권한을 회수할 수 있어요.
+          {t("서버 소유자만 관리자를 지정하거나 권한을 회수할 수 있어요.")}
         </small>
       )}
-      <ul aria-label="서버 멤버" aria-busy={busy}>
+      <ul aria-label={t("서버 멤버")} aria-busy={busy}>
         {visible.map(({ userId, nickname, tag, role }) => {
           const assign = role === "member";
           const action = assign ? "관리자 지정" : "관리자 회수";
@@ -178,28 +189,33 @@ function MemberList({ serverId }: { serverId: string }) {
                 <b>{nickname}</b> <small>#{tag}</small>
               </span>
               <span className={"member-role member-role-" + role}>
-                {roles[role]}
+                {t(roles[role])}
               </span>
               {data.canAssignAdmin && role !== "owner" && (
                 <button
                   disabled={busy}
-                  aria-label={nickname + "#" + tag + " " + action}
+                  aria-label={nickname + "#" + tag + " " + t(action)}
                   onClick={() => {
                     if (client.isMutating({ mutationKey })) return;
                     if (
                       window.confirm(
-                        nickname +
-                          "#" +
-                          tag +
-                          " 님의 관리자 권한을 " +
-                          (assign ? "부여" : "회수") +
-                          "할까요?",
+                        assign
+                          ? t(
+                              "{0}#{1} 님의 관리자 권한을 부여할까요?",
+                              nickname,
+                              tag,
+                            )
+                          : t(
+                              "{0}#{1} 님의 관리자 권한을 회수할까요?",
+                              nickname,
+                              tag,
+                            ),
                       )
                     )
                       change.mutate({ userId, assign });
                   }}
                 >
-                  {action}
+                  {t(action)}
                 </button>
               )}
               {viewerId && userId !== viewerId && (
@@ -207,8 +223,8 @@ function MemberList({ serverId }: { serverId: string }) {
                   type="button"
                   className="member-report"
                   aria-haspopup="dialog"
-                  aria-label={nickname + "#" + tag + " 계정 신고"}
-                  title="계정 신고"
+                  aria-label={nickname + "#" + tag + " " + t("계정 신고")}
+                  title={t("계정 신고")}
                   onClick={() =>
                     setReport({
                       viewerId,
@@ -231,7 +247,7 @@ function MemberList({ serverId }: { serverId: string }) {
       {report && (
         <ReportDialog target={report.target} close={() => setReport(null)} />
       )}
-      {!visible.length && <p role="status">검색 결과가 없어요.</p>}
+      {!visible.length && <p role="status">{t("검색 결과가 없어요.")}</p>}
     </>
   );
 }

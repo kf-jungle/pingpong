@@ -1,9 +1,11 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { gameName, games, languages } from "../room/roomApi";
 import { usePublicParties } from "./usePublicParties";
 
 export function PublicParties() {
+  const { t } = useDisplay();
   const { state } = useLocation();
   const filters = state?.partySearch;
   const [game, setGame] = useState<string>(() =>
@@ -25,38 +27,38 @@ export function PublicParties() {
   );
   const { query, join, login } = usePublicParties(game, lang);
   return (
-    <section className="public-parties" aria-label="공개 파티">
+    <section className="public-parties" aria-label={t("공개 파티")}>
       <header>
-        <h2>공개 파티</h2>
+        <h2>{t("공개 파티")}</h2>
         {!login && (
           <>
             <select
-              aria-label="게임 필터"
+              aria-label={t("게임 필터")}
               value={game}
               onChange={(e) => {
                 setGame(e.target.value);
                 setNotice("");
               }}
             >
-              <option value="">모든 게임</option>
+              <option value="">{t("모든 게임")}</option>
               {Object.entries(games).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
             <select
-              aria-label="말하기 언어 필터"
+              aria-label={t("말하기 언어 필터")}
               value={lang}
               onChange={(e) => {
                 setLang(e.target.value);
                 setNotice("");
               }}
             >
-              <option value="">모든 언어</option>
+              <option value="">{t("모든 언어")}</option>
               {Object.entries(languages).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
@@ -69,23 +71,25 @@ export function PublicParties() {
                 void query.refetch();
               }}
             >
-              {query.isError ? "다시 시도" : "새로고침"}
+              {query.isError ? t("다시 시도") : t("새로고침")}
             </button>
           </>
         )}
       </header>
-      {notice && <p role="alert">{notice}</p>}
+      {notice && <p role="alert">{t(notice)}</p>}
       {login ? (
         <p>
-          로그인한 회원만 공개 파티를 찾을 수 있어요.{" "}
-          <Link to="/screens/login">로그인</Link>
+          {t("로그인한 회원만 공개 파티를 찾을 수 있어요.")}{" "}
+          <Link to="/screens/login">{t("로그인")}</Link>
         </p>
       ) : query.isError ? (
-        <p role="status">목록을 불러오지 못했어요. 다시 시도해 주세요.</p>
+        <p role="status">
+          {t("목록을 불러오지 못했어요. 다시 시도해 주세요.")}
+        </p>
       ) : query.isPending ? (
-        <p role="status">빈자리가 있는 파티를 찾고 있어요.</p>
+        <p role="status">{t("빈자리가 있는 파티를 찾고 있어요.")}</p>
       ) : query.data.pages[0].items.length === 0 ? (
-        <p role="status">조건에 맞는 빈자리가 없어요.</p>
+        <p role="status">{t("조건에 맞는 빈자리가 없어요.")}</p>
       ) : (
         <>
           <ul>
@@ -96,21 +100,22 @@ export function PublicParties() {
                   <div>
                     <strong>{item.name}</strong>
                     <p>
-                      {gameName(item.game)} ·{" "}
+                      {t(gameName(item.game))} ·{" "}
                       {item.langs.map((key) => languages[key]).join(" · ")}
                     </p>
                   </div>
                   <span>
-                    {item.participants} / {item.capacity}명 · 빈자리{" "}
-                    {item.capacity - item.participants}명
+                    {item.participants} / {item.capacity}
+                    {t("명 · 빈자리")} {item.capacity - item.participants}
+                    {t("명")}
                   </span>
                   <button
                     type="button"
                     className="btn pri"
                     onClick={() => join(item.inviteCode)}
-                    aria-label={item.name + " 참여하기"}
+                    aria-label={item.name + " " + t("참여하기")}
                   >
-                    참여하기
+                    {t("참여하기")}
                   </button>
                 </li>
               ))}
@@ -122,7 +127,7 @@ export function PublicParties() {
               disabled={query.isFetching}
               onClick={() => void query.fetchNextPage()}
             >
-              {query.isFetchingNextPage ? "불러오는 중…" : "더 보기"}
+              {query.isFetchingNextPage ? t("불러오는 중…") : t("더 보기")}
             </button>
           )}
         </>

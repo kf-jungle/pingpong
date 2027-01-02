@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleCheck, Info } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -33,28 +34,29 @@ const titles = {
 type Props = { target: ReportTarget; close: () => void };
 
 export function ReportDialog({ target, close }: Props) {
+  const { t } = useDisplay();
   const member = useMember();
   const [reporter] = useState(member?.userId);
   const inRoom = useSession((s) => !!s.current);
   if (!member)
     return (
-      <RoomDialog title="로그인이 필요해요" close={close}>
+      <RoomDialog title={t("로그인이 필요해요")} close={close}>
         <p role="alert">
           {inRoom
-            ? "방에서 나간 뒤 로그인해 주세요."
-            : "회원만 신고할 수 있어요."}
+            ? t("방에서 나간 뒤 로그인해 주세요.")
+            : t("회원만 신고할 수 있어요.")}
         </p>
         {!inRoom && (
           <Link to="/screens/login" onClick={close}>
-            로그인
+            {t("로그인")}
           </Link>
         )}
       </RoomDialog>
     );
   if (reporter !== member.userId)
     return (
-      <RoomDialog title="계정이 변경됐어요" close={close}>
-        <p role="alert">창을 닫고 신고할 대상을 다시 선택해 주세요.</p>
+      <RoomDialog title={t("계정이 변경됐어요")} close={close}>
+        <p role="alert">{t("창을 닫고 신고할 대상을 다시 선택해 주세요.")}</p>
       </RoomDialog>
     );
   if (
@@ -81,6 +83,7 @@ export function ReportDialog({ target, close }: Props) {
 }
 
 function Submission({ target, reporter, close }: Props & { reporter: string }) {
+  const { t } = useDisplay();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -139,24 +142,24 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
     }
   }
   return (
-    <RoomDialog title={titles[target.kind]} close={dismiss}>
+    <RoomDialog title={t(titles[target.kind])} close={dismiss}>
       {done || blocked ? (
         <div className="report-result">
           {done ? (
             <p role="status">
               <CircleCheck aria-hidden="true" size={23} />
-              신고가 접수됐어요.
+              {t("신고가 접수됐어요.")}
             </p>
           ) : (
             <p role="alert">
               {blocked === "changed"
-                ? "계정이 변경됐어요. 신고할 대상을 다시 선택해 주세요."
-                : "로그인이 풀렸어요. 방에서 나간 뒤 다시 로그인해 주세요."}
+                ? t("계정이 변경됐어요. 신고할 대상을 다시 선택해 주세요.")
+                : t("로그인이 풀렸어요. 방에서 나간 뒤 다시 로그인해 주세요.")}
             </p>
           )}
           <footer className="cr-actions">
             <button type="button" className="cr-primary" onClick={dismiss}>
-              확인
+              {t("확인")}
             </button>
           </footer>
         </div>
@@ -190,6 +193,7 @@ export function ReportForm({
   error?: string;
   reset?: () => void;
 }) {
+  const { t } = useDisplay();
   const [author, setAuthor] = useState(false);
   const [reason, select] = useState<Reason | null>(null);
   const [description, describe] = useState("");
@@ -234,13 +238,13 @@ export function ReportForm({
         {target.kind === "MESSAGE" && <p dir="auto">{target.preview}</p>}
         {target.kind === "MESSAGE" && target.inviteRoomName && (
           <p>
-            초대받은 방 · <bdi>{target.inviteRoomName}</bdi>
+            {t("초대받은 방 ·")} <bdi>{target.inviteRoomName}</bdi>
           </p>
         )}
       </div>
       {target.kind === "MESSAGE" && (
         <fieldset disabled={busy} className="report-tabs">
-          <legend className="sr-only">신고 대상</legend>
+          <legend className="sr-only">{t("신고 대상")}</legend>
           {["메시지", "작성자"].map((label, index) => (
             <button
               key={label}
@@ -255,13 +259,13 @@ export function ReportForm({
                 }
               }}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </fieldset>
       )}
       <fieldset className="report-reasons" disabled={busy}>
-        <legend>신고 사유</legend>
+        <legend>{t("신고 사유")}</legend>
         <div>
           {reportReasons[kind].map((code) => (
             <label key={code}>
@@ -275,21 +279,22 @@ export function ReportForm({
                   reset?.();
                 }}
               />
-              {reasonLabels[code]}
+              {t(reasonLabels[code])}
             </label>
           ))}
         </div>
       </fieldset>
       <div className="report-details">
         <div>
-          <label htmlFor={id}>상세 설명</label>{" "}
-          <span>{required ? "필수" : "선택"}</span>
+          <label htmlFor={id}>{t("상세 설명")}</label>{" "}
+          <span>{required ? t("필수") : t("선택")}</span>
           <span id={id + "-count"}>{size} / 500</span>
         </div>
         {target.kind === "MESSAGE" && target.inviteRoomName && (
           <small>
-            초대 메시지의 방 이름은 자동 저장되지 않아요. 필요하면 상세 설명에
-            적어 주세요.
+            {t(
+              "초대 메시지의 방 이름은 자동 저장되지 않아요. 필요하면 상세 설명에 적어 주세요.",
+            )}
           </small>
         )}
         <textarea
@@ -302,8 +307,8 @@ export function ReportForm({
           aria-describedby={id + "-count"}
           placeholder={
             required
-              ? "신고 사유를 직접 입력해 주세요."
-              : "필요한 내용만 적어 주세요."
+              ? t("신고 사유를 직접 입력해 주세요.")
+              : t("필요한 내용만 적어 주세요.")
           }
           onChange={(e) => {
             describe(e.target.value);
@@ -313,10 +318,10 @@ export function ReportForm({
         {invalid && (
           <p role="alert">
             {size > 500
-              ? "500자 이내로 입력해 주세요."
+              ? t("500자 이내로 입력해 주세요.")
               : description.includes("\0")
-                ? "사용할 수 없는 문자가 있어요."
-                : "기타 사유는 상세 설명을 입력해 주세요."}
+                ? t("사용할 수 없는 문자가 있어요.")
+                : t("기타 사유는 상세 설명을 입력해 주세요.")}
           </p>
         )}
       </div>
@@ -324,17 +329,21 @@ export function ReportForm({
         <Info size={16} aria-hidden="true" />
         <span>
           {kind === "MESSAGE"
-            ? "신고한 메시지 한 건의 원문과 작성자 번호는 글이 삭제돼도 접수 후 90일간 보관해요."
+            ? t(
+                "신고한 메시지 한 건의 원문과 작성자 번호는 글이 삭제돼도 접수 후 90일간 보관해요.",
+              )
             : subject.kind === "VOICE"
-              ? "게스트는 신고 대상에서 제외돼요. 음성이나 자막은 저장하지 않고 신고 내역만 90일간 보관해요."
-              : "신고 내역은 접수 후 90일간 보관해요."}
+              ? t(
+                  "게스트는 신고 대상에서 제외돼요. 음성이나 자막은 저장하지 않고 신고 내역만 90일간 보관해요.",
+                )
+              : t("신고 내역은 접수 후 90일간 보관해요.")}
         </span>
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       <footer className="cr-actions">
         {close && (
           <button type="button" onClick={close}>
-            취소
+            {t("취소")}
           </button>
         )}
         <button
@@ -342,7 +351,7 @@ export function ReportForm({
           className="cr-primary"
           disabled={!send || busy || !reason || invalid}
         >
-          {busy ? "접수 중…" : "신고하기"}
+          {busy ? t("접수 중…") : t("신고하기")}
         </button>
       </footer>
     </form>

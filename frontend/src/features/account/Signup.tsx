@@ -30,6 +30,7 @@ function SignupPage({
   title: string;
   children: ReactNode;
 }) {
+  const { t: tr } = useDisplay();
   return (
     <div className="gt gt-c stp entry-consent">
       <section className="gt-l t-b">
@@ -39,7 +40,7 @@ function SignupPage({
         <div className="x-gp">
           <ol
             className="gt-steps"
-            aria-label={`${steps.length}단계 중 ${step}단계`}
+            aria-label={tr("{0}단계 중 {1}단계", steps.length, step)}
           >
             {steps.map((name, i) => (
               <li
@@ -58,7 +59,7 @@ function SignupPage({
       <section className="gt-r t-m">
         <div className="gt-in">
           <header>
-            <h1>{title}</h1>
+            <h1>{tr(title)}</h1>
           </header>
           {children}
         </div>
@@ -103,10 +104,12 @@ export function SignupProfile() {
   return (
     <SignupPage step={1} title={t("친구에게 보일 모습")}>
       {signup.isPending ? (
-        <p role="status">가입 정보를 확인하고 있어요.</p>
+        <p role="status">{t("가입 정보를 확인하고 있어요.")}</p>
       ) : signup.isError ? (
         <>
-          <p role="alert">가입 정보를 확인하지 못했어요. 다시 시도해 주세요.</p>
+          <p role="alert">
+            {t("가입 정보를 확인하지 못했어요. 다시 시도해 주세요.")}
+          </p>
           <button
             type="button"
             className="btn big blk"
@@ -134,12 +137,15 @@ export function SignupProfile() {
             void navigate("/screens/consent");
           }}
         >
-          <p className="mut">{signup.data.email} 계정으로 가입해요.</p>
+          <p className="mut">
+            {signup.data.email} {t("계정으로 가입해요.")}
+          </p>
           <div className="row g24">
             <RoomAvatar nickname={nickname} />
             <p className="hint">
-              사진 대신 닉네임의 첫 글자를 기본 이미지로 보여 줘요. 사진
-              올리기는 준비 중이에요.
+              {t(
+                "사진 대신 닉네임의 첫 글자를 기본 이미지로 보여 줘요. 사진 올리기는 준비 중이에요.",
+              )}
             </p>
           </div>
           <label className="fld">
@@ -160,12 +166,13 @@ export function SignupProfile() {
           </label>
           {error && (
             <p className="entry-error" role="alert" id="signup-nickname-error">
-              {error}
+              {t(error)}
             </p>
           )}
           <p className="hint">
-            같은 이름이 있어도 뒤에 붙는 번호로 구분해요. 번호는 가입할 때
-            정해져요.
+            {t(
+              "같은 이름이 있어도 뒤에 붙는 번호로 구분해요. 번호는 가입할 때 정해져요.",
+            )}
           </p>
           {signup.data.passwordRequired && (
             <PasswordField
@@ -292,11 +299,11 @@ export function SignupConsent() {
                 }
               />
               <span>
-                {title} <span className="mut">(필수)</span>
+                {t(title)} <span className="mut">{t("(필수)")}</span>
               </span>
             </label>
             <ConsentNotice
-              title={title}
+              title={t(title)}
               paragraphs={paragraphs}
               version={notice.version}
             />
@@ -312,25 +319,29 @@ export function SignupConsent() {
               aria-describedby="signup-auto-voice"
             />
             <span>
-              내 목소리로 통역하기 <span className="mut">(선택)</span>
+              {t("내 목소리로 통역하기")}{" "}
+              <span className="mut">{t("(선택)")}</span>
             </span>
           </label>
         </div>
         <p className="mut sm" id="signup-auto-voice">
-          첫 통화에서 내 말소리 3초를 녹음해요. 원본은 삭제하고 목소리 특징만
-          계정에 저장해 다음 통화에도 사용해요. 설정에서 끄거나 삭제할 수
-          있어요.
+          {t(
+            "첫 통화에서 내 말소리 3초를 녹음해요. 원본은 삭제하고 목소리 특징만 계정에 저장해 다음 통화에도 사용해요. 설정에서 끄거나 삭제할 수 있어요.",
+          )}
         </p>
         {attempted && missing.length > 0 && (
           <p role="alert" className="entry-error">
-            {missing.map(([, title]) => title).join(", ")} 항목에 동의해 주세요.
+            {missing.map(([, title]) => title).join(", ")}{" "}
+            {t("항목에 동의해 주세요.")}
           </p>
         )}
         {signup.isError && (
           <p role="alert" className="entry-error">
             {signup.error instanceof ApiError && signup.error.status < 500
-              ? accountError(signup.error)
-              : "가입 결과를 확인하지 못했어요. 다시 시도해도 계정은 하나만 만들어져요."}
+              ? t(accountError(signup.error))
+              : t(
+                  "가입 결과를 확인하지 못했어요. 다시 시도해도 계정은 하나만 만들어져요.",
+                )}
           </p>
         )}
         <div className="gt-f">
@@ -340,14 +351,14 @@ export function SignupConsent() {
             disabled={signup.isPending}
             onClick={() => void navigate("/screens/profile-setup")}
           >
-            뒤로
+            {t("뒤로")}
           </button>
           <button
             className="btn pri big"
             type="submit"
             disabled={signup.isPending}
           >
-            {signup.isPending ? "가입하는 중…" : "가입하기"}
+            {signup.isPending ? t("가입하는 중…") : t("가입하기")}
           </button>
         </div>
       </form>

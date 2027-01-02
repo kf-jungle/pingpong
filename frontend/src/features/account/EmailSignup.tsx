@@ -66,7 +66,9 @@ export function EmailSignup() {
           {t("메일로 받은 인증번호를 확인한 뒤 비밀번호와 닉네임을 정해요.")}
         </p>
       }
-      sentNotice="메일이 오지 않으면 스팸함과 이메일 주소를 확인해 주세요. 이미 가입한 이메일에는 인증번호 대신 로그인 방법을 보내요."
+      sentNotice={t(
+        "메일이 오지 않으면 스팸함과 이메일 주소를 확인해 주세요. 이미 가입한 이메일에는 인증번호 대신 로그인 방법을 보내요.",
+      )}
     >
       {(email) => <VerifyCode email={email} />}
     </EmailCode>

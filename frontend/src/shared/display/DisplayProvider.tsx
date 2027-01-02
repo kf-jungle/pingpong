@@ -35,7 +35,8 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
       locale,
       selected,
       preview,
-      t: (key: string) => translate(locale, key),
+      t: (key: string, ...values: (string | number)[]) =>
+        translate(locale, key, ...values),
     }),
     [locale, selected],
   );

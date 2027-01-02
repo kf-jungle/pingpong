@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
@@ -24,6 +25,7 @@ const everything: ServerFilters = { name: "", game: "", official: false };
 
 /** 공개 서버를 찾아 초대 없이 들어가는 화면. */
 export function ServerSearch() {
+  const { t } = useDisplay();
   const member = useMember();
   return (
     <div className="pg-s web-content">
@@ -31,7 +33,9 @@ export function ServerSearch() {
         // 계정이 바뀌면 앞 계정의 검색과 가입 결과를 지운다.
         <Search key={member.userId} userId={member.userId} />
       ) : (
-        <p className="web-empty">로그인하면 공개 서버를 찾을 수 있어요.</p>
+        <p className="web-empty">
+          {t("로그인하면 공개 서버를 찾을 수 있어요.")}
+        </p>
       )}
     </div>
   );
@@ -43,6 +47,7 @@ function reveal(notice: HTMLElement | null) {
 }
 
 function Search({ userId }: { userId: string }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [filters, setFilters] = useState(everything);
@@ -83,7 +88,10 @@ function Search({ userId }: { userId: string }) {
     // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
     if (
       !window.confirm(
-        `'${server.name}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.`,
+        t(
+          "'{0}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.",
+          server.name,
+        ),
       )
     )
       return;
@@ -112,15 +120,15 @@ function Search({ userId }: { userId: string }) {
         <input
           type="search"
           className="rev-input"
-          aria-label="서버 이름"
-          placeholder="서버 이름"
+          aria-label={t("서버 이름")}
+          placeholder={t("서버 이름")}
           maxLength={maxNameLength}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
         {/* 가입하는 동안 조건을 바꾸면 끝난 뒤 새 서버로 가지 못한다. */}
         <button type="submit" className="btn" disabled={busy}>
-          찾기
+          {t("찾기")}
         </button>
         <label>
           <input
@@ -129,7 +137,7 @@ function Search({ userId }: { userId: string }) {
             checked={filters.official}
             onChange={(event) => search({ official: event.target.checked })}
           />
-          공식 서버만
+          {t("공식 서버만")}
         </label>
       </form>
       <GameTabs
@@ -142,44 +150,46 @@ function Search({ userId }: { userId: string }) {
         (joined(join.variables.serverId) ? (
           // 응답만 끊기고 가입은 됐다. 그사이 비공개가 되면 카드가 사라지므로 여기서도 연다.
           <p key="joined" ref={reveal} role="status">
-            서버에 들어갔어요.{" "}
+            {t("서버에 들어갔어요.")}{" "}
             <Link
               to={serverPath(join.variables.serverId)}
               state={{ openMenu: true }}
             >
-              서버 열기
+              {t("서버 열기")}
             </Link>
           </p>
         ) : (
           <p ref={reveal} role="alert">
-            {publicJoinError(join.error)}
+            {t(publicJoinError(join.error))}
           </p>
         ))}
       {found.isError ? (
         <Retry
-          text="공개 서버를 불러오지 못했어요."
+          text={t("공개 서버를 불러오지 못했어요.")}
           retry={() => void found.refetch()}
         />
       ) : // 내 서버를 알기 전에 그리면 참여하기가 잠깐 보였다가 열기로 바뀐다.
       found.isPending || mine.isPending ? (
-        <p role="status">공개 서버를 찾고 있어요.</p>
+        <p role="status">{t("공개 서버를 찾고 있어요.")}</p>
       ) : found.data.length === 0 ? (
         <p role="status">
           {filters.name || filters.game || filters.official
-            ? "조건에 맞는 공개 서버가 없어요."
-            : "아직 공개 서버가 없어요."}
+            ? t("조건에 맞는 공개 서버가 없어요.")
+            : t("아직 공개 서버가 없어요.")}
         </p>
       ) : (
         <>
           {!mine.data && (
             <Retry
-              text="이미 들어간 서버를 구분하지 못했어요. 참여하기를 눌러도 그대로 열려요."
+              text={t(
+                "이미 들어간 서버를 구분하지 못했어요. 참여하기를 눌러도 그대로 열려요.",
+              )}
               retry={() => void mine.refetch()}
             />
           )}
           <ul
             className="dsc server-cards"
-            aria-label="공개 서버"
+            aria-label={t("공개 서버")}
             aria-busy={found.isFetching}
           >
             {found.data.map((server) => (
@@ -190,21 +200,21 @@ function Search({ userId }: { userId: string }) {
                     className="btn blk"
                     to={serverPath(server.serverId)}
                     state={{ openMenu: true }}
-                    aria-label={server.name + " 열기"}
+                    aria-label={server.name + " " + t("열기")}
                   >
-                    열기
+                    {t("열기")}
                   </Link>
                 ) : (
                   <button
                     type="button"
                     className="btn blk pri"
                     disabled={busy}
-                    aria-label={server.name + " 참여하기"}
+                    aria-label={server.name + " " + t("참여하기")}
                     onClick={() => open(server)}
                   >
                     {busy && join.variables?.serverId === server.serverId
-                      ? "들어가는 중…"
-                      : "참여하기"}
+                      ? t("들어가는 중…")
+                      : t("참여하기")}
                   </button>
                 )}
               </li>
@@ -213,7 +223,10 @@ function Search({ userId }: { userId: string }) {
         </>
       )}
       {(found.data?.length ?? 0) >= maxPublicServers && (
-        <p>{maxPublicServers}개까지만 보여요. 이름이나 게임으로 좁혀 보세요.</p>
+        <p>
+          {maxPublicServers}
+          {t("개까지만 보여요. 이름이나 게임으로 좁혀 보세요.")}
+        </p>
       )}
       {read && rules && (
         <RulesDialog
@@ -231,6 +244,7 @@ function Search({ userId }: { userId: string }) {
 }
 
 function About({ server }: { server: PublicServer }) {
+  const { t } = useDisplay();
   return (
     <>
       <GameCover game={server.game} />
@@ -242,18 +256,21 @@ function About({ server }: { server: PublicServer }) {
         {server.official && (
           <span className="server-official">
             <BadgeCheck size={15} aria-hidden="true" />
-            공식
+            {t("공식")}
           </span>
         )}
       </div>
       <p className="mut">
-        {server.game ? gameName(server.game) : "게임을 정하지 않음"}
+        {server.game ? t(gameName(server.game)) : t("게임을 정하지 않음")}
       </p>
       <p className="gin">
-        <span>멤버 {server.memberCount}명</span>
+        <span>
+          {t("멤버")} {server.memberCount}
+          {t("명")}
+        </span>
         {server.langs.map((lang) => (
           <span className="lang" key={lang}>
-            {languages[lang]}
+            {t(languages[lang])}
           </span>
         ))}
       </p>

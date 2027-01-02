@@ -75,13 +75,13 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                       {t("인증번호 받기")}
                     </button>
                     <p className="sm mut">
-                      {"비밀번호를 쓰는 계정인가요? "}
+                      {t("비밀번호를 쓰는 계정인가요?") + " "}
                       <button
                         className="btn lnk sm"
                         type="button"
                         data-go="password"
                       >
-                        비밀번호로 로그인
+                        {t("비밀번호로 로그인")}
                       </button>
                     </p>
                   </>

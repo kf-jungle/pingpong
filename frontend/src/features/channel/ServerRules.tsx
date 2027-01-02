@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { OnboardingForm } from "./OnboardingForm";
 import type { Channel, Onboarding } from "./serverApi";
 import { useSeenRules } from "./onboardingApi";
@@ -29,14 +30,15 @@ function Rules({
   serverId: string;
   onboarding: Onboarding;
 }) {
+  const { t } = useDisplay();
   useSeenRules(serverId, onboarding);
   return (
-    <section className="server-rules" aria-label="서버 규칙">
-      <b>서버 규칙</b>
+    <section className="server-rules" aria-label={t("서버 규칙")}>
+      <b>{t("서버 규칙")}</b>
       {onboarding.rules ? (
         <p className="server-rules-text">{onboarding.rules}</p>
       ) : (
-        <p className="mut">아직 규칙이 없어요.</p>
+        <p className="mut">{t("아직 규칙이 없어요.")}</p>
       )}
     </section>
   );

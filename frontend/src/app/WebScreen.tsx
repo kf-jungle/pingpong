@@ -46,8 +46,9 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
           {id === "device-check" ? (
             <>
               <p className="mut">
-                스피커 소리를 확인하세요. 마이크는 통화에 연결한 뒤 직접 켤 수
-                있어요.
+                {t(
+                  "스피커 소리를 확인하세요. 마이크는 통화에 연결한 뒤 직접 켤 수 있어요.",
+                )}
               </p>
               <SpeakerTest />
             </>

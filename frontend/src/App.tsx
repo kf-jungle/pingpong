@@ -1,3 +1,4 @@
+import { useDisplay } from "./shared/display/language";
 import { DisplayProvider } from "./shared/display/DisplayProvider";
 import { NotificationCenter } from "./features/settings/NotificationCenter";
 import { lazy, Suspense, useEffect } from "react";
@@ -109,6 +110,7 @@ function Routes() {
 }
 
 function Pages() {
+  const { t } = useDisplay();
   // 안내만 읽는 화면이다. 로그인 확인이나 방 연결을 시작하지 않는다.
   if (useLocation().pathname === "/privacy") return <PrivacyNotice />;
   return (
@@ -118,7 +120,7 @@ function Pages() {
         <Suspense
           fallback={
             <span className="sr-only" role="status">
-              화면을 여는 중
+              {t("화면을 여는 중")}
             </span>
           }
         >

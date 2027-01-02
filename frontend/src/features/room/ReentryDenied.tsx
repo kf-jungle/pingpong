@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { partyListPath } from "../party/partyNavigation";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -14,6 +15,7 @@ export function ReentryDenied({
   code: string;
   error: ApiError;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const { state } = useLocation();
   const cleanup = useRef<{ code: string; done: Promise<void> } | null>(null);
@@ -33,10 +35,10 @@ export function ReentryDenied({
     });
   }
   return (
-    <RoomDialog title="이 방에 입장할 수 없어요" close={returnHome}>
-      <p>{roomError(error)}</p>
+    <RoomDialog title={t("이 방에 입장할 수 없어요")} close={returnHome}>
+      <p>{t(roomError(error))}</p>
       <button type="button" className="cr-primary" onClick={returnHome}>
-        확인
+        {t("확인")}
       </button>
     </RoomDialog>
   );

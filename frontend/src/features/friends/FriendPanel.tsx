@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -40,13 +41,14 @@ function Profile({
   detail: string;
   children?: ReactNode;
 }) {
+  const { t } = useDisplay();
   return (
     <li className="friend-row">
       <RoomAvatar nickname={person.nickname} />
       <div>
         <strong>{person.nickname}</strong>{" "}
         <span className="mut">#{person.tag}</span>
-        <small>{detail}</small>
+        <small>{t(detail)}</small>
       </div>
       {children}
     </li>
@@ -60,6 +62,7 @@ function AddFriend({
   pending?: boolean;
   send?: (name: string, tag: string) => void;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const inRoom = useSession((s) => !!s.current);
   const [draft] = useState(() => {
@@ -89,22 +92,24 @@ function AddFriend({
     >
       {!send && (
         <p>
-          친구 요청은 회원만 보낼 수 있어요. 상대 닉네임과 식별번호는 이 탭에
-          임시 저장돼요. 30분 안에 로그인하면 복원되고, 방에 새로 입장하면
-          삭제돼요.{" "}
+          {t(
+            "친구 요청은 회원만 보낼 수 있어요. 상대 닉네임과 식별번호는 이 탭에 임시 저장돼요. 30분 안에 로그인하면 복원되고, 방에 새로 입장하면 삭제돼요.",
+          )}{" "}
           {inRoom
-            ? "상대를 저장한 뒤 방에서 나가 로그인해 주세요."
-            : "로그인하거나 가입한 후 상대를 확인하고 요청을 보내세요."}
+            ? t("상대를 저장한 뒤 방에서 나가 로그인해 주세요.")
+            : t("로그인하거나 가입한 후 상대를 확인하고 요청을 보내세요.")}
         </p>
       )}
-      {draft && <p>로그인 전에 입력한 상대를 확인한 뒤 요청을 보내세요.</p>}
+      {draft && (
+        <p>{t("로그인 전에 입력한 상대를 확인한 뒤 요청을 보내세요.")}</p>
+      )}
       <div className="friend-fields">
         <label className="fld">
-          닉네임
+          {t("닉네임")}
           <input
             className="rev-input"
             required
-            placeholder="20자 이내"
+            placeholder={t("20자 이내")}
             autoComplete="off"
             disabled={pending}
             value={nickname}
@@ -112,11 +117,11 @@ function AddFriend({
           />
         </label>
         <label className="fld">
-          식별번호
+          {t("식별번호")}
           <input
             className="rev-input"
             required
-            placeholder="숫자 4자리"
+            placeholder={t("숫자 4자리")}
             inputMode="numeric"
             autoComplete="off"
             pattern="[0-9]{4}"
@@ -128,23 +133,24 @@ function AddFriend({
         </label>
         <button className="btn pri" type="submit" disabled={pending || !valid}>
           {send
-            ? "친구 요청 보내기"
+            ? t("친구 요청 보내기")
             : inRoom
-              ? "저장하고 방으로 돌아가기"
-              : "로그인·가입 후 계속"}
+              ? t("저장하고 방으로 돌아가기")
+              : t("로그인·가입 후 계속")}
         </button>
       </div>
       {nickname && !friendDraft.shape.nickname.safeParse(nickname).success && (
         <p role="alert">
-          닉네임은 앞뒤 공백을 제외하고 1~20자로 입력해 주세요. 잘못된 문자는
-          사용할 수 없어요.
+          {t(
+            "닉네임은 앞뒤 공백을 제외하고 1~20자로 입력해 주세요. 잘못된 문자는 사용할 수 없어요.",
+          )}
         </p>
       )}
       {saveFailed && (
         <p role="alert">
-          이 브라우저에서 입력을 저장할 수 없어요.{" "}
+          {t("이 브라우저에서 입력을 저장할 수 없어요.")}{" "}
           <Link to={inRoom ? "/rooms/current" : "/screens/login"}>
-            로그인 후 다시 입력하기
+            {t("로그인 후 다시 입력하기")}
           </Link>
         </p>
       )}
@@ -153,42 +159,43 @@ function AddFriend({
 }
 
 export function FriendPanel({ requests }: { requests: boolean }) {
+  const { t } = useDisplay();
   const member = useMember();
   const current = useSession((s) => s.current);
   return (
     <div className="pg-s web-content friend-panel">
-      <nav className="fb" aria-label="관련 화면">
+      <nav className="fb" aria-label={t("관련 화면")}>
         <Link
           className="btn"
           to={requests ? "/screens/friends" : "/screens/friend-requests"}
         >
-          {requests ? "친구 목록" : "친구 요청"}
+          {requests ? t("친구 목록") : t("친구 요청")}
         </Link>
         {!requests && (
           <>
             <Link className="btn" to="/screens/dm-group">
-              그룹 대화 만들기
+              {t("그룹 대화 만들기")}
             </Link>
             <Link className="btn" to="/screens/blocked">
-              차단 목록
+              {t("차단 목록")}
             </Link>
           </>
         )}
         {!current && !member && (
           <Link className="btn" to="/screens/login">
-            로그인
+            {t("로그인")}
           </Link>
         )}
         {current && !member && (
           <Link className="btn" to="/rooms/current">
-            방으로 돌아가기
+            {t("방으로 돌아가기")}
           </Link>
         )}
       </nav>
       {member ? (
         <>
           <p>
-            내 프로필{" "}
+            {t("내 프로필")}{" "}
             <strong>
               {member.nickname} #{member.tag}
             </strong>
@@ -213,6 +220,7 @@ function MemberPanel({
   userId: string;
   requests: boolean;
 }) {
+  const { t } = useDisplay();
   const [search, setSearch] = useState("");
   const [report, setReport] = useState<Friend | null>(null);
   const [remove, setRemove] = useState<Friend | null>(null);
@@ -270,8 +278,8 @@ function MemberPanel({
           <input
             type="search"
             className="rev-input"
-            aria-label="친구 검색"
-            placeholder="닉네임 또는 식별번호 검색"
+            aria-label={t("친구 검색")}
+            placeholder={t("닉네임 또는 식별번호 검색")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -285,25 +293,27 @@ function MemberPanel({
             void query.refetch();
           }}
         >
-          새로고침
+          {t("새로고침")}
         </button>
       </div>
-      {action.isError && <p role="alert">{friendError(action.error)}</p>}
-      {action.isSuccess && <p role="status">{action.data}</p>}
+      {action.isError && <p role="alert">{t(friendError(action.error))}</p>}
+      {action.isSuccess && <p role="status">{t(action.data)}</p>}
       {open.isError && (
         <p role="alert">
-          {dmError(open.error)}{" "}
-          {entryOutcomeUnknown(open.error) && "메시지를 다시 눌러 주세요."}
+          {t(dmError(open.error))}{" "}
+          {entryOutcomeUnknown(open.error) && t("메시지를 다시 눌러 주세요.")}
         </p>
       )}
-      {query.isPending && <p role="status">목록을 불러오고 있어요.</p>}
-      {query.isError && <p role="alert">{friendError(query.error)}</p>}
+      {query.isPending && <p role="status">{t("목록을 불러오고 있어요.")}</p>}
+      {query.isError && <p role="alert">{t(friendError(query.error))}</p>}
       {data && "received" in data && (
         <>
           <section>
-            <h2>받은 요청 · {data.received.length}</h2>
+            <h2>
+              {t("받은 요청 ·")} {data.received.length}
+            </h2>
             {!data.received.length && (
-              <p className="mut">받은 친구 요청이 없어요.</p>
+              <p className="mut">{t("받은 친구 요청이 없어요.")}</p>
             )}
             <ul>
               {data.received.map((item) => (
@@ -319,7 +329,7 @@ function MemberPanel({
                       action.mutate(() => answerRequest(item.requestId, true))
                     }
                   >
-                    수락
+                    {t("수락")}
                   </button>
                   <button
                     className="btn"
@@ -328,23 +338,25 @@ function MemberPanel({
                       action.mutate(() => answerRequest(item.requestId, false))
                     }
                   >
-                    거절
+                    {t("거절")}
                   </button>
                   <button
                     className="btn"
                     disabled={busy}
                     onClick={() => setBlock(item.fromUser)}
                   >
-                    차단
+                    {t("차단")}
                   </button>
                 </Profile>
               ))}
             </ul>
           </section>
           <section>
-            <h2>보낸 요청 · {data.sent.length}</h2>
+            <h2>
+              {t("보낸 요청 ·")} {data.sent.length}
+            </h2>
             {!data.sent.length && (
-              <p className="mut">보낸 친구 요청이 없어요.</p>
+              <p className="mut">{t("보낸 친구 요청이 없어요.")}</p>
             )}
             <ul>
               {data.sent.map((item) => (
@@ -360,10 +372,14 @@ function MemberPanel({
       )}
       {data && "items" in data && (
         <section>
-          <h2>친구 목록 · {friends.length}</h2>
+          <h2>
+            {t("친구 목록 ·")} {friends.length}
+          </h2>
           {!friends.length && (
             <p className="web-empty">
-              {filter ? "검색 결과가 없어요." : "아직 추가한 친구가 없어요."}
+              {filter
+                ? t("검색 결과가 없어요.")
+                : t("아직 추가한 친구가 없어요.")}
             </p>
           )}
           <ul>
@@ -391,32 +407,32 @@ function MemberPanel({
                   }}
                 >
                   {open.isPending && open.variables.userId === person.userId
-                    ? "여는 중…"
-                    : "메시지"}
+                    ? t("여는 중…")
+                    : t("메시지")}
                 </button>
                 <button
                   className="btn"
                   disabled={busy}
                   onClick={() => setRemove(person)}
                 >
-                  친구 삭제
+                  {t("친구 삭제")}
                 </button>
                 <button
                   className="btn"
                   disabled={busy}
                   onClick={() => setBlock(person)}
                 >
-                  차단
+                  {t("차단")}
                 </button>
                 {person.userId !== userId && (
                   <button
                     type="button"
                     className="btn"
                     aria-label={
-                      person.nickname + "#" + person.tag + " 계정 신고"
+                      person.nickname + "#" + person.tag + " " + t("계정 신고")
                     }
                     aria-haspopup="dialog"
-                    title="계정 신고"
+                    title={t("계정 신고")}
                     onClick={() => setReport(person)}
                   >
                     <Flag size={16} aria-hidden="true" />
@@ -439,13 +455,13 @@ function MemberPanel({
         />
       )}
       {remove && (
-        <RoomDialog title="친구 삭제" close={() => setRemove(null)}>
+        <RoomDialog title={t("친구 삭제")} close={() => setRemove(null)}>
           <p>
-            {remove.nickname} #{remove.tag}님을 삭제하면 서로의 친구 목록에서
-            사라져요.
+            {remove.nickname} #{remove.tag}
+            {t("님을 삭제하면 서로의 친구 목록에서 사라져요.")}
           </p>
           <footer className="cr-actions">
-            <button onClick={() => setRemove(null)}>취소</button>
+            <button onClick={() => setRemove(null)}>{t("취소")}</button>
             <button
               className="cr-destructive"
               onClick={() => {
@@ -453,7 +469,7 @@ function MemberPanel({
                 action.mutate(() => removeFriend(remove.userId));
               }}
             >
-              삭제
+              {t("삭제")}
             </button>
           </footer>
         </RoomDialog>

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 
 export function SpeakerTest({
@@ -11,6 +12,7 @@ export function SpeakerTest({
   volume?: number;
   onPlaying?: (playing: boolean) => void;
 }) {
+  const { t } = useDisplay();
   const active = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
@@ -78,11 +80,11 @@ export function SpeakerTest({
         disabled={disabled || playing}
         onClick={test}
       >
-        {playing ? "재생 중…" : "스피커 테스트"}
+        {playing ? t("재생 중…") : t("스피커 테스트")}
       </button>
       {message && (
         <p className="mut sm" role="status">
-          {message}
+          {t(message)}
         </p>
       )}
     </div>

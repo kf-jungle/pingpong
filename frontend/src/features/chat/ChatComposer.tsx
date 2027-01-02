@@ -92,13 +92,13 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           className="chat-people"
           id={popup}
           role="group"
-          aria-label="멘션할 멤버"
+          aria-label={t("멘션할 멤버")}
         >
           {matches.length === 0 ? (
             <span role="status">
               {members.length
-                ? "일치하는 멤버가 없어요."
-                : "멘션할 수 있는 멤버가 없어요."}
+                ? t("일치하는 멤버가 없어요.")
+                : t("멘션할 수 있는 멤버가 없어요.")}
             </span>
           ) : (
             matches.map((member, i) => (
@@ -242,7 +242,9 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         </button>
       </div>
       {body.length > 4000 ? (
-        <small role="alert">멘션을 포함해 4,000자까지 보낼 수 있어요.</small>
+        <small role="alert">
+          {t("멘션을 포함해 4,000자까지 보낼 수 있어요.")}
+        </small>
       ) : (
         <small className="chat-keys">
           {t("Enter 전송 · Shift + Enter 줄바꿈")}

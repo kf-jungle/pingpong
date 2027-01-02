@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import {
   useIsMutating,
@@ -43,6 +44,7 @@ function RoleForm({
   onSave: (details: Partial<RoleDetails>) => void;
   onCancel: () => void;
 }) {
+  const { t } = useDisplay();
   const [name, setName] = useState(role?.name ?? "");
   return (
     <form
@@ -85,20 +87,20 @@ function RoleForm({
       }}
     >
       <fieldset disabled={busy}>
-        <legend>{role ? "역할 수정" : "새 역할"}</legend>
+        <legend>{role ? t("역할 수정") : t("새 역할")}</legend>
         <div className="role-fields">
           <label>
-            역할 이름
+            {t("역할 이름")}
             <input
               required
               maxLength={40}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="예: 운영진"
+              placeholder={t("예: 운영진")}
             />
           </label>
           <label>
-            역할 색상
+            {t("역할 색상")}
             <input
               type="color"
               name="color"
@@ -113,7 +115,7 @@ function RoleForm({
               name="members"
               defaultChecked={role?.manageMembers}
             />
-            멤버 관리
+            {t("멤버 관리")}
           </label>
           <label>
             <input
@@ -121,7 +123,7 @@ function RoleForm({
               name="channels"
               defaultChecked={role?.manageChannels}
             />
-            채널 관리
+            {t("채널 관리")}
           </label>
           <label>
             <input
@@ -129,7 +131,7 @@ function RoleForm({
               name="invites"
               defaultChecked={role?.createInvites}
             />
-            초대하기
+            {t("초대하기")}
           </label>
           <label>
             <input
@@ -137,7 +139,7 @@ function RoleForm({
               name="glossary"
               defaultChecked={role?.manageGlossary}
             />
-            용어집 관리
+            {t("용어집 관리")}
           </label>
           <label>
             <input
@@ -146,7 +148,7 @@ function RoleForm({
               defaultChecked={role?.manageMessages}
               aria-describedby="message-permission-hint"
             />
-            메시지 관리
+            {t("메시지 관리")}
           </label>
           <label>
             <input
@@ -154,19 +156,20 @@ function RoleForm({
               name="pins"
               defaultChecked={role?.pinMessages}
             />
-            메시지 고정
+            {t("메시지 고정")}
           </label>
         </div>
         <small id="message-permission-hint">
-          메시지 관리를 켜면 읽을 수 있는 채널에서 자신과 같거나 낮은 역할의
-          멤버가 쓴 글을 삭제할 수 있어요.
+          {t(
+            "메시지 관리를 켜면 읽을 수 있는 채널에서 자신과 같거나 낮은 역할의 멤버가 쓴 글을 삭제할 수 있어요.",
+          )}
         </small>
         <div className="role-options">
           <button type="button" onClick={onCancel}>
-            취소
+            {t("취소")}
           </button>
           <button className="cr-primary" disabled={!name.trim()}>
-            저장
+            {t("저장")}
           </button>
         </div>
       </fieldset>
@@ -208,6 +211,7 @@ function Dot({ color }: { color: string }) {
 }
 
 export function ServerRoles({ serverId }: { serverId: string }) {
+  const { t } = useDisplay();
   const [editing, setEditing] = useState<Role | "create" | null>(null);
   const client = useQueryClient();
   const queryKey = ["server-roles", serverId];
@@ -247,14 +251,16 @@ export function ServerRoles({ serverId }: { serverId: string }) {
   if (error)
     return (
       <>
-        <p role="alert">역할을 불러오지 못했어요. {message(error)}</p>
+        <p role="alert">
+          {t("역할을 불러오지 못했어요.")} {t(message(error))}
+        </p>
         <button disabled={isFetching} onClick={refresh}>
-          다시 시도
+          {t("다시 시도")}
         </button>
       </>
     );
   if (!data || !settings.isFetchedAfterMount)
-    return <p role="status">역할을 불러오고 있어요.</p>;
+    return <p role="status">{t("역할을 불러오고 있어요.")}</p>;
   const { roles, members, canAssignAdmin: owner } = data;
   const busy = saving || isFetching;
   const original = editing && editing !== "create" ? editing : undefined;
@@ -283,12 +289,16 @@ export function ServerRoles({ serverId }: { serverId: string }) {
     <div className="server-roles">
       <div className="cr-actions">
         <h2>
-          {data.serverName} <small>역할 {roles.length}개</small>
+          {data.serverName}{" "}
+          <small>
+            {t("역할")} {roles.length}
+            {t("개")}
+          </small>
         </h2>
         <div className="role-options">
           <button disabled={locked} onClick={refresh}>
             <RotateCw size={16} aria-hidden="true" />
-            새로고침
+            {t("새로고침")}
           </button>
           {owner && (
             <button
@@ -297,32 +307,35 @@ export function ServerRoles({ serverId }: { serverId: string }) {
               onClick={() => setEditing("create")}
             >
               <Plus size={16} aria-hidden="true" />
-              역할 만들기
+              {t("역할 만들기")}
             </button>
           )}
         </div>
       </div>
       <p>
-        목록 위쪽일수록 높은 역할이에요. 여러 역할을 맡으면 권한이 합쳐져요.
+        {t(
+          "목록 위쪽일수록 높은 역할이에요. 여러 역할을 맡으면 권한이 합쳐져요.",
+        )}
       </p>
       <small>
-        멤버 관리는 자신보다 낮은 멤버에게만, 채널 관리는 기존 채널에만
-        적용돼요. 초대하기는 서버 설정에서 정해진 사람만 초대하게 했을 때
-        필요해요. 용어집 관리는 서버 용어집을 저장하고 지울 수 있어요. 역할
-        변경은 서버 소유자만 가능해요.
+        {t(
+          "멤버 관리는 자신보다 낮은 멤버에게만, 채널 관리는 기존 채널에만 적용돼요. 초대하기는 서버 설정에서 정해진 사람만 초대하게 했을 때 필요해요. 용어집 관리는 서버 용어집을 저장하고 지울 수 있어요. 역할 변경은 서버 소유자만 가능해요.",
+        )}
       </small>
       {busy ? (
         <p role="status">
-          {saving ? "변경을 확인하고 있어요." : "목록을 갱신하고 있어요."}
+          {saving ? t("변경을 확인하고 있어요.") : t("목록을 갱신하고 있어요.")}
         </p>
       ) : change.error ? (
-        <p role="alert">{message(change.error)} 최신 목록을 확인해 주세요.</p>
+        <p role="alert">
+          {t(message(change.error))} {t("최신 목록을 확인해 주세요.")}
+        </p>
       ) : change.isSuccess ? (
-        <p role="status">변경 후 목록을 갱신했어요.</p>
+        <p role="status">{t("변경 후 목록을 갱신했어요.")}</p>
       ) : null}
       {formOpen && !current && editor()}
-      {!roles.length && !formOpen && <p>아직 만든 역할이 없어요.</p>}
-      <ol aria-label="역할 순위">
+      {!roles.length && !formOpen && <p>{t("아직 만든 역할이 없어요.")}</p>}
+      <ol aria-label={t("역할 순위")}>
         {roles.map((role) => (
           <li key={role.roleId}>
             {formOpen && current === role ? (
@@ -342,7 +355,8 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                       <button
                         key={step}
                         aria-label={
-                          role.name + (step < 0 ? " 위로" : " 아래로")
+                          role.name +
+                          (step < 0 ? " " + t("위로") : " " + t("아래로"))
                         }
                         disabled={
                           locked ||
@@ -369,25 +383,27 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                     ))}
                     <button
                       disabled={locked}
-                      aria-label={role.name + " 수정"}
+                      aria-label={role.name + " " + t("수정")}
                       onClick={() => setEditing(role)}
                     >
-                      수정
+                      {t("수정")}
                     </button>
                     <button
                       disabled={locked}
-                      aria-label={role.name + " 삭제"}
+                      aria-label={role.name + " " + t("삭제")}
                       onClick={() => {
                         if (
                           window.confirm(
-                            role.name +
-                              " 역할을 삭제할까요? 모든 멤버에게서 이 역할이 회수돼요.",
+                            t(
+                              "{0} 역할을 삭제할까요? 모든 멤버에게서 이 역할이 회수돼요.",
+                              role.name,
+                            ),
                           )
                         )
                           update(() => deleteRole(serverId, role.roleId));
                       }}
                     >
-                      삭제
+                      {t("삭제")}
                     </button>
                   </div>
                 )}
@@ -398,8 +414,8 @@ export function ServerRoles({ serverId }: { serverId: string }) {
       </ol>
       {roles.length > 0 && (
         <>
-          <h2>멤버별 역할</h2>
-          <ul aria-label="멤버별 역할">
+          <h2>{t("멤버별 역할")}</h2>
+          <ul aria-label={t("멤버별 역할")}>
             {members
               .filter((m) => m.role !== "owner")
               .map((m) => {
@@ -412,14 +428,14 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                     <span>
                       <b>{name}</b>
                       <small>
-                        {m.role === "admin" && "관리자 · "}
+                        {m.role === "admin" && t("관리자 ·") + " "}
                         {permissions(assigned, m.role === "admin")}
                       </small>
                     </span>
                     <div className="role-options">
                       {roles.map((role) => {
                         const active = assigned.includes(role);
-                        const action = active ? "회수" : "부여";
+                        const action = active ? t("회수") : t("부여");
                         const badge = (
                           <>
                             <Dot color={role.color} />
@@ -439,12 +455,17 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  name +
-                                    " 님에게 " +
-                                    role.name +
-                                    " 역할을 " +
-                                    action +
-                                    "할까요?",
+                                  active
+                                    ? t(
+                                        "{0} 님에게 {1} 역할을 회수할까요?",
+                                        name,
+                                        role.name,
+                                      )
+                                    : t(
+                                        "{0} 님에게 {1} 역할을 부여할까요?",
+                                        name,
+                                        role.name,
+                                      ),
                                 )
                               )
                                 update(() =>

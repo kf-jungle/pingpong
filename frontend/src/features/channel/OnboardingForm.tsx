@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import type { Channel, Onboarding } from "./serverApi";
 import {
   maxRulesLength,
@@ -25,6 +26,7 @@ export function OnboardingForm({
   outdated: boolean;
   refetch: () => void;
 }) {
+  const { t } = useDisplay();
   const saved = {
     rules: onboarding.rules ?? "",
     welcomeChannelId: onboarding.welcomeChannelId ?? "",
@@ -56,42 +58,45 @@ export function OnboardingForm({
   return (
     <form
       className="pp-stack server-options"
-      aria-label="가입 안내"
+      aria-label={t("가입 안내")}
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate(changes, { onSuccess: () => setEdit({}) });
       }}
     >
       <label className="fld">
-        서버 규칙
+        {t("서버 규칙")}
         <textarea
           className="rev-input"
           maxLength={maxRulesLength}
-          placeholder="예) 팀원을 존중해 주세요."
+          placeholder={t("예) 팀원을 존중해 주세요.")}
           disabled={locked}
           value={value.rules}
           onChange={(event) => change({ rules: event.target.value })}
         />
       </label>
       <p className="mut">
-        규칙을 쓰면 새로 들어오는 사람은 읽고 동의해야 해요. 이미 들어온
-        멤버에게는 규칙이 바뀌었다고 빨간 점으로 알려요.
+        {t(
+          "규칙을 쓰면 새로 들어오는 사람은 읽고 동의해야 해요. 이미 들어온 멤버에게는 규칙이 바뀌었다고 빨간 점으로 알려요.",
+        )}
       </p>
       <label className="fld">
-        환영 글을 올릴 채널
+        {t("환영 글을 올릴 채널")}
         <select
           className="rev-input"
           disabled={locked}
           value={value.welcomeChannelId}
           onChange={(event) => change({ welcomeChannelId: event.target.value })}
         >
-          <option value="">올리지 않음</option>
+          <option value="">{t("올리지 않음")}</option>
           {/* 고른 채널이 없어졌는데 올리지 않음으로 보이지 않게 한다. */}
           {value.welcomeChannelId &&
             !textChannels.some(
               (channel) => channel.channelId === value.welcomeChannelId,
             ) && (
-              <option value={value.welcomeChannelId}>찾을 수 없는 채널</option>
+              <option value={value.welcomeChannelId}>
+                {t("찾을 수 없는 채널")}
+              </option>
             )}
           {textChannels.map((channel) => (
             <option key={channel.channelId} value={channel.channelId}>
@@ -102,11 +107,11 @@ export function OnboardingForm({
       </label>
       {value.welcomeChannelId && (
         <label className="fld">
-          환영 문구
+          {t("환영 문구")}
           <input
             className="rev-input"
             maxLength={maxWelcomeLength}
-            placeholder="예) 편하게 인사해 주세요!"
+            placeholder={t("예) 편하게 인사해 주세요!")}
             disabled={locked}
             value={value.welcomeText}
             onChange={(event) => change({ welcomeText: event.target.value })}
@@ -115,7 +120,9 @@ export function OnboardingForm({
       )}
       {value.welcomeChannelId && (
         <p className="mut">
-          누가 들어오면 “하루님이 들어왔어요”와 환영 문구가 이 채널에 올라가요.
+          {t(
+            "누가 들어오면 “하루님이 들어왔어요”와 환영 문구가 이 채널에 올라가요.",
+          )}
         </p>
       )}
       <button
@@ -123,7 +130,7 @@ export function OnboardingForm({
         className="btn pri"
         disabled={locked || Object.keys(changes).length === 0}
       >
-        {save.isPending ? "저장하는 중…" : "가입 안내 저장"}
+        {save.isPending ? t("저장하는 중…") : t("가입 안내 저장")}
       </button>
       <SaveStatus
         save={save}

@@ -1,3 +1,4 @@
+import { useDisplay } from "./display/language";
 import type { CSSProperties } from "react";
 import type { ParticipantId } from "../app/store";
 import { avatars } from "../app/fixtures";
@@ -20,8 +21,9 @@ export function Avatar({
   );
 }
 export function Wave() {
+  const { t } = useDisplay();
   return (
-    <span className="sy-wave" aria-label="말하는 중">
+    <span className="sy-wave" aria-label={t("말하는 중")}>
       <i />
       <i />
       <i />

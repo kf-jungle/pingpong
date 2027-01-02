@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { partyListPath } from "../party/partyNavigation";
 import { inviteCodeFromPath } from "./roomSchemas";
 import { RoomRecovery } from "./RoomRecovery";
@@ -28,6 +29,7 @@ import { useSession } from "./session";
 import "./room.css";
 
 function Invite({ code, preview }: { code: string; preview?: Preview }) {
+  const { t } = useDisplay();
   const { state } = useLocation();
   const member = useMember();
   const query = useQuery({
@@ -48,7 +50,8 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
   // 재조회가 거절되면 이전 성공 응답으로 입장 폼을 다시 열지 않는다.
   if (isReentryDenied(query.error))
     return <ReentryDenied code={code} error={query.error} />;
-  if (query.isPending) return <p role="status">초대를 확인하고 있어요.</p>;
+  if (query.isPending)
+    return <p role="status">{t("초대를 확인하고 있어요.")}</p>;
   if (
     state?.partySearch &&
     (import.meta.env.DEV || member) &&
@@ -81,8 +84,8 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
   if (query.isError && !query.data)
     return (
       <section className="room-card">
-        <p role="alert">{roomError(query.error)}</p>
-        <button onClick={() => void query.refetch()}>다시 확인</button>
+        <p role="alert">{t(roomError(query.error))}</p>
+        <button onClick={() => void query.refetch()}>{t("다시 확인")}</button>
       </section>
     );
   return (
@@ -99,20 +102,22 @@ function Invite({ code, preview }: { code: string; preview?: Preview }) {
 }
 
 function BlockedEntry() {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const close = () => void navigate("/rooms/current", { replace: true });
   return (
-    <RoomDialog title="이미 참여 중인 방이 있어요" close={close}>
+    <RoomDialog title={t("이미 참여 중인 방이 있어요")} close={close}>
       <p>
-        한 번에 한 방에만 참여할 수 있어요. 현재 방에서 ‘방 나가기’를 누른 뒤 새
-        방을 만들거나 다른 방에 입장해 주세요.
+        {t(
+          "한 번에 한 방에만 참여할 수 있어요. 현재 방에서 ‘방 나가기’를 누른 뒤 새 방을 만들거나 다른 방에 입장해 주세요.",
+        )}
       </p>
       <footer className="cr-actions">
         <button type="button" onClick={close}>
-          취소
+          {t("취소")}
         </button>
         <Link to="/rooms/current" className="cr-primary" replace>
-          현재 방으로 돌아가기
+          {t("현재 방으로 돌아가기")}
         </Link>
       </footer>
     </RoomDialog>
@@ -120,6 +125,7 @@ function BlockedEntry() {
 }
 
 function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
+  const { t } = useDisplay();
   const [blocked, setBlocked] = useState(false);
   const room = useRoom(session);
   const failed = useRoomSession(
@@ -127,7 +133,7 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
   );
   if (!blocked) {
     if (!room && !failed)
-      return <p role="status">참여 중인 방을 확인하고 있어요.</p>;
+      return <p role="status">{t("참여 중인 방을 확인하고 있어요.")}</p>;
     const invite = room?.invite;
     if (
       invite &&
@@ -141,6 +147,7 @@ function CheckRoom({ session, code }: { session: RoomSession; code: string }) {
 }
 
 export function RoomScreen({ home }: { home?: ReactNode }) {
+  const { t } = useDisplay();
   const { pathname, state } = useLocation();
   const link = inviteCodeFromPath(pathname);
   const current = useSession((s) => s.current);
@@ -154,8 +161,8 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
   const invite = pending?.originKey === state?.inviteFrom ? pending : null;
   useEffect(() => {
     if (pathname.startsWith("/rooms/") || link !== null)
-      document.title = "임시방 · PingPong";
-  }, [pathname, link]);
+      document.title = t("임시방") + " · PingPong";
+  }, [pathname, link, t]);
   if (pathname === "/rooms/current") {
     if (current) {
       if (!showedRoom) setShowedRoom(true);
@@ -244,14 +251,14 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
             replace
             state={{ partySearch: state.partySearch }}
           >
-            파티 목록으로
+            {t("파티 목록으로")}
           </Link>
         ) : (
           <Link
             to="/screens/code"
             state={{ origin: { from: "home", agent: false } }}
           >
-            다른 초대 코드 입력
+            {t("다른 초대 코드 입력")}
           </Link>
         )}
       </nav>
@@ -264,13 +271,13 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
       ) : (
         <>
           {needsConfirmation("join") && (
-            <p role="status">{entryWarning.join}</p>
+            <p role="status">{t(entryWarning.join)}</p>
           )}
           <Link
             to="/screens/code"
             state={{ origin: { from: "home", agent: false } }}
           >
-            입장 정보가 없어요. 초대 코드를 다시 입력해 주세요.
+            {t("입장 정보가 없어요. 초대 코드를 다시 입력해 주세요.")}
           </Link>
         </>
       )}

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 import { accountNotice } from "./accountNotice";
@@ -11,13 +12,16 @@ export function NoticeText({
   paragraphs: readonly string[];
   version?: string;
 }) {
+  const { t } = useDisplay();
   return (
     <div className="room-consent-notice">
       {paragraphs.map((text) => (
-        <p key={text}>{text}</p>
+        <p key={text}>{t(text)}</p>
       ))}
       <PrivacyLink />
-      <small>동의문 버전 {version}</small>
+      <small>
+        {t("동의문 버전")} {version}
+      </small>
     </div>
   );
 }
@@ -32,6 +36,7 @@ export function ConsentNotice({
   paragraphs: readonly string[];
   version?: string;
 }) {
+  const { t } = useDisplay();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -39,17 +44,17 @@ export function ConsentNotice({
       <button
         type="button"
         className="btn qui"
-        aria-label={`${title} 내용 보기`}
+        aria-label={t("{0} 내용 보기", title)}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        내용 보기
+        {t("내용 보기")}
       </button>
       {open && (
-        <RoomDialog title={title} close={close}>
+        <RoomDialog title={t(title)} close={close}>
           <NoticeText paragraphs={paragraphs} version={version} />
           <button type="button" className="cr-primary" onClick={close}>
-            확인
+            {t("확인")}
           </button>
         </RoomDialog>
       )}

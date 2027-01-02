@@ -71,7 +71,7 @@ function watchPhone(changed: () => void) {
 }
 
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
-  const { t } = useDisplay();
+  const { t, locale } = useDisplay();
   const current = useSession((s) => s.current);
   const member = useMember();
   const activeRoom = useRoom(current);
@@ -134,7 +134,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       : channelPage
         ? (server?.channel?.name ?? server?.name ?? title)
         : dm && member
-          ? dmTitle(dm, member.userId)
+          ? dmTitle(dm, member.userId, locale)
           : title;
   const board = id === "party-board" && !!server;
   const home = id === "home";
@@ -368,7 +368,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   {(board || permissions) && server && (
                     <Link
                       className="sy-icon"
-                      aria-label="이전 채널로 돌아가기"
+                      aria-label={t("이전 채널로 돌아가기")}
                       replace
                       to={
                         server.channel
@@ -421,8 +421,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     server.channel && (
                       <Link
                         className="ib"
-                        aria-label={server.channel.name + " 권한 설정"}
-                        title="채널 권한 설정"
+                        aria-label={server.channel.name + " " + t("권한 설정")}
+                        title={t("채널 권한 설정")}
                         to={
                           "/screens/channel-settings?" +
                           new URLSearchParams({
@@ -454,7 +454,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     />
                   )}
                   {failed && <DmRetry retry={retry} />}
-                  <Link className="ib" aria-label={t("친구")} to="/screens/friends">
+                  <Link
+                    className="ib"
+                    aria-label={t("친구")}
+                    to="/screens/friends"
+                  >
                     <Users size={20} />
                   </Link>
                   <Link

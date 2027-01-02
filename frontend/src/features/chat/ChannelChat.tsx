@@ -90,7 +90,7 @@ export function ChannelChat({
   const { query, channel: selected, channelId: id } = nav;
   const p = query.data;
   if (!member)
-    return <p className="pg-s">로그인하면 채널 대화를 볼 수 있어요.</p>;
+    return <p className="pg-s">{t("로그인하면 채널 대화를 볼 수 있어요.")}</p>;
   if (nav.direct && id)
     return (
       <section className="channel-chat" aria-label={t("개인 대화")}>
@@ -110,19 +110,21 @@ export function ChannelChat({
       <div className="pg-s">
         {query.isError ? (
           <button className="btn" onClick={() => void query.refetch()}>
-            채널 다시 불러오기
+            {t("채널 다시 불러오기")}
           </button>
         ) : (
-          "채널을 불러오는 중이에요."
+          t("채널을 불러오는 중이에요.")
         )}
       </div>
     );
   if (!id || !selected)
     return (
       <div className="pg-s web-empty" role="status">
-        {id ? "이 채널을 볼 수 없어요." : "참여 중인 텍스트 채널이 없어요."}
+        {id
+          ? t("이 채널을 볼 수 없어요.")
+          : t("참여 중인 텍스트 채널이 없어요.")}
         <button className="btn" onClick={() => void query.refetch()}>
-          채널 다시 불러오기
+          {t("채널 다시 불러오기")}
         </button>
       </div>
     );
@@ -492,7 +494,7 @@ function Timeline({
   if (!history.data && history.isError)
     return (
       <div role="alert">
-        대화를 불러오지 못했어요.{" "}
+        {t("대화를 불러오지 못했어요.")}{" "}
         <button className="btn" onClick={() => void reloadHistory()}>
           {t("다시 시도")}
         </button>
@@ -502,7 +504,9 @@ function Timeline({
     <>
       {reloadFailed && (
         <div role="alert">
-          최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
+          {t(
+            "최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.",
+          )}{" "}
           <button className="btn" onClick={() => void reloadHistory()}>
             {t("다시 시도")}
           </button>
@@ -569,7 +573,7 @@ function Timeline({
             {history.isPending
               ? t("대화를 불러오는 중이에요.")
               : mentionsOnly
-                ? "불러온 대화에 내 멘션이 없어요."
+                ? t("불러온 대화에 내 멘션이 없어요.")
                 : writable
                   ? t("첫 메시지를 남겨 보세요.")
                   : t("아직 메시지가 없어요.")}
@@ -643,7 +647,9 @@ function Timeline({
                   />
                 ) : possibleEcho ? (
                   <details>
-                    <summary>같은 내용의 글이 있어요. 전송한 내용 보기</summary>
+                    <summary>
+                      {t("같은 내용의 글이 있어요. 전송한 내용 보기")}
+                    </summary>
                     <Body text={m.text} names={names} user={user} />
                   </details>
                 ) : (
@@ -689,8 +695,8 @@ function Timeline({
                       <span role="alert">
                         <CircleAlert size={14} aria-hidden="true" />
                         {possibleEcho
-                          ? "전송을 확인하지 못했어요."
-                          : local.error}
+                          ? t("전송을 확인하지 못했어요.")
+                          : t(local.error)}
                       </span>
                       {writable && (
                         <button onClick={() => void deliver(local)}>
@@ -712,7 +718,7 @@ function Timeline({
                         </button>
                       )}
                       <button
-                        title="내 화면에서 실패한 항목 삭제"
+                        title={t("내 화면에서 실패한 항목 삭제")}
                         onClick={() => discard(local.id)}
                       >
                         {t("삭제")}
@@ -761,13 +767,14 @@ function Body({
   names: Map<string, string>;
   user: string;
 }) {
+  const { t } = useDisplay();
   return (
     <p>
       {text.split(/(<@[^<>\s]+>)/g).map((part, i) =>
         /^<@[^<>\s]+>$/.test(part) ? (
           <mark key={i} data-self={part.slice(2, -1) === user || undefined}>
             {"@"}
-            {names.get(part.slice(2, -1)) ?? "멤버"}
+            {names.get(part.slice(2, -1)) ?? t("멤버")}
           </mark>
         ) : (
           part

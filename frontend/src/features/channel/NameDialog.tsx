@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useEffect,
   useRef,
@@ -32,6 +33,7 @@ export function NameDialog({
   before?: ReactNode;
   after?: ReactNode;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [missing, setMissing] = useState(false);
@@ -67,7 +69,7 @@ export function NameDialog({
     else close();
   };
   return (
-    <RoomDialog title={title} close={leave}>
+    <RoomDialog title={t(title)} close={leave}>
       <div className="room-page room-create">
         <form
           className="room-card"
@@ -89,7 +91,7 @@ export function NameDialog({
           <fieldset className="room-fields" disabled={busy}>
             {before}
             <RequiredField
-              label={label}
+              label={t(label)}
               placeholder={placeholder}
               maxLength={maxNameLength}
               autoComplete="off"
@@ -105,16 +107,18 @@ export function NameDialog({
           {save.isError && (
             <p role="alert">
               {entryOutcomeUnknown(save.error)
-                ? "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요."
+                ? t(
+                    "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요.",
+                  )
                 : serverError(save.error)}
             </p>
           )}
           <div className="room-actions">
             <button type="button" disabled={busy} onClick={leave}>
-              취소
+              {t("취소")}
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "만드는 중…" : submitText}
+              {busy ? t("만드는 중…") : submitText}
             </button>
           </div>
         </form>

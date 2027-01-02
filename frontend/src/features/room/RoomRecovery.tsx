@@ -123,9 +123,9 @@ export function RoomRecovery({
       className={auto ? "room-card" : "cr-ui cr-feedback"}
       onClick={(e) => e.stopPropagation()}
     >
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{t(message)}</p>}
       {pending ? (
-        <p role="status">참여 중인 방을 확인하고 있어요.</p>
+        <p role="status">{t("참여 중인 방을 확인하고 있어요.")}</p>
       ) : (
         <button
           type="button"
@@ -135,12 +135,15 @@ export function RoomRecovery({
           {message ? t("참여 상태 다시 확인") : t("기존 방으로 돌아가기")}
         </button>
       )}
-      {auto && !pending && <Link to="/screens/code">초대 코드 입력</Link>}
+      {auto && !pending && (
+        <Link to="/screens/code">{t("초대 코드 입력")}</Link>
+      )}
       {transfer && (
-        <RoomDialog title="여기서 이어갈까요?" close={cancel}>
+        <RoomDialog title={t("여기서 이어갈까요?")} close={cancel}>
           <p>
-            다른 화면에서 이 방을 사용 중이에요. 여기서 이어가면 이전 화면의
-            연결이 끊어져요.
+            {t(
+              "다른 화면에서 이 방을 사용 중이에요. 여기서 이어가면 이전 화면의 연결이 끊어져요.",
+            )}
           </p>
           <footer className="cr-actions">
             <button type="button" onClick={cancel}>
@@ -208,7 +211,7 @@ export function AvailableRoom({
     return (
       <>
         {inRoomElsewhere(status.error) && (
-          <p role="alert">{roomError(status.error)}</p>
+          <p role="alert">{t(roomError(status.error))}</p>
         )}
         <button
           type="button"

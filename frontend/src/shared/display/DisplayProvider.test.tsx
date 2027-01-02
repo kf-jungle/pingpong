@@ -82,3 +82,15 @@ test("기기 언어 변경은 자동 선택일 때만 반영한다", () => {
   fireEvent(window, new Event("languagechange"));
   expect(document.documentElement.lang).toBe("en");
 });
+
+test("번역은 모든 변수와 입력한 이름을 그대로 유지한다", () => {
+  const slots = (value: string) => (value.match(/\{\d+\}/g) ?? []).sort();
+  for (const [key, words] of Object.entries(copy)) {
+    for (const word of words) {
+      expect(slots(word), key).toEqual(slots(key));
+      expect(word, key).not.toMatch(/[가-힣]/);
+    }
+  }
+  expect(translate("en", "{0}님의 방", "저장")).toBe("저장’s room");
+  expect(translate("en", "{0}단계 중 {1}단계", 4, 2)).toBe("Step 2 of 4");
+});
