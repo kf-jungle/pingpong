@@ -601,6 +601,7 @@ P0 API 19개다.
 | `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
+| `onboarding` | `Onboarding` | O | [가입 규칙과 환영 글](../rest.md#server-onboarding) | 현재 구현 |
 
 ```json
 {
@@ -658,7 +659,15 @@ P0 API 19개다.
       "tag": "1183",
       "avatar_url": null
     }
-  ]
+  ],
+  "onboarding": {
+    "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+    "rules_version": 2,
+    "rules_unread": false,
+    "can_edit": true,
+    "welcome_channel_id": "c_1",
+    "welcome_text": "편하게 인사하고 파티를 찾아 보세요!"
+  }
 }
 ```
 
@@ -953,12 +962,16 @@ P0 API 19개다.
 | `server_id` | string | O | 서버 ID | 제안 |
 | `name` | string | O | 서버 이름 | 제안 |
 | `member_count` | integer | O | 멤버 수 | 제안 |
+| `rules` | string 또는 null | O | 이용 규칙. 없으면 null | 현재 구현 |
+| `rules_version` | integer | O | 규칙의 번호. 가입할 때 동의한 번호로 보낸다 | 현재 구현 |
 
 ```json
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "member_count": 12
+  "member_count": 12,
+  "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+  "rules_version": 2
 }
 ```
 
@@ -982,6 +995,14 @@ P0 API 19개다.
 - `201` 서버 가입
 - `200` 이미 가입한 서버 반환
 
+**요청**
+
+규칙이 없는 서버는 본문을 생략한다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `rules_version` | integer | X | 읽고 동의한 규칙의 번호. 규칙이 있으면 필수 | 현재 구현 |
+
 **응답**
 
 `Server` 객체를 반환한다.
@@ -1001,11 +1022,12 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+| 409 | `SERVER_RULES_NOT_AGREED` | 규칙에 동의하지 않았거나 그사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | 410 | `INVITE_EXPIRED` | 만료된 코드 |
 
 **참고**
 
-- 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.
+- 여러 번 보내도 한 번만 가입한다. 이미 멤버이면 규칙을 확인하지 않는다.
 - 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ## 메시지 번역

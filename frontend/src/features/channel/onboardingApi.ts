@@ -1,17 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { ApiError } from "../../shared/api/client";
 import {
   onboarding,
   request,
+  serverError,
   useServerKey,
   type Onboarding,
   type ServerDetail,
 } from "./serverApi";
 
 export const maxRulesLength = 1000;
+export const maxWelcomeLength = 300;
 
 /** 바꿀 값만 담는다. null이면 지운다. */
-export type OnboardingChanges = Partial<Pick<Onboarding, "rules">>;
+export type OnboardingChanges = Partial<
+  Pick<Onboarding, "rules" | "welcomeChannelId" | "welcomeText">
+>;
 
 function useOnboardingCache(serverId: string) {
   const key = useServerKey();
@@ -30,16 +35,32 @@ function useOnboardingCache(serverId: string) {
 export function useUpdateOnboarding(serverId: string) {
   const cache = useOnboardingCache(serverId);
   return useMutation({
-    mutationFn: (changes: OnboardingChanges) =>
+    mutationFn: ({ rules, welcomeChannelId, welcomeText }: OnboardingChanges) =>
       request("R068", onboarding, {
         params: { server_id: serverId },
-        body: changes,
+        // 값이 undefined인 필드는 JSON에 실리지 않는다.
+        body: {
+          rules,
+          welcome_channel_id: welcomeChannelId,
+          welcome_text: welcomeText,
+        },
       }),
     networkMode: "always",
     onSuccess: (saved) => void cache.set(() => saved),
     // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
     onSettled: cache.refresh,
   });
+}
+
+export function onboardingError(error: unknown) {
+  switch (error instanceof ApiError ? error.code : undefined) {
+    case "NOT_FOUND":
+      return "고른 채널을 찾을 수 없어요. 다른 채널을 골라 주세요.";
+    case "INVALID_REQUEST":
+      return "저장할 수 없는 글자가 있어요. 내용을 확인해 주세요.";
+    default:
+      return serverError(error);
+  }
 }
 
 /** 화면에 보인 규칙을 읽었다고 저장한다. 실패하면 빨간 점이 남아 다음에 열 때 다시 보낸다. */

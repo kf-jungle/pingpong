@@ -221,7 +221,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
-**R070** 본문 없이 보낸다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+**R070** 규칙이 없으면 본문 없이 보낸다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
 
 **R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
 
@@ -247,14 +247,15 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 **R067** 소유자가 [새 서버 이름](../../contracts/server/clone.request.json)을 보낸다. 201과 [새 `Server`](../../contracts/server/clone.response.json)를 받는다. 채널은 `GET /servers/{server_id}`로 읽는다.
 
 - 카테고리와 채널의 이름, 종류, 순서를 복사한다. ID는 모두 새로 만든다.
-- 대화, 멤버, 초대, 역할은 복사하지 않는다. 새 서버는 비공개이고 대표 게임이 없다.
+- 대화, 멤버, 초대, 역할, 가입 안내는 복사하지 않는다. 새 서버는 비공개이고 대표 게임이 없다.
+- 비공개 채널은 비공개로 복사한다. 허용한 역할과 멤버는 복사하지 않으므로 소유자만 본다. 다른 채널은 권한 설정 없이 만든다.
 - 복사한 뒤에는 어느 쪽을 바꿔도 다른 쪽에 영향이 없다.
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 이름이 비었거나 26자를 넘으면 422 `INVALID_REQUEST`이고 아무것도 만들지 않는다.
 
 <a id="server-onboarding"></a>
 
-### 가입 규칙 (P1)
+### 가입 규칙과 환영 글 (P1)
 
 서버 상세(`GET /servers/{server_id}`)의 `onboarding`으로 읽는다.
 
@@ -264,12 +265,16 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `rules_version` | 규칙을 쓰거나 고칠 때마다 오르는 번호. 쓴 적이 없으면 0 |
 | `rules_unread` | 조회한 멤버가 지금 규칙을 아직 읽지 않았는지 |
 | `can_edit` | 조회한 멤버가 가입 안내를 고칠 수 있는지. 소유자와 관리자만 `true` |
+| `welcome_channel_id` | 환영 글을 올릴 채널. 고르지 않았거나 `can_edit`이 `false`이면 `null` |
+| `welcome_text` | 환영 문구. 없거나 `can_edit`이 `false`이면 `null` |
 
-**R068** 소유자나 관리자가 [바꿀 값만](../../contracts/server/onboarding.request.json) 보낸다. 200과 [바뀐 `onboarding`](../../contracts/server/onboarding.response.json)을 받는다. `rules`는 앞뒤 공백을 뺀 1000자까지이고, 비었거나 `null`이면 지운다. 같은 글이면 번호가 오르지 않는다.
+**R068** 소유자나 관리자가 [바꿀 값만](../../contracts/server/onboarding.request.json) 보낸다. 200과 [바뀐 `onboarding`](../../contracts/server/onboarding.response.json)을 받는다. `rules`는 앞뒤 공백을 뺀 1000자까지이고, 비었거나 `null`이면 지운다. 같은 글이면 번호가 오르지 않는다. `welcome_text`는 300자까지이고 지우는 방법은 같다. `welcome_channel_id`는 이 서버의 `text` 채널만 받고 `null`이면 환영 글을 올리지 않는다. 다른 채널이면 404 `NOT_FOUND`, 빈 요청이나 모르는 필드, 너무 긴 글이면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
 **R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
 
 **가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. 규칙이 있으면 R062와 R070에 [동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 규칙이 없으면 본문을 생략한다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다.
+
+**환영 글** 처음 가입하면(201) 고른 채널에 [`MEMBER_JOINED` 메시지](general/chat.md#member-joined)를 저장하고 W12로 보낸다. 가입이 취소되면 환영 글도 남지 않는다.
 
 ## 7. 멤버 · 역할
 

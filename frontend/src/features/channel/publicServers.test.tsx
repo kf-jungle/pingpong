@@ -446,22 +446,37 @@ const withOnboarding = (change: object) => () =>
     onboarding: { ...detail.onboarding, ...change },
   });
 
-test("관리자는 규칙을 고치고 지우며 바꾼 값만 보낸다", async () => {
-  answers["GET /servers/s_1"] = withOnboarding({ rules: null });
+test("관리자는 규칙과 환영 글을 고치고 지우며 바꾼 값만 보낸다", async () => {
+  answers["GET /servers/s_1"] = withOnboarding({
+    rules: null,
+    welcome_channel_id: null,
+    welcome_text: null,
+  });
   const saved = contract("onboarding.response");
   answers["PATCH /servers/s_1/onboarding"] = () => {
     answers["GET /servers/s_1"] = withOnboarding(saved);
     return Response.json(saved);
   };
   setup(options, "u_2");
-  const form = within(await screen.findByRole("form", { name: "서버 규칙" }));
+  const form = within(await screen.findByRole("form", { name: "가입 안내" }));
   const text = form.getByLabelText<HTMLTextAreaElement>("서버 규칙");
   const save = form.getByRole<HTMLButtonElement>("button", {
-    name: "규칙 저장",
+    name: "가입 안내 저장",
   });
+  const channel = form.getByLabelText<HTMLSelectElement>("환영 글을 올릴 채널");
+  // 글을 쓸 수 있는 문자 채널만 고른다.
+  expect([...channel.options].map((option) => option.text)).toEqual([
+    "올리지 않음",
+    "모집",
+  ]);
+  expect(form.queryByLabelText("환영 문구")).toBeNull();
   fireEvent.change(text, { target: { value: "  \n" } });
   expect(save.disabled).toBe(true);
   fireEvent.change(text, { target: { value: saved.rules + "\n" } });
+  fireEvent.change(channel, { target: { value: "c_1" } });
+  fireEvent.change(form.getByLabelText("환영 문구"), {
+    target: { value: saved.welcome_text + " " },
+  });
   fireEvent.click(save);
   await form.findByText("저장했어요.");
   expect(text.value).toBe(saved.rules);
@@ -512,7 +527,7 @@ test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다"
   });
   setup(options, "u_2");
   await screen.findByText("아직 규칙이 없어요.");
-  expect(screen.queryByRole("form", { name: "서버 규칙" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "가입 안내" })).toBeNull();
   expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
   expect(screen.queryByRole("region", { name: "서버 복사" })).toBeNull();
   // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.

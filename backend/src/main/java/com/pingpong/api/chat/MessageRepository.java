@@ -45,6 +45,10 @@ class MessageRepository {
                         null,
                         r.getTimestamp("created_at").toInstant(),
                         r.getString("channel_seq"),
+                        // 일반 메시지 응답 형식은 그대로 유지한다.
+                        "TEXT".equals(r.getString("message_type"))
+                                ? null
+                                : r.getString("message_type"),
                         "ROOM_INVITE".equals(r.getString("message_type"))
                                 ? new MessageResponse.RoomInvite(
                                         r.getString("invite_id"),
@@ -111,6 +115,21 @@ class MessageRepository {
             String client,
             String body,
             MessageResponse.@Nullable RoomInvite invite) {
+        return insert(channel, user, client, body, invite == null ? "TEXT" : "ROOM_INVITE", invite);
+    }
+
+    /** 환영 글. 들어온 멤버가 작성자다. */
+    Stored insertJoined(String channel, String user, String client, String body) {
+        return insert(channel, user, client, body, "MEMBER_JOINED", null);
+    }
+
+    private Stored insert(
+            String channel,
+            String user,
+            String client,
+            String body,
+            String type,
+            MessageResponse.@Nullable RoomInvite invite) {
         int inserted =
                 db.sql(
                                 """
@@ -127,7 +146,7 @@ class MessageRepository {
                         .param("author", user)
                         .param("client", client)
                         .param("body", body)
-                        .param("type", invite == null ? "TEXT" : "ROOM_INVITE")
+                        .param("type", type)
                         .param("invite", invite == null ? null : invite.inviteId())
                         .param("room", invite == null ? null : invite.roomId())
                         .param("name", invite == null ? null : invite.roomName())

@@ -21,10 +21,14 @@ class ServerOnboardingService {
                         SELECT s.rules, s.rules_version,
                                s.rules IS NOT NULL AND m.seen_rules_version < s.rules_version
                                    AS rules_unread,
-                               a.owner OR a.administrator AS can_edit
+                               e.can_edit,
+                               CASE WHEN e.can_edit THEN s.welcome_channel_id END
+                                   AS welcome_channel_id,
+                               CASE WHEN e.can_edit THEN s.welcome_text END AS welcome_text
                         FROM servers s
                         JOIN server_members m USING (server_id)
                         JOIN server_member_access a USING (server_id, user_id)
+                        CROSS JOIN LATERAL (SELECT a.owner OR a.administrator AS can_edit) e
                         WHERE server_id = :server AND user_id = :user
                         """)
                 .param("server", serverId)
@@ -40,23 +44,50 @@ class ServerOnboardingService {
     ServerOnboardingResponse update(
             String userId, String serverId, UpdateOnboardingRequest request) {
         if (!get(userId, serverId).canEdit()) throw new ApiException(ErrorCode.FORBIDDEN);
+        var channelId = request.welcomeChannelId();
+        if (channelId != null && !isTextChannel(serverId, channelId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        boolean changesRules = request.changes(UpdateOnboardingRequest.RULES);
         jdbc.sql(
                         """
                         UPDATE servers SET
                             rules = CASE WHEN :changesRules THEN CAST(:rules AS text) ELSE rules END,
                             rules_version = rules_version
                                 + CASE WHEN CAST(:rules AS text) IS DISTINCT FROM rules
-                                       AND CAST(:rules AS text) IS NOT NULL THEN 1 ELSE 0 END
+                                       AND CAST(:rules AS text) IS NOT NULL THEN 1 ELSE 0 END,
+                            welcome_channel_id = CASE WHEN :changesChannel
+                                THEN CAST(:channel AS text) ELSE welcome_channel_id END,
+                            welcome_text = CASE WHEN :changesText
+                                THEN CAST(:text AS text) ELSE welcome_text END
                         WHERE server_id = :server
                         """)
-                .param("changesRules", request.changesRules())
+                .param("changesRules", changesRules)
                 .param("rules", request.rules())
+                .param("changesChannel", request.changes(UpdateOnboardingRequest.WELCOME_CHANNEL))
+                .param("channel", channelId)
+                .param("changesText", request.changes(UpdateOnboardingRequest.WELCOME_TEXT))
+                .param("text", request.welcomeText())
                 .param("server", serverId)
                 .update();
         var saved = get(userId, serverId);
-        if (!request.changesRules()) return saved;
+        if (!changesRules) return saved;
         markSeen(userId, serverId, saved.rulesVersion());
         return get(userId, serverId);
+    }
+
+    private boolean isTextChannel(String serverId, String channelId) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM channels
+                            WHERE server_id = :server AND channel_id = :channel AND type = 'text'
+                        )
+                        """)
+                .param("server", serverId)
+                .param("channel", channelId)
+                .query(Boolean.class)
+                .single();
     }
 
     /** 읽는 사이에 규칙이 또 바뀌었으면 새 규칙은 읽지 않은 것으로 남긴다. */

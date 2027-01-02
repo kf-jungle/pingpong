@@ -573,6 +573,50 @@ class MessageTests {
     }
 
     @Test
+    @DisplayName("새 멤버가 들어오면 고른 채널에 환영 글을 한 번만 저장해 읽을 수 있는 사람에게 보내고 멘션 알림은 만들지 않는다")
+    void welcomesNewMember() throws Exception {
+        String text = "편하게 인사하고 파티를 찾아 보세요!";
+        db.sql(
+                        "UPDATE servers SET visibility='public',welcome_channel_id='c_41',welcome_text=? WHERE server_id='s_41'")
+                .param(text)
+                .update();
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            for (int expected : List.of(201, 200)) assertThat(join(out)).isEqualTo(expected);
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            var message = event.at("/data/message");
+            assertThat(event).isEqualTo(contract("websocket/member-joined.created", message));
+            var page = call(out, "c_41", null, 200);
+            assertThat(page.get("items").size()).isEqualTo(1);
+            assertThat(page.at("/items/0")).isEqualTo(message);
+
+            // 나갔다가 다시 들어오면 새로 환영한다. 문구에 멘션 모양이 있어도 알림을 보내지 않는다.
+            db.sql("DELETE FROM server_members WHERE user_id='u_out'").update();
+            db.sql("UPDATE servers SET welcome_text='<@u_b> 님께 인사해 주세요' WHERE server_id='s_41'")
+                    .update();
+            assertThat(join(out)).isEqualTo(201);
+            var again = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(again.at("/data/message/text").asString()).startsWith("<@u_b>");
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    private int join(String cookie) throws Exception {
+        var request =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://127.0.0.1:" + port + "/api/v1/servers/s_41/join"))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Cookie", "SESSION=" + cookie)
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build();
+        return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    @Test
     @DisplayName("권한과 수신자 확인 전에는 발송하지 않고, 발급 정보나 대상이 바뀐 재시도는 거절한다")
     void inviteAccess() throws Exception {
         var key = UUID.randomUUID();

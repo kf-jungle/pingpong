@@ -27,7 +27,7 @@ const message = z
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
-    message_type: z.enum(["TEXT", "ROOM_INVITE"]).optional(),
+    message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
     room_invite: roomInvite.nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
     created_at: z.iso.datetime({ offset: true }),
@@ -35,6 +35,8 @@ const message = z
   .refine((v) => (v.message_type === "ROOM_INVITE") === !!v.room_invite)
   .transform((v) => ({
     ...(v.room_invite ? { roomInvite: v.room_invite } : {}),
+    // 작성자가 서버에 들어왔다. 본문은 환영 문구이고 비어 있을 수 있다.
+    ...(v.message_type === "MEMBER_JOINED" ? { joined: true } : {}),
     id: v.message_id,
     channelId: v.channel_id,
     seq: v.channel_seq,

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -31,10 +32,13 @@ class ServerService {
 
     private final JdbcClient jdbc;
     private final ServerOnboardingService onboarding;
+    private final ApplicationEventPublisher events;
 
-    ServerService(JdbcClient jdbc, ServerOnboardingService onboarding) {
+    ServerService(
+            JdbcClient jdbc, ServerOnboardingService onboarding, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.onboarding = onboarding;
+        this.events = events;
     }
 
     @Transactional
@@ -70,22 +74,38 @@ class ServerService {
             copies.put(
                     category.categoryId(), insertCategory(serverId, category.name()).categoryId());
         }
-        record Source(@Nullable String categoryId, String name, String type) {}
+        record Source(
+                @Nullable String categoryId, String name, String type, boolean privateChannel) {}
         var channels =
                 jdbc.sql(
                                 """
-                                SELECT category_id, name, type FROM channels
-                                WHERE server_id = :server ORDER BY created_at, channel_id
+                                SELECT c.category_id, c.name, c.type,
+                                       coalesce(p.is_private, false) AS private_channel
+                                FROM channels c
+                                LEFT JOIN channel_permission_settings p USING (channel_id)
+                                WHERE c.server_id = :server ORDER BY c.created_at, c.channel_id
                                 """)
                         .param("server", sourceId)
                         .query(Source.class)
                         .list();
         for (var channel : channels) {
-            insertChannel(
-                    serverId,
-                    copies.get(channel.categoryId()),
-                    channel.name(),
-                    ChannelType.valueOf(channel.type().toUpperCase(Locale.ROOT)));
+            var copied =
+                    insertChannel(
+                            serverId,
+                            copies.get(channel.categoryId()),
+                            channel.name(),
+                            ChannelType.valueOf(channel.type().toUpperCase(Locale.ROOT)));
+            // 허용한 역할과 멤버는 복사하지 않으므로 소유자만 본다.
+            if (channel.privateChannel()) {
+                jdbc.sql(
+                                """
+                                INSERT INTO channel_permission_settings (server_id, channel_id, is_private)
+                                VALUES (:server, :channel, true)
+                                """)
+                        .param("server", serverId)
+                        .param("channel", copied.channelId())
+                        .update();
+            }
         }
         return server;
     }
@@ -236,6 +256,7 @@ class ServerService {
         if (!created && !isMember(userId, serverId)) {
             throw new ApiException(ErrorCode.SERVER_RULES_NOT_AGREED);
         }
+        if (created) events.publishEvent(new MemberJoined(serverId, userId));
         var server =
                 jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
                         .param("server", serverId)

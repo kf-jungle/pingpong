@@ -204,6 +204,25 @@ class ServerServiceTests {
                         VALUES ('c_3', 1, 'u_2', 'm1', '안녕', 'ko')
                         """)
                 .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_settings (server_id, channel_id, is_private)
+                        VALUES ('s_1', 'c_3', true), ('s_1', 'c_2', false)
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants
+                            (server_id, channel_id, action, allowed, administrator, user_id)
+                        VALUES ('s_1', 'c_3', 'read', true, false, 'u_2')
+                        """)
+                .update();
+        db.sql(
+                        """
+                        UPDATE servers SET rules = '원본 규칙', rules_version = 1, welcome_channel_id = 'c_3'
+                        WHERE server_id = 's_1'
+                        """)
+                .update();
         var before = detail("u_1", "s_1");
 
         var copied = create("u_1", "/s_1/clone", contract("clone.request"));
@@ -233,6 +252,21 @@ class ServerServiceTests {
             assertThat(countIn(table, id)).isZero();
         }
         assertThat(count("messages")).isEqualTo(1);
+        assertThat(detail.at("/onboarding/rules").isNull()).isTrue();
+        assertThat(detail.at("/onboarding/welcome_channel_id").isNull()).isTrue();
+        // 비공개 채널은 허용한 사람 없이 비공개로만 남아 소유자만 본다. 일반 채널의 설정은 복사하지 않는다.
+        assertThat(
+                        db.sql(
+                                        """
+                                        SELECT c.name || ':' || p.is_private
+                                        FROM channel_permission_settings p JOIN channels c USING (channel_id)
+                                        WHERE p.server_id = ?
+                                        """)
+                                .param(id)
+                                .query(String.class)
+                                .list())
+                .containsExactly("모집:true");
+        assertThat(countIn("channel_permission_grants", id)).isZero();
         // 공개 범위와 대표 게임은 새 서버의 기본값이다.
         matches(server, "server_id", "clone.response");
 
@@ -304,12 +338,21 @@ class ServerServiceTests {
                 .param("팀원을 존중하고 개인 정보를 공유하지 마세요.")
                 .update();
         db.sql("UPDATE server_members SET seen_rules_version = 2 WHERE server_id = 's_1'").update();
+        db.sql(
+                        "UPDATE servers SET welcome_channel_id = 'c_1', welcome_text = ? WHERE server_id = 's_1'")
+                .param("편하게 인사하고 파티를 찾아 보세요!")
+                .update();
         for (var user : List.of("u_1", "u_2")) {
             var list = mvc.perform(get(SERVERS).session(login(user))).andExpect(status().isOk());
             assertThat(read(list)).isEqualTo(json.readTree(contract("list.response")));
             var expected = (ObjectNode) json.readTree(contract("detail.response"));
             expected.put("can_create_channel", user.equals("u_1"));
-            ((ObjectNode) expected.get("onboarding")).put("can_edit", user.equals("u_1"));
+            if (user.equals("u_2")) {
+                ((ObjectNode) expected.get("onboarding"))
+                        .put("can_edit", false)
+                        .putNull("welcome_channel_id")
+                        .putNull("welcome_text");
+            }
             assertThat(detail(user, "s_1")).isEqualTo(expected);
         }
     }

@@ -216,7 +216,7 @@ function Timeline({
   const rows = useMemo(() => {
     if (mentionsOnly)
       return messages.filter(
-        (m) => !m.roomInvite && m.text.includes("<@" + user + ">"),
+        (m) => !m.roomInvite && !m.joined && m.text.includes("<@" + user + ">"),
       );
     const result: (ChatMessage | Outgoing)[] = [];
     let i = 0;
@@ -366,6 +366,16 @@ function Timeline({
           </p>
         )}
         {rows.map((m) => {
+          if ("joined" in m && m.joined)
+            return (
+              <article key={m.id} className="chat-joined">
+                <p>
+                  <strong>{m.nickname}</strong>님이 들어왔어요
+                  <MessageTime value={m.createdAt} />
+                </p>
+                {m.text && <Body text={m.text} names={names} user={user} />}
+              </article>
+            );
           const local = "draft" in m ? m : null;
           const nickname = "nickname" in m ? m.nickname : self;
           const mine = !("authorId" in m) || m.authorId === user;

@@ -274,6 +274,8 @@ test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화�
       rulesVersion: 0,
       rulesUnread: false,
       canEdit: false,
+      welcomeChannelId: null,
+      welcomeText: null,
     },
     server: {
       serverId: "s_voice",

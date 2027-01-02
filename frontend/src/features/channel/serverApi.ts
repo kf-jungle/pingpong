@@ -101,12 +101,16 @@ export const onboarding = z
     ...rulesFields,
     rules_unread: z.boolean(),
     can_edit: z.boolean(),
+    welcome_channel_id: memberPathId.nullable(),
+    welcome_text: name.nullable(),
   })
   .transform((v) => ({
     rules: v.rules,
     rulesVersion: v.rules_version,
     rulesUnread: v.rules_unread,
     canEdit: v.can_edit,
+    welcomeChannelId: v.welcome_channel_id,
+    welcomeText: v.welcome_text,
   }));
 export type Onboarding = z.infer<typeof onboarding>;
 const detail = z
@@ -121,6 +125,8 @@ const detail = z
       rulesVersion: 0,
       rulesUnread: false,
       canEdit: false,
+      welcomeChannelId: null,
+      welcomeText: null,
     }),
   })
   .transform((v) => ({

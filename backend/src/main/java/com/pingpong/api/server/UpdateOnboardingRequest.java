@@ -11,9 +11,21 @@ record UpdateOnboardingRequest(
         @Nullable
                 @Schema(description = "이용 규칙. 1000자까지. 비었거나 `null`이면 지운다", example = "팀원을 존중해 주세요.")
                 String rules,
-        @Schema(hidden = true) boolean changesRules) {
+        @Nullable
+                @Schema(
+                        description = "환영 글을 올릴 이 서버의 문자 채널 ID. `null`이면 환영 글을 올리지 않는다",
+                        example = "c_1")
+                String welcomeChannelId,
+        @Nullable
+                @Schema(description = "환영 문구. 300자까지. 비었거나 `null`이면 지운다", example = "편하게 인사해 주세요!")
+                String welcomeText,
+        @Schema(hidden = true) Set<String> fields) {
+    static final String RULES = "rules";
+    static final String WELCOME_CHANNEL = "welcome_channel_id";
+    static final String WELCOME_TEXT = "welcome_text";
+    private static final Set<String> FIELDS = Set.of(RULES, WELCOME_CHANNEL, WELCOME_TEXT);
     private static final int MAX_RULES_LENGTH = 1000;
-    private static final Set<String> FIELDS = Set.of("rules");
+    private static final int MAX_WELCOME_LENGTH = 300;
 
     // 생략한 값과 null을 구분한다. 두 사람이 서로 다른 값을 고쳐도 먼저 저장한 값을 되돌리지 않는다.
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -22,7 +34,14 @@ record UpdateOnboardingRequest(
             throw new IllegalArgumentException("가입 안내 수정 요청 형식 오류");
         }
         return new UpdateOnboardingRequest(
-                text(input, "rules", MAX_RULES_LENGTH), input.has("rules"));
+                text(input, RULES, MAX_RULES_LENGTH),
+                text(input, WELCOME_CHANNEL, Integer.MAX_VALUE),
+                text(input, WELCOME_TEXT, MAX_WELCOME_LENGTH),
+                Set.copyOf(input.propertyNames()));
+    }
+
+    boolean changes(String field) {
+        return fields.contains(field);
     }
 
     /** 비었으면 {@code null}로 바꾼다. */

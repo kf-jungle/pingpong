@@ -46,7 +46,11 @@ export function ServerOptions() {
   return (
     <Fragment key={serverId}>
       {owner && <Options server={data.server} />}
-      <ServerRules serverId={serverId} onboarding={data.onboarding} />
+      <ServerRules
+        serverId={serverId}
+        onboarding={data.onboarding}
+        channels={data.channels}
+      />
       {owner && <ServerCopy serverId={serverId} />}
     </Fragment>
   );

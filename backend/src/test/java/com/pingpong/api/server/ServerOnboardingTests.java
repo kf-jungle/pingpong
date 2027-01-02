@@ -87,6 +87,20 @@ class ServerOnboardingTests {
                         VALUES ('rules-link', 'os_1', 'o_1')
                         """)
                 .update();
+        db.sql(
+                        """
+                        INSERT INTO servers (server_id, name, owner_user_id)
+                        VALUES ('os_2', '다른 서버', 'o_5')
+                        """)
+                .update();
+        db.sql("INSERT INTO server_members (server_id, user_id) VALUES ('os_2', 'o_5')").update();
+        db.sql(
+                        """
+                        INSERT INTO channels (channel_id, server_id, name, type)
+                        VALUES ('c_1', 'os_1', '일반', 'text'), ('c_2', 'os_1', '공지', 'announcement'),
+                               ('c_3', 'os_1', '음성 1', 'voice'), ('c_4', 'os_2', '일반', 'text')
+                        """)
+                .update();
     }
 
     private static MockHttpSession login(String id) {
@@ -202,6 +216,7 @@ class ServerOnboardingTests {
                 "{\"rules\":\"a\\u0000b\"}",
                 "{\"rules\":[]}",
                 "{\"rules\":\"새 규칙\",\"rules_version\":9}",
+                "{\"welcome_channel_id\":1}",
                 "long"
             })
     void rejectsInvalidRules(String body) throws Exception {
@@ -249,6 +264,59 @@ class ServerOnboardingTests {
             assertThat(membership(user).get("agreed_rules_version")).isNull();
             assertThat(membership(user).get("agreed_rules_at")).isNull();
         }
+    }
+
+    @Test
+    @DisplayName("환영 채널과 문구는 보낸 값만 바꾸고, 고칠 수 있는 사람에게만 보여 준다")
+    void savesWelcome() throws Exception {
+        save("o_2", contract("onboarding.request")).andExpect(status().isOk());
+        save("o_1", "{\"welcome_text\":\" \"}").andExpect(status().isOk());
+        var saved = onboarding("o_1");
+        assertThat(saved.get("welcome_text").isNull()).isTrue();
+        assertThat(saved.get("welcome_channel_id").asString()).isEqualTo("c_1");
+        // 환영 글만 고치면 규칙은 그대로이고, 아직 읽지 않은 규칙도 읽은 것이 되지 않는다.
+        assertThat(saved.get("rules_version").asInt()).isEqualTo(1);
+        assertThat(saved.get("rules_unread").asBoolean()).isTrue();
+        assertThat(onboarding("o_3").get("welcome_channel_id").isNull()).isTrue();
+
+        db.sql("DELETE FROM channels WHERE channel_id = 'c_1'").update();
+        assertThat(onboarding("o_1").get("welcome_channel_id").isNull()).isTrue();
+    }
+
+    @ParameterizedTest
+    @DisplayName("공지·음성 채널과 다른 서버의 채널, 없는 채널은 고를 수 없고 함께 보낸 값도 저장하지 않는다")
+    @ValueSource(strings = {"c_2", "c_3", "c_4", "c_absent"})
+    void rejectsOtherChannels(String channel) throws Exception {
+        save("o_1", "{\"rules\":\"새 규칙\",\"welcome_channel_id\":\"" + channel + "\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        assertThat(onboarding("o_1").get("rules").isNull()).isTrue();
+    }
+
+    @ParameterizedTest
+    @DisplayName("처음 들어올 때만 환영 글을 남기고, 채널을 고르지 않았거나 가입을 거절하면 남기지 않는다")
+    @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
+    void welcomes(String path) throws Exception {
+        save("o_1", "{\"welcome_text\":\"어서 오세요\"}").andExpect(status().isOk());
+        send("o_4", post(path), null).andExpect(status().isCreated());
+        assertThat(welcomed()).isEmpty();
+
+        save("o_1", contract("onboarding.request")).andExpect(status().isOk());
+        send("o_5", post(path), null).andExpect(status().isConflict());
+        assertThat(welcomed()).isEmpty();
+        send("o_5", post(path), version(1)).andExpect(status().isCreated());
+        send("o_5", post(path), version(1)).andExpect(status().isOk());
+        assertThat(welcomed()).containsExactly("c_1 o_5 MEMBER_JOINED 편하게 인사하고 파티를 찾아 보세요!");
+    }
+
+    private List<String> welcomed() {
+        return db.sql(
+                        """
+                        SELECT concat_ws(' ', channel_id, author_id, message_type, body) FROM messages
+                        WHERE channel_id IN ('c_1', 'c_2', 'c_3', 'c_4')
+                        """)
+                .query(String.class)
+                .list();
     }
 
     @Test

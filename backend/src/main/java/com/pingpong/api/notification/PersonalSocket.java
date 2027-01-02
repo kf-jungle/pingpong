@@ -174,7 +174,7 @@ public class PersonalSocket extends TextWebSocketHandler {
                 }
                 if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
                 send(ws, "message.created", Map.of("message", message));
-                if (message.roomInvite() == null
+                if (message.messageType() == null
                         && message.text().contains("<@" + recipient + ">")) {
                     send(
                             ws,

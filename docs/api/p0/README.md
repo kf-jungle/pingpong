@@ -331,7 +331,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 |---|---|---|---|---|
 | `message_id` | string | O | 메시지 ID | 명세 |
 | `channel_seq` | string | O | 채널별 순번 | PP-41 |
-| `message_type` | string | X | 초대는 `ROOM_INVITE`, 일반 글은 생략 | PP-41 |
+| `message_type` | string | X | 초대는 `ROOM_INVITE`, [새 멤버 환영 글](../general/chat.md#member-joined)은 `MEMBER_JOINED`, 일반 글은 생략 | PP-41 |
 | `room_invite` | object | X | [초대 ID, 방 ID, 방 이름과 발급 상태](../general/chat.md#room-invite). 초대에만 포함 | PP-41 |
 | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `author` | object | O | 작성자 | 명세 |

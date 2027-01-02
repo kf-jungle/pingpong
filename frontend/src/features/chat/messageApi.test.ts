@@ -1,3 +1,4 @@
+import joined from "../../../../contracts/websocket/member-joined.created.json";
 import direct from "../../../../contracts/websocket/direct-message.created.json";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -107,4 +108,13 @@ test("서버가 DM으로 표시한 일반 글만 개인 대화로 분류한다",
       data: { ...direct.data, channel_type: "unknown" },
     }),
   ).toBeUndefined();
+});
+
+test("누가 서버에 들어왔다는 글을 일반 글과 구분한다", () => {
+  const m = parseCreated(joined);
+  expect(m).toMatchObject({ joined: true, nickname: "외부" });
+  expect(m?.direct).toBeUndefined();
+  // 환영 문구를 쓰지 않은 서버는 본문이 비어 있다.
+  const message = { ...joined.data.message, text: "" };
+  expect(parseCreated({ ...joined, data: { message } })?.text).toBe("");
 });
