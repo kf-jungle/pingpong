@@ -1,5 +1,5 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, Send } from "lucide-react";
+import { AtSign, Clock3, Send } from "lucide-react";
 import {
   addMention,
   editDraft,
@@ -16,9 +16,16 @@ type Props = {
   draft: Draft;
   change: (draft: Draft) => void;
   send: (body: string) => void;
+  schedule?: () => void;
 };
 
-export function ChatComposer({ members, draft, change, send }: Props) {
+export function ChatComposer({
+  members,
+  draft,
+  change,
+  send,
+  schedule,
+}: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
@@ -230,6 +237,16 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             }}
           />
         </div>
+        {schedule && (
+          <button
+            type="button"
+            title="예약 전송"
+            aria-label="예약 전송"
+            onClick={schedule}
+          >
+            <Clock3 size={18} />
+          </button>
+        )}
         <button
           type="submit"
           className="chat-send"
@@ -239,10 +256,8 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           <Send size={17} />
         </button>
       </div>
-      {body.length > 4000 ? (
+      {body.length > 4000 && (
         <small role="alert">멘션을 포함해 4,000자까지 보낼 수 있어요.</small>
-      ) : (
-        <small className="chat-keys">Enter 전송 · Shift + Enter 줄바꿈</small>
       )}
     </form>
   );

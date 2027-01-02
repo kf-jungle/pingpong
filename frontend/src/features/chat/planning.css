@@ -1,0 +1,303 @@
+.channel-chat .plan-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  color: var(--mu);
+  font-size: 14px;
+}
+.channel-chat .plan-tools:empty {
+  display: none;
+}
+.plan-bottom {
+  display: flex;
+  align-items: center;
+  margin-top: -8px;
+  color: var(--mu);
+  font-size: 12px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plan-bottom .chat-keys {
+  font-size: inherit;
+}
+.plan-bottom button.plan-history {
+  margin-left: auto;
+  padding: 5px 6px;
+  font-size: 13px;
+}
+.plan-tools button[role="status"] {
+  margin-right: auto;
+  color: var(--ac);
+}
+.channel-chat .chat-plan {
+  width: min(460px, calc(100vw - 28px));
+  padding: 24px;
+  margin: auto;
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  font: 14px/1.5 var(--f);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  box-shadow: 0 16px 55px #15132b29;
+}
+.chat-plan::backdrop {
+  background: rgb(19 21 34 / 32%);
+}
+.channel-chat .chat-plan.plan-side {
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+  width: min(414px, 100vw);
+}
+.chat-plan header,
+.chat-plan footer,
+.chat-plan .plan-attachments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chat-plan header {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.chat-plan h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.chat-plan form,
+.chat-plan fieldset,
+.chat-plan .plan-grid {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.chat-plan .plan-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.chat-plan label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.chat-plan :is(input:not([hidden]), textarea, select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--tx);
+  border: 1px solid var(--l2);
+  padding: 10px 11px;
+  font: 400 14px/1.5 var(--f);
+  border-radius: 8px;
+}
+.chat-plan textarea {
+  resize: vertical;
+  min-height: 78px;
+}
+.chat-plan :is(input, button, textarea, select):focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+.chat-plan small,
+.chat-plan p {
+  font-size: 13px;
+  color: var(--mu);
+  line-height: 1.55;
+}
+.chat-plan footer {
+  justify-content: flex-end;
+}
+.chat-plan .plan-editor {
+  gap: 21px;
+}
+.plan-message {
+  min-width: 0;
+  position: relative;
+}
+.plan-message > label {
+  display: block;
+  margin-bottom: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plan-input {
+  border: 1px solid var(--l2);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.plan-input:has(textarea:focus-visible) {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.chat-plan .plan-input textarea {
+  resize: none;
+  min-height: 78px;
+  padding-bottom: 4px;
+  border: none;
+  outline: none;
+}
+.chat-plan .plan-attachments {
+  margin: 0 8px 5px;
+  position: relative;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  min-height: 36px;
+}
+.chat-plan .plan-attachments button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: 500 13px var(--f);
+  white-space: nowrap;
+  min-height: 32px;
+  padding: 4px 7px;
+  color: var(--mu);
+  cursor: pointer;
+  border-radius: 6px;
+  flex: none;
+}
+.chat-plan .plan-attachments button:focus-visible {
+  outline-offset: -2px;
+}
+.chat-plan .plan-attachments button:not(.plan-add) {
+  background: var(--hv);
+}
+.plan-attachments span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.chat-plan .plan-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.34fr;
+  gap: 12px;
+}
+.plan-clock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.plan-clock span {
+  grid-column: 1/-1;
+}
+.chat-plan .plan-fields select {
+  height: 43px;
+  padding: 0 6px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.chat-plan .plan-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px -6px;
+  flex-wrap: wrap;
+}
+.chat-plan .plan-quick button {
+  font-size: 13px;
+  color: var(--ah);
+  padding: 5px 6px;
+}
+.chat-plan .plan-editor footer {
+  border-top: 1px solid var(--ln);
+  padding-top: 16px;
+}
+@media (max-width: 470px) {
+  .chat-plan .plan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-plan .plan-fields select {
+    padding: 0 10px;
+  }
+}
+.chat-plan button.plan-primary {
+  padding: 10px 16px;
+  background: var(--ac);
+  color: var(--oa);
+  font-weight: 600;
+}
+.chat-plan button.plan-primary:hover:not(:disabled) {
+  background: var(--ah);
+}
+.chat-plan section,
+.chat-plan .plan-hits {
+  border-top: 1px solid var(--ln);
+  padding-block: 16px 0;
+  margin-top: 16px;
+}
+.chat-plan section p {
+  font-size: 15px;
+  color: var(--tx);
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.chat-plan small svg {
+  vertical-align: middle;
+}
+.chat-plan [role="alert"],
+.chat-plan button.plan-danger {
+  color: var(--dg);
+}
+.chat-plan .plan-hits button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  justify-content: stretch;
+  padding: 14px 8px;
+  white-space: pre-wrap;
+  border-bottom: 1px solid var(--ln);
+  border-radius: 6px;
+}
+.chat-plan .plan-hits span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-plan mark,
+.chat-timeline article[data-found] {
+  background: var(--sb);
+  color: var(--tx);
+  border-radius: 6px;
+}
+.plan-media {
+  display: block;
+  margin-block: 6px;
+  max-width: min(120px, 100%);
+  border-radius: 10px;
+}
+@media (max-width: 400px) {
+  .channel-chat .chat-plan {
+    padding: 16px;
+  }
+  .chat-plan .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .channel-chat .plan-tools button {
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+}

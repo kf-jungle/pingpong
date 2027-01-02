@@ -284,6 +284,7 @@ test("1:1 대화는 확인 없이 숨기고 목록으로 돌아가며 그룹은 
     return empty();
   };
   await open("/screens/dm?channel_id=c_9");
+  await press("대화 더보기");
   await press("숨기기");
   await screen.findByText("목록에서 숨겼어요. 새 메시지가 오면 다시 보여요.");
   expect(location.pathname + location.search).toBe("/screens/dm");
@@ -307,6 +308,7 @@ test("숨기기 결과를 모르면 대화를 그대로 두고 같은 요청을 
   server.dms = [direct];
   replies["POST /dms/c_9/hide"] = lost;
   await open("/screens/dm?channel_id=c_9");
+  await press("대화 더보기");
   await press("숨기기");
   const failed = await dialog("이 대화를 목록에서 숨길까요?");
   expect(failed.getByRole("alert").textContent).toBe(
@@ -345,6 +347,7 @@ test("대화에서 차단하면 입력창이 닫히고 해제하면 다시 열�
   server.messages = [message("m_1", "1", "지난 글")];
   await open("/screens/dm?channel_id=c_9");
   await screen.findByLabelText("메시지 입력");
+  await press("대화 더보기");
   await press("차단");
   const ask = await dialog("Emma #1183님을 차단할까요?");
   expect(ask.getByText(/상대에게 차단했다고 알리지 않아요/)).toBeTruthy();
@@ -491,6 +494,7 @@ test("그룹에서 나가면 변경 알림이 응답보다 먼저 와도 목록�
   await open("/screens/dm?channel_id=c_9");
   await screen.findByText("지난 글");
   await connect();
+  await press("대화 더보기");
   await press("나가기");
   const ask = await dialog("이 그룹에서 나갈까요?");
   expect(ask.getByText(/내가 쓴 글은 남은 사람에게 계속 보여요/)).toBeTruthy();
@@ -509,6 +513,7 @@ test("혼자 남은 그룹에서 나갈 때는 대화가 모두 지워진다고 
   server.dms = [{ ...group, name: null, members: [group.members[0]] }];
   await open("/screens/dm?channel_id=c_9");
   await screen.findByRole("heading", { name: "나만 남은 대화" });
+  await press("대화 더보기");
   await press("나가기");
   const ask = await dialog("이 그룹에서 나갈까요?");
   expect(
@@ -534,7 +539,9 @@ test.each([
 ])("%s 대화의 알림만 끄고 다시 켠다", async (_, dm) => {
   server.dms = [dm];
   await open("/screens/dm?channel_id=c_9");
-  const toggle = () => screen.findByRole("button", { name: "알림 끄기" });
+  await press("대화 더보기");
+  const toggle = () =>
+    screen.findByRole("button", { name: /알림 (끄기|켜기)/ });
   expect((await toggle()).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(await toggle());
   await waitFor(async () =>
@@ -557,6 +564,7 @@ test("알림 끄기의 응답만 끊겨도 다시 시도할 때 반대로 켜지
     return lost();
   };
   await open("/screens/dm?channel_id=c_9");
+  await press("대화 더보기");
   await press("알림 끄기");
   const failed = await dialog("이 대화의 알림 설정을 바꿀까요?");
   // 그사이 다시 조회한 설정에는 이미 꺼져 있다.
@@ -569,7 +577,7 @@ test("알림 끄기의 응답만 끊겨도 다시 시도할 때 반대로 켜지
   ).toEqual(["MUTE", "MUTE"]);
   expect(
     screen
-      .getByRole("button", { name: "알림 끄기" })
+      .getByRole("button", { name: "알림 켜기" })
       .getAttribute("aria-pressed"),
   ).toBe("true");
 });
@@ -677,6 +685,7 @@ test.each([
       replies["GET /dms"] = lost;
       return empty();
     };
+    await press("대화 더보기");
     await press(button);
     await press(button, await dialog(title));
     await main().findByRole("button", { name: "다시 시도" });
@@ -726,6 +735,7 @@ test("대화 정보를 받지 못하면 제목 줄에서 다시 받는다", asyn
   server.dms = [group];
   fireEvent.click(again);
   await screen.findByRole("heading", { name: "주말 스쿼드" });
+  await press("대화 더보기");
   expect(screen.getByRole("button", { name: "나가기" })).toBeTruthy();
   expect(
     screen.queryByRole("button", { name: "대화 정보 다시 받기" }),
@@ -739,13 +749,31 @@ test("알림 끄기의 응답만 끊기면 취소해도 서버에 저장된 값�
     return lost();
   };
   await open("/screens/dm?channel_id=c_9");
+  await press("대화 더보기");
   await press("알림 끄기");
   await press("취소", await dialog("이 대화의 알림 설정을 바꿀까요?"));
   await waitFor(() =>
     expect(
       screen
-        .getByRole("button", { name: "알림 끄기" })
+        .getByRole("button", { name: "알림 켜기" })
         .getAttribute("aria-pressed"),
     ).toBe("true"),
   );
+});
+
+test("대화 관리는 더보기 안에서만 열리고 Esc와 바깥 클릭으로 닫힌다", async () => {
+  server.dms = [direct];
+  await open("/screens/dm?channel_id=c_9");
+  const more = await screen.findByRole("button", { name: "대화 더보기" });
+  const block = () => screen.queryByRole("button", { name: "차단" });
+  expect(block()).toBeNull();
+  fireEvent.click(more);
+  expect(block()).toBeTruthy();
+  fireEvent.keyDown(block()!, { key: "Escape" });
+  expect(block()).toBeNull();
+  expect(document.activeElement).toBe(more);
+  fireEvent.click(more);
+  fireEvent.pointerDown(document.body);
+  expect(block()).toBeNull();
+  expect(sent("POST /dms/c_9/hide")).toHaveLength(0);
 });

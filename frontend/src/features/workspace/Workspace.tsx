@@ -114,6 +114,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
     channelPage && !permissions ? server : null,
   );
   const { channel, chat } = navigation;
+  const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const [mentionsFor, setMentionsFor] = useState<string | null>(null);
   const mentionsOnly = !!channel && mentionsFor === channel.channelId;
   if (mentionsFor && !mentionsOnly) setMentionsFor(null);
@@ -448,6 +449,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       }
                     />
                   )}
+                  {(chat || navigation.direct) && (
+                    <div className="chat-toolbar" ref={setSearchSlot} />
+                  )}
                   {dm && member && (
                     <DmTools
                       key={dm.channelId}
@@ -456,24 +460,43 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     />
                   )}
                   {failed && <DmRetry retry={retry} />}
-                  <Link className="ib" aria-label="친구" to="/screens/friends">
-                    <Users size={20} />
-                  </Link>
-                  <Link
-                    className="ib"
-                    aria-label={chat ? "채널 알림 설정" : "알림 설정"}
-                    title="알림 설정"
-                    to="/screens/set-notify"
-                  >
-                    {chat || dm ? <Settings2 size={19} /> : <Bell size={20} />}
-                  </Link>
-                  <Link
-                    className="ib"
-                    aria-label="사용자 설정"
-                    to="/screens/set-profile"
-                  >
-                    <Settings size={20} />
-                  </Link>
+                  {chat ? (
+                    <Link
+                      className="ib"
+                      aria-label="채널 알림 설정"
+                      title="알림 설정"
+                      to="/screens/set-notify"
+                    >
+                      <Settings2 size={19} />
+                    </Link>
+                  ) : (
+                    !navigation.direct && (
+                      <>
+                        <Link
+                          className="ib"
+                          aria-label="친구"
+                          to="/screens/friends"
+                        >
+                          <Users size={20} />
+                        </Link>
+                        <Link
+                          className="ib"
+                          aria-label="알림 설정"
+                          title="알림 설정"
+                          to="/screens/set-notify"
+                        >
+                          <Bell size={20} />
+                        </Link>
+                        <Link
+                          className="ib"
+                          aria-label="사용자 설정"
+                          to="/screens/set-profile"
+                        >
+                          <Settings size={20} />
+                        </Link>
+                      </>
+                    )
+                  )}
                 </div>
               </header>
               {home ? (
@@ -502,7 +525,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <ChannelPermissions server={server} />
               ) : chat || (navigation.direct && member) ? (
                 <ChannelChat
+                  title={heading ?? undefined}
                   nav={navigation}
+                  searchSlot={searchSlot}
                   mentionsOnly={mentionsOnly}
                   showAll={() => setMentionsFor(null)}
                   closed={blocked && <BlockedNotice person={blocked} />}

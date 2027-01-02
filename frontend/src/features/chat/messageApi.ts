@@ -30,6 +30,13 @@ export const message = z
     message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
     room_invite: roomInvite.nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
+    files: z
+      .array(
+        z
+          .object({ file_id: memberPathId, file_name: z.string() })
+          .transform((f) => ({ id: f.file_id, name: f.file_name })),
+      )
+      .optional(),
     edited_at: z.iso.datetime({ offset: true }).nullish(),
     created_at: z.iso.datetime({ offset: true }),
   })
@@ -42,6 +49,7 @@ export const message = z
     channelId: v.channel_id,
     seq: v.channel_seq,
     text: v.text,
+    ...(v.files?.length ? { files: v.files } : {}),
     authorId: v.author.user_id,
     nickname: v.author.nickname,
     createdAt: v.created_at,

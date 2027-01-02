@@ -12,6 +12,7 @@ const errors = [];
 
 async function open(cookie, path = "/screens/friends") {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
   });
   await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
@@ -123,6 +124,7 @@ try {
     log(a).getByText("좋아요, 9시에 만나요.", { exact: true }),
   ).toHaveCount(1);
   await shot(a, "direct");
+  await button(b, "대화 더보기").click();
   await button(b, "숨기기").click();
   await expect(b.getByText("목록에서 숨겼어요.")).toBeVisible();
   await expect(rows(b)).toHaveCount(0);
@@ -133,11 +135,13 @@ try {
   step("숨긴 대화가 새 글과 함께 지난 글까지 다시 보인다");
 
   // 차단
+  await button(a, "대화 더보기").click();
   await button(a, "차단").click();
   await expect(dialog(a)).toContainText("Emma #1183님을 차단할까요?");
   await shot(a, "block");
   await button(dialog(a), "취소").click();
   expect((await api(a, "GET", "/blocks")).body.items).toEqual([]);
+  await button(a, "대화 더보기").click();
   await button(a, "차단").click();
   await button(dialog(a), "차단").click();
   await expect(a.getByText("차단한 사용자예요.")).toBeVisible();
@@ -153,7 +157,9 @@ try {
     b.getByText("이 대화에 메시지를 보낼 수 없어요.").first(),
   ).toBeVisible();
   await expect(input(b)).toHaveCount(0);
-  await expect(b.getByText("차단", { exact: false })).toHaveCount(
+  await expect(
+    b.getByText("차단", { exact: false }).filter({ visible: true }),
+  ).toHaveCount(
     await b.getByRole("button", { name: "차단", exact: true }).count(),
   );
   await expect(a.getByText("거절될 글")).toHaveCount(0);
@@ -259,8 +265,9 @@ try {
     .poll(() => c.evaluate(() => window.alerts))
     .toEqual(["민수 · 그룹 대화|알림이 오는 글"]);
   await go(c, "/screens/dm?channel_id=" + group);
+  await button(c, "대화 더보기").click();
   await button(c, "알림 끄기").click();
-  await expect(button(c, "알림 끄기")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(c, "알림 켜기")).toHaveAttribute("aria-pressed", "true");
   await go(c, "/screens/dm");
   await c.evaluate(() => (window.alerts.length = 0));
   await say(a, "알림을 끈 뒤의 글");
@@ -274,7 +281,8 @@ try {
     .poll(() => c.evaluate(() => window.alerts))
     .toEqual(["민수 · 개인 메시지|다른 대화의 글"]);
   await go(c, "/screens/dm?channel_id=" + group);
-  await button(c, "알림 끄기").click();
+  await button(c, "대화 더보기").click();
+  await button(c, "알림 켜기").click();
   await expect(button(c, "알림 끄기")).toHaveAttribute("aria-pressed", "false");
   await go(c, "/screens/dm");
   await c.evaluate(() => (window.alerts.length = 0));
@@ -306,6 +314,7 @@ try {
 
   // 나가기
   await go(c, "/screens/dm?channel_id=" + group);
+  await button(c, "대화 더보기").click();
   await button(c, "나가기").click();
   await shot(c, "leave");
   await button(dialog(c), "나가기").click();
@@ -323,6 +332,7 @@ try {
   step("나간 사람은 지난 글과 새 글을 볼 수 없고 남은 대화는 그대로다");
 
   // 화면이 없는 네 번째 계정은 API로 나간다.
+  await button(b, "대화 더보기").click();
   await button(b, "나가기").click();
   await button(dialog(b), "나가기").click();
   await expect(b.getByText("그룹에서 나갔어요.")).toBeVisible();
@@ -330,6 +340,7 @@ try {
   const d = await browser.newContext({
     extraHTTPHeaders: { Cookie: "SESSION=" + process.env.TEST_D },
   });
+  await button(a, "대화 더보기").click();
   await button(a, "나가기").click();
   const [last] = await Promise.all([
     d.request.delete(origin + "/api/v1/dms/" + group + "/members/me"),

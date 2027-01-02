@@ -855,6 +855,15 @@ export const endpoints = {
     screen: "schedule",
     auth: "본인",
   },
+  R150: {
+    method: "PATCH",
+    path: "/me/scheduled-messages/{scheduled_id}",
+    priority: "P1",
+    owner: "소희",
+    detail: "예약 수정",
+    screen: "schedule",
+    auth: "본인",
+  },
   R095: {
     method: "GET",
     path: "/gifs/search",

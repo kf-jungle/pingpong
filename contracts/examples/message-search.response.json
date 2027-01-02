@@ -1,0 +1,16 @@
+{
+  "channels": [{ "channel_id": "c_41", "name": "일반", "type": "text" }],
+  "items": [
+    {
+      "message_id": "m_1",
+      "channel_id": "c_41",
+      "channel_seq": "9",
+      "author_id": "u_test",
+      "nickname": "테스트",
+      "text": "strategy",
+      "translation": "작전",
+      "created_at": "2027-01-03T00:00:00Z"
+    }
+  ],
+  "more": false
+}

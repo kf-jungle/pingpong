@@ -65,7 +65,7 @@ erDiagram
 
 ## 채널과 DM의 공통 메시지
 
-[소희](../guide/responsibilities.md#소희) · [PP-41 저장·복구 및 시험](../../frontend/src/features/chat/PP-41-design.md) · [PP-60 편집·삭제와 답글 설계](../../frontend/src/features/chat/PP-60-design.md) · [PP-114 알림 정책과 검증](../../frontend/src/features/settings/PP-114-design.md)
+[소희](../guide/responsibilities.md#소희) · [PP-41 저장·복구 및 시험](../../frontend/src/features/chat/PP-41-design.md) · [PP-60 편집·삭제와 답글 설계](../../frontend/src/features/chat/PP-60-design.md) · [PP-113 예약 전송과 검색 설계](../../frontend/src/features/chat/PP-113-design.md) · [PP-114 알림 정책과 검증](../../frontend/src/features/settings/PP-114-design.md)
 
 - **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 지호](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
 - **전달**　[N07 메시지 번역 · 상철](../agreements/README.md#n07)

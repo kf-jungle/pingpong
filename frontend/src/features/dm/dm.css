@@ -128,9 +128,63 @@
   border-radius: 9px;
 }
 
-.web .web-grid .dm-toolbar > button[aria-pressed="true"] {
-  color: #5831ba;
-  background: #eee9ff;
+.dm-toolbar {
+  position: relative;
+}
+.web .web-grid .dm-toolbar > button[aria-expanded="true"] {
+  background: var(--hv);
+  color: var(--tx);
+}
+.dm-options {
+  position: absolute;
+  z-index: 12;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  box-shadow: 0 8px 26px rgb(24 21 40 / 14%);
+}
+.web .web-grid .dm-options button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 7px;
+  font: 500 14px var(--f);
+  color: var(--tx);
+  cursor: pointer;
+}
+.web .web-grid .dm-options button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.web .web-grid .dm-options button:hover:not(:disabled) {
+  background: var(--hv);
+}
+.web .web-grid .dm-options button span {
+  display: inline;
+}
+.web
+  .web-grid
+  .dm-options
+  button:is([aria-label="차단"], [aria-label="나가기"]) {
+  color: var(--dg);
+  margin-top: 6px;
+}
+.dm-options button:last-child:not(:first-child) {
+  position: relative;
+}
+.dm-options button:last-child:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 6px;
+  left: 6px;
+  border-top: 1px solid var(--ln);
 }
 .channel-chat .chat-readonly button {
   flex: none;
