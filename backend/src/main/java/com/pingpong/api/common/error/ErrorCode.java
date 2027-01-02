@@ -22,6 +22,8 @@ public enum ErrorCode {
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "다른 닉네임을 골라 주세요."),
     LEAVE_ROOM_FIRST(HttpStatus.CONFLICT, "방에서 나온 뒤 로그인해 주세요."),
 
+    CHANNEL_PERMISSIONS_CHANGED(HttpStatus.CONFLICT, "채널 권한이 변경되었습니다. 다시 조회해 주세요."),
+
     // 방, 통화
     ROOM_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "방 입장 정보가 유효하지 않습니다. 다시 입장해 주세요."),
     INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "초대 코드를 찾을 수 없습니다."),
@@ -49,6 +51,9 @@ public enum ErrorCode {
     ALREADY_FRIENDS(HttpStatus.CONFLICT, "이미 친구입니다."),
     CANNOT_MESSAGE(HttpStatus.FORBIDDEN, "연락할 수 없는 상대입니다."),
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
+
+    // 신고
+    REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수한 신고입니다."),
 
     // 에이전트
     COMMAND_NOT_FOUND(HttpStatus.NOT_FOUND, "맞는 명령이 없습니다."),

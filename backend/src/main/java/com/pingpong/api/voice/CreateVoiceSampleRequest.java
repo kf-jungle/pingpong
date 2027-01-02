@@ -10,4 +10,5 @@ record CreateVoiceSampleRequest(
         @NotNull
                 @Schema(description = "파일 크기(바이트) (검토 중)", example = "48000")
                 @JsonDeserialize(using = VoiceInput.Bytes.class)
-                Long sizeBytes) {}
+                Long sizeBytes,
+        @jakarta.validation.constraints.Size(min = 1, max = 128) String saveToAccountId) {}

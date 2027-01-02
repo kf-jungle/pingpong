@@ -173,8 +173,8 @@
 | X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
 | X | R140 | P0 | `POST /room-invites/{invite_id}/resolve` | `dm` | 수신자 확인 후 입장 코드 교환 | PP-42 연동 경로 제안 |
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
-| X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
-| X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
+| X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 조회 (기본 비활성) | 문자·공지 백엔드 시험만 완료. 기본 비활성, 웹 연결 전 |
+| X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | 문자·공지 백엔드 시험만 완료. 기본 비활성, 웹 연결 전 |
 | O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
 | O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도 |
 | O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403 |
@@ -183,7 +183,7 @@
 | O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
 | O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
-| X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
+| O | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | [1/2 로컬](features/reports/design.md#웹-신고-접수-검증) 운영 빌드에서 채팅 글·작성자·서버·DM 글·초대 접수 201, 중복 409 및 DB 5건 확인. [두 탭에서 계정 전환](features/reports/design.md#계정-전환-중-신고-검증) 시 403, 추가 저장 없음. [음성방](features/reports/design.md#음성방-신고-통합-검증) LiveKit 통화에서 6건 접수, 중복 409·게스트 대상 404 확인 |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
 | X | R118 | P2 | `PATCH /reports/{report_id}` | `review` | 신고 처리 상태 변경 | — |
 | X | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | — |
