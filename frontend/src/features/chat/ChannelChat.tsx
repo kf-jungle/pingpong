@@ -6,7 +6,6 @@ import {
   LockKeyhole,
   RotateCw,
   CircleAlert,
-  Flag,
 } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
@@ -420,32 +419,6 @@ function Timeline({
                 {Array.from(nickname)[0]}
               </div>
               <div>
-                {!mine && (
-                  <button
-                    type="button"
-                    className="chat-report"
-                    aria-label={nickname + " 메시지 신고"}
-                    aria-haspopup="dialog"
-                    title="메시지 또는 작성자 신고"
-                    onClick={() =>
-                      setReport({
-                        kind: "MESSAGE",
-                        id: m.id,
-                        label: nickname,
-                        authorId: m.authorId,
-                        channelId: channel,
-                        direct: !server,
-                        preview: m.text,
-                        inviteRoomName:
-                          "roomInvite" in m
-                            ? m.roomInvite?.roomName
-                            : undefined,
-                      })
-                    }
-                  >
-                    <Flag size={15} aria-hidden="true" />
-                  </button>
-                )}
                 <strong>{nickname}</strong>
                 {mine && <small>나</small>}
                 <MessageTime value={m.createdAt} />
@@ -464,16 +437,33 @@ function Timeline({
                   <Body text={m.text} names={names} user={user} />
                 )}
                 {"authorId" in m && m.editedAt && <small>수정됨</small>}
-                {"authorId" in m &&
-                  !m.roomInvite &&
-                  (mine || owner || deletableAuthors.has(m.authorId)) && (
-                    <MessageActions
-                      names={names}
-                      user={user}
-                      message={m}
-                      canEdit={mine && !!writable}
-                    />
-                  )}
+                {"authorId" in m && (!mine || !m.roomInvite) && (
+                  <MessageActions
+                    names={names}
+                    user={user}
+                    message={m}
+                    canEdit={mine && !!writable && !m.roomInvite}
+                    canDelete={
+                      !m.roomInvite &&
+                      (mine || !!owner || deletableAuthors.has(m.authorId))
+                    }
+                    onReport={
+                      mine
+                        ? undefined
+                        : () =>
+                            setReport({
+                              kind: "MESSAGE",
+                              id: m.id,
+                              label: nickname,
+                              authorId: m.authorId,
+                              channelId: channel,
+                              direct: !server,
+                              preview: m.text,
+                              inviteRoomName: m.roomInvite?.roomName,
+                            })
+                    }
+                  />
+                )}
                 {local &&
                   (local.error ? (
                     <div className="chat-problem">

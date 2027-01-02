@@ -410,15 +410,32 @@ try {
   ).toHaveCount(0);
   const protectedMessage = bubbles(moderator, "재접속 수정 완료");
   await expect(protectedMessage).toHaveCount(1);
-  await expect(
-    protectedMessage.getByRole("button", { name: "메시지 작업" }),
-  ).toHaveCount(0);
+  async function checkReportOnly(item) {
+    const trigger = item.getByRole("button", { name: "메시지 작업" });
+    const box = await item.boundingBox();
+    await trigger.click();
+    await expect(
+      item.getByRole("button", { name: "신고", exact: true }),
+    ).toBeInViewport();
+    await expect(
+      item.getByRole("button", { name: /^(수정|삭제)$/ }),
+    ).toHaveCount(0);
+    expect((await item.boundingBox()).height).toBe(box.height);
+    await trigger.press("Escape");
+    await expect(
+      item.getByRole("group", { name: "메시지 작업 목록" }),
+    ).toHaveCount(0);
+  }
+  await checkReportOnly(protectedMessage);
   await send(observer, "위임 삭제 대상");
   const delegated = bubbles(moderator, "위임 삭제 대상");
   await delegated.getByRole("button", { name: "메시지 작업" }).click();
   await expect(
     delegated.getByRole("button", { name: "수정", exact: true }),
   ).toHaveCount(0);
+  await expect(
+    delegated.getByRole("button", { name: "신고", exact: true }),
+  ).toBeInViewport();
   await delegated.getByRole("button", { name: "삭제", exact: true }).click();
   await delegated.getByRole("button", { name: "삭제 확인" }).click();
   await expect(delegated).toHaveCount(0);
@@ -433,9 +450,7 @@ try {
   await expect(bubbles(observer, "회수 직전 글")).toHaveCount(1);
   await moderator.goto(origin + "/index.html");
   await expect(stale).toHaveCount(1);
-  await expect(stale.getByRole("button", { name: "메시지 작업" })).toHaveCount(
-    0,
-  );
+  await checkReportOnly(stale);
   // PP-41은 같은 서버의 실제 DM 기록을 읽는다. 미연동 PP-42의 상태·코드 응답은 여기에서만 대체한다.
   const dm = await b.context().newPage();
   pages.push(dm);
@@ -550,7 +565,32 @@ try {
   const messageToEdit = bubbles(first, "네, 준비됐어요.");
   const draft = first.getByRole("textbox", { name: "메시지 입력" });
   await draft.fill("작성 중인 새 글");
-  await messageToEdit.getByRole("button", { name: "메시지 작업" }).click();
+  const peerMessage = bubbles(first, "같이 시작할까요?");
+  const mineButton = messageToEdit.getByRole("button", { name: "메시지 작업" });
+  const peerButton = peerMessage.getByRole("button", { name: "메시지 작업" });
+  expect((await mineButton.boundingBox()).x).toBe(
+    (await peerButton.boundingBox()).x,
+  );
+  await peerButton.click();
+  await expect(
+    peerMessage.getByRole("button", { name: "신고", exact: true }),
+  ).toBeVisible();
+  if (process.env.PP41_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP41_SCREENSHOTS + "/pp60-report-menu.png",
+    });
+  await draft.click();
+  await mineButton.click();
+  await expect(
+    peerMessage.getByRole("button", { name: "신고", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    messageToEdit.getByRole("button", { name: "신고", exact: true }),
+  ).toHaveCount(0);
+  if (process.env.PP41_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP41_SCREENSHOTS + "/pp60-menu.png",
+    });
   await messageToEdit
     .getByRole("button", { name: "수정", exact: true })
     .click();

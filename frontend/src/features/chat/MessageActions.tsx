@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Ellipsis, Flag, Pencil, Trash2 } from "lucide-react";
 import {
   draftFromMessage,
   emptyDraft,
@@ -13,11 +13,15 @@ export function MessageActions({
   message,
   user,
   canEdit,
+  canDelete,
+  onReport,
   names,
 }: {
   message: ChatMessage;
   user: string;
   canEdit: boolean;
+  canDelete: boolean;
+  onReport?: () => void;
   names: ReadonlyMap<string, string>;
 }) {
   const [mode, setMode] = useState<"menu" | "edit" | "delete" | null>(null);
@@ -26,9 +30,33 @@ export function MessageActions({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = choices.current;
+    const button = trigger.current;
+    const list = button?.closest(".chat-timeline");
+    if (!menu || !button || !list) return;
+    const bounds = list.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    if (
+      bounds.bottom - rect.bottom < menu.offsetHeight + 8 &&
+      rect.top - bounds.top > bounds.bottom - rect.bottom
+    )
+      menu.dataset.above = "true";
+    const dismiss = (e: Event) => {
+      if (!button.parentElement?.contains(e.target as Node)) setMode(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    list.addEventListener("scroll", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      list.removeEventListener("scroll", dismiss);
+    };
+  }, [mode]);
   const editing = mode === "edit";
   const disabled =
     busy ||
+    (mode === "delete" && !canDelete) ||
     (editing &&
       (!canEdit || !text || text.length > 4000 || text === message.text));
   function close() {
@@ -75,14 +103,32 @@ export function MessageActions({
         className="chat-more"
         ref={trigger}
         aria-label="메시지 작업"
-        aria-expanded={!!mode}
+        aria-expanded={mode === "menu"}
         disabled={busy}
         onClick={() => (mode ? close() : setMode("menu"))}
       >
         <Ellipsis size={17} />
       </button>
       {mode === "menu" && (
-        <div className="chat-choices">
+        <div
+          className="chat-choices"
+          role="group"
+          aria-label="메시지 작업 목록"
+          ref={choices}
+        >
+          {onReport && (
+            <button
+              aria-haspopup="dialog"
+              onClick={() => {
+                setMode(null);
+                trigger.current?.focus({ preventScroll: true });
+                onReport();
+              }}
+            >
+              <Flag size={16} aria-hidden="true" />
+              신고
+            </button>
+          )}
           {canEdit && (
             <button
               onClick={() => {
@@ -90,12 +136,16 @@ export function MessageActions({
                 setMode("edit");
               }}
             >
+              <Pencil size={16} aria-hidden="true" />
               수정
             </button>
           )}
-          <button className="chat-danger" onClick={() => setMode("delete")}>
-            삭제
-          </button>
+          {canDelete && (
+            <button className="chat-danger" onClick={() => setMode("delete")}>
+              <Trash2 size={16} aria-hidden="true" />
+              삭제
+            </button>
+          )}
         </div>
       )}
       {(mode === "edit" || mode === "delete") && (
