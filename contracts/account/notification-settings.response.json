@@ -32,5 +32,6 @@
       "can_write": false
     }
   ],
-  "muted_dms": []
+  "muted_dms": [],
+  "dms": []
 }
