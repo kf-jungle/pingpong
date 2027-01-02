@@ -15,6 +15,8 @@ import {
 } from "../account/returnPath";
 import { dmError, dmPath, openDm } from "../dm/dmApi";
 import { ReportDialog } from "../moderation/ReportDialog";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { entryOutcomeUnknown } from "../room/roomApi";
@@ -37,7 +39,7 @@ function Profile({
   children,
 }: {
   person: Friend;
-  detail: string;
+  detail: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -225,8 +227,12 @@ function MemberPanel({
   }
   const query = useQuery({
     queryKey: ["friends", userId, requests],
-    queryFn: async ({ signal }) =>
-      (requests ? listRequests(signal) : listFriends(signal)).catch(loginError),
+    queryFn: async ({ signal }) => {
+      if (requests) return listRequests(signal).catch(loginError);
+      const latest = trackPresence();
+      const found = await listFriends(signal).catch(loginError);
+      return { ...found, items: latest(found.items) };
+    },
     gcTime: 0,
     retry: false,
     networkMode: "always",
@@ -371,13 +377,7 @@ function MemberPanel({
               <Profile
                 key={person.userId}
                 person={person}
-                detail={
-                  person.status === "online"
-                    ? "온라인"
-                    : person.status === "offline"
-                      ? "오프라인"
-                      : "활동 상태 미확인"
-                }
+                detail={<PresenceLabel status={person.status} />}
               >
                 <button
                   className="btn pri"

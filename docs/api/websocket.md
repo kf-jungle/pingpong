@@ -218,12 +218,14 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
 | 서버 | `server.updated` | 채널·카테고리·멤버 변경 | `server_id` | 서버 멤버 |
 | 서버 | `voice.updated` | 음성 채널 인원·언어 변경 | `channel_id`, `participants`, `langs` | 서버 멤버 |
-| 상태 | `presence.updated` | 활동 상태 변경 | `user_id`, `status` | 친구, 같은 서버 멤버 |
+| 상태 | `presence.updated` | 보이는 활동 상태 변경 | `user_id`, `status` | 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기. 차단한 사이는 제외 |
 
 - `message`는 REST의 메시지 응답과 같은 형식
 - `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
 - `dm.updated`는 바뀐 내용을 싣지 않는다. 받으면 `GET /dms/{channel_id}`와 목록을 다시 조회한다. 나간 사람은 403을 받는다. [예시](../../contracts/websocket/dm.updated.json)
 - `friend.updated`의 `state`는 `added`, `removed`
+- `presence.updated`는 보이는 값이 바뀔 때만 보낸다. 마지막 `/ws/me` 연결이 끊기고 30초 안에 다시 연결되지 않으면 `offline`을 보낸다. 연결이 없던 동안의 변경은 다시 보내지 않으므로 연결할 때마다 목록을 다시 조회한다. 이미 조회하는 중이면 취소하고 새로 조회한다
+- 서버는 15초마다 핑을 보내고 세 번 연속 응답이 없는 `/ws/me` 연결을 닫는다. 브라우저는 핑에 자동으로 응답한다
 - `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
 
 **이벤트별 `data` 필드**
@@ -261,7 +263,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `voice.updated` | `participants` | integer | O | 현재 인원수 | 명세 |
 | `voice.updated` | `langs` | string 배열 | O | 참여자들의 언어 | 명세 |
 | `presence.updated` | `user_id` | string | O | 사용자 ID | 명세 |
-| `presence.updated` | `status` | string | O | 활동 상태. `online` 외의 값은 미정 | 명세 |
+| `presence.updated` | `status` | string | O | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). 모르는 값은 표시하지 않음. [예시](../../contracts/websocket/presence.updated.json) | 현재 구현 |
 
 `from_user`와 `user`의 필드
 
