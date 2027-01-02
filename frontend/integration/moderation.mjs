@@ -185,7 +185,7 @@ try {
     expect(response.status()).toBe(403);
     expect((await response.json()).code).toBe("SERVER_BANNED");
     await expect(page.getByRole("alert")).toContainText(
-      "차단되어 가입할 수 없어요",
+      "차단되어 들어갈 수 없어요",
     );
   };
   const timeout = "/members/u_2/timeout";

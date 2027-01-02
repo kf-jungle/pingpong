@@ -1,7 +1,5 @@
 package com.pingpong.api.chat;
 
-import com.pingpong.api.server.ChannelAccess;
-import com.pingpong.api.server.ChannelPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -29,10 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 class MessageController {
     private final MessageService messages;
 
-    private final ChannelAccess access;
-
-    MessageController(MessageService messages, ChannelAccess access) {
-        this.access = access;
+    MessageController(MessageService messages) {
         this.messages = messages;
     }
 
@@ -107,7 +102,7 @@ class MessageController {
     }
 
     @Operation(
-            summary = "메시지 수정",
+            summary = "텍스트 메시지 수정",
             description =
                     """
                     **우선순위:** P0 · **인증:** 작성자
@@ -116,7 +111,10 @@ class MessageController {
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 메시지 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 쓰기 권한이 없거나 작성자가 아님")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 작성자 또는 쓰기 권한 확인 실패, `CANNOT_MESSAGE`: DM 전송 제한")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 공백 또는 4천 자 초과")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 삭제된 메시지")
     @PatchMapping("/channels/{channel_id}/messages/{message_id}")
     MessageResponse update(
@@ -124,28 +122,29 @@ class MessageController {
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId,
             @Valid @RequestBody UpdateMessageRequest request) {
-        access.require(auth.getName(), channelId, ChannelPermission.WRITE);
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return messages.edit(auth.getName(), channelId, messageId, request.text());
     }
 
     @Operation(
-            summary = "메시지 삭제",
+            summary = "텍스트 메시지 삭제",
             description =
                     """
-                    **우선순위:** P0 · **인증:** 작성자/Owner
+                    **우선순위:** P0 · **인증:** 작성자/서버 소유자/메시지 관리 위임자
 
-                    - 채널 전체에 WebSocket `message.deleted`를 보낸다.\
+                    - 위임자는 동급·하위 작성자 글만 삭제할 수 있다. 서버 소유자의 글은 보호한다.
+                    - 현재 채널 열람자에게 WebSocket `message.deleted`를 보낸다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문 없음")
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자도 서버 소유자도 아님")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 읽기 또는 삭제 권한 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 이미 삭제된 메시지")
     @DeleteMapping("/channels/{channel_id}/messages/{message_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(
+            Authentication auth,
             @PathVariable("channel_id") String channelId,
             @PathVariable("message_id") String messageId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        messages.delete(auth.getName(), channelId, messageId);
     }
 
     @Operation(

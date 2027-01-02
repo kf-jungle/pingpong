@@ -159,6 +159,12 @@ cd ../backend
 PP41_BROWSER=1 ./gradlew test --tests '*.chat.MessageTests' --tests '*.notification.*' --rerun
 ```
 
+1:1·그룹 대화와 차단은 여러 계정을 함께 연다. `PP50_SHOTS`에 폴더를 주면 화면을 저장한다.
+
+```sh
+PP50_BROWSER=1 ./gradlew test --tests '*.DmBrowserTests' --rerun
+```
+
 - [PP-41 채널별 저장 순번과 누락 복구](src/features/chat/PP-41-design.md)
 - [PP-114 채널별 알림과 멘션 설정](src/features/settings/PP-114-design.md)
 

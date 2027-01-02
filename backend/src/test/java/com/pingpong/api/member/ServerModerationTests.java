@@ -444,6 +444,37 @@ class ServerModerationTests {
     }
 
     @Test
+    @DisplayName("규칙이 있는 서버도 차단을 먼저 거절하고, 차단 중에는 서버 안의 규칙을 보거나 읽음으로 바꿀 수 없다")
+    void banBeforeRules() throws Exception {
+        db.sql(
+                        "UPDATE servers SET visibility='public', rules='서로 존중하기', rules_version=1 WHERE server_id='s_1'")
+                .update();
+        apply(put(BAN + "/u_2"), "ban");
+        String agreed = "{\"expected_user_id\":\"u_2\",\"rules_version\":1}";
+        for (var request :
+                List.of(
+                        publicJoin("s_1", "u_2"),
+                        body(post("/api/v1/servers/s_1/join"), agreed).session(login("u_2")),
+                        post(JOIN).session(login("u_2")),
+                        body(post(JOIN), agreed).session(login("u_2")))) {
+            mvc.perform(request)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("SERVER_BANNED"));
+        }
+        blocked(get("/api/v1/servers/s_1"));
+        blocked(body(patch("/api/v1/servers/s_1/onboarding"), "{\"rules\":null}"));
+        blocked(body(put("/api/v1/servers/s_1/rules/seen"), "{\"rules_version\":1}"));
+        assertThat(
+                        db.sql(
+                                        "SELECT seen_rules_version FROM server_members WHERE server_id='s_1' AND user_id='u_2'")
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        apply(delete(BAN + "/u_2"), "unban");
+        mvc.perform(publicJoin("s_1", "u_2")).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("공개 서버 강퇴 후 바로 재가입하면 기본 멤버가 되고 기존 타임아웃 종료 시각은 바뀌지 않는다")
     void publicRejoinAfterKick() throws Exception {
         db.sql("UPDATE servers SET visibility='public' WHERE server_id='s_1'").update();

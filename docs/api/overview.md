@@ -23,7 +23,7 @@
 
 | 문서 | 다루는 것 | 누가 보나 |
 |---|---|---|
-| [REST API 명세서](rest.md) | REST 명세 147개 경로 조합. 웹 카탈로그에는 이 중 143개를 등록했다. 메서드와 경로를 함께 세며 LiveKit 웹훅을 포함한다. | 전원 |
+| [REST API 명세서](rest.md) | 브라우저용 REST 명세 147개 경로 조합. 메서드와 경로를 함께 세며 LiveKit 웹훅을 포함한다. | 전원 |
 | [WebSocket 이벤트 명세서](websocket.md) | Spring Boot와 브라우저가 실시간으로 주고받는 이벤트 | 전원 |
 | [AI 인터페이스 명세서](ai-interface.md) | Spring Boot와 Python 워커 사이의 내부 API 2개, Redis 데이터, 통역 단계별 입출력, 텍스트 AI | 통역, 에이전트, 방 담당 |
 
@@ -148,7 +148,6 @@ sequenceDiagram
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | **서버 제재** | | |
-| `SERVER_BANNED` | 403 | 차단 상태에서 서버 가입 요청 |
 | `MODERATION_CONFLICT` | 409 | 같은 요청 ID에 다른 내용 사용 또는 대상의 제재 상태 충돌. 목록을 새로 확인한다. |
 | **신고** | | |
 | `REPORT_DUPLICATE` | 409 | [R116](rest.md#report-create) 같은 회원이 같은 계정 또는 서버를 같은 사유로 10분 안에 다시 신고하거나, 같은 글의 기존 신고가 만료되기 전에 다시 신고함 |
@@ -165,6 +164,8 @@ sequenceDiagram
 | **방 · 통화** |  |  |
 | `ROOM_TOKEN_INVALID` | 401 | `room_token`이 없거나 무효(만료, 퇴장, 내보내짐). 초대 코드로 다시 입장하도록 안내 |
 | `ROOM_REENTRY_DENIED` | 403 | 방장이 내보낸 회원이 같은 계정으로 해당 방의 초대를 조회하거나 재입장을 요청함. 방이 끝날 때까지 재입장할 수 없음 |
+| `SERVER_BANNED` | 403 | 서버에서 차단된 사람이 초대 링크나 공개 서버로 가입하려 함 |
+| `SERVER_RULES_NOT_AGREED` | 409 | 서버 규칙에 동의하지 않았거나 읽는 사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | `INVITE_NOT_FOUND` | 404 | 잘못된 초대 코드 |
 | `INVITE_EXPIRED` | 410 | 만료되거나 지운 초대, 방 종료 |
 | `ROOM_FULL` | 409 | 정원 초과 |

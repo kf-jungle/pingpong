@@ -8,7 +8,9 @@
       "nickname": "하늘",
       "tag": "0001",
       "role": "owner",
+      "can_delete_messages": true,
       "role_ids": [],
+      "status": "offline",
       "can_moderate": false,
       "timeout_until": null
     },
@@ -17,7 +19,9 @@
       "nickname": "바다",
       "tag": "0002",
       "role": "admin",
+      "can_delete_messages": true,
       "role_ids": [],
+      "status": "offline",
       "can_moderate": true,
       "timeout_until": null
     },
@@ -26,7 +30,9 @@
       "nickname": "구름",
       "tag": "0003",
       "role": "member",
+      "can_delete_messages": true,
       "role_ids": [],
+      "status": "offline",
       "can_moderate": true,
       "timeout_until": null
     }

@@ -32,6 +32,8 @@ import {
   listRoleSettings,
   memberPathId,
 } from "./memberApi";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import "./serverMembers.css";
 import { ServerRoles } from "./ServerRoles";
 
@@ -203,7 +205,11 @@ function MemberList({
   const queryKey = ["server-members", serverId, viewerId];
   const roster = useQuery({
     queryKey,
-    queryFn: ({ signal }) => listMembers(serverId, signal),
+    queryFn: async ({ signal }) => {
+      const latest = trackPresence();
+      const found = await listMembers(serverId, signal);
+      return { ...found, members: latest(found.members) };
+    },
     // 만료 뒤에는 서버가 확인한 상태로 해제 버튼과 종료 시각을 함께 갱신한다.
     refetchInterval: ({ state }) => {
       const now = Date.now();
@@ -543,6 +549,7 @@ function MemberList({
                   nickname,
                   tag,
                   role,
+                  status,
                   timeoutUntil,
                   canModerate,
                 }) => {
@@ -553,7 +560,10 @@ function MemberList({
                       <span className="management-identity">
                         <Avatar nickname={nickname} />
                         <span>
-                          <b>{nickname}</b> <small>#{tag}</small>
+                          <b>{nickname}</b> <small>#{tag}</small>{" "}
+                          <small>
+                            <PresenceLabel status={status} />
+                          </small>
                           {timeoutUntil && (
                             <small className="member-timeout">
                               타임아웃 종료 시각 ·{" "}

@@ -1,0 +1,7 @@
+{
+  "type": "presence.updated",
+  "data": {
+    "user_id": "u_2",
+    "status": "in_game"
+  }
+}

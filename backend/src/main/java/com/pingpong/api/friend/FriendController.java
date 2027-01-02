@@ -1,6 +1,7 @@
 package com.pingpong.api.friend;
 
 import com.pingpong.api.common.ItemsResponse;
+import com.pingpong.api.profile.Presence;
 import com.pingpong.api.profile.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -26,9 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class FriendController {
     private final FriendService friends;
+    // FriendService에서 부르면 개인 소켓의 DM 권한 확인과 서로 의존하게 된다.
+    private final Presence presence;
 
-    FriendController(FriendService friends) {
+    FriendController(FriendService friends, Presence presence) {
         this.friends = friends;
+        this.presence = presence;
     }
 
     @Operation(summary = "받은·보낸 친구 요청 목록", description = "**우선순위:** P0 · **인증:** User")
@@ -116,11 +120,14 @@ class FriendController {
     @SecurityRequirement(name = "session")
     @ApiResponse(
             responseCode = "200",
-            description = "조회 성공. 활동 상태 확인 전에는 `status` 생략",
+            description = "조회 성공. `status`는 지금 보이는 활동 상태",
             useReturnTypeSchema = true)
     @GetMapping("/friends")
     ItemsResponse<UserResponse> list(Principal principal) {
-        return new ItemsResponse<>(friends.list(principal.getName()));
+        return new ItemsResponse<>(
+                friends.list(principal.getName()).stream()
+                        .map(friend -> friend.withStatus(presence.of(friend.userId())))
+                        .toList());
     }
 
     @Operation(

@@ -15,6 +15,7 @@ import {
   type ServerFilters,
 } from "./publicServerApi";
 import { Retry } from "./Retry";
+import { RulesDialog } from "./RulesDialog";
 import { maxNameLength, serverPath, useServers } from "./serverApi";
 import { useServerJoin } from "./useServerJoin";
 import "./serverSearch.css";
@@ -53,34 +54,52 @@ function Search({ userId }: { userId: string }) {
     gcTime: 0,
   });
   const mine = useServers();
-  const join = useServerJoin((serverId: string) =>
-    joinPublicServer(serverId, userId),
+  const join = useServerJoin((server: PublicServer) =>
+    joinPublicServer(server, userId),
   );
+  // 가입 처리 중이거나 거절된 서버는 이전 명단으로 열지 않는다. 응답 유실만 명단으로 복구한다.
+  const joined = (serverId?: string) =>
+    !(
+      join.variables?.serverId === serverId &&
+      (join.isPending || (join.isError && !entryOutcomeUnknown(join.error)))
+    ) && mine.data?.some((my) => my.serverId === serverId);
   const busy = join.isPending || join.isSuccess;
+  // 규칙을 읽고 있는 서버. 목록에서 찾아 그사이 바뀐 규칙이 바로 보이게 한다.
+  const [reading, setReading] = useState<string>();
+  // 응답만 끊기고 가입은 됐으면 닫는다.
+  const read = found.data?.find(
+    (server) =>
+      server.serverId === reading && (busy || !joined(server.serverId)),
+  );
+  const rules = read?.rules;
+  // 목록에서 빠지거나 규칙이 없어지면 잊는다. 남겨 두면 나중에 창이 저절로 다시 열린다.
+  if (reading && found.data && !rules) setReading(undefined);
   function search(change: Partial<ServerFilters>) {
     join.reset();
     setFilters({ ...filters, name: name.trim(), ...change });
   }
-  function enter(server: PublicServer) {
+  function open(server: PublicServer) {
+    if (server.rules) {
+      join.reset();
+      setReading(server.serverId);
+      return;
+    }
     if (
       !window.confirm(
         `'${server.name}' 서버에 들어갈까요? 나중에 멤버 관리에서 서버를 나갈 수 있어요.`,
       )
     )
       return;
-    join.mutate(server.serverId, {
+    enter(server);
+  }
+  function enter(server: PublicServer) {
+    join.mutate(server, {
       onSuccess: ({ serverId }) =>
         void navigate(serverPath(serverId), { state: { openMenu: true } }),
-      // 그사이 비공개로 바뀐 서버를 목록에서 지운다.
+      // 그사이 비공개로 바뀐 서버를 목록에서 지우고 바뀐 규칙을 받는다.
       onError: () => void found.refetch(),
     });
   }
-  // 가입 처리 중이거나 거절된 서버는 이전 명단으로 열지 않는다. 응답 유실만 명단으로 복구한다.
-  const joined = (serverId: string) =>
-    !(
-      join.variables === serverId &&
-      (join.isPending || (join.isError && !entryOutcomeUnknown(join.error)))
-    ) && mine.data?.some((my) => my.serverId === serverId);
   return (
     <>
       <form
@@ -122,11 +141,15 @@ function Search({ userId }: { userId: string }) {
         onChange={(game) => search({ game })}
       />
       {join.error &&
-        (joined(join.variables) ? (
+        !rules &&
+        (joined(join.variables.serverId) ? (
           // 응답만 끊기고 가입은 됐다. 그사이 비공개가 되면 카드가 사라지므로 여기서도 연다.
           <p key="joined" ref={reveal} role="status">
             서버에 들어갔어요.{" "}
-            <Link to={serverPath(join.variables)} state={{ openMenu: true }}>
+            <Link
+              to={serverPath(join.variables.serverId)}
+              state={{ openMenu: true }}
+            >
               서버 열기
             </Link>
           </p>
@@ -180,9 +203,9 @@ function Search({ userId }: { userId: string }) {
                     className="btn blk pri"
                     disabled={busy}
                     aria-label={server.name + " 참여하기"}
-                    onClick={() => enter(server)}
+                    onClick={() => open(server)}
                   >
-                    {busy && join.variables === server.serverId
+                    {busy && join.variables?.serverId === server.serverId
                       ? "들어가는 중…"
                       : "참여하기"}
                   </button>
@@ -194,6 +217,17 @@ function Search({ userId }: { userId: string }) {
       )}
       {(found.data?.length ?? 0) >= maxPublicServers && (
         <p>{maxPublicServers}개까지만 보여요. 이름이나 게임으로 좁혀 보세요.</p>
+      )}
+      {read && rules && (
+        <RulesDialog
+          server={read}
+          rules={rules}
+          busy={busy}
+          error={join.error}
+          close={() => setReading(undefined)}
+          change={join.reset}
+          join={() => enter(read)}
+        />
       )}
     </>
   );

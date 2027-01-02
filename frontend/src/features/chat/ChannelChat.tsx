@@ -1,12 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  skipToken,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   AtSign,
   ArrowDown,
   LockKeyhole,
   RotateCw,
   CircleAlert,
-  Flag,
 } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
@@ -17,6 +29,7 @@ import type { Target } from "../settings/notifications";
 import type { Navigation } from "../workspace/serverRooms";
 import {
   historyPage,
+  onChange,
   mergeMessages,
   sendMessage,
   subscribeMessages,
@@ -27,6 +40,7 @@ import { ChatComposer } from "./ChatComposer";
 import { emptyDraft, type Draft } from "./mentionDraft";
 import { ChannelNotifications } from "../settings/NotificationCenter";
 import "./channelChat.css";
+import { MessageActions } from "./MessageActions";
 
 export function ChatTools({
   selected,
@@ -59,10 +73,13 @@ export function ChannelChat({
   nav,
   mentionsOnly,
   showAll,
+  closed,
 }: {
   nav: Navigation;
   mentionsOnly: boolean;
   showAll: () => void;
+  /** 내가 차단한 상대처럼 이유를 아는 DM은 입력창 대신 이 안내를 보인다. */
+  closed?: ReactNode;
 }) {
   const member = useMember();
   const { query, channel: selected, channelId: id } = nav;
@@ -79,6 +96,7 @@ export function ChannelChat({
           channel={id}
           mentionsOnly={false}
           showAll={showAll}
+          closed={closed}
         />
       </section>
     );
@@ -127,6 +145,7 @@ type Props = {
   self: string;
   mentionsOnly: boolean;
   showAll: () => void;
+  closed?: ReactNode;
 };
 const time = new Intl.DateTimeFormat("ko-KR", {
   month: "numeric",
@@ -138,7 +157,7 @@ const todayTime = new Intl.DateTimeFormat("ko-KR", {
   hour: "numeric",
   minute: "2-digit",
 });
-function MessageTime({ value }: { value: string }) {
+export function MessageTime({ value }: { value: string }) {
   const date = new Date(value);
   const today = date.toDateString() === new Date().toDateString();
   return (
@@ -164,6 +183,7 @@ function Timeline({
   self,
   mentionsOnly,
   showAll,
+  closed,
 }: Props) {
   const history = useInfiniteQuery({
     queryKey: [server ? "messages" : "direct-messages", user, channel],
@@ -176,9 +196,6 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
-  const writable = server
-    ? channelWritable
-    : history.data?.pages[0]?.directCanWrite === true;
   const roster = useQuery({
     queryKey: ["chat-members", user, server],
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
@@ -226,6 +243,39 @@ function Timeline({
   );
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [live, setLive] = useState<ChatMessage[]>([]);
+  const [reloadFailed, setReloadFailed] = useState(false);
+  // 조회 중 발생한 변경만 새 이력 위에 적용한다. 실패하면 기존 화면을 그대로 남긴다.
+  const reloading = useRef<{ items: ChatMessage[] } | null>(null);
+  const { refetch } = history;
+  const client = useQueryClient();
+  const appendLive = useCallback((items: ChatMessage[]) => {
+    if (reloading.current)
+      reloading.current.items = mergeMessages(reloading.current.items, items);
+    setLive((old) => mergeMessages(old, items));
+  }, []);
+  const reloadHistory = useCallback(async () => {
+    const request = { items: [] as ChatMessage[] };
+    reloading.current = request;
+    setReloadFailed(false);
+    // 초기 조회나 더 오래된 페이지 조회도 재접속 전 요청이면 취소한다.
+    await client.cancelQueries({
+      queryKey: [server ? "messages" : "direct-messages", user, channel],
+      exact: true,
+    });
+    if (reloading.current !== request) return;
+    const result = await refetch();
+    // 채널을 바꾸거나 다시 연결되면 앞선 조회 결과는 화면에 반영하지 않는다.
+    if (reloading.current !== request) return;
+    reloading.current = null;
+    if (result.isSuccess) setLive(request.items);
+    else setReloadFailed(true);
+  }, [client, refetch, server, user, channel]);
+  useEffect(
+    () => () => {
+      reloading.current = null;
+    },
+    [],
+  );
   const [draft, change] = useState(emptyDraft);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const sending = useRef(new Set<string>());
@@ -237,21 +287,86 @@ function Timeline({
   useEffect(
     () =>
       subscribeMessages((owner, id, items) => {
-        if (owner === user && id === channel)
-          setLive((old) => mergeMessages(old, items));
+        if (owner === user && id === channel) appendLive(items);
       }),
-    [user, channel],
+    [user, channel, appendLive],
+  );
+  const [deleted, setDeleted] = useState(() => new Set<string>());
+  useEffect(
+    () =>
+      onChange((owner, event) => {
+        if (owner !== user) return;
+        if (!event) {
+          void reloadHistory();
+          return;
+        }
+        if (event.channelId !== channel) return;
+        const updated = event.updated;
+        if (updated) {
+          appendLive([updated]);
+        } else {
+          setDeleted((old) => new Set(old).add(event.id));
+          if (reloading.current)
+            reloading.current.items = reloading.current.items.filter(
+              (m) => m.id !== event.id,
+            );
+          setLive((old) => old.filter((m) => m.id !== event.id));
+        }
+      }),
+    [channel, user, appendLive, reloadHistory],
   );
   const messages = useMemo(
     () =>
-      mergeMessages(history.data?.pages.flatMap((p) => p.items) ?? [], live),
-    [history.data, live],
+      mergeMessages(
+        history.data?.pages.flatMap((p) => p.items) ?? [],
+        live,
+      ).filter((m) => !deleted.has(m.id)),
+    [history.data, live, deleted],
   );
+  // 서버는 차단 해제를 알리지 않는다. 쓸 수 없다고 읽은 뒤에 글이 왔으면 풀렸을 수 있어 쓰기 권한만 다시 읽는다.
+  // 대화 전체를 다시 읽으면 불러온 지난 글이 밀려 읽던 자리가 바뀐다.
+  const recheck = useQuery({
+    queryKey: ["direct-can-write", user, channel],
+    queryFn: ({ signal }) => historyPage(channel, { limit: "1" }, signal),
+    enabled: false,
+    gcTime: 0,
+    retry: 1,
+  });
+  const first = history.data?.pages[0];
+  // 순번이 더 큰 응답이 나중에 읽은 것이다.
+  const access =
+    first &&
+    recheck.data &&
+    BigInt(recheck.data.through) > BigInt(first.through)
+      ? recheck.data
+      : first;
+  const writable = server
+    ? channelWritable
+    : !closed && access?.directCanWrite === true;
+  const newest = messages.at(-1)?.seq ?? "0";
+  const outdated =
+    !server &&
+    access?.directCanWrite === false &&
+    BigInt(newest) > BigInt(access.through);
+  const { isFetching: checking, refetch: check } = recheck;
+  const checked = useRef("");
+  useEffect(() => {
+    // 글이 몰려도 한 번에 하나만 읽는다. 끝내 실패하면 다음 글에서 다시 읽는다.
+    if (!outdated || checking || checked.current === newest) return;
+    checked.current = newest;
+    void check();
+  }, [outdated, checking, newest, check]);
+  const deletableAuthors = useMemo(
+    () =>
+      new Set(members?.filter((m) => m.canDeleteMessages).map((m) => m.userId)),
+    [members],
+  );
+  const owner = members?.some((m) => m.userId === user && m.role === "owner");
   // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
   const rows = useMemo(() => {
     if (mentionsOnly)
       return messages.filter(
-        (m) => !m.roomInvite && m.text.includes("<@" + user + ">"),
+        (m) => !m.roomInvite && !m.joined && m.text.includes("<@" + user + ">"),
       );
     const result: (ChatMessage | Outgoing)[] = [];
     let i = 0;
@@ -275,19 +390,21 @@ function Timeline({
     );
     try {
       const m = await sendMessage(channel, item.id, item.text);
-      setLive((old) => mergeMessages(old, [m]));
+      appendLive([m]);
       discard(item.id);
     } catch (error) {
-      if (server && error instanceof ApiError && error.status === 403)
-        void refreshAccess();
-      const reason =
-        error instanceof ApiError && error.status === 403
-          ? server
-            ? "이 채널에 쓸 권한이 없어요."
-            : "이 대화에 메시지를 보낼 수 없어요."
-          : error instanceof ApiError && error.status === 422
-            ? "내용을 확인하고 다시 보내 주세요."
-            : "전송에 실패했어요.";
+      const denied = error instanceof ApiError && error.status === 403;
+      // 상대가 차단했거나 내가 나간 대화다. 다시 읽어 입력창이나 대화를 닫는다.
+      if (denied && !server) void history.refetch();
+      // 타임아웃이나 차단으로 막혔을 수 있다. 쓰기 권한을 다시 읽는다.
+      if (denied && server) void refreshAccess();
+      const reason = denied
+        ? server
+          ? "이 채널에 쓸 권한이 없어요."
+          : "이 대화에 메시지를 보낼 수 없어요."
+        : error instanceof ApiError && error.status === 422
+          ? "내용을 확인하고 다시 보내 주세요."
+          : "전송에 실패했어요.";
       setOutgoing((items) =>
         items.map((old) =>
           old.id === item.id ? { ...old, error: reason } : old,
@@ -346,13 +463,21 @@ function Timeline({
     return (
       <div role="alert">
         대화를 불러오지 못했어요.{" "}
-        <button className="btn" onClick={() => void history.refetch()}>
+        <button className="btn" onClick={() => void reloadHistory()}>
           다시 시도
         </button>
       </div>
     );
   return (
     <>
+      {reloadFailed && (
+        <div role="alert">
+          최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
+          <button className="btn" onClick={() => void reloadHistory()}>
+            다시 시도
+          </button>
+        </div>
+      )}
       {below && (
         <button
           className="chat-latest"
@@ -403,6 +528,16 @@ function Timeline({
           </p>
         )}
         {rows.map((m) => {
+          if ("joined" in m && m.joined)
+            return (
+              <article key={m.id} className="chat-joined">
+                <p>
+                  <strong>{m.nickname}</strong>님이 들어왔어요
+                  <MessageTime value={m.createdAt} />
+                </p>
+                {m.text && <Body text={m.text} names={names} user={user} />}
+              </article>
+            );
           const local = "draft" in m ? m : null;
           const nickname = "nickname" in m ? m.nickname : self;
           const mine = !("authorId" in m) || m.authorId === user;
@@ -426,32 +561,6 @@ function Timeline({
                 {Array.from(nickname)[0]}
               </div>
               <div>
-                {!mine && (
-                  <button
-                    type="button"
-                    className="chat-report"
-                    aria-label={nickname + " 메시지 신고"}
-                    aria-haspopup="dialog"
-                    title="메시지 또는 작성자 신고"
-                    onClick={() =>
-                      setReport({
-                        kind: "MESSAGE",
-                        id: m.id,
-                        label: nickname,
-                        authorId: m.authorId,
-                        channelId: channel,
-                        direct: !server,
-                        preview: m.text,
-                        inviteRoomName:
-                          "roomInvite" in m
-                            ? m.roomInvite?.roomName
-                            : undefined,
-                      })
-                    }
-                  >
-                    <Flag size={15} aria-hidden="true" />
-                  </button>
-                )}
                 <strong>{nickname}</strong>
                 {mine && <small>나</small>}
                 <MessageTime value={m.createdAt} />
@@ -468,6 +577,34 @@ function Timeline({
                   </details>
                 ) : (
                   <Body text={m.text} names={names} user={user} />
+                )}
+                {"authorId" in m && m.editedAt && <small>수정됨</small>}
+                {"authorId" in m && (!mine || !m.roomInvite) && (
+                  <MessageActions
+                    names={names}
+                    user={user}
+                    message={m}
+                    canEdit={mine && !!writable && !m.roomInvite}
+                    canDelete={
+                      !m.roomInvite &&
+                      (mine || !!owner || deletableAuthors.has(m.authorId))
+                    }
+                    onReport={
+                      mine
+                        ? undefined
+                        : () =>
+                            setReport({
+                              kind: "MESSAGE",
+                              id: m.id,
+                              label: nickname,
+                              authorId: m.authorId,
+                              channelId: channel,
+                              direct: !server,
+                              preview: m.text,
+                              inviteRoomName: m.roomInvite?.roomName,
+                            })
+                    }
+                  />
                 )}
                 {local &&
                   (local.error ? (
@@ -524,6 +661,8 @@ function Timeline({
           change={change}
           send={send}
         />
+      ) : closed ? (
+        closed
       ) : server || history.data ? (
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />

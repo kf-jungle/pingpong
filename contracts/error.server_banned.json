@@ -1,4 +1,4 @@
 {
   "code": "SERVER_BANNED",
-  "message": "차단된 서버에는 가입할 수 없습니다."
+  "message": "이 서버에서 차단되어 들어갈 수 없습니다."
 }

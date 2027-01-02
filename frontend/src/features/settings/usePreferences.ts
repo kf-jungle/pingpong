@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMember } from "../account/account";
-import { preferences } from "./notifications";
+import { preferences, type Change } from "./notifications";
+import { deviceKey } from "./notificationStream";
+
 const freshnessMs = 30_000;
 export function usePreferences({ enabled = true, watchChat = false } = {}) {
   const member = useMember();
@@ -18,4 +20,29 @@ export function usePreferences({ enabled = true, watchChat = false } = {}) {
     refetchOnWindowFocus: watchChat ? "always" : true,
   });
   return { member, key, query };
+}
+
+export function useSettingsEditor() {
+  const { member, query, key } = usePreferences();
+  const client = useQueryClient();
+  const p = query.data;
+  const save = useMutation({
+    mutationFn: async (change: Change) => {
+      await client.cancelQueries({ queryKey: key });
+      return preferences(change);
+    },
+    onSuccess: (data) => {
+      if (data.userId !== p?.userId) return;
+      client.setQueryData(key, data);
+      try {
+        localStorage.setItem(
+          deviceKey(data.userId) + ":updated",
+          String(Date.now()),
+        );
+      } catch {
+        return;
+      }
+    },
+  });
+  return { member, query, p, save };
 }

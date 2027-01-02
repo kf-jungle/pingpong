@@ -1,3 +1,7 @@
+import { useMember } from "../account/account";
+import { DmGroupForm } from "../dm/DmGroupForm";
+import { DmList } from "../dm/DmList";
+import { BlockList } from "../friends/BlockList";
 import { FriendPanel } from "../friends/FriendPanel";
 import { Link } from "react-router";
 import { MessageSquare, Search, Users } from "lucide-react";
@@ -17,13 +21,37 @@ export function Panel({
   serverId?: string;
 }) {
   const current = useSession((s) => s.current);
+  const member = useMember();
   if (id === "friends" || id === "friend-requests")
     return <FriendPanel requests={id === "friend-requests"} />;
+  if (id === "blocked" || id === "dm" || id === "dm-group") {
+    if (!member)
+      return (
+        <div className="pg-s web-content">
+          <p>로그인하면 사용할 수 있어요.</p>
+          <div className="fb">
+            <Link
+              className="btn"
+              to={current ? "/rooms/current" : "/screens/login"}
+            >
+              {current ? "방으로 돌아가기" : "로그인"}
+            </Link>
+          </div>
+        </div>
+      );
+    // 계정이 바뀌면 이전 계정에서 입력하거나 고른 내용을 지운다.
+    if (id === "blocked") return <BlockList key={member.userId} />;
+    const View = id === "dm" ? DmList : DmGroupForm;
+    return <View key={member.userId} userId={member.userId} />;
+  }
   if (id === "report")
     return (
       <div className="pg-s web-content">
         <div className="web-empty">
-          <p>신고할 메시지나 회원 옆의 깃발 버튼을 눌러 주세요.</p>
+          <p>
+            메시지 옆의 더보기(···)에서 ‘신고’를 선택하거나 회원 옆의 깃발
+            버튼을 눌러 주세요.
+          </p>
           <p>
             서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
             신고’를 선택할 수 있어요.
