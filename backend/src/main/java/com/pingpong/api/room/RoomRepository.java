@@ -278,9 +278,10 @@ class RoomRepository {
     ChannelEntry lockVoiceChannel(String channelId, String userId) {
         return db.sql(
                         """
-                        SELECT c.name, u.nickname, c.type
+                        SELECT c.name, p.nickname, c.type
                         FROM channels c JOIN server_members m ON m.server_id = c.server_id
-                        JOIN users u ON u.user_id = m.user_id
+                        JOIN server_member_profiles p
+                            ON p.server_id = m.server_id AND p.user_id = m.user_id
                         WHERE c.channel_id = ? AND m.user_id = ?
                         FOR UPDATE OF c FOR KEY SHARE OF m
                         """)

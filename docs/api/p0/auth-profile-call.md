@@ -471,7 +471,9 @@ Google 가입 완료. 인증: 가입 대기 세션
   "speak_lang": "ko",
   "listen_lang": "en",
   "ai_processing": true,
-  "status": "online"
+  "status": "online",
+  "bio": null,
+  "status_message": null
 }
 ```
 
@@ -489,7 +491,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 
 ### PATCH /me
 
-닉네임, 마지막 언어, AI 처리 동의 수정. 인증: User
+닉네임, 소개, 마지막 언어, AI 처리 동의, 활동 상태 수정. 인증: User
 
 **성공**
 
@@ -502,11 +504,13 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `nickname` | string | X | 새 닉네임. 앞뒤 공백을 뺀 1~20자. 식별번호는 그대로 | 현재 구현 |
 | `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `expected_user_id` | string | X | 화면에 보이는 회원 ID. 웹은 방 입장 동의와 활동 상태 변경에 보낸다. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
+| `expected_user_id` | string | X | 화면에 보이는 회원 ID. 웹은 방 입장 동의, 활동 상태, 자기소개, 상태 메시지를 바꿀 때 보낸다. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
 | `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
 | `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v5`만 받는다 | 현재 구현 |
 | `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
-| `status` | string | X | 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). `offline`이면 접속해 있어도 오프라인으로 보인다 | 현재 구현 |
+| `status` | string | X | 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `dnd`(방해 금지), `offline`(오프라인). `offline`이면 접속해 있어도 오프라인으로 보인다. `dnd`면 웹이 알림 팝업과 소리를 내지 않는다 | 현재 구현 |
+| `bio` | string | X | 기본 자기소개. 앞뒤 공백을 뺀 190자 이하, 줄바꿈 허용. 빈 문자열이면 지운다 | 현재 구현 |
+| `status_message` | string | X | 상태 메시지. 앞뒤 공백을 뺀 60자 이하 한 줄. 빈 문자열이면 지운다 | 현재 구현 |
 
 ```json
 {
@@ -529,7 +533,9 @@ Google 가입 완료. 인증: 가입 대기 세션
   "speak_lang": "ko",
   "listen_lang": "en",
   "ai_processing": true,
-  "status": "online"
+  "status": "online",
+  "bio": null,
+  "status_message": null
 }
 ```
 
@@ -540,13 +546,113 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
 | 403 | `FORBIDDEN` | `expected_user_id`와 로그인한 회원이 다름 |
 | 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, 목록에 없는 `status`, `avatar_file_id`를 보냄 |
+| 422 | `INVALID_REQUEST` | 닉네임·자기소개·상태 메시지 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, 목록에 없는 `status`, `avatar_file_id`를 보냄 |
 
 **참고**
 
-- 바꿀 필드만 보낸다.
+- 바꿀 필드만 보낸다. 생략과 `null`은 그대로 둔다는 뜻이다.
 - 언어를 바꿔도 이미 들어간 방의 언어는 그대로다. 다음 입장 화면의 처음 값으로 쓴다.
 - 보이는 활동 상태가 바뀌면 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기에 WebSocket `presence.updated`를 보낸다.
+
+### GET /users/{user_id}
+
+다른 회원의 프로필 조회. 인증: User
+
+**쿼리**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `server_id` | string | X | 보내면 그 서버의 닉네임과 자기소개를 반환한다. 생략하면 기본 프로필이다 | 현재 구현 |
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `user_id` | string | O | 사용자 ID | 현재 구현 |
+| `nickname` | string | O | 보이는 이름. 서버별 닉네임이 없으면 기본 닉네임 | 현재 구현 |
+| `account_nickname` | string | O | 기본 닉네임. 서버 닉네임은 겹칠 수 있으므로 `tag`와 함께 보여 준다 | 현재 구현 |
+| `tag` | string | O | 식별번호 4자리 | 현재 구현 |
+| `avatar_url` | string 또는 null | O | 프로필 사진 주소. 지금은 항상 `null` | 현재 구현 |
+| `bio` | string 또는 null | O | 자기소개. 정하지 않았거나 한쪽이라도 차단한 사이면 `null` | 현재 구현 |
+| `status_message` | string 또는 null | O | 상태 메시지. 정하지 않았거나 한쪽이라도 차단한 사이면 `null` | 현재 구현 |
+
+[공용 예시](../../../contracts/profile/user.response.json)
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 게스트임 |
+| 403 | `FORBIDDEN` | 요청자가 `server_id`의 멤버가 아님 |
+| 404 | `USER_NOT_FOUND` | 없는 회원이거나 볼 수 없는 회원. 둘을 구분해 알리지 않는다 |
+
+**참고**
+
+- 본인, 같은 서버, 친구, 대기 중인 친구 요청, 같은 DM 중 하나라도 해당해야 볼 수 있다.
+- 상대가 `server_id`의 서버에 없어도 다른 관계가 있으면 기본 프로필을 반환한다.
+- 이메일, 언어, 동의, 로그인 정보, 참여 중인 방은 보내지 않는다.
+
+### GET /servers/{server_id}/members/me
+
+이 서버에서 직접 정한 내 프로필 조회. 인증: Member
+
+**성공**
+
+- `200` 조회 성공
+
+**응답**
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `server_id` | string | O | 서버 ID | 현재 구현 |
+| `nickname` | string 또는 null | O | 서버 닉네임. `null`이면 기본 닉네임이 보인다 | 현재 구현 |
+| `bio` | string 또는 null | O | 서버 자기소개. `null`이면 기본 자기소개가 보인다 | 현재 구현 |
+
+[공용 예시](../../../contracts/profile/server.response.json)
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+| 403 | `FORBIDDEN` | 서버 멤버가 아님 |
+
+### PATCH /servers/{server_id}/members/me
+
+이 서버의 내 닉네임과 자기소개 수정. 인증: Member
+
+**성공**
+
+- `200` 수정한 서버별 프로필 반환. 형식은 위 조회와 같다
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `nickname` | string | X | 앞뒤 공백을 뺀 20자 이하. 빈 문자열이면 지우고 기본 닉네임을 쓴다. 다른 멤버와 겹쳐도 된다 | 현재 구현 |
+| `bio` | string | X | 앞뒤 공백을 뺀 190자 이하, 줄바꿈 허용. 빈 문자열이면 지우고 기본 자기소개를 쓴다 | 현재 구현 |
+| `expected_user_id` | string | X | 화면에 보이는 회원 ID. 웹은 항상 보낸다. 현재 로그인한 회원과 다르면 저장하지 않는다 | 현재 구현 |
+
+[공용 예시](../../../contracts/profile/server.request.json)
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
+| 403 | `FORBIDDEN` | 서버 멤버가 아니거나 `expected_user_id`와 로그인한 회원이 다름 |
+| 422 | `INVALID_REQUEST` | 길이나 문자 규칙 위반 |
+
+**참고**
+
+- 바꿀 필드만 보낸다. 생략과 `null`은 그대로 둔다는 뜻이다.
+- 기본 프로필과 다른 서버의 프로필은 바뀌지 않는다.
+- 저장한 뒤의 새 메시지와 알림부터 새 이름을 쓴다. 참여 중인 음성 채널의 이름은 다음 입장부터 바뀐다.
+- 서버를 탈퇴하면 지워지고 다시 가입해도 돌아오지 않는다.
 
 ### PUT /me/password
 

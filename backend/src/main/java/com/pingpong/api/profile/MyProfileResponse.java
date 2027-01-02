@@ -34,5 +34,9 @@ public record MyProfileResponse(
         @NotNull
                 @Schema(
                         description = "내가 고른 활동 상태. 다른 사람에게는 접속해 있을 때만 이 값으로 보인다",
-                        allowableValues = {"online", "away", "in_game", "offline"})
-                String status) {}
+                        allowableValues = {"online", "away", "in_game", "dnd", "offline"})
+                String status,
+        @Nullable @Schema(description = "자기소개. 없으면 `null`", requiredMode = RequiredMode.REQUIRED)
+                String bio,
+        @Nullable @Schema(description = "상태 메시지. 없으면 `null`", requiredMode = RequiredMode.REQUIRED)
+                String statusMessage) {}

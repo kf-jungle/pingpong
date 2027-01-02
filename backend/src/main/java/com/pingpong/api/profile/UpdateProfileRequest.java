@@ -23,5 +23,7 @@ record UpdateProfileRequest(
                 @Pattern(regexp = Presence.CHOICES)
                 @Schema(
                         description = "활동 상태. `offline`이면 접속해 있어도 다른 사람에게 오프라인으로 보인다",
-                        allowableValues = {"online", "away", "in_game", "offline"})
-                String status) {}
+                        allowableValues = {"online", "away", "in_game", "dnd", "offline"})
+                String status,
+        @Nullable @Schema(description = "자기소개 190자 이하. 줄바꿈을 쓸 수 있다. 빈 문자열이면 지운다") String bio,
+        @Nullable @Schema(description = "상태 메시지 60자 이하 한 줄. 빈 문자열이면 지운다") String statusMessage) {}

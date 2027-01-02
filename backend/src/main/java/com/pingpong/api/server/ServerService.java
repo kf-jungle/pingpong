@@ -6,7 +6,6 @@ import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.game.Games;
-import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.RoomLimits;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -399,20 +398,20 @@ class ServerService {
         var members =
                 jdbc.sql(
                                 """
-                                SELECT u.user_id, u.nickname, u.tag
-                                FROM server_member_access a JOIN users u USING (user_id)
+                                SELECT p.user_id, p.nickname, p.account_nickname, p.tag
+                                FROM server_member_access a
+                                JOIN server_member_profiles p USING (server_id, user_id)
                                 WHERE a.server_id = :server
-                                ORDER BY a.owner DESC, u.user_id
+                                ORDER BY a.owner DESC, p.user_id
                                 """)
                         .param("server", serverId)
-                        // 프로필 사진과 활동 상태는 아직 저장하는 곳이 없다.
+                        // 프로필 사진은 아직 저장하는 곳이 없다.
                         .query((row, index) ->
-                                new UserResponse(
+                                new ServerDetailResponse.Member(
                                         row.getString("user_id"),
                                         row.getString("nickname"),
+                                        row.getString("account_nickname"),
                                         row.getString("tag"),
-                                        null,
-                                        null,
                                         null))
                         .list();
         return new ServerDetailResponse(

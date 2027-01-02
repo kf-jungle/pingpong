@@ -24,9 +24,13 @@ class MessageRepository {
         this.db = db;
     }
 
+    // 서버를 떠난 작성자와 DM에는 서버별 이름이 없어 기본 닉네임을 쓴다.
     private static final String SELECT =
             """
-            SELECT m.*,u.nickname,u.tag FROM messages m JOIN users u ON u.user_id=m.author_id
+            SELECT m.*,coalesce(p.nickname,u.nickname) AS nickname,u.tag
+            FROM messages m JOIN channels c ON c.channel_id=m.channel_id
+            JOIN users u ON u.user_id=m.author_id
+            LEFT JOIN server_member_profiles p ON p.server_id=c.server_id AND p.user_id=m.author_id
             WHERE m.channel_id=:channel
             """;
 

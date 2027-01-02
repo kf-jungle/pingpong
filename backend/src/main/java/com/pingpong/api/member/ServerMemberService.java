@@ -35,7 +35,7 @@ class ServerMemberService {
         var rows =
                 jdbc.sql(
                                 """
-                                SELECT a.server_name, a.owner, m.user_id, u.nickname, u.tag, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
+                                SELECT a.server_name, a.owner, m.user_id, p.nickname, p.account_nickname, p.tag, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
                                        CASE WHEN m.owner THEN 'owner' WHEN m.administrator THEN 'admin'
                                             ELSE 'member' END AS role,
                                        EXISTS (SELECT 1 FROM user_blocks b
@@ -43,7 +43,8 @@ class ServerMemberService {
                                               OR (b.blocker_id = m.user_id AND b.blocked_id = :actor)) AS blocked
                                 FROM server_member_access a
                                 JOIN server_management_access m ON m.server_id = a.server_id
-                                JOIN users u ON u.user_id = m.user_id
+                                JOIN server_member_profiles p
+                                    ON p.server_id = m.server_id AND p.user_id = m.user_id
                                 WHERE a.server_id = :server AND a.user_id = :actor
                                 ORDER BY m.owner DESC, m.user_id
                                 """)
@@ -56,6 +57,7 @@ class ServerMemberService {
                                         new ServerMembersResponse.Member(
                                                 rs.getString("user_id"),
                                                 rs.getString("nickname"),
+                                                rs.getString("account_nickname"),
                                                 rs.getString("tag"),
                                                 rs.getString("role"),
                                                 rs.getBoolean("owner")

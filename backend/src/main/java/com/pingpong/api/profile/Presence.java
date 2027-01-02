@@ -31,7 +31,7 @@ public class Presence {
     public static final String OFFLINE = "offline";
 
     /** 고를 수 있는 값. {@code users_status_check} 제약과 함께 바꾼다. */
-    static final String CHOICES = "online|away|in_game|offline";
+    static final String CHOICES = "online|away|in_game|dnd|offline";
 
     private static final Logger log = LoggerFactory.getLogger(Presence.class);
 

@@ -17,6 +17,7 @@ import { dmError, dmPath, openDm } from "../dm/dmApi";
 import { ReportDialog } from "../moderation/ReportDialog";
 import { trackPresence } from "../presence/presence";
 import { PresenceLabel } from "../presence/PresenceLabel";
+import { ProfileName } from "../profile/ProfileName";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { entryOutcomeUnknown } from "../room/roomApi";
@@ -46,7 +47,13 @@ function Profile({
     <li className="friend-row">
       <RoomAvatar nickname={person.nickname} />
       <div>
-        <strong>{person.nickname}</strong>{" "}
+        <strong>
+          <ProfileName
+            userId={person.userId}
+            name={person.nickname}
+            status={person.status}
+          />
+        </strong>{" "}
         <span className="mut">#{person.tag}</span>
         <small>{detail}</small>
       </div>

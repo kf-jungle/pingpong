@@ -8,8 +8,14 @@ import {
   updateDraft,
   type Draft,
 } from "./mentionDraft";
+import {
+  accountTag,
+  matchesName,
+  memberLabel,
+  type MemberName,
+} from "../moderation/memberApi";
 
-type Member = { userId: string; nickname: string; tag: string };
+type Member = MemberName & { userId: string };
 type Picker = { start: number; end: number; query: string };
 type Props = {
   members?: Member[];
@@ -29,11 +35,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   const valid = !!body && body.length <= 4000;
   const matches =
     picker && members
-      ? members.filter((m) =>
-          (m.nickname + "#" + m.tag)
-            .toLowerCase()
-            .includes(picker.query.toLowerCase()),
-        )
+      ? members.filter((m) => matchesName(m, picker.query))
       : [];
   function show(value: Picker | null) {
     setActive(0);
@@ -103,14 +105,14 @@ export function ChatComposer({ members, draft, change, send }: Props) {
               <button
                 type="button"
                 key={member.userId}
-                aria-label={member.nickname + "#" + member.tag}
+                aria-label={memberLabel(member)}
                 id={popup + "-" + i}
                 data-active={active === i}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(member)}
               >
                 {member.nickname}
-                <span>#{member.tag}</span>
+                <span>{accountTag(member)}</span>
               </button>
             ))
           )}

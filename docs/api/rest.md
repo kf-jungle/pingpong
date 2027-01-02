@@ -63,10 +63,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
-| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의, 활동 상태 수정. 프로필 사진은 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PATCH | `/me` | 닉네임, 자기소개, 상태 메시지, 마지막 언어, AI 처리 동의, 활동 상태 수정. 프로필 사진은 아직 422 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경. 다른 기기에서 로그아웃하고 방에서 퇴장 | User |
-| P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
-| P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
+| P1 | GET | `/users/{user_id}` | [다른 사용자 프로필 조회](p0/auth-profile-call.md#get-usersuser_id) | User |
+| P1 | GET | `/servers/{server_id}/members/me` | [내 서버별 프로필 조회](p0/auth-profile-call.md#get-serversserver_idmembersme) | Member |
+| P1 | PATCH | `/servers/{server_id}/members/me` | [서버별 닉네임·자기소개 수정](p0/auth-profile-call.md#patch-serversserver_idmembersme) | Member |
 | P1 | GET | `/me/privacy` | 개인정보·수신 범위 조회 | User |
 | P1 | PATCH | `/me/privacy` | DM·친구 요청 수신 범위 수정 | User |
 | P1 | GET | `/me/sessions` | 로그인 기기·세션 목록 | User |
@@ -305,7 +306,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `can_assign_admin` | 불리언 | 요청자가 이 서버의 소유자이면 true. 화면 표시용이며 서버가 변경 때 다시 검사한다. |
 | `members` | 배열 | 소유자를 포함한 현재 멤버 목록 |
 | `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
-| `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
+| `members[].nickname` | 문자열 | 이 서버에서 보이는 이름. 서버별 닉네임을 정하지 않았으면 기본 닉네임 |
+| `members[].account_nickname`, `members[].tag` | 문자열 | 기본 닉네임과 앞자리 0을 유지한 네 자리 식별번호. 서버 닉네임은 겹칠 수 있으므로 계정을 구별할 때 함께 보여 준다. 이전 서버는 `account_nickname`을 보내지 않는다 |
 | `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
 | `members[].can_delete_messages` | 불리언 | 요청자가 읽을 수 있는 채널에서 해당 작성자의 일반 글을 삭제할 수 있는지 표시한다. 실제 삭제 시 R082가 다시 확인한다. |
 | `members[].role_ids` | 문자열 배열 | 해당 멤버가 맡은 서버별 역할 ID를 상위부터 나열한다. 기본 역할과 관리자는 제외하며, 배정이 없으면 빈 배열이다. |

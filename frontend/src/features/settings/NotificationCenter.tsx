@@ -118,11 +118,12 @@ export function NotificationCenter() {
       refresh,
       (popup) => setToast({ ...popup, owner: user }),
       (server, id) => {
-        if (id === user) return nickname;
         const roster = client.getQueryData<
           Awaited<ReturnType<typeof listMembers>>
         >(["chat-members", user, server]);
-        return roster?.members.find((m) => m.userId === id)?.nickname;
+        const member = roster?.members.find((m) => m.userId === id);
+        // 그 서버의 채팅을 열지 않았으면 명단이 없다. 내 이름은 기본 닉네임으로라도 보여 준다.
+        return member?.nickname ?? (id === user ? nickname : undefined);
       },
       (channel) => openDirect(channel),
       (channel) => {

@@ -21,7 +21,7 @@ public record UserResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Schema(
                         description = "지금 보이는 활동 상태. 친구 목록에만 포함. 접속하지 않았으면 `offline`",
-                        allowableValues = {"online", "away", "in_game", "offline"})
+                        allowableValues = {"online", "away", "in_game", "dnd", "offline"})
                 String status,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "비밀번호 설정 여부. 내 정보에만 포함")
                 Boolean hasPassword) {

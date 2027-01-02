@@ -18,6 +18,10 @@
 .presence-in_game {
   border-radius: 2px;
 }
+/* 가운데 막대로 다른 상태와 구분한다. */
+.presence-dnd {
+  background: linear-gradient(white, white) center / 5px 2px no-repeat #c52842;
+}
 .presence-offline {
   background: transparent;
   box-shadow: inset 0 0 0 2px #6b7080;

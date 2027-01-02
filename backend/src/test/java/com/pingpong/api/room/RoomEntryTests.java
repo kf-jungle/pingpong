@@ -2084,7 +2084,11 @@ class RoomEntryTests {
                         String.class,
                         server);
         var path = "/channels/" + id + "/join";
-        var body = Files.readString(Path.of("../contracts/server/voice-join.request.json"));
+        // 요청에 담긴 이름이 아니라 그 서버에서 보이는 이름으로 입장한다.
+        db.update("UPDATE users SET nickname='여름' WHERE user_id=?", owner.userId());
+        var body =
+                Files.readString(Path.of("../contracts/server/voice-join.request.json"))
+                        .replace("여름", "다른 이름");
         error(send(guest, path, body, null, "Cookie", peerCookie), 403, "FORBIDDEN");
         db.update(
                 "INSERT INTO server_members(server_id,user_id) VALUES (?,?)",

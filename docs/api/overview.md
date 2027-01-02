@@ -181,7 +181,7 @@ sequenceDiagram
 | `AI_LIMIT_REACHED` | 429 | 오늘 쓸 수 있는 [AI 횟수](ai-interface.md#ai-daily-limit)를 다 씀 |
 | `AI_FAILED` | 502 | AI 응답 실패 또는 시간 초과 |
 | **친구 · 파일** |  |  |
-| `USER_NOT_FOUND` | 404 | 닉네임과 식별번호가 맞는 사용자 없음 |
+| `USER_NOT_FOUND` | 404 | 닉네임과 식별번호가 맞는 사용자 없음. 프로필을 볼 수 없는 회원도 같은 코드 |
 | `ALREADY_FRIENDS` | 409 | 이미 친구 |
 | `CANNOT_MESSAGE` | 403 | DM·통화를 보낼 수 없는 상대. 차단 여부는 알리지 않음 |
 | `FILE_TOO_LARGE` | 413 | 파일 용량 초과 |

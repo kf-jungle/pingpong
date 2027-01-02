@@ -233,14 +233,15 @@ class PartyRoomService {
         var key = EntryRequest.of(request.requestId(), "channel/" + channelId, request);
         var previous = rooms.previousEntry(key);
         var channel = rooms.lockVoiceChannel(channelId, user.userId());
-        var nickname = request.nickname() == null ? channel.nickname() : request.nickname();
+        // 요청의 닉네임을 쓰면 이전 버전 웹은 기본 닉네임으로, 다른 멤버는 아무 이름으로나 들어온다.
+        var nickname = channel.nickname();
         var entry =
                 new JoinRoomRequest(
                         request.speakLang(),
                         request.listenLang(),
                         request.consents(),
                         request.voiceSampleId());
-        validateEntry(nickname, entry);
+        validateEntry(entry);
         var active = rooms.activeChannelRoom(channelId);
         // 모집 글이나 이전 방을 보고 선택한 사람을 같은 채널의 다음 통화로 보내지 않는다.
         if (request.expectedRoomId() != null
@@ -374,6 +375,10 @@ class PartyRoomService {
         if (Names.invalid(nickname, Names.MAX_NICKNAME_LENGTH)) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
+        validateEntry(entry);
+    }
+
+    private static void validateEntry(JoinRoomRequest entry) {
         entry.consents().requireAiProcessing();
         // 샘플 소유권과 업로드 완료를 확인할 수 있을 때까지 기본 음성만 허용한다.
         if (entry.voiceSampleId() != null) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);

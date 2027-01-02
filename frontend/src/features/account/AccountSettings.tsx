@@ -4,6 +4,9 @@ import { useMutation } from "@tanstack/react-query";
 import { nameLengthError, nicknameLimit } from "../room/roomApi";
 import { RoomDialog } from "../room/RoomDialog";
 import { useSession } from "../room/session";
+import { ProfileForm } from "../profile/ProfileForm";
+import { bioLimit, statusMessageLimit } from "../profile/profileApi";
+import { ServerProfileSettings } from "../profile/ServerProfileSettings";
 import { ApiError } from "../../shared/api/client";
 import {
   accountError,
@@ -93,6 +96,47 @@ function Nickname({ member }: { member: Member }) {
       )}
       <SaveButton save={save} />
     </form>
+  );
+}
+
+function Profile({ member }: { member: Member }) {
+  return (
+    <>
+      <Nickname member={member} />
+      {/* 이전 서버는 소개를 저장하지 못하는데도 성공으로 답한다. */}
+      {member.bio !== undefined && (
+        <ProfileForm
+          key={member.userId}
+          fields={{
+            statusMessage: {
+              label: "상태 메시지",
+              limit: statusMessageLimit,
+              saved: member.statusMessage,
+            },
+            bio: {
+              label: "자기소개",
+              limit: bioLimit,
+              saved: member.bio,
+              multiline: true,
+            },
+          }}
+          save={(change) =>
+            updateMember({ ...change, expectedUserId: member.userId })
+          }
+          message={(error) =>
+            error instanceof ApiError && error.code === "FORBIDDEN"
+              ? "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 저장해 주세요."
+              : accountError(error)
+          }
+          done="프로필을 저장했어요."
+        >
+          <p className="mut">
+            같은 서버 멤버, 친구, 친구 요청이 대기 중인 상대, 같은 대화의
+            참여자에게 보여요.
+          </p>
+        </ProfileForm>
+      )}
+    </>
   );
 }
 
@@ -346,7 +390,8 @@ function Login({ member }: { member: Member }) {
 }
 
 const sections = {
-  "set-profile": Nickname,
+  "set-profile": Profile,
+  "set-server-profile": ServerProfileSettings,
   "set-translate": Languages,
   "set-privacy": AiConsent,
   "set-account": Login,

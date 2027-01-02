@@ -24,6 +24,7 @@ import { ApiError } from "../../shared/api/client";
 import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
 import { listMembers } from "../moderation/memberApi";
 import { useMember } from "../account/account";
+import { ProfileName } from "../profile/ProfileName";
 import type { Target } from "../settings/notifications";
 import type { Navigation } from "../workspace/serverRooms";
 import {
@@ -202,6 +203,7 @@ function Timeline({
     retry: false,
   });
   const members = roster.data?.members;
+  const { refetch: refreshRoster } = roster;
   const names = useMemo(
     () => new Map(members?.map((m) => [m.userId, m.nickname])),
     [members],
@@ -252,9 +254,17 @@ function Timeline({
   useEffect(
     () =>
       subscribeMessages((owner, id, items) => {
-        if (owner === user && id === channel) appendLive(items);
+        if (owner !== user || id !== channel) return;
+        appendLive(items);
+        // 명단을 읽은 뒤 이름을 바꾼 사람의 글이다. 명단을 다시 읽어 지난 글의 이름도 함께 바꾼다.
+        if (
+          items.some(
+            (m) => (names.get(m.authorId) ?? m.nickname) !== m.nickname,
+          )
+        )
+          void refreshRoster();
       }),
-    [user, channel, appendLive],
+    [user, channel, appendLive, names, refreshRoster],
   );
   const [deleted, setDeleted] = useState(() => new Set<string>());
   useEffect(
@@ -495,15 +505,18 @@ function Timeline({
             return (
               <article key={m.id} className="chat-joined">
                 <p>
-                  <strong>{m.nickname}</strong>님이 들어왔어요
+                  <strong>{names.get(m.authorId) ?? m.nickname}</strong>님이
+                  들어왔어요
                   <MessageTime value={m.createdAt} />
                 </p>
                 {m.text && <Body text={m.text} names={names} user={user} />}
               </article>
             );
           const local = "draft" in m ? m : null;
-          const nickname = "nickname" in m ? m.nickname : self;
-          const mine = !("authorId" in m) || m.authorId === user;
+          const authorId = "authorId" in m ? m.authorId : user;
+          const nickname =
+            names.get(authorId) ?? ("nickname" in m ? m.nickname : self);
+          const mine = authorId === user;
           // 소켓에는 요청 ID가 없다. 같은 글이 보이면 본문만 접고 요청을 임의로 성공 처리하지 않는다.
           const possibleEcho =
             local &&
@@ -524,7 +537,13 @@ function Timeline({
                 {Array.from(nickname)[0]}
               </div>
               <div>
-                <strong>{nickname}</strong>
+                <strong>
+                  <ProfileName
+                    userId={authorId}
+                    serverId={server}
+                    name={nickname}
+                  />
+                </strong>
                 {mine && <small>나</small>}
                 <MessageTime value={m.createdAt} />
                 {"roomInvite" in m && m.roomInvite ? (

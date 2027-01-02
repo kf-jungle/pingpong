@@ -9,7 +9,7 @@ import { languages } from "../room/roomApi";
 
 type Setting = keyof typeof settings;
 const options: Record<Setting, Record<string, string[]>> = {
-  "set-profile": { 닉네임: [], "사용자 이름": [], 자기소개: [] },
+  "set-profile": { 닉네임: [], "상태 메시지": [], 자기소개: [] },
   "set-server-profile": {
     서버: ["서버 선택"],
     "서버 닉네임": [],
@@ -52,6 +52,11 @@ const options: Record<Setting, Record<string, string[]>> = {
 // 회원이면 계정 설정에서 실제로 바꾸는 항목이라 잠긴 칸으로 다시 보여 주지 않는다.
 const accountFields = [
   "닉네임",
+  "상태 메시지",
+  "자기소개",
+  "서버",
+  "서버 닉네임",
+  "서버 소개",
   "이메일",
   "비밀번호",
   "내가 말할 언어",

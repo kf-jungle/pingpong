@@ -46,6 +46,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 | `account/email-signup.request.json` | - | 이메일을 확인한 뒤 가입을 마치는 `POST /auth/signup` 요청 |
 | `account/password-login.request.json` | - | 이메일과 비밀번호로 로그인하는 `POST /auth/password/login` 요청 |
 | `account/password-reset.request.json` | - | 인증번호로 새 비밀번호를 정하는 `POST /auth/password/reset` 요청. 성공하면 본문 없이 204 |
+| [profile/user.response.json](profile/user.response.json) | 200 | 다른 회원의 프로필 `GET /users/{user_id}`. 이메일, 언어, 동의는 넣지 않는다 |
+| [profile/server.request.json](profile/server.request.json) · [profile/server.response.json](profile/server.response.json) | 200 | 내 서버별 프로필 `PATCH /servers/{server_id}/members/me`. 빈 문자열은 지우기이고 응답에서는 `null`이다. 같은 경로의 GET도 이 응답을 쓴다 |
 | `account/me.response.json` | 200, 201 | 내 정보. `GET /me`, `PATCH /me`, 가입 완료, 이메일 로그인이 같은 형식으로 응답한다. 본인에게만 보낸다 |
 | `error.invalid_request.json` | 422 | 필수 값 누락, 형식 오류 |
 | `error.login_required.json` | 401 | 로그인 세션이 없거나 만료됨 |

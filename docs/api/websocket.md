@@ -263,7 +263,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `voice.updated` | `participants` | integer | O | 현재 인원수 | 명세 |
 | `voice.updated` | `langs` | string 배열 | O | 참여자들의 언어 | 명세 |
 | `presence.updated` | `user_id` | string | O | 사용자 ID | 명세 |
-| `presence.updated` | `status` | string | O | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). 모르는 값은 표시하지 않음. [예시](../../contracts/websocket/presence.updated.json) | 현재 구현 |
+| `presence.updated` | `status` | string | O | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `dnd`(방해 금지), `offline`(오프라인). 모르는 값은 표시하지 않음. [예시](../../contracts/websocket/presence.updated.json) | 현재 구현 |
 
 `from_user`와 `user`의 필드
 

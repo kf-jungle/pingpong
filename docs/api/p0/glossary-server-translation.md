@@ -662,12 +662,14 @@ P0 API 19개다.
     {
       "user_id": "u_1",
       "nickname": "민수",
+      "account_nickname": "민수",
       "tag": "0427",
       "avatar_url": null
     },
     {
       "user_id": "u_2",
       "nickname": "Emma",
+      "account_nickname": "Emma",
       "tag": "1183",
       "avatar_url": null
     }
@@ -800,7 +802,7 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `nickname` | string | X | 방에서 쓸 이름. 생략하면 프로필 이름 | 현재 구현 |
+| `nickname` | string | X | 쓰지 않는다. 보내도 이 서버에서 보이는 이름으로 입장한다 | 현재 구현 |
 | `request_id` | string | X | 같은 입장 요청 재시도에 재사용하는 UUID v4 | 현재 구현 |
 | `expected_room_id` | string | X | 입장할 기존 방. 방이 바뀌면 입장을 취소 | 현재 구현 |
 | `from_recruitment` | boolean | X | 모집 경유 시 true. 기존 방 ID와 진행 중인 모집 필요 | 현재 구현 |

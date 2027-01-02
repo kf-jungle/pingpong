@@ -24,7 +24,7 @@ public class MemberAccounts {
     // 예전 안내에 한 동의는 아직 묻지 않은 것(null)으로 알려 다시 묻게 한다.
     private static final String PROFILE =
             """
-            user_id, nickname, tag, email, speak_lang, listen_lang, status,
+            user_id, nickname, tag, email, speak_lang, listen_lang, status, bio, status_message,
             password_hash IS NOT NULL AS has_password,
             CASE WHEN ai_processing_consent AND ai_processing_version IS DISTINCT FROM '%s' THEN NULL
                  ELSE ai_processing_consent END AS ai_processing
@@ -225,13 +225,16 @@ public class MemberAccounts {
         return find(userId).orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
     }
 
+    /** null이면 그대로 둔다. 자기소개와 상태 메시지는 빈 문자열이면 지운다. */
     MyProfileResponse update(
             String userId,
             @Nullable String nickname,
             @Nullable Lang speakLang,
             @Nullable Lang listenLang,
             @Nullable Boolean aiProcessing,
-            @Nullable String status) {
+            @Nullable String status,
+            @Nullable String bio,
+            @Nullable String statusMessage) {
         try {
             return db.sql(
                             """
@@ -240,6 +243,10 @@ public class MemberAccounts {
                                 speak_lang = COALESCE(CAST(:speak AS text), speak_lang),
                                 listen_lang = COALESCE(CAST(:listen AS text), listen_lang),
                                 status = COALESCE(CAST(:status AS text), status),
+                                bio = CASE WHEN CAST(:bio AS text) IS NULL THEN bio
+                                    ELSE nullif(:bio, '') END,
+                                status_message = CASE WHEN CAST(:message AS text) IS NULL
+                                    THEN status_message ELSE nullif(:message, '') END,
                                 auto_voice_consent_at = CASE WHEN CAST(:ai AS boolean) IS FALSE
                                     THEN NULL ELSE auto_voice_consent_at END,
                                 ai_processing_changed_at =
@@ -261,6 +268,8 @@ public class MemberAccounts {
                     .param("listen", listenLang == null ? null : key(listenLang))
                     .param("ai", aiProcessing)
                     .param("status", status)
+                    .param("bio", bio)
+                    .param("message", statusMessage)
                     .param("version", NOTICE_VERSION)
                     .param("id", userId)
                     .query(MemberAccounts::profile)
@@ -321,7 +330,9 @@ public class MemberAccounts {
                 lang(rs.getString("speak_lang")),
                 lang(rs.getString("listen_lang")),
                 (Boolean) rs.getObject("ai_processing"),
-                rs.getString("status"));
+                rs.getString("status"),
+                rs.getString("bio"),
+                rs.getString("status_message"));
     }
 
     private static String key(Lang lang) {

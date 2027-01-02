@@ -63,7 +63,10 @@ test("소유자가 검색한 멤버를 관리자로 지정하고 회수한 뒤 �
     .mockResolvedValueOnce(Response.json(example));
   render(<App />);
   await screen.findByText("소유자");
-  expect(screen.queryByRole("button", { name: /하늘/ })).toBeNull();
+  // 이름은 프로필을 여는 버튼이다. 관리와 신고 버튼만 없어야 한다.
+  expect(
+    screen.queryByRole("button", { name: /하늘.*(관리자|신고)/ }),
+  ).toBeNull();
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "0003" },
   });

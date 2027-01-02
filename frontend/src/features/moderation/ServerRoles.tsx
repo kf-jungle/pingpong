@@ -12,6 +12,7 @@ import {
   changeRole,
   deleteRole,
   listRoleSettings,
+  memberLabel,
   saveRole,
   type Role,
   type RoleDetails,
@@ -394,7 +395,7 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                 const assigned = roles.filter((r) =>
                   m.roleIds?.includes(r.roleId),
                 );
-                const name = m.nickname + "#" + m.tag;
+                const name = memberLabel(m);
                 return (
                   <li key={m.userId}>
                     <span>

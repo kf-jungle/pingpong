@@ -322,7 +322,7 @@
   padding: 8px;
 }
 .chat-people button {
-  gap: 0;
+  gap: 6px;
   justify-content: start;
 }
 .chat-problem {

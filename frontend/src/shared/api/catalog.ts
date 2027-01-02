@@ -108,6 +108,15 @@ export const endpoints = {
     screen: "set-server-profile",
     auth: "Member",
   },
+  R150: {
+    method: "GET",
+    path: "/servers/{server_id}/members/me",
+    priority: "P1",
+    owner: "지호",
+    detail: "내 서버별 닉네임·프로필 조회",
+    screen: "set-server-profile",
+    auth: "Member",
+  },
   R013: {
     method: "GET",
     path: "/me/privacy",

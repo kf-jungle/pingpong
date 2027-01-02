@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
-import { listRoleSettings, memberPathId } from "../moderation/memberApi";
+import {
+  listRoleSettings,
+  memberLabel,
+  memberPathId,
+} from "../moderation/memberApi";
 import { request } from "./serverApi";
 
 const rule = z
@@ -76,7 +80,7 @@ export async function loadPermissions(
       .filter((m) => m.role !== "owner")
       .map((m) => ({
         id: "user:" + m.userId,
-        name: m.nickname + "#" + m.tag,
+        name: memberLabel(m),
         kind: "개인",
       })),
   ];

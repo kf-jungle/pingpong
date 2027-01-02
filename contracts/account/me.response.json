@@ -8,5 +8,7 @@
   "speak_lang": "ko",
   "listen_lang": "en",
   "ai_processing": true,
-  "status": "online"
+  "status": "online",
+  "bio": null,
+  "status_message": null
 }

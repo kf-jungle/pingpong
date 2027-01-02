@@ -11,11 +11,11 @@
 
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
-| [지호](#지호) | 27 | 8 | 3 | 38 |
+| [지호](#지호) | 27 | 9 | 3 | 39 |
 | [상철](#상철) | 19 | 17 | 6 | 42 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
 | [영민](#영민) | 23 | 10 | 10 | 43 |
-| REST 전체 | 81 | 43 | 22 | 146 |
+| REST 전체 | 81 | 44 | 22 | 147 |
 
 ## 함께 확인할 흐름
 
@@ -62,6 +62,7 @@
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
 | X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
 | X | R011 | P1 | `GET /users/{user_id}` | `profile-card` | 다른 사용자 프로필 조회 | — |
+| X | R150 | P1 | `GET /servers/{server_id}/members/me` | `set-server-profile` | 내 서버별 프로필 조회 | — |
 | X | R012 | P1 | `PATCH /servers/{server_id}/members/me` | `set-server-profile` | 서버별 닉네임·프로필 수정 | — |
 | X | R013 | P1 | `GET /me/privacy` | `set-privacy` | 개인정보·수신 범위 조회 | — |
 | X | R014 | P1 | `PATCH /me/privacy` | `set-privacy` | DM·친구 요청 수신 범위 수정 | — |

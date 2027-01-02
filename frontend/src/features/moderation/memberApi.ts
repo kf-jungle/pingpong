@@ -12,6 +12,7 @@ const member = z
   .object({
     user_id: memberPathId,
     nickname: z.string().regex(/\S/),
+    account_nickname: z.string().regex(/\S/).optional(),
     tag: z.string().regex(/^\d{4}$/),
     can_delete_messages: z.boolean().optional(),
     role_ids: z
@@ -21,12 +22,44 @@ const member = z
     role: z.enum(["owner", "admin", "member"]),
     status: z.string().optional(),
   })
-  .transform(({ user_id, role_ids, can_delete_messages, ...rest }) => ({
-    userId: user_id,
-    roleIds: role_ids,
-    canDeleteMessages: can_delete_messages,
-    ...rest,
-  }));
+  .transform(
+    ({
+      user_id,
+      role_ids,
+      can_delete_messages,
+      account_nickname,
+      ...rest
+    }) => ({
+      userId: user_id,
+      roleIds: role_ids,
+      canDeleteMessages: can_delete_messages,
+      // 이전 서버의 응답에는 서버별 닉네임이 없어 두 이름이 같다.
+      accountNickname: account_nickname ?? rest.nickname,
+      ...rest,
+    }),
+  );
+
+/** nickname은 이 서버에서 보일 이름, accountNickname은 기본 닉네임이다. */
+export type MemberName = {
+  nickname: string;
+  accountNickname: string;
+  tag: string;
+};
+/** 서버 닉네임은 겹칠 수 있다. 누구인지 구별하는 기본 닉네임과 번호를 이름 옆에 붙인다. */
+export function accountTag({ nickname, accountNickname, tag }: MemberName) {
+  return (nickname === accountNickname ? "" : accountNickname) + "#" + tag;
+}
+export function memberLabel(member: MemberName) {
+  const account = accountTag(member);
+  return member.nickname === member.accountNickname
+    ? member.nickname + account
+    : member.nickname + " (" + account + ")";
+}
+export function matchesName(member: MemberName, keyword: string) {
+  return [member.nickname, member.accountNickname].some((name) =>
+    (name + "#" + member.tag).toLowerCase().includes(keyword.toLowerCase()),
+  );
+}
 
 const roster = z
   .object({

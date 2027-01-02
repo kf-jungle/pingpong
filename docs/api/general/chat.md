@@ -90,6 +90,7 @@
 | `nickname` | string | 선택 | 사용자 | 생략하면 기존 닉네임 유지 |
 | `avatar_file_id` | string 또는 null | 선택 | 영민 | 웹이 파일 ID를 전달. 생략은 유지, `null`은 삭제 |
 | `status` | string | 선택 | 사용자 | 생략하면 기존 활동 상태 유지 |
+| `bio`, `status_message` | string | 선택 | 사용자 | 생략하면 유지, 빈 문자열이면 삭제 |
 | `speak_lang` | string | 선택 | 사용자 | 마지막 발화 언어. 생략하면 유지 |
 | `listen_lang` | string | 선택 | 사용자 | 마지막 수신 언어. 생략하면 유지 |
 | `ai_processing` | boolean | 선택 | 사용자 | 계정의 AI 처리 동의. `false`면 참여 중인 방에서 퇴장 |
@@ -101,7 +102,8 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `user_id` | string | 필수 | 지호 | 회원 ID. 방 안의 `participant_id`와 구분 |
-| `nickname` | string | 필수 | 지호 | 현재 프로필 이름. 식별 키로 쓰지 않음 |
+| `nickname` | string | 필수 | 지호 | 현재 프로필 이름. R054 멤버는 그 서버에서 보이는 이름. 식별 키로 쓰지 않음 |
+| `account_nickname` | string | 조건 | 지호 | R054 멤버에만 포함. 기본 닉네임 |
 | `tag` | string | 필수 | 지호 | 앞자리 0을 보존하는 숫자 네 자리 문자열 |
 | `avatar_url` | string 또는 null | 필수 | 지호 | 사진이 없으면 `null` |
 | `status` | string | 조건 | 지호 | [활동 상태](../p0/README.md#user). 내 정보와 친구 목록에 포함. R054 멤버와 DM 요약에는 보내지 않음 |
@@ -110,6 +112,7 @@
 | `speak_lang` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 마지막 발화 언어 |
 | `listen_lang` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 마지막 수신 언어 |
 | `ai_processing` | boolean 또는 null | 조건 | 지호 | 내 정보에만 포함. 계정에서 동의를 받은 적이 없으면 `null` |
+| `bio`, `status_message` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 다른 사람의 값은 [프로필 조회](../p0/auth-profile-call.md#get-usersuser_id)로만 읽는다 |
 
 <a id="p04"></a>
 
@@ -322,7 +325,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `user_id` | string | 필수 | 지호 | 세션에서 확인한 회원 ID |
-| `nickname` | string | 필수 | 지호 | 작성자의 표시 이름 |
+| `nickname` | string | 필수 | 지호 | 작성자의 표시 이름. 서버 채널에서는 그 서버의 이름이며 서버를 떠났으면 기본 닉네임 |
 
 <a id="reaction"></a>
 

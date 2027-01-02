@@ -7,6 +7,7 @@ export const statuses = {
   online: "온라인",
   away: "자리 비움",
   in_game: "게임 중",
+  dnd: "방해 금지",
   offline: "오프라인",
 } as const;
 export type Status = keyof typeof statuses;

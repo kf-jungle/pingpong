@@ -10,7 +10,15 @@ import { Flag, Search, RotateCw } from "lucide-react";
 import { useMember } from "../account/account";
 import { ReportDialog, type ReportTarget } from "./ReportDialog";
 import { ApiError } from "../../shared/api/client";
-import { changeAdmin, listMembers, memberPathId } from "./memberApi";
+import {
+  accountTag,
+  changeAdmin,
+  listMembers,
+  matchesName,
+  memberLabel,
+  memberPathId,
+} from "./memberApi";
+import { ProfileName } from "../profile/ProfileName";
 import { trackPresence } from "../presence/presence";
 import { PresenceLabel } from "../presence/PresenceLabel";
 import "./serverMembers.css";
@@ -129,10 +137,8 @@ function MemberList({ serverId }: { serverId: string }) {
   if (!data || !roster.isFetchedAfterMount)
     return <p role="status">멤버 목록을 불러오는 중이에요.</p>;
 
-  const keyword = filter.trim().toLowerCase();
-  const visible = data.members.filter((m) =>
-    (m.nickname + "#" + m.tag).toLowerCase().includes(keyword),
-  );
+  const keyword = filter.trim();
+  const visible = data.members.filter((m) => matchesName(m, keyword));
   const busy = saving || isFetching;
   return (
     <>
@@ -175,13 +181,23 @@ function MemberList({ serverId }: { serverId: string }) {
         </small>
       )}
       <ul aria-label="서버 멤버" aria-busy={busy}>
-        {visible.map(({ userId, nickname, tag, role, status }) => {
+        {visible.map((member) => {
+          const { userId, nickname, role, status } = member;
+          const label = memberLabel(member);
           const assign = role === "member";
           const action = assign ? "관리자 지정" : "관리자 회수";
           return (
             <li key={userId}>
               <span>
-                <b>{nickname}</b> <small>#{tag}</small>
+                <b>
+                  <ProfileName
+                    userId={userId}
+                    serverId={serverId}
+                    name={nickname}
+                    status={status}
+                  />
+                </b>{" "}
+                <small>{accountTag(member)}</small>
               </span>
               <small>
                 <PresenceLabel status={status} />
@@ -192,14 +208,12 @@ function MemberList({ serverId }: { serverId: string }) {
               {data.canAssignAdmin && role !== "owner" && (
                 <button
                   disabled={busy}
-                  aria-label={nickname + "#" + tag + " " + action}
+                  aria-label={label + " " + action}
                   onClick={() => {
                     if (client.isMutating({ mutationKey })) return;
                     if (
                       window.confirm(
-                        nickname +
-                          "#" +
-                          tag +
+                        label +
                           " 님의 관리자 권한을 " +
                           (assign ? "부여" : "회수") +
                           "할까요?",
@@ -216,7 +230,7 @@ function MemberList({ serverId }: { serverId: string }) {
                   type="button"
                   className="member-report"
                   aria-haspopup="dialog"
-                  aria-label={nickname + "#" + tag + " 계정 신고"}
+                  aria-label={label + " 계정 신고"}
                   title="계정 신고"
                   onClick={() =>
                     setReport({
@@ -225,7 +239,7 @@ function MemberList({ serverId }: { serverId: string }) {
                       target: {
                         kind: "USER",
                         id: userId,
-                        label: nickname + "#" + tag,
+                        label,
                       },
                     })
                   }

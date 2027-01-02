@@ -10,6 +10,7 @@ import {
 } from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
+import { currentMember } from "../account/account";
 import { getDm, noAccess, updatedDm } from "../dm/dmApi";
 import {
   allows,
@@ -194,6 +195,8 @@ export function listen(
   function show({ body, title, directChannel, key }: Popup, latest = false) {
     if (!latest && key && changes.has(key)) return;
     if (!current("popup")) return;
+    // 글은 이미 대화에 전달했다. 방해 금지를 풀어도 그동안의 글을 뒤늦게 알리지 않는다.
+    if (currentMember()?.status === "dnd") return;
     if (desktopAvailable(user)) {
       try {
         const notification = new Notification(title ?? "PingPong", { body });
