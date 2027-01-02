@@ -44,6 +44,7 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `server` | [server](#server) | 필수 | 상철 | 현재 서버 |
+| `voice_rooms_enabled` | boolean | 선택 | 상철 | `true`이면 서버 음성방 입장과 파티 모집을 지원. 생략하면 기존 채널 방식 유지 |
 | `can_create_channel` | boolean | 필수 | 상철 | `true`일 때만 카테고리와 채널 추가 버튼을 표시. 서버가 요청마다 다시 확인 |
 | `categories` | [category](#category)[] | 필수 | 상철 | 카테고리가 없으면 `[]` |
 | `channels` | [channel](#channel)[] | 필수 | 상철 | 볼 수 있는 채널만 포함. 없으면 `[]` |
