@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   skipToken,
@@ -76,10 +77,13 @@ export function ChannelChat({
   nav,
   mentionsOnly,
   showAll,
+  closed,
 }: {
   nav: Navigation;
   mentionsOnly: boolean;
   showAll: () => void;
+  /** 내가 차단한 상대처럼 이유를 아는 DM은 입력창 대신 이 안내를 보인다. */
+  closed?: ReactNode;
 }) {
   const { t } = useDisplay();
   const member = useMember();
@@ -97,6 +101,7 @@ export function ChannelChat({
           channel={id}
           mentionsOnly={false}
           showAll={showAll}
+          closed={closed}
         />
       </section>
     );
@@ -145,6 +150,7 @@ type Props = {
   self: string;
   mentionsOnly: boolean;
   showAll: () => void;
+  closed?: ReactNode;
 };
 const formats = new Map<string, ReturnType<typeof createFormats>>();
 function createFormats(locale: string) {
@@ -167,7 +173,7 @@ function messageFormats(locale: string) {
   formats.set(locale, value);
   return value;
 }
-function MessageTime({ value }: { value: string }) {
+export function MessageTime({ value }: { value: string }) {
   const { locale } = useDisplay();
   const { time, todayTime } = messageFormats(locale);
   const date = new Date(value);
@@ -195,6 +201,7 @@ function Timeline({
   self,
   mentionsOnly,
   showAll,
+  closed,
 }: Props) {
   const { t } = useDisplay();
   const history = useInfiniteQuery({
@@ -208,9 +215,6 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
-  const writable = server
-    ? channelWritable
-    : history.data?.pages[0]?.directCanWrite === true;
   const roster = useQuery({
     queryKey: ["chat-members", user, server],
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
@@ -351,6 +355,39 @@ function Timeline({
     const timer = setTimeout(() => setTarget(""), 2000);
     return () => clearTimeout(timer);
   }, [target]);
+  // 서버는 차단 해제를 알리지 않는다. 쓸 수 없다고 읽은 뒤에 글이 왔으면 풀렸을 수 있어 쓰기 권한만 다시 읽는다.
+  // 대화 전체를 다시 읽으면 불러온 지난 글이 밀려 읽던 자리가 바뀐다.
+  const recheck = useQuery({
+    queryKey: ["direct-can-write", user, channel],
+    queryFn: ({ signal }) => historyPage(channel, { limit: "1" }, signal),
+    enabled: false,
+    gcTime: 0,
+    retry: 1,
+  });
+  const first = history.data?.pages[0];
+  // 순번이 더 큰 응답이 나중에 읽은 것이다.
+  const access =
+    first &&
+    recheck.data &&
+    BigInt(recheck.data.through) > BigInt(first.through)
+      ? recheck.data
+      : first;
+  const writable = server
+    ? channelWritable
+    : !closed && access?.directCanWrite === true;
+  const newest = messages.at(-1)?.seq ?? "0";
+  const outdated =
+    !server &&
+    access?.directCanWrite === false &&
+    BigInt(newest) > BigInt(access.through);
+  const { isFetching: checking, refetch: check } = recheck;
+  const checked = useRef("");
+  useEffect(() => {
+    // 글이 몰려도 한 번에 하나만 읽는다. 끝내 실패하면 다음 글에서 다시 읽는다.
+    if (!outdated || checking || checked.current === newest) return;
+    checked.current = newest;
+    void check();
+  }, [outdated, checking, newest, check]);
   const deletableAuthors = useMemo(
     () =>
       new Set(members?.filter((m) => m.canDeleteMessages).map((m) => m.userId)),
@@ -388,14 +425,16 @@ function Timeline({
       appendLive([m]);
       discard(item.id);
     } catch (error) {
-      const reason =
-        error instanceof ApiError && error.status === 403
-          ? server
-            ? "이 채널에 쓸 권한이 없어요."
-            : "이 대화에 메시지를 보낼 수 없어요."
-          : error instanceof ApiError && error.status === 422
-            ? "내용을 확인하고 다시 보내 주세요."
-            : "전송에 실패했어요.";
+      const denied = error instanceof ApiError && error.status === 403;
+      // 상대가 차단했거나 내가 나간 대화다. 다시 읽어 입력창이나 대화를 닫는다.
+      if (denied && !server) void history.refetch();
+      const reason = denied
+        ? server
+          ? "이 채널에 쓸 권한이 없어요."
+          : "이 대화에 메시지를 보낼 수 없어요."
+        : error instanceof ApiError && error.status === 422
+          ? "내용을 확인하고 다시 보내 주세요."
+          : "전송에 실패했어요.";
       setOutgoing((items) =>
         items.map((old) =>
           old.id === item.id ? { ...old, error: reason } : old,
@@ -699,6 +738,8 @@ function Timeline({
           change={change}
           send={send}
         />
+      ) : closed ? (
+        closed
       ) : server || history.data ? (
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />

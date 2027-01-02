@@ -11,11 +11,11 @@
 
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
-| [지호](#지호) | 23 | 8 | 3 | 34 |
+| [지호](#지호) | 27 | 8 | 3 | 38 |
 | [상철](#상철) | 19 | 18 | 6 | 43 |
 | [소희](#소희) | 13 | 8 | 3 | 24 |
 | [영민](#영민) | 23 | 10 | 10 | 43 |
-| REST 전체 | 78 | 44 | 22 | 144 |
+| REST 전체 | 82 | 44 | 22 | 148 |
 
 ## 함께 확인할 흐름
 
@@ -48,12 +48,16 @@
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
-| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
-| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
-| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
-| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
-| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
-| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| O | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 1:1 재사용과 그룹 생성, 차단 중 거절 |
+| O | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 첫 글 전 숨김, 마지막 글 순서, 숨긴 대화 다시 표시 |
+| O | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 숨긴 뒤 내 목록에서만 빠짐 |
+| O | R143 | P0 | `GET /dms/{channel_id}` | `dm` | DM 한 건 조회 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 제목 표시와 비참여자 거절 |
+| O | R144 | P0 | `PATCH /dms/{channel_id}` | `dm` | 그룹 이름 변경 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 이름 변경·삭제가 다른 참여자의 열린 화면에 반영 |
+| O | R145 | P0 | `POST /dms/{channel_id}/members` | `dm` | 그룹 참여자 추가 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 추가한 친구가 지난 글부터 읽고 씀 |
+| O | R146 | P0 | `DELETE /dms/{channel_id}/members/me` | `dm` | 그룹에서 나가기 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 나간 뒤 읽기 거절, 마지막 두 사람의 동시 나가기 |
+| O | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 차단 목록 표시 |
+| O | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 취소하면 요청 없음, 차단 뒤 양쪽 전송 거절 |
+| O | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 해제 직후 전송 재개 |
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
 | X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
@@ -135,7 +139,7 @@
 | O | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정 알림과 10건 상한 |
 | O | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | [1/2 로컬](features/PP-61.md#pp61-qa) 해제 후 재고정과 이력 구분 |
 | O | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | 12/31 로컬 Chromium·Spring 조회 실패 후 재시도, 재접속 시 소속·설정·최신 순번 복원 |
-| O | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | 12/31 저장 실패 시 이전 값 유지, 재시도로 채널 무음과 개인 멘션 예외 저장 후 재접속 검증 |
+| O | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | 12/31 저장 실패 시 이전 값 유지, 재시도로 채널 무음과 개인 멘션 예외 저장 후 재접속 검증. 01/02 대화 하나만 끄고 다시 켜기 |
 | X | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | — |
 | X | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | — |
 | X | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | — |
@@ -198,7 +202,7 @@
 
 친구 초대는 W12의 `ROOM_INVITE` 한 건으로 전달한다. 이전 W20 번호는 재사용하지 않는다.
 
-S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 30개에 포함하지 않는다.
+S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 31개에 포함하지 않는다.
 
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
@@ -232,6 +236,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W29 | P0 | 상철 | 명령 | S→C `agent.reply` | 처리 결과, 되묻기 | — |
 | X | W30 | P0 | 상철 | 명령 | S→C `client.command` | 브라우저가 실행할 명령 | — |
 | X | W31 | P0 | 상철 | 명령 | C→S `client.command_result` | 실행 결과 | — |
+| O | W32 | P0 | 지호 | 개인 | S→C `dm.updated` | 그룹 이름·참여자 변경 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 이름·참여자 변경 즉시 반영 |
 
 ## 서비스 간 연결
 

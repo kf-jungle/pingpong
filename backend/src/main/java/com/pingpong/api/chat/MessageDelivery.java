@@ -69,6 +69,8 @@ class MessageDelivery {
 
     record Committed(MessageRepository.Stored saved, @Nullable String recipient) {}
 
+    private record Recipient(String userId, boolean inGroup) {}
+
     record Change(
             String channel,
             String id,
@@ -87,17 +89,25 @@ class MessageDelivery {
                                             ChannelPermission.READ)
                                     .map(peer -> List.of(change.actor(), peer))
                                     .orElseGet(List::of)
-                            : members(change.channel());
+                            : recipients(change.channel()).stream().map(Recipient::userId).toList();
             for (String user : recipients)
                 socket.deliverChange(user, change.channel(), change.id(), change.updated());
         });
     }
 
-    private List<String> members(String channel) {
+    private List<Recipient> recipients(String channel) {
         return db.sql(
-                        "SELECT m.user_id FROM channels c JOIN server_members m USING(server_id) WHERE c.channel_id=?")
-                .param(channel)
-                .query(String.class)
+                        """
+                        SELECT m.user_id, false AS in_group
+                        FROM channels c JOIN server_members m USING(server_id)
+                        WHERE c.channel_id=:channel
+                        UNION ALL
+                        SELECT d.user_id, true
+                        FROM channels c JOIN dm_members d USING(channel_id)
+                        WHERE c.channel_id=:channel AND c.type='group'
+                        """)
+                .param("channel", channel)
+                .query(Recipient.class)
                 .list();
     }
 
@@ -133,8 +143,10 @@ class MessageDelivery {
             socket.deliverDirect(sender, message, event.recipient());
             return;
         }
-        var recipients = members(message.channelId());
-        for (String user : recipients) socket.deliver(user, saved.message(), saved.tag());
+        for (var to : recipients(message.channelId())) {
+            if (to.inGroup()) socket.deliverGroup(to.userId(), message);
+            else socket.deliver(to.userId(), message, saved.tag());
+        }
     }
 
     @PreDestroy

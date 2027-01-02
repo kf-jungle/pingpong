@@ -81,19 +81,25 @@ export const message = z
     createdAt: v.created_at,
     ...(v.edited_at ? { editedAt: v.edited_at } : {}),
   }));
-export type ChatMessage = z.infer<typeof message>;
+export type ChatMessage = z.infer<typeof message> & {
+  // 개인 소켓이 서버 채널과 구분해 준 1:1·그룹 대화의 글이다.
+  direct?: boolean;
+  group?: boolean;
+};
 const created = z.object({
   type: z.literal("message.created"),
-  data: z.object({ message, channel_type: z.literal("direct").optional() }),
+  data: z.object({
+    message,
+    channel_type: z.enum(["direct", "group"]).optional(),
+  }),
 });
-export function parseCreated(event: unknown) {
+export function parseCreated(event: unknown): ChatMessage | undefined {
   const data = created.safeParse(event).data?.data;
   if (!data) return;
   return {
     ...data.message,
-    ...(data.channel_type === "direct" || data.message.roomInvite
-      ? { direct: true }
-      : {}),
+    ...(data.channel_type || data.message.roomInvite ? { direct: true } : {}),
+    ...(data.channel_type === "group" ? { group: true } : {}),
   };
 }
 export const chatApi = createApi((path, init) =>
