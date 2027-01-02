@@ -125,12 +125,6 @@ export function NotificationCenter() {
         return roster?.members.find((m) => m.userId === id)?.nickname;
       },
       (channel) => openDirect(channel),
-      () =>
-        void Promise.all(
-          ["direct-messages", "messages"].map((kind) =>
-            client.invalidateQueries({ queryKey: [kind, user] }),
-          ),
-        ),
       (key) => setToast((old) => (old?.key === key ? null : old)),
     );
     return () => {

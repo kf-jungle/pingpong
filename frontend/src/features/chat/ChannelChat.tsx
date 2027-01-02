@@ -1,5 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  skipToken,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   AtSign,
   ArrowDown,
@@ -192,6 +204,39 @@ function Timeline({
   );
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [live, setLive] = useState<ChatMessage[]>([]);
+  const [reloadFailed, setReloadFailed] = useState(false);
+  // 조회 중 발생한 변경만 새 이력 위에 적용한다. 실패하면 기존 화면을 그대로 남긴다.
+  const reloading = useRef<{ items: ChatMessage[] } | null>(null);
+  const { refetch } = history;
+  const client = useQueryClient();
+  const appendLive = useCallback((items: ChatMessage[]) => {
+    if (reloading.current)
+      reloading.current.items = mergeMessages(reloading.current.items, items);
+    setLive((old) => mergeMessages(old, items));
+  }, []);
+  const reloadHistory = useCallback(async () => {
+    const request = { items: [] as ChatMessage[] };
+    reloading.current = request;
+    setReloadFailed(false);
+    // 초기 조회나 더 오래된 페이지 조회도 재접속 전 요청이면 취소한다.
+    await client.cancelQueries({
+      queryKey: [server ? "messages" : "direct-messages", user, channel],
+      exact: true,
+    });
+    if (reloading.current !== request) return;
+    const result = await refetch();
+    // 채널을 바꾸거나 다시 연결되면 앞선 조회 결과는 화면에 반영하지 않는다.
+    if (reloading.current !== request) return;
+    reloading.current = null;
+    if (result.isSuccess) setLive(request.items);
+    else setReloadFailed(true);
+  }, [client, refetch, server, user, channel]);
+  useEffect(
+    () => () => {
+      reloading.current = null;
+    },
+    [],
+  );
   const [draft, change] = useState(emptyDraft);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const sending = useRef(new Set<string>());
@@ -203,10 +248,9 @@ function Timeline({
   useEffect(
     () =>
       subscribeMessages((owner, id, items) => {
-        if (owner === user && id === channel)
-          setLive((old) => mergeMessages(old, items));
+        if (owner === user && id === channel) appendLive(items);
       }),
-    [user, channel],
+    [user, channel, appendLive],
   );
   const [deleted, setDeleted] = useState(() => new Set<string>());
   useEffect(
@@ -214,19 +258,23 @@ function Timeline({
       onChange((owner, event) => {
         if (owner !== user) return;
         if (!event) {
-          setLive([]);
+          void reloadHistory();
           return;
         }
         if (event.channelId !== channel) return;
         const updated = event.updated;
         if (updated) {
-          setLive((old) => mergeMessages(old, [updated]));
+          appendLive([updated]);
         } else {
           setDeleted((old) => new Set(old).add(event.id));
+          if (reloading.current)
+            reloading.current.items = reloading.current.items.filter(
+              (m) => m.id !== event.id,
+            );
           setLive((old) => old.filter((m) => m.id !== event.id));
         }
       }),
-    [channel, user],
+    [channel, user, appendLive, reloadHistory],
   );
   const messages = useMemo(
     () =>
@@ -270,7 +318,7 @@ function Timeline({
     );
     try {
       const m = await sendMessage(channel, item.id, item.text);
-      setLive((old) => mergeMessages(old, [m]));
+      appendLive([m]);
       discard(item.id);
     } catch (error) {
       const reason =
@@ -339,13 +387,21 @@ function Timeline({
     return (
       <div role="alert">
         대화를 불러오지 못했어요.{" "}
-        <button className="btn" onClick={() => void history.refetch()}>
+        <button className="btn" onClick={() => void reloadHistory()}>
           다시 시도
         </button>
       </div>
     );
   return (
     <>
+      {reloadFailed && (
+        <div role="alert">
+          최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
+          <button className="btn" onClick={() => void reloadHistory()}>
+            다시 시도
+          </button>
+        </div>
+      )}
       {below && (
         <button
           className="chat-latest"
