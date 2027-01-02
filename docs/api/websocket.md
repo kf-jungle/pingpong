@@ -90,13 +90,13 @@
 }
 ```
 
-**참여자 퇴장**. `reason`은 `left`(스스로 나감, 연결 끊김) 또는 `removed`(방장이 내보냄). 내보낸 사람에게는 이 이벤트를 보낸 뒤 연결을 끊음.
+**참여자 퇴장**. 나간 사람에게도 이 이벤트를 보낸 뒤 연결을 끊음. `access_lost`와 `channel_deleted`는 서버 음성 채널에서만 생김.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `participant_id` | string | O | 나간 참여자 ID | 명세 |
 | `count` | integer | O | 퇴장 후 인원수 | 명세 |
-| `reason` | string | O | `left`(스스로 나감, 연결 끊김), `removed`(방장이 내보냄) | 명세 |
+| `reason` | string | O | `left`(스스로 나감, 연결 끊김), `removed`(방장이 내보냄), `access_lost`(채널을 볼 권한을 잃음. 권한을 돌려받으면 다시 입장 가능), `channel_deleted`(채널이 지워짐) | 명세 |
 
 **방 정보 변경**. `room`은 `GET /rooms/{room_id}` 응답의 `room`과 같은 형식. 초대 코드는 넣지 않음. 임시방 방장이 나가면 `participant.left`에 이어 [방장 변경 예시](../../contracts/websocket/room.updated.json)처럼 알린다. 새 방장은 방을 다시 조회해 초대 정보를 받는다.
 

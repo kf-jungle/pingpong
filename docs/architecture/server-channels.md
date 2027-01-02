@@ -66,7 +66,7 @@ Saving and deleting a server glossary uses `ServerAccess.requireManageGlossary`:
 | DM participants (PP-50) | 지호 | Done. `dm_members` holds the participants and `dm_pairs` allows one `direct` channel per pair. See the [DM design](../features/dm/design.md) |
 | Roles (PP-103) | 영민 | Use [ServerAccess](#pp-103) for management. Its `server_management_access` view combines custom assignments with ownership and administrator status. `server_member_roles` still holds only `admin` |
 | Channel permissions (PP-104) | 영민 | `ChannelAccess` checks read and write. Only the owner can replace or reset rules. Resetting a private channel keeps it private. [Text and announcement settings](../api/rest.md#channel-permission-proposal) are disabled by default pending PP-105. Voice enforcement is pending |
-| Private channels (PP-105) | 상철 | Use `ChannelAccess.readableChannels(userId, serverId).keySet()` to filter the existing channel list. A false value still means readable. Losing access must also stop new events on open connections |
+| Private channels (PP-105) | 상철 | Done. See the [design](#pp-105). Any change that can take read access away must call `ChannelCalls.leaveHidden(serverId)` in the same transaction |
 | Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
 PP-104 needs PP-103, and PP-105 needs PP-104.
@@ -321,6 +321,61 @@ UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 �
 로컬 Chromium·Spring·PostgreSQL·Redis에서는 시험용 회원 세 명으로 공개 전환, 이름·게임·공식 여부로 찾기, 가입 뒤 지난 대화 보기, 목록을 보는 사이 비공개가 된 서버의 가입 거절, 소유자가 아닌 멤버의 설정 화면, 너비 375px을 확인했다. 공식 표시는 DB에서 계정을 `business`로 바꾼 뒤에만 나왔다.
 
 [화면 시험](../../frontend/src/features/channel/publicServers.test.tsx)은 다른 창에서 비공개로 바꾼 서버를 이 창에서 저장할 때 다시 공개하지 않는 것을 확인한다. 골랐다가 되돌린 경우와 저장된 뒤 응답만 끊긴 경우를 모두 재현한 뒤 고쳤다. 응답과 다시 받기가 모두 실패한 경우, 저장하는 동안 다시 받기가 실패한 경우, 가입한 뒤 응답만 끊긴 경우, 다른 탭에서 계정이 바뀐 경우도 확인한다. 배포 서버와 실제 Google 로그인은 확인하지 않았다.
+
+<a id="pp-105"></a>
+
+## PP-105 비공개 채널과 채널 이름 변경·삭제
+
+### 1. 설계 배경 및 목적
+
+운영진만 쓰는 채널을 다른 멤버에게 보이지 않게 하고, 채널을 관리하는 사람이 이름을 바꾸거나 지울 수 있게 한다. 음성 채널도 비공개로 만들 수 있어야 한다. 음성 접속·발언 권한을 따로 나누는 일, 포럼과 스테이지(PP-108), 채널 순서 바꾸기는 이번에 제외한다.
+
+### 2. 기존 구조와 문제점
+
+글을 읽고 쓰는 요청과 실시간 알림은 [ChannelAccess](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)에 물었지만 두 곳이 묻지 않았다. 서버 상세는 모든 멤버에게 채널 전체와 통화 명단, 모집 글을 보냈고, 음성 채널 입장은 서버 멤버인지만 확인했다. 이름 변경과 삭제 API는 501이었다.
+
+### 3. 검토한 대안 및 장단점
+
+| 항목 | 대안 | 장점 | 단점 | 결과 |
+|---|---|---|---|---|
+| 비공개 음성 채널 | 글·공지만 먼저 | 작업이 작다 | 가장 숨기고 싶은 통화가 남는다 | 제외 |
+| 비공개 음성 채널 | 읽을 수 있으면 들어갈 수 있게 | 권한을 하나만 정하면 된다 | 보기만 하고 못 들어가는 채널은 만들 수 없다 | 선택 |
+| 통화 중에 권한을 잃은 사람 | 몇 초마다 훑어 내보내기 | 부르는 곳을 빠뜨려도 결국 나간다 | 바뀐 것이 없어도 계속 조회하고 그동안 듣는다 | 제외 |
+| 통화 중에 권한을 잃은 사람 | 권한을 바꾸는 곳에서 바로 내보내기 | 즉시 나가고 평소에는 하는 일이 없다 | 권한을 바꾸는 곳마다 불러야 한다 | 선택 |
+| 통화 중인 채널 삭제 | 막기 | 통화가 갑자기 끊기지 않는다 | 한 명만 남아 있어도 지울 수 없다 | 제외 |
+| 통화 중인 채널 삭제 | 지우면서 통화 끝내기 | 바로 지울 수 있다 | 통화가 끊긴다 | 선택. 확인 창에서 몇 명인지 먼저 알린다 |
+
+### 4. 최종 결정과 선택 이유
+
+- 서버 상세는 `readableChannels`를 한 번 불러 읽을 수 있는 채널만 남긴다. 채널이 모두 가려진 카테고리는 이름도 뺀다. 카테고리 이름만으로 숨긴 채널을 짐작할 수 있기 때문이다.
+- 음성 채널 입장은 서버 행과 채널 행을 잠근 뒤 읽기 권한을 확인한다. 권한을 바꾸는 요청도 같은 서버 행을 잠그므로, 회수하는 중에 들어온 요청은 기다렸다가 거절된다.
+- 권한을 잃은 사람은 [ChannelCalls](../../backend/src/main/java/com/pingpong/api/room/ChannelCalls.java)의 `leaveHidden`이 내보낸다. 권한 변경과 같은 트랜잭션이라 한쪽만 저장되지 않는다. 방장의 내보내기와 달리 벌이 아니므로 권한을 돌려받으면 같은 통화에 다시 들어온다.
+- 이름 변경과 삭제는 채널 관리 권한과 읽기 권한이 모두 있어야 한다. 볼 수 없는 채널을 ID만으로 지우지 못하게 한다.
+- 삭제는 채널 이름을 그대로 써야 보낼 수 있다. 글은 되살릴 수 없다.
+- 통화가 끝난 사람은 여전히 서버의 멤버이므로 보던 서버에 두고 채널 자리에 이유를 보여 준다.
+- DB 테이블은 바꾸지 않는다. 배포를 되돌리면 이전 버전은 비공개 채널도 목록에 보여 준다. 되돌리기 전에 비공개 채널이 있는지 확인한다.
+
+### 5. 의사결정 변경 이력
+
+| 날짜 | 변경 | 이유 | 결정 주체 |
+|---|---|---|---|
+| 2027-01-02 | 비공개 음성 채널을 이번에 넣는다 | 글 채널만 숨기면 운영진 통화가 그대로 보인다 | 상철 |
+| 2027-01-02 | 몇 초마다 훑는 대신 권한을 바꾸는 곳에서 정리 함수를 부른다 | 평소의 부하가 없고 바로 나간다 | 상철 |
+| 2027-01-02 | 통화 중인 채널도 지울 수 있고, 지우기 전에 이름을 쓰게 한다 | 비어 있을 때까지 기다리지 않게 하고 실수를 막는다 | 상철 |
+
+### 6. 미결정 사항 및 보류 사유·재검토 조건
+
+| 상태 | 항목 | 보류한 이유 | 다시 볼 때 |
+|---|---|---|---|
+| 보류 | 보이지만 들어갈 수 없는 음성 채널 | 접속·발언 권한을 따로 정해야 한다 | 접속·발언 설정을 열 때 |
+| 보류 | 지운 채널 되살리기 | 글을 얼마나 보관할지 정하지 않았다 | 사용자가 요청할 때 |
+| 확인 필요 | 멤버를 내보내거나 차단할 때 통화에서도 내보내기 | 그 기능이 아직 없다 | PP-120에서 `leaveHidden`을 부를 때 |
+
+### 7. 검증 결과 및 남은 한계
+
+2027-01-02 [서버 시험](../../backend/src/test/java/com/pingpong/api/server/PrivateChannelTests.java)에서 가려진 멤버의 응답에 채널·카테고리 이름이 없는 것, 입장 거절, 권한을 잃은 사람만 나가고 다시 들어오는 것, 저장에 실패하면 통화도 그대로인 것, 회수와 겹친 입장의 거절, 이름 변경과 삭제의 권한, 함께 지워지는 데이터를 실제 PostgreSQL과 Redis로 확인했다.
+
+같은 날 로컬 Chrome·Spring·PostgreSQL·Redis·LiveKit에서 시험용 회원 세 명으로 [연동 시험](../../frontend/integration/private-channels.mjs)을 했다. 가려진 멤버의 목록과 직접 연 주소, 이름 변경이 다른 멤버의 열린 목록에 반영되는 것, 통화 중인 채널을 지우면 통화 연결이 닫히는 것을 확인했다. 삭제를 누른 뒤 상대의 통화 연결이 닫힐 때까지 세 번 재서 285~310ms였다. 배포 서버에서는 확인하지 않았다.
 
 <a id="pp-103"></a>
 

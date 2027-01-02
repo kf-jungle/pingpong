@@ -174,8 +174,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
-| P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
-| P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
+| P1 | PATCH | `/channels/{channel_id}` | [채널 이름 변경](#channel-manage) | 채널 관리 권한 |
+| P1 | DELETE | `/channels/{channel_id}` | [채널 삭제](#channel-manage) | 채널 관리 권한 |
 | P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 조회 (기본 비활성) | Owner |
 | P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
 | P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
@@ -200,6 +200,16 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - [reset](../../contracts/server/channel-permissions.reset.request.json)은 `operation`과 `version`만 받는다. 일반 채널은 미설정으로 돌아간다. 비공개 채널은 비공개 상태와 빈 규칙을 유지한다.
 - 각 규칙은 `action`(read/write), `audience`(everyone/admin/role/user), `target_id`(role·user는 해당 서버의 역할·회원 ID, everyone·admin은 명시적 null), `allowed`(boolean)를 모두 포함한다. [응답 예시](../../contracts/server/channel-permissions.response.json)의 규칙은 동작·대상 종류·ID 순으로 정렬한다.
 - 같은 대상·동작의 중복, 비공개 전체 허용, 소속이 다른 대상, 필드 누락·추가·타입 오류는 422 `INVALID_REQUEST`다. 저장 상태와 버전이 다르면 409 [`CHANNEL_PERMISSIONS_CHANGED`](../../contracts/error.channel_permissions_changed.json)다. GET으로 최신 설정과 차이를 확인한 뒤 다시 저장한다. 응답이 유실돼도 이전 요청을 자동으로 덮어쓰지 않는다.
+
+<a id="channel-manage"></a>
+
+**비공개 채널 숨기기, 채널 이름 변경과 삭제 (R063·R064)**
+
+- `GET /servers/{server_id}`는 읽을 수 없는 채널을 아예 넣지 않는다. 음성 채널의 통화 명단과 모집 글도 함께 빠진다. 채널이 모두 가려진 카테고리는 이름도 빼고, 원래 빈 카테고리는 그대로 둔다.
+- 음성 채널은 읽을 수 있으면 들어갈 수 있다. 읽을 수 없으면 `POST /channels/{channel_id}/join`이 403 `FORBIDDEN`이다.
+- R063과 R064는 소유자, 관리자, 채널 관리가 켜진 역할이 쓴다. 이 권한이 있어도 읽을 수 없는 채널은 바꾸거나 지우지 못한다. 권한이 없을 때와 없는 채널일 때 모두 403 `FORBIDDEN`이다. 화면은 서버 상세의 `can_manage_channels`로 메뉴를 보여 준다.
+- R063은 [새 이름](../../contracts/server/channel-update.request.json)을 받고 200과 [저장한 이름](../../contracts/server/channel-update.response.json)을 돌려준다. 이름은 1~26자이고 앞뒤 공백은 뺀다. 규칙에 맞지 않으면 422 `INVALID_REQUEST`다. 통화 중인 음성 채널이면 방 이름도 바꾸고 `room.updated`를 보낸다.
+- R064는 본문 없이 보내고 204를 받는다. 채널의 글, 읽은 위치, 알림 설정, 권한 설정을 함께 지우며 되돌릴 수 없다. 통화 중인 음성 채널이면 모두 내보낸다. 서버 초대 링크는 채널에 속하지 않으므로 그대로 둔다.
 
 <a id="public-servers"></a>
 

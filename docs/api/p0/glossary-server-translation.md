@@ -607,8 +607,9 @@ P0 API 19개다.
 | `server` | `Server` | O | 서버 정보 | 현재 구현 |
 | `voice_rooms_enabled` | boolean | X | 서버 안에서 음성방 입장과 파티 모집 지원. 기존 서버에서는 생략 | 현재 구현 |
 | `can_create_channel` | boolean | O | 내가 카테고리와 채널을 만들 수 있는지. 지금은 소유자만 `true` | 현재 구현 |
-| `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
-| `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
+| `can_manage_channels` | boolean | O | 내가 `channels`에 있는 채널의 이름을 바꾸거나 지울 수 있는지. 소유자, 관리자, 채널 관리가 켜진 역할 | 현재 구현 |
+| `categories` | `Category` 배열 | O | 카테고리. 채널이 모두 가려졌으면 뺀다. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
+| `channels` | `Channel` 배열 | O | 내가 읽을 수 있는 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
 
 ```json
@@ -621,6 +622,7 @@ P0 API 19개다.
     "visibility": "private"
   },
   "can_create_channel": true,
+  "can_manage_channels": true,
   "voice_rooms_enabled": true,
   "categories": [
     {
