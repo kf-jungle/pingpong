@@ -188,15 +188,15 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 <a id="channel-permission-proposal"></a>
 
-**채널 권한 설정 (R065·R066, 백엔드 검증용)**
+**채널 권한 설정 (R065·R066, 화면 10.13)**
 
-`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 아래는 구현한 형식이며 웹 연동·운영 전환은 보류한다.
+`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 웹은 501을 받으면 편집을 열지 않는다. PP-105에서 채널 목록 숨김을 연결할 때까지 운영 활성화는 보류한다.
 
 - 서버는 채널에서 서버와 소유자를 확인한다. 회원 세션이 없으면 401 `LOGIN_REQUIRED`, 소유자가 아니거나 채널이 없으면 403 `FORBIDDEN`이다. 음성 채널·DM, 접속·발언 규칙이 섞인 채널도 403으로 거절하며 저장값을 건드리지 않는다.
 - GET은 200과 함께 `channel_id`(문자열), `configured`(설정 존재), `is_private`(비공개 여부), `rules`(배열), `version`(현재 설정을 나타내는 문자열)을 반환한다. 미설정은 두 불리언이 false이고 규칙은 빈 배열이다.
 - PUT은 직전 GET 또는 PUT의 `version`과 `operation`을 받는다. 성공하면 200과 함께 GET과 같은 형식으로 저장 결과를 돌려준다. 요청에 서버 ID나 소유자 ID는 보내지 않는다.
 - [replace](../../contracts/server/channel-permissions.request.json)는 `is_private`(boolean), `rules`도 필수다. 목록 전체를 교체한다. 소유자 외의 멤버는 동작마다 개인 → 역할·관리자 → 전체 멤버 순서로 검사한다. 생략한 대상은 다음 단계로 넘어가며, 일치하는 규칙이 끝까지 없으면 거절한다. 일반 채널도 설정이 있는 동안에는 서버 기본값을 적용하지 않는다. 빈 배열은 소유자만 허용한다. 비공개 해제만으로 전체 멤버에게 열리지 않는다.
-- 예를 들어 일반 채널에서 특정 멤버의 쓰기만 막으려면 전체 멤버의 읽기·쓰기 허용과 해당 개인의 쓰기 거부를 함께 저장한다. 개인의 쓰기 거부만 저장하면 다른 멤버의 읽기까지 막힌다.
+- 예를 들어 일반 채널에서 특정 멤버의 쓰기만 막으려면 전체 멤버의 읽기·쓰기 허용과 해당 개인의 쓰기 거부를 함께 저장한다. 개인의 쓰기 거부만 저장하면 다른 멤버의 읽기까지 막힌다. 화면은 처음 예외를 편집할 때 기존 전체 멤버 허용을 포함한다. 문자 채널은 읽기와 쓰기, 공지 채널은 읽기만 해당한다.
 - [reset](../../contracts/server/channel-permissions.reset.request.json)은 `operation`과 `version`만 받는다. 일반 채널은 미설정으로 돌아간다. 비공개 채널은 비공개 상태와 빈 규칙을 유지한다.
 - 각 규칙은 `action`(read/write), `audience`(everyone/admin/role/user), `target_id`(role·user는 해당 서버의 역할·회원 ID, everyone·admin은 명시적 null), `allowed`(boolean)를 모두 포함한다. [응답 예시](../../contracts/server/channel-permissions.response.json)의 규칙은 동작·대상 종류·ID 순으로 정렬한다.
 - 같은 대상·동작의 중복, 비공개 전체 허용, 소속이 다른 대상, 필드 누락·추가·타입 오류는 422 `INVALID_REQUEST`다. 저장 상태와 버전이 다르면 409 [`CHANNEL_PERMISSIONS_CHANGED`](../../contracts/error.channel_permissions_changed.json)다. GET으로 최신 설정과 차이를 확인한 뒤 다시 저장한다. 응답이 유실돼도 이전 요청을 자동으로 덮어쓰지 않는다.
