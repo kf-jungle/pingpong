@@ -40,7 +40,7 @@ class ServerRoleController {
 
     @Operation(
             summary = "[P1] 역할 생성",
-            description = "소유자가 이름, 색상과 멤버 관리, 채널 관리, 초대하기 권한을 지정한다. 새 역할은 맨 아래에 추가한다.")
+            description = "소유자가 이름, 색상과 멤버 관리, 채널 관리, 초대하기, 용어집 관리 권한을 지정한다. 새 역할은 맨 아래에 추가한다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "생성한 역할")
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")

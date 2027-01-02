@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.pingpong.api.TestcontainersConfiguration;
 import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.notification.PersonalSocket;
 import com.pingpong.api.server.ChannelPermission;
 import com.pingpong.api.server.DirectMessageAccess;
 import java.net.URI;
@@ -15,6 +16,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -26,7 +29,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,7 +49,8 @@ class MessageTests {
     @Autowired JsonMapper json;
     @Autowired MessageService service;
     @Autowired RoomInviteMessages invites;
-    @MockitoBean DirectMessageAccess dm;
+    @MockitoSpyBean DirectMessageAccess dm;
+    @MockitoSpyBean PersonalSocket socket;
     private final HttpClient http = HttpClient.newHttpClient();
     private final List<String> ids = new ArrayList<>();
     private String a, b, out;
@@ -332,6 +336,104 @@ class MessageTests {
     private RoomInviteMessages.Command invitation(String channel, UUID requestId, String invite) {
         return new RoomInviteMessages.Command(
                 channel, "u_a", requestId, invite, "r_1", "듀오 <@u_b>");
+    }
+
+    private void createPair() {
+        db.sql("INSERT INTO dm_members(channel_id,user_id) VALUES ('dm_41','u_a'),('dm_41','u_b')")
+                .update();
+        db.sql(
+                        "INSERT INTO dm_pairs(channel_id,user_low_id,user_high_id) VALUES ('dm_41','u_a','u_b')")
+                .update();
+    }
+
+    @Test
+    @DisplayName("비참여자는 기존 DM과 없는 DM을 구분할 수 없고 어느 쪽에도 저장하지 않는다")
+    void outsiderCannotProbeDirect() throws Exception {
+        createPair();
+        for (String channel : List.of("dm_41", "dm_missing")) {
+            var error = call(out, channel, input("probe", "확인"), 403);
+            assertThat(error.path("code").asString()).isEqualTo("FORBIDDEN");
+        }
+        assertThat(
+                        db.sql("SELECT count(*) FROM messages WHERE author_id='u_out'")
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
+    private void setBlocked(boolean blocked) throws Exception {
+        var request =
+                HttpRequest.newBuilder(
+                                URI.create("http://127.0.0.1:" + port + "/api/v1/blocks/u_b"))
+                        .timeout(Duration.ofSeconds(5))
+                        .header("Cookie", "SESSION=" + a)
+                        .method(blocked ? "PUT" : "DELETE", HttpRequest.BodyPublishers.noBody())
+                        .build();
+        assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+                .isEqualTo(204);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장 뒤 소켓 발송 직전 차단하면 양쪽에 알리지 않고 해제 후 새 글만 한 번 보낸다")
+    void blockBeforeSocket(boolean fromBlocker) throws Exception {
+        createPair();
+        var left = new LinkedBlockingQueue<String>();
+        var right = new LinkedBlockingQueue<String>();
+        var first = subscribe(a, left);
+        var second = subscribe(b, right);
+        var ready = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var finished = new CountDownLatch(2);
+        // 발송 큐의 권한 검사를 통과한 후 첫 소켓 호출에서 멈춘다.
+        doAnswer(
+                        invocation -> {
+                            ready.countDown();
+                            if (!resume.await(10, TimeUnit.SECONDS)) throw new TimeoutException();
+                            var result = invocation.callRealMethod();
+                            finished.countDown();
+                            return result;
+                        })
+                .when(socket)
+                .deliverDirect(anyString(), any(), anyString());
+        try {
+            String sender = fromBlocker ? a : b;
+            var saved =
+                    call(sender, "dm_41", input("before", fromBlocker ? "<@u_b>" : "<@u_a>"), 201);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            setBlocked(true);
+            resume.countDown();
+            assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+            for (String member : List.of(a, b)) {
+                assertThat(
+                                call(member, "dm_41", input("during", "차단 중"), 403)
+                                        .path("code")
+                                        .asString())
+                        .isEqualTo("CANNOT_MESSAGE");
+                var page = call(member, "dm_41", null, 200);
+                assertThat(page.path("items").size()).isOne();
+                assertThat(page.at("/items/0")).isEqualTo(saved);
+                assertThat(page.path("direct_can_write").asBoolean()).isFalse();
+            }
+            assertThat(left).isEmpty();
+            assertThat(right).isEmpty();
+            setBlocked(false);
+            var body = input("after", "해제 후");
+            var next = call(sender, "dm_41", body, 201);
+            assertThat(call(sender, "dm_41", body, 200)).isEqualTo(next);
+            assertThat(next.path("channel_seq").asString()).isEqualTo("2");
+            for (var received : List.of(left, right)) {
+                var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+                assertThat(event.path("type").asString()).isEqualTo("message.created");
+                assertThat(event.at("/data/channel_type").asString()).isEqualTo("direct");
+                assertThat(event.at("/data/message")).isEqualTo(next);
+                assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+            }
+        } finally {
+            resume.countDown();
+            first.abort();
+            second.abort();
+        }
     }
 
     private void permit(String channel) {

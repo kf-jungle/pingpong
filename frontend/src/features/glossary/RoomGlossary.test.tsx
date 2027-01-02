@@ -25,6 +25,7 @@ const term = (en: string) => ({
   source_lang: "ko",
   meaning: null as string | null,
   translations: { en },
+  all_games: false,
   created_by: "p_1",
 });
 const defaultTerm = (
@@ -70,22 +71,36 @@ afterEach(() => {
 const reduceMotion = (matches: boolean) =>
   vi.stubGlobal("matchMedia", () => ({ matches }));
 
+/** 방장이 방의 게임이나 맵을 바꾼 것처럼 다시 그린다. */
+let play: (game: string, map?: string | null) => void;
 function reopen(
   speakLang: Term["sourceLang"] = "ko",
   map: string | null = null,
 ) {
   cleanup();
   const client = new QueryClient();
-  render(
+  const room = (game: string, map: string | null) => (
     <QueryClientProvider client={client}>
       <RoomGlossary
         session={{ roomId: "r_7", roomToken: "token" }}
         speakLang={speakLang}
-        game="pubg"
+        game={game}
         map={map}
+        host={false}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(room("pubg", map));
+  let now = "pubg";
+  play = (game, map = null) => {
+    // 방의 게임이 바뀌면 이 번호도 함께 바뀌어 방 용어를 다시 읽는다.
+    if (game !== now)
+      useRoomSession.setState(({ glossaryChanges }) => ({
+        glossaryChanges: glossaryChanges + 1,
+      }));
+    now = game;
+    rerender(room(game, map));
+  };
   return client;
 }
 
@@ -151,6 +166,7 @@ test("저장이 끝난 뒤에만 성공을 알리고 목록을 새로 읽는다"
       source_lang: "ko",
       translations: { en: "finish him" },
       old_translations: {},
+      game: "pubg",
     },
   ]);
   const [, init] = server.mock.calls.find(([url]) => url === path)!;
@@ -341,6 +357,147 @@ test("뜻으로 만든 번역은 확인하고 저장할 때만 적용하고, 지
   });
 });
 
+const moved =
+  "방의 게임이 발로란트로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.";
+
+test("용어를 고치는 사이 게임이 바뀌면 적던 내용과 키보드 위치를 남기고, 새 게임의 용어로 저장하게 한다", async () => {
+  defaults = { items: [defaultTerm("확킬", "confirm the kill", "마무리")] };
+  reopen();
+  await startEditing();
+  const translation = field("영어 번역");
+  translation.focus();
+  change("영어 번역", "finish him");
+
+  defaults = { items: [defaultTerm("헤븐", "heaven")] };
+  play("valorant");
+  // 새 용어를 읽는 동안에도 적던 칸이 그대로 있다.
+  expect(field("영어 번역").value).toBe("finish him");
+  expect((await screen.findByRole("alert")).textContent).toBe(moved);
+  expect(field("한국어 용어").value).toBe("확킬");
+  expect(field("영어 번역").value).toBe("finish him");
+  await waitFor(() => expect(document.activeElement).toBe(field("영어 번역")));
+  expect(screen.getByRole("radio", { name: "발로란트" })).toHaveProperty(
+    "checked",
+    true,
+  );
+
+  onSave = () =>
+    Promise.resolve(Response.json(term("finish him"), { status: 201 }));
+  submit();
+  await waitFor(() => expect(status()).toContain("저장했어요"));
+  expect(saves()).toEqual([
+    {
+      source_text: "확킬",
+      source_lang: "ko",
+      meaning: "마무리",
+      translations: { en: "finish him" },
+      old_translations: {},
+      game: "valorant",
+    },
+  ]);
+});
+
+test("앞 게임의 목록이 남아 있는 동안 고치기 시작해도 앞 게임의 용어로 본다", async () => {
+  items = [term("finish him")];
+  reopen();
+  await screen.findByText("finish him");
+  // 게임이 바뀌면 방 용어를 먼저 다시 읽는다. 그 응답이 아직 오지 않았다.
+  server.mockImplementationOnce(() => new Promise(() => {}));
+  play("valorant");
+  await startEditing();
+  expect(screen.queryByRole("alert")).toBeNull();
+  onSave = refuse("ROOM_GAME_CHANGED", 409);
+  items = [];
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({ game: "pubg" });
+  await waitFor(() => expect(field("한국어 용어").value).toBe("확킬"));
+  expect(field("영어 번역").value).toBe("finish him");
+});
+
+test("게임이 바뀐 뒤 다른 사람이 같은 말을 고치면 덮어쓰지 않는다", async () => {
+  items = [term("camping")];
+  const client = reopen();
+  await startEditing();
+  change("영어 번역", "holding");
+  items = [{ ...term("hiding"), term_id: "t_2" }];
+  play("valorant");
+  expect((await screen.findByRole("alert")).textContent).toBe(moved);
+  expect(screen.getByText("지금 번역: hiding")).toBeDefined();
+
+  items = [{ ...term("lurking"), term_id: "t_2" }];
+  await client.invalidateQueries({ queryKey: roomTermsKey("r_7") });
+  onSave = conflict;
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toMatchObject({
+    translations: { en: "holding" },
+    old_translations: { en: "hiding" },
+    game: "valorant",
+  });
+});
+
+test("저장을 누른 사이 게임이 바뀌었으면 다른 사람이 고쳤다고 하지 않는다", async () => {
+  onSave = refuse("ROOM_GAME_CHANGED", 409);
+  await write("뒷집", "back house");
+  submit();
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임에서 쓸 용어가 맞으면 다시 저장해 주세요.",
+  );
+  expect(field("영어 번역").value).toBe("back house");
+});
+
+test("저장하지 못한 뒤 게임이 바뀌면 실패한 이유와 함께 알린다", async () => {
+  onSave = refuse("INTERNAL_ERROR", 500);
+  await write("뒷집", "back house");
+  submit();
+  const failed = (await screen.findByRole("alert")).textContent;
+  play("valorant");
+  await screen.findByText(moved);
+  expect(
+    screen.getAllByRole("alert").map((alert) => alert.textContent),
+  ).toEqual([failed, moved]);
+});
+
+test("앞 게임의 말로 만든 번역은 게임이 바뀐 뒤에 넣지 않는다", async () => {
+  let answer: (response: Response) => void = () => {};
+  onPreview = () => new Promise((resolve) => (answer = resolve));
+  await writeMeaning("헤드", "머리를 맞힘");
+  makePreview();
+  await screen.findByRole("button", { name: "만드는 중" });
+  play("valorant");
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(moved),
+  );
+  answer(previewed("headshot", {}));
+  await screen.findByRole("button", { name: "번역 만들기" });
+  expect(field("영어 번역").value).toBe("");
+
+  // 게임이 바뀌기 전에 받은 번역도 비운다.
+  onPreview = () => Promise.resolve(previewed("one tap", {}));
+  makePreview();
+  await waitFor(() => expect(field("영어 번역").value).toBe("one tap"));
+  play("pubg");
+  await waitFor(() => expect(field("영어 번역").value).toBe(""));
+  expect(field("뜻").value).toBe("머리를 맞힘");
+});
+
+test("맵만 바뀌면 고치던 칸을 그대로 둔다", async () => {
+  defaults = { items: [defaultTerm("확킬", "confirm the kill")] };
+  reopen();
+  await startEditing();
+  field("영어 번역").focus();
+  change("영어 번역", "finish him");
+  const asked = server.mock.calls.length;
+  play("pubg", "erangel");
+  await waitFor(() => expect(server.mock.calls.length).toBe(asked + 1));
+  await screen.findByText("배틀그라운드", { selector: "h3" });
+  expect(row("확킬").getAttribute("aria-expanded")).toBe("true");
+  expect(field("영어 번역").value).toBe("finish him");
+  expect(document.activeElement).toBe(field("영어 번역"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("용어나 뜻이 비었으면 번역을 만들지 않고 비어 있는 칸으로 옮겨 준다", async () => {
   await startAdding();
   makePreview();
@@ -471,6 +628,45 @@ test("고치던 용어에서 AI가 만든 번역이 지워져도 취소할 수 �
   click("취소");
   expect(screen.queryByLabelText("영어 번역")).toBeNull();
   expect(screen.getByText("camping")).toBeTruthy();
+});
+
+test("쓰는 곳을 고르지 않으면 보내지 않고, 고르면 모든 게임에서 쓸지 보낸다", async () => {
+  items = [{ ...term("finish him"), all_games: true }];
+  reopen();
+  onSave = () => Promise.resolve(Response.json(items[0]));
+  await startEditing();
+  const scope = (name: string) =>
+    screen.getByRole<HTMLInputElement>("radio", { name });
+  // 이미 모든 게임에서 쓰는 용어는 그대로 보여 준다.
+  expect(scope("모두").checked).toBe(true);
+  change("영어 번역", "finish it");
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).not.toHaveProperty("all_games");
+
+  await startEditing();
+  fireEvent.click(scope("배틀그라운드"));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]).toMatchObject({ all_games: false });
+
+  click("추가");
+  expect(scope("배틀그라운드").checked).toBe(true);
+  change("한국어 용어", "영민");
+  change("영어 번역", "Youngmin");
+  fireEvent.click(scope("모두"));
+  submit();
+  await waitFor(() => expect(saves()).toHaveLength(3));
+  expect(saves()[2]).toMatchObject({ source_text: "영민", all_games: true });
+});
+
+test("게임을 고르지 않은 음성방에서는 쓰는 곳을 묻지 않는다", async () => {
+  play("voice");
+  await startAdding();
+  expect(field("한국어 용어")).toBeTruthy();
+  expect(screen.queryByText("쓰는 곳")).toBeNull();
+  play("valorant");
+  expect(await screen.findByText("쓰는 곳")).toBeTruthy();
 });
 
 test("뜻만 바꾸면 번역은 그대로라고 저장하기 전에 알린다", async () => {
@@ -868,6 +1064,7 @@ test("영어로 말하는 참여자는 영어 용어를 한국어 번역으로 �
     source_lang: "en",
     translations: { ko: "딸피" },
     old_translations: {},
+    game: "pubg",
   });
 });
 
@@ -975,6 +1172,7 @@ test("기본 용어를 처음 고치면 보이던 번역과 비교하고, 뜻도
       meaning: "머리에 쓰는 방어구",
       translations: { en: "lid" },
       old_translations: { en: "helmet", zh: "头盔" },
+      game: "pubg",
     },
   ]);
 

@@ -13,6 +13,7 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.game.Games;
+import com.pingpong.api.glossary.RoomTermService;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomRepository.Member;
 import com.pingpong.api.voice.VoiceNotifications;
@@ -55,6 +56,7 @@ class PartyRoomService {
     private final RoomPresence presence;
     private final RoomCleanupJobs cleanup;
     private final MemberAccounts accounts;
+    private final RoomTermService terms;
 
     PartyRoomService(
             RoomRepository rooms,
@@ -68,8 +70,10 @@ class PartyRoomService {
             CallConnectionService calls,
             RoomPresence presence,
             RoomCleanupJobs cleanup,
-            MemberAccounts accounts) {
+            MemberAccounts accounts,
+            RoomTermService terms) {
         this.accounts = accounts;
+        this.terms = terms;
         this.cleanup = cleanup;
         this.presence = presence;
         this.calls = calls;
@@ -267,7 +271,7 @@ class PartyRoomService {
         }
         if (previous.isPresent()) throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
         // 모집 게임은 나중에 정한다. 통화의 기본 용어집은 게임에 종속되지 않는다.
-        String game = "voice";
+        String game = Games.NOT_CHOSEN;
         requireNoActiveRoom(user, identify);
         saveMemberEntry(user, entry);
         String id = "r_" + UUID.randomUUID();
@@ -452,18 +456,29 @@ class PartyRoomService {
     }
 
     @Transactional
-    public RoomResponse updateVisibility(
-            RoomParticipant caller, String token, @Nullable Visibility visibility) {
+    public RoomResponse update(RoomParticipant caller, String token, UpdateRoomRequest request) {
         var room = lockHostRoom(caller, token);
-        if (room.voiceChannel() != null && visibility == Visibility.PUBLIC)
+        if (room.voiceChannel() != null && request.visibility() == Visibility.PUBLIC)
             throw new ApiException(ErrorCode.FORBIDDEN);
-        if (visibility == null || room.visibility() == visibility) {
-            return roomResponse(room, caller.participantId());
+        var game = request.game() == null ? room.game() : request.game();
+        boolean otherGame = !game.equals(room.game());
+        // 맵은 게임마다 다르다. 게임만 바꾸면 앞 게임의 맵을 남기지 않는다.
+        var map = request.hasMap() ? request.map() : otherGame ? null : room.map();
+        boolean otherTerms = otherGame || !Objects.equals(map, room.map());
+        if (otherTerms && !Games.supports(game, map)) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        rooms.updateVisibility(caller.roomId(), visibility);
         var changed =
                 new RoomRepository.Room(
-                        room.name(), room.game(), room.map(), room.capacity(), visibility, null);
+                        room.name(),
+                        game,
+                        map,
+                        room.capacity(),
+                        request.visibility() == null ? room.visibility() : request.visibility(),
+                        room.voiceChannel());
+        if (changed.equals(room)) return roomResponse(room, caller.participantId());
+        rooms.update(caller.roomId(), changed);
+        if (otherTerms) terms.onGameChanged(caller.roomId(), game, map);
         return announceChange(caller, changed);
     }
 
