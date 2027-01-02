@@ -652,12 +652,11 @@ class Interpreter:
         last = self._last_utterances.get(speaker_id)
         if not last:
             return _Before(None, pending=False, heard=False)
-        # 번역 중인 말은 재생기가 모르고, 재생을 기다리는 말은 워커가 모른다. 같은 화자의 말은
-        # 차례로 들리므로 재생기에 남은 것이 있으면 마지막 말도 아직 다 듣지 못했다.
-        pending = any(item is last for item in self._interpreting.values()) or any(
-            self._player.is_sending(listener_id, speaker_id)
-            for listener_id in last.room.participants
-        )
+        # 번역 중인 말은 재생기가 모르고, 재생을 기다리는 말은 워커가 모른다. 화자 단위로 보면
+        # 인식에 실패해 원음으로 나가는 다음 소리 때문에 다 들은 말도 남은 것으로 잘못 안다.
+        pending = any(
+            item is last for item in self._interpreting.values()
+        ) or self._player.is_pending(last.utterance_id)
         return _Before(last, pending, last.heard)
 
     def _judge(self, utterance: Utterance, text: str, sequence: int, before: _Before) -> _Judgement:
