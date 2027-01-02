@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
-import { games } from "../room/roomApi";
+import { entryOutcomeUnknown, games } from "../room/roomApi";
 import { Retry } from "./Retry";
 import {
   maxNameLength,
@@ -62,22 +62,26 @@ function Options({
 }) {
   // 고친 값만 보낸다. 다른 창에서 바꾼 값을 되돌리지 않는다.
   const [edit, setEdit] = useState<ServerChanges>({});
+  const save = useUpdateServer(server.serverId);
+  const locked = save.isPending || outdated;
+  const differs = ([key, value]: [string, unknown]) =>
+    value !== server[key as keyof ServerChanges];
+  // 저장됐는지 모르면 공개 여부는 지금 값을 보고 다시 고르게 한다. 그사이 다른 창에서
+  // 비공개로 되돌렸으면 이름만 저장해도 다시 공개하기 때문이다.
+  const reselect = !locked && save.isError && entryOutcomeUnknown(save.error);
   // 서버 값과 같아진 것은 바로 잊는다. 남겨 두면 다른 창에서 비공개로 바꾼 서버를
   // 이 창에서 저장할 때 다시 공개한다.
   const pending = Object.entries(edit).filter(
-    ([key, value]) => value !== server[key as keyof ServerChanges],
+    (entry) => differs(entry) && !(reselect && entry[0] === "visibility"),
   );
   if (pending.length < Object.keys(edit).length)
     setEdit(Object.fromEntries(pending));
-  const save = useUpdateServer(server.serverId);
-  const locked = save.isPending || outdated;
   const { name, game, visibility } = { ...server, ...edit };
   const changes: ServerChanges = {
     ...(name.trim() !== server.name && { name: name.trim() }),
     ...(game !== server.game && { game }),
     ...(visibility !== server.visibility && { visibility }),
   };
-  const changed = Object.keys(changes).length > 0;
   function change(value: ServerChanges) {
     save.reset();
     setEdit({ ...edit, ...value });
@@ -137,7 +141,11 @@ function Options({
             : "로그인한 회원 누구나 찾아서 들어오고, 지금까지 나눈 대화도 볼 수 있어요. 들어온 사람을 내보내는 기능은 아직 없어요."}
         </p>
       </div>
-      <button type="submit" className="btn pri" disabled={locked || !changed}>
+      <button
+        type="submit"
+        className="btn pri"
+        disabled={locked || Object.keys(changes).length === 0}
+      >
         {save.isPending ? "저장하는 중…" : "저장"}
       </button>
       {save.isPending ? null : outdated ? (
@@ -145,8 +153,14 @@ function Options({
           text="지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요."
           retry={refetch}
         />
-      ) : save.error && changed ? (
-        <p role="alert">저장하지 못했어요. {serverError(save.error)}</p>
+      ) : save.error && Object.entries(save.variables).some(differs) ? (
+        <p role="alert">
+          {reselect &&
+          save.variables.visibility &&
+          save.variables.visibility !== server.visibility
+            ? `바꾼 공개 여부가 반영되지 않았어요. 지금은 ${server.visibility === "public" ? "공개" : "비공개"} 서버예요. 바꾸려면 다시 골라 주세요.`
+            : "저장하지 못했어요. " + serverError(save.error)}
+        </p>
       ) : (
         // 응답이 끊겼어도 다시 받은 값이 보낸 값과 같으면 저장된 것이다.
         (save.isSuccess || save.error) && <p role="status">저장했어요.</p>

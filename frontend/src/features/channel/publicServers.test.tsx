@@ -499,7 +499,7 @@ test("저장하는 동안 다시 받기가 실패해도 저장이 끝나기 전�
   await form.findByText("저장했어요.");
 });
 
-test("비공개로 저장하지 못했으면 지금 값을 다시 받은 뒤에도 알린다", async () => {
+test("비공개로 저장하지 못했으면 지금은 공개 서버라고 알리고 다시 고르게 한다", async () => {
   const server = { ...detail.server, visibility: "public" };
   const current = () => Response.json({ ...detail, server });
   answers["GET /servers/s_1"] = current;
@@ -515,6 +515,41 @@ test("비공개로 저장하지 못했으면 지금 값을 다시 받은 뒤에�
   await form.findByText(/지금 설정을 확인하지 못했어요/);
   answers["GET /servers/s_1"] = current;
   fireEvent.click(form.getByRole("button", { name: "다시 시도" }));
-  await form.findByText(/저장하지 못했어요/);
+  await form.findByText(/지금은 공개 서버/);
+  expect(
+    form.getByRole<HTMLInputElement>("radio", { name: "공개" }).checked,
+  ).toBe(true);
+  fireEvent.click(form.getByRole("radio", { name: "비공개" }));
   expect(save.disabled).toBe(false);
+});
+
+test("공개했는지 모르는 사이 다른 창에서 비공개로 되돌리면 이름만 저장할 때 다시 공개하지 않는다", async () => {
+  answers["PATCH /servers/s_1"] = () => {
+    answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+    return fail("INTERNAL_ERROR", 500)();
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "저장" });
+  fireEvent.click(form.getByRole("radio", { name: "공개" }));
+  fireEvent.click(save);
+  await form.findByText(/지금 설정을 확인하지 못했어요/);
+
+  // 서버에는 공개로 저장됐고, 다른 창에서 비공개로 되돌렸다.
+  answers["GET /servers/s_1"] = () => Response.json(detail);
+  fireEvent.click(form.getByRole("button", { name: "다시 시도" }));
+  await form.findByText(/지금은 비공개 서버/);
+  expect(
+    form.getByRole<HTMLInputElement>("radio", { name: "비공개" }).checked,
+  ).toBe(true);
+
+  calls.length = 0;
+  answers["PATCH /servers/s_1"] = () =>
+    Response.json({ ...detail.server, name: "저녁 스쿼드" });
+  fireEvent.change(form.getByLabelText("서버 이름"), {
+    target: { value: "저녁 스쿼드" },
+  });
+  fireEvent.click(save);
+  await form.findByText("저장했어요.");
+  expect(calls).toEqual([["PATCH /servers/s_1", { name: "저녁 스쿼드" }]]);
 });
