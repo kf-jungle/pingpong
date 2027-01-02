@@ -6,13 +6,18 @@ import unicodedata
 from locations import movement, report
 
 LANGUAGES = ("en", "zh", "ko")
-_SCRIPT = {"en": r"[a-zA-Z]", "zh": r"[\u3400-\u9fff]", "ko": r"[가-힣]"}
+_SCRIPT = {"ja": r"[ぁ-ヿ一-鿿]", "en": r"[a-zA-Z]", "zh": r"[\u3400-\u9fff]", "ko": r"[가-힣]"}
 # 명령 이외의 대화에서 오탐이 생길 수 있으므로 판정 결과로 문장을 뒤집지 않는다.
 _SIGNALS = {
     "en": (
         r"(?<!ammo )(?<!bullets )\bleft\b",
         r"\bright\b",
         r"n['’]t\b|\b(?:dont|cant|cannot|never|no|not|without|avoid|stop|cease fire|hold (?:your )?fire|out of (?:am{1,2}o|ammunition|bullets|fuel|gas|grenades))\b",
+    ),
+    "ja": (
+        "左|ひだり",
+        "右|みぎ",
+        "ない|なく|なかった|ません|禁止|中止|停止|止まれ|やめて|(?:撃つ|打つ|行く|動く|入る|出る|乗る|降りる|開ける|閉める|する|進む|下がる|走る|来る)な",
     ),
     "zh": ("左", "右", "不|别|没|禁止|停火|停止|取消|用完"),
     "ko": (
@@ -72,11 +77,11 @@ def consistent(source: str, target: str, src: str, dst: str) -> bool:
 # 다른 지시나 지명으로 바뀐 물품을 원래 뜻이라고 간주하지 않는다.
 # 문장 전체 일치가 안 돼도 명시한 물품이 사라지면 무음으로 건너뛴다.
 _CRITICAL_TERMS = (
-    (r"\b(?:am{1,2}o|ammunition|bullets)\b|子弹|弹药", "탄약|총알|실탄|탄환"),
-    (r"\bgrenades?\b|手雷|手榴弹", "수류탄|연막탄|섬광탄|유탄"),
-    (r"\bsmoke grenades?\b|烟雾弹", "연막"),
-    (r"\bflash(?:bangs?| grenades?)\b|闪光弹", "섬광"),
-    (r"\b(?:first[ -]?aid kits?|med[ -]?kits?)\b|急救包|医疗包", "구급|응급|의료"),
+    (r"\b(?:am{1,2}o|ammunition|bullets)\b|子弹|弹药|弾薬|銃弾", "탄약|총알|실탄|탄환"),
+    (r"\bgrenades?\b|手雷|手榴弹|手榴弾|グレネード", "수류탄|연막탄|섬광탄|유탄"),
+    (r"\bsmoke grenades?\b|烟雾弹|煙幕弾|スモークグレネード", "연막"),
+    (r"\bflash(?:bangs?| grenades?)\b|闪光弹|閃光弾", "섬광"),
+    (r"\b(?:first[ -]?aid kits?|med[ -]?kits?)\b|急救包|医疗包|救急キット", "구급|응급|의료"),
 )
 
 
@@ -85,31 +90,37 @@ _CRITICAL_TERMS = (
 _OPPOSITES = [
     {
         "en": (r"\b(?:ahead|in front|forward)\b", r"\b(?:behind|backwards?)\b"),
+        "ja": ("前方|前に|前へ|正面|まえに", "後方|後ろ|うしろ|背後"),
         "zh": ("前面|前方|往前|向前", "后面|后方|往后|向后"),
         "ko": ("앞", "뒤"),
     },
     {
         "en": (r"\b(?:inside|into|enter)\b", r"\b(?:outside|exit|leave)\b"),
+        "ja": ("中に|中へ|内側|入って|入れ|入る|入ら", "外に|外へ|外側|出て|出ろ|出る"),
         "zh": ("里面|里边|进去|进屋", "外面|外边|出去|离开"),
         "ko": ("들어|안쪽|내부", "나가|밖|외부"),
     },
     {
         "en": (r"\bget (?:in|into|on)\b", r"\bget (?:out|off)\b"),
+        "ja": ("乗って|乗れ|乗る|乗ら", "降りて|降りろ|降りる|降りな"),
         "zh": ("上车", "下车"),
         "ko": (r"차에\s*타|탑승|승차", "내리|내려|하차"),
     },
     {
         "en": (r"\bopen\b", r"\b(?:close|shut)\b"),
+        "ja": ("開け|開く", "閉め|閉じ"),
         "zh": ("开门|门打开", "关门|门关"),
         "ko": (r"문을?\s*(?:열|여)", r"문을?\s*닫"),
     },
     {
         "en": (r"\bupstairs\b", r"\bdownstairs\b"),
+        "ja": ("上の階|上階", "下の階|下階"),
         "zh": ("楼上", "楼下"),
         "ko": ("위층|윗층", "아래층|밑층"),
     },
     {
         "en": (r"\b(?:push|advance|rush)\b", r"\b(?:retreat|fall back)\b"),
+        "ja": ("前進|突撃|突入|攻め|進め|進んで", "後退|撤退|下が|引け"),
         "zh": ("前进|冲锋", "撤退|撤离"),
         "ko": ("진입|전진|돌격", "후퇴|철수"),
     },
@@ -178,6 +189,22 @@ def korean_callout(text: str, src: str) -> str | None:
     line = clean(text).lower().strip(" .!?。！？,，")
     if clean(text).endswith("?") and not line.startswith(("do you have ", "你有")):
         # 질문에 명령형을 강제하지 않는다.
+        return None
+    if src == "ja":
+        # 일본어는 문장 끝에서 명령과 금지를 구별한다. 완전한 지시만 치환한다.
+        enemy = re.fullmatch(r"(左|右|前|後ろ)に敵が、?い(?:る|ます)", line)
+        if enemy:
+            direction = "뒤" if enemy[1] == "後ろ" else _DIRECTIONS[enemy[1]]
+            return f"{direction}에 적이 있어요"
+        for pattern, result in (
+            ("(?:撃|打)たないで(?:ください)?|(?:撃|打)つな", "쏘지 마세요"),
+            ("車に乗って(?:ください)?|車に乗れ", "차에 타세요"),
+            ("車に乗らないで(?:ください)?|車に乗るな", "차에 타지 마세요"),
+            ("車(?:から|を)降りて(?:ください)?|車から降りろ", "차에서 내리세요"),
+            ("車(?:から|を)降りないで(?:ください)?|車から降りるな", "차에서 내리지 마세요"),
+        ):
+            if re.fullmatch(pattern, line):
+                return result
         return None
     if src == "en":
         line = re.sub(r"^(?:please|guys|team)[, ]+", "", line)

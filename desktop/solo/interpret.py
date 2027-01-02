@@ -16,8 +16,8 @@ from commands import LANGUAGES, clean, conflicts, consistent, korean_callout, si
 RATE = 16000
 FRAME = 512
 # SenseVoice가 알려 주는 언어 중 반대 지시를 거르는 규칙이 있는 것만 통역한다.
-HEARD = {"<|en|>": "en", "<|zh|>": "zh", "<|ko|>": "ko"}
-HELLO = {"en": "Hello", "zh": "你好", "ko": "안녕하세요"}
+HEARD = {"<|ja|>": "ja", "<|en|>": "en", "<|zh|>": "zh", "<|ko|>": "ko"}
+HELLO = {"ja": "こんにちは", "en": "Hello", "zh": "你好", "ko": "안녕하세요"}
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,7 @@ class Interpreter:
 
     def warmup(self) -> None:
         self.recognize(np.zeros(RATE, dtype=np.float32))
-        for source in ("en", "zh") if self.source == "auto" else (self.source,):
+        for source in ("en", "zh", "ja") if self.source == "auto" else (self.source,):
             self.using(source).model_translate(HELLO[source])
 
     def using(self, source: str) -> "Interpreter":
@@ -81,7 +81,9 @@ class Interpreter:
         if language is None:
             raise Skip("LANGUAGE")
         # 영어나 중국어로 판별했는데 한글이나 가나가 섞이면 잘못 판별한 것이다.
-        if language != "ko" and re.search(r"[가-힣ぁ-ヿ]", text):
+        if (language != "ko" and re.search(r"[가-힣]", text)) or (
+            language != "ja" and re.search(r"[ぁ-ヿ]", text)
+        ):
             raise Skip("UNCERTAIN")
         return self.using(language), text
 
@@ -102,7 +104,12 @@ class Interpreter:
         result = stream.result
         if result.event not in ("", "<|Speech|>"):
             return "", None
-        return clean(result.text), HEARD.get(result.lang)
+        language = HEARD.get(result.lang)
+        text = clean(result.text)
+        # 일본어 어미 한가운데 들어가는 인식기 공백이 금지 표현을 가리지 않게 한다.
+        if language == "ja" and self.source == "auto":
+            text = text.replace(" ", "")
+        return text, language
 
     def model_translate(self, text: str) -> str:
         pieces = self.tokenizer.encode(text, out_type=str)
@@ -118,8 +125,18 @@ class Interpreter:
             return ""
         return clean(self.tokenizer.decode(result[1:]))
 
-    def read_short(self, audio: np.ndarray, first: str) -> str:
-        second = self.recognize(audio, alternate=True)
+    def read_short(
+        self, audio: np.ndarray, first: str, *, auto: "Interpreter | None" = None
+    ) -> str:
+        def retry_text(samples: np.ndarray, *, alternate: bool = False) -> str:
+            if auto is None:
+                return self.recognize(samples, alternate=alternate)
+            text, language = auto.listen(samples, alternate=alternate)
+            if language != self.source:
+                raise Skip("UNCERTAIN")
+            return text
+
+        second = retry_text(audio, alternate=True)
         if not usable(first, self.source) or not usable(second, self.source):
             raise Skip("UNCLEAR")
         cues = signals(first, self.source)
@@ -139,7 +156,7 @@ class Interpreter:
             scale = 0.93 if self.source == "zh" else 1.07
             index = np.arange(len(audio))
             retry = np.interp(np.arange(0, len(audio), 1 / scale), index, audio)
-            extra = self.recognize(retry.astype(np.float32))
+            extra = retry_text(retry.astype(np.float32))
             if signals(extra, self.source) == cues and not any(
                 conflicts(text, extra, self.source, self.source) for text in choices
             ):
@@ -167,7 +184,9 @@ class Interpreter:
             # 짧은 지시는 원래 VAD 구간으로도 읽는다. 반대 지시가 나왔을 때
             # 번역기가 어느 한쪽을 임의로 전달하지 않게 한다.
             if len(audio) < RATE * 4:
-                source = engine.read_short(audio, source)
+                source = engine.read_short(
+                    audio, source, auto=self if self.source == "auto" else None
+                )
         except (ValueError, RuntimeError) as exc:
             raise Skip("ASR") from exc
         recognized = perf_counter()

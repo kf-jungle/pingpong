@@ -37,6 +37,7 @@ async function check() {
   }
   await run('el("consent").click(); el("start").click()');
   const cfg = requests.shift();
+  assert.equal(cfg.source, "auto");
   assert.equal(cfg.mode, "discord");
   assert.equal(cfg.preset, "discord");
   assert.equal(cfg.volume, 0);

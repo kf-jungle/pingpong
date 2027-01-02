@@ -168,7 +168,7 @@ window.game.subscribe((m) => {
     else skipped++;
     el("skips").textContent = [
       skipped && "불확실하거나 늦은 발화 " + skipped + "건",
-      unknown && "영어·중국어가 아닌 발화 " + unknown + "건",
+      unknown && "지원하지 않는 언어 " + unknown + "건",
     ]
       .filter(Boolean)
       .join(", ")

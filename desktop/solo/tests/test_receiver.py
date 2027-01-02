@@ -220,3 +220,37 @@ def test_real_silence() -> None:
     assert events[0] == {"kind": "ready"}
     assert [x["samples"] for x in events[1:]] == list(range(FRAME * 8, 2 * RATE, FRAME * 8))
     assert all(x["kind"] == "progress" and not x["active"] for x in events[1:])
+
+
+def test_auto_languages() -> None:
+    """발화마다 번역 출발어를 바꾸고 한국어는 그대로 전달한다."""
+    engine = Interpreter.__new__(Interpreter)
+    engine.source, engine.target = "auto", "ko"
+    engine.asr, engine.mt, engine.tokenizer = Mock(), Mock(), Mock()
+    result = engine.asr.create_stream.return_value.result
+    result.event = "<|Speech|>"
+    engine.tokenizer.encode.return_value = ["test"]
+    engine.mt.translate_batch.return_value = [SimpleNamespace(hypotheses=[["__ko__", "ok"]])]
+    engine.tokenizer.decode.return_value = "도착했어요"
+    audio = np.ones(RATE, dtype=np.float32)
+    for lang, text in (("ja", "到着しました"), ("en", "We arrived"), ("zh", "到了")):
+        result.lang, result.text = f"<|{lang}|>", text
+        assert engine.translate(audio).text == "도착했어요"
+        assert engine.mt.translate_batch.call_args.args[0][0][0] == f"__{lang}__"
+    result.lang, result.text = "<|ko|>", "도착했어요"
+    assert engine.translate(audio).translation_ms == 0
+    result.lang, result.text = "<|ja|>", "打た な いで ください。"
+    assert engine.translate(audio).text == "쏘지 마세요"
+    for result.lang in ("<|yue|>", "<|zh|>"):
+        with pytest.raises(Skip):
+            engine.translate(audio)
+    assert engine.mt.translate_batch.call_count == 3
+
+
+def test_auto_language_disagreement() -> None:
+    """같은 한자를 다른 언어로 재인식하면 번역을 보류한다."""
+    engine = fake_recognizer("unused")
+    engine.source = "auto"
+    engine.listen = Mock(side_effect=[("撤退", "ja"), ("撤退", "zh")])
+    with pytest.raises(Skip, match="UNCERTAIN"):
+        engine.translate(np.ones(RATE, dtype=np.float32))

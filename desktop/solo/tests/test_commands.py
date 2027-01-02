@@ -101,3 +101,31 @@ def test_ambiguous_or_invalid() -> None:
     assert not usable("中文", "en")
     assert not consistent("Yes", "Yes", "en", "ko")
     assert clean("  I’m    here！\n") == "I'm here!"
+
+
+@pytest.mark.parametrize(
+    ("source", "wrong"),
+    [
+        ("左へ", "오른쪽으로"),
+        ("撃つな", "쏘세요"),
+        ("右に敵がいる", "적이 있어요"),
+        ("前方に敵", "뒤에 적이 있어요"),
+        ("中に入って", "밖으로 나가세요"),
+        ("車から降りて", "차에 타세요"),
+        ("ドアを開けて", "문을 닫으세요"),
+        ("下の階にいる", "위층에 있어요"),
+        ("撤退しろ", "돌격하세요"),
+        ("弾薬が必要です", "구급상자가 필요해요"),
+    ],
+)
+def test_japanese_conflicts(source: str, wrong: str) -> None:
+    """일본어 방향·금지·행동이 역전되거나 물품이 사라지면 재생하지 않는다."""
+    assert not consistent(source, wrong, "ja", "ko")
+
+
+def test_japanese_vehicle() -> None:
+    """탑승과 하차의 금지 표현을 보존하고 질문을 지시로 바꾸지 않는다."""
+    assert korean_callout("後ろに敵が、います。", "ja") == "뒤에 적이 있어요"
+    assert korean_callout("車に乗ってください。", "ja") == "차에 타세요"
+    assert korean_callout("車から降りるな", "ja") == "차에서 내리지 마세요"
+    assert korean_callout("車に乗ってください？", "ja") is None
