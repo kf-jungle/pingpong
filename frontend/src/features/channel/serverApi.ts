@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
@@ -14,8 +14,21 @@ export const maxNameLength = 26;
 
 const name = z.string().regex(/\S/);
 export const server = z
-  .object({ server_id: memberPathId, name, owner_user_id: memberPathId })
-  .transform((v) => ({ serverId: v.server_id, name: v.name }));
+  .object({
+    server_id: memberPathId,
+    name,
+    owner_user_id: memberPathId,
+    // 배포하는 동안 이전 서버는 두 값을 보내지 않는다. 그 서버에는 공개 서버가 없다.
+    game: name.nullable().default(null),
+    visibility: z.enum(["public", "private"]).default("private"),
+  })
+  .transform((v) => ({
+    serverId: v.server_id,
+    name: v.name,
+    ownerUserId: v.owner_user_id,
+    game: v.game,
+    visibility: v.visibility,
+  }));
 const category = z
   .object({ category_id: memberPathId, name })
   .transform((v) => ({ categoryId: v.category_id, name: v.name }));
@@ -94,6 +107,11 @@ const detail = z
     channels: v.channels,
   }));
 
+export type Server = z.infer<typeof server>;
+/** 바꿀 값만 담는다. 대표 게임은 null이면 지운다. */
+export type ServerChanges = Partial<
+  Pick<Server, "name" | "game" | "visibility">
+>;
 export type ChannelType = z.infer<typeof channelType>;
 export type Channel = z.infer<typeof channel>;
 export type Category = z.infer<typeof category>;
@@ -141,6 +159,27 @@ export function useServers() {
       request("R053", z.object({ items: z.array(server) }), { signal }),
     enabled: key[1] !== null,
     select: (data) => data.items,
+  });
+}
+
+export function useUpdateServer(serverId: string) {
+  const key = useServerKey();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: ServerChanges) =>
+      request("R069", server, {
+        params: { server_id: serverId },
+        body: changes,
+      }),
+    networkMode: "always",
+    // 목록을 다시 받지 못해도 저장한 값이 보이게 한다.
+    onSuccess: (saved) =>
+      client.setQueryData<z.infer<typeof detail> | null>(
+        [...key, "detail", serverId],
+        (old) => old && { ...old, server: saved },
+      ),
+    // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
+    onSettled: () => void client.invalidateQueries({ queryKey: key }),
   });
 }
 

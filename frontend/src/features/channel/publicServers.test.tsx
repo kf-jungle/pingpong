@@ -1,0 +1,245 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "../../App";
+import { ApiError } from "../../shared/api/client";
+import { setGuest, useAccount } from "../account/account";
+import * as accountApi from "../account/accountApi";
+import * as roomApi from "../room/roomApi";
+
+const contract = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      resolve(process.cwd(), `../contracts/server/${name}.json`),
+      "utf8",
+    ),
+  );
+const fail = (code: string, status: number) => () =>
+  Response.json({ code }, { status });
+const detail = contract("detail.response");
+const discovered = contract("discover.response");
+
+let answers: Record<string, () => Response | Promise<Response>>;
+const calls: [string, unknown][] = [];
+
+function setup(path: string, userId: string | null = "u_1") {
+  history.replaceState(null, "", path);
+  const me = vi.spyOn(accountApi, "fetchMe");
+  if (userId === null)
+    me.mockRejectedValue(new ApiError("LOGIN_REQUIRED", 401));
+  else
+    me.mockResolvedValue({
+      userId,
+      nickname: "민수",
+      tag: "0427",
+      email: null,
+      hasPassword: false,
+      speakLang: null,
+      listenLang: null,
+      aiProcessing: null,
+    });
+  render(<App />);
+}
+
+beforeEach(() => {
+  vi.stubEnv("DEV", false);
+  vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
+  answers = {
+    "GET /servers": () => Response.json(contract("list.response")),
+    "GET /servers/s_1": () => Response.json(detail),
+    "GET /discover/servers": () => Response.json(discovered),
+    "GET /me/notification-settings": () =>
+      Response.json({
+        user_id: "u_1",
+        mode: "ALL",
+        mentions: true,
+        allow_mentions_when_muted: false,
+        targets: [],
+      }),
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url, init) => {
+      const path = decodeURIComponent(String(url).replace("/api/v1", ""));
+      const key = `${init?.method} ${path}`;
+      if (init?.method !== "GET" || path.startsWith("/discover"))
+        calls.push([key, init?.body ? JSON.parse(String(init.body)) : null]);
+      return (answers[key] ?? fail("INTERNAL_ERROR", 500))();
+    }),
+  );
+});
+
+afterEach(async () => {
+  cleanup();
+  // 화면을 닫으면 지우는 캐시(gcTime 0)가 다음 시험에 남지 않게 한다.
+  await new Promise((resolve) => setTimeout(resolve));
+  calls.length = 0;
+  setGuest();
+  useAccount.setState({ status: "checking" }, true);
+  history.replaceState(null, "", "/");
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const explore = "/screens/explore";
+const rows = async () =>
+  within(
+    await screen.findByRole("region", { name: "공개 서버" }),
+  ).findAllByRole("listitem");
+
+test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들어간 서버는 연다", async () => {
+  setup(explore);
+  const [official, mine] = await rows();
+  expect(within(official).getByText("공식")).toBeTruthy();
+  expect(
+    within(official).getByText("배틀그라운드 · 한국어 · English"),
+  ).toBeTruthy();
+  expect(within(official).getByText("멤버 3명")).toBeTruthy();
+  expect(
+    within(official).getByRole("button", {
+      name: "배틀그라운드 공식 참여하기",
+    }),
+  ).toBeTruthy();
+
+  expect(within(mine).queryByText("공식")).toBeNull();
+  const open = await within(mine).findByRole("link", {
+    name: "새벽 스쿼드 열기",
+  });
+  expect(open.getAttribute("href")).toContain("server_id=s_1");
+  expect(within(mine).queryByRole("button")).toBeNull();
+});
+
+test("이름, 게임, 공식 여부를 함께 보내 찾는다", async () => {
+  const empty = () => Response.json({ items: [] });
+  answers["GET /discover/servers?q=스쿼드"] = empty;
+  answers["GET /discover/servers?q=스쿼드&game=pubg"] = empty;
+  answers["GET /discover/servers?q=스쿼드&game=pubg&official=true"] = empty;
+  setup(explore);
+  await rows();
+  fireEvent.change(screen.getByLabelText("서버 이름"), {
+    target: { value: " 스쿼드 " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "찾기" }));
+  await screen.findByText("조건에 맞는 공개 서버가 없어요.");
+  fireEvent.change(screen.getByLabelText("게임"), {
+    target: { value: "pubg" },
+  });
+  fireEvent.click(screen.getByLabelText("공식 서버만"));
+  await waitFor(() =>
+    expect(calls.at(-1)).toEqual([
+      "GET /discover/servers?q=스쿼드&game=pubg&official=true",
+      null,
+    ]),
+  );
+});
+
+test("확인한 뒤 가입하고 새 서버를 연다", async () => {
+  const joined = { ...contract("join.response"), server_id: "s_2" };
+  answers["POST /servers/s_2/join"] = () =>
+    Response.json(joined, { status: 201 });
+  answers["GET /servers/s_2"] = () =>
+    Response.json({ ...detail, server: joined });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  setup(explore);
+  const join = await screen.findByRole("button", {
+    name: "배틀그라운드 공식 참여하기",
+  });
+  calls.length = 0;
+  fireEvent.click(join);
+  expect(confirm.mock.calls[0][0]).toContain("나가는 기능은 아직 없어요");
+  expect(calls).toEqual([]);
+
+  confirm.mockReturnValue(true);
+  fireEvent.click(join);
+  await waitFor(() => expect(location.search).toContain("server_id=s_2"));
+  expect(calls).toEqual([["POST /servers/s_2/join", null]]);
+});
+
+test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 뺀다", async () => {
+  answers["POST /servers/s_2/join"] = () => {
+    answers["GET /discover/servers"] = () =>
+      Response.json({ items: discovered.items.slice(1) });
+    return fail("NOT_FOUND", 404)();
+  };
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
+  );
+  await screen.findByText(/이제 공개하지 않는 서버예요/);
+  await waitFor(async () => expect(await rows()).toHaveLength(1));
+  expect(location.pathname).toBe(explore);
+});
+
+test("로그인하지 않으면 공개 서버를 찾지 않는다", async () => {
+  setup(explore, null);
+  await screen.findByText("로그인하면 공개 서버를 찾을 수 있어요.");
+  expect(calls).toEqual([]);
+});
+
+const options = "/screens/server-options?server_id=s_1";
+
+test("소유자는 바꾼 값만 저장하고 공개하기 전에 누가 무엇을 볼 수 있는지 읽는다", async () => {
+  const saved = contract("update.response");
+  answers["PATCH /servers/s_1"] = () => {
+    answers["GET /servers/s_1"] = () =>
+      Response.json({ ...detail, server: saved });
+    return Response.json(saved);
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "저장" });
+  expect(save.disabled).toBe(true);
+  expect(
+    form.getByRole<HTMLInputElement>("radio", { name: "비공개" }).checked,
+  ).toBe(true);
+
+  fireEvent.change(form.getByLabelText("대표 게임"), {
+    target: { value: "pubg" },
+  });
+  fireEvent.click(form.getByRole("radio", { name: "공개" }));
+  form.getByText(/지금까지 나눈 대화도 볼 수 있어요/);
+  fireEvent.click(save);
+  await form.findByText("저장했어요.");
+  // 바꾸지 않은 이름은 보내지 않는다.
+  expect(calls).toEqual([
+    ["PATCH /servers/s_1", { game: "pubg", visibility: "public" }],
+  ]);
+  expect(
+    form.getByRole<HTMLInputElement>("radio", { name: "공개" }).checked,
+  ).toBe(true);
+  expect(save.disabled).toBe(true);
+});
+
+test("저장하지 못하면 고친 값을 그대로 두고 대표 게임은 null로 지운다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, server: contract("update.response") });
+  answers["PATCH /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  fireEvent.change(form.getByLabelText("대표 게임"), { target: { value: "" } });
+  fireEvent.click(form.getByRole("button", { name: "저장" }));
+  await form.findByRole("alert");
+  expect(calls).toEqual([["PATCH /servers/s_1", { game: null }]]);
+  expect(form.getByLabelText<HTMLSelectElement>("대표 게임").value).toBe("");
+  expect(
+    form.getByRole<HTMLButtonElement>("button", { name: "저장" }).disabled,
+  ).toBe(false);
+});
+
+test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
+  setup(options, "u_2");
+  await screen.findByText(/서버 소유자만 바꿀 수 있어요/);
+  expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
+  // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.
+  expect(screen.getByRole("navigation", { name: "관련 화면" })).toBeTruthy();
+});
