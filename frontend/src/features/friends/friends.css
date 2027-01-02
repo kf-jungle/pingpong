@@ -47,6 +47,14 @@
   padding: 10px 12px;
   margin-top: 12px;
 }
+@media (max-width: 600px) {
+  .friend-panel .friend-row:has(> button + button) {
+    flex-wrap: wrap;
+  }
+  .friend-row:has(> button + button) > div {
+    flex-basis: calc(100% - 50px);
+  }
+}
 @media (max-width: 920px) {
   .friend-panel .friend-fields {
     grid-template-columns: minmax(0, 1fr) 110px;

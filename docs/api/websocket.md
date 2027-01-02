@@ -190,7 +190,7 @@
 
 서버는 기본 15초마다 빈 WebSocket Ping을 보낸다. 세션 수명은 연장하지 않는다. 같은 로그인의 일일 세션 ID 변경은 기존 연결에 반영하고, 로그아웃·다른 기기에서의 비밀번호 변경 등으로 세션이 무효가 되면 다음 본문을 보내기 전에 연결을 닫는다.
 
-[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
+[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. [그룹 DM 글](../../contracts/websocket/group-message.created.json)은 `group`이며 발송 직전의 참여자에게 보낸다. 그룹에서는 멘션 이벤트를 보내지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
 
 1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
 
@@ -210,6 +210,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
 | 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
+| DM | `dm.updated` | 그룹 이름·참여자 변경 | `channel_id` | 그룹 참여자와 방금 나간 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
 | 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
 | 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
@@ -221,6 +222,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 
 - `message`는 REST의 메시지 응답과 같은 형식
 - `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
+- `dm.updated`는 바뀐 내용을 싣지 않는다. 받으면 `GET /dms/{channel_id}`와 목록을 다시 조회한다. 나간 사람은 403을 받는다. [예시](../../contracts/websocket/dm.updated.json)
 - `friend.updated`의 `state`는 `added`, `removed`
 - `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
 
@@ -229,7 +231,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
-| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 서버 채널이면 생략 | 명세 |
+| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 그룹 DM이면 `group`, 서버 채널이면 생략 | 명세 |
 | `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
 | `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |
@@ -244,6 +246,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
 | `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
 | `mention.created` | `text` | string | X | 채널 READ 권한을 확인한 뒤 전달하는 메시지 본문. 구버전 생략 가능 | 제안 |
+| `dm.updated` | `channel_id` | string | O | 이름이나 참여자가 바뀐 그룹 DM ID | 제안 |
 | `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
 | `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
 | `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
