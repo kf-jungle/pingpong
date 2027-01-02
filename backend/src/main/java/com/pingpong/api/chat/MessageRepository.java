@@ -42,7 +42,9 @@ class MessageRepository {
                         List.of(),
                         List.of(),
                         false,
-                        null,
+                        r.getTimestamp("edited_at") == null
+                                ? null
+                                : r.getTimestamp("edited_at").toInstant(),
                         r.getTimestamp("created_at").toInstant(),
                         r.getString("channel_seq"),
                         // 일반 메시지 응답 형식은 그대로 유지한다.
@@ -172,5 +174,56 @@ class MessageRepository {
                 .param("count", count)
                 .query((r, i) -> map(r, i).message())
                 .list();
+    }
+
+    MessageResponse lockText(String channel, String id) {
+        return db.sql(
+                        SELECT
+                                + " AND m.message_id=:id AND m.message_type='TEXT' AND m.deleted_at IS NULL FOR UPDATE OF m")
+                .param("channel", channel)
+                .param("id", id)
+                .query(MessageRepository::map)
+                .optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))
+                .message();
+    }
+
+    MessageResponse edit(String channel, String id, String text) {
+        db.sql(
+                        """
+                        UPDATE messages SET body=?, edited_at=GREATEST(clock_timestamp(),edited_at + interval '1 microsecond')
+                        WHERE channel_id=? AND message_id=?
+                        """)
+                .params(text, channel, id)
+                .update();
+        return lockText(channel, id);
+    }
+
+    void delete(MessageResponse message, String actor, boolean direct) {
+        String id = message.messageId();
+        db.sql("UPDATE messages SET body=NULL,deleted_at=clock_timestamp() WHERE message_id=?")
+                .param(id)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO deleted_message_contents(message_id,body,expires_at)
+                        SELECT message_id,?,deleted_at + interval '720 hours' FROM messages WHERE message_id=?
+                        """)
+                .params(message.text(), id)
+                .update();
+        if (!direct)
+            db.sql(
+                            """
+                            INSERT INTO pending_message_deletions(message_id,server_id,channel_id,actor_user_id,target_user_id,applied_at)
+                            SELECT m.message_id,c.server_id,m.channel_id,?,m.author_id,m.deleted_at
+                            FROM messages m JOIN channels c USING(channel_id) WHERE message_id=?
+                            """)
+                    .params(actor, id)
+                    .update();
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "1m")
+    void purgeExpired() {
+        db.sql("DELETE FROM deleted_message_contents WHERE expires_at <= now()").update();
     }
 }

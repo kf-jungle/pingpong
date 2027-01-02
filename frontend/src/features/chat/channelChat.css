@@ -66,24 +66,6 @@
   overflow-wrap: anywhere;
   padding: 9px 10px;
 }
-.channel-chat .chat-report {
-  float: right;
-  margin: -5px 0 0 6px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: var(--mu);
-}
-.channel-chat .chat-report:is(:hover, :focus-visible) {
-  color: var(--tx);
-  background: var(--hv);
-}
-@media (pointer: coarse) {
-  .channel-chat .chat-report {
-    width: 40px;
-    height: 40px;
-  }
-}
 /* 누가 들어왔다는 글은 대화와 구분되게 가운데에 작게 보인다. */
 .chat-timeline article.chat-joined {
   display: block;
@@ -570,5 +552,159 @@
   .channel-chat .chat-invite button {
     grid-column: 1 / -1;
     min-height: 44px;
+  }
+}
+.chat-timeline article {
+  position: relative;
+  padding-right: 42px;
+}
+.chat-timeline .chat-more {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  color: var(--mu);
+  padding: 8px;
+}
+.chat-timeline .chat-more[aria-expanded="true"] {
+  background: var(--hv);
+  color: var(--tx);
+}
+.chat-choices {
+  position: absolute;
+  z-index: 5;
+  right: 1px;
+  top: 38px;
+  width: 144px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--tx);
+  box-shadow:
+    0 0 0 1px var(--ln),
+    0 5px 18px #17132b1a;
+  font-size: 14px;
+}
+.chat-choices[data-above] {
+  top: auto;
+  bottom: calc(100% + 3px);
+}
+.chat-choices button {
+  width: 100%;
+  min-height: 36px;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 6px;
+}
+.chat-choices .chat-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 8%, var(--bg));
+}
+@media (pointer: coarse) {
+  .chat-timeline .chat-more,
+  .chat-choices button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .chat-choices:not([data-above]) {
+    top: 49px;
+  }
+}
+.chat-change {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.chat-timeline article:has([data-editing]) {
+  padding-right: 10px;
+}
+.chat-timeline div:has(> .chat-actions [data-editing]) > :is(p, p + small),
+.chat-actions:has([data-editing]) .chat-more {
+  display: none;
+}
+.chat-change[data-editing] {
+  container-type: inline-size;
+}
+.web .chat-change textarea,
+.web .chat-change textarea:focus-visible {
+  width: 100%;
+  display: block;
+  box-sizing: border-box;
+  resize: none;
+  field-sizing: content;
+  min-height: 44px;
+  max-height: min(32vh, 240px);
+  padding: 9px 12px;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  outline: none;
+  background: var(--hv);
+  color: var(--tx);
+  font: inherit;
+  font-size: 15px;
+  line-height: 24px;
+  caret-color: var(--ac);
+}
+.web .chat-change textarea:focus {
+  border-color: var(--ac);
+}
+.chat-change-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.chat-change-controls span {
+  display: none;
+}
+.chat-change-controls button {
+  border-radius: 7px;
+  padding: 7px 14px;
+  font-weight: var(--fw);
+  min-height: 34px;
+}
+.chat-timeline .chat-danger,
+.chat-change [role="alert"] {
+  color: var(--red, #bb3048);
+}
+.chat-change-controls .chat-save {
+  background: var(--ac);
+  color: var(--oa);
+}
+.chat-change-controls .chat-save:hover:not(:disabled) {
+  background: var(--ah);
+}
+.chat-actions button:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+@media (pointer: fine) {
+  @container (min-width: 260px) {
+    [data-editing] .chat-change-controls {
+      justify-content: flex-start;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--mu);
+    }
+    .chat-change-controls span {
+      display: inline;
+    }
+    [data-editing] .chat-change-controls button {
+      min-height: 24px;
+      padding: 0 2px;
+      border-radius: 4px;
+      color: var(--at);
+      background: transparent;
+    }
+    [data-editing] .chat-change-controls button:hover:not(:disabled) {
+      text-decoration: underline;
+    }
+  }
+}
+@media (pointer: coarse) {
+  .chat-change-controls button {
+    min-height: 44px;
+  }
+  .web .chat-change textarea {
+    font-size: 16px;
   }
 }
