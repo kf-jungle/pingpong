@@ -40,6 +40,7 @@ import {
   listRoomTerms,
   previewErrorMessage,
   previewRoomTerm,
+  roomGameChanged,
   roomTermsKey,
   saveErrorMessage,
   saveRoomTerm,
@@ -475,10 +476,10 @@ export function RoomGlossary({
               ? deleteErrorMessage(remove.error)
               : preview.isError
                 ? previewErrorMessage(preview.error)
-                : of.moved
-                  ? `방의 게임이 ${gameName(of.game)}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.`
-                  : undefined
+                : undefined
         }
+        // 저장이 이 이유로 거절됐으면 오류가 같은 말을 한다.
+        movedTo={of.moved && !roomGameChanged(save.error) ? of.game : undefined}
         onChange={(change) => setDraft({ ...of, ...change })}
         onChangeSource={(change) =>
           setDraft({

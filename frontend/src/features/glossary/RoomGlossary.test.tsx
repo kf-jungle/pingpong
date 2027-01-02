@@ -447,6 +447,18 @@ test("저장을 누른 사이 게임이 바뀌었으면 다른 사람이 고쳤�
   expect(field("영어 번역").value).toBe("back house");
 });
 
+test("저장하지 못한 뒤 게임이 바뀌면 실패한 이유와 함께 알린다", async () => {
+  onSave = refuse("INTERNAL_ERROR", 500);
+  await write("뒷집", "back house");
+  submit();
+  const failed = (await screen.findByRole("alert")).textContent;
+  play("valorant");
+  await screen.findByText(moved);
+  expect(
+    screen.getAllByRole("alert").map((alert) => alert.textContent),
+  ).toEqual([failed, moved]);
+});
+
 test("앞 게임의 말로 만든 번역은 게임이 바뀐 뒤에 넣지 않는다", async () => {
   let answer: (response: Response) => void = () => {};
   onPreview = () => new Promise((resolve) => (answer = resolve));

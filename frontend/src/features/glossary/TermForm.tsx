@@ -31,6 +31,7 @@ export function TermForm({
   loaded,
   previewFailed,
   error,
+  movedTo,
   onChange,
   onChangeSource,
   onPreview,
@@ -60,6 +61,8 @@ export function TermForm({
   loaded: boolean;
   previewFailed: boolean;
   error?: string;
+  /** 적는 사이 바뀐 방의 게임 */
+  movedTo?: string;
   onChange: (change: Partial<Draft>) => void;
   /** 용어, 뜻, 언어를 바꾼다. AI가 만든 번역은 더는 맞지 않는다. */
   onChangeSource: (change: Partial<Draft>) => void;
@@ -235,6 +238,11 @@ export function TermForm({
           </p>
         )}
         {error && <p role="alert">{error}</p>}
+        {movedTo && (
+          <p role="alert">
+            {`방의 게임이 ${gameName(movedTo)}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.`}
+          </p>
+        )}
         <div className="term-form-actions">
           {defaultTranslation && (
             <span title={defaultTranslation}>

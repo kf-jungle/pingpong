@@ -172,6 +172,37 @@ test("고치는 사이 방의 게임이 바뀌면 한 번 알린 뒤에 지금 �
   ]);
 });
 
+test("다른 이유로 실패한 사이 게임이 바뀌었으면 다시 눌러도 알리기 전에는 새 게임에 저장하지 않는다", async () => {
+  replies = { "/glossary/preview": refused("AI_FAILED", 502) };
+  useRoomSession.setState({ utteranceChecks: [check] });
+  show();
+  press("뜻 고치기");
+  act(() => useRoomSession.setState({ room: playing("valorant") }));
+  press("이 뜻으로 바꾸기");
+  await screen.findByRole("alert");
+
+  replies = {
+    "/glossary/preview": () =>
+      Response.json({
+        translations: { zh: "残血" },
+        old_translations: {},
+        old_meaning: null,
+      }),
+    "/glossary": refused("INTERNAL_ERROR", 500),
+  };
+  press("이 뜻으로 바꾸기");
+  await vi.waitFor(() => expect(sent()).toHaveLength(3));
+  await vi.waitFor(() =>
+    expect(button("이 뜻으로 바꾸기")).toHaveProperty("disabled", false),
+  );
+  press("이 뜻으로 바꾸기");
+  await vi.waitFor(() => expect(sent()).toHaveLength(5));
+  expect([sent()[2][1], sent()[4][1]]).toEqual([
+    expect.objectContaining({ game: "pubg" }),
+    expect.objectContaining({ game: "pubg" }),
+  ]);
+});
+
 test("후보에 없는 말과 뜻은 직접 적고, 빈칸이면 보내지 않는다", async () => {
   replies = { "/glossary/preview": refused("AI_LIMIT_REACHED", 429) };
   useRoomSession.setState({ utteranceChecks: [check] });

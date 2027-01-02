@@ -16,7 +16,11 @@ import {
   saveSetErrorMessage,
   type GlossarySet,
 } from "./glossarySetApi";
-import { roomTermsKey, type RoomTermSession } from "./roomTerms";
+import {
+  roomGameChanged,
+  roomTermsKey,
+  type RoomTermSession,
+} from "./roomTerms";
 
 const MINE = "";
 
@@ -70,7 +74,10 @@ export function GlossarySets({
         game: seenGame,
       }),
     onSuccess: () => setName(""),
-    onError: () => setSeenGame(game),
+    // 다른 이유로 실패했으면 바뀐 게임을 아직 알리지 않았다. 다음 저장도 한 번 거절돼야 한다.
+    onError: (error) => {
+      if (roomGameChanged(error)) setSeenGame(game);
+    },
     // 실패해도 권한이 바뀌었거나 이미 저장됐을 수 있어 목록을 다시 읽는다.
     onSettled: reread,
   });

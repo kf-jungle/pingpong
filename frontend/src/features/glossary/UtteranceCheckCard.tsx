@@ -12,6 +12,7 @@ import { useSession } from "../room/session";
 import {
   previewErrorMessage,
   previewRoomTerm,
+  roomGameChanged,
   saveErrorMessage,
   saveRoomTerm,
   type RoomTermSession,
@@ -142,7 +143,11 @@ function UtteranceFix({
       });
       return { ...term, translation: made.translations[lang] };
     },
-    onError: () => setSeenGame(game),
+    // 다른 이유로 실패했으면 바뀐 게임을 아직 알리지 않았다. 다음 저장도 한 번 거절돼야 한다.
+    onError: (error) => {
+      if (error instanceof SaveError && roomGameChanged(error.cause))
+        setSeenGame(game);
+    },
   });
 
   if (fix.isSuccess)

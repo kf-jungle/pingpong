@@ -155,6 +155,9 @@ export function previewErrorMessage(error: unknown): string {
     : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";
 }
 
+export const roomGameChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "ROOM_GAME_CHANGED";
+
 export const utteranceExpired = (error: unknown) =>
   error instanceof ApiError && error.code === "UTTERANCE_EXPIRED";
 

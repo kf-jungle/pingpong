@@ -198,6 +198,23 @@ test("화면을 연 사이 게임이 바뀌었으면 한 번 알린 뒤에 새 �
   ]);
 });
 
+test("다른 이유로 저장하지 못한 사이 게임이 바뀌었으면 알리기 전에는 새 게임의 용어로 저장하지 않는다", async () => {
+  answer = refuse("INTERNAL_ERROR", 500);
+  const { play } = await open();
+  fireEvent.change(await screen.findByLabelText("용어집 이름"), {
+    target: { value: "발로란트 콜" },
+  });
+  play("pubg");
+  click("저장");
+  await screen.findByRole("alert");
+  click("저장");
+  await waitFor(() => expect(sent("POST")).toHaveLength(2));
+  expect(sent("POST").map(({ body }) => body)).toEqual([
+    expect.objectContaining({ game: "valorant" }),
+    expect.objectContaining({ game: "valorant" }),
+  ]);
+});
+
 test("방장이 아니고 지울 권한이 없어도 이름을 누르면 안의 용어를 본다", async () => {
   await open(false);
   await screen.findByText(shared.name);
