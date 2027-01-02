@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
@@ -19,11 +20,12 @@ export function CodeField({
   error: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="fld">
       <label className="lb" htmlFor={id}>
-        인증번호 6자리
+        {t("인증번호 6자리")}
       </label>
       <input
         id={id}
@@ -65,6 +67,7 @@ export function EmailCode({
   sentNotice: string;
   children: (email: string) => ReactNode;
 }) {
+  const { t } = useDisplay();
   const typed = useSignup((s) => s.email);
   const email = account ?? typed.trim();
   const [invalid, setInvalid] = useState("");
@@ -87,7 +90,7 @@ export function EmailCode({
   const failure = send.isError && (
     <p className="entry-error" role="alert">
       {rejected === "INVALID_REQUEST"
-        ? "이메일 주소를 확인해 주세요."
+        ? t("이메일 주소를 확인해 주세요.")
         : rejected === "TOO_MANY_REQUESTS"
           ? "인증번호를 너무 자주 요청했어요. 1분 뒤에 다시 받아 주세요. 계속 안 되면 내일 다시 시도해 주세요."
           : accountError(
@@ -124,7 +127,7 @@ export function EmailCode({
           type="submit"
           disabled={send.isPending}
         >
-          {send.isPending ? "요청하는 중…" : "인증번호 받기"}
+          {send.isPending ? t("요청하는 중…") : t("인증번호 받기")}
         </button>
         {/* 응답을 잃었거나 새로고침한 뒤에는 이미 받은 번호가 있을 수 있다. */}
         {send.isError && rejected !== "INVALID_REQUEST" && (
@@ -136,7 +139,7 @@ export function EmailCode({
               setSent({ until: null });
             }}
           >
-            받은 인증번호 입력하기
+            {t("받은 인증번호 입력하기")}
           </button>
         )}
       </form>
@@ -173,7 +176,7 @@ export function EmailCode({
           onClick={() => send.mutate()}
         >
           {send.isPending
-            ? "요청하는 중…"
+            ? t("요청하는 중…")
             : waitingSince
               ? "1분 뒤 다시 받기"
               : "인증번호 다시 받기"}

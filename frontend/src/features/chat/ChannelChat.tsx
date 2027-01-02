@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useCallback,
   useEffect,
@@ -49,19 +50,20 @@ export function ChatTools({
   mentionsOnly: boolean;
   toggle: () => void;
 }) {
+  const { t } = useDisplay();
   return (
     <div className="chat-toolbar">
       <button
         type="button"
         className="chat-mentions"
         aria-pressed={mentionsOnly}
-        aria-label="내 멘션"
+        aria-label={t("내 멘션")}
         title={
           mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기"
         }
         onClick={toggle}
       >
-        <AtSign size={17} aria-hidden="true" /> <span>내 멘션</span>
+        <AtSign size={17} aria-hidden="true" /> <span>{t("내 멘션")}</span>
       </button>
       <ChannelNotifications target={selected} />
     </div>
@@ -76,6 +78,7 @@ export function ChannelChat({
   mentionsOnly: boolean;
   showAll: () => void;
 }) {
+  const { t } = useDisplay();
   const member = useMember();
   const { query, channel: selected, channelId: id } = nav;
   const p = query.data;
@@ -83,7 +86,7 @@ export function ChannelChat({
     return <p className="pg-s">로그인하면 채널 대화를 볼 수 있어요.</p>;
   if (nav.direct && id)
     return (
-      <section className="channel-chat" aria-label="개인 대화">
+      <section className="channel-chat" aria-label={t("개인 대화")}>
         <Timeline
           key={JSON.stringify([member.userId, id])}
           user={member.userId}
@@ -116,7 +119,7 @@ export function ChannelChat({
       </div>
     );
   return (
-    <section className="channel-chat" aria-label="채널 대화">
+    <section className="channel-chat" aria-label={t("채널 대화")}>
       <Timeline
         key={JSON.stringify([p.userId, id])}
         mentionsOnly={mentionsOnly}
@@ -140,17 +143,18 @@ type Props = {
   mentionsOnly: boolean;
   showAll: () => void;
 };
-const time = new Intl.DateTimeFormat("ko-KR", {
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-const todayTime = new Intl.DateTimeFormat("ko-KR", {
-  hour: "numeric",
-  minute: "2-digit",
-});
 function MessageTime({ value }: { value: string }) {
+  const { locale } = useDisplay();
+  const time = new Intl.DateTimeFormat(locale, {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const todayTime = new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
   const date = new Date(value);
   const today = date.toDateString() === new Date().toDateString();
   return (
@@ -177,6 +181,7 @@ function Timeline({
   mentionsOnly,
   showAll,
 }: Props) {
+  const { t } = useDisplay();
   const history = useInfiniteQuery({
     queryKey: [server ? "messages" : "direct-messages", user, channel],
     gcTime: 0,
@@ -379,8 +384,8 @@ function Timeline({
     return (
       <p role="alert">
         {server
-          ? "더 이상 이 채널을 읽을 수 없어요."
-          : "이 대화를 볼 수 없어요."}
+          ? t("더 이상 이 채널을 읽을 수 없어요.")
+          : t("이 대화를 볼 수 없어요.")}
       </p>
     );
   if (!history.data && history.isError)
@@ -388,7 +393,7 @@ function Timeline({
       <div role="alert">
         대화를 불러오지 못했어요.{" "}
         <button className="btn" onClick={() => void reloadHistory()}>
-          다시 시도
+          {t("다시 시도")}
         </button>
       </div>
     );
@@ -398,7 +403,7 @@ function Timeline({
         <div role="alert">
           최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
           <button className="btn" onClick={() => void reloadHistory()}>
-            다시 시도
+            {t("다시 시도")}
           </button>
         </div>
       )}
@@ -410,14 +415,14 @@ function Timeline({
               list.current.scrollTop = list.current.scrollHeight;
           }}
         >
-          <ArrowDown size={14} /> 최신 글
+          <ArrowDown size={14} /> {t("최신 글")}
         </button>
       )}
       <div
         ref={list}
         className="chat-timeline"
         role="log"
-        aria-label="메시지 목록"
+        aria-label={t("메시지 목록")}
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -434,21 +439,21 @@ function Timeline({
             disabled={history.isFetching}
           >
             {history.isFetchNextPageError
-              ? "이전 메시지 다시 불러오기"
+              ? t("이전 메시지 다시 불러오기")
               : history.isFetchingNextPage
-                ? "불러오는 중…"
-                : "이전 메시지 보기"}
+                ? t("불러오는 중…")
+                : t("이전 메시지 보기")}
           </button>
         )}
         {!rows.length && (
           <p className="chat-empty">
             {history.isPending
-              ? "대화를 불러오는 중이에요."
+              ? t("대화를 불러오는 중이에요.")
               : mentionsOnly
                 ? "불러온 대화에 내 멘션이 없어요."
                 : writable
-                  ? "첫 메시지를 남겨 보세요."
-                  : "아직 메시지가 없어요."}
+                  ? t("첫 메시지를 남겨 보세요.")
+                  : t("아직 메시지가 없어요.")}
           </p>
         )}
         {rows.map((m) => {
@@ -486,7 +491,7 @@ function Timeline({
               </div>
               <div>
                 <strong>{nickname}</strong>
-                {mine && <small>나</small>}
+                {mine && <small>{t("나")}</small>}
                 <MessageTime value={m.createdAt} />
                 {"roomInvite" in m && m.roomInvite ? (
                   <RoomInviteCard
@@ -542,7 +547,7 @@ function Timeline({
                       {writable && (
                         <button onClick={() => void deliver(local)}>
                           <RotateCw size={13} aria-hidden="true" />
-                          재전송
+                          {t("재전송")}
                         </button>
                       )}
                       {writable && !draft.text && !possibleEcho && (
@@ -555,18 +560,18 @@ function Timeline({
                               ?.focus();
                           }}
                         >
-                          수정
+                          {t("수정")}
                         </button>
                       )}
                       <button
                         title="내 화면에서 실패한 항목 삭제"
                         onClick={() => discard(local.id)}
                       >
-                        삭제
+                        {t("삭제")}
                       </button>
                     </div>
                   ) : (
-                    <small role="status">보내는 중…</small>
+                    <small role="status">{t("보내는 중…")}</small>
                   ))}
               </div>
             </article>
@@ -589,8 +594,8 @@ function Timeline({
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />
           {server
-            ? "읽기 전용 채널입니다."
-            : "이 대화에 메시지를 보낼 수 없어요."}
+            ? t("읽기 전용 채널입니다.")
+            : t("이 대화에 메시지를 보낼 수 없어요.")}
         </p>
       ) : null}
     </>

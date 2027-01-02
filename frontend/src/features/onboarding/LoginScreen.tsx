@@ -1,9 +1,11 @@
+import { useDisplay } from "../../shared/display/language";
 import type { ReactNode } from "react";
 import { EmailLogin } from "../account/EmailLogin";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { LoginNotice } from "../account/LoginNotice";
 import { RoomHome } from "../room/RoomHome";
 export function LoginScreen({ children }: { children?: ReactNode }) {
+  const { t } = useDisplay();
   return (
     <>
       <div className="gt gt-c wide">
@@ -16,7 +18,7 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
           <div className="gt-in">
             <div className="lg2">
               <div className="lgf">
-                <h1 className="h1 xl">로그인</h1>
+                <h1 className="h1 xl">{t("로그인")}</h1>
                 {import.meta.env.DEV ? (
                   <p className="sy-feedback" role="alert" />
                 ) : (
@@ -36,10 +38,10 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                     >
                       <use href="/game-icons.svg#g4fe74563fe" />
                     </svg>
-                    Google로 계속하기
+                    {t("Google로 계속하기")}
                   </button>
                 ) : (
-                  <GoogleLogin>Google로 계속하기</GoogleLogin>
+                  <GoogleLogin>{t("Google로 계속하기")}</GoogleLogin>
                 )}
                 <div
                   className="day"
@@ -50,17 +52,17 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                     marginLeft: "0px",
                   }}
                 >
-                  또는
+                  {t("또는")}
                 </div>
                 {import.meta.env.DEV ? (
                   <>
                     <div className="fld">
-                      <span className="lb">이메일</span>
+                      <span className="lb">{t("이메일")}</span>
                       <input
                         className="rev-input"
                         name="email"
                         type="email"
-                        aria-label="이메일"
+                        aria-label={t("이메일")}
                         placeholder="name@example.com"
                         defaultValue="doyun@example.com"
                       />
@@ -70,7 +72,7 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                       type="button"
                       data-go="login-code"
                     >
-                      인증번호 받기
+                      {t("인증번호 받기")}
                     </button>
                     <p className="sm mut">
                       {"비밀번호를 쓰는 계정인가요? "}
@@ -88,10 +90,12 @@ export function LoginScreen({ children }: { children?: ReactNode }) {
                 )}
               </div>
               <section className="lgc">
-                <h2>초대 코드를 받았나요?</h2>
+                <h2>{t("초대 코드를 받았나요?")}</h2>
                 {children ?? (
                   <>
-                    <p className="mut">가입 없이 임시방에 입장할 수 있어요.</p>
+                    <p className="mut">
+                      {t("가입 없이 임시방에 입장할 수 있어요.")}
+                    </p>
                     <RoomHome />
                   </>
                 )}

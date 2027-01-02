@@ -1,0 +1,76 @@
+.display-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--b-tx);
+  font-size: 14px;
+}
+.display-picker select {
+  font: inherit;
+  color: inherit;
+  background: var(--b-bg, #fff);
+  border: 1px solid var(--b-l2, #dadde3);
+  border-radius: 8px;
+  padding: 8px;
+  max-width: 100%;
+}
+.display-entry {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 3;
+  font-size: 13px;
+}
+.display-confirm {
+  border: none;
+  border-radius: 14px;
+  padding: 24px;
+  width: min(390px, 92vw);
+  color: #24262d;
+  background: white;
+  box-shadow: 0 16px 60px #15183230;
+  font:
+    15px "Wanted Sans Variable",
+    sans-serif;
+}
+.display-confirm::backdrop {
+  background: #11182740;
+}
+.display-confirm h2 {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 0;
+}
+.display-confirm footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.display-confirm button,
+.display-warning {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+.display-confirm button:last-child {
+  background: #6600ff;
+  color: #fff;
+}
+.display-warning {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #24262d;
+  color: white;
+  z-index: 100;
+}
+@media (max-height: 600px), (max-width: 720px) {
+  .sc:has(> .display-entry) .gt-r {
+    padding-top: 64px;
+  }
+}

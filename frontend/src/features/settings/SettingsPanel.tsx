@@ -1,3 +1,5 @@
+import { DisplaySelect } from "../../shared/display/DisplayProvider";
+import { useDisplay } from "../../shared/display/language";
 import { NotificationSettings } from "./NotificationCenter";
 import { Link } from "react-router";
 import type { settings } from "../workspace/pages";
@@ -38,7 +40,7 @@ const options: Record<Setting, Record<string, string[]>> = {
   "set-notify": {},
   "set-display": {
     밝기: ["시스템 설정", "라이트", "다크"],
-    "화면 언어": Object.values(languages),
+
     "글자 크기": ["기본", "크게"],
   },
   "set-keys": {
@@ -59,6 +61,7 @@ const accountFields = [
 ];
 
 export function SettingsPanel({ id }: { id: Setting }) {
+  const { t } = useDisplay();
   const member = useMember();
   if (id === "set-notify") return <NotificationSettings />;
   if (id === "set-voice")
@@ -83,25 +86,26 @@ export function SettingsPanel({ id }: { id: Setting }) {
   );
   return (
     <div className="pg-s web-content">
+      {id === "set-display" && <DisplaySelect />}
       <AccountSettings id={id} />
       {id === "set-privacy" && <RoomConsentSettings target="room" />}
       {id === "set-camera" && <div className="web-empty">카메라 미리보기</div>}
       {locked.length > 0 && (
         <div className="web-settings">
           <p className="mut">
-            {member ? "아래 설정은" : "설정 저장은"} 준비 중이에요.{" "}
+            {t("아래 설정은 준비 중이에요.")}{" "}
             {id === "set-translate" &&
               !member &&
               "실제 통역 언어는 방 입장 전에 선택할 수 있어요."}
           </p>
           <fieldset className="pp-stack" disabled>
             {locked.map(([label, items]) => (
-              <label className="fld" key={label}>
-                {label}
+              <label className="fld" key={t(label)}>
+                {t(label)}
                 {items.length ? (
                   <select className="rev-input">
                     {items.map((item) => (
-                      <option key={item}>{item}</option>
+                      <option key={t(item)}>{t(item)}</option>
                     ))}
                   </select>
                 ) : (
@@ -113,7 +117,7 @@ export function SettingsPanel({ id }: { id: Setting }) {
               </label>
             ))}
             <button type="button" className="btn pri">
-              변경사항 저장
+              {t("변경사항 저장")}
             </button>
           </fieldset>
           {id === "set-privacy" && <Link to="/screens/blocked">차단 목록</Link>}

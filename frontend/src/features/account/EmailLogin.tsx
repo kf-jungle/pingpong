@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ import { PasswordField } from "./PasswordField";
 import { forgetSignupPassword, useSignup } from "./signupDraft";
 
 export function EmailLogin() {
+  const { t } = useDisplay();
   const email = useSignup((s) => s.email);
   const [password, setPassword] = useState("");
   const [invalid, setInvalid] = useState({ email: "", password: "" });
@@ -43,7 +45,7 @@ export function EmailLogin() {
         event.preventDefault();
         const wrong = {
           email: emailError(email.trim()),
-          password: password ? "" : "비밀번호를 입력해 주세요.",
+          password: password ? "" : t("비밀번호를 입력해 주세요."),
         };
         setInvalid(wrong);
         if (!wrong.email && !wrong.password && !login.isPending) login.mutate();
@@ -51,7 +53,7 @@ export function EmailLogin() {
     >
       <EmailField value={email} error={invalid.email} onChange={changed} />
       <PasswordField
-        label="비밀번호"
+        label={t("비밀번호")}
         value={password}
         error={invalid.password}
         onChange={(value) => {
@@ -70,11 +72,11 @@ export function EmailLogin() {
               </Link>
             </>
           ) : code === "LOGIN_FAILED" ? (
-            "이메일 또는 비밀번호가 맞지 않아요."
+            t("이메일 또는 비밀번호가 맞지 않아요.")
           ) : (
             accountError(
               login.error,
-              "로그인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+              t("로그인하지 못했어요. 연결을 확인하고 다시 시도해 주세요."),
             )
           )}
         </p>
@@ -84,14 +86,14 @@ export function EmailLogin() {
         type="submit"
         disabled={login.isPending}
       >
-        {login.isPending ? "로그인하는 중…" : "로그인"}
+        {login.isPending ? t("로그인하는 중…") : t("로그인")}
       </button>
       <p className="row sm">
         <Link className="pp-link" to="/screens/login-code">
-          이메일로 가입
+          {t("이메일로 가입")}
         </Link>
         <Link className="pp-link" to="/screens/password">
-          비밀번호 찾기
+          {t("비밀번호 찾기")}
         </Link>
       </p>
     </form>

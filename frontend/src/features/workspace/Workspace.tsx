@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useEffect,
   useId,
@@ -65,6 +66,7 @@ function watchPhone(changed: () => void) {
 }
 
 export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
+  const { t } = useDisplay();
   const current = useSession((s) => s.current);
   const member = useMember();
   const activeRoom = useRoom(current);
@@ -76,9 +78,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   );
   const setting = Object.hasOwn(settings, id);
   const title = setting
-    ? settings[id as keyof typeof settings]
+    ? t(settings[id as keyof typeof settings])
     : Object.hasOwn(panels, id)
-      ? panels[id as keyof typeof panels].title
+      ? t(panels[id as keyof typeof panels].title)
       : null;
   // 채널 화면은 주소에 서버가 있을 때만 실제 서버를 연다.
   const permissions = id === "channel-settings";
@@ -189,14 +191,14 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <button
                   type="button"
                   className="sy-icon"
-                  aria-label="사이드바 접기"
+                  aria-label={t("사이드바 접기")}
                   onClick={() => setFolded(true)}
                 >
                   <PanelLeft size={20} />
                 </button>
               </div>
               {setting ? (
-                <nav className="sy-tree sy-settings-nav" aria-label="설정">
+                <nav className="sy-tree sy-settings-nav" aria-label={t("설정")}>
                   {Object.entries(settings).map(([key, label]) => (
                     <Link
                       key={key}
@@ -204,11 +206,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       className="sy-item"
                       aria-current={key === id ? "page" : undefined}
                     >
-                      {label}
+                      {t(label)}
                     </Link>
                   ))}
                   <Link className="sy-item" to="/screens/set-myvoice">
-                    내 목소리
+                    {t("내 목소리")}
                   </Link>
                 </nav>
               ) : member && server ? (
@@ -223,11 +225,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   onSelect={() => setPhoneFolded(true)}
                 />
               ) : (
-                <nav className="sy-tree" aria-label="메뉴">
+                <nav className="sy-tree" aria-label={t("메뉴")}>
                   {!current && (
                     <Link className="sy-item" to="/rooms/new">
                       <Plus className="ic" />
-                      임시방 만들기
+                      {t("임시방 만들기")}
                     </Link>
                   )}
                   {nav.map(([key, label, Icon]) => (
@@ -238,17 +240,17 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       aria-current={key === id ? "page" : undefined}
                     >
                       <Icon className="ic" />
-                      {label}
+                      {t(label)}
                     </Link>
                   ))}
-                  <h3>개인 대화</h3>
+                  <h3>{t("개인 대화")}</h3>
                   <Link className="sy-item" to="/screens/dm">
                     <MessageSquare className="ic" />
-                    메시지
+                    {t("메시지")}
                   </Link>
                   <Link className="sy-item" to="/screens/dm-group">
                     <Users className="ic" />
-                    그룹 대화 만들기
+                    {t("그룹 대화 만들기")}
                   </Link>
                 </nav>
               )}
@@ -277,7 +279,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       <ServerCallSlot />
                     ) : (
                       <Link className="web-return" to="/rooms/current">
-                        방으로 돌아가기
+                        {t("방으로 돌아가기")}
                       </Link>
                     ))}
                   {member ? (
@@ -293,12 +295,12 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   ) : (
                     <Link to={current ? "/rooms/current" : "/screens/login"}>
                       <CircleUserRound size={24} />
-                      {current ? "방으로 돌아가기" : "로그인"}
+                      {current ? t("방으로 돌아가기") : t("로그인")}
                     </Link>
                   )}
                   <Link
                     className="sy-icon"
-                    aria-label="설정"
+                    aria-label={t("설정")}
                     to="/screens/set-profile"
                   >
                     <Settings size={21} />
@@ -319,7 +321,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
               <header className="ph sy-page-head">
                 <button
                   type="button"
-                  aria-label="사이드바 열기"
+                  aria-label={t("사이드바 열기")}
                   className="sy-icon sy-open"
                   onClick={() => setFolded(false)}
                 >
@@ -407,20 +409,24 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       }
                     />
                   )}
-                  <Link className="ib" aria-label="친구" to="/screens/friends">
+                  <Link
+                    className="ib"
+                    aria-label={t("친구")}
+                    to="/screens/friends"
+                  >
                     <Users size={20} />
                   </Link>
                   <Link
                     className="ib"
-                    aria-label={chat ? "채널 알림 설정" : "알림 설정"}
-                    title="알림 설정"
+                    aria-label={chat ? t("채널 알림 설정") : t("알림 설정")}
+                    title={t("알림 설정")}
                     to="/screens/set-notify"
                   >
                     {chat ? <Settings2 size={19} /> : <Bell size={20} />}
                   </Link>
                   <Link
                     className="ib"
-                    aria-label="사용자 설정"
+                    aria-label={t("사용자 설정")}
                     to="/screens/set-profile"
                   >
                     <Settings size={20} />
@@ -433,9 +439,11 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   {member && !current && !backdrop && <PublicParties />}
                   <div className="mk2 directory-intro home-party">
                     <div>
-                      <h2>게임 서버</h2>
+                      <h2>{t("게임 서버")}</h2>
                       <p className="mut">
-                        게임을 선택해 임시방을 만들거나 초대로 입장하세요.
+                        {t(
+                          "게임을 선택해 임시방을 만들거나 초대로 입장하세요.",
+                        )}
                       </p>
                     </div>
                     {!current && <RoomHome />}

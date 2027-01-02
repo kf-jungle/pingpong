@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -71,6 +72,7 @@ function BackToLogin({ error }: { error?: string }) {
 }
 
 export function SignupProfile() {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const { state } = useLocation();
   // 이미 가입했다면 로그인 화면이 복귀할 곳으로 보낸다.
@@ -99,7 +101,7 @@ export function SignupProfile() {
   if (signup.error instanceof ApiError && signup.error.status === 401)
     return <BackToLogin error="SIGNUP_EXPIRED" />;
   return (
-    <SignupPage step={1} title="친구에게 보일 모습">
+    <SignupPage step={1} title={t("친구에게 보일 모습")}>
       {signup.isPending ? (
         <p role="status">가입 정보를 확인하고 있어요.</p>
       ) : signup.isError ? (
@@ -111,7 +113,7 @@ export function SignupProfile() {
             disabled={signup.isFetching}
             onClick={() => void signup.refetch()}
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         </>
       ) : (
@@ -141,7 +143,7 @@ export function SignupProfile() {
             </p>
           </div>
           <label className="fld">
-            <span className="lb">닉네임</span>
+            <span className="lb">{t("닉네임")}</span>
             <input
               className="rev-input"
               name="nickname"
@@ -167,7 +169,7 @@ export function SignupProfile() {
           </p>
           {signup.data.passwordRequired && (
             <PasswordField
-              label="비밀번호"
+              label={t("비밀번호")}
               account={signup.data.email}
               isNew
               value={password}
@@ -180,7 +182,7 @@ export function SignupProfile() {
           )}
           <div className="gt-f">
             <button className="btn pri big" type="submit">
-              다음
+              {t("다음")}
             </button>
           </div>
         </form>
@@ -190,6 +192,7 @@ export function SignupProfile() {
 }
 
 export function SignupConsent() {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   // 가입에 성공하면 회원이 되지만 홈으로 넘어갈 때까지는 이 화면을 유지한다.
   const [joined] = useState(() => !!currentMember());
@@ -258,7 +261,7 @@ export function SignupConsent() {
   if (joined) return <BackToLogin />;
   if (!ready) return <Navigate to="/screens/profile-setup" replace />;
   return (
-    <SignupPage step={2} title="말할 언어와 들을 언어">
+    <SignupPage step={2} title={t("말할 언어와 들을 언어")}>
       <form
         className="pp-stack"
         noValidate

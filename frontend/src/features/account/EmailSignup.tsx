@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
@@ -6,6 +7,7 @@ import { verifyEmailCode } from "./accountApi";
 import { CodeField, EmailCode } from "./EmailCode";
 
 function VerifyCode({ email }: { email: string }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [invalid, setInvalid] = useState("");
@@ -48,19 +50,20 @@ function VerifyCode({ email }: { email: string }) {
         type="submit"
         disabled={verify.isPending}
       >
-        {verify.isPending ? "확인하는 중…" : "확인"}
+        {verify.isPending ? t("확인하는 중…") : t("확인")}
       </button>
     </form>
   );
 }
 
 export function EmailSignup() {
+  const { t } = useDisplay();
   return (
     <EmailCode
       purpose="signup"
       intro={
         <p className="mut">
-          메일로 받은 인증번호를 확인한 뒤 비밀번호와 닉네임을 정해요.
+          {t("메일로 받은 인증번호를 확인한 뒤 비밀번호와 닉네임을 정해요.")}
         </p>
       }
       sentNotice="메일이 오지 않으면 스팸함과 이메일 주소를 확인해 주세요. 이미 가입한 이메일에는 인증번호 대신 로그인 방법을 보내요."

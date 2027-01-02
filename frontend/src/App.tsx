@@ -1,3 +1,4 @@
+import { DisplayProvider } from "./shared/display/DisplayProvider";
 import { NotificationCenter } from "./features/settings/NotificationCenter";
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
@@ -144,7 +145,9 @@ export function App() {
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <Pages />
+        <DisplayProvider>
+          <Pages />
+        </DisplayProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );
