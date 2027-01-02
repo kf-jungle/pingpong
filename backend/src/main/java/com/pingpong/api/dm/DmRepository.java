@@ -83,29 +83,32 @@ class DmRepository {
     }
 
     Optional<Room> find(String userId, String channelId) {
-        return find(userId, channelId, "");
-    }
-
-    /**
-     * 이름과 참여자를 바꾸는 동안 다른 변경과 전송을 기다리게 한다.
-     *
-     * <p>잠그지 않으면 마지막 두 사람이 동시에 나갈 때 서로 남아 있다고 보고, 아무도 없는 대화방과 글이 남는다.
-     */
-    Optional<Room> lock(String userId, String channelId) {
-        return find(userId, channelId, " FOR UPDATE OF c, m");
-    }
-
-    private Optional<Room> find(String userId, String channelId, String lock) {
         return db.sql(
                         """
                         SELECT c.channel_id, c.type, c.name
                         FROM channels c JOIN dm_members m USING (channel_id)
                         WHERE c.channel_id = ? AND m.user_id = ? AND c.server_id IS NULL
-                        """
-                                + lock)
+                        """)
                 .params(channelId, userId)
                 .query(DmRepository::room)
                 .optional();
+    }
+
+    /**
+     * 이름과 참여자를 바꾸는 동안 다른 변경과 전송을 기다리게 한다. 참여자가 아니면 {@code false}다.
+     *
+     * <p>잠그지 않으면 마지막 두 사람이 동시에 나갈 때 서로 남아 있다고 보고, 아무도 없는 대화방과 글이 남는다.
+     */
+    boolean lock(String userId, String channelId) {
+        return db.sql(
+                        """
+                        SELECT 1 FROM channels c JOIN dm_members m USING (channel_id)
+                        WHERE c.channel_id = ? AND m.user_id = ? FOR UPDATE OF c, m
+                        """)
+                .params(channelId, userId)
+                .query(Integer.class)
+                .optional()
+                .isPresent();
     }
 
     private static Room room(ResultSet row, int index) throws SQLException {

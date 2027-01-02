@@ -32,7 +32,6 @@ class FriendInviteController {
             description = "`FORBIDDEN`: 회원 참여자 아님, `CANNOT_MESSAGE`: 초대 불가")
     @ApiResponse(responseCode = "404", description = "`USER_NOT_FOUND`: 없는 사용자")
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 입력 또는 요청 ID 재사용")
-    @ApiResponse(responseCode = "501", description = "DM 전송 연동 전에는 초대를 저장하지 않음")
     @PostMapping("/api/v1/rooms/{room_id}/friend-invites")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void inviteToRoom(

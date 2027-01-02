@@ -130,10 +130,15 @@ class DmService {
     }
 
     private void lockGroup(String actor, String channelId) {
+        // 1:1에서는 파티 초대가 참여자를 먼저 잠근다. 여기서 대화방부터 잠그면 서로 기다리므로 잠그기 전에 거른다.
         var room =
-                dms.lock(actor, channelId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+                dms.find(actor, channelId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
         if (room.type() != DmType.GROUP) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        // 잠금을 기다리는 사이 나갔을 수 있어 참여자인지 다시 확인한다.
+        if (!dms.lock(actor, channelId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }
 

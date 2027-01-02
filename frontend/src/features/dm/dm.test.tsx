@@ -126,8 +126,10 @@ beforeEach(() => {
     return replies[key] ? replies[key]() : answer(key, body);
   });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 쓰는 화면이 없어진 캐시는 다음 차례에 지워진다. 앞 시험의 대화가 다음 시험에 남지 않게 기다린다.
+  await new Promise((done) => setTimeout(done));
   useAccount.setState({ status: "checking" }, true);
   useSession.setState({ current: null });
   localStorage.clear();
@@ -161,6 +163,18 @@ async function connect() {
 }
 const receive = (event: unknown) =>
   act(async () => socket.onmessage?.({ data: JSON.stringify(event) }));
+// 한 경로의 답을 붙잡아 두었다가 시험이 정한 때에 보낸다. 그 뒤의 요청은 지금 상태로 답한다.
+function hold(key: string) {
+  let release!: (response: Response) => void;
+  replies[key] = () => {
+    delete replies[key];
+    return new Promise((resolve) => (release = resolve));
+  };
+  return async (response: Response) => {
+    await waitFor(() => expect(release).toBeDefined());
+    await act(async () => release(response));
+  };
+}
 const incoming = (item: Json, type = "direct") => ({
   type: "message.created",
   data: { channel_type: type, message: item },
@@ -588,4 +602,150 @@ test("방에 있는 게스트에게는 방으로 돌아가기를 보인다", asy
   const links = await main().findAllByRole("link", { name: "방으로 돌아가기" });
   expect(links[0].getAttribute("href")).toBe("/rooms/current");
   expect(sent("GET /dms")).toHaveLength(0);
+});
+
+const fresh = room("group_41", {
+  type: "group",
+  name: "새 그룹",
+  last_message: created.data.message,
+});
+test.each(["새 글이 오면", "소켓이 연결되면"])(
+  "목록을 처음 받는 중에 %s 먼저 만들어진 응답을 버리고 다시 읽는다",
+  async (event) => {
+    server.dms = [direct];
+    const old = hold("GET /dms");
+    await open("/screens/dm");
+    await waitFor(() => expect(sent("GET /dms")).toHaveLength(1));
+    if (event === "새 글이 오면") await connect();
+    server.dms = [fresh, direct];
+    if (event === "새 글이 오면") await receive(created);
+    else await connect();
+    await waitFor(() => expect(sent("GET /dms").length).toBeGreaterThan(1));
+    await old(Response.json({ items: [direct], next_before: null }));
+    await waitFor(() => expect(rows()).toEqual(["새 그룹", "Emma #1183"]));
+  },
+);
+
+test("제목을 처음 받는 중에 이름이 바뀌면 바뀐 이름을 보인다", async () => {
+  server.dms = [];
+  const old = hold("GET /dms/c_9");
+  await open("/screens/dm?channel_id=c_9");
+  await connect();
+  server.dms = [{ ...group, name: "평일 스쿼드" }];
+  await receive(updated);
+  await old(Response.json(group));
+  await screen.findByRole("heading", { name: "평일 스쿼드" });
+});
+
+test("대화를 처음 받는 중에 소켓이 연결되면 그사이 저장된 글도 보인다", async () => {
+  server.dms = [direct];
+  const old = hold("GET /channels/c_9/messages");
+  await open("/screens/dm?channel_id=c_9");
+  await waitFor(() =>
+    expect(sent("GET /channels/c_9/messages")).toHaveLength(1),
+  );
+  server.messages = [message("m_1", "1", "연결 전에 온 글")];
+  await connect();
+  await waitFor(() =>
+    expect(sent("GET /channels/c_9/messages")).toHaveLength(2),
+  );
+  await old(
+    Response.json({
+      items: [],
+      direct_can_write: true,
+      next_before: null,
+      next_after: null,
+      through: "0",
+    }),
+  );
+  await screen.findByText("연결 전에 온 글");
+});
+
+test.each([
+  ["나간", "나가기", "DELETE /dms/c_9/members/me", "이 그룹에서 나갈까요?"],
+  ["숨긴", "숨기기", "POST /dms/c_9/hide", "이 그룹을 목록에서 숨길까요?"],
+])(
+  "%s 뒤 목록을 다시 읽지 못해도 그 그룹은 목록에서 빠진다",
+  async (_, button, key, title) => {
+    server.dms = [
+      { ...group, last_message: message("m_1", "1", "그룹의 지난 글") },
+      room("c_2"),
+    ];
+    await open("/screens/dm?channel_id=c_9");
+    await menu().findByRole("link", { name: /주말 스쿼드/ });
+    replies[key] = () => {
+      replies["GET /dms"] = lost;
+      return empty();
+    };
+    await press(button);
+    await press(button, await dialog(title));
+    await main().findByRole("button", { name: "다시 시도" });
+    expect(rows()).toEqual(["Emma #1183"]);
+    expect(screen.queryByText(/그룹의 지난 글/)).toBeNull();
+  },
+);
+
+test("이름을 저장하는 중에는 창을 닫지 못해 거절된 이유를 놓치지 않는다", async () => {
+  server.dms = [group];
+  const reply = hold("PATCH /dms/c_9");
+  await open("/screens/dm?channel_id=c_9");
+  await press("참여자 3명");
+  await press("이름 바꾸기", await dialog("참여자 3명"));
+  const edit = await dialog("그룹 이름 바꾸기");
+  fireEvent.change(edit.getByLabelText("그룹 이름"), {
+    target: { value: "평일 스쿼드" },
+  });
+  await press("저장", edit);
+  await edit.findByRole("button", { name: "저장하는 중…" });
+  fireEvent.click(edit.getByRole("button", { name: "닫기" }));
+  // Esc로 닫으려는 것도 막고, 이어서 눌러 브라우저가 닫으면 다시 연다.
+  const shown = screen.getByRole<HTMLDialogElement>("dialog");
+  expect(fireEvent(shown, cancel())).toBe(false);
+  shown.open = false;
+  fireEvent(shown, new Event("close"));
+  expect(shown.open).toBe(true);
+  await reply(denied("INVALID_REQUEST", 422));
+  expect((await edit.findByRole("alert")).textContent).toContain(
+    "사용할 수 없는 이름이에요",
+  );
+  expect(fireEvent(screen.getByRole("dialog"), cancel())).toBe(true);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+const cancel = () => new Event("cancel", { cancelable: true });
+
+test("대화 정보를 받지 못하면 제목 줄에서 다시 받는다", async () => {
+  server.dms = [];
+  replies["GET /dms/c_9"] = () => denied("INTERNAL_ERROR", 500);
+  await open("/screens/dm?channel_id=c_9");
+  const again = await screen.findByRole(
+    "button",
+    { name: "대화 정보 다시 받기" },
+    { timeout: 3000 },
+  );
+  delete replies["GET /dms/c_9"];
+  server.dms = [group];
+  fireEvent.click(again);
+  await screen.findByRole("heading", { name: "주말 스쿼드" });
+  expect(screen.getByRole("button", { name: "나가기" })).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "대화 정보 다시 받기" }),
+  ).toBeNull();
+});
+
+test("알림 끄기의 응답만 끊기면 취소해도 서버에 저장된 값을 보인다", async () => {
+  server.dms = [direct];
+  replies["PATCH /me/notification-settings"] = () => {
+    server.muted = ["c_9"];
+    return lost();
+  };
+  await open("/screens/dm?channel_id=c_9");
+  await press("알림 끄기");
+  await press("취소", await dialog("이 대화의 알림 설정을 바꿀까요?"));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "알림 끄기" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true"),
+  );
 });

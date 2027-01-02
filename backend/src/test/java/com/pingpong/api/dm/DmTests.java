@@ -785,6 +785,33 @@ class DmTests {
     }
 
     @Test
+    @DisplayName("1:1에 보낸 그룹 요청은 대화방 잠금을 기다리지 않고 거절한다")
+    void rejectsDirectWithoutLock() throws Exception {
+        String channel = room(A, B);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var rejected =
+                    transactions.execute(tx -> {
+                        db.sql("SELECT 1 FROM channels WHERE channel_id = ? FOR UPDATE")
+                                .param(channel)
+                                .query(Integer.class)
+                                .single();
+                        var renaming =
+                                pool.submit(() ->
+                                        rename(A, channel, "{\"name\":\"둘\"}")
+                                                .andReturn()
+                                                .getResponse()
+                                                .getStatus());
+                        try {
+                            return renaming.get(5, TimeUnit.SECONDS);
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                    });
+            assertThat(rejected).isEqualTo(422);
+        }
+    }
+
+    @Test
     @DisplayName("보내는 쪽이 저장을 마칠 때까지 나가기가 기다린다")
     void leaveWaitsForWriter() throws Exception {
         String channel = room(A, B, C);

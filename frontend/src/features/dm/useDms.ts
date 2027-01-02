@@ -6,6 +6,7 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import { create } from "zustand";
 import { currentMember, useMember } from "../account/account";
@@ -62,8 +63,28 @@ export function useDm(channelId: string | null) {
     // 대화는 열렸는데 제목과 단추만 빠진 채 남지 않게 한 번 더 시도한다.
     retry: (count, error) => count < 1 && !noAccess(error),
   });
-  // 나간 그룹의 이름과 참여자는 이미 받았더라도 더 보여 주지 않는다.
-  return noAccess(query.error) ? undefined : query.data;
+  const denied = noAccess(query.error);
+  return {
+    // 나간 그룹의 이름과 참여자는 이미 받았더라도 더 보여 주지 않는다.
+    dm: denied ? undefined : query.data,
+    failed: query.isError && !query.data && !denied,
+    retry: () => void query.refetch(),
+  };
+}
+
+/**
+ * 진행 중인 조회를 버리고 다시 읽는다.
+ *
+ * 처음 받는 중이면 invalidateQueries만으로는 새로 요청하지 않고 그 응답을 기다린다. 그 응답은 방금 온 글이나
+ * 변경보다 먼저 만들어졌을 수 있다.
+ */
+async function reread(client: QueryClient, ...keys: QueryKey[]) {
+  await Promise.all(
+    keys.map(async (queryKey) => {
+      await client.cancelQueries({ queryKey });
+      await client.invalidateQueries({ queryKey });
+    }),
+  );
 }
 
 /** 대화방을 주지 않으면 이 회원의 모든 대화를 다시 읽는다. */
@@ -73,21 +94,21 @@ export function refreshDms(
   channelId?: string,
 ) {
   const one = channelId ? [channelId] : [];
-  return Promise.all([
-    client.invalidateQueries({ queryKey: listKey(user) }),
-    client.invalidateQueries({ queryKey: ["dm", user, ...one] }),
-    client.invalidateQueries({ queryKey: ["direct-messages", user, ...one] }),
-  ]);
+  return reread(
+    client,
+    listKey(user),
+    ["dm", user, ...one],
+    ["direct-messages", user, ...one],
+  );
 }
 
 /** 바꾼 결과를 바로 보여 주고, 그사이 다른 참여자가 바꾼 것이 있을 수 있어 다시 읽는다. */
-export function saveDm(client: QueryClient, user: string, dm: Dm) {
+export async function saveDm(client: QueryClient, user: string, dm: Dm) {
   const queryKey = ["dm", user, dm.channelId];
+  // 조회를 취소하면 그 조회를 시작할 때의 값으로 돌아간다. 먼저 취소해야 아래에서 적은 값이 남는다.
+  await client.cancelQueries({ queryKey });
   client.setQueryData(queryKey, dm);
-  return Promise.all([
-    client.invalidateQueries({ queryKey }),
-    client.invalidateQueries({ queryKey: listKey(user) }),
-  ]);
+  await reread(client, queryKey, listKey(user));
 }
 
 /** 새 글이 온 대화를 맨 위로 올린다. */
@@ -109,7 +130,7 @@ export function receiveDm(
     // 다음 쪽은 이 대화의 뒤부터 온다. 자리가 바뀌면 이미 본 대화만 다시 온다.
     data.pages.some((page) => page.nextBefore === message.channelId)
   ) {
-    void client.invalidateQueries({ queryKey });
+    void reread(client, queryKey);
     return;
   }
   if (found.lastMessage && BigInt(found.lastMessage.seq) >= BigInt(message.seq))
@@ -155,11 +176,25 @@ export function useCloseDm(action: keyof typeof closing) {
     retry: false,
     networkMode: "always",
     // 나가면 응답보다 변경 알림이 먼저 와서 누른 단추가 사라질 수 있다. 그래도 목록으로 보낸다.
-    onSuccess: (_, channelId) => {
+    onSuccess: async (_, channelId) => {
       if (!userId || currentMember()?.userId !== userId) return;
       if (location.pathname + location.search === dmPath(channelId))
         void navigate("/screens/dm", { replace: true });
       showDmNotice(notice);
+      // 이어지는 목록 조회가 실패해도 나간 그룹의 이름과 마지막 글이 남지 않게 먼저 뺀다.
+      const queryKey = listKey(userId);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData<Pages>(
+        queryKey,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((dm) => dm.channelId !== channelId),
+            })),
+          },
+      );
     },
     // 응답만 끊겨도 서버에는 반영됐을 수 있다.
     onSettled: () => {

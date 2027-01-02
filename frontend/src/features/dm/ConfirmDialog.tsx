@@ -1,4 +1,4 @@
-import type { ReactNode, SyntheticEvent } from "react";
+import type { ReactNode } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 
 /** 결과가 나올 때까지 열어 두고, 실패하면 같은 창에서 다시 시도한다. */
@@ -21,16 +21,12 @@ export function ConfirmDialog({
   close: () => void;
   submit: () => void;
 }) {
-  const leave = (event?: SyntheticEvent) => {
-    if (pending) event?.preventDefault();
-    else close();
-  };
   return (
-    <RoomDialog title={title} close={leave}>
+    <RoomDialog title={title} close={close} pending={pending}>
       {children}
       {error && <p role="alert">{error}</p>}
       <footer className="cr-actions">
-        <button type="button" disabled={pending} onClick={leave}>
+        <button type="button" disabled={pending} onClick={close}>
           취소
         </button>
         <button

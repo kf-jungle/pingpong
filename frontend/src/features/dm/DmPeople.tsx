@@ -84,7 +84,7 @@ function Rename(props: Edit) {
   const save = useEdit(props);
   const value = name.trim() || null;
   return (
-    <RoomDialog title="그룹 이름 바꾸기" close={close}>
+    <RoomDialog title="그룹 이름 바꾸기" close={close} pending={save.isPending}>
       <form
         className="dm-form"
         onSubmit={(event) => {
@@ -137,7 +137,7 @@ function AddPeople(props: Edit) {
   const { dm, close, back } = props;
   const save = useEdit(props);
   return (
-    <RoomDialog title="친구 추가" close={close}>
+    <RoomDialog title="친구 추가" close={close} pending={save.isPending}>
       <FriendPicker
         exclude={dm.members.map((m) => m.userId)}
         limit={maxDmMembers - dm.members.length}

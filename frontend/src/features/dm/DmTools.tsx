@@ -6,6 +6,7 @@ import {
   EyeOff,
   LockKeyhole,
   LogOut,
+  RotateCw,
   Users,
 } from "lucide-react";
 import type { Change } from "../settings/notifications";
@@ -81,6 +82,19 @@ export function DmTools({ dm, userId }: { dm: Dm; userId: string }) {
   );
 }
 
+/** 글은 열렸는데 대화 정보만 받지 못하면 차단과 나가기를 할 수 없다. 다시 받을 방법을 둔다. */
+export function DmRetry({ retry }: { retry: () => void }) {
+  return (
+    <div className="chat-toolbar dm-toolbar">
+      <Tool
+        icon={<RotateCw size={17} aria-hidden="true" />}
+        label="대화 정보 다시 받기"
+        onClick={retry}
+      />
+    </div>
+  );
+}
+
 function Tool({
   icon,
   label,
@@ -112,7 +126,7 @@ function Tool({
 }
 
 function AlertButton({ channelId }: { channelId: string }) {
-  const { p, save } = useSettingsEditor();
+  const { p, save, query } = useSettingsEditor();
   const [failed, setFailed] = useState<Change["mode"]>();
   if (!p) return null;
   const muted = p.mutedDms.includes(channelId);
@@ -122,7 +136,11 @@ function AlertButton({ channelId }: { channelId: string }) {
       { channelId, mode },
       {
         onSuccess: () => setFailed(undefined),
-        onError: () => setFailed(mode),
+        onError: () => {
+          setFailed(mode);
+          // 이 창을 취소해도 단추가 서버에 저장된 값을 보이게 한다.
+          void query.refetch();
+        },
       },
     );
   const Icon = muted ? BellOff : Bell;

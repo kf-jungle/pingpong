@@ -29,7 +29,7 @@ import { ChannelPanel } from "../channel/ChannelPanel";
 import { ChannelChat, ChatTools } from "../chat/ChannelChat";
 import { dmTitle } from "../dm/dmApi";
 import { RecentDms } from "../dm/DmList";
-import { BlockedNotice, DmNotice, DmTools } from "../dm/DmTools";
+import { BlockedNotice, DmNotice, DmRetry, DmTools } from "../dm/DmTools";
 import { useDm } from "../dm/useDms";
 import { useBlocks } from "../friends/blockApi";
 import { useChatTarget } from "./serverRooms";
@@ -110,7 +110,9 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const [mentionsFor, setMentionsFor] = useState<string | null>(null);
   const mentionsOnly = !!channel && mentionsFor === channel.channelId;
   if (mentionsFor && !mentionsOnly) setMentionsFor(null);
-  const dm = useDm(navigation.direct ? navigation.channelId : null);
+  const { dm, failed, retry } = useDm(
+    navigation.direct ? navigation.channelId : null,
+  );
   const blocks = useBlocks(dm?.type === "direct");
   const blocked =
     dm?.type === "direct"
@@ -420,6 +422,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       userId={member.userId}
                     />
                   )}
+                  {failed && <DmRetry retry={retry} />}
                   <Link className="ib" aria-label="친구" to="/screens/friends">
                     <Users size={20} />
                   </Link>
