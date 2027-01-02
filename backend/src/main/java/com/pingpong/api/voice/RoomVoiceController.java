@@ -1,5 +1,6 @@
 package com.pingpong.api.voice;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,9 +14,11 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 @RequestMapping("/api/v1/rooms/{room_id}/participants/me/voice-sample")
 class RoomVoiceController {
     private final VoiceSampleService samples;
+    private final RoomEnrollment enrollment;
 
-    RoomVoiceController(VoiceSampleService samples) {
+    RoomVoiceController(VoiceSampleService samples, RoomEnrollment enrollment) {
         this.samples = samples;
+        this.enrollment = enrollment;
     }
 
     record Selection(
@@ -29,7 +32,41 @@ class RoomVoiceController {
             String state,
             boolean voiceSampleConsent,
             boolean aiProcessingConsent,
-            boolean transcriptConsent) {}
+            boolean transcriptConsent,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean automatic,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean autoVoicePending) {}
+
+    record Grant(
+            @NotNull @AssertTrue @JsonDeserialize(using = VoiceInput.Flag.class)
+                    Boolean grantVoiceConsent,
+            @Size(min = 1, max = 128) String saveToAccountId) {}
+
+    @PostMapping("/automatic")
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    CreateVoiceSampleResponse begin(
+            @AuthenticationPrincipal RoomParticipant me,
+            @Valid @RequestBody Grant grant,
+            @RequestParam(name = "from_entry", defaultValue = "false") boolean fromEntry,
+            HttpServletRequest request) {
+        return enrollment.begin(
+                me, RoomTokenService.bearer(request), grant.saveToAccountId(), fromEntry);
+    }
+
+    @PostMapping("/automatic/{id}/complete")
+    Status complete(
+            @AuthenticationPrincipal RoomParticipant me,
+            @PathVariable String id,
+            HttpServletRequest request) {
+        return enrollment.complete(me, id, RoomTokenService.bearer(request));
+    }
+
+    @DeleteMapping("/automatic/{id}")
+    Status cancel(
+            @AuthenticationPrincipal RoomParticipant me,
+            @PathVariable String id,
+            HttpServletRequest request) {
+        return enrollment.cancel(me, id, RoomTokenService.bearer(request));
+    }
 
     @GetMapping
     Status status(@AuthenticationPrincipal RoomParticipant me) {
@@ -40,7 +77,8 @@ class RoomVoiceController {
     Status select(
             @AuthenticationPrincipal RoomParticipant me,
             @Valid @RequestBody Selection selection,
+            @RequestParam(name = "from_entry", defaultValue = "false") boolean fromEntry,
             HttpServletRequest request) {
-        return samples.select(me, selection, RoomTokenService.bearer(request));
+        return samples.select(me, selection, RoomTokenService.bearer(request), fromEntry);
     }
 }
