@@ -601,7 +601,7 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   );
   await page.locator(".guest-history summary").click();
   await expect(page.locator(".guest-history")).toContainText(
-    "동의문 버전 room-entry-v5",
+    "동의문 버전 room-entry-v6",
   );
   await expect(page.locator(".guest-history")).not.toContainText(
     notice.version,
@@ -621,7 +621,7 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   expect(request.method()).toBe("POST");
   expect(request.postDataJSON()).toEqual({
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    notice_version: "room-entry-v5",
+    notice_version: "room-entry-v6",
     terms_accepted: true,
     nickname: "테스트",
     speak_lang: "ja",

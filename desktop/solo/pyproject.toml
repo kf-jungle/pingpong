@@ -1,0 +1,43 @@
+[project]
+name = "pingpong-receiver"
+version = "0.1.0"
+description = "데스크톱 개인 수신용 로컬 음성 처리"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ctranslate2==4.9.5",
+    "numpy==2.6.0",
+    "sentencepiece==0.2.3",
+    "sherpa-onnx==2.0.4",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2,<10", "ruff>=0.17,<1"]
+lab = [
+    "onnxruntime==1.32.0",
+    "scipy==1.18.1",
+    "sounddevice==0.5.6",
+    "winrt-windows-foundation==4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-foundation-collections==4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-media==4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-media-core==4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-media-speechsynthesis==4!10.0.28000.3231 ; sys_platform == 'win32'",
+    "winrt-windows-storage-streams==4!10.0.28000.3231 ; sys_platform == 'win32'",
+]
+build = ["pyinstaller>=6.15,<7"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+extend-exclude = ["build", "dist", "models"]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ANN", "ASYNC", "BLE", "S110"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["models: 내려받은 실제 모델과 오디오 파이프를 함께 검사"]

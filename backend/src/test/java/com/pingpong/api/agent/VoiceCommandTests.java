@@ -780,7 +780,7 @@ class VoiceCommandTests {
                     ai_processing, voice_sample, transcript, expires_at, recorded_at)
                 SELECT gen_random_uuid(), id, ?, 'SPEAK', version, true, false, false,
                     now() + interval '23 hours', now() - interval '1 hour'
-                FROM (VALUES ('p_2', 'room-entry-v5'), ('p_3', 'room-entry-v3')) AS agreed(id, version)
+                FROM (VALUES ('p_2', 'room-entry-v6'), ('p_3', 'room-entry-v3')) AS agreed(id, version)
                 """,
                 ROOM);
         try {
@@ -892,7 +892,7 @@ class VoiceCommandTests {
                 """
                 INSERT INTO consent_history (event_id, actor_id, room_id, action, notice_version,
                     ai_processing, voice_sample, transcript, expires_at, recorded_at)
-                VALUES (gen_random_uuid(), 'p_2', ?, 'SPEAK', 'room-entry-v5', true, false, false,
+                VALUES (gen_random_uuid(), 'p_2', ?, 'SPEAK', 'room-entry-v6', true, false, false,
                     now() + interval '23 hours', now() - interval '1 hour')
                 """,
                 ROOM);
