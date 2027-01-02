@@ -3,8 +3,10 @@ package com.pingpong.api.server;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.server.ChannelGrants.Action;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
@@ -60,6 +62,14 @@ public class ChannelAccess {
     /** 알림 목록은 모든 가입 서버의 읽을 수 있는 문자·공지 채널을 한 번에 조회한다. */
     public Map<String, Boolean> readableTextChannels(String userId) {
         return grants.readableTextChannels(userId);
+    }
+
+    /** 회원 한 명이 채널 하나에 있는 자리. */
+    public record Seat(String userId, String channelId) {}
+
+    /** 여러 사람이 각자의 서버 채널을 아직 읽을 수 있는지 한 번에 확인한다. 읽을 수 있는 자리만 돌려준다. */
+    public Set<Seat> readableSeats(List<Seat> seats) {
+        return grants.readableSeats(seats);
     }
 
     public boolean can(String userId, String channelId, ChannelPermission permission) {

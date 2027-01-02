@@ -83,6 +83,7 @@ class PrivateChannelTests {
     @Autowired SessionRepository<?> sessions;
     @Autowired JsonMapper json;
     @Autowired ChannelCalls calls;
+    @Autowired ChannelAccess access;
     @MockitoSpyBean RoomEventPublisher events;
     private final HttpClient http = HttpClient.newHttpClient();
     private final List<String> logins = new ArrayList<>();
@@ -319,6 +320,25 @@ class PrivateChannelTests {
                 .isZero();
         join(minjae, VOICE, 201);
         join(neighbor, OPEN, 201);
+    }
+
+    @Test
+    @DisplayName("여러 사람의 자리를 한 번에 확인한 결과는 한 명씩 확인한 결과와 같다")
+    void checksSeatsTogether() {
+        var seats = new ArrayList<ChannelAccess.Seat>();
+        for (var channel : List.of(VOICE, TEXT, OPEN, "c_105_absent")) {
+            for (var user : List.of("owner", "minjae", "haneul", "near", "absent")) {
+                seats.add(new ChannelAccess.Seat("u_105_" + user, channel));
+            }
+        }
+        var expected =
+                seats.stream()
+                        .filter(seat ->
+                                access.can(seat.userId(), seat.channelId(), ChannelPermission.READ))
+                        .toList();
+        // 비공개 채널 두 개는 주인과 민재만, 열린 채널은 네 명 모두 읽는다.
+        assertThat(expected).hasSize(8);
+        assertThat(access.readableSeats(seats)).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test

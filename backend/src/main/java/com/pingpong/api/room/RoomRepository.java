@@ -10,6 +10,7 @@ import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.Consents;
+import com.pingpong.api.server.ChannelAccess;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
@@ -294,7 +295,7 @@ class RoomRepository {
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }
 
-    record VoiceCaller(String channelId, String userId, RoomParticipant participant) {}
+    record VoiceCaller(ChannelAccess.Seat seat, RoomParticipant participant) {}
 
     /** 이 서버의 음성 채널에서 통화 중인 사람. 여러 방을 잠글 때 순서가 엇갈리지 않게 방 ID순으로 준다. */
     List<VoiceCaller> voiceCallers(String serverId) {
@@ -309,8 +310,8 @@ class RoomRepository {
                 .param(serverId)
                 .query((rs, n) ->
                         new VoiceCaller(
-                                rs.getString("voice_channel_id"),
-                                rs.getString("user_id"),
+                                new ChannelAccess.Seat(
+                                        rs.getString("user_id"), rs.getString("voice_channel_id")),
                                 new RoomParticipant(
                                         rs.getString("room_id"), rs.getString("participant_id"))))
                 .list();

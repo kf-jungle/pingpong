@@ -1,8 +1,8 @@
 package com.pingpong.api.room;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.room.RoomRepository.VoiceCaller;
 import com.pingpong.api.server.ChannelAccess;
-import com.pingpong.api.server.ChannelPermission;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,8 +33,11 @@ public class ChannelCalls {
      * 다시 들어올 수 있다.
      */
     public void leaveHidden(String serverId) {
-        for (var caller : rooms.voiceCallers(serverId)) {
-            if (!channels.can(caller.userId(), caller.channelId(), ChannelPermission.READ)) {
+        var callers = rooms.voiceCallers(serverId);
+        if (callers.isEmpty()) return;
+        var readable = channels.readableSeats(callers.stream().map(VoiceCaller::seat).toList());
+        for (var caller : callers) {
+            if (!readable.contains(caller.seat())) {
                 party.leaveWithoutToken(caller.participant(), ParticipantLeaveReason.ACCESS_LOST);
             }
         }
