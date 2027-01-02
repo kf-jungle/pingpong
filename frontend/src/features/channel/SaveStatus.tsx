@@ -1,16 +1,21 @@
 import { Retry } from "./Retry";
 
 /** 서버 설정과 가입 안내의 저장 단추 아래에 보이는 결과. */
-export function SaveStatus({
+export function SaveStatus<T extends object>({
   save,
-  changed,
+  saved,
   outdated,
   refetch,
   describe,
 }: {
-  save: { isPending: boolean; isSuccess: boolean; error: unknown };
-  /** 아직 저장되지 않은 값이 있다. */
-  changed: boolean;
+  save: {
+    isPending: boolean;
+    isSuccess: boolean;
+    error: unknown;
+    variables?: Partial<T>;
+  };
+  /** 서버에서 마지막으로 받은 값. */
+  saved: T;
   /** 마지막으로 다시 받기에 실패해 지금 값을 모른다. */
   outdated: boolean;
   refetch: () => void;
@@ -25,8 +30,10 @@ export function SaveStatus({
         retry={refetch}
       />
     );
-  if (save.error && changed)
-    return <p role="alert">저장하지 못했어요. {describe(save.error)}</p>;
+  const missed = Object.entries(save.variables ?? {}).some(
+    ([key, value]) => value !== undefined && value !== saved[key as keyof T],
+  );
+  if (save.error && missed) return <p role="alert">{describe(save.error)}</p>;
   // 응답이 끊겼어도 다시 받은 값이 보낸 값과 같으면 저장된 것이다.
   return save.isSuccess || save.error ? <p role="status">저장했어요.</p> : null;
 }

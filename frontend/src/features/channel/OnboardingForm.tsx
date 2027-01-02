@@ -46,7 +46,6 @@ export function OnboardingForm({
       welcomeText: welcomeText || null,
     }),
   };
-  const changed = Object.keys(changes).length > 0;
   function change(next: Partial<typeof saved>) {
     save.reset();
     setEdit({ ...edit, ...next });
@@ -111,15 +110,19 @@ export function OnboardingForm({
           누가 들어오면 “하루님이 들어왔어요”와 환영 문구가 이 채널에 올라가요.
         </p>
       )}
-      <button type="submit" className="btn pri" disabled={locked || !changed}>
+      <button
+        type="submit"
+        className="btn pri"
+        disabled={locked || Object.keys(changes).length === 0}
+      >
         {save.isPending ? "저장하는 중…" : "가입 안내 저장"}
       </button>
       <SaveStatus
         save={save}
-        changed={changed}
+        saved={onboarding}
         outdated={outdated}
         refetch={refetch}
-        describe={onboardingError}
+        describe={(error) => "저장하지 못했어요. " + onboardingError(error)}
       />
     </form>
   );

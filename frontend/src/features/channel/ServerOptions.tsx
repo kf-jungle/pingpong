@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
-import { games } from "../room/roomApi";
+import { entryOutcomeUnknown, games } from "../room/roomApi";
 import { Retry } from "./Retry";
 import { SaveStatus } from "./SaveStatus";
 import { ServerCopy } from "./ServerCopy";
@@ -27,6 +27,12 @@ const inviters = [
   { value: "everyone", text: "멤버 누구나" },
   { value: "staff", text: "정해진 사람만" },
 ] as const;
+
+/**
+ * 서버를 더 여는 설정. 저장됐는지 모르면 지금 값을 보고 다시 고르게 한다. 고른 값을 남겨 두면
+ * 그사이 다른 창에서 되돌린 것을 이름만 저장해도 다시 연다.
+ */
+const opening = ["visibility", "membersCanInvite"] as const;
 
 /** 주소에 적힌 서버의 설정. 규칙은 모든 멤버가 읽고 나머지는 소유자만 바꾼다. */
 export function ServerOptions() {
@@ -74,17 +80,27 @@ function Options({
   outdated: boolean;
   refetch: () => void;
 }) {
-  const [edit, setEdit] = useEdits(server);
   const save = useUpdateServer(server.serverId);
   const locked = save.isPending || outdated;
+  const unsure = !locked && save.isError && entryOutcomeUnknown(save.error);
+  const [edit, setEdit] = useEdits(server, unsure ? opening : []);
   const { name, game, visibility, membersCanInvite } = { ...server, ...edit };
+  const missed = (key: keyof ServerChanges) =>
+    unsure &&
+    save.variables[key] !== undefined &&
+    save.variables[key] !== server[key];
+  const reselect = [
+    missed("visibility") &&
+      `바꾼 공개 여부가 반영되지 않았어요. 지금은 ${server.visibility === "public" ? "공개" : "비공개"} 서버예요.`,
+    missed("membersCanInvite") &&
+      `바꾼 초대 설정이 반영되지 않았어요. 지금은 ${server.membersCanInvite ? "멤버 누구나" : "정해진 사람만"} 초대할 수 있어요.`,
+  ].filter(Boolean);
   const changes: ServerChanges = {
     ...(name.trim() !== server.name && { name: name.trim() }),
     ...(game !== server.game && { game }),
     ...(visibility !== server.visibility && { visibility }),
     ...(membersCanInvite !== server.membersCanInvite && { membersCanInvite }),
   };
-  const changed = Object.keys(changes).length > 0;
   function change(value: ServerChanges) {
     save.reset();
     setEdit({ ...edit, ...value });
@@ -166,15 +182,23 @@ function Options({
                 : "")}
         </p>
       </div>
-      <button type="submit" className="btn pri" disabled={locked || !changed}>
+      <button
+        type="submit"
+        className="btn pri"
+        disabled={locked || Object.keys(changes).length === 0}
+      >
         {save.isPending ? "저장하는 중…" : "저장"}
       </button>
       <SaveStatus
         save={save}
-        changed={changed}
+        saved={server}
         outdated={outdated}
         refetch={refetch}
-        describe={serverError}
+        describe={(error) =>
+          reselect.length > 0
+            ? [...reselect, "바꾸려면 다시 골라 주세요."].join(" ")
+            : "저장하지 못했어요. " + serverError(error)
+        }
       />
     </form>
   );
