@@ -51,12 +51,14 @@ const setTerms = z.object({
         source_lang: langSchema,
         meaning: z.string().nullable(),
         translations: z.record(z.string(), z.string()),
+        alias_of: z.string().nullable(),
       })
       .transform((v) => ({
         sourceText: v.source_text,
         sourceLang: v.source_lang,
         meaning: v.meaning,
         translations: v.translations,
+        aliasOf: v.alias_of,
       })),
   ),
 });

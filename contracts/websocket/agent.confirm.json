@@ -1,0 +1,7 @@
+{
+  "type": "agent.confirm",
+  "data": {
+    "command_id": "cmd_3",
+    "answer": "yes"
+  }
+}

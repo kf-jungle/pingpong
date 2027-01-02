@@ -31,10 +31,18 @@ public class AiQuota {
      * @param personId 회원 ID 또는 게스트 ID
      */
     public void use(String personId) {
+        use(personId, 1);
+    }
+
+    /** 함께 부를 횟수를 한꺼번에 센다. 다 부를 수 없으면 하나도 세지 않는다. */
+    public void use(String personId, int times) {
         var key = "ai_usage:" + LocalDate.now(ZONE) + ":" + personId;
         // 만료를 함께 정한 키를 먼저 만든다. 자정에 세는 도중 지워지면 만료 없는 키가 새로 생기므로 하루보다 길게 둔다.
         redis.opsForValue().setIfAbsent(key, "0", Duration.ofDays(2));
-        var used = redis.opsForValue().increment(key);
-        if (used != null && used > DAILY_LIMIT) throw new ApiException(ErrorCode.AI_LIMIT_REACHED);
+        var used = redis.opsForValue().increment(key, times);
+        if (used != null && used > DAILY_LIMIT) {
+            redis.opsForValue().decrement(key, times);
+            throw new ApiException(ErrorCode.AI_LIMIT_REACHED);
+        }
     }
 }

@@ -97,8 +97,9 @@ class GlossarySets {
             jdbc.sql(
                             """
                             INSERT INTO glossary_set_terms
-                                (glossary_set_id, game, source_text, source_lang, meaning, translations)
-                            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb))
+                                (glossary_set_id, game, source_text, source_lang, meaning, translations,
+                                 alias_nickname, alias_user_id)
+                            VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?)
                             """)
                     .param(setId)
                     .param(term.game())
@@ -106,6 +107,8 @@ class GlossarySets {
                     .param(term.sourceLang())
                     .param(term.meaning())
                     .param(json.writeValueAsString(term.translations()))
+                    .param(term.aliasOf() == null ? null : term.aliasOf().nickname())
+                    .param(term.aliasOf() == null ? null : term.aliasOf().userId())
                     .update();
         }
         return setId;
@@ -117,14 +120,17 @@ class GlossarySets {
 
     /** 방 용어와 저장한 용어는 내용을 담는 열이 같다. */
     static TermEntry toEntry(ResultSet row, JsonMapper json) throws SQLException {
+        var nickname = row.getString("alias_nickname");
         return new TermEntry(
                 row.getString("game"),
                 row.getString("source_text"),
                 row.getString("source_lang"),
                 row.getString("meaning"),
                 json.readValue(
-                        row.getString("translations"),
-                        new TypeReference<Map<String, String>>() {}));
+                        row.getString("translations"), new TypeReference<Map<String, String>>() {}),
+                nickname == null
+                        ? null
+                        : new TermEntry.AliasOwner(nickname, row.getString("alias_user_id")));
     }
 
     private static GlossarySetResponse toResponse(ResultSet row, int index) throws SQLException {

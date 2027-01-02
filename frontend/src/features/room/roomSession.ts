@@ -19,6 +19,7 @@ import {
 import { useSession } from "./session";
 import { useReadAloud } from "../agent/readAloud";
 import type {
+  AgentConfirm,
   AgentReply,
   ClientCommand,
   InterpretationStatus,
@@ -84,6 +85,8 @@ export type RoomSessionState = {
   closedChecks: string[];
   /** 음성 명령의 마지막 질문이나 결과. 나에게만 온다. */
   agentReply: AgentReply | null;
+  /** 음성 명령이 확인을 기다리는 용어. 답했으면 결과가 올 때까지 남겨 둔다. */
+  agentConfirm: (AgentConfirm & { answered: boolean }) | null;
 };
 
 const initialSessionState: RoomSessionState = {
@@ -118,6 +121,7 @@ const initialSessionState: RoomSessionState = {
   utteranceChecks: [],
   closedChecks: [],
   agentReply: null,
+  agentConfirm: null,
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -133,6 +137,21 @@ let sessionGeneration = 0;
 /** 이 방에서 실행한 음성 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
 const commandResults = new Map<string, object>();
 let refresh: (() => Promise<void>) | null = null;
+
+/** 음성 명령의 확인 요청에 답한다. 답이 닿지 않으면 서버가 10초 뒤에 저장하지 않고 끝낸다. */
+export function answerAgentConfirm(commandId: string, yes: boolean) {
+  const { agentConfirm } = useRoomSession.getState();
+  if (agentConfirm?.commandId !== commandId || agentConfirm.answered) return;
+  const sent = activeSocket?.send("agent.confirm", {
+    command_id: commandId,
+    answer: yes ? "yes" : "no",
+  });
+  // 다시 연결하는 중이라 보내지 못했으면 연결된 뒤 다시 누를 수 있게 둔다.
+  if (!sent) return;
+  useRoomSession.setState({
+    agentConfirm: { ...agentConfirm, answered: true },
+  });
+}
 
 export function refreshRoomSession() {
   return refresh?.();
@@ -604,9 +623,34 @@ function applyRoomEvent(
     case "agent.reply":
       // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
       return event.data.text === null &&
-        event.data.commandId !== state.agentReply?.commandId
+        event.data.commandId !== state.agentReply?.commandId &&
+        event.data.commandId !== state.agentConfirm?.commandId
         ? {}
-        : { agentReply: event.data };
+        : {
+            agentReply: event.data,
+            // 답했거나 시간이 지나 끝난 질문의 확인 창을 닫는다.
+            ...(event.data.commandId === state.agentConfirm?.commandId && {
+              agentConfirm: null,
+            }),
+          };
+    case "agent.confirm_request":
+      // 번역은 이미 띄운 질문에 채운다. 그사이 끝난 질문이 늦게 온 번역 때문에 다시 뜨거나 새 질문을 가리지 않게 한다.
+      if (
+        event.data.translations &&
+        event.data.commandId !== state.agentConfirm?.commandId
+      )
+        return {};
+      return {
+        // 앞 명령의 답이 질문 옆에 남으면 이 질문의 답처럼 보인다.
+        agentReply: null,
+        agentConfirm: {
+          ...event.data,
+          // 답한 뒤에 늦게 온 번역이 답을 다시 묻지 않게 한다.
+          answered:
+            event.data.commandId === state.agentConfirm?.commandId &&
+            state.agentConfirm.answered,
+        },
+      };
     case "client.command":
     case "glossary.updated":
     case "auth.ok":
