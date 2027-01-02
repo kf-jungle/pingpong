@@ -57,6 +57,7 @@ function RoleForm({
           manageMembers: values.has("members"),
           manageChannels: values.has("channels"),
           createInvites: values.has("invites"),
+          manageGlossary: values.has("glossary"),
         };
         if (!role) return onSave(details);
 
@@ -71,6 +72,8 @@ function RoleForm({
           patch.manageChannels = details.manageChannels;
         if (details.createInvites !== role.createInvites)
           patch.createInvites = details.createInvites;
+        if (details.manageGlossary !== role.manageGlossary)
+          patch.manageGlossary = details.manageGlossary;
         if (!Object.keys(patch).length) return onCancel();
         onSave(patch);
       }}
@@ -122,6 +125,14 @@ function RoleForm({
             />
             초대하기
           </label>
+          <label>
+            <input
+              type="checkbox"
+              name="glossary"
+              defaultChecked={role?.manageGlossary}
+            />
+            용어집 관리
+          </label>
         </div>
         <div className="role-options">
           <button type="button" onClick={onCancel}>
@@ -136,10 +147,19 @@ function RoleForm({
   );
 }
 
-function permissions(members: boolean, channels: boolean, invites: boolean) {
+const permissionNames = {
+  manageMembers: "멤버 관리",
+  manageChannels: "채널 관리",
+  createInvites: "초대하기",
+  manageGlossary: "용어집 관리",
+};
+/** 맡은 역할 중 하나라도 허용하는 권한을 모두 적는다. */
+function permissions(roles: RoleDetails[]) {
+  const keys = Object.keys(permissionNames) as (keyof typeof permissionNames)[];
   return (
-    [members && "멤버 관리", channels && "채널 관리", invites && "초대하기"]
-      .filter(Boolean)
+    keys
+      .filter((key) => roles.some((role) => role[key]))
+      .map((key) => permissionNames[key])
       .join(" · ") || "관리 권한 없음"
   );
 }
@@ -254,8 +274,9 @@ export function ServerRoles({ serverId }: { serverId: string }) {
       </p>
       <small>
         멤버 관리는 자신보다 낮은 멤버에게만, 채널 관리는 기존 채널에만
-        적용돼요. 초대하기는 서버 초대 링크를 만들고 볼 수 있어요. 역할 변경은
-        서버 소유자만 가능해요.
+        적용돼요. 초대하기는 서버 초대 링크를 만들고 볼 수 있어요. 용어집 관리는
+        서버 용어집을 저장하고 지울 수 있어요. 역할 변경은 서버 소유자만
+        가능해요.
       </small>
       {busy ? (
         <p role="status">
@@ -280,13 +301,7 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                     <Dot color={role.color} />
                     {role.name}
                   </b>
-                  <small>
-                    {permissions(
-                      role.manageMembers,
-                      role.manageChannels,
-                      role.createInvites,
-                    )}
-                  </small>
+                  <small>{permissions([role])}</small>
                 </span>
                 {owner && (
                   <div className="role-options">
@@ -365,12 +380,10 @@ export function ServerRoles({ serverId }: { serverId: string }) {
                       <b>{name}</b>
                       <small>
                         {m.role === "admin"
-                          ? "관리자 · 멤버 관리 · 채널 관리 · 초대하기"
-                          : permissions(
-                              assigned.some((r) => r.manageMembers),
-                              assigned.some((r) => r.manageChannels),
-                              assigned.some((r) => r.createInvites),
-                            )}
+                          ? ["관리자", ...Object.values(permissionNames)].join(
+                              " · ",
+                            )
+                          : permissions(assigned)}
                       </small>
                     </span>
                     <div className="role-options">

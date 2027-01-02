@@ -44,6 +44,7 @@ class RoomStateServiceTests {
 
     @AfterEach
     void cleanUp() {
+        db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
         redis.delete(List.of(STATE, GLOSSARY + 1, GLOSSARY + 2, GLOSSARY + 3));
@@ -231,6 +232,61 @@ class RoomStateServiceTests {
                 .containsExactlyInAnyOrder("state_p1", "state_p2");
     }
 
+    private void addTerm(String game, String word) {
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations)
+                VALUES (?, 'state_p1', ?, ?, 'ko', '{"en":"test"}')
+                """,
+                ROOM,
+                game,
+                word);
+    }
+
+    private List<String> glossaryWords() {
+        return json.readTree(redis.opsForValue().get(GLOSSARY + 1))
+                .required("terms")
+                .valueStream()
+                .map(term -> term.required("source_text").asString())
+                .toList();
+    }
+
+    @Test
+    @DisplayName("게임을 바꾼 방의 상태가 사라지면 지금 게임의 기본 용어와 방 용어로 복원한다")
+    void recoversGlossaryOfCurrentGame() {
+        tx.executeWithoutResult(status -> create());
+        var first = glossaryWords();
+        assertThat(first).contains("확킬");
+        addTerm("pubg", "앞 게임 말");
+        addTerm("valorant", "지금 게임 말");
+        addTerm(null, "모든 게임 말");
+        db.update("UPDATE rooms SET game = 'valorant' WHERE room_id = ?", ROOM);
+        redis.delete(STATE);
+
+        tx.executeWithoutResult(status -> {
+            join(2);
+            // 입장이 취소될 수 있으므로 확정하기 전에는 용어집도 그대로 둔다.
+            assertThat(glossaryWords()).isEqualTo(first);
+        });
+
+        assertThat(state().required("game").asString()).isEqualTo("valorant");
+        assertThat(state().required("glossary_version").intValue()).isOne();
+        assertThat(glossaryWords()).contains("지금 게임 말", "모든 게임 말").doesNotContain("앞 게임 말", "확킬");
+    }
+
+    @Test
+    @DisplayName("방 상태와 용어집이 모두 사라져도 다음 입장을 막지 않고 둘 다 복원한다")
+    void recoversWhenGlossaryIsAlsoGone() {
+        tx.executeWithoutResult(status -> create());
+        var first = glossaryWords();
+        redis.delete(List.of(STATE, GLOSSARY + 1));
+
+        tx.executeWithoutResult(status -> join(2));
+
+        assertThat(state().required("participants").size()).isEqualTo(2);
+        assertThat(glossaryWords()).isEqualTo(first);
+    }
+
     @Test
     @DisplayName("방 상태가 없어도 용어집 변경을 확정하면 참여자와 지정한 버전을 공개한다")
     void recoversMissingStateOnGlossaryChange() {
@@ -279,6 +335,21 @@ class RoomStateServiceTests {
                         assertThat(state().required("participants"))
                                 .extracting(member -> member.required("participant_id").asString())
                                 .containsExactlyInAnyOrder("state_p1", "state_p2"));
+    }
+
+    @Test
+    @DisplayName("입장 공개를 다시 시도하는 사이 방 상태를 복구해도 앞 게임의 용어집 번호로 돌아가지 않는다")
+    void keepsRestoredGlossaryWhenRetryingJoin() {
+        tx.executeWithoutResult(status -> create());
+        addGlossary(2);
+        service.updateGlossaryVersion(ROOM, 2);
+        failPublication(() -> join(2));
+        db.update("UPDATE rooms SET game = 'valorant' WHERE room_id = ?", ROOM);
+        redis.delete(STATE);
+
+        await().atMost(5, TimeUnit.SECONDS).until(() -> redis.hasKey(STATE));
+        assertThat(state().required("game").asString()).isEqualTo("valorant");
+        assertThat(state().required("glossary_version").intValue()).isOne();
     }
 
     @Test

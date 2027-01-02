@@ -8,6 +8,7 @@
       "manage_members": true,
       "manage_channels": false,
       "create_invites": false,
+      "manage_glossary": false,
       "position": 1
     },
     {
@@ -17,6 +18,7 @@
       "manage_members": false,
       "manage_channels": true,
       "create_invites": false,
+      "manage_glossary": false,
       "position": 2
     }
   ]

@@ -119,6 +119,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "room.updated.json",
     "participant.updated.json",
     "glossary.updated.json",
+    "glossary.updated.reload.json",
     "interpretation.status.json",
     "voice_clone.status.json",
     "utterance.reported.json",
@@ -874,7 +875,13 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RoomRealtime />
-        <RoomGlossary session={session} speakLang="ko" game="pubg" map={null} />
+        <RoomGlossary
+          session={session}
+          speakLang="ko"
+          game="pubg"
+          map={null}
+          host
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -893,6 +900,14 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
   });
   expect(reads()).toBe(2);
 
+  // 용어집을 통째로 불러왔을 때도 다시 읽는다.
+  await act(async () => {
+    sockets[0].emitMessage(
+      loadContract("websocket/glossary.updated.reload.json"),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(3);
   await act(async () => {
     sockets[0].emitClose(1006);
     await vi.advanceTimersByTimeAsync(1000);
@@ -900,7 +915,28 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     sockets[1].emitMessage(auth);
     await vi.advanceTimersByTimeAsync(5);
   });
-  expect(reads()).toBe(3);
+  expect(reads()).toBe(4);
+
+  // 게임이 바뀌면 숨거나 다시 보이는 용어가 있다.
+  const { room } = useRoomSession.getState();
+  await act(async () => {
+    sockets[1].emitMessage(
+      JSON.stringify({
+        type: "room.updated",
+        data: {
+          room: {
+            ...JSON.parse(loadContract("room/detail.response.json")).room,
+            name: room!.name,
+            game: "valorant",
+            map: null,
+          },
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(useRoomSession.getState().room?.game).toBe("valorant");
+  expect(reads()).toBe(5);
 });
 
 test("통역 확인 요청을 한 번만 쌓고, 방이 끝나면 대화 내용을 지운다", async () => {
