@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>PingPong · 게임 혼합음 실험</title>
+    <link rel="stylesheet" href="panel.css" />
+    <link rel="stylesheet" href="lab.css" />
+    <script type="module" src="lab.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="../tray.png" width="30" height="30" alt="PingPong" />
+      <h1>게임 혼합음 실험</h1>
+    </header>
+    <main>
+      <p class="caution">
+        녹화 파일로만 비교합니다. 배경에 목소리가 남을 수 있습니다.
+      </p>
+      <input
+        id="file"
+        type="file"
+        accept="audio/*,video/mp4,video/webm,video/quicktime"
+        hidden
+      />
+      <button id="browse" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path
+            d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 6v12a2 2 0 0 0 2 2h14l3-10H6L3 19"
+          />
+        </svg>
+        <span id="name">녹화 파일 선택</span>
+      </button>
+      <p id="hint">
+        사용 허락을 받은 30초 이내 파일을 선택하세요. PC에서만 분석하고 저장하지
+        않습니다.
+      </p>
+      <div class="languages">
+        <label
+          >원래 언어<select id="source">
+            <option value="en">영어</option>
+            <option value="zh">중국어</option>
+            <option value="ko">한국어</option>
+          </select></label
+        >
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 12h16m-6-6 6 6-6 6" />
+        </svg>
+        <label
+          >들을 언어<select id="target">
+            <option value="ko">한국어</option>
+            <option value="en">영어</option>
+            <option value="zh">중국어</option>
+          </select></label
+        >
+      </div>
+      <label class="method"
+        >분리 모델
+        <select id="preset">
+          <option value="precise">Bandit v2 · 정밀 분리 (긴 구간 + 1초)</option>
+          <option value="bandit">Bandit v2 · 긴 구간</option>
+          <option value="bandit80">Bandit v2 · 80ms</option>
+          <option value="bandit40">Bandit v2 · 40ms</option>
+          <option value="dpdf">DPDFNet2 · 10ms</option>
+        </select>
+      </label>
+      <section id="comparison" hidden>
+        <div class="row">
+          <h2>같은 구간 비교</h2>
+          <span id="clock"></span>
+        </div>
+        <div class="tracks" role="group" aria-label="들을 소리">
+          <button data-track="original" aria-pressed="false">원본</button>
+          <button data-track="voice" aria-pressed="false">목소리</button>
+          <button data-track="background" aria-pressed="true">게임 배경</button>
+          <button data-track="translated" aria-pressed="false">
+            배경 + 통역
+          </button>
+        </div>
+        <div class="seek">
+          <canvas width="920" height="96" aria-hidden="true"></canvas>
+          <input
+            id="position"
+            type="range"
+            min="0"
+            value="0"
+            step=".01"
+            aria-label="재생 위치"
+          />
+        </div>
+        <p id="translation" aria-live="polite"></p>
+      </section>
+      <p id="info" role="status"></p>
+      <p id="notice" role="alert" hidden></p>
+    </main>
+    <footer>
+      <button id="back">닫기</button
+      ><button id="start" disabled>분리하기</button>
+    </footer>
+  </body>
+</html>
