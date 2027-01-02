@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 # 시간은 모두 임시값이다. 실제 명령을 연결해 잰 뒤 정한다.
 # 호출어만 부른 뒤 이 시간 안에 시작한 말을 명령으로 본다.
+# 동의 안내(`roomEntryNotice.ts`)에도 적은 시간이라, 늘리면 안내와 그 버전을 함께 고친다.
 CALL_SECONDS = 5
 # API 서버는 10초 동안 답이 없으면 질문을 끝내고 알린다. 그 알림을 잃어도 이때부터는 대화로 본다.
 ANSWER_SECONDS = 12
@@ -44,6 +45,7 @@ _CALLING = {lang: re.compile(rf"(?:{call}|\W)*", re.IGNORECASE) for lang, call i
 _SENTENCE_END = re.compile(r"[?!。？！]+|(?<!\.)\.(?![.\d])(?!(?<=[a-z]\.)[a-z])", re.IGNORECASE)
 
 _NOT_FOUND = "COMMAND_NOT_FOUND"
+_EXPIRED = "CONFIRM_EXPIRED"
 _RESULT_UNKNOWN = "RESULT_UNKNOWN"
 # 아래 둘은 워커 안에서만 쓴다.
 _FAILED = "FAILED"
@@ -59,7 +61,7 @@ _MESSAGES = {
         "ja": "コマンドを聞き取れませんでした。もう一度お願いします。",
         "zh": "没有听懂指令，请再说一遍。",
     },
-    "CONFIRM_EXPIRED": {
+    _EXPIRED: {
         "ko": "확인 시간이 지났어요. 다시 불러 주세요.",
         "en": "That question has expired. Please call me again.",
         "ja": "確認の時間が過ぎました。もう一度呼んでください。",
@@ -267,8 +269,11 @@ class VoiceCommands:
             return False
         if response.state in _WAITING_STATES and response.command_id in self._ended:
             return True  # 끝났다는 알림이 먼저 왔다. 이제 답할 수 없는 질문이므로 읽지 않는다.
+        expired = asked and response.code == _EXPIRED
+        if expired and _looks_like_talk(speech.command):
+            return False  # 말하는 사이에 질문이 끝났다. 길면 답이 아니라 팀에 한 말로 본다.
         reply = response.reply or _message(speaker, response.code)
-        unjudged = asked and response.command_id is None
+        unjudged = asked and (expired or response.command_id is None)
         talk = unjudged and _looks_like_talk(speech.command)
         if unjudged and not talk and not is_late():
             reply = Reply(f"{reply.text} {_message(speaker, _DROPPED).text}", reply.lang)

@@ -417,7 +417,7 @@ def test_읽을_말이_없는_결과는_조용히_끝낸다() -> None:
             assert await _send(commands, Speech("", "원음 꺼 줘", called=True))
             assert not api.said
             assert await _send(commands, Speech("", "응"), _turn())
-            assert api.heard == [EXPIRED]
+            assert api.heard == [f"{EXPIRED} {DROPPED}"]
 
     _run(check)
 
