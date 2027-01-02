@@ -1,21 +1,22 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
-import { gameName, games, languages } from "../room/roomApi";
+import { GameCover } from "../party/GameCover";
+import { GameTabs } from "../party/GameTabs";
+import { gameName, languages } from "../room/roomApi";
 import {
   discoverServers,
   joinPublicServer,
   maxPublicServers,
   publicJoinError,
+  type PublicServer,
   type ServerFilters,
 } from "./publicServerApi";
 import { Retry } from "./Retry";
 import { maxNameLength, serverPath, useServers } from "./serverApi";
 import { useServerJoin } from "./useServerJoin";
-// 공개 파티 목록과 같은 모양을 쓴다.
-import "../party/home.css";
 import "./serverSearch.css";
 
 const everything: ServerFilters = { name: "", game: "", official: false };
@@ -54,8 +55,27 @@ function Search({ userId }: { userId: string }) {
     join.reset();
     setFilters({ ...filters, name: name.trim(), ...change });
   }
+  function enter(server: PublicServer) {
+    // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
+    if (
+      !window.confirm(
+        `'${server.name}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.`,
+      )
+    )
+      return;
+    join.mutate(server.serverId, {
+      onSuccess: ({ serverId }) =>
+        void navigate(serverPath(serverId), { state: { openMenu: true } }),
+      // 그사이 비공개로 바뀐 서버를 목록에서 지운다.
+      onError: () => void found.refetch(),
+    });
+  }
+  const joined = (server: PublicServer) =>
+    !!mine.data?.some((my) => my.serverId === server.serverId);
+  const open = found.data?.filter(joined) ?? [];
+  const others = found.data?.filter((server) => !joined(server)) ?? [];
   return (
-    <section className="public-parties server-found" aria-label="공개 서버">
+    <>
       <form
         className="server-search"
         role="search"
@@ -79,19 +99,6 @@ function Search({ userId }: { userId: string }) {
         <button type="submit" className="btn" disabled={busy}>
           찾기
         </button>
-        <select
-          aria-label="게임"
-          disabled={busy}
-          value={filters.game}
-          onChange={(event) => search({ game: event.target.value })}
-        >
-          <option value="">모든 게임</option>
-          {Object.entries(games).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
         <label>
           <input
             type="checkbox"
@@ -102,13 +109,19 @@ function Search({ userId }: { userId: string }) {
           공식 서버만
         </label>
       </form>
+      <GameTabs
+        value={filters.game}
+        disabled={busy}
+        onChange={(game) => search({ game })}
+      />
       {join.error && <p role="alert">{publicJoinError(join.error)}</p>}
       {found.isError ? (
         <Retry
           text="공개 서버를 불러오지 못했어요."
           retry={() => void found.refetch()}
         />
-      ) : found.isPending ? (
+      ) : // 내 서버를 알기 전에 그리면 카드가 공개 서버에서 참여 중으로 옮겨 간다.
+      found.isPending || mine.isPending ? (
         <p role="status">공개 서버를 찾고 있어요.</p>
       ) : found.data.length === 0 ? (
         <p role="status">
@@ -117,72 +130,89 @@ function Search({ userId }: { userId: string }) {
             : "아직 공개 서버가 없어요."}
         </p>
       ) : (
-        <ul aria-busy={found.isFetching}>
-          {found.data.map((server) => (
-            <li key={server.serverId}>
-              <div>
-                <strong>{server.name}</strong>
-                {server.official && (
-                  <span className="server-official">
-                    <BadgeCheck size={15} aria-hidden="true" />
-                    공식
-                  </span>
-                )}
-                <p>
-                  {[
-                    server.game && gameName(server.game),
-                    ...server.langs.map((lang) => languages[lang]),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              <span>멤버 {server.memberCount}명</span>
-              {mine.data?.some((my) => my.serverId === server.serverId) ? (
-                <Link
-                  className="btn"
-                  to={serverPath(server.serverId)}
-                  state={{ openMenu: true }}
-                  aria-label={server.name + " 열기"}
-                >
-                  열기
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="btn pri"
-                  disabled={busy}
-                  aria-label={server.name + " 참여하기"}
-                  onClick={() => {
-                    // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
-                    if (
-                      !window.confirm(
-                        `'${server.name}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.`,
-                      )
-                    )
-                      return;
-                    join.mutate(server.serverId, {
-                      onSuccess: ({ serverId }) =>
-                        void navigate(serverPath(serverId), {
-                          state: { openMenu: true },
-                        }),
-                      // 그사이 비공개로 바뀐 서버를 목록에서 지운다.
-                      onError: () => void found.refetch(),
-                    });
-                  }}
-                >
-                  {busy && join.variables === server.serverId
-                    ? "들어가는 중…"
-                    : "참여하기"}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <Cards title="참여 중" servers={open}>
+            {(server) => (
+              <Link
+                className="btn blk"
+                to={serverPath(server.serverId)}
+                state={{ openMenu: true }}
+                aria-label={server.name + " 열기"}
+              >
+                열기
+              </Link>
+            )}
+          </Cards>
+          <Cards title="공개 서버" servers={others}>
+            {(server) => (
+              <button
+                type="button"
+                className="btn blk pri"
+                disabled={busy}
+                aria-label={server.name + " 참여하기"}
+                onClick={() => enter(server)}
+              >
+                {busy && join.variables === server.serverId
+                  ? "들어가는 중…"
+                  : "참여하기"}
+              </button>
+            )}
+          </Cards>
+        </>
       )}
       {(found.data?.length ?? 0) >= maxPublicServers && (
         <p>{maxPublicServers}개까지만 보여요. 이름이나 게임으로 좁혀 보세요.</p>
       )}
+    </>
+  );
+}
+
+function Cards({
+  title,
+  servers,
+  children,
+}: {
+  title: string;
+  servers: PublicServer[];
+  children: (server: PublicServer) => ReactNode;
+}) {
+  if (servers.length === 0) return null;
+  return (
+    <section className="server-cards" aria-label={title}>
+      <h2>
+        {title} {servers.length}
+      </h2>
+      <ul className="dsc">
+        {servers.map((server) => (
+          <li key={server.serverId}>
+            <GameCover game={server.game} />
+            <span className="rb" aria-hidden="true">
+              {[...server.name.trim()][0]}
+            </span>
+            <div className="server-name">
+              <b>{server.name}</b>
+              {server.official && (
+                <span className="server-official">
+                  <BadgeCheck size={15} aria-hidden="true" />
+                  공식
+                </span>
+              )}
+            </div>
+            <p className="mut">
+              {server.game ? gameName(server.game) : "게임을 정하지 않음"}
+            </p>
+            <p className="gin">
+              <span>멤버 {server.memberCount}명</span>
+              {server.langs.map((lang) => (
+                <span className="lang" key={lang}>
+                  {languages[lang]}
+                </span>
+              ))}
+            </p>
+            {children(server)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
