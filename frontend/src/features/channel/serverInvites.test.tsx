@@ -74,7 +74,11 @@ beforeEach(() => {
     "GET /servers/s_1": () => Response.json(contract("detail.response")),
     "GET /servers/s_1/invites": () => Response.json(list),
     "GET /server-invites/Qm4Zt8": () =>
-      Response.json(contract("invite-preview.response")),
+      Response.json({
+        ...contract("invite-preview.response"),
+        rules: null,
+        rules_version: 0,
+      }),
   };
   vi.stubGlobal(
     "fetch",
@@ -213,6 +217,12 @@ function joinWithSettings(...answer: (() => Response | Promise<Response>)[]) {
   setup("/s/Qm4Zt8");
   return settings;
 }
+/** 화면을 연 회원(u_1)과 동의한 규칙의 번호 */
+const agreement = (rules?: number) => ({
+  ...contract("join.request"),
+  expected_user_id: "u_1",
+  rules_version: rules,
+});
 const joinedSettings = () =>
   notificationSettings([
     {
@@ -235,7 +245,118 @@ test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연�
   await screen.findByRole("heading", { name: "모집" });
   expect(location.pathname).toBe("/screens/channel-text");
   expect(new URLSearchParams(location.search).get("server_id")).toBe("s_1");
-  expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
+  expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", agreement()]]);
+});
+
+test("초대받은 서버에 규칙이 있으면 지금 규칙에 동의해야 들어간다", async () => {
+  const preview = contract("invite-preview.response");
+  answers["GET /server-invites/Qm4Zt8"] = () => Response.json(preview);
+  answers["GET /servers"] = () => Response.json({ items: [] });
+  joinWithSettings();
+  const enter = answers["POST /server-invites/Qm4Zt8/join"];
+  answers["POST /server-invites/Qm4Zt8/join"] = () => {
+    answers["GET /server-invites/Qm4Zt8"] = () =>
+      Response.json({ ...preview, rules: "새로 바뀐 규칙", rules_version: 3 });
+    answers["POST /server-invites/Qm4Zt8/join"] = enter;
+    return fail("SERVER_RULES_NOT_AGREED", 409)();
+  };
+  await screen.findByText(preview.rules);
+  const agree = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "규칙을 읽었고 동의해요",
+  });
+  const join = screen.getByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  fireEvent.click(join);
+
+  await screen.findByText("새로 바뀐 규칙");
+  screen.getByText(/다시 읽고 동의해 주세요/);
+  expect(agree.checked).toBe(false);
+  expect(join.disabled).toBe(true);
+  fireEvent.click(agree);
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([
+    ["POST /server-invites/Qm4Zt8/join", agreement(2)],
+    ["POST /server-invites/Qm4Zt8/join", agreement(3)],
+  ]);
+});
+
+test("이미 들어온 멤버가 초대를 열면 규칙에 다시 동의받지 않는다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  const list = delayedResponse();
+  const mine = answers["GET /servers"];
+  answers["GET /servers"] = () => list.promise;
+  joinWithSettings();
+  const join = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  // 멤버인지 알기 전에는 묻지도 들여보내지도 않는다.
+  expect(join.disabled).toBe(true);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  list.resolve(await mine());
+  await waitFor(() => expect(join.disabled).toBe(false));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", agreement()]]);
+});
+
+test("초대를 보는 사이 서버에서 나가게 됐으면 규칙에 동의받고 다시 들어간다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  joinWithSettings();
+  const enter = answers["POST /server-invites/Qm4Zt8/join"];
+  answers["POST /server-invites/Qm4Zt8/join"] = fail(
+    "SERVER_RULES_NOT_AGREED",
+    409,
+  );
+  const join = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  await waitFor(() => expect(join.disabled).toBe(false));
+  fireEvent.click(join);
+  fireEvent.click(
+    await screen.findByRole("checkbox", { name: "규칙을 읽었고 동의해요" }),
+  );
+  answers["POST /server-invites/Qm4Zt8/join"] = enter;
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([
+    ["POST /server-invites/Qm4Zt8/join", agreement()],
+    ["POST /server-invites/Qm4Zt8/join", agreement(2)],
+  ]);
+});
+
+test("다른 탭에서 계정이 바뀌어 거절되면 이유를 알린다", async () => {
+  joinWithSettings();
+  answers["POST /server-invites/Qm4Zt8/join"] = fail("FORBIDDEN", 403);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await screen.findByText(/로그인한 계정이 바뀌었어요/);
+  expect(location.pathname).toBe("/s/Qm4Zt8");
+});
+
+test("차단된 사람은 들어가지 못하고 이유를 본다", async () => {
+  joinWithSettings();
+  answers["POST /server-invites/Qm4Zt8/join"] = fail("SERVER_BANNED", 403);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await screen.findByText("이 서버에서 차단되어 들어갈 수 없어요.");
+  expect(location.pathname).toBe("/s/Qm4Zt8");
+});
+
+test("로그인하지 않아도 규칙을 읽지만 동의는 로그인한 뒤에 한다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  setup("/s/Qm4Zt8", false);
+  await screen.findByText(contract("invite-preview.response").rules);
+  expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
 test("가입하면 새 서버의 채널을 볼 수 있게 된 뒤에 그 서버를 연다", async () => {
@@ -264,7 +385,7 @@ test("가입 전에 보낸 조회가 늦게 끝나도 새 서버의 채널을 �
     await screen.findByRole("button", { name: "서버에 들어가기" }),
   );
   await waitFor(() =>
-    expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]),
+    expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", agreement()]]),
   );
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
   before.resolve(notificationSettings([]));

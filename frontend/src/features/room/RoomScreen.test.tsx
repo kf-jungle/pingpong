@@ -532,7 +532,11 @@ test("배포 방에서 방 나가기와 통화만 종료를 구분하고 통화�
   for (const name of ["통역", "화면 공유", "용어집 열기", "목소리 설정 열기"]) {
     expect(tools.contains(button(name))).toBe(true);
   }
+  // 화면을 고를 수 없는 브라우저에서는 눌러도 되는 것처럼 보이지 않게 한다.
   expect(button("화면 공유").disabled).toBe(true);
+  expect(button("화면 공유").title).toBe(
+    "이 브라우저에서는 화면을 공유할 수 없어요.",
+  );
   act(() => {
     const call = useRoomCall.getState().call!;
     useRoomCall.setState({ call: { ...call, connection: "reconnecting" } });
@@ -554,6 +558,58 @@ test("배포 방에서 방 나가기와 통화만 종료를 구분하고 통화�
   expect(screen.getByRole("dialog", { name: "방 설정" })).toBeDefined();
   expect(useRoomCall.getState().call).toBeNull();
   expect(useSession.getState().current?.roomId).toBe(current.roomId);
+});
+
+test("화면 공유 창은 720p·30과 소리 켬으로 열리고, 공유하는 사람의 화면을 골라 본다", async () => {
+  vi.stubEnv("DEV", false);
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    userAgent: navigator.userAgent,
+    mediaDevices: {
+      getDisplayMedia: vi.fn(),
+      getSupportedConstraints: () => ({ restrictOwnAudio: true }),
+    },
+  });
+  useSession.setState({ current: { ...current } });
+  mockCurrentRoom();
+  openRoom("/rooms/current");
+  await screen.findByRole("button", { name: "통화 연결" });
+  const call = {
+    connection: "connected" as const,
+    micOn: false,
+    interpretation: "off" as const,
+    soundBlocked: false,
+    speaking: [],
+    volumes: {},
+  };
+  act(() => useRoomCall.setState({ call }));
+  fireEvent.click(screen.getByRole("button", { name: "화면 공유" }));
+  const dialog = within(screen.getByRole("dialog", { name: "화면 공유" }));
+  const pressed = (name: string) =>
+    dialog.getByRole("button", { name }).getAttribute("aria-pressed");
+  expect([pressed("720p"), pressed("1080p")]).toEqual(["true", "false"]);
+  expect([pressed("30"), pressed("60")]).toEqual(["true", "false"]);
+  expect(
+    dialog.getByRole<HTMLInputElement>("checkbox", {
+      name: "컴퓨터 소리 함께 보내기",
+    }).checked,
+  ).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: "취소" }));
+
+  act(() => useRoomCall.setState({ call: { ...call, shares: ["p_2"] } }));
+  expect(screen.getByRole("button", { name: /화면 보기$/ })).toBeDefined();
+  expect(document.querySelector("video")).toBeNull();
+  act(() =>
+    useRoomCall.setState({
+      call: {
+        ...call,
+        shares: ["p_2"],
+        watching: { participantId: "p_2", audio: false },
+      },
+    }),
+  );
+  expect(document.querySelector("video")).not.toBeNull();
+  expect(screen.getByRole("button", { name: /그만 보기$/ })).toBeDefined();
 });
 
 test("통화를 끊은 사람은 음성 채널과 카드에서만 빠지고 방 인원은 유지된다", async () => {
@@ -660,6 +716,11 @@ function mockVoiceConnection() {
     setParticipantVolumes: vi.fn(),
     setOriginalVolumes: vi.fn(),
     setListenLang: vi.fn(),
+    startShare: vi.fn(),
+    stopShare: vi.fn(),
+    watch: vi.fn(),
+    setScreen: vi.fn(),
+    setShareVolume: vi.fn(),
     startSound,
     leave: vi.fn(),
     setParticipants: () =>
@@ -1478,6 +1539,8 @@ test.each(["숫자 코드", "링크", "만석 재조회"])(
           allow_mentions_when_muted: false,
           targets: [],
         });
+      if (path === "/api/v1/dms")
+        return Response.json({ items: [], next_before: null });
       requests.push(init.method + " " + path);
       if (route === "만석 재조회" && requests.length === 1)
         return Response.json({ ...preview, participants: preview.capacity });

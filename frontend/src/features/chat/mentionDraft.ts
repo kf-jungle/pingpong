@@ -77,3 +77,22 @@ export function messageBody(draft: Draft) {
   }
   return (value + draft.text.slice(from)).trim();
 }
+
+// 편집창에서는 닉네임을 보여 주되 전송 때 같은 사용자를 가리키도록 위치를 보존한다.
+export function draftFromMessage(
+  body: string,
+  names: ReadonlyMap<string, string>,
+): Draft {
+  const mentions: Mention[] = [];
+  let text = "",
+    from = 0;
+  for (const match of body.matchAll(/<@([^<>\s]+)>/g)) {
+    const userId = match[1];
+    text += body.slice(from, match.index);
+    const start = text.length;
+    text += "@" + (names.get(userId) ?? "멤버");
+    mentions.push({ start, end: text.length, userId });
+    from = match.index + match[0].length;
+  }
+  return { text: text + body.slice(from), mentions };
+}

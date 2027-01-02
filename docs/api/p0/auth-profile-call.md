@@ -470,7 +470,8 @@ Google 가입 완료. 인증: 가입 대기 세션
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }
 ```
 
@@ -501,11 +502,11 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `nickname` | string | X | 새 닉네임. 앞뒤 공백을 뺀 1~20자. 식별번호는 그대로 | 현재 구현 |
 | `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `expected_user_id` | string | X | 방 입장 동의 화면을 연 회원 ID. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
+| `expected_user_id` | string | X | 화면에 보이는 회원 ID. 웹은 방 입장 동의와 활동 상태 변경에 보낸다. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
 | `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
 | `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v5`만 받는다 | 현재 구현 |
 | `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
-| `status` | string | X | 활동 상태. 값 목록은 미정. 아직 지원하지 않아 보내면 422 | 명세 |
+| `status` | string | X | 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). `offline`이면 접속해 있어도 오프라인으로 보인다 | 현재 구현 |
 
 ```json
 {
@@ -527,7 +528,8 @@ Google 가입 완료. 인증: 가입 대기 세션
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }
 ```
 
@@ -538,13 +540,13 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
 | 403 | `FORBIDDEN` | `expected_user_id`와 로그인한 회원이 다름 |
 | 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, `avatar_file_id`나 `status`를 보냄 |
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, 목록에 없는 `status`, `avatar_file_id`를 보냄 |
 
 **참고**
 
 - 바꿀 필드만 보낸다.
 - 언어를 바꿔도 이미 들어간 방의 언어는 그대로다. 다음 입장 화면의 처음 값으로 쓴다.
-- 활동 상태를 지원하면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
+- 보이는 활동 상태가 바뀌면 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기에 WebSocket `presence.updated`를 보낸다.
 
 ### PUT /me/password
 

@@ -181,11 +181,7 @@ export const panels = {
     empty: "받은 친구 요청이 없어요.",
     links: ["friends"],
   },
-  blocked: {
-    title: "차단 목록",
-    empty: "차단한 사용자가 없어요.",
-    links: ["friends"],
-  },
+  blocked: { title: "차단 목록" },
   "profile-card": {
     title: "프로필",
     empty: "선택한 사용자가 없어요.",
@@ -202,17 +198,8 @@ export const panels = {
     empty: "검색할 대화가 없어요.",
     links: ["dm", "channel-text"],
   },
-  dm: {
-    title: "개인 메시지",
-    chat: true,
-    links: ["friends", "dm-group", "dm-call", "video"],
-  },
-  "dm-group": {
-    title: "그룹 대화 만들기",
-    search: "친구 검색",
-    empty: "그룹에 추가할 친구가 없어요.",
-    submit: "그룹 만들기",
-  },
+  dm: { title: "개인 메시지" },
+  "dm-group": { title: "그룹 대화 만들기" },
   "dm-call": {
     title: "개인 음성 통화",
     empty: "통화할 친구를 선택해 주세요.",
@@ -276,8 +263,6 @@ export const panels = {
   },
   "server-options": {
     title: "서버 설정 및 규칙",
-    fields: ["서버 이름", "서버 소개", "서버 규칙"],
-    submit: "저장",
     links: [
       "server-invites",
       "glossary",

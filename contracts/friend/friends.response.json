@@ -4,7 +4,8 @@
       "user_id": "u_2",
       "nickname": "Emma",
       "tag": "1183",
-      "avatar_url": null
+      "avatar_url": null,
+      "status": "offline"
     }
   ]
 }

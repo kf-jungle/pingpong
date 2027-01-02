@@ -775,10 +775,12 @@ class RoomEntryTests {
         var claims = json.readTree(Base64.getUrlDecoder().decode(jwt[1]));
         assertThat(claims.required("sub").asString()).isEqualTo(participant);
         assertThat(claims.required("video").required("room").asString()).isEqualTo(roomId);
-        // 워커의 질문에 답할 데이터 전송만 열고, 소리와 화면 중에서는 마이크만 허용한다.
+        // 워커의 질문에 답할 데이터 전송을 연다.
         assertThat(claims.required("video").required("canPublishData").asBoolean()).isTrue();
-        assertThat(claims.required("video").required("canPublishSources"))
-                .isEqualTo(json.readTree("[\"microphone\"]"));
+        // 게스트도 화면과 소리를 공유할 수 있고 카메라는 아직 보낼 수 없다.
+        assertThat(claims.required("video").required("canPublishSources").valueStream())
+                .extracting(source -> source.asString())
+                .containsExactlyInAnyOrder("microphone", "screen_share", "screen_share_audio");
     }
 
     @ParameterizedTest
