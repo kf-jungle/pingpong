@@ -801,8 +801,13 @@ test("음성방 입장 요청은 먼저 조회한 최신 계정의 언어와 닉
 
 test("음성방 화면에서 이전 참여 상태를 확인하여 새 입장 없이 복귀한다", async () => {
   const active = contract("voice-active.response");
-  answers["GET /servers/s_1"] = () =>
-    Response.json({ ...contract("detail.response"), channels: [active] });
+  // 복귀용 채널 목록이 다음 테스트의 서버 상세 캐시에 남지 않도록 서버를 분리한다.
+  answers["GET /servers/s_resume"] = () =>
+    Response.json({
+      ...contract("detail.response"),
+      server: { ...detail.server, server_id: "s_resume" },
+      channels: [active],
+    });
   vi.mocked(roomApi.currentRoomSession).mockResolvedValue({
     state: "ready",
     roomId: active.voice_room.room_id,
@@ -818,12 +823,17 @@ test("음성방 화면에서 이전 참여 상태를 확인하여 새 입장 없
     resumeTarget: "call",
     sessionVersion: 8,
   });
-  setup("/screens/channel-voice?server_id=s_1&channel_id=c_2");
+  setup("/screens/channel-voice?server_id=s_resume&channel_id=c_2");
   const button = await screen.findByRole("button", {
     name: "기존 방으로 돌아가기",
   });
   fireEvent.click(button);
-  await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(useSession.getState().current?.roomId).toBe(
+      active.voice_room.room_id,
+    ),
+  );
+  expect(resume).toHaveBeenCalledTimes(1);
   expect(
     calls.filter(([key]) => key === "POST /channels/c_2/join"),
   ).toHaveLength(0);
