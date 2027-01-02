@@ -51,11 +51,11 @@
 
 ## 확장 기능과 품질
 
-**N01~N14는 설계 기준**이다. [요청·응답 초안](../api/p0/README.md)과 [실제 연동 현황](../api-integration.md)을 구분한다. 예를 들어 [비공개 명령](../../backend/src/main/java/com/pingpong/api/agent/VoiceCommandController.java)과 [감사 조회](../../backend/src/main/java/com/pingpong/api/audit/AuditLogController.java)는 아직 501을 반환한다. N15~N18에는 측정 방법과 시험 절차를 연결했다.
+**N01~N14는 설계 기준**이다. [요청·응답 초안](../api/p0/README.md)과 [실제 연동 현황](../api-integration.md)을 구분한다. 예를 들어 [감사 조회](../../backend/src/main/java/com/pingpong/api/audit/AuditLogController.java)는 아직 501을 반환한다. N15~N18에는 측정 방법과 시험 절차를 연결했다.
 
 | 키 | 담당·방향 | 호출·이벤트·근거 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|---|
-| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 명령인지 불확실하면 지호가 명령으로 넘기지 않음. 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
+| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 명령인지 불확실하면 지호가 명령으로 넘기지 않음. 질문에 답할 차례의 첫 문장만 예외로 넘기고, 상철이 [답이 아니라고 응답하면](../api/ai-interface.md#voice-command-not-found) 지호가 통역. 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
 | <a id="n02"></a>N02 [타입·값](fields.md#n02) | [상철 명령](../features/permissions.md#agent) → [영민 방](../features/entry.md#room) | [get_invite_code](../api/ai-interface.md#7-에이전트) | 방·요청자와 room_code_view 권한 확인 | 현재 유효한 6자리 코드를 요청자에게만 반환 | 영민이 무권한 조회 거부. 미발급이면 상철이 안내만 하는 안. 새 코드 생성 금지 |
 | <a id="n03"></a>N03 [타입·값](fields.md#n03) | [상철 승인](../features/permissions.md#agent) ↔ [소희 소켓](../features/client.md#client) | [agent.confirm_request · agent.confirm · agent.reply](../api/websocket.md#4-에이전트-이벤트) | 명령 ID·변경값과 요청자의 승인 여부 | 상철이 권한 재확인 후 실행 결과 반환. 소희가 개인 화면에 표시 | 거절·만료 시 상철이 변경 중지. 소희가 끝난 명령의 늦은 응답 제외 |
 | <a id="n04"></a>N04 [타입·값](fields.md#n04) | [상철 채널](../features/chat.md#server) → [영민 참여](../features/entry.md#room) | [POST /channels/{channel_id}/join](../api/p0/glossary-server-translation.md#서버와-채널) · [joinRoom](../api/tts-room-functions.md#67-joinroom) | 채널·회원, 발화/청취 언어·동의 | 방·참여자 ID와 [지호의 두 토큰](#e02) | 상철이 채널 접근 거부 시 입장 중지. 영민이 중복·정원·동의 위반 차단 |
@@ -86,5 +86,6 @@
 - 2027-01-01 · N11 · PP-104·PP-105 · 영민·상철 · 소유자만 설정을 변경하고 비공개 채널 초기화 후에도 비공개를 유지한다. 관리자는 별도 선택 대상으로 둔다. 개인 설정을 우선하고 여러 역할 중 하나라도 허용하면 기존 역할 합산 방식처럼 허용한다. 특정 멤버는 개인 설정으로 거부할 수 있다 · 디스코드에서 제안 후 합의
 - 2027-01-01 · N11 · PP-104·PP-105·PP-114 · 영민·상철·소희 · 채널마다 권한을 재조회하지 않도록 영민이 서버별 일괄 조회를 제공하고 알림 설정 목록과 작성 가능 표시에도 적용한다. 상철은 서버 채널 목록을 연결하고 소희는 알림 동작을 확인한다 · 디스코드에서 담당자 요청
 - 2027-01-02 · N11 · PP-104·PP-105 · 영민·상철 · 채널별 권한 설정 화면(10.13)과 API는 영민이 함께 구현한다. 채널 이름 변경·삭제와 읽을 수 없는 채널을 목록에서 숨기는 기능은 상철이 PP-105에서 연결한다 · 디스코드 합의
+- 2027-01-02 · N01 · 질문을 들은 뒤 한 말의 처리 · 지호·상철 · 답이 아닌 말은 서버가 1초 안에 200 응답의 `COMMAND_NOT_FOUND`로 알리고 워커가 통역한다. 기다리는 동안의 급한 말이 사라지지 않게 하려는 것이다. 답이 없으면 서버가 10초 뒤 질문을 끝내고 알리며, 끝난 질문의 답에는 `CONFIRM_EXPIRED`로 응답한다. 호출어로 다시 부른 말은 `command_id`를 `null`로 보낸다. 앞 질문의 ID를 붙이면 서버가 새 명령을 알아볼 수 없어서다 · 디스코드에서 제안 후 합의
 - 2027-01-02 · V03·V12 · PP-43 · 지호·영민 · 취소만 한 말은 앞말을 듣기 시작한 사람이 있으면 번역해 들려주고, 아무도 듣지 않았으면 생략한다. 이미 들은 사람이 취소를 알아야 해서다. 재생 중인 말은 명시적인 취소이고 대상이 확실할 때만 남은 송출을 멈춘다. 판별 규칙과 워커 연결은 PR 하나로 올리고, 긴급할 때 다른 화자의 음량을 줄이는 기능은 빼서 별도로 진행한다 · 디스코드
 - 2027-01-02 · V03·V12 · PP-43 · 영민·지호 · “취소”라고 하지 않아도 “아니야, 진입하지 마”처럼 이전 지시를 명확히 철회하면 재생 중인 앞말을 끊는다 · [PR 294 댓글](https://github.com/kf-jungle/pingpong/pull/294#issuecomment-8304488846)

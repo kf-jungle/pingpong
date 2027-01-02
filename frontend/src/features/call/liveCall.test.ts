@@ -174,6 +174,60 @@ test("내 통역 트랙만 증폭하고 중복 구독과 재연결에서 음량�
   expect(first.setVolume).toHaveBeenLastCalledWith(0);
 });
 
+test("음성 명령의 답은 내 것만 받고 통역을 끄거나 상대를 줄여도 그대로 들린다", async () => {
+  const live = groupCall([speaker]);
+  const subscribe = (trackName: string) => {
+    const track = {
+      kind: "audio",
+      attach: vi.fn(),
+      detach: vi.fn(),
+      setVolume: vi.fn(),
+    };
+    const emit = (
+      event: RoomEvent.TrackSubscribed | RoomEvent.TrackUnsubscribed,
+    ) =>
+      live.room.emit(
+        event,
+        track as unknown as RemoteAudioTrack,
+        { trackName } as RemoteTrackPublication,
+        live.worker as unknown as RemoteParticipant,
+      );
+    emit(RoomEvent.TrackSubscribed);
+    return { ...track, emit };
+  };
+  try {
+    const other = subscribe("agent:p_2");
+    expect(other.attach).not.toHaveBeenCalled();
+
+    const reply = subscribe("agent:p_1");
+    reply.emit(RoomEvent.TrackSubscribed);
+    expect(reply.attach).toHaveBeenCalledOnce();
+    live.call.setInterpretationVolume(50);
+    live.call.setInterpretationEnabled(false);
+    live.call.setParticipantVolumes({ p_2: 0 });
+    expect(reply.setVolume).toHaveBeenLastCalledWith(1);
+    // 답 트랙을 상대의 통역음으로 세면 통역이 없는데도 원음을 끈다.
+    live.call.setInterpretationEnabled(true);
+    live.call.setParticipantVolumes({ p_2: 100 });
+    await live.seconds(2);
+    expect(live.original("p_2")).toBe(1);
+
+    useAudio.setState({ deafened: true });
+    expect(reply.setVolume).toHaveBeenLastCalledWith(0);
+    useAudio.setState({ deafened: false });
+    expect(reply.setVolume).toHaveBeenLastCalledWith(1);
+
+    reply.emit(RoomEvent.TrackUnsubscribed);
+    expect(reply.detach).toHaveBeenCalledOnce();
+    const count = reply.setVolume.mock.calls.length;
+    live.call.setInterpretationVolume(100);
+    expect(reply.setVolume).toHaveBeenCalledTimes(count);
+  } finally {
+    useAudio.setState({ deafened: false });
+    live.room.emit(RoomEvent.Disconnected);
+  }
+});
+
 test("통화 오버레이는 현재 참여자의 자막만 받고 재연결 시 지운다", () => {
   vi.stubGlobal("pingpongOverlay", vi.fn());
   try {
