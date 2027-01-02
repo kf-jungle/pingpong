@@ -91,6 +91,17 @@ class MessageTranslatorTests {
     }
 
     @Test
+    @DisplayName("메시지 길이만큼 긴 주소와 점으로 이은 글자도 가린다")
+    void handlesVeryLongText() {
+        for (var link : List.of("a".repeat(3_900), "가/".repeat(1_950))) {
+            assertThat(MessageTranslator.hidePrivate("봐 https://example.test/" + link))
+                    .isEqualTo("봐 …");
+        }
+        var dots = "a.".repeat(2_000);
+        assertThat(MessageTranslator.hidePrivate(dots)).isEqualTo(dots);
+    }
+
+    @Test
     @DisplayName("같은 사람을 두 번 부르거나 표시와 똑같은 글자를 써도 헷갈리지 않는다")
     void separatesLookalikes() {
         answer(part(1, "[[2]] [[1]] and [[3]]"));
