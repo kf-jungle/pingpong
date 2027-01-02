@@ -134,3 +134,29 @@ test.each([
     expect.soft(container.textContent).not.toMatch(/[가-힣]/);
   },
 );
+
+test.each([
+  [
+    "en",
+    /Interpretation playback times.*random ID that changes with each call.*No speech content or member information.*No fixed period/,
+  ],
+  [
+    "ja",
+    /通訳音声の再生時刻.*通話ごとに変わるランダムな番号.*発言内容や会員情報は含みません.*期間の定めなし/,
+  ],
+  [
+    "zh",
+    /口译音频播放时间.*每次通话都会更换的随机编号.*不包含发言内容或会员信息.*无固定期限/,
+  ],
+] as const)(
+  "%s 통역 재생 시각 안내에 통화별 식별 방식과 수집 제외 정보, 보관 기간을 표시한다",
+  (locale, row) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(locale);
+    render(
+      <DisplayProvider>
+        <PrivacyNotice />
+      </DisplayProvider>,
+    );
+    expect(screen.getByRole("row", { name: row })).toBeDefined();
+  },
+);

@@ -956,6 +956,17 @@ export const copy: Record<string, readonly [string, string, string]> = {
     "创建临时房间",
   ],
   "저장하고 있어요…": ["Saving…", "保存中…", "保存中…"],
+  "통역이 들린 시각": [
+    "Interpretation playback times",
+    "通訳音声の再生時刻",
+    "口译音频播放时间",
+  ],
+  "방 번호, 언어, 말이 끝난 시각, 듣는 기기에서 통역이 처음과 끝까지 들린 시각, 들리지 않았거나 재지 못한 이유(소리를 꺼 둔 경우 포함), 듣는 기기의 운영체제와 브라우저 종류, 화면이 가려져 있었는지, 앱 버전. 듣는 사람은 통화마다 바뀌는 임의 번호로만 구분. 말한 내용과 회원 정보는 없음":
+    [
+      "Room ID, language, when the speaker finished speaking, when playback of the interpretation started and finished on the listener’s device, why the audio was not heard or timing could not be measured (including when audio was muted), the device’s operating system and browser type, whether the screen was hidden, and the app version. Listeners are identified only by a random ID that changes with each call. No speech content or member information is included.",
+      "ルーム番号、言語、発話が終わった時刻、聞き手の端末で通訳音声の再生が始まった時刻と終わった時刻、音声が聞こえなかった理由や時刻を測定できなかった理由（音声をオフにしていた場合を含む）、聞き手の端末のOSとブラウザの種類、画面が隠れていたかどうか、アプリのバージョン。聞き手は通話ごとに変わるランダムな番号でのみ区別します。発言内容や会員情報は含みません。",
+      "房间编号、语言、发言结束时间、口译音频在听众设备上开始和结束播放的时间、未听到音频或无法测量时间的原因（包括已关闭声音的情况）、听众设备的操作系统和浏览器类型、屏幕是否被遮挡以及应用版本。仅使用每次通话都会更换的随机编号区分听众。不包含发言内容或会员信息。",
+    ],
   "정해진 기간 없음": ["No fixed period", "期間の定めなし", "无固定期限"],
   "참여 중인 임시방": [
     "Current temporary room",
