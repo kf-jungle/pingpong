@@ -119,13 +119,13 @@ class VoiceCommandInterpreter {
             player again, such as "unmute" or "turn the sound back on". Players who speak another \
             language are heard through an interpreted voice. ORIGINAL_ON when the gamer wants to \
             hear the real, original voice together with it, ORIGINAL_OFF when they no longer want \
-            the original voice. INVITE_CODE when they ask for the code of this room, which friends \
-            type to join. SET_TERM when they say what a word or phrase means, or how it should be \
+            the original voice. INVITE_CODE when they ask what the code of this room is, which friends \
+            type to join; asking for a new or different code is NONE. SET_TERM when they say what a word or phrase means, or how it should be \
             interpreted from now on. NONE for everything else: talk to teammates, other questions, all \
             players at once, the gamer's own microphone, turning the interpretation itself off or \
             on, hearing only the original instead of the interpretation, or a sound the command names that is not a player, such as the game or the music.
-            target: whose sound or voice the command is about. null for INVITE_CODE, SET_TERM and NONE. \
-            PLAYER when the command gives the number of one listed player, or a name that sounds \
+            target: whose sound or voice the command is about. Always fill it for SET_VOLUME, MUTE, \
+            UNMUTE, ORIGINAL_ON and ORIGINAL_OFF; null for the other actions. PLAYER when the command gives the number of one listed player, or a name that sounds \
             like the nickname or another name of exactly one of them. UNSAID when it names nobody, also when it \
             names only a language. UNKNOWN only when it says a name that does not sound like any \
             name on the list, or fits more than one. Never choose the closest player for a \
@@ -139,7 +139,7 @@ class VoiceCommandInterpreter {
             language: only for ORIGINAL_ON and ORIGINAL_OFF, when the command names a language, such \
             as "the Japanese original", instead of a player.
             word: only for SET_TERM. The word or phrase being explained, copied from the command \
-            letter by letter, without the particle after it.
+            letter by letter, without the particle after it: "빨피" in "빨피는 위험하다는 뜻이야".
             meaning: only for SET_TERM. What the gamer says it means, in their own words and in \
             %1$s, as a short phrase without the particle or verb ending that only belongs to the \
             sentence. Leave out what they say it does not mean. null when they do not say what it means.\

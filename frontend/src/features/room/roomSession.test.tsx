@@ -1157,8 +1157,15 @@ test("말로 바꾸려는 용어를 보여 주고, 화면에서 답하면 한 �
       .map((raw) => JSON.parse(raw) as { type: string })
       .filter(({ type }) => type === "agent.confirm");
 
+  act(() =>
+    socket.emitMessage(
+      loadContract("websocket/agent.reply.term.json").replace("cmd_3", "cmd_2"),
+    ),
+  );
   ask(null);
   expect(card()?.textContent).toContain("번역을 만들고 있어요.");
+  // 앞 명령의 답이 질문과 함께 보이지 않는다.
+  expect(screen.queryByText("이제 눕혔다를 기절로 통역할게요.")).toBeNull();
   ask();
   expect(card()?.textContent).toContain("knocked");
   fireEvent.click(screen.getByRole("button", { name: "이 방에서 쓰기" }));

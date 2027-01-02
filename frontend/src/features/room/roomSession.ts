@@ -633,6 +633,8 @@ function applyRoomEvent(
           };
     case "agent.confirm_request":
       return {
+        // 앞 명령의 답이 질문 옆에 남으면 이 질문의 답처럼 보인다.
+        agentReply: null,
         agentConfirm: {
           ...event.data,
           // 답한 뒤에 늦게 온 번역이 답을 다시 묻지 않게 한다.

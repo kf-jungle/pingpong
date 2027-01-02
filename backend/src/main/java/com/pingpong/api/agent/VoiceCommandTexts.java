@@ -206,10 +206,10 @@ final class VoiceCommandTexts {
     static String roomCode(Lang lang, @Nullable String code) {
         if (code == null) {
             return switch (lang) {
-                case KO -> "아직 방 코드가 없어요. 화면의 초대하기에서 만들 수 있어요.";
-                case EN -> "There is no room code yet. You can create one from Invite.";
-                case JA -> "部屋コードはまだありません。画面の招待から作れます。";
-                case ZH -> "还没有房间代码，可以在页面的邀请中创建。";
+                case KO -> "아직 방 코드가 없어요. 화면에서 코드 발급을 눌러 주세요.";
+                case EN -> "There is no room code yet. You can create one on the screen.";
+                case JA -> "部屋コードはまだありません。画面から発行できます。";
+                case ZH -> "还没有房间代码，可以在页面上生成。";
             };
         }
         return switch (lang) {
