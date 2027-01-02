@@ -11,10 +11,6 @@ export function DeviceCheckScreen() {
       go(back);
       return;
     }
-    if (consent.voiceEnrollment) {
-      go("voice-enroll");
-      return;
-    }
     go("home");
   }
   return (
@@ -25,7 +21,7 @@ export function DeviceCheckScreen() {
             <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
           </p>
           <div className="x-gp">
-            <ol className="gt-steps" aria-label="4단계 중 3단계">
+            <ol className="gt-steps" aria-label="3단계 중 3단계">
               <li className="done">
                 <i>
                   <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
@@ -45,10 +41,6 @@ export function DeviceCheckScreen() {
               <li className="on">
                 <i>3</i>
                 <span>마이크와 스피커</span>
-              </li>
-              <li className="">
-                <i>4</i>
-                <span>목소리</span>
               </li>
             </ol>
           </div>

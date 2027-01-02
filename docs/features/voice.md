@@ -6,6 +6,8 @@
 
 ## 목소리 샘플 등록과 삭제
 
+[통화 중 한 번만 등록하는 설계와 검증](../PP-144.md)
+
 [소희](../guide/responsibilities.md#소희) · 구현 경로
 
 - **전달**　[V08 샘플 ID · 소희](../agreements/README.md#v08)
