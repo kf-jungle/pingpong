@@ -504,6 +504,19 @@ export function createLiveCall(
   });
 
   return {
+    async wakeAgent() {
+      const workers = [...room.remoteParticipants.values()].filter(
+        (p) => p.isAgent,
+      );
+      if (workers.length !== 1 || !room.localParticipant.isMicrophoneEnabled)
+        return "unavailable";
+      return room.localParticipant.performRpc({
+        destinationIdentity: workers[0].identity,
+        method: "agent.wake",
+        payload: room.localParticipant.sid,
+        responseTimeout: 8000,
+      });
+    },
     async join(url: string, token: string) {
       // 재생과 같은 것을 써야 사용자가 고른 출력 장치의 지연까지 잴 수 있다.
       context = openAudioContext();

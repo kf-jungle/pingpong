@@ -458,6 +458,20 @@ export function setRoomInterpretationVolume(percent: number) {
   active?.live?.setInterpretationVolume(percent);
 }
 
+export async function wakeRoomAgent() {
+  const mine = active?.live;
+  const call = useRoomCall.getState().call;
+  if (!mine || call?.connection !== "connected" || !call.micOn)
+    return "unavailable";
+  const response = await mine.wakeAgent();
+  if (
+    mine !== active?.live ||
+    call.participantSid !== useRoomCall.getState().call?.participantSid
+  )
+    return "unavailable";
+  return response;
+}
+
 export async function setRoomMicrophone(on: boolean) {
   const mine = active;
   if (on && useRoomSession.getState().leaving) return;

@@ -708,6 +708,7 @@ function mockVoiceConnection() {
   const setMicrophone = vi.fn();
   const startSound = vi.fn();
   vi.spyOn(liveCall, "createLiveCall").mockImplementation((_, __, update) => ({
+    wakeAgent: vi.fn(),
     collectVoice: vi.fn(),
     join,
     setMicrophone,

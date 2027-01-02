@@ -247,8 +247,40 @@ function watchHover(view) {
     view.webContents.send("overlay:hover", ...next);
   }, 32);
 }
+let agentHint = "";
+let hintTimer;
+function agentStatus(status, ms) {
+  clearTimeout(hintTimer);
+  const messages = {
+    ready: "명령을 말씀하세요",
+    press: "말하기 키를 누른 채 명령을 말씀하세요",
+    muted: "마이크가 꺼져 있어요",
+    busy: "잠시 뒤에 다시 불러 주세요",
+    failed: "에이전트에 연결할 수 없어요",
+  };
+  agentHint =
+    typeof status === "string" && Object.hasOwn(messages, status)
+      ? messages[status]
+      : "";
+  if (agentHint)
+    hintTimer = setTimeout(
+      () => agentStatus(null, 0),
+      Number.isFinite(ms) ? Math.min(5000, Math.max(ms, 0)) : 0,
+    );
+  render();
+}
 function render() {
   const lines = rowsForDisplay(latest?.lines ?? [], speakers, options);
+  if (agentHint && enabled && !editing) {
+    if (lines.length >= 4) lines.shift();
+    lines.push({
+      name: "PingPong",
+      translation: agentHint,
+      source: "",
+      avatar: false,
+      active: false,
+    });
+  }
   const visible = (editing && !preview) || (enabled && lines.length > 0);
   if (!visible && (!panel.view || panel.view.isDestroyed())) return;
   if (!panel.view || panel.view.isDestroyed()) panel.view = create();
@@ -261,6 +293,8 @@ function render() {
   else if (!view.isVisible()) view.showInactive();
 }
 function clear() {
+  clearTimeout(hintTimer);
+  agentHint = "";
   clearInterval(hoverTimer);
   hoverTimer = null;
   clearTimeout(editTimer);
@@ -407,6 +441,11 @@ const menu = [
   },
 ];
 module.exports = {
+  agentStatus,
+  toggle() {
+    menu[0].click({ checked: !enabled });
+    menuChanged();
+  },
   clear,
   update,
   menu,

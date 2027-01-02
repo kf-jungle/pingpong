@@ -1,3 +1,4 @@
+import { DeviceRuntime } from "./features/settings/DeviceRuntime";
 import { NotificationCenter } from "./features/settings/NotificationCenter";
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
@@ -84,6 +85,11 @@ function Routes() {
         </AccountGate>
       );
   }
+  if (
+    import.meta.env.DEV &&
+    (pathname === "/screens/set-display" || pathname === "/screens/set-keys")
+  )
+    return <WebScreen />;
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;
   if (
     [
@@ -144,6 +150,7 @@ export function App() {
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
+        <DeviceRuntime />
         <Pages />
       </BrowserRouter>
     </QueryClientProvider>

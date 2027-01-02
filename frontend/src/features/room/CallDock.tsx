@@ -416,6 +416,12 @@ export function CallDock({
                   말하기와 듣기 언어는 방 설정의 ‘통역 언어’에서 바꿀 수 있어요.
                 </small>
               )}
+              {!call.demo && (
+                <div className="cr-actions">
+                  <Link to="/screens/set-display">화면 설정</Link>
+                  <Link to="/screens/set-keys">단축키 설정</Link>
+                </div>
+              )}
               {sidebar && member && (
                 <footer className="cr-actions">
                   <Link to="/screens/set-profile">프로필 설정</Link>

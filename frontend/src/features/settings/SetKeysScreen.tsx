@@ -1,3 +1,4 @@
+import { KeyPanel } from "./DevicePanels";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
 import { ChannelServerMenu, PartyAccountTools } from "../../shared/layouts";
@@ -194,112 +195,7 @@ export function SetKeysScreen() {
                   <PartyAccountTools />
                 </header>
                 <div className="se-b">
-                  <div className="pp-row">
-                    <div>
-                      <b>AI 에이전트 호출</b>
-                      <p className="pp-note">F7</p>
-                    </div>
-                    <button
-                      className="btn qui"
-                      type="button"
-                      data-go="set-agent"
-                    >
-                      바꾸기
-                    </button>
-                  </div>
-                  <table className="tb">
-                    <thead>
-                      <tr>
-                        <th>동작</th>
-                        <th>키</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td className="str">마이크 끄기와 켜기</td>
-                        <td>
-                          <span className="kbd">F8</span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            바꾸기
-                          </button>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="str">듣기 끄기와 켜기</td>
-                        <td>
-                          <span className="kbd">F10</span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            바꾸기
-                          </button>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="str">내 통역 끄기와 켜기</td>
-                        <td>
-                          <span className="kbd">F9</span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            바꾸기
-                          </button>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="str">자막 보이기</td>
-                        <td>
-                          <span className="kbd">Ctrl</span>{" "}
-                          <span className="kbd">Shift</span>{" "}
-                          <span className="kbd">S</span>
-                          <p className="err" role="alert">
-                            <svg
-                              className="ic"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <use href="/artwork.svg#gfdad0b8ebc" />
-                            </svg>
-                            배틀그라운드의 저장 키와 겹칩니다. 다른 키로
-                            바꾸세요.
-                          </p>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            바꾸기
-                          </button>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="str">메시지 검색</td>
-                        <td>
-                          <span className="kbd">Ctrl</span>{" "}
-                          <span className="kbd">F</span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            바꾸기
-                          </button>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="str">통화에서 나가기</td>
-                        <td>
-                          <span className="inp foc" style={{ width: "260px" }}>
-                            <span className="ph">누를 키를 입력하세요</span>
-                          </span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button className="btn qui" type="button">
-                            취소
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <KeyPanel />{" "}
                 </div>
               </div>
             </div>

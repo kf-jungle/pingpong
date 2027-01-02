@@ -10,6 +10,7 @@ import { useAudio } from "../call/audioSettings";
 import { createLiveCall, type CallState } from "../call/liveCall";
 import {
   joinRoomCall,
+  wakeRoomAgent,
   leaveRoomCall,
   setOriginalAudio,
   setRoomInterpretationVolume,
@@ -95,6 +96,7 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
   const setParticipants = vi.fn();
   const leave = vi.fn();
   vi.mocked(createLiveCall).mockReturnValue({
+    wakeAgent: vi.fn(),
     collectVoice: vi.fn(),
     join,
     setParticipants,
@@ -819,4 +821,25 @@ test("화면을 고르는 사이에 통화를 나가면 캡처를 멈추고, 고
   expect(video.stop).toHaveBeenCalledOnce();
   expect(live.startShare).not.toHaveBeenCalled();
   expect(useRoomCall.getState().sharePending).toBe(false);
+});
+
+test("호출 대기 중 퇴장하면 이전 워커의 응답을 버린다", async () => {
+  const { live, update, reportGuest } = await startCall();
+  reportGuest();
+  expect(await wakeRoomAgent()).toBe("unavailable");
+  expect(live.wakeAgent).not.toHaveBeenCalled();
+  update({
+    connection: "connected",
+    micOn: true,
+    participantSid: "sid",
+    interpretation: "off",
+    soundBlocked: false,
+    speaking: [],
+    volumes: {},
+  });
+  live.wakeAgent.mockResolvedValue("ready");
+  const result = wakeRoomAgent();
+  leaveRoomCall();
+  expect(await result).toBe("unavailable");
+  expect(live.wakeAgent).toHaveBeenCalledOnce();
 });

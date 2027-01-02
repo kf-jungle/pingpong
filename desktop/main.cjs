@@ -87,11 +87,19 @@ function start() {
       }
     },
   );
+  const shortcuts = require("./shortcuts.cjs").attachShortcuts(
+    win,
+    valid,
+    () => calling,
+  );
   ipcMain.on("call", (e, on) => {
     if (valid(e)) {
       calling = on === true;
       solo.groupChanged();
-      if (!calling) overlay.clear();
+      if (!calling) {
+        shortcuts.clear();
+        overlay.clear();
+      }
     }
   });
   require("./talk-key.cjs").attachTalkKey(win, valid, () => calling);

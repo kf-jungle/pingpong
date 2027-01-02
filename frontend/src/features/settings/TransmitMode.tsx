@@ -1,3 +1,4 @@
+import { actions, conflict, useDevice } from "./device";
 import { useEffect, useState } from "react";
 import { setTransmit, talkKeyAllowed, useAudio } from "../call/audioSettings";
 import { talkKeyLabel, talkKeyScope, useTalkKey } from "../call/pushToTalk";
@@ -16,8 +17,11 @@ const scopeNotes = {
 export function TransmitMode() {
   const { transmit, talkKey } = useAudio();
   const unsupported = useTalkKey((s) => s.unsupported);
-  const [picking, setPicking] = useState(false);
-  const [rejected, setRejected] = useState(false);
+  const editing = useDevice((s) => s.editing);
+  const picking = editing === "ptt";
+  const setPicking = (on: boolean) =>
+    useDevice.setState({ editing: on ? "ptt" : null });
+  const [rejected, setRejected] = useState("");
   useEffect(() => {
     if (!picking) return;
     const cancel = () => setPicking(false);
@@ -28,19 +32,33 @@ export function TransmitMode() {
       event.stopImmediatePropagation();
       if (event.repeat) return;
       if (event.key === "Escape") return cancel();
-      if (!talkKeyAllowed(event.code)) return setRejected(true);
+      if (
+        !talkKeyAllowed(event.code) ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return setRejected("글자, 숫자, F8 같은 키 하나만 눌러 주세요.");
+      const used = conflict(useDevice.getState().prefs.keys, event.code);
+      if (used) return setRejected(actions[used] + "에 지정된 키예요.");
       setTransmit("press", event.code);
       cancel();
     }
     window.addEventListener("keydown", pick, true);
     window.addEventListener("blur", cancel);
+    const stop = window.pingpongDesktop?.onShortcut?.((id) =>
+      setRejected(actions[id] + "에 지정된 키예요."),
+    );
     return () => {
+      stop?.();
+      if (useDevice.getState().editing === "ptt") cancel();
       window.removeEventListener("keydown", pick, true);
       window.removeEventListener("blur", cancel);
     };
   }, [picking]);
   function startPicking() {
-    setRejected(false);
+    setRejected("");
     setPicking(true);
   }
   const press = transmit === "press" || picking;
@@ -57,6 +75,7 @@ export function TransmitMode() {
         </div>
         <select
           className="rev-input"
+          disabled={!!editing && !picking}
           aria-label="마이크 전송 방식"
           value={press ? "press" : "auto"}
           onChange={(event) => {
@@ -70,6 +89,19 @@ export function TransmitMode() {
           <option value="press">눌러서 말하기</option>
         </select>
       </div>
+      {!press && talkKey && (
+        <div className="pp-row">
+          <span>저장된 말하기 키 · {talkKeyLabel(talkKey)}</span>
+          <button
+            type="button"
+            disabled={!!editing}
+            className="btn"
+            onClick={() => setTransmit("auto", "")}
+          >
+            키 해제
+          </button>
+        </div>
+      )}
       {press && (
         <div className="pp-row">
           <div>
@@ -78,7 +110,7 @@ export function TransmitMode() {
               {!picking
                 ? scopeNotes[talkKeyScope(unsupported)]
                 : rejected
-                  ? "이 키는 쓸 수 없어요. 글자, 숫자, F8, Insert, Home 같은 키를 눌러 주세요."
+                  ? rejected
                   : talkKey
                     ? "게임에서 쓰지 않는 키를 골라 주세요."
                     : "키를 고르기 전에는 음성 감지로 전송해요. 게임에서 쓰지 않는 키를 골라 주세요."}
@@ -87,6 +119,7 @@ export function TransmitMode() {
           <button
             type="button"
             className="btn"
+            disabled={!!editing && !picking}
             aria-describedby="talk-key"
             aria-pressed={picking}
             onClick={() => (picking ? setPicking(false) : startPicking())}

@@ -1,0 +1,5 @@
+{
+  "method": "agent.wake",
+  "payload": "PA_example",
+  "responses": ["ready", "busy", "unavailable"]
+}

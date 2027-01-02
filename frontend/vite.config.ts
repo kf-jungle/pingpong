@@ -1,8 +1,10 @@
+import { displayStyles } from "./displayStyles.ts";
 import { readFile } from "node:fs/promises";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  css: { postcss: { plugins: [displayStyles] } },
   plugins: [
     react(),
     {

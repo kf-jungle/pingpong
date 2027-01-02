@@ -936,7 +936,17 @@ export function RoomView({
             통역에 걸린 시간
           </button>
         )}
-        {session && <ReadAloudSwitch />}
+        {session && (
+          <>
+            <ReadAloudSwitch />
+            <Link to="/screens/set-keys">단축키와 눌러서 말하기 설정</Link>
+            <small>
+              에이전트 호출 키를 누르고 5초 안에 시작한 말의 첫 문장은 글로
+              변환되어 OpenAI로 전송될 수 있어요. 원음을 듣는 팀원에게도 들릴 수
+              있어요.
+            </small>
+          </>
+        )}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
           조절할 수 있어요.

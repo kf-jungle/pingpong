@@ -1,3 +1,4 @@
+import { DisplayPanel, KeyPanel } from "./DevicePanels";
 import { NotificationSettings } from "./NotificationCenter";
 import { Link } from "react-router";
 import type { settings } from "../workspace/pages";
@@ -37,17 +38,8 @@ const options: Record<Setting, Record<string, string[]>> = {
   },
   "set-camera": { 카메라: ["시스템 기본값"], "영상 배경": ["없음", "흐리게"] },
   "set-notify": {},
-  "set-display": {
-    밝기: ["시스템 설정", "라이트", "다크"],
-    "화면 언어": Object.values(languages),
-    "글자 크기": ["기본", "크게"],
-  },
-  "set-keys": {
-    "마이크 켜기 / 끄기": [],
-    "통역 켜기 / 끄기": [],
-    "눌러서 말하기": [],
-    "화면 공유": [],
-  },
+  "set-display": {},
+  "set-keys": {},
 };
 
 // 회원이면 계정 설정에서 실제로 바꾸는 항목이라 잠긴 칸으로 다시 보여 주지 않는다.
@@ -61,6 +53,12 @@ const accountFields = [
 
 export function SettingsPanel({ id }: { id: Setting }) {
   const member = useMember();
+  if (id === "set-display" || id === "set-keys")
+    return (
+      <div className="pg-s web-content">
+        {id === "set-display" ? <DisplayPanel /> : <KeyPanel />}
+      </div>
+    );
   if (id === "set-notify") return <NotificationSettings />;
   if (id === "set-voice")
     return (

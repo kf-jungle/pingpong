@@ -1,0 +1,252 @@
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+}
+html[data-text-size="small"] {
+  font-size: 87.5%;
+}
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+html[data-theme="dark"] .sc .pp-lockup {
+  --pp-ink: #f3f5f8;
+  --pp-purple: #b69aff;
+  --pp-ground: #17171a;
+}
+html[data-theme="dark"] img.pp-lockup {
+  filter: brightness(0) invert(1);
+}
+html[data-theme="dark"] .sc .sy-item[aria-current="page"] {
+  color: var(--ac);
+}
+.sc .device-panel {
+  display: grid;
+  align-content: start;
+  width: min(100%, 42rem);
+  gap: 1.75rem;
+  padding: 4px 0 28px;
+  line-height: 1.5;
+  color: var(--tx);
+  font-size: 1rem;
+}
+.sc .device-panel section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.sc .device-panel h2 {
+  font-size: 1.0625rem;
+  color: var(--st);
+  font-weight: 650;
+}
+.sc .device-panel .device-note,
+.sc .device-panel .pp-note,
+.sc .device-panel footer,
+.sc .device-panel small {
+  color: var(--mu);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.sc .device-panel button:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+.sc .device-panel .theme-options,
+.sc .device-panel .type-options {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sc .device-panel .theme-options button,
+.sc .device-panel .type-options button,
+.sc .device-panel .shortcut-key {
+  border: 1px solid var(--l2);
+  border-radius: 10px;
+  min-height: 44px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--st);
+  font-weight: 550;
+  text-align: center;
+  font-size: 0.9375rem;
+}
+.sc .device-panel button:is(:hover, :focus-visible):not(:disabled) {
+  background-color: var(--hv);
+}
+.sc .device-panel button[aria-pressed="true"] {
+  border-color: var(--ac);
+  box-shadow: inset 0 0 0 1px var(--ac);
+  color: var(--ac);
+}
+.sc .device-panel .theme-options button {
+  padding: 5px;
+}
+.sc .theme-options button > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  min-height: 39px;
+  padding-top: 4px;
+}
+.sc .sample {
+  height: 88px;
+  border-radius: 6px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding-left: 33%;
+  background: linear-gradient(90deg, #e5e7ee 24%, #f5f6fa 24%);
+}
+.sc .sample i {
+  width: 80%;
+  height: 6px;
+  border-radius: 5px;
+  background: #c5cad5;
+}
+.sc .sample i:first-child {
+  width: 47%;
+  background: #7746dc;
+}
+.sc .sample i:last-child {
+  width: 60%;
+}
+.sc .sample-dark {
+  background: linear-gradient(90deg, #15161a 24%, #25272d 24%);
+}
+.sc .sample-dark i {
+  background: #636674;
+}
+.sc .sample-dark i:first-child {
+  background: #bba0ff;
+}
+.sc .sample-system {
+  background: linear-gradient(90deg, #e5e7ee 24%, #f5f6fa 24% 50%, #25272d 50%);
+}
+.sc .sample-system i {
+  background: linear-gradient(90deg, #c5cad5 32%, #636674 32%);
+}
+.sc .sample-system i:first-child {
+  background: #946bef;
+}
+.sc .type-options button:first-child {
+  font-size: 0.85rem;
+}
+.sc .type-options button:last-child {
+  font-size: 1.0625rem;
+}
+.sc .display-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  background: var(--hv);
+  border-radius: 10px;
+}
+.sc .display-preview small {
+  margin-left: 10px;
+}
+.sc .device-panel footer,
+.sc .shortcut-row,
+.sc .device-panel .pp-row,
+.sc .device-panel .shortcut-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sc .device-panel .shortcut-row,
+.sc .device-panel .pp-row {
+  padding: 4px 0 14px;
+  border-bottom: 1px solid var(--ln);
+}
+.sc .device-panel .shortcut-row > div:first-child,
+.sc .device-panel .pp-row > div:first-child {
+  flex: 1 1 16rem;
+}
+.sc .shortcut-buttons,
+.sc .device-panel .reset-keys,
+.sc .device-panel .clear-key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.sc .device-panel .reset-keys {
+  min-height: 36px;
+  color: var(--ac);
+}
+.sc .device-panel .shortcut-key,
+.sc .device-panel .rev-input,
+.sc .device-panel .btn,
+.sc .shortcut-search kbd {
+  min-width: 88px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.sc .device-panel .rev-input,
+.sc .shortcut-search kbd {
+  background: var(--hv);
+  border: 1px solid var(--l2);
+  color: var(--tx);
+  text-align: center;
+}
+.sc .device-panel .clear-key {
+  border-radius: 6px;
+  color: var(--mu);
+  width: 32px;
+  height: 36px;
+}
+.sc .device-panel .device-error {
+  color: var(--dg);
+  font-size: 0.875rem;
+}
+.shortcut-status {
+  position: fixed;
+  z-index: 2000;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 85vw;
+  background: light-dark(#202129, #f1f1f7);
+  color: light-dark(white, #181a20);
+  padding: 11px 16px;
+  border-radius: 10px;
+  pointer-events: none;
+}
+@media (max-width: 620px) {
+  .sc .device-panel .theme-options,
+  .sc .device-panel .type-options {
+    gap: 6px;
+  }
+  .sc .theme-options button > span:last-child svg:first-child {
+    display: none;
+  }
+  .sc .theme-options button > span:last-child {
+    font-size: 0.8125rem;
+    gap: 2px;
+  }
+  .sc .sample {
+    height: 60px;
+  }
+  .sc .device-panel .shortcut-row > div:first-child {
+    flex-basis: 10rem;
+  }
+}
+.sc .device-panel .shortcut-buttons:has(> :only-child) {
+  padding-right: 38px;
+}
+.sc .device-panel .display-preview {
+  background: light-dark(#f7f8fa, #272a32);
+}
+@media (max-width: 440px) {
+  .sc .device-panel .shortcut-buttons:has(> :only-child) {
+    padding-right: 0;
+  }
+}

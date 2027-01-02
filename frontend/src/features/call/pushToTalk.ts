@@ -7,19 +7,6 @@ const RENEW_MS = 100;
 // 떼는 순간 끊으면 "들어가지 마"의 마지막 글자가 잘려 통역한 뜻이 반대가 될 수 있다.
 const RELEASE_SECONDS = 0.2;
 
-declare global {
-  interface Window {
-    pingpongDesktop?: {
-      call(active: boolean): void;
-      screenShare?: boolean;
-      /** 다른 창이 앞에 있어도 키를 확인한다. 지원하지 않으면 false다. 이전 앱에는 없다. */
-      watchKey?(code: string | null): Promise<boolean>;
-      /** 누르는 동안 되풀이해서 true를, 떼면 false를 한 번 보낸다. */
-      onKey?(listener: (down: boolean) => void): void;
-    };
-  }
-}
-
 export const useTalkKey = create<{
   pressed: boolean;
   /** 앱이 다른 창이 앞에 있을 때의 키 확인을 거절했는지 */
@@ -142,12 +129,17 @@ function watchKey(code: string) {
   };
 }
 
+let picking = false;
+export function pauseTalkKey(value: boolean) {
+  picking = value;
+  sync();
+}
 let sending = false;
 let watching = "";
 let stop = () => {};
 function sync() {
   const { transmit, talkKey } = useAudio.getState();
-  const code = sending && transmit === "press" ? talkKey : "";
+  const code = !picking && sending && transmit === "press" ? talkKey : "";
   if (code === watching) return;
   stop();
   watching = code;

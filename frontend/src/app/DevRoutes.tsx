@@ -43,6 +43,11 @@ function Screen() {
   useEffect(() => {
     document.title = screen.title + " · PingPong";
     function onKey(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        (useRoomCall.getState().call && /^F(7|8|9|10)$/.test(e.key))
+      )
+        return;
       if (e.key === "Escape") {
         if (tool) setTool(null);
         else if (read().editPost) update({ editPost: null });

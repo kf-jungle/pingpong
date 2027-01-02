@@ -560,3 +560,53 @@ def test_답_두_개는_겹치지_않고_차례로_들린다() -> None:
         assert most == 1
 
     _run(check)
+
+
+def test_단축키는_발신자_세션만_한번_열고_첫_문장을_보호한다() -> None:
+    import json
+    from pathlib import Path
+
+    from livekit import rtc
+
+    contract = json.loads(
+        (Path(__file__).parents[2] / "contracts/call/agent-wake.json").read_text()
+    )
+
+    async def check(call: Call) -> None:
+        app = call.app
+        person = app._room.remote_participants["speaker"]
+        person.kind = rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
+        request = rtc.RpcInvocationData("id", "speaker", person.sid, 5, contract["method"])
+        ready, busy, unavailable = contract["responses"]
+        assert app.wake(request) == unavailable
+        track = Mock(muted=False)
+        app._microphones["speaker"] = (track, Mock(aclose=AsyncMock()))
+        assert app.wake(replace(request, caller_identity="one")) == unavailable
+        assert app.wake(replace(request, payload="old")) == unavailable
+        track.muted = True
+        assert app.wake(request) == unavailable
+        track.muted = False
+        assert app.wake(request) == ready
+        turn = app._commands.turn_at("speaker", time.monotonic())
+        assert turn and turn.until - turn.opened_at == 5
+        assert not app._commands.turn_at("speaker", turn.until)
+        assert not app._commands.turn_at("one", time.monotonic())
+        assert app.wake(request) == busy
+        call.answers = [_answer("rejected", "COMMAND_NOT_FOUND")]
+        call.say("소리 낮춰. 오른쪽이야!")
+        await call.finish()
+        assert call.sent == [(None, "소리 낮춰.")]
+        assert call.translated == call.recorded == ["오른쪽이야!"]
+        assert not app._commands.turn_at("speaker", time.monotonic())
+        assert app.wake(request) == ready
+        app._muted(person, Mock(source=rtc.TrackSource.SOURCE_MICROPHONE))
+        assert not app._commands.turn_at("speaker", time.monotonic())
+
+        assert app.wake(request) == ready
+        call.answers = [_answer("done")]
+        call.say("원음 꺼 줘. 핑퐁아, 방 코드 알려줘. 왼쪽!")
+        await call.finish()
+        assert call.sent[-1] == (None, "원음 꺼 줘.")
+        assert call.translated == ["오른쪽이야!", "왼쪽!"]
+
+    _run(check)

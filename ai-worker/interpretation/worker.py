@@ -270,12 +270,47 @@ class Interpreter:
         self._connections: dict[str, _Connection] = {}
         self._microphones: dict[str, tuple[rtc.Track, rtc.AudioStream]] = {}
         self._interpreting: dict[asyncio.Task[None], Utterance] = {}
+        room.on("track_muted", self._muted)
         room.on("track_subscribed", self._on_track_subscribed)
         room.on("track_unsubscribed", self._on_track_unsubscribed)
         room.on("participant_connected", lambda _: self._update_listeners())
         room.on("participant_disconnected", lambda _: self._update_listeners())
         room.on("reconnected", self._update_listeners)
         room.on("reconnected", self._resend_failures)
+
+    def wake(self, request: rtc.RpcInvocationData) -> str:
+        """LiveKit이 확인한 발신자의 현재 마이크에만 명령 대기를 연다."""
+        identity = request.caller_identity
+        participant = self._room.remote_participants.get(identity)
+        connection = self._connections.get(identity)
+        mic = self._microphones.get(identity)
+        if (
+            not participant
+            or participant.kind != rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
+            or not connection
+            or connection.sid != participant.sid
+            or request.payload != connection.sid
+            or not self._played_state
+            or identity not in self._played_state.participants
+            or not mic
+            or mic[0].muted
+        ):
+            return "unavailable"
+        # 앞 발화의 명령 판정이 늦게 도착해 새 대기를 취소하는 경우를 막는다.
+        if identity in self._speaking or any(
+            utterance.connection is connection and not utterance.decided.is_set()
+            for utterance in self._interpreting.values()
+        ):
+            return "busy"
+        if not self._commands.shortcut(identity, time.monotonic()):
+            return "busy"
+        return "ready"
+
+    def _muted(
+        self, participant: rtc.RemoteParticipant, publication: rtc.RemoteTrackPublication
+    ) -> None:
+        if publication.source == rtc.TrackSource.SOURCE_MICROPHONE:
+            self._commands.cancel_shortcut(participant.identity)
 
     def watch(self, redis: Redis) -> None:
         self._start(
@@ -552,6 +587,7 @@ class Interpreter:
             self._stop_speaker(participant.identity)
 
     def _stop_speaker(self, identity: str) -> None:
+        self._commands.cancel_shortcut(identity)
         if mic := self._microphones.pop(identity, None):
             self._start(mic[1].aclose())
         self._cancel_speech(identity)
@@ -648,16 +684,23 @@ class Interpreter:
             self._original_listeners(participant_id),
             time.monotonic() - len(heard) / (STT_SAMPLE_RATE_HZ * 2),
         )
-        self._find_turn(utterance)
+        # 음성 감지가 돌려주는 앞 무음은 키를 누르기 전까지 포함할 수 있다.
+        # 키 대기는 감지 시점에 한 번만 배정해 이전 발화를 뒤늦게 명령으로 바꾸지 않는다.
+        turn = self._commands.turn_at(participant_id, time.monotonic())
+        if turn and turn.shortcut:
+            utterance.turn = turn
+            self._commands.take(participant_id, turn)
+        else:
+            self._find_turn(utterance)
         self._speaking[participant_id] = utterance
         return utterance
 
     def _find_turn(self, utterance: Utterance) -> None:
         """“핑퐁아”만 부른 앞말을 늦게 알아들었을 수 있어 말을 시작한 뒤에도 다시 확인한다."""
         if not utterance.turn:
-            utterance.turn = self._commands.turn_at(
-                utterance.speaker.participant_id, utterance.begun_at
-            )
+            turn = self._commands.turn_at(utterance.speaker.participant_id, utterance.begun_at)
+            if turn and not turn.shortcut:
+                utterance.turn = turn
 
     def _undecided(self, utterance: Utterance) -> list[Utterance]:
         """같은 사람이 먼저 한 말 가운데 명령인지 대화인지 아직 정하지 않은 것."""
@@ -893,6 +936,18 @@ class Interpreter:
         self._find_turn(utterance)
         if not stt:
             return None
+        if utterance.turn and utterance.turn.shortcut and stt.text:
+            # 뒷문장에 호출어가 또 나와도 단축키로 시작한 첫 문장을 통역하지 않는다.
+            first = split_answer(stt.text)
+            lang = utterance.speaker.speak_lang
+            explicit = split_call(first.command or "", lang)
+            later = split_call(first.talk, lang)
+            speech = Speech(
+                later.talk if later else first.talk,
+                explicit.command if explicit else first.command,
+                called=True,
+            )
+            return _Heard(replace(stt, text=speech.talk), speech)
         if speech := split_call(stt.text, utterance.speaker.speak_lang):
             return _Heard(replace(stt, text=speech.talk), speech)
         if utterance.turn and stt.text:
@@ -907,7 +962,8 @@ class Interpreter:
             if turn:
                 # 답일 가능성이 높으므로 무슨 말인지 몰라도 대체 원음은 보내지 않는다.
                 utterance.private = True
-                self._commands.put_back(speaker.participant_id, turn)
+                if not turn.shortcut:
+                    self._commands.put_back(speaker.participant_id, turn)
             return heard and heard.stt
         utterance.private = True
         self._start(self._replies.prepare(speaker.participant_id))
@@ -1472,6 +1528,10 @@ async def interpret_room(ctx: JobContext) -> None:
     # 완전히 다시 연결되면 SDK가 구독을 되살리지 않아 마이크 소리가 끊긴다.
     ctx.room.on("reconnected", lambda: _subscribe_microphones(ctx.room))
     await ctx.connect(auto_subscribe=AutoSubscribe.SUBSCRIBE_NONE)
+    try:
+        ctx.room.local_participant.register_rpc_method("agent.wake", interpreter.wake)
+    except Exception as error:  # noqa: BLE001 - 단축키 등록 실패로 통역과 호출어가 멈추면 안 된다.
+        logger.warning("에이전트 단축키 등록 실패: %s", type(error).__name__)
     _subscribe_microphones(ctx.room)
     interpreter.watch(redis)
     # Windows에서는 작업이 주 프로세스의 스레드로 돌아 여기서 끝내면 다른 방까지 꺼진다.

@@ -737,3 +737,34 @@ test("공유 소리만 실패하면 영상은 유지하고, 영상이 실패하�
   expect(next.audio.stop).toHaveBeenCalled();
   expect(state.sharing).toBeUndefined();
 });
+
+test("호출 키는 내 마이크가 켜졌을 때 한 워커에게 현재 연결의 SID만 보낸다", async () => {
+  const { default: contract } =
+    await import("../../../../contracts/call/agent-wake.json");
+  const { call, room } = groupCall();
+  const performRpc = vi.fn().mockResolvedValue(contract.responses[0]);
+  Object.defineProperties(room.localParticipant, {
+    sid: { value: contract.payload, configurable: true },
+    performRpc: { value: performRpc, configurable: true },
+    isMicrophoneEnabled: { value: false, configurable: true },
+  });
+  room.remoteParticipants.set("worker", {
+    identity: "worker",
+    isAgent: true,
+  } as RemoteParticipant);
+  expect(await call.wakeAgent()).toBe("unavailable");
+  expect(performRpc).not.toHaveBeenCalled();
+  Object.defineProperty(room.localParticipant, "isMicrophoneEnabled", {
+    value: true,
+  });
+  expect(await call.wakeAgent()).toBe("ready");
+  expect(performRpc).toHaveBeenCalledWith({
+    method: contract.method,
+    payload: contract.payload,
+    destinationIdentity: "worker",
+    responseTimeout: 8000,
+  });
+  room.remoteParticipants.delete("worker");
+  expect(await call.wakeAgent()).toBe("unavailable");
+  room.emit(RoomEvent.Disconnected);
+});
