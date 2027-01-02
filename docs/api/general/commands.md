@@ -172,7 +172,7 @@
 | `command_id` | string | 필수 | 상철 | 결과를 연결할 ID |
 | `state` | string | 필수 | 상철 | [I02 상태](#answer)와 같은 여섯 값 |
 | `name` | string 또는 null | 필수 | 상철 | 명령 이름, 파악하지 못하면 `null` |
-| `values` | object 또는 null | 필수 | 상철 | 용어 저장은 [저장한 뜻](#meaning), 코드 조회는 [조회 결과](#code), 결과가 없으면 `null` |
+| `values` | object 또는 null | 필수 | 상철 | 음량은 [변경 전후](#levels), 용어 저장은 [저장한 뜻](#meaning), 코드 조회는 [조회 결과](#code), 결과가 없으면 `null` |
 | `code` | string 또는 null | 필수 | 상철 | 실패 코드 또는 `null` |
 | `text` | string 또는 null | 필수 | 상철 | 화면에 보여 줄 질문이나 안내. 없으면 `null` |
 
@@ -192,8 +192,8 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `command_id` | string | 필수 | 상철 | W31과 연결 |
-| `name` | string | 필수 | 상철 | `set_volume` 또는 `set_original_audio` |
-| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume) 또는 [원음](#original) 사용 |
+| `name` | string | 필수 | 상철 | `set_volume`, `set_muted`, `set_original_audio` 중 하나 |
+| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume), [음소거](#mute), [원음](#original) 사용 |
 
 <a id="volume"></a>
 
@@ -202,10 +202,21 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `target_participant_id` | string | 필수 | 영민 | 대상의 방 참여자 ID |
-| `mode` | string | 필수 | 상철 | `scale` |
-| `value` | integer | 필수 | 상철 | 현재 음량에 대한 비율. 50은 절반 |
+| `mode` | string | 필수 | 상철 | `scale` 또는 `set` |
+| `value` | integer | 필수 | 상철 | `scale`이면 현재 음량에 대한 비율. 50은 절반. `set`이면 바꾼 뒤의 음량 |
 
-브라우저는 지호의 [`scaleRoomParticipantVolume(target_participant_id, value)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 지금 음량에 비율을 곱해 원음과 통역음에 함께 적용하고 [변경 전후 음량](#levels)을 돌려줍니다. 현재 80에서 `value=50`이면 `{ before: 80, after: 40 }`입니다. 결과는 0~200%로 제한합니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `null`을 돌려줍니다. 음소거한 사람은 음량만 바뀌고 음소거는 풀리지 않습니다.
+`scale`이면 브라우저는 지호의 [`scaleRoomParticipantVolume(target_participant_id, value)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 지금 음량에 비율을 곱해 원음과 통역음에 함께 적용하고 [변경 전후 음량](#levels)을 돌려줍니다. 현재 80에서 `value=50`이면 `{ before: 80, after: 40 }`입니다. 결과는 0~200%로 제한합니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `null`을 돌려줍니다. 음소거한 사람은 음량만 바뀌고 음소거는 풀리지 않습니다. 그래서 웹은 음소거 여부를 결과에 함께 담고, 상철은 아직 음소거 중이라고 알립니다.
+
+<a id="mute"></a>
+
+### 음소거 요청 args
+
+| 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
+|---|---|---|---|---|
+| `target_participant_id` | string | 필수 | 영민 | 대상의 방 참여자 ID |
+| `muted` | boolean | 필수 | 상철 | 음소거하면 `true`, 해제하면 `false` |
+
+브라우저는 지호의 [`setRoomParticipantMuted(target_participant_id, muted)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 음량은 바꾸지 않으므로 해제하면 원래 음량으로 들립니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `NOT_FOUND`로 답합니다. 결과의 `values`는 `null`입니다.
 
 <a id="original"></a>
 
@@ -213,10 +224,10 @@
 
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
-| `lang` | string | 필수 | 상철 | 원음 언어 |
+| `lang` | string | 필수 | 상철 | 원음 언어. 사람을 말한 명령이면 그 사람의 발화 언어 |
 | `on` | boolean | 필수 | 상철 | 원음 청취 여부 |
 
-브라우저는 지호의 [`setOriginalAudio(lang, on)`](../../../frontend/src/features/room/roomCall.ts)를 부릅니다. 그 언어로 말하는 사람의 원음을 통역음과 함께 들려줍니다. 처음 켜면 원음 비율은 30%이고, 이미 정한 비율이 있으면 바꾸지 않습니다. 끄면 비율이 0%가 되어 통역음만 들리고, 다시 켜면 30%부터 시작합니다.
+브라우저는 지호의 [`setOriginalAudio(lang, on)`](../../../frontend/src/features/room/roomCall.ts)를 부릅니다. 그 언어로 말하는 사람의 원음을 통역음과 함께 들려줍니다. 처음 켜면 원음 비율은 30%이고, 이미 정한 비율이 있으면 바꾸지 않습니다. 끄면 비율이 0%가 되어 통역음만 들리고, 다시 켜면 30%부터 시작합니다. 결과의 `values`는 `null`입니다. 통역을 끄고 원음만 듣는 중이면 아무것도 바꾸지 않고 `INVALID_REQUEST`로 답합니다.
 
 <a id="result"></a>
 
@@ -228,6 +239,7 @@
 | `ok` | boolean | 필수 | 소희 | 기기 적용 성공 여부 |
 | `values` | object 또는 null | 필수 | 소희 | 음량 성공은 [변경 전후](#levels), 별도 결과가 없으면 `null` |
 | `code` | string 또는 null | 필수 | 소희 | 성공은 `null`, 실패는 오류 코드. W31 자체가 없으면 상철이 `RESULT_UNKNOWN` 처리 |
+| `read_aloud` | boolean | 선택 | 소희 | 끝난 결과를 소리로 들을지. 없으면 `true`. `false`면 상철이 `reply`를 `null`로 응답 |
 
 <a id="levels"></a>
 
@@ -237,6 +249,7 @@
 |---|---|---|---|---|
 | `before` | integer | 필수 | 소희 | 변경 전 음량 |
 | `after` | integer | 필수 | 소희 | 변경 후 음량 |
+| `muted` | boolean | 선택 | 소희 | 그 사람을 음소거해 두었는지. 없으면 `false`. W31에만 있음 |
 
 <a id="p18"></a>
 
@@ -296,7 +309,7 @@
 
 ## 19 개인 명령과 발화 경계
 
-지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말만 사용합니다. 이 말은 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
+지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말과, 되물은 뒤 답할 차례에 한 말만 사용합니다. 서버가 [답이 아니라고 응답한 말](../ai-interface.md#7-에이전트)은 평소처럼 통역합니다. 나머지는 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
 
 <a id="internal"></a>
 
