@@ -82,6 +82,7 @@ export function VoiceEntry({
         <>
           <p>{roomEntryNotice.speech}</p>
           <p>{roomEntryNotice.call_text}</p>
+          <p>{roomEntryNotice.voice_command}</p>
           <details className="voice-terms">
             <summary>음성 및 통역 처리 안내</summary>
             <p>{roomEntryNotice.translation}</p>

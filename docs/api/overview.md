@@ -143,10 +143,12 @@ sequenceDiagram
 | **공통** |  |  |
 | `INVALID_REQUEST` | 422 | 필수 값 누락, 형식·범위 오류 |
 | `LOGIN_REQUIRED` | 401 | 로그인 세션이 없거나 만료됨. 로그인 화면으로 안내 |
-| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 같은 세션에서 중복으로 방 입장 |
+| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 같은 세션에서 중복으로 방 입장, [R116](rest.md#report-create) 신고 창을 연 회원과 요청 시점의 세션 회원 불일치 |
 | `NOT_FOUND` | 404 | 대상이 없거나 삭제됨 |
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
+| **신고** | | |
+| `REPORT_DUPLICATE` | 409 | [R116](rest.md#report-create) 같은 회원이 같은 계정 또는 서버를 같은 사유로 10분 안에 다시 신고하거나, 같은 글의 기존 신고가 만료되기 전에 다시 신고함 |
 | **계정** |  |  |
 | `LOGIN_FAILED` | 401 | Google 로그인 실패, 가입 대기가 없거나 만료됐거나 다른 탭의 가입으로 바뀜, 이메일·비밀번호 불일치 |
 | `PASSWORD_RESET_REQUIRED` | 403 | 비밀번호를 연속 5번 틀림. 비밀번호 찾기로 안내 |

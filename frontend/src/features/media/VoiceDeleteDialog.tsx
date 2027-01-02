@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useSample, forgetSample } from "../voice/sample";
+import { useSample, forgetSample, useVoiceOwner } from "../voice/sample";
 import { deleteSample } from "../voice/voiceApi";
 export function VoiceDeleteDialog({
   close,
@@ -12,6 +12,10 @@ export function VoiceDeleteDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = useSample();
+  const owner = useVoiceOwner();
+  const title = owner
+    ? "계정에서 목소리를 삭제할까요?"
+    : "올린 샘플을 삭제할까요?";
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -49,10 +53,10 @@ export function VoiceDeleteDialog({
         className="dlg t-r pa-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="올린 샘플을 삭제할까요?"
+        aria-label={title}
       >
         <header className="dlg-h">
-          <h2 className="grow">올린 샘플을 삭제할까요?</h2>
+          <h2 className="grow">{title}</h2>
           <button
             type="button"
             className="ib"
@@ -69,7 +73,9 @@ export function VoiceDeleteDialog({
               {busy
                 ? "창을 닫아도 삭제 요청은 계속돼요."
                 : id
-                  ? "올린 녹음을 삭제해요. 다시 녹음할 수 있어요."
+                  ? owner
+                    ? "저장한 목소리 특징을 삭제하고 모든 방에서 복제를 중단해요. 다시 쓰려면 새로 등록해 주세요."
+                    : "올린 녹음을 삭제해요. 다시 녹음할 수 있어요."
                   : "이 탭에 삭제할 임시 샘플이 없어요."}
             </p>
             <p className="sy-feedback" role="alert">
