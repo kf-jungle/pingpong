@@ -42,7 +42,7 @@
 | X | R006 | P0 | `POST /auth/password/reset` | `password` | 인증번호로 새 비밀번호 설정 | — |
 | X | R007 | P0 | `POST /auth/logout` | `set-account` | 이 기기만 로그아웃하고 참여 중인 방에서 퇴장 | — |
 | X | R008 | P0 | `GET /me` | `set-profile` | 내 정보 조회 | — |
-| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의 수정 (사진·상태는 아직 422) | — |
+| X | R009 | P0 | `PATCH /me` | `set-profile` | 닉네임·마지막 언어·AI 처리 동의·활동 상태 수정 (사진은 아직 422) | — |
 | X | R010 | P0 | `PUT /me/password` | `set-account` | 비밀번호 변경 | — |
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
@@ -164,7 +164,7 @@
 | X | R099 | P0 | `GET /friend-requests` | `friend-requests` | 받은·보낸 요청 목록 | — |
 | X | R100 | P0 | `POST /friend-requests/{request_id}/accept` | `friend-requests` | 요청 수락 | — |
 | X | R101 | P0 | `POST /friend-requests/{request_id}/decline` | `friend-requests` | 요청 거절 | — |
-| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 확인 시 포함) | — |
+| X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (지금 보이는 활동 상태 포함) | — |
 | X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
 | X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
@@ -222,7 +222,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W23 | P0 | 지호 | 개인 | S→C `call.ended` | 통화 종료 | — |
 | X | W24 | P0 | 상철 | 개인 | S→C `server.updated` | 채널·카테고리·멤버 변경 | — |
 | X | W25 | P0 | 상철 | 개인 | S→C `voice.updated` | 음성 채널 인원·언어 변경 | — |
-| X | W26 | P0 | 지호 | 개인 | S→C `presence.updated` | 활동 상태 변경 | — |
+| O | W26 | P0 | 지호 | 개인 | S→C `presence.updated` | 활동 상태 변경 | [2027-01-02 로컬](features/PP-52.md#7-검증-결과-및-남은-한계) 두 회원 이상으로 상태 변경, 탭 종료, 무응답 연결, 서버 재시작 확인 |
 | X | W27 | P0 | 상철 | 명령 | S→C `agent.confirm_request` | 실행해도 되는지 확인 요청 | — |
 | X | W28 | P0 | 상철 | 명령 | C→S `agent.confirm` | 확인 응답 (yes / no) | — |
 | X | W29 | P0 | 상철 | 명령 | S→C `agent.reply` | 처리 결과, 되묻기 | — |

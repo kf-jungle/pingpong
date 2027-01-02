@@ -33,16 +33,19 @@ class ProfileController {
     private final MemberSessions sessions;
     private final MemberRooms rooms;
     private final EmailLogin emailLogin;
+    private final Presence presence;
 
     ProfileController(
             MemberAccounts accounts,
             MemberSessions sessions,
             MemberRooms rooms,
-            EmailLogin emailLogin) {
+            EmailLogin emailLogin,
+            Presence presence) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.rooms = rooms;
         this.emailLogin = emailLogin;
+        this.presence = presence;
     }
 
     @Operation(
@@ -65,7 +68,7 @@ class ProfileController {
     }
 
     @Operation(
-            summary = "닉네임, 언어, AI 처리 동의 수정",
+            summary = "닉네임, 언어, AI 처리 동의, 활동 상태 수정",
             description =
                     """
                     **우선순위:** P0 · **인증:** User
@@ -74,8 +77,8 @@ class ProfileController {
                     - 닉네임을 바꿔도 식별번호는 그대로다.
                     - `ai_processing`을 `false`로 바꾸면 모든 기기에서 참여 중인 방을 나간다. 퇴장하지 못하면 동의도 바꾸지 않고 오류를 반환한다.
                     - `ai_processing`을 `true`로 바꾸려면 화면에 보여 준 안내의 버전을 `notice_version`에 담는다.
-                    - 프로필 사진과 활동 상태는 아직 받지 않는다. 활동 상태가 바뀌면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낼 예정이다.
-                    - 이후 확장(REST 명세서): 닉네임, 프로필 사진, 활동 상태 수정. P1에서 자기소개·상태 메시지 추가\
+                    - 활동 상태를 바꾸면 접속 중인 친구, 같은 서버 멤버, 내 다른 기기에 WebSocket `presence.updated`를 보낸다.
+                    - 프로필 사진은 아직 받지 않는다. P1에서 자기소개·상태 메시지를 추가한다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "200", description = "수정한 내 정보 반환", useReturnTypeSchema = true)
@@ -88,7 +91,7 @@ class ProfileController {
     MyProfileResponse updateMe(
             @Valid @RequestBody UpdateProfileRequest request, HttpServletRequest http) {
         // 저장하지 못하는 값을 받고 성공으로 답하지 않는다.
-        if (request.avatarFileId() != null || request.status() != null) {
+        if (request.avatarFileId() != null) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         // 문구가 바뀌기 전에 연 화면은 예전 안내를 보여 준다. 그 동의를 지금 문구에 대한 동의로 저장하지 않는다.
@@ -108,11 +111,15 @@ class ProfileController {
                                 nickname,
                                 request.speakLang(),
                                 request.listenLang(),
-                                request.aiProcessing());
+                                request.aiProcessing(),
+                                request.status());
         // 동의가 꺼진 채 방에 남아 음성이 계속 처리되지 않도록 퇴장과 함께 저장한다.
-        return Boolean.FALSE.equals(request.aiProcessing())
-                ? rooms.leaveEverywhere(user, save)
-                : save.get();
+        var saved =
+                Boolean.FALSE.equals(request.aiProcessing())
+                        ? rooms.leaveEverywhere(user, save)
+                        : save.get();
+        if (request.status() != null) presence.choiceSaved(user.userId());
+        return saved;
     }
 
     @Operation(

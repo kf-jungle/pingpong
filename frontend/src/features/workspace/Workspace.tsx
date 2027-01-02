@@ -41,6 +41,7 @@ import { useRoomCall } from "../room/roomCall";
 import { useRoom } from "../room/useRoom";
 import { ActiveRoomHome, RoomView } from "../room/CurrentRoom";
 import { useSession } from "../room/session";
+import { StatusMenu } from "../presence/StatusMenu";
 import { SettingsPanel } from "../settings/SettingsPanel";
 import { Panel } from "./Panel";
 import { panels, settings } from "./pages";
@@ -273,12 +274,15 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     ))}
                   {member ? (
                     <>
-                      <Link className="grow" to="/screens/set-profile">
-                        <CircleUserRound size={24} />
-                        <span className="t">
-                          {member.nickname}#{member.tag}
-                        </span>
-                      </Link>
+                      <div className="web-me">
+                        <Link to="/screens/set-profile">
+                          <CircleUserRound size={24} />
+                          <span className="t">
+                            {member.nickname}#{member.tag}
+                          </span>
+                        </Link>
+                        <StatusMenu />
+                      </div>
                       <LogoutButton icon />
                     </>
                   ) : (

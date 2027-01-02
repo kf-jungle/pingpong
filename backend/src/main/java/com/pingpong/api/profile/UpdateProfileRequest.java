@@ -2,6 +2,7 @@ package com.pingpong.api.profile;
 
 import com.pingpong.api.common.Lang;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /** 생략한 필드는 그대로 둔다. avatarFileId 는 null 이면 사진 삭제인데, 이 형식으로는 생략과 구분되지 않아 구현할 때 처리해야 한다. */
@@ -18,4 +19,9 @@ record UpdateProfileRequest(
                 String noticeVersion,
         @Nullable @Schema(description = "`POST /files`로 올린 이미지의 `file_id`. 아직 받지 않는다")
                 String avatarFileId,
-        @Nullable @Schema(description = "활동 상태. 아직 받지 않는다") String status) {}
+        @Nullable
+                @Pattern(regexp = Presence.CHOICES)
+                @Schema(
+                        description = "활동 상태. `offline`이면 접속해 있어도 다른 사람에게 오프라인으로 보인다",
+                        allowableValues = {"online", "away", "in_game", "offline"})
+                String status) {}

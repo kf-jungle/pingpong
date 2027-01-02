@@ -18,6 +18,7 @@ const member = z
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
     role: z.enum(["owner", "admin", "member"]),
+    status: z.string().optional(),
   })
   .transform(({ user_id, role_ids, ...rest }) => ({
     userId: user_id,

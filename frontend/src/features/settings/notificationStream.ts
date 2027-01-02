@@ -87,6 +87,12 @@ function viewing(channel: string) {
   );
 }
 
+/** 알림 설정을 읽기 전에도 바로 반영하는 이벤트. */
+export type Live = {
+  opened: () => void;
+  // 처리한 이벤트면 true를 돌려준다.
+  received: (value: unknown) => boolean;
+};
 export type Popup = { title?: string; body: string; directChannel?: string };
 export function listen(
   user: string,
@@ -96,6 +102,7 @@ export function listen(
   nameFor: (server: string, id: string) => string | undefined,
   openDirect: (channel: string) => void,
   refreshDirect: () => void,
+  live?: Live,
 ) {
   let stopped = false;
   let socket: WebSocket | undefined;
@@ -385,11 +392,13 @@ export function listen(
       } catch {
         return;
       }
+      if (live?.received(value)) return;
       if (ready) receive({ value });
       else if (waiting.length < limit) waiting.push({ value });
       else ws.close();
     };
     ws.onopen = () => {
+      live?.opened();
       sync = () => {
         if (running) again = true;
         else schedule(120);

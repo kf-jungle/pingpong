@@ -222,7 +222,9 @@ class MessageTests {
                                     @Override
                                     public CompletionStage<?> onText(
                                             WebSocket ws, CharSequence data, boolean last) {
-                                        received.add(data.toString());
+                                        // 접속하면 활동 상태도 같은 소켓으로 온다. 여기서는 메시지만 본다.
+                                        if (!data.toString().contains("presence.updated"))
+                                            received.add(data.toString());
                                         ws.request(1);
                                         return null;
                                     }

@@ -7,5 +7,6 @@
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }

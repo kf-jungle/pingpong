@@ -32,6 +32,7 @@ import {
 import "./notifications.css";
 
 import type { listMembers } from "../moderation/memberApi";
+import { receivePresence, refreshPresence } from "../presence/presence";
 import { usePreferences } from "./usePreferences";
 function permission() {
   return typeof Notification === "undefined"
@@ -127,6 +128,10 @@ export function NotificationCenter() {
       (channel) => openDirect(channel),
       () =>
         void client.invalidateQueries({ queryKey: ["direct-messages", user] }),
+      {
+        opened: () => refreshPresence(client, user),
+        received: (value) => receivePresence(client, user, value),
+      },
     );
     return () => {
       stop();

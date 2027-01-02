@@ -14,6 +14,7 @@ const memberSchema = z
     speak_lang: langSchema.nullable(),
     listen_lang: langSchema.nullable(),
     ai_processing: z.boolean().nullable(),
+    status: z.string().optional(),
   })
   .transform((v) => ({
     userId: v.user_id,
@@ -24,6 +25,8 @@ const memberSchema = z
     speakLang: v.speak_lang,
     listenLang: v.listen_lang,
     aiProcessing: v.ai_processing,
+    // 이전 서버의 응답에는 활동 상태가 없다.
+    ...(v.status !== undefined && { status: v.status }),
   }));
 export type Member = z.infer<typeof memberSchema>;
 
@@ -39,6 +42,7 @@ export type MemberChange = {
   listenLang?: Lang;
   aiProcessing?: boolean;
   expectedUserId?: string;
+  status?: string;
 };
 
 export function patchMe(change: MemberChange) {
@@ -51,6 +55,7 @@ export function patchMe(change: MemberChange) {
       ai_processing: change.aiProcessing,
       expected_user_id: change.expectedUserId,
       notice_version: change.aiProcessing ? accountNotice.version : undefined,
+      status: change.status,
     },
   });
 }

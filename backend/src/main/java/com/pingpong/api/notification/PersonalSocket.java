@@ -6,7 +6,9 @@ import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import com.pingpong.api.websocket.WsMessage;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -26,7 +28,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class PersonalSocket extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(PersonalSocket.class);
+    // 네트워크가 갑자기 끊기면 닫힘 신호가 오지 않는다. 핑을 세 번 놓치면 끊긴 연결로 본다.
+    private static final long PONG_TIMEOUT = Duration.ofSeconds(45).toNanos();
     private final Map<String, Map<String, WebSocketSession>> clients = new ConcurrentHashMap<>();
+    private final Map<String, Long> answeredAt = new ConcurrentHashMap<>();
     private final SessionRepository<?> sessions;
     private final MemberSessions members;
     private final ChannelAccess access;
@@ -49,6 +54,7 @@ public class PersonalSocket extends TextWebSocketHandler {
             ws.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
+        answeredAt.put(ws.getId(), System.nanoTime());
         clients.compute(
                 ws.getPrincipal().getName(),
                 (user, connections) -> {
@@ -62,6 +68,7 @@ public class PersonalSocket extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession ws, CloseStatus status) {
+        answeredAt.remove(ws.getId());
         if (ws.getPrincipal() != null)
             clients.computeIfPresent(
                     ws.getPrincipal().getName(),
@@ -69,6 +76,17 @@ public class PersonalSocket extends TextWebSocketHandler {
                         connections.remove(ws.getId());
                         return connections.isEmpty() ? null : connections;
                     });
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession ws, PongMessage message) {
+        // 이미 정리한 연결의 늦은 응답은 다시 등록하지 않는다.
+        answeredAt.computeIfPresent(ws.getId(), (id, before) -> System.nanoTime());
+    }
+
+    /** 개인 소켓이 하나라도 연결된 회원. */
+    public Set<String> connected() {
+        return Set.copyOf(clients.keySet());
     }
 
     private static final String SESSION_ID =
@@ -119,13 +137,21 @@ public class PersonalSocket extends TextWebSocketHandler {
         for (var connections : clients.values()) {
             for (var ws : connections.values()) {
                 try {
-                    if (ws.isOpen()) ws.sendMessage(new PingMessage());
-                    else afterConnectionClosed(ws, CloseStatus.NORMAL);
+                    if (!ws.isOpen()) afterConnectionClosed(ws, CloseStatus.NORMAL);
+                    else if (unanswered(ws)) {
+                        afterConnectionClosed(ws, CloseStatus.SESSION_NOT_RELIABLE);
+                        ws.close(CloseStatus.SESSION_NOT_RELIABLE);
+                    } else ws.sendMessage(new PingMessage());
                 } catch (IOException | RuntimeException ex) {
                     disconnect(ws, ex);
                 }
             }
         }
+    }
+
+    private boolean unanswered(WebSocketSession ws) {
+        Long answered = answeredAt.get(ws.getId());
+        return answered != null && System.nanoTime() - answered > PONG_TIMEOUT;
     }
 
     private void disconnect(WebSocketSession ws, Exception ex) {
@@ -135,6 +161,18 @@ public class PersonalSocket extends TextWebSocketHandler {
             ws.close(CloseStatus.SERVER_ERROR);
         } catch (IOException | RuntimeException ignored) {
             log.debug("개인 소켓 종료 실패");
+        }
+    }
+
+    /** 받을 권한은 이벤트를 만든 기능이 확인한다. 여기서는 로그인이 유효한 연결인지만 본다. */
+    public void send(String recipient, String type, Object data) {
+        for (var ws : clients.getOrDefault(recipient, Map.of()).values()) {
+            try {
+                if (active(ws, recipient)) send(ws, type, data);
+                else ws.close(CloseStatus.POLICY_VIOLATION);
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
         }
     }
 

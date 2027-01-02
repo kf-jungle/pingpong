@@ -97,7 +97,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | 11 | 메시지의 `lang` | 응답에는 있지만 누가 정하는지 적혀 있지 않다 | 서버가 본문을 보고 판별 | 소희, 상철 |
 | 12 | 기존 용어의 뜻 | 명세서는 기존 뜻과 새 뜻을 함께 표시하라고 하지만, 미리 보기 응답에는 기존 번역만 있다 | `old_meaning` 추가 | 상철 |
 | 13 | 검사 전 파일 | 검사 중이거나 차단된 파일을 나타낼 방법이 없다 | `status`에 `pending`, `ready`, `rejected` 사용 | 영민 |
-| 14 | 활동 상태 값 | `online` 외의 값이 없다. 정할 때까지 내 정보에서 `status`를 빼고 수정 요청은 422로 거절한다 | 사용할 값 목록 결정 | 지호 |
+| 14 | 활동 상태 값 | PP-52에서 `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인)으로 정했다. 방해 금지는 PP-109에서 더한다 | 없음 | 지호 |
 | 15 | 제한 값 | 닉네임은 앞뒤 공백을 뺀 1~20자다. [비밀번호 규칙과 로그인·인증번호의 제한 값](auth-profile-call.md#비밀번호-규칙)은 PP-34에서 정했다. 정원, 파일 형식과 크기, 목록 개수, 그 밖의 요청 횟수, S3 주소의 만료 시간이 없다 | 담당 API별로 값 결정 | 전원 |
 | 16 | 같은 이메일의 계정 | Google 계정과 이메일 계정을 자동으로 연결하지 않는다. Google 회원이 설정에서 비밀번호를 정하면 한 계정을 두 방법으로 쓴다 | 이메일로 가입한 회원이 Google을 연결하는 기능은 없다. 요청이 있으면 검토 | 지호 |
 | 17 | 연락을 받을 수 없는 사용자 | 친구 초대와 통화 발신은 WebSocket으로만 알린다. 접속하지 않은 사용자, 무응답 종료 시간, 통화 중 수신 처리가 정해지지 않았다 | P0에서는 접속 중인 친구에게만 초대·발신 허용 | 영민, 지호 |
@@ -181,7 +181,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `nickname` | string | O | 닉네임 | 명세 |
 | `tag` | string | O | 식별번호 4자리. 앞자리 0을 유지하는 문자열 | 명세 |
 | `avatar_url` | string 또는 null | O | 프로필 사진 주소. 없으면 `null` | 명세 |
-| `status` | string | X | 활동 상태. 친구 목록과 서버 멤버에서 확인할 수 있을 때만 포함. 내 정보에는 아직 없음. `online` 외의 값은 미정 | 명세 |
+| `status` | string | X | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). 친구 목록과 `GET /servers/{server_id}/members`에만 포함. 접속하지 않았으면 `offline` | 현재 구현 |
 | `has_password` | boolean | X | 비밀번호 설정 여부. 내 정보에만 포함 | 명세 |
 
 ```json
@@ -204,6 +204,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 | `speak_lang` | string 또는 null | O | 마지막으로 고른 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string 또는 null | O | 마지막으로 고른 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `ai_processing` | boolean 또는 null | O | 계정의 AI 음성 처리 동의. 계정에서 받은 적이 없거나 예전 안내에 동의했으면 `null` | 현재 구현 |
+| `status` | string | O | 내가 고른 활동 상태. 처음 값은 `online`. 다른 사람에게는 접속해 있을 때만 이 값으로 보인다 | 현재 구현 |
 
 `avatar_url`은 지금 항상 `null`이고, Google 가입자의 `has_password`는 `false`다. [공용 예시](../../../contracts/account/me.response.json)
 
@@ -217,7 +218,8 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }
 ```
 

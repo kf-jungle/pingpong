@@ -63,7 +63,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
-| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의, 활동 상태 수정. 프로필 사진은 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경. 다른 기기에서 로그아웃하고 방에서 퇴장 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
@@ -217,6 +217,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
 | `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
 | `members[].role_ids` | 문자열 배열 | 해당 멤버가 맡은 서버별 역할 ID를 상위부터 나열한다. 기본 역할과 관리자는 제외하며, 배정이 없으면 빈 배열이다. |
+| `members[].status` | 문자열 | 지금 보이는 [활동 상태](p0/README.md#user). 접속하지 않았거나 한쪽이라도 차단한 사이면 `offline`이다. 이전 서버는 보내지 않는다. |
 
 **R077·R078** 서버 소유자가 다른 멤버에게 관리자 또는 해당 서버의 역할을 부여하거나 회수한다. `role_id`는 `admin` 또는 R073의 역할 ID다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
 
@@ -277,7 +278,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
 | P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
 | P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
-| P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
+| P0 | GET | `/friends` | 친구 목록 (지금 보이는 활동 상태 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
 | P0 | GET | `/room-invites/{invite_id}/status` | [DM 초대 상태](general/chat.md#room-invite) · PP-42 경로 제안 | User |

@@ -12,6 +12,7 @@ import {
   friendDraft,
   rememberFriendRequest,
 } from "../account/returnPath";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { useSession } from "../room/session";
@@ -32,7 +33,7 @@ function Profile({
   children,
 }: {
   person: Friend;
-  detail: string;
+  detail: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -344,13 +345,7 @@ function MemberPanel({
               <Profile
                 key={person.userId}
                 person={person}
-                detail={
-                  person.status === "online"
-                    ? "온라인"
-                    : person.status === "offline"
-                      ? "오프라인"
-                      : "활동 상태 미확인"
-                }
+                detail={<PresenceLabel status={person.status} />}
               >
                 <button
                   className="btn"
