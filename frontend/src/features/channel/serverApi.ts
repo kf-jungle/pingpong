@@ -95,6 +95,8 @@ const detail = z
   .object({
     server,
     can_create_channel: z.boolean(),
+    // 배포하는 동안 이전 서버는 이 값을 보내지 않고, 채널을 바꾸는 API도 없다.
+    can_manage_channels: z.boolean().default(false),
     voice_rooms_enabled: z.boolean().optional(),
     categories: z.array(category),
     channels: z.array(channel),
@@ -102,6 +104,7 @@ const detail = z
   .transform((v) => ({
     server: v.server,
     canCreateChannel: v.can_create_channel,
+    canManageChannels: v.can_manage_channels,
     voiceRoomsEnabled: v.voice_rooms_enabled,
     categories: v.categories,
     channels: v.channels,
@@ -139,6 +142,17 @@ export function createChannel(
   body: { name: string; type: ChannelType; category_id: string | null },
 ) {
   return request("R056", channel, { params: { server_id: serverId }, body });
+}
+
+export function renameChannel(channelId: string, body: { name: string }) {
+  return request("R063", z.object({ channel_id: z.literal(channelId), name }), {
+    params: { channel_id: channelId },
+    body,
+  });
+}
+
+export function deleteChannel(channelId: string) {
+  return request("R064", z.undefined(), { params: { channel_id: channelId } });
 }
 
 /** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
@@ -365,6 +379,10 @@ export const channelPath = (
   serverId: string,
   { channelId, type }: Pick<Channel, "channelId" | "type">,
 ) => pathOf(type, { server_id: serverId, channel_id: channelId });
+
+export const channelPermissionsPath = (serverId: string, channelId: string) =>
+  "/screens/channel-settings?" +
+  new URLSearchParams({ server_id: serverId, channel_id: channelId });
 
 export function serverError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {

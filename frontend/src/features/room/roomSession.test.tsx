@@ -1318,11 +1318,18 @@ const destination = {
   partySearch: { game: "pubg", lang: "ko", serverId: "s_1" },
 };
 
-test.each(["left", "removed", "response", "failed"])(
+test.each([
+  "left",
+  "removed",
+  "access_lost",
+  "channel_deleted",
+  "response",
+  "failed",
+])(
   "파티 전환은 본인 퇴장이 확인될 때만 다음 입장 정보를 유지한다 (%s)",
   async (reason) => {
     const { socket, finish, pending } = await startLeave(destination);
-    if (reason === "left" || reason === "removed") {
+    if (reason !== "response" && reason !== "failed") {
       const event = JSON.parse(loadContract("websocket/participant.left.json"));
       socket.emitMessage(
         JSON.stringify({

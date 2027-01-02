@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { Link } from "react-router";
+import { useMember } from "../account/account";
 import { toggleCategory, useCategoryFolds } from "./categoryFolds";
 import { ChannelCreateDialog } from "./ChannelCreateDialog";
+import { ChannelMenu } from "./ChannelMenu";
 import { channelIcons } from "./channelIcons";
 import { PartySidebar, ChannelPeople } from "./PartySidebar";
 import { Retry } from "./Retry";
@@ -21,6 +23,7 @@ export function ServerChannels({
   showParties: boolean;
   onSelect: () => void;
 }) {
+  const member = useMember();
   const server = useServer(serverId);
   const { data } = server;
   const folded = useCategoryFolds((s) => s.folded);
@@ -37,13 +40,24 @@ export function ServerChannels({
         <ul>
           {channels.map((channel) => (
             <li key={channel.channelId}>
-              <ChannelLink
-                serverId={serverId}
-                channel={channel}
-                current={channel.channelId === currentId}
-                instant={!!data?.voiceRoomsEnabled}
-                onSelect={onSelect}
-              />
+              <div className="channel-row">
+                <ChannelLink
+                  serverId={serverId}
+                  channel={channel}
+                  current={channel.channelId === currentId}
+                  instant={!!data?.voiceRoomsEnabled}
+                  onSelect={onSelect}
+                />
+                {data?.canManageChannels && (
+                  <ChannelMenu
+                    serverId={serverId}
+                    channel={channel}
+                    current={channel.channelId === currentId}
+                    owner={data.server.ownerUserId === member?.userId}
+                    onSelect={onSelect}
+                  />
+                )}
+              </div>
               {channel.voiceRoom && <ChannelPeople channel={channel} />}
             </li>
           ))}

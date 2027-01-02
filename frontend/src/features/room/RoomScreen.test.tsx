@@ -1738,7 +1738,7 @@ test("방 화면에서 용어집을 열면 그 방에서 고친 용어를 방 �
   );
 });
 
-test.each(["left", "removed"])(
+test.each(["left", "removed", "access_lost", "channel_deleted"])(
   "본인의 %s 이벤트를 받으면 퇴장 사유에 따라 이동하고 실제 세션을 정리한다",
   async (reason) => {
     const available = vi

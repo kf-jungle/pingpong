@@ -334,6 +334,14 @@ export const agentConfirmSchema = z
   }));
 export type AgentConfirm = z.infer<typeof agentConfirmSchema>;
 
+const leaveReasonSchema = z.enum([
+  "left",
+  "removed",
+  "access_lost",
+  "channel_deleted",
+]);
+export type LeaveReason = z.infer<typeof leaveReasonSchema>;
+
 export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("auth.ok"),
@@ -374,7 +382,7 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
       .object({
         participant_id: roomIdSchema,
         count: z.number().int().nonnegative(),
-        reason: z.enum(["left", "removed"]),
+        reason: leaveReasonSchema,
       })
       .transform((v) => ({
         participantId: v.participant_id,

@@ -17,6 +17,11 @@ import { useRoom } from "./useRoom";
 import { useSession } from "./session";
 import { applyEntryVoice } from "../voice/roomEnrollment";
 
+const closedMessages = {
+  access_lost: "채널을 볼 수 있는 권한이 바뀌어서 통화가 끝났어요.",
+  channel_deleted: "채널이 지워져서 통화가 끝났어요.",
+};
+
 // 경로나 동의 객체 갱신은 연결 수명에 영향을 주지 않는다.
 export function RoomRealtime() {
   const navigate = useNavigate();
@@ -142,6 +147,7 @@ export function RoomRealtime() {
     if (isClosingRoom()) return;
     // 다른 기기에서 비밀번호를 바꿨다면 로그인도 끝났다. 회원 화면에 남지 않게 다시 확인한다.
     if (left && currentMember()) void checkAccount();
+    const { channelClosed } = state;
     if (left && !state.removedByHost && state.afterLeave && currentMember()) {
       openPartyEntry(navigate, state.afterLeave);
       return;
@@ -149,10 +155,14 @@ export function RoomRealtime() {
     const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."
-        : "방에서 퇴장했어요."
+        : channelClosed
+          ? closedMessages[channelClosed]
+          : "방에서 퇴장했어요."
       : undefined;
     void navigate(
-      left && !state.removedByHost ? "/screens/login" : "/screens/code",
+      left && !state.removedByHost && !channelClosed
+        ? "/screens/login"
+        : "/screens/code",
       {
         replace: true,
         state: { roomAccessLost: !left, leftMessage },

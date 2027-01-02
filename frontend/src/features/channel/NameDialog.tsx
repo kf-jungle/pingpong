@@ -11,12 +11,15 @@ import { entryOutcomeUnknown } from "../room/roomApi";
 import { RoomDialog } from "../room/RoomDialog";
 import { maxNameLength, serverError } from "./serverApi";
 
-/** 이름 하나를 받아 서버나 채널을 만드는 창. 임시방 만들기 창과 같은 모양을 쓴다. */
+/** 이름 하나를 받아 서버나 채널을 만들거나 이름을 바꾸는 창. 임시방 만들기 창과 같은 모양을 쓴다. */
 export function NameDialog({
   title,
   label,
   placeholder,
   submitText,
+  initial = "",
+  busyText = "만드는 중…",
+  unknownText = "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요.",
   close,
   submit,
   before,
@@ -24,8 +27,12 @@ export function NameDialog({
 }: {
   title: string;
   label: string;
-  placeholder: string;
+  placeholder?: string;
   submitText: string;
+  initial?: string;
+  busyText?: string;
+  /** 저장된 뒤 응답만 끊겼을 수 있을 때 보여 준다. */
+  unknownText?: string;
   close: () => void;
   /** 저장한 뒤, 창이 아직 열려 있을 때 할 일을 돌려준다. */
   submit: (name: string) => Promise<() => void>;
@@ -33,7 +40,7 @@ export function NameDialog({
   after?: ReactNode;
 }) {
   const client = useQueryClient();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial);
   const [missing, setMissing] = useState(false);
   // isPending은 다음 렌더링에야 바뀐다. 그 전에 두 번 누르면 두 개가 만들어지므로 누르는 순간 막는다.
   const sent = useRef(false);
@@ -105,7 +112,7 @@ export function NameDialog({
           {save.isError && (
             <p role="alert">
               {entryOutcomeUnknown(save.error)
-                ? "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요."
+                ? unknownText
                 : serverError(save.error)}
             </p>
           )}
@@ -114,7 +121,7 @@ export function NameDialog({
               취소
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "만드는 중…" : submitText}
+              {busy ? busyText : submitText}
             </button>
           </div>
         </form>

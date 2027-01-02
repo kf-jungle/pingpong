@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -16,6 +16,7 @@ import { ReportDialog } from "../moderation/ReportDialog";
 import { serverPath as serverScreen } from "../workspace/serverRooms";
 import { Retry } from "./Retry";
 import { serverPath, useServers, type OpenServer } from "./serverApi";
+import { useMenu } from "./useMenu";
 import "./servers.css";
 
 /** 맨 위 이름을 누르면 홈과 내 서버를 오간다. current가 null이면 홈이다. */
@@ -26,9 +27,7 @@ export function ServerSwitch({
 }) {
   const servers = useServers();
   const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
+  const { button, menu, open, setOpen } = useMenu();
   const close = () => setOpen(false);
   const member = useMember();
   const { key } = useLocation();
@@ -43,28 +42,6 @@ export function ServerSwitch({
       report.locationKey !== key)
   )
     setReport(null);
-  useEffect(() => {
-    if (!open) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    // 바깥을 누르거나 Tab으로 벗어나면 닫는다. 여는 버튼은 스스로 여닫는다.
-    const leave = (event: Event) => {
-      const target = event.target as Node;
-      if (!menu.current?.contains(target) && !button.current?.contains(target))
-        setOpen(false);
-    };
-    window.addEventListener("keydown", escape);
-    window.addEventListener("pointerdown", leave);
-    window.addEventListener("focusin", leave);
-    return () => {
-      window.removeEventListener("keydown", escape);
-      window.removeEventListener("pointerdown", leave);
-      window.removeEventListener("focusin", leave);
-    };
-  }, [open]);
   return (
     <>
       <button

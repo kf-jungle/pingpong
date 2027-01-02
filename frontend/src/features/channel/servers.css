@@ -41,6 +41,40 @@
 .web .web-grid .server-tree li a.sy-item {
   min-height: 38px;
 }
+.channel-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.channel-row > a.sy-item {
+  flex: 1;
+  min-width: 0;
+}
+/* 목록이 스크롤돼도 누른 채널 바로 아래에 붙어 다닌다. */
+.sc.v2 .channel-row > .channel-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: auto;
+  z-index: 5;
+  width: 180px;
+}
+.sc.v2 .channel-menu .channel-remove {
+  color: #b22235;
+}
+.channel-delete,
+.channel-delete label {
+  display: grid;
+  gap: 12px;
+}
+.channel-delete label {
+  gap: 8px;
+  font-weight: 550;
+}
+.channel-delete footer {
+  display: flex;
+  gap: 8px;
+}
 .web .server-tree .sy-item .channel-languages {
   display: block;
   color: var(--mu);
