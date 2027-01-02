@@ -42,6 +42,8 @@ export function AliasOwner({
     cursor < 0 ? undefined : found[Math.min(cursor, found.length - 1)];
 
   function search(text: string) {
+    // 저장하는 중에 누른 것을 기억했다가, 저장이 거절된 뒤에 목록을 펼치지 않게 한다.
+    if (disabled) return;
     setQuery(text);
     // 글자를 적었으면 엔터로 맨 위의 사람을 고른다. 적지 않았으면 아무도 고르지 않는다.
     setCursor(text.trim() ? 0 : -1);
@@ -76,7 +78,7 @@ export function AliasOwner({
   return (
     <div className="term-owner">
       <label htmlFor={id}>누구의 별명</label>
-      <div className="term-owner-box" ref={box} data-open={open || undefined}>
+      <div className="term-owner-box" ref={box}>
         {owner && !open ? (
           <RoomAvatar nickname={owner.nickname} />
         ) : (
