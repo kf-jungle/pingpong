@@ -3,6 +3,7 @@ package com.pingpong.api.room;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.glossary.RoomGlossarySnapshots;
+import com.pingpong.api.glossary.RoomTermService;
 import com.pingpong.api.voice.DefaultVoice;
 import jakarta.annotation.PreDestroy;
 import java.sql.SQLException;
@@ -61,6 +62,7 @@ public class RoomStateService {
     private final JdbcClient db;
     private final StringRedisTemplate redis;
     private final RoomGlossarySnapshots glossaries;
+    private final RoomTermService terms;
     private final JsonMapper json;
     private final TransactionTemplate transactions;
     private final ScheduledExecutorService retries =
@@ -77,12 +79,14 @@ public class RoomStateService {
             JdbcClient db,
             StringRedisTemplate redis,
             RoomGlossarySnapshots glossaries,
+            RoomTermService terms,
             JsonMapper json,
             PlatformTransactionManager transactionManager) {
         this.dataSource = dataSource;
         this.db = db;
         this.redis = redis;
         this.glossaries = glossaries;
+        this.terms = terms;
         this.json = json;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -119,16 +123,21 @@ public class RoomStateService {
 
     private ObjectNode initialState(String roomId, @Nullable String previous) {
         if (previous != null) return parseState(roomId, previous);
-        var created = (ObjectNode) TransactionSynchronizationManager.getResource(stateKey(roomId));
+        var created = createdState(roomId);
         if (created != null) return created.deepCopy();
 
         // 최초 공개가 실패했을 때 저장만 하고 확정하지 않은 상위 용어집을 임의로 선택하지 않는다.
-        validateGlossary(roomId, 1);
+        // 첫 용어집은 공개하기 직전에 DB의 게임과 방 용어로 다시 만든다.
         return db.sql("SELECT game, map FROM rooms WHERE room_id = ?")
                 .param(roomId)
                 .query((rs, row) ->
                         emptyState(roomId, rs.getString("game"), rs.getString("map"), 1))
                 .single();
+    }
+
+    /** 이 트랜잭션에서 만든 방의 상태. 용어집을 방금 저장했으므로 다시 만들지 않는다. */
+    private static @Nullable ObjectNode createdState(String roomId) {
+        return (ObjectNode) TransactionSynchronizationManager.getResource(stateKey(roomId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -240,18 +249,18 @@ public class RoomStateService {
                 validateGlossary(roomId, glossary);
             else if (previous != null) return;
         }
-        int version = initial.required("glossary_version").intValue();
-        int committedVersion = glossary == null ? version : Math.max(version, glossary);
         boolean stale = !staleParticipants(initial, participants).isEmpty();
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
+                        // 용어집을 바꾼 요청만 번호를 넘긴다. 입장이 지금 번호를 넘기면, 다시 시도하는 사이
+                        // 복구한 방 상태가 앞 게임의 용어집으로 돌아간다.
                         if (status == STATUS_COMMITTED) {
-                            publishOrRetry(roomId, committedVersion, false, 0);
+                            publishOrRetry(roomId, glossary, false, 0);
                         } else if (status == STATUS_ROLLED_BACK && stale) {
                             // 앞선 롤백에서 남은 참여자만 정리하고 취소된 용어집은 적용하지 않는다.
-                            publishOrRetry(roomId, version, false, 0);
+                            publishOrRetry(roomId, null, false, 0);
                         }
                     }
                 });
@@ -366,6 +375,8 @@ public class RoomStateService {
         for (int attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
             String previous = redis.opsForValue().get(key);
             if (roomEnded && previous == null) return true;
+            // 방을 잠그고 있어 그사이 게임이나 방 용어가 바뀌지 않는다.
+            if (previous == null && createdState(roomId) == null) terms.restoreFirst(roomId);
             var state = initialState(roomId, previous);
             var stale = staleParticipants(state, participants);
             var members = state.withArrayProperty("participants");

@@ -62,7 +62,10 @@ public class RoomGlossarySnapshots {
      * <p>{@code game} 과 {@code map} 에 연결된 기본 용어를 넣는다. 연결된 용어가 없는 게임이면 빈 용어집을 저장한다.
      */
     public int createForNewRoom(String roomId, String game, @Nullable String map) {
-        var terms = defaultTerms.find(game, map);
+        return saveFirst(roomId, defaultTerms.find(game, map));
+    }
+
+    int saveFirst(String roomId, List<SnapshotTerm> terms) {
         redis.opsForValue().set(key(roomId, FIRST_VERSION), toJson(FIRST_VERSION, terms));
         return FIRST_VERSION;
     }

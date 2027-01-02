@@ -273,12 +273,26 @@ public class RoomTermService {
         publish(roomId, new RoomTerms.Room(game, map));
     }
 
+    /**
+     * 사라진 방 상태를 다시 만들 때 부른다. 지금 게임의 기본 용어와 방 용어로 첫 용어집을 다시 저장하고 그 번호를 돌려준다.
+     *
+     * <p>남아 있는 첫 용어집은 방을 만들 때의 게임으로 만든 것이라, 그대로 쓰면 바꾼 게임과 어긋난다. 방을 잠근 채로, 방 상태를 저장하기 전에 부른다.
+     */
+    public int restoreFirst(String roomId) {
+        return snapshots.saveFirst(roomId, termsFor(roomId, findRoom(roomId)));
+    }
+
     private void publish(String roomId, RoomTerms.Room room) {
+        snapshots.publishNext(roomId, room, termsFor(roomId, room));
+    }
+
+    /** 워커가 읽을 용어. 기본 용어에 지금 게임에서 쓰는 방 용어를 합친다. */
+    private List<SnapshotTerm> termsFor(String roomId, RoomTerms.Room room) {
         var merged =
                 merge(
                         defaultTerms.find(room.game(), room.map()),
                         visible(roomTerms.findAll(roomId), room.game()));
-        snapshots.publishNext(roomId, room, List.copyOf(merged.values()));
+        return List.copyOf(merged.values());
     }
 
     /** 지금 게임에서 쓰는 방 용어. 같은 말이 모든 게임용과 이 게임용으로 다 있으면 이 게임의 것만 남긴다. */
