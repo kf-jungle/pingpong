@@ -1,5 +1,6 @@
 package com.pingpong.api.notification;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pingpong.api.TestcontainersConfiguration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -141,5 +143,73 @@ class NotificationTests {
 {"mode":"INHERIT"}
 """))
                 .andExpect(status().is(422));
+    }
+
+    @Test
+    @DisplayName("조회와 수정 응답은 읽기 회수를 반영하고 채널별 작성 가능 여부와 빈 서버 행을 유지한다")
+    void channelPermissions() throws Exception {
+        var session = login("u_2");
+        db.sql(
+                        "INSERT INTO channels(channel_id,server_id,name,type) VALUES ('c_a','s_1','공지','announcement')")
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_settings(server_id,channel_id,is_private)
+                        VALUES ('s_1','c_1',true), ('s_1','c_a',true), ('s_2','c_2',true)
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,allowed,administrator)
+                        VALUES ('s_1','c_1','read','u_2',true,false), ('s_1','c_a','read','u_2',true,false),
+                               ('s_1','c_a','write','u_2',true,false), ('s_2','c_2','write','u_2',true,false)
+                        """)
+                .update();
+        db.sql("INSERT INTO channel_message_heads(channel_id,last_seq) VALUES ('c_a',43210)")
+                .update();
+        mvc.perform(
+                        patch(URL)
+                                .session(session)
+                                .contentType("application/json")
+                                .content("{\"channel_id\":\"c_a\",\"mode\":\"MUTE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets.length()").value(4))
+                .andExpect(
+                        jsonPath("$.targets[?(@.channel_id == 'c_1')].can_write")
+                                .value(org.hamcrest.Matchers.contains(false)))
+                .andExpect(
+                        jsonPath("$.targets[?(@.channel_id == 'c_a')].can_write")
+                                .value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(
+                        jsonPath("$.targets[?(@.channel_id == 'c_a')].mode")
+                                .value(org.hamcrest.Matchers.contains("MUTE")))
+                .andExpect(
+                        jsonPath("$.targets[?(@.channel_id == 'c_a')].latest_seq")
+                                .value(org.hamcrest.Matchers.contains("43210")))
+                .andExpect(jsonPath("$.targets[?(@.channel_id == 'c_2')]").isEmpty());
+        db.sql("DELETE FROM channel_permission_grants WHERE channel_id='c_a' AND action='read'")
+                .update();
+        for (var request :
+                List.of(
+                        get(URL),
+                        patch(URL)
+                                .contentType("application/json")
+                                .content("{\"mentions\":false}"))) {
+            var body =
+                    mvc.perform(request.session(session))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.targets.length()").value(3))
+                            .andExpect(jsonPath("$.targets[?(@.server_id == 's_2')]").isNotEmpty())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(body).doesNotContain("c_a", "공지", "43210", "MUTE", "c_2");
+        }
+        mvc.perform(
+                        patch(URL)
+                                .session(session)
+                                .contentType("application/json")
+                                .content("{\"channel_id\":\"c_a\",\"mode\":\"ALL\"}"))
+                .andExpect(status().isForbidden());
     }
 }
