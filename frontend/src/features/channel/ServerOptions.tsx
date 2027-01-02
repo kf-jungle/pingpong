@@ -22,6 +22,11 @@ const visibilities = [
   { value: "public", text: "공개" },
 ] as const satisfies { value: Server["visibility"]; text: string }[];
 
+const inviters = [
+  { value: "everyone", text: "멤버 누구나" },
+  { value: "staff", text: "정해진 사람만" },
+] as const;
+
 /** 주소에 적힌 서버의 설정. 규칙은 모든 멤버가 읽고 나머지는 소유자만 바꾼다. */
 export function ServerOptions() {
   const opened = useOpenServer();
@@ -59,11 +64,12 @@ export function ServerOptions() {
 function Options({ server }: { server: Server }) {
   const [edit, setEdit] = useEdits(server);
   const save = useUpdateServer(server.serverId);
-  const { name, game, visibility } = { ...server, ...edit };
+  const { name, game, visibility, membersCanInvite } = { ...server, ...edit };
   const changes: ServerChanges = {
     ...(name.trim() !== server.name && { name: name.trim() }),
     ...(game !== server.game && { game }),
     ...(visibility !== server.visibility && { visibility }),
+    ...(membersCanInvite !== server.membersCanInvite && { membersCanInvite }),
   };
   function change(value: ServerChanges) {
     save.reset();
@@ -122,6 +128,28 @@ function Options({ server }: { server: Server }) {
             ? "초대받은 사람만 들어올 수 있어요." +
               (changes.visibility ? " 이미 들어온 사람은 그대로 남아요." : "")
             : "로그인한 회원 누구나 찾아서 들어오고, 지금까지 나눈 대화도 볼 수 있어요. 들어온 사람을 내보내는 기능은 아직 없어요."}
+        </p>
+      </div>
+      <div className="fld">
+        초대할 수 있는 사람
+        <Choice
+          label="초대할 수 있는 사람"
+          name="inviters"
+          options={inviters}
+          value={membersCanInvite ? "everyone" : "staff"}
+          disabled={save.isPending}
+          soft
+          onChange={(value) =>
+            change({ membersCanInvite: value === "everyone" })
+          }
+        />
+        <p className="mut">
+          {membersCanInvite
+            ? "멤버라면 누구나 초대 링크를 만들 수 있어요."
+            : "소유자, 관리자, 초대하기를 켠 역할만 초대 링크를 만들 수 있어요." +
+              (changes.membersCanInvite === false
+                ? " 저장하면 다른 멤버가 만든 링크는 멈춰요."
+                : "")}
         </p>
       </div>
       <button

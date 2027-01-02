@@ -283,6 +283,7 @@ test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화�
       ownerUserId: "u_owner",
       game: null,
       visibility: "private",
+      membersCanInvite: true,
     },
     canCreateChannel: false,
     voiceRoomsEnabled: true,

@@ -473,6 +473,7 @@ DM.
 | `owner_user_id` | string | O | 서버 소유자의 사용자 ID | 제안 |
 | `game` | string 또는 null | O | 대표 게임 키. 고르지 않았으면 null | 현재 구현 |
 | `visibility` | string | O | `public`, `private`. 새 서버는 `private` | 현재 구현 |
+| `members_can_invite` | boolean | O | 멤버 누구나 초대할 수 있는지. 새 서버는 `true` | 현재 구현 |
 
 ```json
 {
@@ -480,7 +481,8 @@ DM.
   "name": "새벽 스쿼드",
   "owner_user_id": "u_1",
   "game": null,
-  "visibility": "private"
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 

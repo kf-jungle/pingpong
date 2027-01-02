@@ -28,7 +28,8 @@ class ServerService {
 
     // Visibility 이름으로 읽도록 공개 범위를 대문자로 바꾼다.
     private static final String SERVER_COLUMNS =
-            " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility ";
+            " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility,"
+                    + " s.members_can_invite ";
 
     private final JdbcClient jdbc;
     private final ServerOnboardingService onboarding;
@@ -148,7 +149,9 @@ class ServerService {
                         UPDATE servers s SET
                             name = coalesce(CAST(:name AS text), s.name),
                             game = CASE WHEN :changesGame THEN CAST(:game AS text) ELSE s.game END,
-                            visibility = coalesce(CAST(:visibility AS text), s.visibility)
+                            visibility = coalesce(CAST(:visibility AS text), s.visibility),
+                            members_can_invite =
+                                coalesce(CAST(:membersCanInvite AS boolean), s.members_can_invite)
                         WHERE s.server_id = :server
                         RETURNING
                         """
@@ -159,6 +162,7 @@ class ServerService {
                 .param(
                         "visibility",
                         visibility == null ? null : visibility.name().toLowerCase(Locale.ROOT))
+                .param("membersCanInvite", request.membersCanInvite())
                 .param("server", serverId)
                 .query(ServerResponse.class)
                 .single();
@@ -176,10 +180,10 @@ class ServerService {
                         """
                         SELECT s.server_id, s.name, s.game, s.rules, s.rules_version,
                                o.account_type = 'business' AS official,
-                               (SELECT count(*) FROM server_members m
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count,
                                ARRAY(SELECT u.speak_lang
-                                     FROM server_members m JOIN users u USING (user_id)
+                                     FROM server_member_access m JOIN users u USING (user_id)
                                      WHERE m.server_id = s.server_id AND u.speak_lang IS NOT NULL
                                      GROUP BY u.speak_lang
                                      ORDER BY count(*) DESC, u.speak_lang) AS langs
@@ -285,6 +289,7 @@ class ServerService {
                                 + SERVER_COLUMNS
                                 + """
                                 FROM servers s JOIN server_members m USING (server_id)
+                                JOIN server_member_access a USING (server_id, user_id)
                                 WHERE m.user_id = :user
                                 ORDER BY m.joined_at, s.server_id
                                 """)

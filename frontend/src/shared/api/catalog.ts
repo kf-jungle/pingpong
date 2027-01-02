@@ -626,7 +626,7 @@ export const endpoints = {
     path: "/servers/{server_id}",
     priority: "P1",
     owner: "상철",
-    detail: "이름·대표 게임·공개 범위 수정",
+    detail: "이름·대표 게임·공개 범위·초대 범위 수정",
     screen: "server-options",
     auth: "Owner",
   },

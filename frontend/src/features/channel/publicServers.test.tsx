@@ -298,11 +298,18 @@ test("소유자는 바꾼 값만 저장하고 공개하기 전에 누가 무엇�
   });
   fireEvent.click(form.getByRole("radio", { name: "공개" }));
   form.getByText(/지금까지 나눈 대화도 볼 수 있어요/);
+  // 지금 누구나 초대할 수 있는 서버다. 막으면 다른 멤버의 링크가 멈춘다고 먼저 알린다.
+  form.getByText(/멤버라면 누구나/);
+  fireEvent.click(form.getByRole("radio", { name: "정해진 사람만" }));
+  form.getByText(/다른 멤버가 만든 링크는 멈춰요/);
   fireEvent.click(save);
   await form.findByText("저장했어요.");
   // 바꾸지 않은 이름은 보내지 않는다.
   expect(calls).toEqual([
-    ["PATCH /servers/s_1", { game: "pubg", visibility: "public" }],
+    [
+      "PATCH /servers/s_1",
+      { game: "pubg", visibility: "public", members_can_invite: false },
+    ],
   ]);
   expect(
     form.getByRole<HTMLInputElement>("radio", { name: "공개" }).checked,

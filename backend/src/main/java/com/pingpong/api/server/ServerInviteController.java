@@ -60,7 +60,8 @@ class ServerInviteController {
                     **우선순위:** P0 · **인증:** 초대 권한
 
                     - 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
-                    - 초대 권한은 소유자, 관리자, `create_invites`가 켜진 역할을 맡은 멤버에게 있다.
+                    - 모든 멤버가 만든다. 서버의 `members_can_invite`가 `false`이면 소유자, 관리자,
+                      `create_invites`가 켜진 역할을 맡은 멤버만 만든다.
                     - 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.\
                     """)
     @SecurityRequirement(name = "session")

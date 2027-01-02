@@ -55,7 +55,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 민수(i_1)의 서버 is_1에 관리자 Emma(i_2)와 멤버 지우(i_3)가 있고, 하루(i_4)는 밖에 있다. */
+/** 민수(i_1)의 서버 is_1에 관리자 Emma(i_2)와 멤버 지우(i_3)가 있고, 하루(i_4)는 밖에 있다. is_1은 멤버의 초대를 막아 두었다. */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 @Transactional
@@ -84,8 +84,8 @@ class ServerInviteTests {
                 .update();
         db.sql(
                         """
-                        INSERT INTO servers (server_id, name, owner_user_id)
-                        VALUES ('is_1', '새벽 스쿼드', 'i_1'), ('is_2', '다른 서버', 'i_4')
+                        INSERT INTO servers (server_id, name, owner_user_id, members_can_invite)
+                        VALUES ('is_1', '새벽 스쿼드', 'i_1', false), ('is_2', '다른 서버', 'i_4', true)
                         """)
                 .update();
         db.sql(
@@ -207,7 +207,7 @@ class ServerInviteTests {
     }
 
     @ParameterizedTest
-    @DisplayName("일반 멤버와 서버 밖의 사람은 링크를 만들거나 볼 수 없다")
+    @DisplayName("멤버의 초대를 막은 서버에서 일반 멤버와 서버 밖의 사람은 링크를 만들거나 볼 수 없다")
     @ValueSource(strings = {"i_3", "i_4"})
     void onlyManagersInvite(String user) throws Exception {
         link("i_1");
@@ -255,7 +255,10 @@ class ServerInviteTests {
     void joinsOnce() throws Exception {
         var code = link("i_2");
         var expected =
-                contract("join.response").put("server_id", "is_1").put("owner_user_id", "i_1");
+                contract("join.response")
+                        .put("server_id", "is_1")
+                        .put("owner_user_id", "i_1")
+                        .put("members_can_invite", false);
         assertThat(read(join("i_4", code).andExpect(status().isCreated()))).isEqualTo(expected);
         assertThat(read(join("i_4", code).andExpect(status().isOk()))).isEqualTo(expected);
         join("i_1", code).andExpect(status().isOk());
@@ -329,6 +332,38 @@ class ServerInviteTests {
         preview(code).andExpect(status().isGone());
         join("i_4", code).andExpect(status().isGone());
         send("i_1", get(INVITES)).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("멤버 누구나 초대하고, 소유자가 막으면 역할이 없는 멤버의 링크만 멈췄다가 다시 열면 살아난다")
+    void everyoneInvitesUntilOwnerStops() throws Exception {
+        membersCanInvite("i_1", true).andExpect(status().isOk());
+        var member = link("i_3");
+        var admin = link("i_2");
+        preview(member).andExpect(status().isOk());
+        assertThat(read(send("i_3", get(INVITES))).get("items")).hasSize(2);
+        // 서버 밖의 사람은 여전히 만들 수 없고, 소유자만 이 설정을 바꾼다.
+        create("i_4", "week").andExpect(status().isForbidden());
+        for (var user : List.of("i_2", "i_3")) {
+            membersCanInvite(user, false).andExpect(status().isForbidden());
+        }
+
+        membersCanInvite("i_1", false).andExpect(status().isOk());
+        create("i_3", "week").andExpect(status().isForbidden());
+        join("i_4", member).andExpect(status().isGone());
+        preview(admin).andExpect(status().isOk());
+        assertThat(read(send("i_1", get(INVITES))).get("items")).hasSize(1);
+
+        membersCanInvite("i_1", true).andExpect(status().isOk());
+        join("i_4", member).andExpect(status().isCreated());
+    }
+
+    private ResultActions membersCanInvite(String user, boolean allowed) throws Exception {
+        return send(
+                user,
+                patch("/api/v1/servers/is_1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"members_can_invite\":" + allowed + "}"));
     }
 
     @Test

@@ -195,6 +195,8 @@ class PublicServerTests {
                 "{\"visibility\":\"everyone\"}",
                 "{\"visibility\":0}",
                 "{\"visibility\":null}",
+                "{\"members_can_invite\":null}",
+                "{\"members_can_invite\":\"no\"}",
                 "{\"official\":true,\"visibility\":\"public\"}",
                 "{\"account_type\":\"business\",\"visibility\":\"public\"}"
             })

@@ -62,6 +62,7 @@
 | `owner_user_id` | string | 필수 | 지호 | 소유자의 회원 ID를 상철이 연결 |
 | `game` | string 또는 null | 필수 | 상철 | 대표 게임 키. 고르지 않았으면 `null` |
 | `visibility` | string | 필수 | 상철 | `public`, `private` |
+| `members_can_invite` | boolean | 필수 | 상철 | `true`이면 멤버 누구나 서버 초대 링크를 만든다 |
 
 <a id="onboarding"></a>
 

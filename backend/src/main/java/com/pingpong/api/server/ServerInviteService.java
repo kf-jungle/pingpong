@@ -116,7 +116,7 @@ class ServerInviteService {
         return jdbc.sql(
                         """
                         SELECT s.server_id, s.name, s.rules, s.rules_version,
-                               (SELECT count(*) FROM server_members m
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count
                         FROM servers s WHERE s.server_id = :server
                         """)

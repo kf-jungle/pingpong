@@ -181,7 +181,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/servers/{server_id}/clone` | [카테고리·채널 구성을 복사해 새 서버 생성](#server-copy) | Owner |
 | P1 | PATCH | `/servers/{server_id}/onboarding` | [이용 규칙·환영 문구 설정](#server-onboarding) | Owner, 관리자 |
 | P1 | PUT | `/servers/{server_id}/rules/seen` | [서버 규칙을 읽었다고 저장](#server-onboarding) | Member |
-| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
+| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위·초대 범위 수정](#public-servers) | Owner |
 | P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND`. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
@@ -218,6 +218,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `name` | 문자열 | 서버 이름. 만들 때와 같은 규칙 |
 | `game` | 문자열 또는 null | 대표 게임 키(`GET /games`). null이면 지운다 |
 | `visibility` | 문자열 | `public`, `private`. 비공개로 돌려도 이미 들어온 멤버는 남는다 |
+| `members_can_invite` | 불리언 | `true`이면 멤버 누구나 서버 초대 링크를 만든다. 새 서버와 기존 서버 모두 `true`로 시작한다. `false`이면 소유자, 관리자, [초대하기를 켠 역할](#custom-roles)만 만들고 다른 멤버가 만든 링크는 멈춘다 |
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
@@ -324,7 +325,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
-| `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
+| `create_invites` | 불리언. 서버의 [`members_can_invite`](#public-servers)가 `false`여도 서버 초대 링크를 만들고 볼 수 있다. |
 | `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 
 - **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`는 생략할 수 있고, 생략하면 `false`다.
