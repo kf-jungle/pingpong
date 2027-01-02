@@ -152,7 +152,7 @@
 | `source_text` | string | 필수 | 상철 | 원래 표현 |
 | `old_meaning` | string 또는 null | 필수 | 상철 | 기존 뜻, 없으면 `null` |
 | `new_meaning` | string | 필수 | 상철 | 제안한 뜻 |
-| `translations` | object | 필수 | 상철 | 언어 코드별 번역문 |
+| `translations` | object 또는 null | 필수 | 상철 | 언어 코드별 번역문. 만드는 중이면 `null`이고, 다 만들면 같은 `command_id`로 다시 보냄 |
 
 <a id="confirm"></a>
 
@@ -281,6 +281,7 @@
 | `translations` | object | 필수 | 웹 | 언어 코드별 번역문 |
 | `old_translations` | object | 선택 | 상철 | 웹이 마지막 조회에서 본 언어별 번역문. 변경 충돌 비교용 |
 | `all_games` | boolean | 선택 | 웹 | 모든 게임에서 쓰면 `true`. 생략하면 새 용어는 지금 게임만, 있던 용어는 그대로 |
+| `alias_participant_id` | string | 선택 | 웹 | 팀원을 부르는 별명이면 그 사람의 참여자 ID. 이때 `translations`는 빈 객체 |
 
 <a id="term"></a>
 
@@ -293,6 +294,7 @@
 | `source_lang` | string | 필수 | 상철 | 원문 언어 |
 | `meaning` | string 또는 null | 필수 | 상철 | 뜻이 없으면 `null` |
 | `translations` | object | 필수 | 상철 | 언어 코드별 번역문 |
+| `alias_of` | string 또는 null | 필수 | 상철 | 팀원을 부르는 별명이면 그 사람의 닉네임, 아니면 `null` |
 | `all_games` | boolean | 필수 | 상철 | 모든 게임에서 쓰는지. `false`면 등록한 게임에서만 |
 | `created_by` | string | 필수 | 영민 | 등록한 참여자의 ID |
 

@@ -1,0 +1,13 @@
+{
+  "type": "agent.reply",
+  "data": {
+    "command_id": "cmd_4",
+    "state": "done",
+    "name": "get_invite_code",
+    "values": {
+      "room_code": "048291"
+    },
+    "code": null,
+    "text": "방 코드예요. 048291."
+  }
+}

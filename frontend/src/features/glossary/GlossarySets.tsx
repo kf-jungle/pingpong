@@ -347,8 +347,12 @@ function SetTerms({
       {terms.data.map((term) => (
         <li key={term.sourceLang + term.sourceText}>
           <b>{term.sourceText}</b>
-          <span>{Object.values(term.translations).join(" · ")}</span>
-          {term.meaning && <small>{term.meaning}</small>}
+          <span>
+            {term.aliasOf ?? Object.values(term.translations).join(" · ")}
+          </span>
+          {(term.aliasOf || term.meaning) && (
+            <small>{term.aliasOf ? "별명" : term.meaning}</small>
+          )}
         </li>
       ))}
     </ul>
