@@ -78,6 +78,7 @@ function start() {
       if (!calling) overlay.clear();
     }
   });
+  require("./talk-key.cjs").attachTalkKey(win, valid, () => calling);
   const icon = nativeImage
     .createFromPath(path.join(__dirname, "tray.png"))
     .resize({ width: 18, height: 18 });

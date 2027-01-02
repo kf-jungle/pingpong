@@ -1,4 +1,5 @@
 import { AudioControls } from "./AudioControls";
+import { TransmitMode } from "./TransmitMode";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
 import { ChannelServerMenu, PartyAccountTools } from "../../shared/layouts";
@@ -196,24 +197,7 @@ export function SetVoiceScreen() {
                 </header>
                 <div className="se-b">
                   <AudioControls>
-                    <div className="pp-row">
-                      <div>
-                        <b>마이크 전송 방식</b>
-                        <p className="pp-note">
-                          현재 음성 감지 방식으로 전송해요.
-                        </p>
-                      </div>
-                      <select
-                        className="rev-input"
-                        disabled
-                        name="transmit"
-                        aria-label="transmit"
-                        defaultValue="auto"
-                      >
-                        <option value="auto">음성 감지</option>
-                        <option value="press">눌러서 말하기</option>
-                      </select>
-                    </div>
+                    <TransmitMode />
                     <button
                       type="button"
                       className="sy-item"

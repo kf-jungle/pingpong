@@ -16,6 +16,7 @@ import {
 import { Link } from "react-router";
 import { LogoutButton } from "../account/LogoutButton";
 import { useMember } from "../account/account";
+import { TalkKeyHint } from "../call/TalkKeyHint";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomDialog } from "./RoomDialog";
 import { gameName, languages } from "./roomApi";
@@ -277,6 +278,7 @@ export function CallDock({
           </div>
         </>
       )}
+      {tools && !call.demo && <TalkKeyHint micOn={call.mic} />}
       {me && (
         <div className="cr-profile">
           <button

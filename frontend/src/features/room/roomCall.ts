@@ -3,6 +3,7 @@ import { ApiError } from "../../shared/api/client";
 import { livekitUrl } from "../../shared/api/session";
 import { useAudio } from "../call/audioSettings";
 import type { CallState, createLiveCall } from "../call/liveCall";
+import { listenForTalkKey } from "../call/pushToTalk";
 import {
   issueLiveKitToken,
   updateCallState,
@@ -66,7 +67,6 @@ export const useRoomCall = create<{
 
 declare global {
   interface Window {
-    pingpongDesktop?: { call(active: boolean): void };
     pingpongOverlay?: (state: unknown) => void;
   }
 }
@@ -97,6 +97,15 @@ if (
     }
   });
 }
+
+// 음성까지 끊긴 재연결에서는 키를 확인하지 않는다. 신호만 잠깐 끊기면 말이 그대로 전달되므로 유지한다.
+useRoomCall.subscribe(({ call }) =>
+  listenForTalkKey(
+    !!call?.micOn &&
+      (call.connection === "connected" ||
+        call.connection === "signalReconnecting"),
+  ),
+);
 
 /** 통화 중이거나 끊김을 안내하는 동안에는 시연용 통화를 함께 보여 주지 않는다. */
 export const hidesDemoCall = (s: { call: CallState | null; error: string }) =>
