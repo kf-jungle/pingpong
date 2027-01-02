@@ -179,13 +179,9 @@ class VoiceCommands:
         """아무 말도 알아듣지 못했으면 계속 기다린다."""
         self._turns.setdefault(participant_id, turn)
 
-    def called(self, participant_id: str, ended_at: float, turn: Turn | None) -> None:
-        """부르기만 했다. 이어서 할 말을 기다리고, 질문이 있었으면 그 답으로 본다."""
-        until = ended_at + CALL_SECONDS
-        if turn and turn.command_id not in self._ended:
-            self._turns[participant_id] = Turn(turn.command_id, ended_at, max(turn.until, until))
-        else:
-            self._turns[participant_id] = Turn(None, ended_at, until)
+    def called(self, participant_id: str, ended_at: float) -> None:
+        """부르기만 했다. 이어서 할 말은 새 명령일 수 있어 앞 질문의 ID를 붙이지 않는다."""
+        self._turns[participant_id] = Turn(None, ended_at, ended_at + CALL_SECONDS)
 
     def forget(self, participant_id: str) -> None:
         self._turns.pop(participant_id, None)
@@ -213,10 +209,14 @@ class VoiceCommands:
     ) -> bool:
         """명령을 보내고 답을 들려준다. 명령도 답도 아니어서 팀에 통역할 말이면 거짓이다."""
         started = time.monotonic()
+        if speech.called:
+            # API 서버는 이 말을 앞 질문의 답으로 쓰거나, 질문을 끝내고 새 명령으로 처리한다.
+            self.forget(speaker.participant_id)
         response = await self._request(
             {
                 "event_id": f"e_{uuid.uuid4().hex}",
-                "command_id": turn.command_id if turn else None,
+                # 호출어는 `text`에서 빠진다. ID까지 붙이면 새 명령인지 팀에 한 말인지 알 수 없다.
+                "command_id": turn.command_id if turn and not speech.called else None,
                 "room_id": room_id,
                 "participant_id": speaker.participant_id,
                 "lang": speaker.speak_lang,

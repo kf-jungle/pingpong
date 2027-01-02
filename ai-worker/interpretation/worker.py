@@ -666,7 +666,7 @@ class Interpreter:
         self._start(self._replies.prepare(speaker.participant_id))
         speech = heard.speech
         if not speech.command:
-            self._commands.called(speaker.participant_id, utterance.ended_at, turn)
+            self._commands.called(speaker.participant_id, utterance.ended_at)
             return heard.stt
         sending = self._start(
             self._commands.send(
