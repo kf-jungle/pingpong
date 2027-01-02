@@ -145,8 +145,8 @@ public class Presence {
                             OR EXISTS (SELECT 1 FROM friendships f
                                 WHERE (f.user_low_id = :user AND f.user_high_id = u.user_id)
                                    OR (f.user_low_id = u.user_id AND f.user_high_id = :user))
-                            OR EXISTS (SELECT 1 FROM server_members mine
-                                JOIN server_members other ON other.server_id = mine.server_id
+                            OR EXISTS (SELECT 1 FROM server_member_access mine
+                                JOIN server_member_access other ON other.server_id = mine.server_id
                                 WHERE mine.user_id = :user AND other.user_id = u.user_id))
                           AND NOT EXISTS (SELECT 1 FROM user_blocks b
                                 WHERE (b.blocker_id = :user AND b.blocked_id = u.user_id)

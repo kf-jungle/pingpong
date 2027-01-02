@@ -276,15 +276,26 @@ class RoomRepository {
 
     // 빈 채널에 동시에 두 명이 들어와도 한 통화방만 만든다. 채널을 잠근 뒤 별도 쿼리에서 최신 방을 읽는다.
     ChannelEntry lockVoiceChannel(String channelId, String userId) {
+        // 입장 대기 중 차단이 확정되면 다음 조회에서 제외한다.
+        String server =
+                db.sql(
+                                """
+                                SELECT s.server_id FROM servers s JOIN channels c USING(server_id)
+                                WHERE c.channel_id=? FOR SHARE OF s
+                                """)
+                        .param(channelId)
+                        .query(String.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
         return db.sql(
                         """
                         SELECT c.name, u.nickname, c.type
-                        FROM channels c JOIN server_members m ON m.server_id = c.server_id
+                        FROM channels c JOIN server_member_access m ON m.server_id = c.server_id
                         JOIN users u ON u.user_id = m.user_id
-                        WHERE c.channel_id = ? AND m.user_id = ?
-                        FOR UPDATE OF c FOR KEY SHARE OF m
+                        WHERE c.server_id = ? AND c.channel_id = ? AND m.user_id = ?
+                        FOR UPDATE OF c
                         """)
-                .params(channelId, userId)
+                .params(server, channelId, userId)
                 .query((row, n) -> {
                     if (!"voice".equals(row.getString("type")))
                         throw new ApiException(ErrorCode.INVALID_REQUEST);
@@ -317,7 +328,7 @@ class RoomRepository {
                 db.sql(
                                 """
                                 UPDATE rooms r SET recruitment_title=?,recruitment_game=?
-                                FROM channels c JOIN server_members m ON c.server_id=m.server_id
+                                FROM channels c JOIN server_member_access m ON c.server_id=m.server_id
                                 JOIN participants p ON p.user_id=m.user_id
                                 WHERE r.voice_channel_id=c.channel_id AND r.room_id=? AND p.room_id=r.room_id
                                 AND p.participant_id=? AND p.left_at IS NULL AND p.is_host
