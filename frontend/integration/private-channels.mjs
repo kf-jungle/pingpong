@@ -117,6 +117,30 @@ try {
   await expect(link(manager, "새벽 배그")).toBeVisible();
   await expect(link(outside, "새벽 배그")).toBeVisible();
 
+  // 휴대폰 너비에서도 맨 아래 채널의 메뉴와 삭제 창이 화면 안에 들어온다.
+  await manager.setViewportSize({ width: 375, height: 667 });
+  await manager.getByRole("button", { name: "사이드바 열기" }).click();
+  await row.getByRole("button", { name: "운영진 채널 메뉴" }).click();
+  await shot(manager, "7-phone-menu");
+  for (const name of ["이름 바꾸기", "채널 삭제"])
+    await expect(row.getByRole("button", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  await row.getByRole("button", { name: "채널 삭제" }).click();
+  await shot(manager, "8-phone-delete");
+  const narrow = manager.getByRole("dialog");
+  for (const name of ["취소", "채널 삭제"])
+    await expect(narrow.getByRole("button", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  expect(
+    await manager.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await narrow.getByRole("button", { name: "취소" }).click();
+  await manager.setViewportSize({ width: 1280, height: 800 });
+
   // 통화 중인 채널을 지우면 알림과 함께 통화 서버 연결까지 끊긴다.
   await expect(link(manager, "운영진")).toContainText("1명");
   await row.getByRole("button", { name: "운영진 채널 메뉴" }).click();

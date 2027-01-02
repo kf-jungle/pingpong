@@ -79,7 +79,6 @@ export function ChannelDeleteDialog({
           <fieldset className="room-fields" disabled={remove.isPending}>
             <RequiredField
               label="확인을 위해 채널 이름을 써 주세요"
-              placeholder={channel.name}
               autoComplete="off"
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
