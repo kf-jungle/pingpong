@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
-  List,
+  ChevronDown,
   Pin,
   PinOff,
   SmilePlus,
@@ -53,6 +53,9 @@ export function PinBar({
   const preview = (m: ChatMessage) =>
     m.roomInvite?.roomName ??
     m.text.replace(/\|\|[\s\S]*?\|\|/g, "[" + t("스포일러") + "]");
+  const summary = preview(item)
+    .trim()
+    .replace(/[ \t]*[\r\n][\s\S]*$/, "…");
   return (
     <div
       className="pin-area"
@@ -62,10 +65,10 @@ export function PinBar({
       }}
     >
       <div className="pin-row">
-        <Pin size={15} aria-hidden />
+        <Pin size={16} aria-hidden />
         <button className="pin-text" onClick={() => view(item)}>
           <span key={item.id} className={back ? "pin-back" : ""}>
-            {preview(item)}
+            {summary}
           </span>
         </button>
         {count > 1 && (
@@ -83,30 +86,46 @@ export function PinBar({
         )}
         <button
           aria-label={t("고정 메시지")}
+          className="pin-toggle"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          <List size={17} />
+          <span>{t("고정 메시지")}</span>
+          <ChevronDown size={15} aria-hidden />
         </button>
       </div>
       {open && (
         <div className="pin-list">
-          <strong>
-            {t("고정 메시지")} {count}/10
-          </strong>
+          <header>
+            <strong>{t("고정 메시지")}</strong>
+            <small>{count} / 10</small>
+          </header>
           {pins.items.map((m) => (
             <div key={m.id}>
               <button onClick={() => view(m)}>
-                <strong>
-                  {m.nickname}{" "}
-                  <time>
-                    {new Date(m.createdAt).toLocaleDateString(locale)}
-                  </time>
-                </strong>
-                <span>{preview(m)}</span>
+                <span className="pin-author" aria-hidden>
+                  {Array.from(m.nickname)[0]}
+                </span>
+                <span className="pin-details">
+                  <span className="pin-meta">
+                    <strong>{m.nickname}</strong>
+                    <time dateTime={m.createdAt}>
+                      {new Date(m.createdAt).toLocaleDateString(locale, {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </time>
+                  </span>
+                  <span className="pin-preview">{preview(m)}</span>
+                </span>
               </button>
               {pins.canUnpin && (
-                <button aria-label={t("고정 해제")} onClick={() => unpin(m)}>
+                <button
+                  className="pin-remove"
+                  title={t("고정 해제")}
+                  aria-label={t("고정 해제")}
+                  onClick={() => unpin(m)}
+                >
                   <PinOff size={16} />
                 </button>
               )}

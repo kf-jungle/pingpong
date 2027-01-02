@@ -26,7 +26,8 @@
   border: none;
   border-radius: 14px;
   padding: 24px;
-  width: min(390px, 92vw);
+  box-sizing: border-box;
+  width: min(388px, 92vw);
   color: #24262d;
   background: white;
   box-shadow: 0 16px 60px #15183230;
@@ -37,16 +38,37 @@
 .display-confirm::backdrop {
   background: #11182740;
 }
+.display-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #646b7a;
+}
+.display-pair strong,
+.display-pair svg:first-child {
+  color: #6600ff;
+}
 .display-confirm h2 {
-  font-size: 18px;
-  line-height: 1.5;
-  margin: 0;
+  font-size: 20px;
+  line-height: 1.4;
+  margin: 18px 0 24px;
+  word-break: keep-all;
+}
+.display-confirm h2 span,
+.display-confirm button span {
+  display: block;
+}
+.display-confirm h2 span + span {
+  font-size: 15px;
+  font-weight: 450;
+  color: #596173;
+  margin-top: 5px;
 }
 .display-confirm footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 .display-confirm button,
 .display-warning {
@@ -55,6 +77,24 @@
   padding: 10px 14px;
   cursor: pointer;
   font: inherit;
+}
+.display-confirm button {
+  background: #f1f3f6;
+  color: #303543;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.display-confirm button span + span {
+  font-size: 12px;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.display-confirm button:focus-visible {
+  outline: 2px solid #7943f3;
+  outline-offset: 2px;
+}
+.display-confirm button:hover {
+  filter: brightness(0.96);
 }
 .display-confirm button:last-child {
   background: #6600ff;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Languages } from "lucide-react";
+import { ArrowRight, Languages } from "lucide-react";
 import {
   choice,
   deviceLocale,
@@ -75,7 +75,8 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
       value.t(key)
     ) : (
       <>
-        <span lang={previous}>{translate(previous, key)}</span> / {value.t(key)}
+        <span lang={previous}>{translate(previous, key)}</span>
+        <span lang={locale}>{value.t(key)}</span>
       </>
     );
   return (
@@ -88,11 +89,20 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
           aria-labelledby="display-question"
           onCancel={() => preview(null)}
         >
+          <div className="display-pair">
+            <Languages size={17} aria-hidden />
+            {previous !== locale && (
+              <>
+                <span lang={previous}>{names[previous]}</span>
+                <ArrowRight size={15} aria-hidden />
+              </>
+            )}
+            <strong lang={locale}>
+              {selected === "auto" ? value.t("기기 언어 따르기") + " · " : ""}
+              {names[locale]}
+            </strong>
+          </div>
           <h2 id="display-question">{both("이 화면 언어를 사용할까요?")}</h2>
-          <p>
-            {selected === "auto" ? value.t("기기 언어 따르기") + " · " : ""}
-            {names[locale]}
-          </p>
           <footer>
             <button onClick={() => preview(null)}>{both("취소")}</button>
             <button onClick={confirm}>{both("저장")}</button>
