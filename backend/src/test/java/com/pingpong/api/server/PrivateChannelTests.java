@@ -530,6 +530,37 @@ class PrivateChannelTests {
     }
 
     @Test
+    @DisplayName("차단된 사람은 멤버 정보가 남아도 통화에서 나가고, 타임아웃된 사람은 채널을 볼 수 있어 남는다")
+    void leavesWhenBanned() throws Exception {
+        var banned = join(neighbor, OPEN, 201);
+        var timedOut = join(haneul, OPEN, 201);
+        String request =
+                """
+                {"request_id":"%s","expected_user_id":"u_105_owner","reason":"시험"%s}
+                """;
+        call(
+                owner,
+                "PUT",
+                "/servers/s_105p/bans/u_105_near",
+                request.formatted(UUID.randomUUID(), ""),
+                204);
+        call(
+                owner,
+                "PUT",
+                "/servers/s_105p/members/u_105_haneul/timeout",
+                request.formatted(UUID.randomUUID(), ",\"duration_seconds\":600"),
+                204);
+
+        tx.executeWithoutResult(status -> calls.leaveHidden(SERVER));
+
+        left(banned, ParticipantLeaveReason.ACCESS_LOST);
+        verify(events, never())
+                .publishParticipantLeft(
+                        any(), eq(timedOut.required("participant_id").asString()), anyInt(), any());
+        join(neighbor, OPEN, 403);
+    }
+
+    @Test
     @DisplayName("방장과 다른 사람이 함께 권한을 잃으면 방장이 마지막에 나가고, 남은 사람이 바로 방장이 된다")
     void hostLeavesLast() throws Exception {
         run(

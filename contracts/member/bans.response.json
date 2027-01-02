@@ -1,0 +1,12 @@
+{
+  "server_id": "s_1",
+  "items": [
+    {
+      "user_id": "u_3",
+      "nickname": "구름",
+      "tag": "0003",
+      "banned_at": "2027-01-02T06:00:00Z",
+      "can_unban": true
+    }
+  ]
+}

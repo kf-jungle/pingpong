@@ -255,6 +255,13 @@ class ServerService {
      * 멤버에게는 다시 묻지 않는다.
      */
     Joined admit(String userId, String serverId, @Nullable Integer rulesVersion) {
+        // 서버 행의 공유 잠금을 얻은 뒤 새 쿼리로 확인한다. 차단 중에도 역할 보존을 위해 멤버 행은 남는다.
+        if (jdbc.sql(
+                        "SELECT 1 FROM server_moderation WHERE server_id=? AND user_id=? AND banned_at IS NOT NULL")
+                .params(serverId, userId)
+                .query(Integer.class)
+                .optional()
+                .isPresent()) throw new ApiException(ErrorCode.SERVER_BANNED);
         boolean created =
                 jdbc.sql(
                                         """

@@ -280,10 +280,10 @@ class RoomRepository {
         return db.sql(
                         """
                         SELECT c.name, u.nickname, c.type
-                        FROM channels c JOIN server_members m ON m.server_id = c.server_id
+                        FROM channels c JOIN server_member_access m ON m.server_id = c.server_id
                         JOIN users u ON u.user_id = m.user_id
                         WHERE c.channel_id = ? AND m.user_id = ?
-                        FOR UPDATE OF c FOR KEY SHARE OF m
+                        FOR UPDATE OF c
                         """)
                 .params(channelId, userId)
                 .query((row, n) ->
@@ -354,7 +354,7 @@ class RoomRepository {
                 db.sql(
                                 """
                                 UPDATE rooms r SET recruitment_title=?,recruitment_game=?
-                                FROM channels c JOIN server_members m ON c.server_id=m.server_id
+                                FROM channels c JOIN server_member_access m ON c.server_id=m.server_id
                                 JOIN participants p ON p.user_id=m.user_id
                                 WHERE r.voice_channel_id=c.channel_id AND r.room_id=? AND p.room_id=r.room_id
                                 AND p.participant_id=? AND p.left_at IS NULL AND p.is_host

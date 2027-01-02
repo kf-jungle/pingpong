@@ -1,17 +1,224 @@
 .server-members {
-  width: min(720px, 100%);
-  margin: auto;
-  padding: 88px 24px 220px;
+  display: grid;
+  grid-template-columns: clamp(232px, 20vw, 272px) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: linear-gradient(
+    to right,
+    #f6f7f9 clamp(232px, 20vw, 272px),
+    white 0
+  );
 }
-.server-members header {
-  gap: 18px;
-  margin-bottom: 32px;
+.management-side {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100dvh;
+  background: #f6f7f9;
+  border-right: 1px solid var(--cr-line);
+  padding: 30px 16px;
 }
-.server-members header img {
+.management-brand {
+  padding: 0 12px 22px;
+  border-bottom: 1px solid var(--cr-line);
+}
+.management-brand img {
   display: block;
+}
+.management-brand a:last-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--cr-muted);
+  margin-top: 26px;
+}
+.management-brand a:last-child:hover {
+  color: var(--cr-accent);
+}
+.management-context {
+  display: grid;
+  gap: 4px;
+  padding: 24px 12px 16px;
+}
+.management-context small {
+  font-size: 13px;
+  font-weight: 600;
+}
+.management-context strong {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.management-side nav {
+  display: grid;
+  gap: 4px;
+}
+.management-side nav :is(a, button) {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  font-size: 15px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 600;
+  color: #505666;
+  background: transparent;
+}
+.management-side nav a:hover {
+  background: #eff0f4;
+}
+.management-side nav [aria-current="page"],
+.management-side nav button[aria-current="page"]:hover:not(:disabled) {
+  color: #5e24d3;
+  background: #ebe6fa;
+  font-weight: 700;
+}
+.management-content {
+  width: min(1000px, 100% - clamp(56px, 8vw, 128px));
+  margin: 0 auto;
+  padding: 64px 0 220px;
+  min-width: 0;
+}
+.management-content h1 {
+  display: flex;
+  align-items: center;
+  font-size: 26px;
+  gap: 10px;
+}
+.management-content h1 small {
+  font-weight: 650;
+  font-size: 15px;
+  color: #6424d6;
+  background: #f2edff;
+  padding: 2px 9px;
+  border-radius: 20px;
+}
+.management-header,
+.management-tools,
+.management-identity,
+.management-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.management-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.management-tools {
+  gap: 8px;
+  min-width: 0;
+}
+.management-tools button {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.server-members .management-tools label {
+  padding: 9px 13px;
+  margin: 0;
+  min-width: 0;
+  max-width: 300px;
+}
+.management-tools input {
+  width: 100%;
+  font-size: 14px;
+}
+.management-content > small {
+  display: block;
+  color: #727886;
+}
+.server-members .management-columns,
+.server-members .management-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 20%) minmax(224px, 33%);
+  gap: 14px;
+  align-items: center;
+  padding: 16px;
+}
+.management-columns span:last-child {
+  text-align: right;
+  padding-right: 10px;
+}
+.server-members .management-columns {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--cr-muted);
+  background: var(--cr-soft);
+  border-radius: 9px;
+  margin-top: 28px;
+  padding-block: 11px;
+}
+.server-members .management-list {
+  margin: 0;
+}
+.management-list li:first-child {
+  border-top: 0;
+}
+.management-list li:last-child {
+  border-bottom: 1px solid var(--cr-line);
+}
+.management-actions {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.management-actions button,
+.server-members .management-leave {
+  font-size: 14px;
+  border: 0;
+  background: transparent;
+  color: #555a69;
+  padding: 8px 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.management-actions button[aria-haspopup]:not(.member-report) {
+  color: var(--cr-accent);
+}
+.server-members .management-leave {
+  margin-top: 22px;
+  color: #b22d43;
+}
+.management-identity {
+  min-width: 0;
+  gap: 12px;
+}
+.management-identity small {
+  font-size: 13px;
+}
+.management-avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ede8fd;
+  color: #6535c4;
+  font-size: 16px;
+  font-weight: 700;
+}
+li:nth-child(3n + 2) .management-avatar {
+  background: #e4f4f1;
+  color: #21675f;
+}
+li:nth-child(3n) .management-avatar {
+  background: #e4edff;
+  color: #365ba0;
+}
+.server-members .management-empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-block: 72px;
+  color: var(--cr-muted);
 }
 .server-members .cr-actions {
   justify-content: space-between;
+}
+.server-members .server-roles {
+  margin-top: 28px;
 }
 .server-members label {
   display: flex;
@@ -35,14 +242,15 @@
 }
 .server-members li {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   align-items: center;
   padding: 14px 0;
   min-height: 68px;
   border-top: 1px solid var(--cr-line);
 }
-.server-members li span:first-child {
-  flex: 1;
+.server-members li > span:first-child {
+  flex: 1 1 140px;
   min-width: 0;
 }
 .server-members li .member-report {
@@ -52,6 +260,7 @@
   color: var(--cr-muted);
 }
 .server-members .member-role {
+  justify-self: start;
   border-radius: 6px;
   padding: 4px 10px;
   font-size: 14px;
@@ -59,16 +268,100 @@
   background: var(--cr-soft);
 }
 .server-members .member-role-owner {
-  background: #191c26;
-  color: white;
+  background: #fff2dd;
+  color: #8a5112;
 }
 .server-members .member-role-admin {
   background: #f2edff;
   color: var(--cr-accent);
 }
-@media (max-width: 520px) {
+@media (max-width: 960px) {
   .server-members {
-    padding: 26px 16px 220px;
+    grid-template-columns: 1fr;
+    background: white;
+    align-content: start;
+  }
+  .management-side {
+    position: static;
+    min-height: auto;
+    min-width: 0;
+    padding: 18px 22px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--cr-line);
+  }
+  .management-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+    border: 0;
+  }
+  .management-brand a:last-child {
+    margin: 0;
+  }
+  .management-context {
+    padding: 18px 0 12px;
+  }
+  .management-context small {
+    display: none;
+  }
+  .management-side nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .management-side nav :is(a, button) {
+    padding: 8px 12px;
+  }
+  .management-content {
+    width: calc(100% - 44px);
+    padding-top: 30px;
+  }
+}
+@media (max-width: 640px) {
+  .management-content {
+    width: calc(100% - 32px);
+    padding-top: 22px;
+  }
+  .management-side {
+    padding: 16px;
+  }
+  .management-side nav {
+    gap: 2px;
+  }
+  .management-side nav :is(a, button) {
+    font-size: 14px;
+    gap: 5px;
+    padding: 8px;
+    flex: auto;
+    justify-content: center;
+  }
+  .management-tools {
+    width: 100%;
+  }
+  .server-members .management-tools label {
+    flex: 1;
+    max-width: none;
+  }
+  .server-members .management-columns {
+    display: none;
+  }
+  .server-members .management-list {
+    margin-top: 18px;
+  }
+  .server-members .management-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px 0;
+    gap: 6px;
+  }
+  .management-list li:first-child {
+    border-top: 1px solid var(--cr-line);
+  }
+  .management-actions {
+    grid-column: 1/-1;
+    flex-wrap: wrap;
+  }
+  .management-actions:empty {
+    display: none;
   }
   .server-members li {
     gap: 8px;
@@ -78,11 +371,10 @@
     padding: 8px;
   }
 }
-.server-members header {
-  flex-wrap: wrap;
-}
-.server-members header a:last-child {
-  margin-left: auto;
+@media (max-width: 370px) {
+  .management-side nav svg {
+    display: none;
+  }
 }
 .server-roles p,
 .server-roles ol {
@@ -90,9 +382,6 @@
 }
 .server-roles ol + h2 {
   margin-top: 32px;
-}
-.server-roles li {
-  flex-wrap: wrap;
 }
 .server-roles li > span:first-child {
   flex-basis: 170px;
@@ -165,4 +454,34 @@
   accent-color: var(--cr-accent);
   width: 16px;
   height: 16px;
+}
+.server-members .member-timeout {
+  display: block;
+  color: var(--cr-accent);
+}
+.server-members section[aria-label="차단 목록"] {
+  margin-top: 24px;
+}
+.moderation-form {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  word-break: keep-all;
+}
+.moderation-form textarea {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--cr-line);
+  border-radius: 10px;
+  padding: 10px;
+  resize: vertical;
+}
+.server-members .moderation-notice {
+  margin: 16px 0;
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--cr-soft);
 }

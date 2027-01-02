@@ -1324,6 +1324,15 @@ export const endpoints = {
     screen: "glossary",
     auth: "User",
   },
+  R148: {
+    method: "DELETE",
+    path: "/servers/{server_id}/members/me",
+    priority: "P2",
+    owner: "영민",
+    detail: "서버 나가기",
+    screen: "members",
+    auth: "Member",
+  },
 } as const;
 export type EndpointId = keyof typeof endpoints;
 export const events = [
