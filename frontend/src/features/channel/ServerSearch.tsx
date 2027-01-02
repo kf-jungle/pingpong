@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
-import { gameName, games, languages } from "../room/roomApi";
+import { GameCover } from "../party/GameCover";
+import { GameTabs } from "../party/GameTabs";
+import { gameName, languages } from "../room/roomApi";
 import {
   discoverServers,
   joinPublicServer,
@@ -16,8 +18,6 @@ import { Retry } from "./Retry";
 import { RulesDialog } from "./RulesDialog";
 import { maxNameLength, serverPath, useServers } from "./serverApi";
 import { useServerJoin } from "./useServerJoin";
-// 공개 파티 목록과 같은 모양을 쓴다.
-import "../party/home.css";
 import "./serverSearch.css";
 
 const everything: ServerFilters = { name: "", game: "", official: false };
@@ -48,7 +48,6 @@ function Search({ userId }: { userId: string }) {
     retry: false,
     gcTime: 0,
   });
-  // 내 서버 목록을 받지 못해도 참여하기를 누르면 이미 들어간 서버가 열린다.
   const mine = useServers();
   const join = useServerJoin(joinPublicServer);
   const busy = join.isPending || join.isSuccess;
@@ -56,6 +55,25 @@ function Search({ userId }: { userId: string }) {
   const [reading, setReading] = useState<string>();
   const read = found.data?.find((server) => server.serverId === reading);
   const rules = read?.rules;
+  function search(change: Partial<ServerFilters>) {
+    join.reset();
+    setFilters({ ...filters, name: name.trim(), ...change });
+  }
+  function open(server: PublicServer) {
+    if (server.rules) {
+      join.reset();
+      setReading(server.serverId);
+      return;
+    }
+    // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
+    if (
+      !window.confirm(
+        `'${server.name}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.`,
+      )
+    )
+      return;
+    enter(server);
+  }
   function enter(server: PublicServer) {
     join.mutate(server, {
       onSuccess: ({ serverId }) =>
@@ -64,12 +82,10 @@ function Search({ userId }: { userId: string }) {
       onError: () => void found.refetch(),
     });
   }
-  function search(change: Partial<ServerFilters>) {
-    join.reset();
-    setFilters({ ...filters, name: name.trim(), ...change });
-  }
+  const joined = (server: PublicServer) =>
+    mine.data?.some((my) => my.serverId === server.serverId);
   return (
-    <section className="public-parties server-found" aria-label="공개 서버">
+    <>
       <form
         className="server-search"
         role="search"
@@ -93,19 +109,6 @@ function Search({ userId }: { userId: string }) {
         <button type="submit" className="btn" disabled={busy}>
           찾기
         </button>
-        <select
-          aria-label="게임"
-          disabled={busy}
-          value={filters.game}
-          onChange={(event) => search({ game: event.target.value })}
-        >
-          <option value="">모든 게임</option>
-          {Object.entries(games).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
         <label>
           <input
             type="checkbox"
@@ -116,6 +119,11 @@ function Search({ userId }: { userId: string }) {
           공식 서버만
         </label>
       </form>
+      <GameTabs
+        value={filters.game}
+        disabled={busy}
+        onChange={(game) => search({ game })}
+      />
       {join.error && !rules && (
         <p role="alert">{publicJoinError(join.error)}</p>
       )}
@@ -124,7 +132,8 @@ function Search({ userId }: { userId: string }) {
           text="공개 서버를 불러오지 못했어요."
           retry={() => void found.refetch()}
         />
-      ) : found.isPending ? (
+      ) : // 내 서버를 알기 전에 그리면 참여하기가 잠깐 보였다가 열기로 바뀐다.
+      found.isPending || mine.isPending ? (
         <p role="status">공개 서버를 찾고 있어요.</p>
       ) : found.data.length === 0 ? (
         <p role="status">
@@ -133,66 +142,47 @@ function Search({ userId }: { userId: string }) {
             : "아직 공개 서버가 없어요."}
         </p>
       ) : (
-        <ul aria-busy={found.isFetching}>
-          {found.data.map((server) => (
-            <li key={server.serverId}>
-              <div>
-                <strong>{server.name}</strong>
-                {server.official && (
-                  <span className="server-official">
-                    <BadgeCheck size={15} aria-hidden="true" />
-                    공식
-                  </span>
+        <>
+          {!mine.data && (
+            <Retry
+              text="이미 들어간 서버를 구분하지 못했어요. 참여하기를 눌러도 그대로 열려요."
+              retry={() => void mine.refetch()}
+            />
+          )}
+          <ul
+            className="dsc server-cards"
+            aria-label="공개 서버"
+            aria-busy={found.isFetching}
+          >
+            {found.data.map((server) => (
+              <li key={server.serverId}>
+                <About server={server} />
+                {joined(server) ? (
+                  <Link
+                    className="btn blk"
+                    to={serverPath(server.serverId)}
+                    state={{ openMenu: true }}
+                    aria-label={server.name + " 열기"}
+                  >
+                    열기
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn blk pri"
+                    disabled={busy}
+                    aria-label={server.name + " 참여하기"}
+                    onClick={() => open(server)}
+                  >
+                    {busy && join.variables?.serverId === server.serverId
+                      ? "들어가는 중…"
+                      : "참여하기"}
+                  </button>
                 )}
-                <p>
-                  {[
-                    server.game && gameName(server.game),
-                    ...server.langs.map((lang) => languages[lang]),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              <span>멤버 {server.memberCount}명</span>
-              {mine.data?.some((my) => my.serverId === server.serverId) ? (
-                <Link
-                  className="btn"
-                  to={serverPath(server.serverId)}
-                  state={{ openMenu: true }}
-                  aria-label={server.name + " 열기"}
-                >
-                  열기
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="btn pri"
-                  disabled={busy}
-                  aria-label={server.name + " 참여하기"}
-                  onClick={() => {
-                    if (server.rules) {
-                      join.reset();
-                      setReading(server.serverId);
-                      return;
-                    }
-                    // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
-                    if (
-                      !window.confirm(
-                        `'${server.name}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.`,
-                      )
-                    )
-                      return;
-                    enter(server);
-                  }}
-                >
-                  {busy && join.variables?.serverId === server.serverId
-                    ? "들어가는 중…"
-                    : "참여하기"}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {(found.data?.length ?? 0) >= maxPublicServers && (
         <p>{maxPublicServers}개까지만 보여요. 이름이나 게임으로 좁혀 보세요.</p>
@@ -208,6 +198,37 @@ function Search({ userId }: { userId: string }) {
           join={() => enter(read)}
         />
       )}
-    </section>
+    </>
+  );
+}
+
+function About({ server }: { server: PublicServer }) {
+  return (
+    <>
+      <GameCover game={server.game} />
+      <span className="rb" aria-hidden="true">
+        {[...server.name.trim()][0]}
+      </span>
+      <div className="server-name">
+        <b>{server.name}</b>
+        {server.official && (
+          <span className="server-official">
+            <BadgeCheck size={15} aria-hidden="true" />
+            공식
+          </span>
+        )}
+      </div>
+      <p className="mut">
+        {server.game ? gameName(server.game) : "게임을 정하지 않음"}
+      </p>
+      <p className="gin">
+        <span>멤버 {server.memberCount}명</span>
+        {server.langs.map((lang) => (
+          <span className="lang" key={lang}>
+            {languages[lang]}
+          </span>
+        ))}
+      </p>
+    </>
   );
 }

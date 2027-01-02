@@ -6,15 +6,14 @@
 }
 .web .web-grid .server-search .rev-input {
   flex: 1 1 200px;
-  max-width: 360px;
   min-width: 0;
   padding: 0 12px;
   border-color: var(--ln);
   border-radius: 10px;
   background: white;
 }
-/* 글자 칸, 버튼, 고르는 칸의 기본 높이가 달라 한 줄에서 어긋난다. */
-.web .web-grid .server-search :is(.rev-input, .btn, select) {
+/* 글자 칸과 버튼의 기본 높이가 달라 한 줄에서 어긋난다. */
+.web .web-grid .server-search :is(.rev-input, .btn) {
   height: 42px;
   font-size: 15px;
 }
@@ -24,15 +23,39 @@
   gap: 6px;
   min-height: 40px;
 }
-/* 휴대폰에서도 인원과 버튼이 이름 옆에 남게 한다. */
-.sc.v2 .server-found li > div {
-  flex-basis: 130px;
+/* 이름이 길거나 언어가 많은 카드 옆에서도 버튼을 아래에 맞춘다. */
+.sc.v2 .server-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+.sc.v2 .server-cards > li {
+  grid-template-rows: auto auto auto auto 1fr auto;
+}
+/* 게임을 고르지 않은 서버는 그림 자리가 비어 있다. */
+.sc.v2 .server-cards .art {
+  background: var(--ab);
+}
+.sc.v2 .server-cards .rb {
+  font-size: 20px;
+  font-weight: 600;
+}
+.sc.v2 .server-cards .gin {
+  align-content: start;
+}
+.server-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.server-name b {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .server-official {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin-left: 8px;
   color: #5800db;
   font-size: 13px;
   font-weight: 600;

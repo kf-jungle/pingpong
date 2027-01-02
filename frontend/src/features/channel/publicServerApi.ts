@@ -25,7 +25,6 @@ const publicServer = z
     rulesVersion: v.rules_version,
   }));
 export type PublicServer = z.infer<typeof publicServer>;
-
 export type ServerFilters = { name: string; game: string; official: boolean };
 
 /** 서버가 한 번에 주는 최대 개수 */
