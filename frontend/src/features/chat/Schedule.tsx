@@ -185,7 +185,7 @@ export function ScheduleEditor({
   );
   const [requestId] = useState(() => crypto.randomUUID());
   const [files, setFiles] = useState(() => prior?.files ?? []);
-  const [picking, pick] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [problem, warn] = useState("");
   const [saving, save] = useState(false);
@@ -287,14 +287,25 @@ export function ScheduleEditor({
                 }
               />
               <div className="plan-attachments">
+                <input
+                  ref={fileInput}
+                  type="file"
+                  hidden
+                  disabled={uploading || files.length >= 10}
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0];
+                    e.currentTarget.value = "";
+                    if (file) void attach(file);
+                  }}
+                />
                 <button
                   type="button"
                   className="plan-add"
-                  aria-label="첨부"
-                  aria-expanded={picking}
-                  onClick={() => pick(!picking)}
+                  aria-label="파일 첨부"
+                  disabled={uploading || files.length >= 10}
+                  onClick={() => fileInput.current?.click()}
                 >
-                  <Paperclip size={16} /> 첨부
+                  <Paperclip size={16} /> 파일 첨부
                 </button>
                 {files.map((id, i) => {
                   const asset = assets.find((a) => a.id === id);
@@ -324,44 +335,6 @@ export function ScheduleEditor({
                 })}
               </div>
             </div>
-            {picking && (
-              <div className="plan-picker" role="group" aria-label="첨부 선택">
-                <label>
-                  <Paperclip size={16} />
-                  파일 첨부
-                  <input
-                    aria-label="파일 첨부"
-                    type="file"
-                    disabled={uploading || files.length >= 10}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        pick(false);
-                        void attach(f);
-                      }
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {assets.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    aria-label={a.label}
-                    disabled={
-                      uploading || files.length >= 10 || files.includes(a.id)
-                    }
-                    onClick={() => {
-                      setFiles([...files, a.id]);
-                      pick(false);
-                    }}
-                  >
-                    <img width="20" height="20" alt="" src={a.src} />
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
           {uploading && (
             <small role="status">파일을 업로드하고 확인하는 중이에요.</small>
@@ -379,7 +352,6 @@ export function ScheduleEditor({
             onChange={(value) => {
               time(value);
               warn("");
-              pick(false);
             }}
           />
           {problem && <p role="alert">{problem}</p>}

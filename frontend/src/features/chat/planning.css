@@ -95,7 +95,7 @@
   font-size: 13px;
   font-weight: 550;
 }
-.chat-plan :is(input, textarea, select) {
+.chat-plan :is(input:not([hidden]), textarea, select) {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -111,8 +111,7 @@
   resize: vertical;
   min-height: 78px;
 }
-.chat-plan :is(input, button, textarea, select):focus-visible,
-.chat-plan .plan-picker label:focus-within {
+.chat-plan :is(input, button, textarea, select):focus-visible {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
 }
@@ -163,9 +162,7 @@
   gap: 4px;
   min-height: 36px;
 }
-.chat-plan .plan-attachments button,
-.chat-plan .plan-picker button,
-.chat-plan .plan-picker label {
+.chat-plan .plan-attachments button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -182,36 +179,13 @@
 .chat-plan .plan-attachments button:focus-visible {
   outline-offset: -2px;
 }
-.chat-plan .plan-attachments button:not(.plan-add),
-.chat-plan .plan-picker label:hover {
+.chat-plan .plan-attachments button:not(.plan-add) {
   background: var(--hv);
 }
 .plan-attachments span {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 120px;
-}
-.chat-plan .plan-add[aria-expanded="true"] {
-  color: var(--ac);
-  background: var(--sb);
-}
-.chat-plan .plan-picker {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding-top: 8px;
-}
-.chat-plan .plan-picker label {
-  position: relative;
-}
-.chat-plan .plan-picker input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-  height: 100%;
-  padding: 0;
 }
 .chat-plan .plan-fields {
   display: grid;

@@ -64,18 +64,17 @@ try {
   await period.selectOption("12");
   await hour.selectOption("7");
   await minute.selectOption("37");
-  await button(page, "첨부").click();
-  await button(page, "스티커").click();
+  await expect(button(page, "GIF")).toHaveCount(0);
   await page.screenshot({ path: dir + "/schedule.png" });
   await page.route("**/api/v1/files", (route) =>
     route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } }),
   );
-  await button(page, "첨부").click();
-  await page.locator("dialog input[type=file]").setInputFiles({
-    name: "note.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("test"),
-  });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button(page, "파일 첨부").click(),
+  ]);
+  await expect(page.getByRole("group", { name: "첨부 선택" })).toHaveCount(0);
+  await chooser.setFiles("public/pingpong.svg");
   await expect(button(page, "실패한 첨부 제외")).toBeVisible();
   await expect(button(page, "예약하기")).toBeDisabled();
   await button(page, "실패한 첨부 제외").click();
