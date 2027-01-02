@@ -21,7 +21,10 @@ class InterpretationStatusesTests {
         var statuses = new InterpretationStatuses(members, publisher);
         var controller =
                 new AiEventController(
-                        statuses, mock(InterpretationQuality.class), mock(RecentUtterances.class));
+                        statuses,
+                        mock(InterpretationQuality.class),
+                        mock(InterpretationPlayback.class),
+                        mock(RecentUtterances.class));
         var listener = new RoomParticipant("room", "me");
         when(members.isActive("room", "me")).thenReturn(true);
         var failure =

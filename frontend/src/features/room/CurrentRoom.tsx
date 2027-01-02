@@ -28,6 +28,7 @@ import {
   House,
   PanelLeft,
   RotateCw,
+  Timer,
 } from "lucide-react";
 import { gameName, languages, mapName, type RoomSession } from "./roomApi";
 import { LanguageChoice } from "./formFields";
@@ -55,6 +56,7 @@ import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry, ShareNotice } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGame } from "./RoomGame";
+import { RoomReport } from "./RoomReport";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
 import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
@@ -647,6 +649,7 @@ type Panel =
   | "share"
   | "settings"
   | "glossary"
+  | "report"
   | "voice"
   | "consent"
   | "invite"
@@ -922,6 +925,13 @@ export function RoomView({
         <button type="button" onClick={() => setPanel("glossary")}>
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
+        {/* 통화 품질을 재는 개발자용이라 배포한 웹에는 넣지 않는다. */}
+        {import.meta.env.DEV && session && (
+          <button type="button" onClick={() => setPanel("report")}>
+            <Timer size={19} aria-hidden="true" />
+            통역에 걸린 시간
+          </button>
+        )}
         {session && <ReadAloudSwitch />}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
@@ -989,7 +999,13 @@ export function RoomView({
           </button>
         </footer>
       </RoomDialog>
-    ) : !import.meta.env.DEV ? null : panel === "devices" ? (
+    ) : !import.meta.env.DEV ? null : panel === "report" ? (
+      session && (
+        <RoomDialog title="통역에 걸린 시간" close={close}>
+          <RoomReport session={session} />
+        </RoomDialog>
+      )
+    ) : panel === "devices" ? (
       <DeviceCheck
         close={close}
         start={() => {

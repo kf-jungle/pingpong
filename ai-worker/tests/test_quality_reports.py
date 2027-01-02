@@ -302,6 +302,23 @@ def test_drops_oldest_when_full() -> None:
     _run(check)
 
 
+def test_keeps_text_for_checks_before_records_when_full() -> None:
+    async def check() -> None:
+        async with _reports() as (reports, _):
+            for number in range(quality_reports.MAX_PENDING + 1):
+                if number < 2:
+                    reports.add_utterance(
+                        "r_1", f"t_{number}", "p_1", 0, "ko", "글", {"en": "text"}, {"p_2": "en"}
+                    )
+                else:
+                    reports.add_playback("r_1", 0, {"utterance_id": f"u_{number}"})
+            kept = [event["data"]["utterance_id"] for event in reports._pending.values()]
+            assert kept[:3] == ["t_0", "t_1", "u_3"]
+            assert len(kept) == quality_reports.MAX_PENDING
+
+    _run(check)
+
+
 def test_forgets_unsent_text_after_consented_time() -> None:
     """서버가 오래 멈춰도 동의받은 시간보다 오래 글을 들고 있지 않는다. 품질 기록은 남긴다."""
 
@@ -391,7 +408,7 @@ def test_outage_does_not_touch_interpretation(
                     _say(app)
                     await played.wait()
                 assert not sending.done()
-                event = list(reports._pending.values())[-1]
+                event = _of(reports._pending.values(), "quality.recorded")[-1]
                 await app.close()
         # 같은 언어를 듣는 두 사람은 한 건이고, 값은 로그와 같다.
         assert len(_of(reports._pending.values(), "quality.recorded")) == 2

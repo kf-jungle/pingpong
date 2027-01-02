@@ -45,6 +45,10 @@ class ListenerTracks:
         self.sources[key] = source
         self._allow_own_tracks_only()
 
+    def track_sid(self, key: TrackKey) -> str | None:
+        publication = self._publications.get(key)
+        return publication.sid if publication else None
+
     async def withdraw(self, keys: Set[TrackKey]) -> None:
         for key in keys & self.sources.keys():
             source = self.sources.pop(key)

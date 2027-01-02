@@ -16,7 +16,20 @@ import {
 } from "livekit-client";
 
 import { captureSpeech } from "../voice/captureSpeech";
-import { bindAudio, microphone, callVolume } from "./audioSettings";
+import {
+  bindAudio,
+  microphone,
+  microphoneDelayMs,
+  callVolume,
+} from "./audioSettings";
+import {
+  clientName,
+  createSoundMeter,
+  openAudioContext,
+  outputTimestamp,
+  webVersion,
+  type SoundMeter,
+} from "./soundMeter";
 import { stopCapture, type ScreenCapture } from "./screenShare";
 export type CallParticipant = {
   participantId: string;
@@ -54,6 +67,7 @@ type Reception = {
   packets: number;
   grewAt: number;
   live: boolean;
+  meter?: SoundMeter;
 };
 
 const CHECK_MS = 1000;
@@ -63,6 +77,8 @@ const STALL_MS = 2500;
 const PREPARE_MS = 15000;
 // 워커는 0.5초 조용해야 말이 끝났다고 본다. LiveKit은 0.3초만 쉬어도 0.4초 동안 말하지 않는다고 알리므로(로컬 실측) 더 기다린다.
 const QUIET_MS = 500;
+// 통역음이 이만큼 지나도 들리지 않으면 재생되지 않은 것으로 답한다. 임시값이다.
+const SILENT_MS = 3000;
 const SHARE_SOURCES = [
   Track.Source.ScreenShare,
   Track.Source.ScreenShareAudio,
@@ -99,6 +115,9 @@ export function createLiveCall(
   // 상대마다 조용해진 시각. 말하는 중이면 Infinity다.
   let quietSince = new Map<string, number>();
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  // 통화하는 동안에만 있다. 측정할 수 없는 환경이면 SDK가 만든 것으로 재생만 한다.
+  let context: AudioContext | undefined;
+  let microphoneMeter: SoundMeter | undefined;
   let share: { capture: ScreenCapture; published: boolean } | undefined;
   let watching: string | undefined;
   let screen: HTMLVideoElement | null = null;
@@ -169,10 +188,62 @@ export function createLiveCall(
   // 언어를 바꿔 필요 없어진 트랙도 워커가 하던 말을 마치고 거둘 때까지 들려준다.
   function applyGains() {
     for (const [track, { speakerId }] of receptions)
-      track.setVolume(
-        interpretationEnabled ? interpretationGain * speakerGain(speakerId) : 0,
-      );
+      track.setVolume(interpretedVolume(speakerId));
     for (const track of replies) track.setVolume(callVolume());
+  }
+
+  function interpretedVolume(speakerId: string) {
+    return interpretationEnabled
+      ? interpretationGain * speakerGain(speakerId)
+      : 0;
+  }
+
+  // 마이크를 켜거나 장치를 바꾸면 트랙이 달라진다.
+  function meterMicrophone() {
+    if (!context) return;
+    const track = room.localParticipant.getTrackPublication(
+      Track.Source.Microphone,
+    )?.audioTrack?.mediaStreamTrack;
+    if (track === microphoneMeter?.track) return;
+    microphoneMeter?.close();
+    microphoneMeter = track && createSoundMeter(context, track, "microphone");
+  }
+
+  function closeAudio() {
+    microphoneMeter?.close();
+    microphoneMeter = undefined;
+    // 직접 만들어 넘긴 것은 SDK가 닫지 않는다.
+    void context?.close().catch(() => {});
+    context = undefined;
+    room.options.webAudioMix = true;
+  }
+
+  // 같은 방의 참여자도 데이터를 보낼 수 있다. 말한 때와 들은 때는 워커에게만 답한다.
+  function requireWorker(identity: string) {
+    if (!room.remoteParticipants.get(identity)?.isAgent)
+      throw new Error("통역 워커의 요청이 아닙니다.");
+  }
+
+  /** 워커가 말한 통역음이 이 기기에서 언제 시작되고 끝났는지. `waitMs`까지 새 소리를 기다린다. */
+  async function readPlayback(payload: string, waitMs: number) {
+    const { track_sid } = JSON.parse(payload);
+    const found = [...receptions].find(([track]) => track.sid === track_sid);
+    const meter = found?.[1].meter;
+    const output = context;
+    if (!meter || !output) throw new Error("통역음을 잴 수 없습니다.");
+    // 자동 재생이 막히면 음량도 재지 못하므로 기다리지 않는다.
+    if (output.state === "running") await meter.nextStart(waitMs);
+    return {
+      state:
+        output.state !== "running"
+          ? "blocked"
+          : interpretedVolume(found[1].speakerId) > 0
+            ? "playing"
+            : "muted",
+      starts_ms: meter.starts(),
+      ends_ms: meter.ends(),
+      output_clock: !!outputTimestamp(output),
+    };
   }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
@@ -190,6 +261,7 @@ export function createLiveCall(
   }
 
   function update() {
+    meterMicrophone();
     let interpretation: CallState["interpretation"] = "off";
     const now = performance.now();
     const deadlines = preparingUntil;
@@ -326,6 +398,7 @@ export function createLiveCall(
       unbind();
       clearInterval(timer);
       clearTimeout(quietTimer);
+      closeAudio();
       if (share) stopCapture(share.capture);
       share = undefined;
     })
@@ -356,6 +429,9 @@ export function createLiveCall(
             packets: 0,
             grewAt: -Infinity,
             live: false,
+            meter:
+              context &&
+              createSoundMeter(context, track.mediaStreamTrack, "speaker"),
           });
         else return;
         applyGains();
@@ -366,6 +442,7 @@ export function createLiveCall(
     })
     .on(RoomEvent.TrackUnsubscribed, (track) => {
       if (isAudio(track)) {
+        receptions.get(track)?.meter?.close();
         receptions.delete(track);
         replies.delete(track);
       }
@@ -387,8 +464,57 @@ export function createLiveCall(
   ] as const)
     room.on(event, update);
 
+  // 워커는 받은 때와 답한 때로 두 기기의 시계 차이를 계산한다.
+  room.registerRpcMethod(
+    "playback.measure",
+    async ({ callerIdentity, payload }) => {
+      const received_ms = performance.now();
+      requireWorker(callerIdentity);
+      return JSON.stringify({
+        ...(await readPlayback(payload, SILENT_MS)),
+        hidden: document.hidden,
+        client: clientName(),
+        web_version: webVersion(),
+        received_ms,
+        answered_ms: performance.now(),
+      });
+    },
+  );
+  room.registerRpcMethod(
+    "playback.end",
+    async ({ callerIdentity, payload }) => {
+      const received_ms = performance.now();
+      requireWorker(callerIdentity);
+      return JSON.stringify({
+        ...(await readPlayback(payload, 0)),
+        received_ms,
+        answered_ms: performance.now(),
+      });
+    },
+  );
+  room.registerRpcMethod("speech.end", async ({ callerIdentity }) => {
+    const received_ms = performance.now();
+    requireWorker(callerIdentity);
+    const delay = microphoneDelayMs();
+    return JSON.stringify({
+      ends_ms: microphoneMeter?.ends().map((at) => at - delay) ?? [],
+      received_ms,
+      answered_ms: performance.now(),
+    });
+  });
+
   return {
-    join: (url: string, token: string) => room.connect(url, token),
+    async join(url: string, token: string) {
+      // 재생과 같은 것을 써야 사용자가 고른 출력 장치의 지연까지 잴 수 있다.
+      context = openAudioContext();
+      if (context) room.options.webAudioMix = { audioContext: context };
+      try {
+        await room.connect(url, token);
+      } catch (error) {
+        closeAudio();
+        throw error;
+      }
+    },
     collectVoice: (signal: AbortSignal, progress: (seconds: number) => void) =>
       captureSpeech(room, signal, progress),
     /** 나중에 들어온 사람의 언어를 모르면 원음과 통역음이 함께 들리므로, 참여자가 바뀌면 다시 넣는다. */

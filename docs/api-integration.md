@@ -47,7 +47,7 @@
 | X | R030 | P0 | `POST /webhooks/livekit` | 웹훅 | LiveKit 서버 웹훅 입퇴장 반영 | PP-20 웹훅에서 PP-24 단절 검사로 전달하는 연동 확인 필요 |
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
-| X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
+| O | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | 2027-01-02 로컬 서버·DB·실제 워커(가짜 인식·번역)로 통화한 뒤 화면과 DB 값이 같음. 화면은 개발 서버의 방 설정에만 있음. 배포 환경은 미검증 |
 | O | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 1:1 재사용과 그룹 생성, 차단 중 거절 |
 | O | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 첫 글 전 숨김, 마지막 글 순서, 숨긴 대화 다시 표시 |
 | O | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 숨긴 뒤 내 목록에서만 빠짐 |
@@ -201,7 +201,7 @@
 
 친구 초대는 W12의 `ROOM_INVITE` 한 건으로 전달한다. 이전 W20 번호는 재사용하지 않는다.
 
-S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 31개에 포함하지 않는다.
+S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. 재생 시각은 이 연결로 보내지 않는다([형식](api/livekit-audio.md#playback-rpc)).
 
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
