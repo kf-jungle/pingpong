@@ -17,3 +17,9 @@
   background: white;
   font-size: 16px;
 }
+.web .web-grid .server-options textarea.rev-input {
+  height: auto;
+  min-height: 140px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}

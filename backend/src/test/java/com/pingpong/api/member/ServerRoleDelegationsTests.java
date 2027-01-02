@@ -119,6 +119,10 @@ class ServerRoleDelegationsTests {
         assertThat(delegations.delegatedTo(USER, SERVER)).containsExactly(action);
         assertThat(delegations.forRole(OWNER, SERVER, first)).containsExactly(action);
         assertThat(roles.list(USER, SERVER)).isEqualTo(old);
+        // 멤버의 초대를 막은 서버에서 위임만으로 초대 권한이 생기지 않는지 본다.
+        db.sql("UPDATE servers SET members_can_invite = false WHERE server_id = ?")
+                .param(SERVER)
+                .update();
         assertThat(access.canInvite(USER, SERVER)).isFalse();
         rejected(() -> access.requireManageChannel(USER, "op_channel"), ErrorCode.FORBIDDEN);
         assertThat(channels.can(USER, "op_channel", ChannelPermission.WRITE)).isFalse();

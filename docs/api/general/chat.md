@@ -266,6 +266,18 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `channel_id` | string | 필수 | 상철·지호 | 해당 채널 또는 DM |
 | `message_id` | string | 필수 | 소희 | 해당 메시지와 표시 중인 번역을 함께 제거 |
 
+<a id="member-joined"></a>
+
+### 새 멤버 환영 글 `MEMBER_JOINED`
+
+누가 서버에 처음 들어오면 서버가 [고른 채널](../rest.md#server-onboarding)에 [메시지 한 건](../../../contracts/websocket/member-joined.created.json)을 저장하고 W12로 보낸다. 상철(PP-107)이 만든다.
+
+- `author`는 들어온 멤버, `text`는 환영 문구다. 문구가 없으면 빈 문자열이다.
+- 다른 글처럼 순번을 받고 R079로 다시 조회한다. 채널을 읽을 수 있는 멤버만 받는다.
+- 화면은 "하루님이 들어왔어요"와 환영 문구를 보여 준다. 문구에 멘션 모양이 있어도 W17을 보내지 않고, 웹은 알림을 띄우지 않는다.
+- 일반 글이 아니므로 R081로 고치거나 R082로 지울 수 없다. 404 `NOT_FOUND`로 거절한다.
+- 나갔다가 다시 들어오면 새로 보낸다.
+
 <a id="message"></a>
 
 ### R079·R080·R081·W12·W13·DM에서 공통으로 쓰는 메시지
@@ -274,11 +286,11 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 |---|---|---|---|---|
 | `message_id` | string | 필수 | 소희 | 서버에서 저장 시 발급. 재시도 때 재발급 금지 |
 | `channel_seq` | string | 필수 | 소희 | 채널 안에서 커밋 순서를 나타내는 양의 정수 문자열 |
-| `message_type` | string | 조건 | 소희 | `ROOM_INVITE`. 일반 글은 생략한다. |
+| `message_type` | string | 조건 | 소희·상철 | `ROOM_INVITE` 또는 [`MEMBER_JOINED`](#member-joined). 일반 글은 생략한다. |
 | `room_invite` | [room_invite](#invite-fields) | 조건 | 소희 | `ROOM_INVITE`일 때만 포함한다. [최신 상태는 별도로 확인한다](#room-invite). |
 | `channel_id` | string | 필수 | 상철·지호 | 상철의 채널 또는 지호의 DM에서 받은 값 |
 | `author` | [author](#author) | 필수 | 소희 | 인증된 발신자의 공개 정보만 조립 |
-| `text` | string | 필수 | 소희 | 저장된 본문. 첨부만 있으면 빈 문자열 |
+| `text` | string | 필수 | 소희 | 저장된 본문. 첨부만 있거나 환영 문구가 없으면 빈 문자열 |
 | `lang` | string | 필수 | 소희 | 메시지 언어 코드 |
 | `reply_to_id` | string 또는 null | 필수 | 소희 | 답장이 아니면 `null` |
 | `thread_root_id` | string 또는 null | 필수 | 소희 | 스레드가 아니면 `null` |
