@@ -1,0 +1,144 @@
+.web .voice-heading,
+.web .voice-actions,
+.web .voice-channel h2,
+.web .voice-people > li,
+.voice-picker a,
+.web .voice-people strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.web .voice-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 4px 0 22px;
+  border-bottom: 1px solid var(--ln);
+}
+.web .voice-channel h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  margin: 0;
+}
+.web .voice-channel h2 small {
+  font-weight: 500;
+  color: var(--ac);
+  white-space: nowrap;
+}
+.web .voice-heading p,
+.web .voice-people div > span,
+.web .voice-people small,
+.web .voice-channel h3 span {
+  color: var(--mu);
+  font-size: 14px;
+  font-weight: 400;
+  margin: 4px 0 0;
+}
+.web .voice-people small {
+  margin: 0;
+  font-size: 13px;
+}
+.web .voice-people strong {
+  gap: 8px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.web .voice-people div > span {
+  display: block;
+  font-size: 13px;
+}
+.web .voice-actions {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.web .voice-channel h3 {
+  font-size: 16px;
+  margin: 28px 0 0;
+}
+.web .voice-channel h3 span {
+  margin-left: 5px;
+}
+.web .voice-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr));
+  gap: 24px 32px;
+}
+.web .voice-people .cr-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 17px;
+}
+.web .voice-people li:nth-child(even) .cr-avatar {
+  background: #486892;
+}
+.voice-people svg {
+  color: var(--mu);
+  flex: none;
+}
+.voice-people svg[aria-label="말하는 중"] {
+  color: var(--ac);
+}
+.web .recruit .recruit-stop {
+  margin-left: auto;
+}
+.cr-ui .voice-recruit-form label,
+.cr-ui .voice-recruit-form input,
+.cr-ui .voice-recruit-form small {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+}
+.cr-ui .voice-recruit-form label {
+  margin-top: 20px;
+  font-weight: 600;
+}
+.cr-ui .voice-recruit-form input {
+  margin: 8px 0;
+  border: 1px solid var(--ln, #dce0e6);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 400;
+}
+.cr-ui .voice-recruit-form small,
+.voice-picker small {
+  color: var(--mu, #626979);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.voice-picker a {
+  padding: 12px 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.voice-picker a:hover {
+  background: var(--sy-tint, #f4f5f7);
+}
+.voice-picker small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.voice-picker span {
+  overflow-wrap: anywhere;
+}
+.cr-ui .voice-recruit-form .cr-actions {
+  margin-top: 22px;
+}
+.web .recruit.voice-channel .voice-people {
+  padding-top: 18px;
+}
+.cr-dialog .voice-recruit-form .dialog-select {
+  margin-bottom: 12px;
+}
+.cr-dialog .voice-terms summary {
+  cursor: pointer;
+  color: var(--cr-muted);
+}
+.cr-dialog .voice-terms + .cr-actions {
+  margin-top: 20px;
+}

@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { createApi } from "../../shared/api/client";
+import { sessionFetch } from "../../shared/api/session";
+import { noteLoginRequired } from "../account/account";
+import { memberPathId } from "../moderation/memberApi";
+
+export const sequence = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+export const inviteStatus = z.enum(["ACTIVE", "FULL", "EXPIRED", "REVOKED"]);
+const roomInvite = z
+  .object({
+    invite_id: memberPathId,
+    room_id: memberPathId,
+    room_name: z.string().regex(/\S/),
+    status: inviteStatus,
+  })
+  .transform((v) => ({
+    inviteId: v.invite_id,
+    roomId: v.room_id,
+    roomName: v.room_name,
+    status: v.status,
+  }));
+export type RoomInvite = z.infer<typeof roomInvite>;
+
+const message = z
+  .object({
+    channel_id: memberPathId,
+    message_id: memberPathId,
+    channel_seq: sequence,
+    text: z.string(),
+    message_type: z.enum(["TEXT", "ROOM_INVITE"]).optional(),
+    room_invite: roomInvite.nullish(),
+    author: z.object({ user_id: memberPathId, nickname: z.string() }),
+    created_at: z.iso.datetime({ offset: true }),
+  })
+  .refine((v) => (v.message_type === "ROOM_INVITE") === !!v.room_invite)
+  .transform((v) => ({
+    ...(v.room_invite ? { roomInvite: v.room_invite } : {}),
+    id: v.message_id,
+    channelId: v.channel_id,
+    seq: v.channel_seq,
+    text: v.text,
+    authorId: v.author.user_id,
+    nickname: v.author.nickname,
+    createdAt: v.created_at,
+  }));
+export type ChatMessage = z.infer<typeof message>;
+const created = z.object({
+  type: z.literal("message.created"),
+  data: z.object({ message, channel_type: z.literal("direct").optional() }),
+});
+export function parseCreated(event: unknown) {
+  const data = created.safeParse(event).data?.data;
+  if (!data) return;
+  return {
+    ...data.message,
+    ...(data.channel_type === "direct" || data.message.roomInvite
+      ? { direct: true }
+      : {}),
+  };
+}
+const api = createApi((path, init) =>
+  sessionFetch(path, { ...init, cache: "no-store" }),
+);
+function authError(error: unknown): never {
+  noteLoginRequired(error);
+  throw error;
+}
+const page = z.object({
+  items: z.array(message),
+  direct_can_write: z.boolean().optional(),
+  next_before: sequence.nullable(),
+  next_after: sequence.nullable(),
+  through: sequence,
+});
+export function historyPage(
+  channelId: string,
+  query: Record<string, string>,
+  signal: AbortSignal,
+) {
+  return api(
+    "R079",
+    page
+      .refine((v) => v.items.every((m) => m.channelId === channelId))
+      .transform((v) => ({
+        items: v.items,
+        directCanWrite: v.direct_can_write,
+        before: v.next_before,
+        after: v.next_after,
+        through: v.through,
+      })),
+    { params: { channel_id: memberPathId.parse(channelId) }, query, signal },
+  ).catch(authError);
+}
+export function sendMessage(channelId: string, clientId: string, text: string) {
+  return api(
+    "R080",
+    message.refine((m) => m.channelId === channelId),
+    {
+      params: { channel_id: memberPathId.parse(channelId) },
+      body: { client_message_id: clientId, text },
+    },
+  ).catch(authError);
+}
+
+// 복구 시작 시점의 상한을 고정해 새 글이 계속 와도 이번 복구는 끝난다.
+export async function recover(
+  channel: string,
+  start: string,
+  through: string,
+  signal: AbortSignal,
+  receive: (items: ChatMessage[]) => Promise<void>,
+) {
+  let after = start;
+  while (BigInt(after) < BigInt(through)) {
+    signal.throwIfAborted();
+    const page = await historyPage(
+      channel,
+      { after, through, limit: "100" },
+      signal,
+    );
+    signal.throwIfAborted();
+    const end = page.after ?? through;
+    if (
+      page.through !== through ||
+      BigInt(end) <= BigInt(after) ||
+      BigInt(end) > BigInt(through) ||
+      page.items.some(
+        (m) => BigInt(m.seq) <= BigInt(after) || BigInt(m.seq) > BigInt(end),
+      )
+    )
+      throw new Error("INVALID_CURSOR");
+    await receive(page.items);
+    after = end;
+  }
+}
+
+export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
+  const unique = new Map(previous.map((m) => [m.id, m]));
+  for (const m of next) unique.set(m.id, m);
+  return [...unique.values()].sort(
+    (a, b) => a.seq.length - b.seq.length || a.seq.localeCompare(b.seq),
+  );
+}
+
+// 현재 열린 화면만 본문을 구독한다. 다른 채널의 대화는 메모리에 쌓지 않는다.
+type Subscriber = (user: string, channel: string, items: ChatMessage[]) => void;
+const subscribers = new Set<Subscriber>();
+export function subscribeMessages(listener: Subscriber) {
+  subscribers.add(listener);
+  return () => {
+    subscribers.delete(listener);
+  };
+}
+export function emitMessages(
+  user: string,
+  channel: string,
+  items: ChatMessage[],
+) {
+  for (const listener of subscribers) listener(user, channel, items);
+}

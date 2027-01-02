@@ -1,0 +1,11 @@
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_3",
+    "name": "set_muted",
+    "args": {
+      "target_participant_id": "p_2",
+      "muted": true
+    }
+  }
+}

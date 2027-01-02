@@ -2,6 +2,7 @@ package com.pingpong.api.common;
 
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.core.RequestOptions;
 import com.openai.errors.OpenAIException;
 import com.openai.models.Reasoning;
 import com.openai.models.ReasoningEffort;
@@ -30,6 +31,9 @@ public class TextAi {
 
     private static final Logger log = LoggerFactory.getLogger(TextAi.class);
 
+    /** 사용자가 화면에서 기다린다. 오래 걸리면 포기하고 직접 입력하게 한다. */
+    private static final Duration TIMEOUT = Duration.ofSeconds(8);
+
     private final String model;
     private final @Nullable OpenAIClient client;
     private final JsonMapper json;
@@ -39,12 +43,9 @@ public class TextAi {
             @Value("${TEXT_AI_MODEL:}") String model,
             @Value("${OPENAI_API_KEY:}") String apiKey,
             JsonMapper json) {
-        // 사용자가 화면에서 기다린다. 오래 걸리면 포기하고 직접 입력하게 한다.
         this(
                 model,
-                model.isBlank() || apiKey.isBlank()
-                        ? null
-                        : client(apiKey, null, Duration.ofSeconds(8)),
+                model.isBlank() || apiKey.isBlank() ? null : client(apiKey, null, TIMEOUT),
                 json);
     }
 
@@ -67,6 +68,20 @@ public class TextAi {
      * @param data 사용자가 쓴 글. 지시문처럼 읽히지 않게 JSON 값으로 보낸다.
      */
     public <T> T ask(Class<T> format, String instructions, Map<String, String> data) {
+        return ask(format, instructions, data, RequestOptions.none());
+    }
+
+    /** 부르는 쪽이 더 짧게 기다려야 할 때 시간을 정해 부른다. */
+    public <T> T ask(
+            Class<T> format, String instructions, Map<String, String> data, Duration timeout) {
+        return ask(format, instructions, data, RequestOptions.builder().timeout(timeout).build());
+    }
+
+    private <T> T ask(
+            Class<T> format,
+            String instructions,
+            Map<String, String> data,
+            RequestOptions options) {
         if (client == null) {
             throw new ApiException(ErrorCode.AI_FAILED);
         }
@@ -83,7 +98,7 @@ public class TextAi {
                             .input(json.writeValueAsString(data))
                             .text(format)
                             .build();
-            var response = client.responses().create(params);
+            var response = client.responses().create(params, options);
             // 길이 제한에 걸린 응답은 형식이 맞아 보여도 쓰지 않는다. 거절한 응답에는 outputText 가 없다.
             if (response.status().filter(ResponseStatus.COMPLETED::equals).isEmpty()) {
                 throw new ApiException(ErrorCode.AI_FAILED);

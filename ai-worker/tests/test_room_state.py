@@ -5,12 +5,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+
 from interpretation.room_state import RoomState, watch_room_state
 
 GLOSSARY = {"glossary_version": 1, "terms": []}
 
 
-def room_state(*, voice_clone_on: bool) -> str:
+def room_state(
+    *, voice_clone_on: bool = False, game: str = "pubg", glossary_version: int = 1
+) -> str:
     participant = {
         "participant_id": "p_1",
         "speak_lang": "ko",
@@ -24,8 +28,9 @@ def room_state(*, voice_clone_on: bool) -> str:
         {
             "room_id": "r_1",
             "version": 1,
-            "game": "pubg",
-            "glossary_version": 1,
+            "game": game,
+            "map": None,
+            "glossary_version": glossary_version,
             "participants": [participant],
         }
     )
@@ -59,6 +64,59 @@ def test_용어집_응답이_오지_않아도_목소리_복제_끔을_먼저_알
     changes = asyncio.run(run())
 
     assert [state.participants["p_1"].voice_clone_on for state in changes if state] == [True, False]
+
+
+@pytest.mark.parametrize("no_reply", [False, True])
+def test_게임을_바꾼_뒤_새_용어집이_없거나_응답이_없으면_읽을_때까지_용어_없이_통역한다(
+    no_reply: bool,
+) -> None:
+    def glossary(version: int, word: str) -> str:
+        term = {
+            "term_id": "t_1",
+            "layer": "GAME",
+            "source_text": word,
+            "source_lang": "ko",
+            "translations": {"en": word},
+        }
+        return json.dumps({"glossary_version": version, "terms": [term]})
+
+    saved = {"room:r_1:state": room_state(), "room:r_1:glossary:v1": glossary(1, "자기장")}
+
+    arrived = asyncio.Event()
+
+    async def get(key: str) -> str | None:
+        if no_reply and key.endswith(":v2"):
+            await arrived.wait()
+        return saved.get(key)
+
+    async def get_message(*, timeout: float) -> None:  # noqa: ASYNC109 - redis-py와 같은 인자
+        await asyncio.sleep(0)
+
+    @asynccontextmanager
+    async def pubsub() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock(get_message=get_message)
+
+    async def run() -> list[RoomState | None]:
+        changes: asyncio.Queue[RoomState | None] = asyncio.Queue()
+        redis = Mock(exists=AsyncMock(return_value=1), get=get, pubsub=pubsub)
+        watching = asyncio.create_task(watch_room_state(redis, "r_1", changes.put_nowait))
+        async with asyncio.timeout(1):
+            before = await changes.get()
+            saved["room:r_1:state"] = room_state(game="valorant", glossary_version=2)
+            missing = await changes.get()
+            saved["room:r_1:glossary:v2"] = glossary(2, "스파이크")
+            arrived.set()
+            after = await changes.get()
+            while after and not after.terms:
+                after = await changes.get()
+        watching.cancel()
+        return [before, missing, after]
+
+    states = asyncio.run(run())
+
+    assert [
+        (state.game, [term.source_text for term in state.terms]) for state in states if state
+    ] == [("pubg", ["자기장"]), ("valorant", []), ("valorant", ["스파이크"])]
 
 
 def test_설정_변경_알림을_받으면_다음_확인을_기다리지_않고_새_설정을_읽는다() -> None:

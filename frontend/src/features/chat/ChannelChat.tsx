@@ -1,0 +1,525 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  AtSign,
+  ArrowDown,
+  LockKeyhole,
+  RotateCw,
+  CircleAlert,
+  Flag,
+} from "lucide-react";
+import { ApiError } from "../../shared/api/client";
+import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
+import { listMembers } from "../moderation/memberApi";
+import { useMember } from "../account/account";
+import type { Target } from "../settings/notifications";
+import type { Navigation } from "../workspace/serverRooms";
+import {
+  historyPage,
+  mergeMessages,
+  sendMessage,
+  subscribeMessages,
+  type ChatMessage,
+} from "./messageApi";
+import { RoomInviteCard } from "./RoomInviteCard";
+import { ChatComposer } from "./ChatComposer";
+import { emptyDraft, type Draft } from "./mentionDraft";
+import { ChannelNotifications } from "../settings/NotificationCenter";
+import "./channelChat.css";
+
+export function ChatTools({
+  selected,
+  mentionsOnly,
+  toggle,
+}: {
+  selected: Target;
+  mentionsOnly: boolean;
+  toggle: () => void;
+}) {
+  return (
+    <div className="chat-toolbar">
+      <button
+        type="button"
+        className="chat-mentions"
+        aria-pressed={mentionsOnly}
+        aria-label="내 멘션"
+        title={
+          mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기"
+        }
+        onClick={toggle}
+      >
+        <AtSign size={17} aria-hidden="true" /> <span>내 멘션</span>
+      </button>
+      <ChannelNotifications target={selected} />
+    </div>
+  );
+}
+export function ChannelChat({
+  nav,
+  mentionsOnly,
+  showAll,
+}: {
+  nav: Navigation;
+  mentionsOnly: boolean;
+  showAll: () => void;
+}) {
+  const member = useMember();
+  const { query, channel: selected, channelId: id } = nav;
+  const p = query.data;
+  if (!member)
+    return <p className="pg-s">로그인하면 채널 대화를 볼 수 있어요.</p>;
+  if (nav.direct && id)
+    return (
+      <section className="channel-chat" aria-label="개인 대화">
+        <Timeline
+          key={JSON.stringify([member.userId, id])}
+          user={member.userId}
+          self={member.nickname}
+          channel={id}
+          mentionsOnly={false}
+          showAll={showAll}
+        />
+      </section>
+    );
+  if (!p)
+    return (
+      <div className="pg-s">
+        {query.isError ? (
+          <button className="btn" onClick={() => void query.refetch()}>
+            채널 다시 불러오기
+          </button>
+        ) : (
+          "채널을 불러오는 중이에요."
+        )}
+      </div>
+    );
+  if (!id || !selected)
+    return (
+      <div className="pg-s web-empty" role="status">
+        {id ? "이 채널을 볼 수 없어요." : "참여 중인 텍스트 채널이 없어요."}
+        <button className="btn" onClick={() => void query.refetch()}>
+          채널 다시 불러오기
+        </button>
+      </div>
+    );
+  return (
+    <section className="channel-chat" aria-label="채널 대화">
+      <Timeline
+        key={JSON.stringify([p.userId, id])}
+        mentionsOnly={mentionsOnly}
+        showAll={showAll}
+        self={member.nickname}
+        user={p.userId}
+        server={selected.serverId}
+        channel={id}
+        writable={selected.canWrite === true}
+      />
+    </section>
+  );
+}
+
+type Props = {
+  user: string;
+  channel: string;
+  server?: string;
+  writable?: boolean;
+  self: string;
+  mentionsOnly: boolean;
+  showAll: () => void;
+};
+const time = new Intl.DateTimeFormat("ko-KR", {
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const todayTime = new Intl.DateTimeFormat("ko-KR", {
+  hour: "numeric",
+  minute: "2-digit",
+});
+function MessageTime({ value }: { value: string }) {
+  const date = new Date(value);
+  const today = date.toDateString() === new Date().toDateString();
+  return (
+    <time dateTime={value} title={time.format(date)}>
+      {(today ? todayTime : time).format(date)}
+    </time>
+  );
+}
+type Outgoing = {
+  id: string;
+  text: string;
+  draft: Draft;
+  after: string;
+  createdAt: string;
+  error?: string;
+};
+
+function Timeline({
+  channel,
+  server,
+  user,
+  writable: channelWritable,
+  self,
+  mentionsOnly,
+  showAll,
+}: Props) {
+  const history = useInfiniteQuery({
+    queryKey: [server ? "messages" : "direct-messages", user, channel],
+    gcTime: 0,
+    refetchOnWindowFocus: !server,
+    refetchOnReconnect: !server,
+    retry: false,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
+    getNextPageParam: (page) => page.before,
+  });
+  const writable = server
+    ? channelWritable
+    : history.data?.pages[0]?.directCanWrite === true;
+  const roster = useQuery({
+    queryKey: ["chat-members", user, server],
+    queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
+    gcTime: 0,
+    retry: false,
+  });
+  const members = roster.data?.members;
+  const names = useMemo(
+    () => new Map(members?.map((m) => [m.userId, m.nickname])),
+    [members],
+  );
+  const [report, setReport] = useState<ReportTarget | null>(null);
+  const [live, setLive] = useState<ChatMessage[]>([]);
+  const [draft, change] = useState(emptyDraft);
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const sending = useRef(new Set<string>());
+  const [below, setBelow] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const anchor = useRef<{ height: number; top: number } | null>(null);
+  const previousPages = useRef(0);
+  useEffect(
+    () =>
+      subscribeMessages((owner, id, items) => {
+        if (owner === user && id === channel)
+          setLive((old) => mergeMessages(old, items));
+      }),
+    [user, channel],
+  );
+  const messages = useMemo(
+    () =>
+      mergeMessages(history.data?.pages.flatMap((p) => p.items) ?? [], live),
+    [history.data, live],
+  );
+  // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
+  const rows = useMemo(() => {
+    if (mentionsOnly)
+      return messages.filter(
+        (m) => !m.roomInvite && m.text.includes("<@" + user + ">"),
+      );
+    const result: (ChatMessage | Outgoing)[] = [];
+    let i = 0;
+    for (const m of messages) {
+      while (i < outgoing.length && BigInt(outgoing[i].after) < BigInt(m.seq))
+        result.push(outgoing[i++]);
+      result.push(m);
+    }
+    return result.concat(outgoing.slice(i));
+  }, [messages, outgoing, mentionsOnly, user]);
+  function discard(id: string) {
+    setOutgoing((items) => items.filter((item) => item.id !== id));
+  }
+  async function deliver(item: Outgoing) {
+    if (!writable || sending.current.has(item.id)) return;
+    sending.current.add(item.id);
+    setOutgoing((items) =>
+      items.map((old) =>
+        old.id === item.id ? { ...old, error: undefined } : old,
+      ),
+    );
+    try {
+      const m = await sendMessage(channel, item.id, item.text);
+      setLive((old) => mergeMessages(old, [m]));
+      discard(item.id);
+    } catch (error) {
+      const reason =
+        error instanceof ApiError && error.status === 403
+          ? server
+            ? "이 채널에 쓸 권한이 없어요."
+            : "이 대화에 메시지를 보낼 수 없어요."
+          : error instanceof ApiError && error.status === 422
+            ? "내용을 확인하고 다시 보내 주세요."
+            : "전송에 실패했어요.";
+      setOutgoing((items) =>
+        items.map((old) =>
+          old.id === item.id ? { ...old, error: reason } : old,
+        ),
+      );
+    } finally {
+      sending.current.delete(item.id);
+    }
+  }
+  function send(text: string) {
+    const item = {
+      id: crypto.randomUUID(),
+      text,
+      draft,
+      after: messages.at(-1)?.seq ?? "0",
+      createdAt: new Date().toISOString(),
+    };
+    pinned.current = true;
+    showAll();
+    change(emptyDraft);
+    setOutgoing((items) => [...items, item]);
+    void deliver(item);
+  }
+  useLayoutEffect(() => {
+    pinned.current = true;
+    anchor.current = null;
+  }, [mentionsOnly]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const pages = history.data?.pages.length ?? 0;
+    if (anchor.current && pages > previousPages.current) {
+      el.scrollTop =
+        anchor.current.top + el.scrollHeight - anchor.current.height;
+      anchor.current = null;
+    } else if (pinned.current || !previousPages.current)
+      el.scrollTop = el.scrollHeight;
+    previousPages.current = pages;
+  }, [rows, history.data]);
+  function older() {
+    const el = list.current;
+    if (!el || !history.hasNextPage || history.isFetching) return;
+    anchor.current = { height: el.scrollHeight, top: el.scrollTop };
+    pinned.current = false;
+    void history.fetchNextPage();
+  }
+  if (history.error instanceof ApiError && history.error.status === 403)
+    return (
+      <p role="alert">
+        {server
+          ? "더 이상 이 채널을 읽을 수 없어요."
+          : "이 대화를 볼 수 없어요."}
+      </p>
+    );
+  if (!history.data && history.isError)
+    return (
+      <div role="alert">
+        대화를 불러오지 못했어요.{" "}
+        <button className="btn" onClick={() => void history.refetch()}>
+          다시 시도
+        </button>
+      </div>
+    );
+  return (
+    <>
+      {below && (
+        <button
+          className="chat-latest"
+          onClick={() => {
+            if (list.current)
+              list.current.scrollTop = list.current.scrollHeight;
+          }}
+        >
+          <ArrowDown size={14} /> 최신 글
+        </button>
+      )}
+      <div
+        ref={list}
+        className="chat-timeline"
+        role="log"
+        aria-label="메시지 목록"
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          setBelow(!pinned.current);
+          if (el.scrollTop < 24 && !history.isFetchNextPageError) older();
+        }}
+      >
+        {history.hasNextPage && (
+          <button
+            className="chat-older"
+            onClick={older}
+            disabled={history.isFetching}
+          >
+            {history.isFetchNextPageError
+              ? "이전 메시지 다시 불러오기"
+              : history.isFetchingNextPage
+                ? "불러오는 중…"
+                : "이전 메시지 보기"}
+          </button>
+        )}
+        {!rows.length && (
+          <p className="chat-empty">
+            {history.isPending
+              ? "대화를 불러오는 중이에요."
+              : mentionsOnly
+                ? "불러온 대화에 내 멘션이 없어요."
+                : writable
+                  ? "첫 메시지를 남겨 보세요."
+                  : "아직 메시지가 없어요."}
+          </p>
+        )}
+        {rows.map((m) => {
+          const local = "draft" in m ? m : null;
+          const nickname = "nickname" in m ? m.nickname : self;
+          const mine = !("authorId" in m) || m.authorId === user;
+          // 소켓에는 요청 ID가 없다. 같은 글이 보이면 본문만 접고 요청을 임의로 성공 처리하지 않는다.
+          const possibleEcho =
+            local &&
+            messages.some(
+              (other) =>
+                other.authorId === user &&
+                other.text === local.text &&
+                BigInt(other.seq) > BigInt(local.after),
+            );
+          if (possibleEcho && !local.error) return null;
+          return (
+            <article
+              key={m.id}
+              className={mine ? "chat-mine" : ""}
+              data-local={local ? true : undefined}
+            >
+              <div aria-hidden="true" className="chat-avatar">
+                {Array.from(nickname)[0]}
+              </div>
+              <div>
+                {!mine && (
+                  <button
+                    type="button"
+                    className="chat-report"
+                    aria-label={nickname + " 메시지 신고"}
+                    aria-haspopup="dialog"
+                    title="메시지 또는 작성자 신고"
+                    onClick={() =>
+                      setReport({
+                        kind: "MESSAGE",
+                        id: m.id,
+                        label: nickname,
+                        authorId: m.authorId,
+                        channelId: channel,
+                        direct: !server,
+                        preview: m.text,
+                        inviteRoomName:
+                          "roomInvite" in m
+                            ? m.roomInvite?.roomName
+                            : undefined,
+                      })
+                    }
+                  >
+                    <Flag size={15} aria-hidden="true" />
+                  </button>
+                )}
+                <strong>{nickname}</strong>
+                {mine && <small>나</small>}
+                <MessageTime value={m.createdAt} />
+                {"roomInvite" in m && m.roomInvite ? (
+                  <RoomInviteCard
+                    invite={m.roomInvite}
+                    mine={mine}
+                    owner={user}
+                  />
+                ) : possibleEcho ? (
+                  <details>
+                    <summary>같은 내용의 글이 있어요. 전송한 내용 보기</summary>
+                    <Body text={m.text} names={names} user={user} />
+                  </details>
+                ) : (
+                  <Body text={m.text} names={names} user={user} />
+                )}
+                {local &&
+                  (local.error ? (
+                    <div className="chat-problem">
+                      <span role="alert">
+                        <CircleAlert size={14} aria-hidden="true" />
+                        {possibleEcho
+                          ? "전송을 확인하지 못했어요."
+                          : local.error}
+                      </span>
+                      {writable && (
+                        <button onClick={() => void deliver(local)}>
+                          <RotateCw size={13} aria-hidden="true" />
+                          재전송
+                        </button>
+                      )}
+                      {writable && !draft.text && !possibleEcho && (
+                        <button
+                          onClick={() => {
+                            change(local.draft);
+                            discard(local.id);
+                            list.current?.parentElement
+                              ?.querySelector("textarea")
+                              ?.focus();
+                          }}
+                        >
+                          수정
+                        </button>
+                      )}
+                      <button
+                        title="내 화면에서 실패한 항목 삭제"
+                        onClick={() => discard(local.id)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  ) : (
+                    <small role="status">보내는 중…</small>
+                  ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {report && <ReportDialog target={report} close={() => setReport(null)} />}
+      {writable ? (
+        <ChatComposer
+          members={
+            server
+              ? (members?.filter((m) => m.userId !== user) ?? [])
+              : undefined
+          }
+          draft={draft}
+          change={change}
+          send={send}
+        />
+      ) : server || history.data ? (
+        <p className="chat-readonly">
+          <LockKeyhole size={15} aria-hidden="true" />
+          {server
+            ? "읽기 전용 채널입니다."
+            : "이 대화에 메시지를 보낼 수 없어요."}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function Body({
+  text,
+  names,
+  user,
+}: {
+  text: string;
+  names: Map<string, string>;
+  user: string;
+}) {
+  return (
+    <p>
+      {text.split(/(<@[^<>\s]+>)/g).map((part, i) =>
+        /^<@[^<>\s]+>$/.test(part) ? (
+          <mark key={i} data-self={part.slice(2, -1) === user || undefined}>
+            {"@"}
+            {names.get(part.slice(2, -1)) ?? "멤버"}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </p>
+  );
+}

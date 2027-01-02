@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 버전 | v0.10 (Draft) |
-| 최종 수정 | 2026-12-24 |
+| 최종 수정 | 2026-12-31 |
 | 구간 | 브라우저 ↔ Spring Boot |
 | 상태 | 팀 검토 전. `data` 필드는 모두 제안 |
 
@@ -55,11 +55,11 @@
 | P0 | S→C | `participant.joined` | 참여자 입장 | `participant`, `count` | 방 전체 |
 | P0 | S→C | `participant.left` | 참여자 퇴장, 내보내기 | `participant_id`, `count`, `reason` | 방 전체 (내보낸 사람 포함) |
 | P0 | S→C | `participant.updated` | 참여자 정보 변경 | `participant`, `count` | 방 전체 |
-| P0 | S→C | `room.updated` | 방장 승계, 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
-| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
+| P0 | S→C | `room.updated` | 방장 승계, 공개 범위·게임·맵 변경. P1에서 권한 범위 변경 추가 | `room` | 방 전체 |
+| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제, 용어집 불러오기 | `action`, `term` | 방 전체 |
 | P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
 | P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
-| P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_text`, `back_translation`, `terms` | 화자 |
+| P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_lang`, `source_text`, `back_translation`, `expires_at`, `terms` | 화자 |
 | P2 | S→C | `moderation.warned` | 발언 경고 | 구현 시 확정 | 구현 시 확정 |
 | P2 | S→C | `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | 구현 시 확정 | 구현 시 확정 |
 | P2 | S→C | `transcript.updated` | 대화 기록 시작·중지 | 구현 시 확정 | 방 전체 |
@@ -104,12 +104,12 @@
 |---|---|---|---|---|
 | `room` | `Room` | O | 변경 후의 방 정보 | 명세 |
 
-**용어 변경**. `action`은 `upsert`(등록·교정) 또는 `delete`(기본 용어로 복귀). 다음 발화부터 적용.
+**용어 변경**. `action`은 `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(용어집을 불러와 여러 용어가 바뀜) 중 하나. 다음 발화부터 적용. 게임을 바꿔 숨거나 다시 보이는 용어는 이 이벤트 없이 `room.updated`로만 알린다. 화면은 `game`이 달라졌으면 `GET /rooms/{room_id}/glossary`를 다시 부른다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀) | 명세 |
-| `term` | `Term` | O | 대상 용어. 필드는 아래 예시와 같음 | 명세 |
+| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(목록을 다시 읽어야 함) | 명세 |
+| `term` | `Term` 또는 null | O | 대상 용어. 필드는 아래 예시와 같음. [`reload`](../../contracts/websocket/glossary.updated.reload.json)면 `null` | 명세 |
 
 ```json
 {
@@ -125,6 +125,7 @@
         "en": "one shot",
         "zh": "残血"
       },
+      "all_games": false,
       "created_by": "p_1"
     }
   }
@@ -171,19 +172,30 @@
 }
 ```
 
-**'통역 확인 요청' 신고 (P1)**. `lang`은 신고한 사람이 들은 언어. 화자에게는 모국어만 보여 주고, `terms`의 뜻 후보에서 고르거나 직접 입력하게 함.
+**'통역 확인 요청' (P1)**. `lang`은 요청한 사람이 들은 언어, `source_lang`은 내가 말한 언어. 화자에게는 모국어만 보여 주고, `terms`의 뜻 후보에서 고르거나 직접 입력하게 함. `terms`는 최대 3개, 표현마다 뜻도 최대 3개. 용어집에 넣을 게임 은어만 담으므로, 보통 말뿐이면 비어 있음. 누가 요청했는지는 알리지 않음. 통역이 끝나고 30분 뒤인 `expires_at`이 지나면 화면에서 지움. 접속이 끊긴 동안의 요청은 다시 보내지 않으므로, 청자가 다시 요청해야 함.
 
 ```
 {
   "type": "utterance.reported",
   "data": {
-    "utterance_id": "u_9", "lang": "zh", "source_text": "쟤 개피야", "back_translation": "쟤는 개의 피야",
+    "utterance_id": "u_9", "lang": "zh", "source_lang": "ko", "source_text": "쟤 개피야", "back_translation": "쟤는 개의 피야",
+    "expires_at": "2026-12-24T03:30:00.950Z",
     "terms": [ { "source_text": "개피", "meanings": ["체력이 거의 없음", "개의 피"] } ]
   }
 }
 ```
 
 ## 3. 개인 이벤트 `/ws/me`
+
+서버는 기본 15초마다 빈 WebSocket Ping을 보낸다. 세션 수명은 연장하지 않는다. 같은 로그인의 일일 세션 ID 변경은 기존 연결에 반영하고, 로그아웃·다른 기기에서의 비밀번호 변경 등으로 세션이 무효가 되면 다음 본문을 보내기 전에 연결을 닫는다.
+
+[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
+
+1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
+
+[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json)
+
+PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세션과 채널 READ 권한을 재확인한다. PP-41 메시지 저장이 커밋되면 [PersonalSocket.deliver](../../backend/src/main/java/com/pingpong/api/notification/PersonalSocket.java)에 수신자 ID, 저장한 메시지, 작성자 태그를 전달한다. 현재 단일 API 프로세스에 연결된 클라이언트만 지원한다. 클라이언트는 먼저 온 이벤트로 알림을 결정하고 계정·채널·메시지 ID로 중복을 제거한다. PP-41의 새 메시지 커밋에서만 발송한다. 재전송된 동일 요청은 새 이벤트를 만들지 않는다. W12의 data.message.channel_seq가 끊기면 [R079](general/chat.md#query)로 누락을 복원한다. W17의 text에는 W12와 같은 저장 본문을 실어 첫 이벤트만으로 발신자와 내용을 미리 보여 준다. 이전 서버가 text를 보내지 않으면 발신자와 위치만으로 알린다. W17만으로는 채팅 복구 위치를 변경하지 않는다.
 
 모두 P0, S→C.
 
@@ -194,10 +206,9 @@
 | 채팅 | `message.deleted` | 메시지 삭제 | `channel_id`, `message_id` | 채널을 볼 수 있는 사람 |
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
-| 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user` | 멘션된 사람 |
+| 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
 | 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
-| 친구 | `room.invited` | 친구가 방으로 초대 | `from_user`, `room_name`, `invite_url` | 초대받은 사람 |
 | 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
 | 통화 | `call.accepted` | 상대가 수락 | `room_id` | 거는 사람 |
 | 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
@@ -215,6 +226,7 @@
 | 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
+| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 서버 채널이면 생략 | 명세 |
 | `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
 | `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |
@@ -228,13 +240,11 @@
 | `mention.created` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
 | `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
+| `mention.created` | `text` | string | X | 채널 READ 권한을 확인한 뒤 전달하는 메시지 본문. 구버전 생략 가능 | 제안 |
 | `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
 | `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
 | `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
 | `friend.updated` | `state` | string | O | `added`, `removed` | 명세 |
-| `room.invited` | `from_user` | object | O | 초대한 사용자 | 명세 |
-| `room.invited` | `room_name` | string | O | 방 이름 | 명세 |
-| `room.invited` | `invite_url` | string | O | 초대 링크 | 명세 |
 | `call.incoming` | `room_id` | string | O | 통화방 ID | 명세 |
 | `call.incoming` | `from_user` | object | O | 전화를 건 사용자 | 명세 |
 | `call.accepted` | `room_id` | string | O | 통화방 ID | 명세 |
@@ -320,6 +330,7 @@
 | `client.command_result` | `ok` | boolean | O | 실행 성공 여부 | 명세 |
 | `client.command_result` | `values` | object 또는 null | O | 실행 결과 값. 명령마다 다름 | 명세 |
 | `client.command_result` | `code` | string 또는 null | O | 실패했을 때의 에러 코드 | 명세 |
+| `client.command_result` | `read_aloud` | boolean | X | 끝난 결과를 소리로 들을지. 기기마다 정하며, 보내지 않으면 `true`. 질문과 실패는 이 값과 관계없이 들려줌 | 현재 구현 |
 
 명령마다 다른 `values`와 `args`의 필드는 아래 명령별 표에 있다.
 
@@ -389,15 +400,16 @@
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `args.target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
-| `args.mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
-| `args.value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+| `args.mode` | string | O | `scale`(지금 음량에 대한 비율), `set`(정한 음량으로 맞춤) | 현재 구현 |
+| `args.value` | integer | O | `scale`이면 비율(%). 50이면 절반. `set`이면 바꾼 뒤의 음량(%) | 현재 구현 |
 
-`client.command_result`의 `values`
+`client.command_result`와 `agent.reply`의 `values`
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `values.before` | integer | O | 변경 전 음량 | 명세 |
 | `values.after` | integer | O | 변경 후 음량 | 명세 |
+| `values.muted` | boolean | X | 그 사람을 음소거해 두었는지. 음량을 바꿔도 음소거는 풀리지 않는다. 없으면 `false`. `client.command_result`에만 있다 | 현재 구현 |
 
 ```json
 [
@@ -420,15 +432,42 @@
       "ok": true,
       "values": {
         "before": 80,
-        "after": 40
+        "after": 40,
+        "muted": false
       },
-      "code": null
+      "code": null,
+      "read_aloud": true
     }
   }
 ]
 ```
 
-**원음 청취 전환**: "일본어 원음도 같이 들려줘"
+**팀원 한 명 음소거**: "3번 잠깐 뮤트해 줘"
+
+`client.command`의 `args`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `args.target_participant_id` | string | O | 소리를 끄거나 켤 참여자 ID | 현재 구현 |
+| `args.muted` | boolean | O | 음소거하면 `true`, 해제하면 `false` | 현재 구현 |
+
+정해 둔 음량은 바꾸지 않는다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
+```json
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_3",
+    "name": "set_muted",
+    "args": {
+      "target_participant_id": "p_2",
+      "muted": true
+    }
+  }
+}
+```
+
+**원음 청취 전환**: "알렉스 원음도 같이 들려줘"
 
 `client.command`의 `args`
 
@@ -437,6 +476,8 @@
 | `args.lang` | string | O | 원음을 들을 언어 | 명세 |
 | `args.on` | boolean | O | 원음 청취 여부 | 명세 |
 
+사람을 말한 명령도 서버가 그 사람의 언어로 바꿔 보낸다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
 ```json
 {
   "type": "client.command",
@@ -444,7 +485,7 @@
     "command_id": "cmd_4",
     "name": "set_original_audio",
     "args": {
-      "lang": "ja",
+      "lang": "en",
       "on": true
     }
   }

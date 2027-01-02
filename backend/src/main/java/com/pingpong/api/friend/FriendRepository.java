@@ -90,7 +90,7 @@ class FriendRepository {
                 .list();
     }
 
-    private static UserResponse user(ResultSet rs, int start) throws SQLException {
+    static UserResponse user(ResultSet rs, int start) throws SQLException {
         return new UserResponse(
                 rs.getString(start),
                 rs.getString(start + 1),
@@ -150,6 +150,18 @@ class FriendRepository {
                 .param(id)
                 .query(FriendRepository::request)
                 .single();
+    }
+
+    // 어느 쪽이 보냈든 응답을 기다리는 요청을 지운다.
+    void removePending(Pair pair) {
+        db.sql(
+                        """
+                        DELETE FROM friend_requests
+                        WHERE LEAST(sender_id, receiver_id) = ?
+                          AND GREATEST(sender_id, receiver_id) = ?
+                        """)
+                .params(pair.low(), pair.high())
+                .update();
     }
 
     String sender(String id, String receiver) {

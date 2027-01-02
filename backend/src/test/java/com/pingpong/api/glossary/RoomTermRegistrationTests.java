@@ -195,13 +195,13 @@ class RoomTermRegistrationTests {
                             "POST",
                             """
                             {"source_text": " 확킬 ", "source_lang": "ko", "meaning": "마무리",
-                             "translations": {"ja": "確キル"}, "old_translations": {"en": "confirm the kill"}}
+                             "translations": {"ja": "仕留め"}, "old_translations": {"en": "confirm the kill"}}
                             """);
 
             assertThat(response.statusCode()).isEqualTo(201);
             var term = json.readTree(response.body());
             assertThat(term.required("source_text").stringValue()).isEqualTo("확킬");
-            assertThat(term.required("translations")).isEqualTo(json.readTree("{\"ja\": \"確キル\"}"));
+            assertThat(term.required("translations")).isEqualTo(json.readTree("{\"ja\": \"仕留め\"}"));
             assertThat(term.required("created_by").stringValue()).isEqualTo("p_23");
 
             assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
@@ -214,7 +214,9 @@ class RoomTermRegistrationTests {
             assertThat(corrected.required("layer").stringValue()).isEqualTo("ROOM");
             assertThat(corrected.required("translations"))
                     .as("방에서 고치지 않은 언어는 기본 번역을 쓴다")
-                    .isEqualTo(json.readTree("{\"en\": \"confirm the kill\", \"ja\": \"確キル\"}"));
+                    .isEqualTo(
+                            json.readTree(
+                                    "{\"en\": \"confirm the kill\", \"ja\": \"仕留め\", \"zh\": \"补掉\"}"));
             assertThat(termInVersion(2, "자기장")).as("다른 기본 용어도 그대로 있다").isNotNull();
             assertThat(termInVersion(1, "확킬").required("layer").stringValue())
                     .as("진행 중인 발화가 쓰는 앞 번호는 바꾸지 않는다")
@@ -268,6 +270,21 @@ class RoomTermRegistrationTests {
         } finally {
             sessions.unregister(screen);
         }
+    }
+
+    @Test
+    @DisplayName("청자가 들은 언어를 보내면 그 언어의 표현을 만들고, 원래 언어와 같으면 거절한다")
+    void previewsInRequestedLanguage() throws Exception {
+        when(translator.translate("개피", Lang.KO, "체력이 거의 없음", Lang.ZH, "pubg")).thenReturn("残血");
+        var body =
+                """
+                {"source_text": "개피", "source_lang": "ko", "target_lang": "%s", "meaning": "체력이 거의 없음"}
+                """;
+
+        var preview = json.readTree(send("POST", "/preview", body.formatted("zh")).body());
+
+        assertThat(preview.required("translations")).isEqualTo(json.readTree("{\"zh\": \"残血\"}"));
+        assertThat(send("POST", "/preview", body.formatted("ko")).statusCode()).isEqualTo(422);
     }
 
     @Test
@@ -355,12 +372,14 @@ class RoomTermRegistrationTests {
         send(
                 "POST",
                 """
-                {"source_text": "확 킬", "source_lang": "ko", "translations": {"ja": "確キル"}}
+                {"source_text": "확 킬", "source_lang": "ko", "translations": {"ja": "仕留め"}}
                 """);
 
         assertThat(termInVersion(2, "확킬")).isNull();
         assertThat(termInVersion(2, "확 킬").required("translations"))
-                .isEqualTo(json.readTree("{\"en\": \"confirm the kill\", \"ja\": \"確キル\"}"));
+                .isEqualTo(
+                        json.readTree(
+                                "{\"en\": \"confirm the kill\", \"ja\": \"仕留め\", \"zh\": \"补掉\"}"));
     }
 
     @Test
@@ -387,10 +406,10 @@ class RoomTermRegistrationTests {
         send(
                 "POST",
                 """
-                {"source_text": "확킬", "source_lang": "ko", "translations": {"ja": "確キル"}}
+                {"source_text": "확킬", "source_lang": "ko", "translations": {"ja": "仕留め"}}
                 """);
         var seen = json.readTree(send("GET", "").body()).at("/items/0/translations").toString();
-        assertThat(seen).as("기본 번역 en은 목록에 없다").isEqualTo("{\"ja\":\"確キル\"}");
+        assertThat(seen).as("기본 번역 en은 목록에 없다").isEqualTo("{\"ja\":\"仕留め\"}");
 
         var sameLanguage =
                 send(
@@ -415,7 +434,7 @@ class RoomTermRegistrationTests {
                 .isEqualTo(409);
 
         assertThat(termInVersion(4, "확킬").required("translations"))
-                .isEqualTo(json.readTree("{\"en\": \"finish\", \"ja\": \"とどめ\"}"));
+                .isEqualTo(json.readTree("{\"en\": \"finish\", \"ja\": \"とどめ\", \"zh\": \"补掉\"}"));
         assertThat(state().required("glossary_version").intValue()).isEqualTo(4);
     }
 
@@ -744,12 +763,8 @@ class RoomTermRegistrationTests {
                         call -> {
                             if (state().required("version").intValue() == 2) {
                                 var changed = (ObjectNode) state();
-                                redis.opsForValue()
-                                        .set(
-                                                STATE,
-                                                json.writeValueAsString(
-                                                        changed.put("version", 3)
-                                                                .put("map", "erangel")));
+                                changed.put("version", 3).putArray("participants");
+                                redis.opsForValue().set(STATE, json.writeValueAsString(changed));
                             }
                             return redis.execute(
                                     call.<RedisScript<Long>>getArgument(0),
@@ -760,9 +775,10 @@ class RoomTermRegistrationTests {
                 .when(busyRedis)
                 .execute(any(RedisScript.class), anyList(), any(Object[].class));
 
-        new RoomGlossarySnapshots(busyRedis, json, defaultTerms).publishNext(ROOM, List.of());
+        new RoomGlossarySnapshots(busyRedis, json, defaultTerms)
+                .publishNext(ROOM, new RoomTerms.Room("pubg", "erangel"), List.of());
 
-        assertThat(state().required("map").stringValue()).isEqualTo("erangel");
+        assertThat(state().required("participants").size()).isZero();
         assertThat(state().required("version").intValue()).isEqualTo(4);
         assertThat(state().required("glossary_version").intValue()).isEqualTo(2);
     }
@@ -775,7 +791,8 @@ class RoomTermRegistrationTests {
 
         assertThatThrownBy(() ->
                         new RoomGlossarySnapshots(brokenRedis, json, defaultTerms)
-                                .publishNext(ROOM, List.of()))
+                                .publishNext(
+                                        ROOM, new RoomTerms.Room("pubg", "erangel"), List.of()))
                 .isInstanceOf(RedisConnectionFailureException.class);
         verify(brokenRedis, times(3)).opsForValue();
     }

@@ -1,12 +1,16 @@
 package com.pingpong.api.websocket;
 
+import com.pingpong.api.agent.AgentReply;
+import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.call.InterpretationStatus;
 import com.pingpong.api.call.VoiceCloneStatus;
 import com.pingpong.api.glossary.TermResponse;
 import com.pingpong.api.room.RoomParticipantResponse;
 import com.pingpong.api.room.RoomResponse;
+import com.pingpong.api.translation.UtteranceCheck;
 import java.util.Collection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,7 +69,8 @@ public class RoomEventPublisher {
                 new WsMessage<>("room.updated", new RoomUpdatedData(room)));
     }
 
-    public void publishGlossaryUpdated(String roomId, GlossaryAction action, TermResponse term) {
+    public void publishGlossaryUpdated(
+            String roomId, GlossaryAction action, @Nullable TermResponse term) {
         sendToSessions(
                 registry.sessionsInRoom(roomId),
                 new WsMessage<>("glossary.updated", new GlossaryUpdatedData(action, term)));
@@ -93,15 +98,39 @@ public class RoomEventPublisher {
                 new WsMessage<>("voice_clone.status", status));
     }
 
-    private void sendToSessions(List<WebSocketSession> sessions, WsMessage<?> message) {
+    /** 통역 확인 내용은 말한 사람에게만 전달한다. */
+    public void publishUtteranceReported(
+            String roomId, String speakerId, UtteranceCheck utterance) {
+        sendToSessions(
+                registry.sessionsForParticipant(roomId, speakerId),
+                new WsMessage<>("utterance.reported", utterance));
+    }
+
+    /** 음성 명령의 결과와 질문은 명령한 사람에게만 전달한다. */
+    public void publishAgentReply(String roomId, String participantId, AgentReply reply) {
+        sendToSessions(
+                registry.sessionsForParticipant(roomId, participantId),
+                new WsMessage<>("agent.reply", reply));
+    }
+
+    /** 명령한 사람의 화면에만 실행을 요청한다. 받은 화면이 없으면 거짓이다. */
+    boolean publishClientCommand(RoomParticipant me, ClientCommands.Command command) {
+        return sendToSessions(
+                registry.sessionsForParticipant(me.roomId(), me.participantId()),
+                new WsMessage<>("client.command", command));
+    }
+
+    private boolean sendToSessions(List<WebSocketSession> sessions, WsMessage<?> message) {
         if (sessions.isEmpty()) {
-            return;
+            return false;
         }
         var payload = json.writeValueAsString(message);
         var departing =
                 message.data() instanceof ParticipantLeftData left ? left.participantId() : null;
+        boolean sent = false;
         for (var session : sessions) {
-            registry.sendRegisteredText(session, payload, departing);
+            sent |= registry.sendRegisteredText(session, payload, departing);
         }
+        return sent;
     }
 }

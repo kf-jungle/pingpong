@@ -38,6 +38,7 @@ export type MemberChange = {
   speakLang?: Lang;
   listenLang?: Lang;
   aiProcessing?: boolean;
+  expectedUserId?: string;
 };
 
 export function patchMe(change: MemberChange) {
@@ -48,6 +49,8 @@ export function patchMe(change: MemberChange) {
       speak_lang: change.speakLang,
       listen_lang: change.listenLang,
       ai_processing: change.aiProcessing,
+      expected_user_id: change.expectedUserId,
+      notice_version: change.aiProcessing ? accountNotice.version : undefined,
     },
   });
 }
@@ -150,6 +153,7 @@ export function fetchSignup() {
 }
 
 export function postSignup(form: {
+  autoVoice?: boolean;
   signupId: string;
   passwordRequired: boolean;
   password: string;
@@ -165,6 +169,7 @@ export function postSignup(form: {
     // 두 필수 항목에 동의해야만 이 요청을 보낼 수 있다.
     terms_accepted: true,
     ai_processing: true,
+    ...(form.autoVoice && { auto_voice: true }),
   };
   return form.passwordRequired
     ? api("R004", memberSchema, {

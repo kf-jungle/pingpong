@@ -34,12 +34,16 @@ class QwenCloneClient {
                 lang);
     }
 
-    byte[] previewProfile(java.util.UUID registration) {
-        return synthesizeInput(
-                "voice", VoiceProfileClient.name(registration), "안녕하세요. 준비되면 함께 출발해요.", "ko");
+    byte[] previewProfile(java.util.UUID registration, String text) {
+        return synthesizeInput("voice", VoiceProfileClient.name(registration), text, "ko");
     }
 
-    private byte[] synthesizeInput(String key, String source, String text, String lang) {
+    byte[] previewVector(byte[] vector, String prompt) {
+        return synthesizeInput(
+                "speaker_embedding", VoiceEmbeddingClient.floats(vector), prompt, "ko");
+    }
+
+    private byte[] synthesizeInput(String key, Object source, String text, String lang) {
         if (endpoint.isBlank()) throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
         try {
             var body =

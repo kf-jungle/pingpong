@@ -43,7 +43,7 @@ export default function VoiceScreen({ deleting }: { deleting: boolean }) {
           <VoiceEnrollScreen
             notice={state?.message}
             inRoom={inRoom}
-            skipLabel={state?.signup ? "나중에 하기" : undefined}
+            skipLabel="돌아가기"
             onContinue={() => void navigate(destination, { replace: true })}
             onDelete={() => void navigate("/screens/voice-delete")}
           />

@@ -11,7 +11,7 @@
 - **받음**　[N11 채널 권한 · 영민](../agreements/README.md#n11)
 - **전달**　[N04 방 입장 · 영민](../agreements/README.md#n04) / [N05 채널 ID · 소희](../agreements/README.md#n05)
 
-카테고리·채널·서버 초대·탐색을 관리한다. 서버 초대만으로 파티방 입장을 확정하지 않는다. 텍스트 채널은 메시지를 담을 채널을 제공한다. 음성 채널은 기존 방 입장 절차를 사용한다. 서버 만들기와 목록, 카테고리·채널 만들기는 동작한다. 음성 채널 입장, 서버 초대, 수정·삭제는 아직 501이다.
+카테고리·채널·서버 초대·탐색을 관리한다. 서버 초대만으로 파티방 입장을 확정하지 않는다. 텍스트 채널은 메시지를 담을 채널을 제공한다. 음성 채널은 기존 방 입장 절차를 사용한다. 서버 만들기와 목록, 카테고리·채널 만들기는 동작한다. 한 카테고리에 글과 음성 채널을 함께 둘 수 있다. 서버 멤버는 음성방에서 파티를 모집하고 같은 방에 참여한다. 서버 초대, 수정·삭제는 아직 501이다.
 
 **책임과 인계**　상철이 채널 구성과 서버 탐색을 설계한다. 멤버 권한 검사와 방 입장은 영민, 메시지 전송은 소희, 통화 토큰은 지호의 경로를 사용한다.
 
@@ -31,14 +31,14 @@ erDiagram
 - 새 서버의 처음 채널은 [ServerTemplate.java](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java)가 정한다. 템플릿은 만들 때 한 번만 쓴다.
 - DM은 `server_id`를 비우고 `type`이 `direct`나 `group`인 `channels` 한 줄이다. 메시지는 채널과 DM을 가리지 않고 `channel_id`를 가리킨다.
 
-**접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 지금은 멤버가 읽고 쓰며 공지는 읽기만 한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.
+**접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 별도 설정이 없는 채널에서는 멤버가 읽고 쓰며 공지는 읽기만 한다. 설정이 있으면 [PP-104 채널 권한](permissions.md#pp-104)을 적용한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. DM은 참여자만 읽고 쓴다. 1:1은 어느 한쪽이라도 차단하면 읽기만 되고 쓰기는 `CANNOT_MESSAGE`다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.
 
-**적용 순서**　이 테이블을 먼저 병합한다. 아래 세 작업은 서로 기다리지 않지만 DM 메시지는 DM 규칙이 들어간 뒤에 열린다.
+**적용 순서**　이 테이블을 먼저 병합한다. 아래 세 작업은 서로 기다리지 않는다.
 
 | 이어서 붙일 것 | 담당 | 붙이는 방법 |
 |---|---|---|
 | 메시지 저장 (PP-41) | 소희 | 메시지 테이블이 `channels(channel_id)`를 참조한다. 읽기와 쓰기 전에 `ChannelAccess.require`를 부른다. |
-| DM 참여자 (PP-50) | 영민 | `channels`에 한 줄을 만들고 참여자 테이블을 더한다. `ChannelAccess`에 DM 규칙을 넣기 전에는 모두 거절된다. |
+| DM 참여자 (PP-50) | 지호 | `channels` 한 줄과 참여자 테이블, `ChannelAccess`의 DM 규칙을 넣었다. [설계](dm/design.md) |
 | 역할과 채널별 권한 (PP-103, PP-104) | 영민 | 역할은 `server_members` 위에 더한다. 채널별 허용 권한은 `ChannelAccess` 안에서 주인을 통과시킨 다음에 확인한다. 채널에 따로 정한 권한이 있으면 멤버 기본 권한 대신 그것을 쓴다. |
 
 [ServerChannelController.java](../../backend/src/main/java/com/pingpong/api/server/ServerChannelController.java) · [ServerInviteController.java](../../backend/src/main/java/com/pingpong/api/server/ServerInviteController.java) · [glossary-server-translation.md](../api/p0/glossary-server-translation.md)
@@ -47,15 +47,15 @@ erDiagram
 
 ## 친구 관계·차단과 DM
 
-[친구 요청과 파티 재초대 설계](friends/design.md)
+[친구 요청과 파티 재초대 설계](friends/design.md) · [DM과 차단 설계](dm/design.md)
 
-[영민](../guide/responsibilities.md#영민) · 설계 중심
+[영민](../guide/responsibilities.md#영민) 친구 · [지호](../guide/responsibilities.md#지호) DM·차단
 
 - **전달**　[N06 DM 참여 · 소희](../agreements/README.md#n06) / [N10 통화 초대 · 지호](../agreements/README.md#n10)
 
 친구 요청·응답·삭제, 재초대, 차단, 개인·그룹 DM의 참여 관계를 관리한다. DM 참여자가 확정되면 공통 메시지 전송과 개인 통화가 이 대화방을 참조한다. 차단·숨김·대화방 퇴장을 같은 상태로 두지 않는다.
 
-**책임과 인계**　영민은 관계와 접근 가능 여부를 관리한다. 소희의 메시지 전송, 지호의 개인 통화 요청에 동일한 관계 검사를 제공한다.
+**책임과 인계**　영민은 친구 관계를, 지호는 DM 참여와 차단을 관리한다. 소희의 메시지 전송, 영민의 친구 요청·파티 초대, 지호의 개인 통화가 같은 차단 검사(`BlockService.canContact`)를 쓴다.
 
 **검증**　차단 뒤 새 초대·메시지·통화 요청이 동일한 정책을 따르는지 확인한다. DM 숨김으로 상대의 기록이 함께 사라지지 않아야 한다.
 
@@ -65,14 +65,14 @@ erDiagram
 
 ## 채널과 DM의 공통 메시지
 
-[소희](../guide/responsibilities.md#소희) · 설계 중심
+[소희](../guide/responsibilities.md#소희) · [PP-41 저장·복구 및 시험](../../frontend/src/features/chat/PP-41-design.md) · [PP-114 알림 정책과 검증](../../frontend/src/features/settings/PP-114-design.md)
 
-- **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 영민](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
+- **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 지호](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
 - **전달**　[N07 메시지 번역 · 상철](../agreements/README.md#n07)
 
 전송·수정·삭제·답장·스레드·반응·고정·멘션을 한 전송 경로로 설계한다. 메시지 API의 501 응답을 실제 전송으로 세지 않는다. 채널 또는 DM이 대화 공간을 제공한다. 권한 검사를 거쳐 메시지 ID를 발급하고 수신자에게 알린다. 검색·예약·알림·채팅 필터도 같은 식별자를 사용하도록 검토한다.
 
-**책임과 인계**　소희는 공통 메시지와 알림을 맡는다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.
+**책임과 인계**　소희는 공통 메시지와 알림을 맡는다. [파티 초대 DM 연동](../api/general/chat.md#room-invite)에서 친구 초대와 메시지 저장의 경계, 재시도 기준을 확인한다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.
 
 **검증**　응답 유실 후 재요청과 실시간 수신이 겹쳐도 한 번만 표시한다. 번역 실패를 원문 전송 실패로 보여주지 않는다.
 

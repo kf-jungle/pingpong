@@ -64,6 +64,18 @@ public class ServerAccess {
         if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
+    /** 소유자, 관리자, 용어집 관리가 켜진 역할을 맡은 멤버가 서버 용어집을 저장하고 지운다. */
+    public void requireManageGlossary(String userId, String serverId) {
+        requireAllowed(
+                jdbc.sql(
+                                """
+                                SELECT manage_glossary FROM server_management_access
+                                WHERE server_id = :server AND user_id = :actor
+                                """)
+                        .param("server", serverId)
+                        .param("actor", userId));
+    }
+
     /** 권한을 확인한 뒤 저장할 때까지 역할 변경을 기다리게 한다. 역할 변경 중이면 끝난 뒤의 권한으로 확인한다. */
     public void holdPermissions(String serverId) {
         jdbc.sql("SELECT 1 FROM servers WHERE server_id = :server FOR SHARE")

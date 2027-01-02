@@ -21,14 +21,14 @@ enum ServerTemplate {
             List.of(
                     new Group("안내", List.of(new Channel("공지", ChannelType.ANNOUNCEMENT))),
                     new Group(
-                            "대화",
+                            "라운지",
                             List.of(
                                     new Channel("일반", ChannelType.TEXT),
-                                    new Channel("파티 모집", ChannelType.TEXT))),
+                                    new Channel("로비", ChannelType.VOICE))),
                     new Group(
-                            "음성",
+                            "파티",
                             List.of(
-                                    new Channel("로비", ChannelType.VOICE),
+                                    new Channel("파티 모집", ChannelType.TEXT),
                                     new Channel("파티 1", ChannelType.VOICE)))));
 
     /** 카테고리 이름이 null 이면 카테고리 없이 채널만 만든다. */

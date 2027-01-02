@@ -13,6 +13,8 @@ import {
   Settings,
   Speech,
 } from "lucide-react";
+import { Link } from "react-router";
+import { LogoutButton } from "../account/LogoutButton";
 import { useMember } from "../account/account";
 import { RoomAvatar } from "./RoomAvatar";
 import { RoomDialog } from "./RoomDialog";
@@ -115,6 +117,7 @@ function DockMenu({
 }
 
 export function CallDock({
+  sidebar = false,
   room,
   call,
   change,
@@ -128,6 +131,7 @@ export function CallDock({
   openSettings,
   restoreSound,
 }: {
+  sidebar?: boolean;
   call: CallView;
   change: (update: Partial<DemoState>) => void;
   connected: boolean;
@@ -158,6 +162,12 @@ export function CallDock({
       : "듣기 켜기";
   const toggleTranslate = () => change({ translate: !call.translate });
   const tools = showConnection && call.live;
+  const status = (
+    <>
+      <b aria-live="polite">{call.status}</b>
+      <small title={room.name}>{room.name}</small>
+    </>
+  );
   return (
     <section
       className="cr-dock"
@@ -173,10 +183,18 @@ export function CallDock({
               <Rss size={18} aria-hidden="true" />
             </span>
           )}
-          <div className="cr-status">
-            <b aria-live="polite">{call.status}</b>
-            <small title={room.name}>{room.name}</small>
-          </div>
+          {sidebar ? (
+            <Link
+              className="cr-status"
+              to="/rooms/current"
+              title="방으로 돌아가기"
+            >
+              {status}
+              <span className="sr-only">방으로 돌아가기</span>
+            </Link>
+          ) : (
+            <div className="cr-status">{status}</div>
+          )}
           {tools && (
             <button
               type="button"
@@ -386,6 +404,12 @@ export function CallDock({
                 <small>
                   말하기와 듣기 언어는 방 설정의 ‘통역 언어’에서 바꿀 수 있어요.
                 </small>
+              )}
+              {sidebar && member && (
+                <footer className="cr-actions">
+                  <Link to="/screens/set-profile">프로필 설정</Link>
+                  <LogoutButton />
+                </footer>
               )}
             </RoomDialog>
           )}

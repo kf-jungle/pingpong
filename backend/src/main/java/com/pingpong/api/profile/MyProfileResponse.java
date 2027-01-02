@@ -28,6 +28,6 @@ public record MyProfileResponse(
                 Lang listenLang,
         @Nullable
                 @Schema(
-                        description = "AI 음성 처리 동의. 계정에서 받은 적이 없으면 `null`",
+                        description = "AI 음성 처리 동의. 계정에서 받은 적이 없거나 예전 안내에 동의했으면 `null`",
                         requiredMode = RequiredMode.REQUIRED)
                 Boolean aiProcessing) {}
