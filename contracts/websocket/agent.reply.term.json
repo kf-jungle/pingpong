@@ -1,0 +1,14 @@
+{
+  "type": "agent.reply",
+  "data": {
+    "command_id": "cmd_3",
+    "state": "done",
+    "name": "upsert_room_glossary",
+    "values": {
+      "source_text": "눕혔다",
+      "new_meaning": "기절"
+    },
+    "code": null,
+    "text": "이제 눕혔다를 기절로 통역할게요."
+  }
+}

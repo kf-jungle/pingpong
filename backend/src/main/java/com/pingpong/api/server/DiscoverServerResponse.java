@@ -4,12 +4,13 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Visibility;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 record DiscoverServerResponse(
         @Schema(example = "s_2") String serverId,
         @Schema(example = "배틀그라운드 공식") String name,
-        @Schema(description = "게임 키", example = "pubg") String game,
-        @Schema Visibility visibility,
+        @Nullable @Schema(description = "대표 게임 키. 고르지 않았으면 `null`", example = "pubg") String game,
+        @Schema(description = "항상 `public`") Visibility visibility,
         @Schema(description = "공식 서버 여부") Boolean official,
         @Schema(example = "312") Integer memberCount,
-        @Schema List<Lang> langs) {}
+        @Schema(description = "멤버가 말하는 언어. 쓰는 사람이 많은 순서") List<Lang> langs) {}

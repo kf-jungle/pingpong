@@ -103,6 +103,23 @@ const bubbles = (page, text) =>
 const popups = (page) => page.evaluate(() => window.alerts);
 try {
   const a = await open(process.env.TEST_A, "c_41");
+  // 기본 설정에서는 소유자도 권한을 편집할 수 없으며 원래 채널로 돌아올 수 있다.
+  const permissions = a.waitForResponse(
+    (res) =>
+      res.url() === origin + "/api/v1/channels/c_41/permissions" &&
+      res.request().method() === "GET",
+  );
+  await a.getByRole("link", { name: "일반 권한 설정" }).click();
+  expect((await permissions).status()).toBe(501);
+  await expect(
+    a.getByText("채널 권한 설정이 아직 활성화되지 않았습니다."),
+  ).toBeVisible();
+  await expect(a.getByRole("button", { name: "변경 저장" })).toHaveCount(0);
+  await a.getByRole("link", { name: "이전 채널로 돌아가기" }).click();
+  await expect(a).toHaveURL(
+    origin + "/screens/channel-text?server_id=s_41&channel_id=c_41",
+  );
+  await expect(a.getByRole("textbox", { name: "메시지 입력" })).toBeEnabled();
   const b = await open(process.env.TEST_B, "c_42");
   await expect(b.getByText("읽기 전용 채널입니다.")).toBeVisible();
   // 커서를 문장 중간으로 옮겨 멘션을 검색하고 뒤의 글을 유지한다.

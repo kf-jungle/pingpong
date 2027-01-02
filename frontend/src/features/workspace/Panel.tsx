@@ -6,6 +6,8 @@ import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
 import { useSession } from "../room/session";
 import { ServerInvites } from "../channel/ServerInvites";
+import { ServerOptions } from "../channel/ServerOptions";
+import { ServerSearch } from "../channel/ServerSearch";
 
 export function Panel({
   id,
@@ -41,6 +43,7 @@ export function Panel({
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   if (id === "server-invites") return <ServerInvites />;
+  if (id === "explore") return <ServerSearch />;
   return (
     <div className="pg-s web-content">
       {page.links && (
@@ -56,6 +59,7 @@ export function Panel({
           ))}
         </nav>
       )}
+      {id === "server-options" && <ServerOptions />}
       {page.search && (
         <input
           type="search"
@@ -102,7 +106,9 @@ export function Panel({
           </button>
         </fieldset>
       )}
-      {!page.room && <p className="mut">이 기능은 준비 중이에요.</p>}
+      {!page.room && id !== "server-options" && (
+        <p className="mut">이 기능은 준비 중이에요.</p>
+      )}
     </div>
   );
 }
