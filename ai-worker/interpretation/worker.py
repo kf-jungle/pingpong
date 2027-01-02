@@ -83,7 +83,7 @@ class _Before:
     utterance: "Utterance | None"
     # 아직 다 듣지 못한 사람이 있다.
     pending: bool
-    # 한 명이라도 듣기 시작했다.
+    # 듣기 시작한 사람이 있어 취소했다는 말도 들려줘야 한다.
     heard: bool
 
 
@@ -139,7 +139,9 @@ class Utterance:
     text: str = field(default="", repr=False)
     # 인식과 판별이 끝났다. 실패했거나 버린 말도 포함한다. 같은 화자의 다음 말이 기다린다.
     recognized: asyncio.Event = field(default_factory=asyncio.Event)
-    # 통역음이나 원음을 듣기 시작한 사람이 있다.
+    # 말을 시작할 때나 끝났을 때 원음이 켜져 있던 사람. 일부만 들었어도 넣는다.
+    heard_original: frozenset[str] = frozenset()
+    # 워커가 보낸 통역음이나 원음을 듣기 시작한 사람이 있다. 실시간 원음은 `heard_original`로 본다.
     heard: bool = False
     cancelled: bool = False
     forced_end: bool = False
@@ -657,7 +659,9 @@ class Interpreter:
         pending = any(
             item is last for item in self._interpreting.values()
         ) or self._player.is_pending(last.utterance_id)
-        return _Before(last, pending, last.heard)
+        # 앞말은 실시간 원음으로 들었지만 이번 말은 통역해야 들을 수 있는 사람
+        missed = (last.heard_original & _listeners(utterance).keys()) - utterance.original_listeners
+        return _Before(last, pending, last.heard or bool(missed))
 
     def _judge(self, utterance: Utterance, text: str, sequence: int, before: _Before) -> _Judgement:
         """실패하면 긴급·취소 표시를 끄고 앞말을 그대로 둔다."""
@@ -751,7 +755,9 @@ class Interpreter:
         self._sequence += 1
         utterance.sequence = self._sequence
         utterance.ended_at = ended_at
-        utterance.original_listeners &= self._original_listeners(utterance.speaker.participant_id)
+        original_listeners = self._original_listeners(utterance.speaker.participant_id)
+        utterance.heard_original = utterance.original_listeners | original_listeners
+        utterance.original_listeners &= original_listeners
         task = self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
         self._interpreting[task] = utterance
         task.add_done_callback(partial(self._interpreted, self._sequence))
@@ -966,7 +972,6 @@ class Interpreter:
             speaker_id
         )
         if heard:
-            utterance.heard = True
             self._log_latency(sequence, target_lang, "live")
         elif time.monotonic() >= utterance.ended_at + self._original_delay_limit_seconds:
             self._log_latency(sequence, target_lang, "skipped")  # 앞 음성을 기다리다 늦었다.
