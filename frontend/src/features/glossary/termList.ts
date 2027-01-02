@@ -66,12 +66,18 @@ export type Draft = {
   opening: number;
   /** 펼쳤을 때 방에 있던 용어. 그사이 다른 사람이 지우고 새로 등록한 용어를 지우지 않게 한다. */
   termId?: string;
+  /** 이 내용을 적을 때 방의 게임. 저장할 때 보내, 그사이 바뀐 게임의 용어로 저장되지 않게 한다. */
+  game: string;
+  /** 적는 사이 방의 게임이 바뀌었다. 쓰는 곳을 다시 확인하게 한다. */
+  moved?: boolean;
   sourceText: string;
   sourceLang: Language;
   /** 고치고 있는 번역의 언어 */
   targetLang: Language;
   translation: string;
   meaning: string;
+  /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
+  allGames?: boolean;
   /** 처음 펼쳤을 때의 뜻. 사용자가 뜻을 바꿨는지 가린다. */
   openedMeaning: string;
   /** 화면에 보여 준 지금 값. 번역은 저장할 때 서버의 값과 비교한다. */

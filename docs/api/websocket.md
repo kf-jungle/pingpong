@@ -55,8 +55,8 @@
 | P0 | S→C | `participant.joined` | 참여자 입장 | `participant`, `count` | 방 전체 |
 | P0 | S→C | `participant.left` | 참여자 퇴장, 내보내기 | `participant_id`, `count`, `reason` | 방 전체 (내보낸 사람 포함) |
 | P0 | S→C | `participant.updated` | 참여자 정보 변경 | `participant`, `count` | 방 전체 |
-| P0 | S→C | `room.updated` | 방장 승계, 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
-| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
+| P0 | S→C | `room.updated` | 방장 승계, 공개 범위·게임·맵 변경. P1에서 권한 범위 변경 추가 | `room` | 방 전체 |
+| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제, 용어집 불러오기 | `action`, `term` | 방 전체 |
 | P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
 | P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
 | P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_lang`, `source_text`, `back_translation`, `expires_at`, `terms` | 화자 |
@@ -104,12 +104,12 @@
 |---|---|---|---|---|
 | `room` | `Room` | O | 변경 후의 방 정보 | 명세 |
 
-**용어 변경**. `action`은 `upsert`(등록·교정) 또는 `delete`(기본 용어로 복귀). 다음 발화부터 적용.
+**용어 변경**. `action`은 `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(용어집을 불러와 여러 용어가 바뀜) 중 하나. 다음 발화부터 적용. 게임을 바꿔 숨거나 다시 보이는 용어는 이 이벤트 없이 `room.updated`로만 알린다. 화면은 `game`이 달라졌으면 `GET /rooms/{room_id}/glossary`를 다시 부른다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀) | 명세 |
-| `term` | `Term` | O | 대상 용어. 필드는 아래 예시와 같음 | 명세 |
+| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(목록을 다시 읽어야 함) | 명세 |
+| `term` | `Term` 또는 null | O | 대상 용어. 필드는 아래 예시와 같음. [`reload`](../../contracts/websocket/glossary.updated.reload.json)면 `null` | 명세 |
 
 ```json
 {
@@ -125,6 +125,7 @@
         "en": "one shot",
         "zh": "残血"
       },
+      "all_games": false,
       "created_by": "p_1"
     }
   }

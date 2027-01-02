@@ -267,6 +267,7 @@
 | `meaning` | string | 선택 | 웹 | 생략하면 기존 뜻 유지, 빈 문자열이면 삭제 |
 | `translations` | object | 필수 | 웹 | 언어 코드별 번역문 |
 | `old_translations` | object | 선택 | 상철 | 웹이 마지막 조회에서 본 언어별 번역문. 변경 충돌 비교용 |
+| `all_games` | boolean | 선택 | 웹 | 모든 게임에서 쓰면 `true`. 생략하면 새 용어는 지금 게임만, 있던 용어는 그대로 |
 
 <a id="term"></a>
 
@@ -279,6 +280,7 @@
 | `source_lang` | string | 필수 | 상철 | 원문 언어 |
 | `meaning` | string 또는 null | 필수 | 상철 | 뜻이 없으면 `null` |
 | `translations` | object | 필수 | 상철 | 언어 코드별 번역문 |
+| `all_games` | boolean | 필수 | 상철 | 모든 게임에서 쓰는지. `false`면 등록한 게임에서만 |
 | `created_by` | string | 필수 | 영민 | 등록한 참여자의 ID |
 
 <a id="change"></a>
@@ -287,8 +289,8 @@
 
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
-| `action` | string | 필수 | 상철 | `upsert` 또는 `delete` |
-| `term` | [term](#term) | 필수 | 상철 | 변경·삭제한 용어. 개인 명령과 승인 내용은 제외 |
+| `action` | string | 필수 | 상철 | `upsert`, `delete`, 용어집을 불러온 `reload` |
+| `term` | [term](#term) 또는 null | 필수 | 상철 | 변경·삭제한 용어. `reload`면 `null`이고 목록을 다시 조회. 개인 명령과 승인 내용은 제외 |
 
 <a id="p19"></a>
 

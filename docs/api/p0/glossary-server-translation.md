@@ -238,7 +238,7 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Term` 배열 | O | 이 방에서 등록·교정한 용어 | 제안 |
+| `items` | `Term` 배열 | O | 이 방에서 등록·교정한 용어 중 지금 게임에서 쓰는 것. `all_games`가 `true`면 모든 게임에서 쓴다. 다른 게임에서 등록한 용어는 그 게임으로 돌아오면 다시 나온다 | 제안 |
 
 ```json
 {
@@ -252,6 +252,7 @@ P0 API 19개다.
         "en": "one shot",
         "zh": "残血"
       },
+      "all_games": false,
       "created_by": "p_1"
     }
   ]
@@ -276,6 +277,8 @@ P0 API 19개다.
 | `meaning` | string | X | [등록 요청](../../../backend/src/main/java/com/pingpong/api/glossary/RegisterTermRequest.java) 기준 200자 이하. [웹은 유지할 때 생략](../general/commands.md#p18)하고 삭제할 때 빈 문자열을 보낸다. 서버 내부의 `null`은 기존 뜻 유지 | 현재 구현 |
 | `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지 | 현재 구현 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
+| `all_games` | boolean | X | 모든 게임에서 쓰면 `true`, 방의 지금 게임에서만 쓰면 `false`. 생략하면 새 용어는 `false`, 있던 용어는 그대로. 게임을 고르지 않은 서버 음성방(`game`이 `voice`)에서는 보낸 값과 상관없이 `true`로 저장 | 명세 |
+| `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
 
 ```json
 {
@@ -306,6 +309,7 @@ P0 API 19개다.
     "en": "one shot",
     "zh": "残血"
   },
+  "all_games": false,
   "created_by": "p_1"
 }
 ```
@@ -314,6 +318,7 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
+| 409 | `ROOM_GAME_CHANGED` | `game`이 방의 지금 게임과 다름. 사용자가 쓰는 곳을 다시 확인하고 저장하게 한다 |
 | 409 | `TERM_CONFLICT` | `old_translations`에 넣은 번역이 지금과 다르거나, 거기에 없는 언어를 그사이 다른 사람이 방에서 등록함 |
 | 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄 |
 | 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
@@ -321,12 +326,13 @@ P0 API 19개다.
 **참고**
 
 - 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다. `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어다.
+- 지금 게임에서만 쓰던 용어를 `all_games: true`로 바꿀 때 모든 게임용으로 등록한 같은 말이 있으면 하나로 합친다. 보내지 않은 언어의 번역과 뜻은 지금 게임의 것을 먼저 쓰고, 없으면 합쳐지는 용어의 것을 남긴다.
 - `old_translations`를 보내지 않으면 비교하지 않고 덮어쓴다. 화면이 본 번역이 없으면 빈 객체를 보내며, 그 언어의 번역이 이미 방에 있으면 거절한다. 용어집 목록은 방에서 넣은 번역만 주므로, 거기에 없는 기본 번역이 있어도 거절하지 않는다.
 - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
 
 ### DELETE /rooms/{room_id}/glossary/{term_id}
 
-등록 용어 삭제. 다음 발화부터 기본 용어로 돌아간다. P1이지만 MVP에 넣었다(PP-23). 인증: 등록자 또는 Host
+등록 용어 삭제. 다음 발화부터 기본 용어로 돌아간다. 모든 게임용으로 등록한 같은 말이 있으면 그것을 쓴다. P1이지만 MVP에 넣었다(PP-23). 인증: 등록자 또는 Host
 
 **성공**
 
@@ -338,10 +344,105 @@ P0 API 19개다.
 |---|---|---|
 | 403 | `FORBIDDEN` | 등록자도 방장도 아님 |
 | 404 | `NOT_FOUND` | 이 방에 없는 용어. 이미 지웠을 때도 같음 |
+| 409 | `ROOM_GAME_CHANGED` | 다른 게임의 용어. 지우려는 사이 방장이 게임을 바꿈 |
 
 **참고**
 
 - 방 전체에 `action`이 `delete`인 WebSocket `glossary.updated`를 보낸다.
+
+<a id="glossary-sets"></a>
+
+### GET /glossary-sets
+
+내 용어집과 지금 속한 서버의 용어집 목록. 최근에 저장한 것부터 준다. P1. 인증: User
+
+**응답** `200`. [예시](../../../contracts/glossary/sets.response.json)
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 볼 수 있는 용어집 | 명세 |
+| `items[].glossary_set_id` | string | O | 용어집 ID | 명세 |
+| `items[].name` | string | O | 이름. 같은 이름이 여러 개일 수 있음 | 명세 |
+| `items[].server` | object 또는 null | O | 서버 용어집이면 `server_id`와 `name`, 내 용어집이면 `null` | 명세 |
+| `items[].game` | string 또는 null | O | 한 게임에서만 쓰는 용어가 있으면 그 게임. 모두 모든 게임용이면 `null` | 명세 |
+| `items[].term_count` | integer | O | 용어 수 | 명세 |
+| `items[].created_at` | string | O | 저장한 시각 | 명세 |
+| `items[].can_delete` | boolean | O | 내가 지울 수 있는지 | 명세 |
+| `save_to` | object 배열 | O | 내가 용어집을 저장할 수 있는 서버의 `server_id`와 `name` | 명세 |
+
+### GET /glossary-sets/{glossary_set_id}
+
+용어집에 들어 있는 용어. 불러오기 전에 내용을 확인한다. P1. 인증: User. 내 용어집이거나 지금 속한 서버의 용어집이어야 한다. `manage_glossary`는 필요하지 않다.
+
+**응답** `200`. [예시](../../../contracts/glossary/set.terms.response.json)
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `items` | object 배열 | O | 들어 있는 용어 | 명세 |
+| `items[].source_text` | string | O | 원래 표현 | 명세 |
+| `items[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
+| `items[].meaning` | string 또는 null | O | 뜻. 적지 않았으면 `null` | 명세 |
+| `items[].translations` | object(언어 코드별 string) | O | 번역 표현 | 명세 |
+
+- `404 NOT_FOUND` 없거나 볼 수 없는 용어집
+
+### POST /glossary-sets
+
+방에서 지금 쓰는 등록 용어를 새 용어집으로 복사한다. 게임 기본 용어와 다른 게임에서 등록해 숨은 용어는 넣지 않는다. P1. 인증: User. 그 방의 참여자여야 한다.
+
+**요청** [예시](../../../contracts/glossary/set.create.request.json)
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 1~40자. 앞뒤 공백은 지움 | 명세 |
+| `room_id` | string | O | 용어를 복사할 방 | 명세 |
+| `server_id` | string | X | 서버 용어집으로 저장할 서버. 생략하면 내 용어집 | 명세 |
+| `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
+
+**응답** `201`. 위 `items[]`의 객체 하나.
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 401 | `LOGIN_REQUIRED` | 로그인하지 않음 |
+| 403 | `FORBIDDEN` | 그 방의 참여자가 아니거나, 서버의 소유자·관리자·[`manage_glossary`](../rest.md#custom-roles)가 켜진 역할이 아님 |
+| 409 | `ROOM_GAME_CHANGED` | `game`이 방의 지금 게임과 다름 |
+| 422 | `INVALID_REQUEST` | 이름이 비었거나 40자를 넘음, 방에 저장할 용어가 없음 |
+
+### DELETE /glossary-sets/{glossary_set_id}
+
+저장한 용어집 삭제. 이미 불러온 방의 용어는 남는다. P1. 인증: 내 용어집은 본인, 서버 용어집은 저장과 같은 권한
+
+- `204` 삭제 성공. 응답 본문 없음
+- `403 FORBIDDEN` 볼 수는 있지만 지울 권한이 없음
+- `404 NOT_FOUND` 없거나 볼 수 없는 용어집
+
+### POST /rooms/{room_id}/glossary-sets
+
+저장한 용어집의 용어를 방에 복사한다. 나중에 원본을 지우거나 서버에서 나가도 방의 용어는 남는다. P1. 인증: Host. 내 용어집이거나 지금 속한 서버의 용어집이어야 한다.
+
+**요청** [예시](../../../contracts/glossary/set.load.request.json)
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `glossary_set_id` | string | O | 불러올 용어집 | 명세 |
+
+**응답** `200`. [예시](../../../contracts/glossary/set.load.response.json)
+
+| 필드 | 타입 | 항상 포함 | 설명 | 구분 |
+|---|---|---|---|---|
+| `added` | integer | O | 방에 넣은 용어 수. `hidden`을 포함 | 명세 |
+| `kept` | integer | O | 방에 같은 말이 이미 있어 방의 용어를 그대로 둔 수 | 명세 |
+| `hidden` | integer | O | 넣었지만 방의 지금 게임이 달라 숨은 수. 게임을 바꾸면 보임 | 명세 |
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 방장이 아님 |
+| 404 | `NOT_FOUND` | 없거나 볼 수 없는 용어집. 게스트 방장도 같음 |
+
+**참고**
+
+- 같은 말은 `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같은 용어다. 방의 것이 모든 게임용이거나 불러올 용어와 같은 게임용이면 방의 것을 둔다. 모든 게임용을 불러올 때는 방의 지금 게임용과 비교한다.
+- 하나라도 넣었으면 방 전체에 `action`이 `reload`인 WebSocket `glossary.updated`를 한 번 보낸다. 다음 발화부터 적용한다.
 
 ### POST /rooms/{room_id}/glossary/preview
 
