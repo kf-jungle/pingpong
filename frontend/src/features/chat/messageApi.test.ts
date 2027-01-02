@@ -183,3 +183,33 @@ test("본문 수정과 반응이 역순으로 와도 최신 본문과 내 반응
     expect(m.version).toBe(3);
   }
 });
+
+import shared from "../../../../contracts/websocket/thread.shared.json";
+import reply from "../../../../contracts/chat/reply.response.json";
+import { dispatchActivity, watchActivity } from "./activityApi";
+import { message } from "./messageApi";
+test("인용 순번과 사후 공유의 원래 순번을 보존하고 채널 불일치를 거절한다", () => {
+  expect(message.parse(reply)).toMatchObject({
+    reply: "m_41",
+    quote: { seq: "1", edited: false },
+  });
+  const listener = vi.fn();
+  const stop = watchActivity(listener);
+  try {
+    expect(dispatchActivity("u", shared)).toBe(true);
+    expect(listener.mock.calls[0][1].data.message).toMatchObject({
+      seq: "3",
+      threadSeq: "1",
+      root: "m_40",
+      sharedLater: true,
+    });
+    expect(
+      dispatchActivity("u", {
+        ...shared,
+        data: { ...shared.data, channel_id: "other" },
+      }),
+    ).toBe(false);
+  } finally {
+    stop();
+  }
+});

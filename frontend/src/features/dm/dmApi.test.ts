@@ -58,6 +58,12 @@ test("계약의 1:1·그룹·목록 응답을 읽고 요청은 계약과 같은 
   const page = await listDms(null, signal);
   expect(page.nextBefore).toBeNull();
   expect(dmPreview(page.items[0])).toBe("다음 판 갈까요?");
+  expect(
+    dmPreview({
+      ...page.items[0],
+      lastMessage: { ...page.items[0].lastMessage!, text: "||결과||" },
+    }),
+  ).toBe("스포일러");
   expect(dmPreview(page.items[0], "ja")).toBe("다음 판 갈까요?");
   expect((await renameDm("c_9", renameRequest.name)).name).toBe("평일 스쿼드");
   await addDmMembers("c_9", addRequest.user_ids);
