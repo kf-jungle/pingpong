@@ -61,10 +61,6 @@ MAX_UTTERANCE_SECONDS = 20
 MODEL_KEEPALIVE_SECONDS = 4
 # 언어를 바꾸기 전에 시작한 말이 끝났는지 이 간격으로 확인하고 쓰지 않는 트랙을 거둔다.
 WITHDRAW_CHECK_SECONDS = 0.2
-# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
-# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
-STALL_SECONDS = 3
-STALL_CHECK_SECONDS = 0.5
 # 워커의 LiveKit 속성 이름. 뒤에 화자의 참여자 ID가 붙고, 값은 통역에 실패한 언어 목록이다.
 FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
 # 뒤에 참여자 ID가 붙고, 값은 지금 통역에 쓰는 그 사람의 `말하는 언어,듣는 언어`다.
@@ -1088,6 +1084,12 @@ def _to_playback_rate(audio: bytes) -> bytes:
     resampler = rtc.AudioResampler(STT_SAMPLE_RATE_HZ, SAMPLE_RATE_HZ)
     frames = resampler.push(bytearray(audio)) + resampler.flush()
     return b"".join(bytes(frame.data) for frame in frames)
+
+
+# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
+# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
+STALL_SECONDS = 3
+STALL_CHECK_SECONDS = 0.5
 
 
 async def _exit_when_stalled() -> None:
