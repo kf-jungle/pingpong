@@ -72,6 +72,8 @@ export function createLiveCall(
   let speakLangs = byParticipant(participants);
   // 워커가 죽고 새로 들어오면 죽은 워커의 트랙이 20초쯤 함께 남아 있으므로 트랙마다 따로 본다.
   const receptions = new Map<RemoteAudioTrack, Reception>();
+  // 음성 명령의 답. 통역을 끄거나 상대의 음량을 바꿔도 그대로 들린다.
+  const replies = new Set<RemoteAudioTrack>();
   let volumes: CallState["volumes"] = {};
   let timer: ReturnType<typeof setInterval> | undefined;
   // 통역이 필요한 상대마다 언제까지 준비 중으로 볼지. 한 번 들린 뒤에는 0이다.
@@ -95,6 +97,7 @@ export function createLiveCall(
       track.setVolume(
         interpretationEnabled ? interpretationGain * speakerGain(speakerId) : 0,
       );
+    for (const track of replies) track.setVolume(callVolume());
   }
 
   // 워커는 살아 있어도 이 화자의 말을 내 언어로 통역하지 못할 수 있다. 강제 종료된 워커도 방에 남아 있으므로 지금 소리를 보내는 워커에게만 묻는다.
@@ -230,19 +233,22 @@ export function createLiveCall(
       clearTimeout(quietTimer);
     })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-      if (!isAudio(track) || receptions.has(track)) return;
+      if (!isAudio(track) || receptions.has(track) || replies.has(track))
+        return;
       if (participant.isAgent) {
         // 이름이 `interpretation:{듣는 사람}:{말한 사람}`인 내 트랙만 받는다. 옛 워커의 트랙은 누구 말인지 몰라 원음으로 듣는다.
         const mine = `interpretation:${me.participantId}:`;
         const { trackName } = publication;
-        if (!trackName.startsWith(mine)) return;
-        receptions.set(track, {
-          speakerId: trackName.slice(mine.length),
-          worker: participant,
-          packets: 0,
-          grewAt: -Infinity,
-          live: false,
-        });
+        if (trackName === `agent:${me.participantId}`) replies.add(track);
+        else if (trackName.startsWith(mine))
+          receptions.set(track, {
+            speakerId: trackName.slice(mine.length),
+            worker: participant,
+            packets: 0,
+            grewAt: -Infinity,
+            live: false,
+          });
+        else return;
         applyGains();
       }
       // SDK가 다시 쓰는 오디오 요소에는 이전 음량 0이 남아 있을 수 있어 새로 만든다.
@@ -250,7 +256,10 @@ export function createLiveCall(
       update();
     })
     .on(RoomEvent.TrackUnsubscribed, (track) => {
-      if (isAudio(track)) receptions.delete(track);
+      if (isAudio(track)) {
+        receptions.delete(track);
+        replies.delete(track);
+      }
       track.detach();
       update();
     });
