@@ -37,6 +37,11 @@ export function ServerSearch() {
   );
 }
 
+/** 아래쪽 카드에서 참여하면 목록 위의 안내가 화면 밖에 있다. */
+function reveal(notice: HTMLElement | null) {
+  notice?.scrollIntoView?.({ block: "nearest" });
+}
+
 function Search({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
@@ -135,21 +140,29 @@ function Search({ userId }: { userId: string }) {
       {join.error &&
         !rules &&
         (joined(join.variables.serverId) ? (
-          // 응답만 끊기고 가입은 됐다.
-          <p role="status">서버에 들어갔어요. 열기를 눌러 주세요.</p>
+          // 응답만 끊기고 가입은 됐다. 그사이 비공개가 되면 카드가 사라지므로 여기서도 연다.
+          <p key="joined" ref={reveal} role="status">
+            서버에 들어갔어요.{" "}
+            <Link
+              to={serverPath(join.variables.serverId)}
+              state={{ openMenu: true }}
+            >
+              서버 열기
+            </Link>
+          </p>
         ) : (
-          <p role="alert">{publicJoinError(join.error)}</p>
+          <p ref={reveal} role="alert">
+            {publicJoinError(join.error)}
+          </p>
         ))}
-      {/* 다시 받지 못해도 앞서 찾은 목록은 남긴다. 지우면 방금 들어간 서버를 열 수 없다. */}
-      {found.isError && (
+      {found.isError ? (
         <Retry
           text="공개 서버를 불러오지 못했어요."
           retry={() => void found.refetch()}
         />
-      )}
-      {/* 내 서버를 알기 전에 그리면 참여하기가 잠깐 보였다가 열기로 바뀐다. */}
-      {!found.data || mine.isPending ? (
-        !found.isError && <p role="status">공개 서버를 찾고 있어요.</p>
+      ) : // 내 서버를 알기 전에 그리면 참여하기가 잠깐 보였다가 열기로 바뀐다.
+      found.isPending || mine.isPending ? (
+        <p role="status">공개 서버를 찾고 있어요.</p>
       ) : found.data.length === 0 ? (
         <p role="status">
           {filters.name || filters.game || filters.official

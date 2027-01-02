@@ -3,6 +3,7 @@ import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
 import { games } from "../room/roomApi";
 import { Retry } from "./Retry";
+import { SaveStatus } from "./SaveStatus";
 import { ServerCopy } from "./ServerCopy";
 import { ServerRules } from "./ServerRules";
 import {
@@ -83,6 +84,7 @@ function Options({
     ...(visibility !== server.visibility && { visibility }),
     ...(membersCanInvite !== server.membersCanInvite && { membersCanInvite }),
   };
+  const changed = Object.keys(changes).length > 0;
   function change(value: ServerChanges) {
     save.reset();
     setEdit({ ...edit, ...value });
@@ -164,25 +166,16 @@ function Options({
                 : "")}
         </p>
       </div>
-      <button
-        type="submit"
-        className="btn pri"
-        disabled={locked || Object.keys(changes).length === 0}
-      >
+      <button type="submit" className="btn pri" disabled={locked || !changed}>
         {save.isPending ? "저장하는 중…" : "저장"}
       </button>
-      {outdated ? (
-        <Retry
-          text="지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요."
-          retry={() => {
-            save.reset();
-            refetch();
-          }}
-        />
-      ) : (
-        save.error && <p role="alert">{serverError(save.error)}</p>
-      )}
-      {save.isSuccess && <p role="status">저장했어요.</p>}
+      <SaveStatus
+        save={save}
+        changed={changed}
+        outdated={outdated}
+        refetch={refetch}
+        describe={serverError}
+      />
     </form>
   );
 }
