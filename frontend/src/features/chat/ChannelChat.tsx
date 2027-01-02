@@ -186,9 +186,6 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
-  const writable = server
-    ? channelWritable
-    : !closed && history.data?.pages[0]?.directCanWrite === true;
   const roster = useQuery({
     queryKey: ["chat-members", user, server],
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
@@ -222,6 +219,39 @@ function Timeline({
       mergeMessages(history.data?.pages.flatMap((p) => p.items) ?? [], live),
     [history.data, live],
   );
+  // 서버는 차단 해제를 알리지 않는다. 쓸 수 없다고 읽은 뒤에 글이 왔으면 풀렸을 수 있어 쓰기 권한만 다시 읽는다.
+  // 대화 전체를 다시 읽으면 불러온 지난 글이 밀려 읽던 자리가 바뀐다.
+  const recheck = useQuery({
+    queryKey: ["direct-can-write", user, channel],
+    queryFn: ({ signal }) => historyPage(channel, { limit: "1" }, signal),
+    enabled: false,
+    gcTime: 0,
+    retry: 1,
+  });
+  const first = history.data?.pages[0];
+  // 순번이 더 큰 응답이 나중에 읽은 것이다.
+  const access =
+    first &&
+    recheck.data &&
+    BigInt(recheck.data.through) > BigInt(first.through)
+      ? recheck.data
+      : first;
+  const writable = server
+    ? channelWritable
+    : !closed && access?.directCanWrite === true;
+  const newest = messages.at(-1)?.seq ?? "0";
+  const outdated =
+    !server &&
+    access?.directCanWrite === false &&
+    BigInt(newest) > BigInt(access.through);
+  const { isFetching: checking, refetch: check } = recheck;
+  const checked = useRef("");
+  useEffect(() => {
+    // 글이 몰려도 한 번에 하나만 읽는다. 끝내 실패하면 다음 글에서 다시 읽는다.
+    if (!outdated || checking || checked.current === newest) return;
+    checked.current = newest;
+    void check();
+  }, [outdated, checking, newest, check]);
   // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
   const rows = useMemo(() => {
     if (mentionsOnly)
