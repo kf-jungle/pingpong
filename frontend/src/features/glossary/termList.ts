@@ -51,6 +51,10 @@ export function openingTarget(
   return written ?? usual;
 }
 
+/** 지금 쓰는 번역. 별명의 번역은 그 사람의 닉네임이라, 별명을 용어로 바꿀 때 이어 쓰지 않는다. */
+export const writtenIn = (term: Draft["seen"], lang: Language) =>
+  (!term?.aliasOf && term?.translations[lang]) || "";
+
 export const languageNames = {
   ko: "한국어",
   en: "영어",
@@ -76,14 +80,14 @@ export type Draft = {
   targetLang: Language;
   translation: string;
   meaning: string;
-  /** 팀원을 부르는 별명. 누구인지 고르기 전이면 안이 비어 있다. */
+  /** 별명 태그를 켰다. 누구인지 고르기 전이면 안이 비어 있다. */
   alias?: { participantId?: string };
   /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
   allGames?: boolean;
   /** 처음 펼쳤을 때의 뜻. 사용자가 뜻을 바꿨는지 가린다. */
   openedMeaning: string;
   /** 화면에 보여 준 지금 값. 번역은 저장할 때 서버의 값과 비교한다. */
-  seen?: Pick<GlossaryTerm, "translations" | "meaning">;
+  seen?: Pick<GlossaryTerm, "translations" | "meaning" | "aliasOf">;
   /** AI가 만든 번역을 손대지 않은 상태 */
   fromAi?: boolean;
   /** 저장하려다 다른 사람이 바꾼 것을 알았다. 지금 값을 보여 준다. */

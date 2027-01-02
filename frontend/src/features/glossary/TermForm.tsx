@@ -8,7 +8,12 @@ import { Choice, LanguageChoice } from "../room/formFields";
 import { gameName, isGameChosen } from "../room/roomApi";
 import { langSchema, type Lang, type Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
-import { languageNames as languages, targetOf, type Draft } from "./termList";
+import {
+  languageNames as languages,
+  targetOf,
+  writtenIn,
+  type Draft,
+} from "./termList";
 
 const examples: Record<string, string> = {
   ko: "예: 노란집",
@@ -84,7 +89,7 @@ export function TermForm({
         lang === target ||
         shown?.translations[lang]),
   );
-  const current = shown?.translations[target];
+  const current = writtenIn(shown, target);
   const locked = busy === "saving" || busy === "removing";
   const blank = (text: string, name: string) =>
     tried && !text.trim() ? name + " 입력해 주세요." : undefined;
@@ -94,7 +99,14 @@ export function TermForm({
     !!draft.sourceText.trim() && !!(alias ? owner : draft.translation.trim());
   const canPreview = !!draft.sourceText.trim() && !!draft.meaning.trim();
   // 고치는 칸에는 지금 값이 이미 들어 있다. 화면의 값과 달라질 수 있을 때만 따로 보여 준다.
-  const showNow = adding || draft.conflicted || draft.moved || draft.fromAi;
+  // 별명 태그를 켜거나 끄면 지금 값이 들어 있던 칸이 사라진다.
+  const showNow =
+    adding ||
+    draft.conflicted ||
+    draft.moved ||
+    draft.fromAi ||
+    !!alias !== !!shown?.aliasOf ||
+    (alias && !owner);
   // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
   const meaning = draft.meaning.trim();
   const onlyMeaningChanged =
@@ -113,25 +125,10 @@ export function TermForm({
       >
         {adding && (
           <>
-            <Choice
-              label="종류"
-              name="term_kind"
-              options={[
-                { value: "term", text: "용어" },
-                { value: "alias", text: "팀원 별명" },
-              ]}
-              value={alias ? "alias" : "term"}
-              disabled={locked}
-              onChange={(kind) =>
-                // 이미 고른 종류를 눌렀을 때 고른 사람을 지우지 않는다.
-                (kind === "alias") !== !!alias &&
-                onChange({ alias: kind === "alias" ? {} : undefined })
-              }
-            />
             <div className="term-form-title">
-              <b>{alias ? "새 별명" : "새 용어"}</b>
+              <b>새 용어</b>
               <LanguageChoice
-                label={alias ? "부르는 언어" : "용어 언어"}
+                label="용어 언어"
                 name="term_lang"
                 langs={roomLangs}
                 value={source}
@@ -149,12 +146,9 @@ export function TermForm({
               />
             </div>
             <Field
-              label={languages[source] + (alias ? " 별명" : " 용어")}
+              label={languages[source] + " 용어"}
               name="source_text"
-              error={blank(
-                draft.sourceText,
-                languages[source] + (alias ? " 별명을" : " 용어를"),
-              )}
+              error={blank(draft.sourceText, languages[source] + " 용어를")}
               required
               maxLength={100}
               placeholder={alias ? undefined : examples[source]}
@@ -169,11 +163,21 @@ export function TermForm({
             />
           </>
         )}
+        <div className="term-tags" role="group" aria-label="태그">
+          <b>태그</b>
+          <button
+            type="button"
+            aria-pressed={!!alias}
+            disabled={locked}
+            onClick={() => onChange({ alias: alias ? undefined : {} })}
+          >
+            별명
+          </button>
+        </div>
         {alias ? (
           <AliasOwner
             people={people}
             owner={owner}
-            current={adding ? undefined : current}
             tried={tried}
             disabled={locked}
             onChange={(participantId) => onChange({ alias: { participantId } })}
@@ -204,7 +208,7 @@ export function TermForm({
                     if (targetLang === target) return;
                     onChange({
                       targetLang,
-                      translation: shown?.translations[targetLang] ?? "",
+                      translation: writtenIn(shown, targetLang),
                       fromAi: false,
                     });
                   }}
@@ -273,6 +277,9 @@ export function TermForm({
             )}
           </>
         )}
+        {showNow && shown?.aliasOf && (
+          <p>지금은 {shown.aliasOf}의 별명이에요.</p>
+        )}
         {showNow && current && <p>지금 번역: {current}</p>}
         {showNow && shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
         {!alias && onlyMeaningChanged && (
@@ -335,15 +342,12 @@ type Person = { participantId: string; number: number; nickname: string };
 function AliasOwner({
   people,
   owner,
-  current,
   tried,
   disabled,
   onChange,
 }: {
   people: readonly Person[];
   owner?: Person;
-  /** 고치기 전에 이 별명으로 부르던 사람의 닉네임 */
-  current?: string;
   tried: boolean;
   disabled: boolean;
   onChange: (participantId: string) => void;
@@ -372,10 +376,12 @@ function AliasOwner({
           통역에서 쓰는 이름: {owner.nickname}. 음성 명령에서도 이 별명을
           알아들어요.
         </p>
-      ) : tried ? (
-        <p className="term-error">누구인지 골라 주세요.</p>
       ) : (
-        current && <p>지금은 {current}의 별명이에요.</p>
+        tried && (
+          <p className="term-error" role="alert">
+            누구인지 골라 주세요.
+          </p>
+        )
       )}
     </div>
   );

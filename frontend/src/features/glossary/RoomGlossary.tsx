@@ -28,6 +28,7 @@ import {
   openingTarget,
   toRows,
   wordKey,
+  writtenIn,
   type Draft,
   type Row,
 } from "./termList";
@@ -303,11 +304,11 @@ export function RoomGlossary({
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
         targetLang,
-        translation: term.translations[targetLang] ?? "",
+        translation: writtenIn(term, targetLang),
         meaning: term.meaning ?? "",
         openedMeaning: term.meaning ?? "",
         seen: term,
-        // 고칠 것은 누구의 별명인지뿐이다. 닉네임이 같은 다른 사람일 수 있어 미리 골라 두지 않는다.
+        // 닉네임이 같은 다른 사람일 수 있어 미리 골라 두지 않는다.
         ...(term.aliasOf && { alias: {} }),
       },
       key,
