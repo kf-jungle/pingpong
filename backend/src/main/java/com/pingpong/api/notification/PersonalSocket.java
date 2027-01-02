@@ -219,6 +219,20 @@ public class PersonalSocket extends TextWebSocketHandler {
         }
     }
 
+    public void activity(String user, String channel, String type, Map<String, Object> data) {
+        for (var ws : clients.getOrDefault(user, Map.of()).values()) {
+            try {
+                if (!active(ws, user)) {
+                    ws.close(CloseStatus.POLICY_VIOLATION);
+                    continue;
+                }
+                if (access.can(user, channel, ChannelPermission.READ)) send(ws, type, data);
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
+        }
+    }
+
     private void send(WebSocketSession ws, String type, Object data) throws IOException {
         ws.sendMessage(new TextMessage(json.writeValueAsString(new WsMessage<>(type, data))));
     }

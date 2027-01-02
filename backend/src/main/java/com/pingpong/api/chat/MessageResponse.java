@@ -36,8 +36,33 @@ public record MessageResponse(
                 @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Schema(
                         description =
-                                "일반 글이면 생략한다. `ROOM_INVITE`: 파티 초대, `MEMBER_JOINED`: 작성자가 서버에 들어옴. `text`는 환영 문구이며 없으면 빈 문자열")
+                                "일반 글이면 생략한다. `PIN_NOTICE`: 고정 알림, `ROOM_INVITE`: 파티 초대, `MEMBER_JOINED`: 작성자가 서버에 들어옴. `text`는 환영 문구이며 없으면 빈 문자열")
                 String messageType,
-        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite) {
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite,
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) PinNotice pinNotice,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) long reactionVersion) {
+    public record PinNotice(String targetId, String targetSeq, boolean released) {}
+
+    MessageResponse withReactions(List<MessageReaction> items) {
+        return new MessageResponse(
+                messageId,
+                channelId,
+                author,
+                text,
+                lang,
+                replyToId,
+                threadRootId,
+                files,
+                items,
+                pinned,
+                editedAt,
+                createdAt,
+                channelSeq,
+                messageType,
+                roomInvite,
+                pinNotice,
+                reactionVersion);
+    }
+
     public record RoomInvite(String inviteId, String roomId, String roomName, String status) {}
 }

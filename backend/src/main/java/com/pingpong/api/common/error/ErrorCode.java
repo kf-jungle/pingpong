@@ -31,6 +31,7 @@ public enum ErrorCode {
     ROOM_SESSION_CHANGED(HttpStatus.CONFLICT, "참여 상태가 바뀌었습니다. 다시 확인해 주세요."),
     ROOM_SESSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "연결 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     IN_ROOM_ON_OTHER_DEVICE(HttpStatus.CONFLICT, "다른 기기에서 이 계정으로 방에 참여 중입니다."),
+    PIN_LIMIT_REACHED(HttpStatus.CONFLICT, "고정된 메시지가 10개입니다."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),
     ROOM_REENTRY_DENIED(HttpStatus.FORBIDDEN, "방장이 내보낸 계정은 이 방이 끝날 때까지 다시 입장할 수 없습니다."),
     SERVER_BANNED(HttpStatus.FORBIDDEN, "이 서버에서 차단되어 들어갈 수 없습니다."),

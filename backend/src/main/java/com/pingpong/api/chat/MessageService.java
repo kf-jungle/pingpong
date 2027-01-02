@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MessageService {
     private final ChannelAccess access;
     private final MessageRepository messages;
+    private final MessageActivityRepository activity;
     private final ApplicationEventPublisher events;
 
     private final MessageModeration moderation;
@@ -21,7 +22,9 @@ class MessageService {
             MessageModeration moderation,
             ChannelAccess access,
             MessageRepository messages,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            MessageActivityRepository activity) {
+        this.activity = activity;
         this.moderation = moderation;
         this.access = access;
         this.messages = messages;
@@ -52,7 +55,10 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        boolean direct = lockConversation(user, channel);
+        boolean direct = messages.lockDirect(channel);
+        if (!direct && messages.group(channel)) messages.lockConversation(channel, user);
+        else if (!direct) messages.lockChannel(channel, user);
+        access.require(user, channel, ChannelPermission.READ);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
         if (thread != null
@@ -68,7 +74,7 @@ class MessageService {
         var rows = messages.page(channel, lower, upper, forward, size + 1);
         String more = rows.size() > size ? rows.get(size - 1).channelSeq() : null;
         return new MessagePage(
-                rows.subList(0, Math.min(size, rows.size())),
+                activity.decorate(user, rows.subList(0, Math.min(size, rows.size()))),
                 forward ? null : more,
                 forward ? more : null,
                 Long.toString(upper),
