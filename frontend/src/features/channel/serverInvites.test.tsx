@@ -299,6 +299,32 @@ test("이미 들어온 멤버가 초대를 열면 규칙에 다시 동의받지 
   expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
 });
 
+test("초대를 보는 사이 서버에서 나가게 됐으면 규칙에 동의받고 다시 들어간다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  joinWithSettings();
+  const enter = answers["POST /server-invites/Qm4Zt8/join"];
+  answers["POST /server-invites/Qm4Zt8/join"] = fail(
+    "SERVER_RULES_NOT_AGREED",
+    409,
+  );
+  const join = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  await waitFor(() => expect(join.disabled).toBe(false));
+  fireEvent.click(join);
+  fireEvent.click(
+    await screen.findByRole("checkbox", { name: "규칙을 읽었고 동의해요" }),
+  );
+  answers["POST /server-invites/Qm4Zt8/join"] = enter;
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([
+    ["POST /server-invites/Qm4Zt8/join", null],
+    ["POST /server-invites/Qm4Zt8/join", contract("join.request")],
+  ]);
+});
+
 test("로그인하지 않아도 규칙을 읽지만 동의는 로그인한 뒤에 한다", async () => {
   answers["GET /server-invites/Qm4Zt8"] = () =>
     Response.json(contract("invite-preview.response"));

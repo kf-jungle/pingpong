@@ -41,7 +41,10 @@ function Join({ code, member }: { code: string; member: Member | null }) {
   const [agreed, setAgreed] = useState<number>();
   // 이미 들어온 멤버에게는 규칙이 바뀌었어도 다시 묻지 않는다. 서버 목록을 받지 못하면 동의를 받는다.
   const mine = useServers();
-  const joined = mine.data?.some((it) => it.serverId === server.data?.serverId);
+  // 서버가 동의를 요구했으면 그사이 내보내진 것이다. 목록이 아직 그대로여도 동의를 받는다.
+  const [asked, setAsked] = useState(false);
+  const joined =
+    !asked && mine.data?.some((it) => it.serverId === server.data?.serverId);
   const rules = joined ? null : server.data?.rules;
   const version = rules ? server.data?.rulesVersion : undefined;
   const checking = server.isPending || (!!rules && mine.isLoading);
@@ -106,8 +109,8 @@ function Join({ code, member }: { code: string; member: Member | null }) {
                   // 바뀐 규칙을 받아 다시 보여 준다.
                   onError: (error) => {
                     if (!rulesChanged(error)) return;
+                    setAsked(true);
                     void server.refetch();
-                    void mine.refetch();
                   },
                   // 기다리다 화면을 닫았으면 부르지 않는다. 보던 화면에 그대로 둔다.
                   onSuccess: ({ serverId }) =>
