@@ -80,6 +80,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   cleanup();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   // 화면을 닫으면 지우는 캐시(gcTime 0)가 다음 시험에 남지 않게 한다.
   await new Promise((resolve) => setTimeout(resolve));
   calls.length = 0;
@@ -262,6 +263,11 @@ test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async ()
 });
 
 test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 뺀다", async () => {
+  // 아래쪽 카드를 눌러도 목록 위의 안내가 보이게 한다.
+  const shown: string[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this.textContent);
+  };
   answers["POST /servers/s_2/join"] = () => {
     answers["GET /discover/servers"] = () =>
       Response.json({ items: discovered.items.slice(1) });
@@ -275,6 +281,7 @@ test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 �
   await screen.findByText(/이제 공개하지 않는 서버예요/);
   await waitFor(async () => expect(await cards()).toHaveLength(1));
   expect(location.pathname).toBe(explore);
+  expect(shown).toEqual([expect.stringContaining("이제 공개하지 않는 서버")]);
 });
 
 test("로그인하지 않으면 공개 서버를 찾지 않는다", async () => {
