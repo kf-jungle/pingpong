@@ -95,7 +95,7 @@
 | O | R060 | P0 | `DELETE /servers/{server_id}/invites/{code}` | `server-invites` | 초대 만료 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 지운 뒤 만료 안내 확인 |
 | O | R061 | P0 | `GET /server-invites/{code}` | `guest` | 서버 초대 정보 조회 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 전 조회, 지운 링크 410 확인 |
 | O | R062 | P0 | `POST /server-invites/{code}/join` | `guest` | 서버 가입 | 12/31 로컬 Chromium·Spring·PostgreSQL, 두 회원으로 로그인 뒤 가입, 다시 요청해도 한 번만 가입 확인 |
-| X | R083 | P0 | `POST /channels/{channel_id}/translations` | `channel-text` | 메시지 번역 (여러 건) | — |
+| O | R083 | P0 | `POST /channels/{channel_id}/translations` | `channel-text` | 메시지 번역 (여러 건) | [1/3 로컬](features/PP-62.md#7-검증-결과-및-남은-한계) 두 회원이 채널과 DM의 글을 서로의 언어로 읽음. 수정·삭제 반영, 실패 뒤 다시 번역, 하루 횟수 안내. AI는 로컬 가짜 서버라 실제 OpenAI는 미검증 |
 | X | R045 | P1 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | `call-fix` | 현재 언어별 역번역 확인 | — |
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
 | X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
