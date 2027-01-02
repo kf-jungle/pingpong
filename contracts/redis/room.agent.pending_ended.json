@@ -1,12 +1,9 @@
 {
   "type": "agent.pending_ended",
-  "version": 4,
+  "version": 7,
   "data": {
     "command_id": "cmd_1",
     "participant_id": "p_1",
-    "reply": {
-      "text": "확인 시간이 지났어요.",
-      "lang": "ko"
-    }
+    "reply": null
   }
 }

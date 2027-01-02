@@ -180,7 +180,7 @@ sequenceDiagram
 | `CANNOT_MESSAGE` | 403 | DM·통화를 보낼 수 없는 상대. 차단 여부는 알리지 않음 |
 | `FILE_TOO_LARGE` | 413 | 파일 용량 초과 |
 | **에이전트** |  |  |
-| `COMMAND_NOT_FOUND` | 404 | 맞는 명령 없음. `POST /internal/voice-commands`에서는 [200 응답의 `code`](ai-interface.md#voice-command-not-found)로 전달(상철 확인 전) |
+| `COMMAND_NOT_FOUND` | 404 | 맞는 명령 없음. `POST /internal/voice-commands`에서는 [200 응답의 `code`](ai-interface.md#voice-command-not-found)로 전달 |
 | `TARGET_AMBIGUOUS` | 409 | 이름이 같은 대상이 여러 개 |
 | `CONFIRM_EXPIRED` | 410 | 확인 시간이 지났거나 이미 답함. `POST /internal/voice-commands`에서는 위와 같음 |
 | `CLIENT_UNAVAILABLE` | 503 | 명령을 실행할 브라우저가 연결되어 있지 않음 |

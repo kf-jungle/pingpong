@@ -55,7 +55,7 @@
 
 | 키 | 담당·방향 | 호출·이벤트·근거 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|---|
-| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 명령인지 불확실하면 지호가 명령으로 넘기지 않음. 질문에 답할 차례의 첫 문장만 예외로 넘기는 안은 [상철 확인 전](../api/ai-interface.md#voice-command-not-found). 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
+| <a id="n01"></a>N01 [타입·값](fields.md#n01) | [지호 음성](../features/call.md#call) → [상철 명령](../features/permissions.md#agent) | [POST /internal/voice-commands](../api/ai-interface.md#post-internalvoice-commands-p0) | 비공개 인식문·방·참여자·언어·event_id와 확인 시 command_id | 명령 상태·응답을 요청자에게만 전달 | [D2](../features/permissions.md#d2) 명령인지 불확실하면 지호가 명령으로 넘기지 않음. 질문에 답할 차례의 첫 문장만 예외로 넘기고, 상철이 [답이 아니라고 응답하면](../api/ai-interface.md#voice-command-not-found) 지호가 통역. 상철은 실패 시 실행하지 않고 재전송 중복 제거 |
 | <a id="n02"></a>N02 [타입·값](fields.md#n02) | [상철 명령](../features/permissions.md#agent) → [영민 방](../features/entry.md#room) | [get_invite_code](../api/ai-interface.md#7-에이전트) | 방·요청자와 room_code_view 권한 확인 | 현재 유효한 6자리 코드를 요청자에게만 반환 | 영민이 무권한 조회 거부. 미발급이면 상철이 안내만 하는 안. 새 코드 생성 금지 |
 | <a id="n03"></a>N03 [타입·값](fields.md#n03) | [상철 승인](../features/permissions.md#agent) ↔ [소희 소켓](../features/client.md#client) | [agent.confirm_request · agent.confirm · agent.reply](../api/websocket.md#4-에이전트-이벤트) | 명령 ID·변경값과 요청자의 승인 여부 | 상철이 권한 재확인 후 실행 결과 반환. 소희가 개인 화면에 표시 | 거절·만료 시 상철이 변경 중지. 소희가 끝난 명령의 늦은 응답 제외 |
 | <a id="n04"></a>N04 [타입·값](fields.md#n04) | [상철 채널](../features/chat.md#server) → [영민 참여](../features/entry.md#room) | [POST /channels/{channel_id}/join](../api/p0/glossary-server-translation.md#서버와-채널) · [joinRoom](../api/tts-room-functions.md#67-joinroom) | 채널·회원, 발화/청취 언어·동의 | 방·참여자 ID와 [지호의 두 토큰](#e02) | 상철이 채널 접근 거부 시 입장 중지. 영민이 중복·정원·동의 위반 차단 |
@@ -82,3 +82,4 @@
 
 - 2026-12-30 · N01 · 비공개 명령이 들리는 범위(D2) · 소희·지호·영민·상철 · 명령하는 원음은 막지 않는다. 통역음과 자막에서는 빼고 응답은 요청자만 듣는다. 음량 조절 같은 명령은 들려도 곤란하지 않고, 원음까지 막으려면 버튼을 누르거나 원음을 늦춰야 해서다. QA에서 써 본 뒤 다시 정한다 · 디스코드에서 제안 후 합의
 - 2026-12-31 · E01 · [#243](https://github.com/kf-jungle/pingpong/pull/243) · 소희 · 내보낸 회원에게 중복 참여 안내가 뜨지 않도록 R025·R026의 재입장 거절을 전용 403으로 구분한다. 초대 조회에서 거절되면 닉네임 입력 전에 알리고, 공개 파티로 돌아갈 때 검색 조건을 유지한다 · 디스코드
+- 2027-01-02 · N01 · 질문을 들은 뒤 한 말의 처리 · 지호·상철 · 답이 아닌 말은 서버가 1초 안에 200 응답의 `COMMAND_NOT_FOUND`로 알리고 워커가 통역한다. 기다리는 동안의 급한 말이 사라지지 않게 하려는 것이다. 답이 없으면 서버가 10초 뒤 질문을 끝내고 알리며, 끝난 질문의 답에는 `CONFIRM_EXPIRED`로 응답한다. 호출어로 다시 부른 말은 `command_id`를 `null`로 보낸다. 앞 질문의 ID를 붙이면 서버가 새 명령을 알아볼 수 없어서다 · 디스코드에서 제안 후 합의

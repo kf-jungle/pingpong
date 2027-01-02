@@ -389,12 +389,12 @@ sequenceDiagram
 
 워커는 호출한 뒤의 말을 글자로 바꿔 전달하고, 해석과 실행은 Spring Boot가 담당. 어디까지를 명령으로 보내는지는 [나누는 규칙](../features/PP-36.md#split)에 있다.
 
-요청. 되묻기에 대한 답이면 앞에서 받은 `command_id`를 함께 전송하고, 새 명령이면 `null`.
+요청. 질문을 들은 뒤 호출어 없이 한 말이면 앞에서 받은 `command_id`를 함께 전송하고, 나머지는 `null`.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `event_id` | string | O | 요청 ID. 같은 발화를 재전송할 때는 같은 값 사용 | 명세 |
-| `command_id` | string 또는 null | O | 되묻기에 대한 답이면 앞에서 받은 명령 ID. 새 명령이면 `null` | 명세 |
+| `command_id` | string 또는 null | O | 되묻기에 대한 답일 수 있으면 앞에서 받은 명령 ID. 호출어가 있었거나 호출어만 부른 뒤 이어서 한 말이면, 질문을 기다리는 중이어도 `null` | 명세 |
 | `room_id` | string | O | 방 ID | 명세 |
 | `participant_id` | string | O | 명령을 요청한 참여자 ID | 명세 |
 | `lang` | string | O | 발화 언어 | 명세 |
@@ -437,10 +437,11 @@ sequenceDiagram
 - `reply`는 요청자에게 읽어 줄 문장. 워커가 음성으로 합성해 요청자에게만 재생. 읽을 말이 없으면 `null`
 - 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 정해진 시간 안에 오지 않으면 `RESULT_UNKNOWN`
 - `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 뒤에 시작한 그 사람의 말에서 첫 문장을 답으로 전송하고 나머지는 통역
-- <a id="voice-command-not-found"></a>**상철 확인 전** · 그 문장이 답이 아니면 200 응답에 `code: "COMMAND_NOT_FOUND"`를 담고 `state`는 그대로 둔다. 말이 끝난 때부터 1.5초 안에 받으면 워커는 말 전체를 통역하고 질문을 계속 기다린다. 늦으면 첫 문장은 통역되지 않는다
-- **상철 확인 전** · 이미 끝난 질문에 답했으면 200 응답에 `code: "CONFIRM_EXPIRED"`를 담는다
+- <a id="voice-command-not-found"></a>그 문장이 답이 아니면 200 응답에 `code: "COMMAND_NOT_FOUND"`, `reply: null`을 담고 `state`는 그대로 둔다. 서버는 요청을 받고 1초 안에 응답한다. 말이 끝난 때부터 1.5초 안에 받으면 워커는 말 전체를 통역하고 질문을 계속 기다린다. 늦으면 첫 문장은 통역되지 않는다
+- 질문을 기다리는 중에 `command_id`가 `null`인 말을 받으면 서버는 먼저 답인지 보고, 답이 아니면 앞의 질문을 끝내고 새 명령으로 처리한다. 워커도 이 말을 보낼 때 앞의 질문을 잊는다
+- 이미 끝난 질문에 답했으면 200 응답에 `state: "cancelled"`, `code: "CONFIRM_EXPIRED"`를 담는다
 - 200이 아니면 워커는 처리하지 못했다고, 10초 안에 응답이 없으면 결과를 확인하지 못했다고 요청자에게만 말한다. 연결이 끊기면 같은 `event_id`로 한 번만 다시 보낸다
-- 화면에서 먼저 답했거나 시간이 지나면 `agent.pending_ended`를 받아 다시 통역. 알림을 받지 못해도 워커는 질문을 받고 12초 뒤부터 다시 통역
+- 화면에서 먼저 답했거나 10초 동안 답이 없으면 `agent.pending_ended`를 받아 다시 통역. 알림을 받지 못해도 워커는 질문을 받고 12초 뒤부터 다시 통역
 - 같은 `event_id`는 한 번만 처리한다. 다시 받으면 앞의 응답을 돌려준다. 같은 발화를 재시도할 때는 같은 `event_id`를 사용하고, 새 명령과 확인 발화에는 새 `event_id`를 부여한다.
 
 ## 6. 텍스트 AI (Spring Boot → OpenAI)

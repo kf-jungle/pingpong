@@ -296,7 +296,7 @@
 
 ## 19 개인 명령과 발화 경계
 
-지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말만 사용합니다. 질문을 들은 뒤의 첫 문장은 답인지 몰라도 보내고, [답이 아니라는 응답](../ai-interface.md#voice-command-not-found)을 받으면 통역합니다(상철 확인 전). 명령과 답은 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
+지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말만 사용합니다. 질문을 들은 뒤의 첫 문장은 답인지 몰라도 보내고, [답이 아니라는 응답](../ai-interface.md#voice-command-not-found)을 받으면 통역합니다. 명령과 답은 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
 
 <a id="internal"></a>
 
@@ -305,7 +305,7 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `event_id` | string | 필수 | 지호 | 같은 발화의 재전송이면 같은 ID |
-| `command_id` | string 또는 null | 필수 | 상철 | 새 명령이면 `null`, 확인 답변이면 받은 명령 ID |
+| `command_id` | string 또는 null | 필수 | 상철 | 질문을 들은 뒤 호출어 없이 한 말이면 받은 명령 ID. 호출어로 부른 말은 질문 중이어도 `null` |
 | `room_id` | string | 필수 | 영민 | 요청한 방 |
 | `participant_id` | string | 필수 | 영민 | 요청한 사람. 다른 참여자의 명령과 합치지 않음 |
 | `lang` | string | 필수 | 지호 | 발화 시작 때 고정한 언어 |
