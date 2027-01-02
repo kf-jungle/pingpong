@@ -7,7 +7,7 @@ import { GoogleLogin } from "../account/GoogleLogin";
 import { rememberReturnPath } from "../account/returnPath";
 import { RoomDialog } from "../room/RoomDialog";
 import { RulesConsent } from "./RulesConsent";
-import { rulesChanged, serverPath } from "./serverApi";
+import { rulesChanged, serverPath, useServers } from "./serverApi";
 import {
   inviteEnded,
   inviteError,
@@ -39,8 +39,12 @@ function Join({ code, member }: { code: string; member: Member | null }) {
   const join = useServerJoin((rules?: number) => joinServer(code, rules));
   // 동의한 규칙의 번호. 그사이 규칙이 바뀌면 번호가 달라져 다시 동의해야 한다.
   const [agreed, setAgreed] = useState<number>();
-  const rules = server.data?.rules;
+  // 이미 들어온 멤버에게는 규칙이 바뀌었어도 다시 묻지 않는다. 서버 목록을 받지 못하면 동의를 받는다.
+  const mine = useServers();
+  const joined = mine.data?.some((it) => it.serverId === server.data?.serverId);
+  const rules = joined ? null : server.data?.rules;
   const version = rules ? server.data?.rulesVersion : undefined;
+  const checking = server.isPending || (!!rules && mine.isLoading);
   useEffect(() => {
     document.title = title + " · PingPong";
   }, []);
@@ -63,7 +67,7 @@ function Join({ code, member }: { code: string; member: Member | null }) {
             멤버 {server.data.memberCount}명
           </p>
         )}
-        {server.isPending && <p role="status">초대를 확인하고 있어요.</p>}
+        {checking && <p role="status">초대를 확인하고 있어요.</p>}
         {error && <p role="alert">{inviteError(error)}</p>}
         {server.isError && !ended && (
           <button
@@ -74,7 +78,7 @@ function Join({ code, member }: { code: string; member: Member | null }) {
             다시 시도
           </button>
         )}
-        {server.data && !ended && rules && (
+        {!checking && !ended && rules && (
           <RulesConsent
             rules={rules}
             agreed={agreed === version}
@@ -101,7 +105,9 @@ function Join({ code, member }: { code: string; member: Member | null }) {
                 join.mutate(version, {
                   // 바뀐 규칙을 받아 다시 보여 준다.
                   onError: (error) => {
-                    if (rulesChanged(error)) void server.refetch();
+                    if (!rulesChanged(error)) return;
+                    void server.refetch();
+                    void mine.refetch();
                   },
                   // 기다리다 화면을 닫았으면 부르지 않는다. 보던 화면에 그대로 둔다.
                   onSuccess: ({ serverId }) =>

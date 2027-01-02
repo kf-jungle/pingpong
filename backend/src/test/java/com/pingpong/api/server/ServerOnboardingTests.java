@@ -11,8 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pingpong.api.TestcontainersConfiguration;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
@@ -317,6 +322,54 @@ class ServerOnboardingTests {
                         """)
                 .query(String.class)
                 .list();
+    }
+
+    @Test
+    @DisplayName("관리자에서 내려오는 중에 온 저장은 기다렸다가 거절된다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void waitsForRoleChange() throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var sent =
+                    transaction.execute(status -> {
+                        // 역할 회수와 같은 순서로 서버를 잠그고, 저장 요청이 멈춘 것을 본 뒤 끝낸다.
+                        db.sql("SELECT 1 FROM servers WHERE server_id = 'os_1' FOR UPDATE")
+                                .query(Integer.class)
+                                .single();
+                        db.sql("DELETE FROM server_member_roles WHERE server_id = 'os_1'").update();
+                        var saving = pool.submit(() -> save("o_2", "{\"rules\":\"늦은 규칙\"}"));
+                        waitForBlocked();
+                        return saving;
+                    });
+            sent.get(20, TimeUnit.SECONDS).andExpect(status().isForbidden());
+            assertThat(onboarding("o_1").get("rules").isNull()).isTrue();
+        } finally {
+            // 이 시험만 실제로 저장하므로 직접 지운다.
+            transaction.executeWithoutResult(status -> deleteServers());
+        }
+    }
+
+    private void waitForBlocked() {
+        var deadline = Instant.now().plusSeconds(10);
+        while (db.sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                        .query(Integer.class)
+                        .single()
+                == 0) {
+            assertThat(Instant.now()).isBefore(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+    }
+
+    private void deleteServers() {
+        for (var table :
+                List.of(
+                        "channels",
+                        "server_invites",
+                        "server_member_roles",
+                        "server_members",
+                        "servers")) {
+            db.sql("DELETE FROM " + table + " WHERE server_id IN ('os_1', 'os_2')").update();
+        }
+        db.sql("DELETE FROM users WHERE user_id IN ('o_1', 'o_2', 'o_3', 'o_4', 'o_5')").update();
     }
 
     @Test

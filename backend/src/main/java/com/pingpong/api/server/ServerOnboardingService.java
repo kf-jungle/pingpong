@@ -43,6 +43,11 @@ class ServerOnboardingService {
     @Transactional
     ServerOnboardingResponse update(
             String userId, String serverId, UpdateOnboardingRequest request) {
+        // 관리자에서 내려오는 중이면 끝난 뒤의 권한으로 확인한다. 읽기 잠금으로 시작하면 함께 고치는 두 사람이 서로를 기다린다.
+        jdbc.sql("SELECT 1 FROM servers WHERE server_id = :server FOR NO KEY UPDATE")
+                .param("server", serverId)
+                .query(Integer.class)
+                .optional();
         if (!get(userId, serverId).canEdit()) throw new ApiException(ErrorCode.FORBIDDEN);
         var channelId = request.welcomeChannelId();
         if (channelId != null && !isTextChannel(serverId, channelId)) {

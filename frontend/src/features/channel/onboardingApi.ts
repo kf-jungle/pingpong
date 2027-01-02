@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
@@ -63,10 +64,18 @@ export function onboardingError(error: unknown) {
   }
 }
 
-/** 화면에 보인 규칙을 읽었다고 저장한다. 실패하면 빨간 점이 남아 다음에 열 때 다시 보낸다. */
-export function useSeenRules(serverId: string) {
+/**
+ * 화면에 보인 규칙을 읽었다고 저장해 빨간 점을 지운다. 실패하면 점이 남아 다음에 열 때 다시 보낸다.
+ *
+ * 규칙을 고치는 중이면 `shown`을 끈다. 그사이 다른 사람이 바꾼 규칙은 화면에 보이지 않는다.
+ */
+export function useSeenRules(
+  serverId: string,
+  { rulesVersion, rulesUnread }: Onboarding,
+  shown = true,
+) {
   const cache = useOnboardingCache(serverId);
-  return useMutation({
+  const { mutate } = useMutation({
     mutationFn: (version: number) =>
       request("R147", z.undefined(), {
         params: { server_id: serverId },
@@ -82,4 +91,7 @@ export function useSeenRules(serverId: string) {
       cache.refresh();
     },
   });
+  useEffect(() => {
+    if (shown && rulesUnread) mutate(rulesVersion);
+  }, [mutate, rulesUnread, rulesVersion, shown]);
 }

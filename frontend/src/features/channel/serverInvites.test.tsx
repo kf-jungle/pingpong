@@ -245,6 +245,7 @@ test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연�
 test("초대받은 서버에 규칙이 있으면 지금 규칙에 동의해야 들어간다", async () => {
   const preview = contract("invite-preview.response");
   answers["GET /server-invites/Qm4Zt8"] = () => Response.json(preview);
+  answers["GET /servers"] = () => Response.json({ items: [] });
   joinWithSettings();
   const enter = answers["POST /server-invites/Qm4Zt8/join"];
   answers["POST /server-invites/Qm4Zt8/join"] = () => {
@@ -275,6 +276,27 @@ test("초대받은 서버에 규칙이 있으면 지금 규칙에 동의해야 �
     ["POST /server-invites/Qm4Zt8/join", contract("join.request")],
     ["POST /server-invites/Qm4Zt8/join", { rules_version: 3 }],
   ]);
+});
+
+test("이미 들어온 멤버가 초대를 열면 규칙에 다시 동의받지 않는다", async () => {
+  answers["GET /server-invites/Qm4Zt8"] = () =>
+    Response.json(contract("invite-preview.response"));
+  const list = delayedResponse();
+  const mine = answers["GET /servers"];
+  answers["GET /servers"] = () => list.promise;
+  joinWithSettings();
+  const join = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "서버에 들어가기",
+  });
+  // 멤버인지 알기 전에는 묻지도 들여보내지도 않는다.
+  expect(join.disabled).toBe(true);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  list.resolve(await mine());
+  await waitFor(() => expect(join.disabled).toBe(false));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(join);
+  await screen.findByRole("heading", { name: "모집" });
+  expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
 });
 
 test("로그인하지 않아도 규칙을 읽지만 동의는 로그인한 뒤에 한다", async () => {

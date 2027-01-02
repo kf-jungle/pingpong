@@ -527,6 +527,32 @@ test("규칙이 바뀌면 빨간 점이 보이고, 설정에서 규칙을 보면
   ]);
 });
 
+test("규칙을 고치는 사이 다른 사람이 바꾼 규칙은 읽은 것으로 저장하지 않는다", async () => {
+  answers["GET /servers/s_1"] = withOnboarding({});
+  answers["PUT /servers/s_1/rules/seen"] = () =>
+    new Response(null, { status: 204 });
+  setup(options, "u_2");
+  const text = await screen.findByLabelText<HTMLTextAreaElement>("서버 규칙");
+  fireEvent.change(text, { target: { value: "쓰던 규칙" } });
+  answers["GET /servers/s_1"] = withOnboarding({
+    rules: "다른 관리자가 바꾼 규칙",
+    rules_version: 3,
+    rules_unread: true,
+  });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  await screen.findByText("바뀐 규칙이 있어요");
+  expect(text.value).toBe("쓰던 규칙");
+  expect(calls).toEqual([]);
+
+  // 쓰던 글을 버려 새 규칙이 보이면 그때 읽은 것으로 저장한다.
+  fireEvent.change(text, { target: { value: "다른 관리자가 바꾼 규칙" } });
+  await waitFor(() =>
+    expect(calls).toEqual([
+      ["PUT /servers/s_1/rules/seen", { rules_version: 3 }],
+    ]),
+  );
+});
+
 test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
   answers["GET /servers/s_1"] = withOnboarding({
     rules: null,

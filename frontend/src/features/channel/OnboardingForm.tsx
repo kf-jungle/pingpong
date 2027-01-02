@@ -3,6 +3,7 @@ import {
   maxRulesLength,
   maxWelcomeLength,
   onboardingError,
+  useSeenRules,
   useUpdateOnboarding,
   type OnboardingChanges,
 } from "./onboardingApi";
@@ -25,6 +26,7 @@ export function OnboardingForm({
   };
   const [edit, setEdit] = useEdits(saved);
   const save = useUpdateOnboarding(serverId);
+  useSeenRules(serverId, onboarding, edit.rules === undefined);
   const value = { ...saved, ...edit };
   const rules = value.rules.trim();
   const welcomeText = value.welcomeText.trim();

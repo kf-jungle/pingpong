@@ -27,6 +27,7 @@ const preview = z
     ...rulesFields,
   })
   .transform((v) => ({
+    serverId: v.server_id,
     name: v.name,
     memberCount: v.member_count,
     rules: v.rules,

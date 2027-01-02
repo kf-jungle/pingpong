@@ -334,8 +334,8 @@ UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 �
 
 | 항목 | 대안 | 장점 | 단점 | 결과 |
 |---|---|---|---|---|
-| 비공개 채널 복사 | 공개 채널로 복사 | 새 멤버가 바로 쓴다 | 감추던 채널의 이름이 드러난다 | 제외 |
-| 비공개 채널 복사 | 소유자만 보는 비공개 채널로 복사 | 이름이 드러나지 않는다 | 볼 사람을 다시 정해야 한다 | 선택. 역할을 복사하지 않아 허용할 대상도 없다 |
+| 비공개 채널 복사 | 공개 채널로 복사 | 새 멤버가 바로 쓴다 | 감추던 채널이 모두에게 열린다 | 제외 |
+| 비공개 채널 복사 | 소유자만 읽는 비공개 채널로 복사 | 실수로 열리지 않는다 | 볼 사람을 다시 정해야 한다 | 선택. 역할을 복사하지 않아 허용할 대상도 없다 |
 | 규칙 동의 | 읽기만 하기 | 누를 것이 적다 | 읽었는지 알 수 없다 | 제외 |
 | 규칙 동의 | 체크하고 번호와 시각을 저장 | 어느 규칙에 동의했는지 남는다 | 가입 요청에 번호가 필요하다 | 선택 |
 | 바뀐 규칙 | 기존 멤버에게 다시 동의받기 | 모두 새 규칙에 동의한다 | 대화하던 사람을 막는다 | 제외 |
@@ -347,15 +347,16 @@ UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 �
 
 ### 4. 최종 결정과 선택 이유
 
-- `ServerService.copy`는 소유자만 부른다. 카테고리와 채널, 비공개 여부만 새 행으로 만든다. 새 서버는 비공개이고 가입 안내가 없다.
+- `ServerService.copy`는 소유자만 부른다. 카테고리와 채널, 비공개 여부만 새 행으로 만든다. 새 서버는 비공개이고 가입 안내가 없다. 채널 목록에서 비공개 채널의 이름을 가리는 일은 복사한 채널까지 PP-105가 함께 한다. 그때까지 비공개로 바꾸는 API는 꺼져 있다.
 - 규칙을 쓰거나 고칠 때마다 `rules_version`이 오른다. `server_members`에 동의한 번호와 시각(`agreed_rules_version`, `agreed_rules_at`)과 읽은 번호(`seen_rules_version`)를 남긴다. 기존 멤버가 읽은 것은 동의로 저장하지 않는다.
 - 동의는 `ServerService.admit`에서 검사한다. 초대 링크와 공개 서버 가입이 모두 지난다. 부르는 쪽이 서버 행을 잠가 확인하는 사이 규칙이 바뀌지 않는다. 읽는 동안 규칙이 바뀌었으면 409로 거절하고 웹이 새 규칙을 보여 준다.
-- 규칙과 환영 글은 소유자와 관리자가 고친다. 서버 복사와 초대 범위는 소유자만 정한다.
+- 규칙과 환영 글은 소유자와 관리자가 고친다. 저장하기 전에 서버 행을 잠그고 권한을 확인해, 관리자에서 내려오는 중에 온 저장은 거절한다. 서버 복사와 초대 범위는 소유자만 정한다.
+- 바꾼 값만 저장한다. 두 사람이 규칙을 함께 고치면 나중에 저장한 글이 남고, 먼저 저장한 사람에게 빨간 점이 보인다.
 - `admit`은 새 멤버를 넣었을 때만 `MemberJoined`를 알리고 [`WelcomeMessages`](../../backend/src/main/java/com/pingpong/api/chat/WelcomeMessages.java)가 같은 트랜잭션에서 메시지를 저장한다. 가입이 취소되면 환영 글도 남지 않는다. 서버 코드는 채팅 코드를 부르지 않는다.
 - 환영 글은 대화가 아니므로 멘션 이벤트와 웹 알림을 보내지 않는다.
 - 초대 범위는 `servers.members_can_invite`에 두고 `server_management_access.create_invites`에 합친다. `ServerAccess.canInvite`를 부르는 곳은 그대로다. 끄면 역할이 없는 멤버의 링크가 멈추고, 다시 켜면 기간이 남은 링크가 살아난다.
 - 서버 목록과 인원은 `server_member_access`로 센다. PP-120이 이 뷰에서 차단된 사람을 빼면 함께 빠진다.
-- 환영 글이 저장된 뒤 이전 버전으로 되돌리면 이전 웹은 `MEMBER_JOINED`가 있는 채널을 읽지 못한다. 배포할 때 열려 있던 탭도 새로 고쳐야 한다.
+- 배포할 때 열려 있던 탭은 `MEMBER_JOINED`가 있는 채널을 읽지 못하므로 새로 고쳐야 한다. 이전 버전으로 되돌리면 웹이 같은 문제를 겪고, 이전 서버는 규칙에 동의받지 않고 가입시킨다. 되돌리기 전에 환영 채널과 규칙을 비운다.
 
 ### 5. 의사결정 변경 이력
 
@@ -371,11 +372,12 @@ UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 �
 |---|---|---|---|
 | 보류 | 차단된 사람의 가입 거절 | 차단을 저장하는 곳이 아직 없다. 멤버 행이 남아 있어 지금 `admit`은 이미 가입한 멤버로 본다 | PP-120이 차단을 저장할 때 |
 | 보류 | 공개 서버에서 강퇴된 사람의 재가입 | 강퇴와 차단의 쓰임을 정해야 한다 | PP-120 |
+| 보류 | 환영 채널을 지우는 일과 가입이 겹칠 때 | 채널을 지우는 API가 아직 없다. 가입은 서버, 채널 순서로 잠그므로 삭제도 서버 행을 먼저 잠가야 서로 기다리지 않는다 | PP-105가 채널 삭제를 만들 때 |
 | 보류 | 환영 글의 언어 | 메시지의 `lang`은 들어온 사람의 언어라 문구의 언어와 다를 수 있다 | 환영 글도 번역할 때 |
 
 ### 7. 검증 결과 및 남은 한계
 
-2027-01-02 서버 시험([규칙과 환영 글](../../backend/src/test/java/com/pingpong/api/server/ServerOnboardingTests.java), [복사](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java), [초대](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java), [실시간 전달](../../backend/src/test/java/com/pingpong/api/chat/MessageTests.java))에서 비공개 채널이 허용 대상 없이 비공개로 복사되는 것, 두 가입 길의 동의 검사, 처음 가입할 때만 환영 글 저장, 초대를 끄고 켤 때 링크의 상태를 실제 PostgreSQL로 확인했다.
+2027-01-02 서버 시험([규칙과 환영 글](../../backend/src/test/java/com/pingpong/api/server/ServerOnboardingTests.java), [복사](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java), [초대](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java), [실시간 전달](../../backend/src/test/java/com/pingpong/api/chat/MessageTests.java))에서 비공개 채널이 허용 대상 없이 비공개로 복사되는 것, 두 가입 길의 동의 검사, 관리자에서 내려오는 중에 온 저장의 거절, 처음 가입할 때만 환영 글 저장, 초대를 끄고 켤 때 링크의 상태를 실제 PostgreSQL로 확인했다.
 
 로컬 Edge·Spring·PostgreSQL·Redis에서는 시험용 회원으로 복사한 서버의 구성, 동의하지 않으면 눌리지 않는 가입 단추, 읽는 사이 바뀐 규칙, 빨간 점이 생기고 사라지는 것, 채팅을 보던 멤버에게 환영 글이 바로 뜨는 것, 초대를 끈 뒤 만료 안내, 너비 375px을 확인했다. 브라우저에서는 비공개 채널의 복사를 확인하지 않았다. 배포 서버와 실제 Google 로그인도 확인하지 않았다.
 
