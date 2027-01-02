@@ -125,6 +125,7 @@
         "en": "one shot",
         "zh": "残血"
       },
+      "alias_of": null,
       "all_games": false,
       "created_by": "p_1"
     }
@@ -193,7 +194,9 @@
 
 1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
 
-[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json)
+누가 서버에 들어오면 고른 채널의 [환영 글](../../contracts/websocket/member-joined.created.json)도 `message.created`로 보낸다. 멘션 이벤트는 보내지 않는다. [`MEMBER_JOINED` 기준](general/chat.md#member-joined)을 따른다.
+
+[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json) · [수정 예시](../../contracts/websocket/message.updated.json) · [삭제 예시](../../contracts/websocket/message.deleted.json)
 
 PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세션과 채널 READ 권한을 재확인한다. PP-41 메시지 저장이 커밋되면 [PersonalSocket.deliver](../../backend/src/main/java/com/pingpong/api/notification/PersonalSocket.java)에 수신자 ID, 저장한 메시지, 작성자 태그를 전달한다. 현재 단일 API 프로세스에 연결된 클라이언트만 지원한다. 클라이언트는 먼저 온 이벤트로 알림을 결정하고 계정·채널·메시지 ID로 중복을 제거한다. PP-41의 새 메시지 커밋에서만 발송한다. 재전송된 동일 요청은 새 이벤트를 만들지 않는다. W12의 data.message.channel_seq가 끊기면 [R079](general/chat.md#query)로 누락을 복원한다. W17의 text에는 W12와 같은 저장 본문을 실어 첫 이벤트만으로 발신자와 내용을 미리 보여 준다. 이전 서버가 text를 보내지 않으면 발신자와 위치만으로 알린다. W17만으로는 채팅 복구 위치를 변경하지 않는다.
 
@@ -343,7 +346,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `values.source_text` | string | O | 원래 표현 | 명세 |
 | `values.old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 명세 |
 | `values.new_meaning` | string | O | 새 뜻 | 명세 |
-| `values.translations` | object(언어 코드별 string) | O | 언어별 번역 표현 | 명세 |
+| `values.translations` | object(언어 코드별 string) 또는 null | O | 언어별 번역 표현. 만드는 중이면 `null` | 명세 |
 
 `agent.reply`의 `values`
 
@@ -351,6 +354,11 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 |---|---|---|---|---|
 | `values.source_text` | string | O | 원래 표현 | 명세 |
 | `values.new_meaning` | string | O | 저장된 뜻 | 명세 |
+
+- 뜻을 먼저 묻고 번역은 묻는 동안 만든다. 번역이 준비되면 같은 `command_id`로 `agent.confirm_request`를 한 번 더 보내며, 화면은 앞의 내용을 바꿔 보여 준다. 이미 끝난 질문의 번역이면 버린다.
+- 말로 “응”이라고 하거나 화면에서 답할 수 있다. 먼저 온 답만 쓴다. 끝나면 같은 `command_id`의 `agent.reply`가 오므로 확인 창을 닫는다.
+- 10초 안에 답이 없거나 번역을 만들지 못하면 저장하지 않는다. 시간이 지났으면 `cancelled`, `CONFIRM_EXPIRED`이고 `text`는 `null`이다.
+- 예시: [확인 요청](../../contracts/websocket/agent.confirm_request.json), [답](../../contracts/websocket/agent.confirm.json), [결과](../../contracts/websocket/agent.reply.term.json)
 
 ```json
 [
@@ -499,6 +507,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `values.room_code` | string 또는 null | O | 6자리 코드. 앞자리 0을 유지하는 문자열. 발급 전이면 `null` | 명세 |
+
+[예시](../../contracts/websocket/agent.reply.room_code.json). 방장이 아니면 `rejected`, `FORBIDDEN`이고 코드는 보내지 않는다.
 
 - 확인 요청은 화면과 음성 두 가지로 전달. 음성으로 읽어 주는 답은 워커가 요청자에게만 재생 (**AI 인터페이스 명세서** 5·7장)
 - 방 코드 조회의 답은 `agent.reply`의 `values.room_code`로 요청자에게만 전송

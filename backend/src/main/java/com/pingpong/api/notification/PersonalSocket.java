@@ -174,7 +174,7 @@ public class PersonalSocket extends TextWebSocketHandler {
                 }
                 if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
                 send(ws, "message.created", Map.of("message", message));
-                if (message.roomInvite() == null
+                if (message.messageType() == null
                         && message.text().contains("<@" + recipient + ">")) {
                     send(
                             ws,
@@ -195,6 +195,24 @@ public class PersonalSocket extends TextWebSocketHandler {
                                             "tag",
                                             authorTag)));
                 }
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
+        }
+    }
+
+    public void deliverChange(
+            String user, String channel, String id, @Nullable MessageResponse updated) {
+        for (var ws : clients.getOrDefault(user, Map.of()).values()) {
+            try {
+                if (!active(ws, user)) {
+                    ws.close(CloseStatus.POLICY_VIOLATION);
+                    continue;
+                }
+                if (!access.can(user, channel, ChannelPermission.READ)) continue;
+                if (updated == null)
+                    send(ws, "message.deleted", Map.of("channel_id", channel, "message_id", id));
+                else send(ws, "message.updated", Map.of("message", updated));
             } catch (IOException | RuntimeException ex) {
                 disconnect(ws, ex);
             }

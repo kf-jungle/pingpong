@@ -159,9 +159,33 @@ test("삭제 권한을 잃으면 재조회 후 변경 버튼이 사라진다", a
   expect(screen.queryByRole("button", { name: "역할 만들기" })).toBeNull();
 });
 
+test.each([false, true])(
+  "기본 관리자의 메시지 관리는 위임 여부(%s)를 따른다",
+  async (enabled) => {
+    const roster = {
+      ...members,
+      members: members.members.map((m: { role: string }) =>
+        m.role === "admin" ? { ...m, role_ids: [first.role_id] } : m,
+      ),
+    };
+    setup()
+      .mockResolvedValueOnce(Response.json(roster))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...list,
+          roles: [{ ...first, manage_messages: enabled }, second],
+        }),
+      );
+    render(<App />);
+    const summary = await screen.findByText(/^관리자 · /);
+    expect(summary.textContent?.includes("메시지 관리")).toBe(enabled);
+  },
+);
+
 test.each([
   ["초대하기", "create_invites"],
   ["용어집 관리", "manage_glossary"],
+  ["메시지 관리", "manage_messages"],
 ])("%s만 켜면 그 권한만 보내고 역할에 표시한다", async (name, field) => {
   const updated = { ...first, [field]: true };
   const transport = setup()

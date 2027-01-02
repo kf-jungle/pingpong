@@ -50,7 +50,8 @@ class RoomWebSocketHandlerTests {
                     Duration.ofSeconds(5),
                     presence,
                     scanner,
-                    new ClientCommands(mock(), Duration.ofSeconds(1)));
+                    new ClientCommands(mock(), Duration.ofSeconds(1)),
+                    mock());
     private final TextMessage auth =
             new TextMessage(
                     """

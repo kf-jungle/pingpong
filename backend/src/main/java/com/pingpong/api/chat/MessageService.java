@@ -2,6 +2,7 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.MessageModeration;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import org.springframework.context.ApplicationEventPublisher;
@@ -14,8 +15,14 @@ class MessageService {
     private final MessageRepository messages;
     private final ApplicationEventPublisher events;
 
+    private final MessageModeration moderation;
+
     MessageService(
-            ChannelAccess access, MessageRepository messages, ApplicationEventPublisher events) {
+            MessageModeration moderation,
+            ChannelAccess access,
+            MessageRepository messages,
+            ApplicationEventPublisher events) {
+        this.moderation = moderation;
         this.access = access;
         this.messages = messages;
         this.events = events;
@@ -45,9 +52,7 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        boolean direct = messages.lockDirect(channel);
-        if (!direct) messages.lockChannel(channel, user);
-        access.require(user, channel, ChannelPermission.READ);
+        boolean direct = lockConversation(user, channel);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
         if (thread != null
@@ -100,11 +105,43 @@ class MessageService {
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (previous.roomInvite() != null || !previous.text().equals(body)) throw invalid();
+            if (previous.messageType() != null || !previous.text().equals(body)) throw invalid();
             return new Result(previous, false);
         }
         var saved = messages.insert(channel, user, id, body, null);
         events.publishEvent(new MessageDelivery.Committed(saved, recipient));
         return new Result(saved.message(), true);
+    }
+
+    private boolean lockConversation(String user, String channel) {
+        boolean direct = messages.lockDirect(channel);
+        if (!direct) messages.lockChannel(channel, user);
+        access.require(user, channel, ChannelPermission.READ);
+        return direct;
+    }
+
+    @Transactional
+    public MessageResponse edit(String user, String channel, String id, String text) {
+        boolean direct = lockConversation(user, channel);
+        access.require(user, channel, ChannelPermission.WRITE);
+        if (text == null || text.isBlank() || text.length() > 4000 || text.indexOf(0) >= 0)
+            throw invalid();
+        var existing = messages.lockText(channel, id);
+        if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (existing.text().equals(text)) return existing;
+        var updated = messages.edit(channel, id, text);
+        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, updated));
+        return updated;
+    }
+
+    @Transactional
+    public void delete(String user, String channel, String id) {
+        boolean direct = lockConversation(user, channel);
+        var existing = messages.lockText(channel, id);
+        String author = existing.author().userId();
+        if (!author.equals(user) && (direct || !moderation.canDelete(user, channel, author)))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        messages.delete(existing, user, direct);
+        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, null));
     }
 }

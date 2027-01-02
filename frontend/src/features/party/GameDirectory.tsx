@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { games } from "../room/roomApi";
+import { GameCover } from "./GameCover";
 import { covers } from "./gameCovers";
+import { GameTabs } from "./GameTabs";
 import "./home.css";
 
 const gameKeys = Object.keys(covers) as (keyof typeof games)[];
@@ -11,35 +13,14 @@ export function GameDirectory() {
   const [filter, setFilter] = useState("");
   return (
     <>
-      <div className="fb" role="group" aria-label="게임">
-        {["", ...gameKeys].map((key) => (
-          <button
-            type="button"
-            key={key}
-            className={key === filter ? "on" : ""}
-            aria-pressed={key === filter}
-            onClick={() => setFilter(key)}
-          >
-            {key ? games[key as keyof typeof games] : "전체"}
-          </button>
-        ))}
-      </div>
+      <GameTabs value={filter} onChange={setFilter} />
       <div className="pg-b">
         <ul className="x-cards rev-games server-games">
           {gameKeys
             .filter((key) => !filter || filter === key)
             .map((key) => (
               <li key={key}>
-                <span className="art">
-                  <svg
-                    className="art-s"
-                    viewBox="0 0 480 270"
-                    preserveAspectRatio="xMidYMid slice"
-                    aria-hidden="true"
-                  >
-                    <use href={"/game-icons.svg#art-" + covers[key]} />
-                  </svg>
-                </span>
+                <GameCover game={key} />
                 <div>
                   <div className="server-label">
                     <b>{games[key]}</b>

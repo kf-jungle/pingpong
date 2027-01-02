@@ -20,10 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 class ServerInviteService {
     private final JdbcClient jdbc;
     private final ServerAccess access;
+    private final ServerService servers;
 
-    ServerInviteService(JdbcClient jdbc, ServerAccess access) {
+    ServerInviteService(JdbcClient jdbc, ServerAccess access, ServerService servers) {
         this.jdbc = jdbc;
         this.access = access;
+        this.servers = servers;
     }
 
     @Transactional
@@ -113,8 +115,8 @@ class ServerInviteService {
     ServerInvitePreviewResponse preview(String code) {
         return jdbc.sql(
                         """
-                        SELECT s.server_id, s.name,
-                               (SELECT count(*) FROM server_members m
+                        SELECT s.server_id, s.name, s.rules, s.rules_version,
+                               (SELECT count(*) FROM server_member_access m
                                 WHERE m.server_id = s.server_id) AS member_count
                         FROM servers s WHERE s.server_id = :server
                         """)
@@ -124,7 +126,7 @@ class ServerInviteService {
     }
 
     @Transactional
-    Joined join(String userId, String code) {
+    ServerService.Joined join(String userId, String code, @Nullable Integer rulesVersion) {
         // 만들기와 같은 순서로 서버를 먼저 잠근다.
         jdbc.sql("SELECT server_id FROM server_invites WHERE code = :code")
                 .param("code", code)
@@ -132,23 +134,7 @@ class ServerInviteService {
                 .optional()
                 .ifPresent(access::holdPermissions);
         // 가입하는 사이에 링크를 지우면 어느 쪽이 먼저인지 정해지도록 잠근다.
-        var serverId = activeServer(code, "FOR SHARE");
-        boolean created =
-                jdbc.sql(
-                                        """
-                                        INSERT INTO server_members (server_id, user_id)
-                                        VALUES (:server, :user) ON CONFLICT DO NOTHING
-                                        """)
-                                .param("server", serverId)
-                                .param("user", userId)
-                                .update()
-                        == 1;
-        var server =
-                jdbc.sql("SELECT server_id, name, owner_user_id FROM servers WHERE server_id = ?")
-                        .param(serverId)
-                        .query(ServerResponse.class)
-                        .single();
-        return new Joined(server, created);
+        return servers.admit(userId, activeServer(code, "FOR SHARE"), rulesVersion);
     }
 
     private String activeServer(String code, String lock) {
@@ -195,8 +181,6 @@ class ServerInviteService {
     }
 
     record Invite(String code, String createdBy, @Nullable Instant expiresAt, boolean canDelete) {}
-
-    record Joined(ServerResponse server, boolean created) {}
 
     private record Link(String serverId, String createdBy, boolean ended) {}
 }

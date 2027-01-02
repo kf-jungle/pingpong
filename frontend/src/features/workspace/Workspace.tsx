@@ -118,7 +118,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
         ? (server?.channel?.name ?? server?.name ?? title)
         : title;
   const board = id === "party-board" && !!server;
-  const directory = id === "home" || id === "explore";
+  const home = id === "home";
   const agentId = useId();
   const agentButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
@@ -340,7 +340,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       <ArrowLeft size={20} />
                     </Link>
                   )}
-                  {directory && <Gamepad2 className="ic" />}
+                  {home && <Gamepad2 className="ic" />}
+                  {id === "explore" && <Compass className="ic" />}
                   {chat && <MessageSquare className="ic" aria-hidden="true" />}
                   {channelPage && server?.channel?.type === "voice" && (
                     <AudioLines className="ic" aria-hidden="true" />
@@ -426,14 +427,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   </Link>
                 </div>
               </header>
-              {directory ? (
+              {home ? (
                 <>
-                  {current && !backdrop && id === "home" && (
-                    <ActiveRoomHome session={current} />
-                  )}
-                  {member && !current && !backdrop && id === "home" && (
-                    <PublicParties />
-                  )}
+                  {current && !backdrop && <ActiveRoomHome session={current} />}
+                  {member && !current && !backdrop && <PublicParties />}
                   <div className="mk2 directory-intro home-party">
                     <div>
                       <h2>게임 서버</h2>
