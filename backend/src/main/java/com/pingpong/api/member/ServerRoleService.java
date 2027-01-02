@@ -2,6 +2,7 @@ package com.pingpong.api.member;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.ChannelCalls;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +14,12 @@ class ServerRoleService {
                     + " manage_glossary";
     private final JdbcClient jdbc;
     private final ServerAccess access;
+    private final ChannelCalls calls;
 
-    ServerRoleService(JdbcClient jdbc, ServerAccess access) {
+    ServerRoleService(JdbcClient jdbc, ServerAccess access, ChannelCalls calls) {
         this.jdbc = jdbc;
         this.access = access;
+        this.calls = calls;
     }
 
     @Transactional
@@ -150,5 +153,6 @@ class ServerRoleService {
                 .param("server", serverId)
                 .param("previous", previous)
                 .update();
+        calls.leaveHidden(serverId);
     }
 }

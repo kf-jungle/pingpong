@@ -68,6 +68,7 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {
             "livekit.url=${PP105_LIVEKIT_URL:http://127.0.0.1:1}",
             "pingpong.room.presence-interval=1h",
+            "pingpong.channel-permissions.enabled=true",
             "server.address=127.0.0.1",
             "spring.web.resources.static-locations=file:../frontend/dist/"
         })
@@ -388,6 +389,80 @@ class PrivateChannelTests {
                 "INSERT INTO server_custom_role_assignments(server_id,user_id,role_id) VALUES ('s_105p','u_105_minjae','role_105_staff')");
         assertThat(join(minjae, VOICE, 201).required("room_id"))
                 .isEqualTo(host.required("room_id"));
+    }
+
+    @ParameterizedTest
+    @DisplayName("역할 회수, 역할 삭제, 채널 권한 저장과 초기화로 못 보게 된 사람은 바로 통화에서 나간다")
+    @ValueSource(strings = {"unassign", "delete", "replace", "reset"})
+    void leavesWhenOwnerRevokes(String change) throws Exception {
+        var host = join(owner, VOICE, 201);
+        var lost = join(minjae, VOICE, 201);
+        var settings = "/channels/" + VOICE + "/permissions";
+        var version = call(owner, "GET", settings, null, 200).required("version").asString();
+        switch (change) {
+            case "unassign" ->
+                    call(
+                            owner,
+                            "DELETE",
+                            "/servers/s_105p/members/u_105_minjae/roles/role_105_staff",
+                            null,
+                            204);
+            case "delete" ->
+                    call(owner, "DELETE", "/servers/s_105p/roles/role_105_staff", null, 204);
+            case "replace" ->
+                    call(
+                            owner,
+                            "PUT",
+                            settings,
+                            """
+                            {"operation":"replace","version":"%s","is_private":true,"rules":[
+                              {"action":"read","audience":"user","target_id":"u_105_haneul","allowed":true}]}
+                            """
+                                    .formatted(version),
+                            200);
+            default ->
+                    call(
+                            owner,
+                            "PUT",
+                            settings,
+                            "{\"operation\":\"reset\",\"version\":\"%s\"}".formatted(version),
+                            200);
+        }
+        left(lost, ParticipantLeaveReason.ACCESS_LOST);
+        verify(events, never())
+                .publishParticipantLeft(
+                        any(), eq(host.required("participant_id").asString()), anyInt(), any());
+        join(minjae, VOICE, 403);
+    }
+
+    @Test
+    @DisplayName("다른 길로 아직 볼 수 있으면 역할을 빼도 통화에 남고, 거부 규칙이 있는 역할을 받으면 나간다")
+    void judgesByFinalPermission() throws Exception {
+        run(
+                """
+                INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,administrator,allowed)
+                VALUES ('s_105p','c_105_voice','read','u_105_minjae',false,true)
+                """);
+        var stays = join(minjae, VOICE, 201);
+        var roles = "/servers/s_105p/members/%s/roles/%s";
+        call(owner, "DELETE", roles.formatted("u_105_minjae", "role_105_staff"), null, 204);
+
+        // 열린 채널에서 채널 담당 역할만 읽기를 거부한다.
+        run(
+                "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_105p','c_105_open',false)");
+        run(
+                """
+                INSERT INTO channel_permission_grants(server_id,channel_id,action,role_id,administrator,allowed)
+                VALUES ('s_105p','c_105_open','read',NULL,false,true),
+                       ('s_105p','c_105_open','read','role_105_manage',false,false)
+                """);
+        var denied = join(neighbor, OPEN, 201);
+        call(owner, "PUT", roles.formatted("u_105_near", "role_105_manage"), null, 204);
+
+        left(denied, ParticipantLeaveReason.ACCESS_LOST);
+        verify(events, never())
+                .publishParticipantLeft(
+                        any(), eq(stays.required("participant_id").asString()), anyInt(), any());
     }
 
     @Test

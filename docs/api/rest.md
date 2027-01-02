@@ -176,8 +176,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
 | P1 | PATCH | `/channels/{channel_id}` | [채널 이름 변경](#channel-manage) | 채널 관리 권한 |
 | P1 | DELETE | `/channels/{channel_id}` | [채널 삭제](#channel-manage) | 채널 관리 권한 |
-| P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 조회 (기본 비활성) | Owner |
-| P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
+| P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지·음성 채널 권한 조회 (기본 비활성) | Owner |
+| P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지·음성 채널 권한 교체·초기화 (기본 비활성) | Owner |
 | P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
 | P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
 | P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
@@ -190,9 +190,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **채널 권한 설정 (R065·R066, 화면 10.13)**
 
-`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 웹은 501을 받으면 편집을 열지 않는다. PP-105에서 채널 목록 숨김을 연결할 때까지 운영 활성화는 보류한다.
+`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 웹은 501을 받으면 편집을 열지 않는다. 채널 목록 숨김은 [PP-105](#channel-manage)에서 연결했다. 운영에서는 [남은 확인](../features/permissions.md#pp-104)이 끝난 뒤 켠다.
 
-- 서버는 채널에서 서버와 소유자를 확인한다. 회원 세션이 없으면 401 `LOGIN_REQUIRED`, 소유자가 아니거나 채널이 없으면 403 `FORBIDDEN`이다. 음성 채널·DM, 접속·발언 규칙이 섞인 채널도 403으로 거절하며 저장값을 건드리지 않는다.
+- 서버는 채널에서 서버와 소유자를 확인한다. 회원 세션이 없으면 401 `LOGIN_REQUIRED`, 소유자가 아니거나 채널이 없으면 403 `FORBIDDEN`이다. DM과 접속·발언 규칙이 섞인 채널도 403으로 거절하며 저장값을 건드리지 않는다.
+- 음성 채널은 읽기 규칙만 받는다. 읽을 수 있으면 들어갈 수 있다. 쓰기 규칙을 보내면 422 `INVALID_REQUEST`다. 저장하면서 읽기 권한을 잃은 사람은 통화에서 나가고 `participant.left`(`reason: access_lost`)를 받는다.
 - GET은 200과 함께 `channel_id`(문자열), `configured`(설정 존재), `is_private`(비공개 여부), `rules`(배열), `version`(현재 설정을 나타내는 문자열)을 반환한다. 미설정은 두 불리언이 false이고 규칙은 빈 배열이다.
 - PUT은 직전 GET 또는 PUT의 `version`과 `operation`을 받는다. 성공하면 200과 함께 GET과 같은 형식으로 저장 결과를 돌려준다. 요청에 서버 ID나 소유자 ID는 보내지 않는다.
 - [replace](../../contracts/server/channel-permissions.request.json)는 `is_private`(boolean), `rules`도 필수다. 목록 전체를 교체한다. 소유자 외의 멤버는 동작마다 개인 → 역할·관리자 → 전체 멤버 순서로 검사한다. 생략한 대상은 다음 단계로 넘어가며, 일치하는 규칙이 끝까지 없으면 거절한다. 일반 채널도 설정이 있는 동안에는 서버 기본값을 적용하지 않는다. 빈 배열은 소유자만 허용한다. 비공개 해제만으로 전체 멤버에게 열리지 않는다.
@@ -206,7 +207,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 **비공개 채널 숨기기, 채널 이름 변경과 삭제 (R063·R064)**
 
 - `GET /servers/{server_id}`는 읽을 수 없는 채널을 아예 넣지 않는다. 음성 채널의 통화 명단과 모집 글도 함께 빠진다. 채널이 모두 가려진 카테고리는 이름도 빼고, 원래 빈 카테고리는 그대로 둔다.
-- 음성 채널은 읽을 수 있으면 들어갈 수 있다. 읽을 수 없으면 `POST /channels/{channel_id}/join`이 403 `FORBIDDEN`이다.
+- 음성 채널은 읽을 수 있으면 들어갈 수 있다. 읽을 수 없으면 `POST /channels/{channel_id}/join`이 403 `FORBIDDEN`이다. 통화 중에 역할 회수나 삭제, 채널 권한 변경으로 읽을 수 없게 되면 바로 내보낸다. 다른 역할이나 개인 허용으로 아직 읽을 수 있으면 남는다.
 - R063과 R064는 소유자, 관리자, 채널 관리가 켜진 역할이 쓴다. 이 권한이 있어도 읽을 수 없는 채널은 바꾸거나 지우지 못한다. 권한이 없을 때와 없는 채널일 때 모두 403 `FORBIDDEN`이다. 화면은 서버 상세의 `can_manage_channels`로 메뉴를 보여 준다.
 - R063은 [새 이름](../../contracts/server/channel-update.request.json)을 받고 200과 [저장한 이름](../../contracts/server/channel-update.response.json)을 돌려준다. 이름은 1~26자이고 앞뒤 공백은 뺀다. 규칙에 맞지 않으면 422 `INVALID_REQUEST`다. 통화 중인 음성 채널이면 방 이름도 바꾸고 `room.updated`를 보낸다.
 - R064는 본문 없이 보내고 204를 받는다. 채널의 글, 알림 설정, 권한 설정을 함께 지우며 되돌릴 수 없다. 통화 중인 음성 채널이면 모두 내보낸다. 서버 초대 링크는 채널에 속하지 않으므로 그대로 둔다.

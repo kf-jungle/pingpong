@@ -46,12 +46,14 @@ async function shot(page, name) {
 }
 
 /** 음성방에 들어가 통화 서버 연결까지 기다리고, 그 연결이 닫힌 시각을 돌려준다. */
-async function enter(page, name) {
+async function enter(page, name, agreed = false) {
   const connected = page.waitForEvent("websocket", (socket) =>
     socket.url().startsWith("ws://localhost:7880"),
   );
   await link(page, name).click();
-  await page.getByRole("button", { name: "동의하고 입장" }).click();
+  // 한 번 동의한 사람은 누르면 바로 들어간다.
+  if (!agreed)
+    await page.getByRole("button", { name: "동의하고 입장" }).click();
   const socket = await connected;
   const closed = new Promise((done) =>
     socket.on("close", () => done(Date.now())),
@@ -127,6 +129,60 @@ try {
   await expect(link(manager, "새벽 배그")).toBeVisible();
   await expect(link(outside, "새벽 배그")).toBeVisible();
 
+  // 권한 화면에서 역할을 빼면 통화 중이던 민재만 나가고, 돌려주면 다시 들어온다.
+  await row.getByRole("button", { name: "운영진 채널 메뉴" }).click();
+  await row.getByRole("link", { name: "권한 설정" }).click();
+  await manager.getByRole("button", { name: "운영진 역할" }).click();
+  const enterable = manager.getByRole("group", { name: "채널 보기와 입장" });
+  async function saveAccess(choice) {
+    await enterable.getByRole("button", { name: choice }).click();
+    await manager.getByRole("button", { name: "변경 저장" }).click();
+    await expect(manager.getByText("채널 권한을 저장했습니다.")).toBeVisible();
+  }
+  const saved = manager
+    .waitForRequest((request) => request.method() === "PUT")
+    .then(() => Date.now());
+  await saveAccess("상속");
+  await expect(
+    member.getByText("채널을 볼 수 있는 권한이 바뀌어서 통화가 끝났어요."),
+  ).toBeVisible();
+  console.log(
+    "권한을 잃고 통화가 끝날 때까지",
+    (await call.closed) - (await saved),
+    "ms",
+  );
+  await expect(link(member, "운영진")).toHaveCount(0);
+  await shot(member, "9-access-lost");
+  await expect(link(manager, "운영진")).not.toContainText("명");
+  await shot(manager, "10-permissions");
+  await saveAccess("허용");
+  await expect(link(member, "운영진")).toBeVisible();
+  const again = await enter(member, "운영진", true);
+
+  // 보고 있던 글 채널도 권한을 잃으면 열린 화면에서 사라진다.
+  const reader = await open(allowed, "channel-text", "c_105_text");
+  await expect(
+    reader.getByRole("heading", { name: "운영 기록" }),
+  ).toBeVisible();
+  const settings = origin + "/api/v1/channels/c_105_text/permissions";
+  const { version } = await (await owner.request.get(settings)).json();
+  const closed = await owner.request.put(settings, {
+    data: { operation: "reset", version },
+  });
+  expect(closed.status()).toBe(200);
+  const revoked = Date.now();
+  // 서버 목록은 5초마다 다시 받는다.
+  await expect(reader.getByText("채널을 찾을 수 없어요.")).toBeVisible({
+    timeout: 10_000,
+  });
+  console.log("열어 둔 글 채널이 사라질 때까지", Date.now() - revoked, "ms");
+  await expect(link(reader, "운영 기록")).toHaveCount(0);
+  const messages = await allowed.request.get(
+    origin + "/api/v1/channels/c_105_text/messages",
+  );
+  expect(messages.status()).toBe(403);
+  await reader.close();
+
   // 휴대폰 너비에서도 맨 아래 채널의 메뉴와 삭제 창이 화면 안에 들어온다.
   await manager.setViewportSize({ width: 375, height: 667 });
   await manager.getByRole("button", { name: "사이드바 열기" }).click();
@@ -175,7 +231,7 @@ try {
     await expect(
       page.getByText("채널이 지워져서 통화가 끝났어요."),
     ).toBeVisible();
-  for (const { closed } of [call, secondCall])
+  for (const { closed } of [again, secondCall])
     console.log("통화가 끝날 때까지", (await closed) - (await sent), "ms");
   for (const page of [member, manager])
     await expect(link(page, "운영진")).toHaveCount(0);

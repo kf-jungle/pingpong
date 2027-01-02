@@ -18,7 +18,7 @@ public record ChannelPermissionResponse(
         List<ChannelPermissionRule> rules,
         String version) {
     static ChannelPermissionResponse from(String channelId, Settings settings) {
-        // 문자 API로 음성 규칙을 읽거나 전체 교체하면서 지우지 않는다.
+        // 읽기·쓰기만 다루는 API로 접속·발언 규칙을 읽거나 전체 교체하면서 지우지 않는다.
         if (settings.grants().stream()
                 .anyMatch(g -> g.action() != Action.READ && g.action() != Action.WRITE))
             throw new ApiException(ErrorCode.FORBIDDEN);

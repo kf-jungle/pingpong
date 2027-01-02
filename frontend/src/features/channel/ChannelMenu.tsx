@@ -76,7 +76,7 @@ export function ChannelMenu({
             <Pencil className="ic" aria-hidden="true" />
             이름 바꾸기
           </button>
-          {owner && channel.type !== "voice" && (
+          {owner && (
             <Link
               className="sy-item"
               to={channelPermissionsPath(serverId, channel.channelId)}

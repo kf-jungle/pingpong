@@ -169,14 +169,18 @@ class ChannelGrants {
                 .update();
     }
 
-    String textServer(String actor, String channelId) {
+    record Owned(String serverId, String type) {}
+
+    /** 소유자가 권한을 정할 수 있는 채널. 음성 채널은 읽을 수 있으면 들어갈 수 있다. */
+    Owned owned(String actor, String channelId) {
         return jdbc.sql(
                         """
-                        SELECT c.server_id FROM channels c JOIN servers s ON s.server_id=c.server_id
-                        WHERE c.channel_id=? AND s.owner_user_id=? AND c.type IN ('text','announcement')
+                        SELECT c.server_id, c.type FROM channels c JOIN servers s ON s.server_id=c.server_id
+                        WHERE c.channel_id=? AND s.owner_user_id=?
+                          AND c.type IN ('text','announcement','voice')
                         """)
                 .params(channelId, actor)
-                .query(String.class)
+                .query(Owned.class)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }

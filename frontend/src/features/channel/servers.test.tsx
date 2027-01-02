@@ -933,20 +933,59 @@ test("채널 소유자만 설정을 열며 비활성 응답을 빈 설정으로 
 
 test.each([
   "",
-  "&channel_id=c_2",
   "&channel_id=c_1&channel_id=c_3",
   "&channel_id=..",
   "&channel_id=c_4",
-])(
-  "주소에 유효한 문자·공지 채널이 하나 없으면 조회하지 않는다 (%s)",
-  async (query) => {
-    const get = vi.fn(() => Response.json(unconfigured));
-    answers["GET " + permissionApi] = get;
-    setup("/screens/channel-settings?server_id=s_1" + query);
-    await screen.findByText("서버에서 문자 또는 공지 채널을 선택해 주세요.");
-    expect(get).not.toHaveBeenCalled();
-  },
-);
+])("주소에 유효한 채널이 하나 없으면 조회하지 않는다 (%s)", async (query) => {
+  const get = vi.fn(() => Response.json(unconfigured));
+  answers["GET " + permissionApi] = get;
+  setup("/screens/channel-settings?server_id=s_1" + query);
+  await screen.findByText("서버에서 채널을 선택해 주세요.");
+  expect(get).not.toHaveBeenCalled();
+});
+
+test("음성 채널은 메뉴에서 권한 화면을 열고, 보기와 입장만 정해 저장한다", async () => {
+  permissionRoster();
+  const empty = { ...unconfigured, channel_id: "c_2" };
+  const rules = [
+    { action: "read", audience: "everyone", target_id: null, allowed: false },
+    { action: "read", audience: "user", target_id: "u_3", allowed: true },
+  ];
+  answers["GET /channels/c_2/permissions"] = () => Response.json(empty);
+  answers["PUT /channels/c_2/permissions"] = () =>
+    Response.json({ ...empty, configured: true, is_private: true, rules });
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  const menu = within(await channels());
+  fireEvent.click(menu.getByRole("button", { name: "음성 1 채널 메뉴" }));
+  fireEvent.click(menu.getByRole("link", { name: "권한 설정" }));
+
+  fireEvent.click(await screen.findByRole("switch", { name: "비공개 채널" }));
+  // 저장하면 통화가 끊기는 사람이 있다는 것을 미리 알린다.
+  expect(screen.getByText(/저장하는 순간 통화에서 나갑니다/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "구름#0003 개인" }));
+  expect(screen.queryByRole("group", { name: "메시지 쓰기" })).toBeNull();
+  expect(screen.queryByText(/메시지를 쓸 수/)).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "채널 보기와 입장" })).getByRole(
+      "button",
+      { name: "허용" },
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+  await screen.findByText("채널 권한을 저장했습니다.");
+  expect(calls).toEqual([
+    [
+      "PUT /channels/c_2/permissions",
+      {
+        operation: "replace",
+        version: empty.version,
+        is_private: true,
+        rules,
+      },
+    ],
+  ]);
+});
 
 test("채널 생성이 가능해도 소유자가 아니면 설정을 요청하지 않는다", async () => {
   const get = vi.fn(() => Response.json(unconfigured));

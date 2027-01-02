@@ -2,6 +2,7 @@ package com.pingpong.api.member;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.ChannelCalls;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -12,10 +13,12 @@ class ServerMemberService {
     private final JdbcClient jdbc;
 
     private final ServerAccess access;
+    private final ChannelCalls calls;
 
-    ServerMemberService(JdbcClient jdbc, ServerAccess access) {
+    ServerMemberService(JdbcClient jdbc, ServerAccess access, ChannelCalls calls) {
         this.access = access;
         this.jdbc = jdbc;
+        this.calls = calls;
     }
 
     // 조회 도중 멤버가 떠나거나 권한이 바뀌어도 응답 전체가 같은 시점을 보도록 한 번에 읽는다.
@@ -102,5 +105,7 @@ class ServerMemberService {
                 .param("target", userId)
                 .param("role", roleId)
                 .update();
+        // 역할을 받아도 그 역할의 거부 규칙 때문에 못 보게 되는 채널이 있을 수 있다.
+        calls.leaveHidden(serverId);
     }
 }
