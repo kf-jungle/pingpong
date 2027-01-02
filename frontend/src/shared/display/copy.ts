@@ -44,6 +44,136 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "接続中は選択した状態がフレンドと同じサーバーのメンバーに表示されます。ブロック関係の相手には表示されません。接続時刻は保存しません。",
       "在线时好友和同一服务器的成员可见您选择的状态。双方存在屏蔽关系时不可见。不保存连接时间。",
     ],
+  "타임아웃 해제": ["Remove timeout", "タイムアウトを解除", "解除禁言"],
+  "서버 나가기": ["Leave server", "サーバーを退出", "退出服务器"],
+  "초대받은 사람만 들어올 수 있어요. 차단 중에는 초대가 있어도 가입할 수 없어요.":
+    [
+      "Only invited people can join. Banned members cannot join even with an invite.",
+      "招待された人のみ参加できます。ブロック中は招待があっても参加できません。",
+      "仅限受邀用户加入。被封禁的成员即使收到邀请也无法加入。",
+    ],
+  "로그인한 회원은 초대 없이 가입하고 지금까지 나눈 대화도 볼 수 있어요. 내보낸 멤버는 다시 가입할 수 있지만, 차단한 멤버는 해제 전까지 가입할 수 없어요.":
+    [
+      "Signed-in users can join without an invite and read past messages. Removed members can rejoin, but banned members must wait until the ban is lifted.",
+      "ログイン済みのユーザーは招待なしで参加し、過去の会話を読めます。退出させたメンバーは再参加できますが、ブロック中は解除されるまで参加できません。",
+      "已登录的用户无需邀请即可加入并查看历史消息。被移出的成员可重新加入，被封禁的成员须先解除封禁。",
+    ],
+  "나중에 멤버 관리에서 서버를 나갈 수 있어요.": [
+    "You can leave later from Manage members.",
+    "後でメンバー管理から退出できます。",
+    "之后可在成员管理中退出服务器。",
+  ],
+  "'{0}' 서버에 들어갈까요? 나중에 멤버 관리에서 서버를 나갈 수 있어요.": [
+    "Join “{0}”? You can leave later from Manage members.",
+    "「{0}」に参加しますか？後でメンバー管理から退出できます。",
+    "加入“{0}”服务器吗？之后可在成员管理中退出服务器。",
+  ],
+  타임아웃: ["Timeout", "タイムアウト", "禁言"],
+  "공개 서버는 다시 가입할 수 있고, 비공개 서버는 유효한 초대가 필요해요. 타임아웃은 재가입해도 만료될 때까지 유지돼요.":
+    [
+      "Members can rejoin public servers. Private servers require a valid invite. Rejoining does not end a timeout early.",
+      "公開サーバーには再参加できます。非公開サーバーには有効な招待が必要です。再参加してもタイムアウトは期限まで続きます。",
+      "公开服务器可重新加入，私密服务器需要有效邀请。重新加入后，禁言仍会持续至到期。",
+    ],
+  "선택한 기간 동안 메시지를 보내거나 반응과 고정을 변경할 수 없어요. 이미 타임아웃 중이면 지금부터 다시 계산해요.":
+    [
+      "The member cannot send messages or change reactions or pins during the timeout. An existing timeout restarts now.",
+      "指定期間中はメッセージの送信、リアクションやピン留めの変更ができません。既にタイムアウト中の場合は今から再計算します。",
+      "禁言期间无法发送消息或更改表情回应和置顶状态。已有的禁言将从现在重新计时。",
+    ],
+  "기존 역할에서 허용한 범위 안에서 채팅을 다시 쓸 수 있어요.": [
+    "The member can send messages again wherever their roles allow.",
+    "現在のロールで許可された範囲で再び投稿できます。",
+    "成员可在现有角色允许的范围内恢复发言。",
+  ],
+  "서버에서 내보내요. 다시 가입하면 일반 멤버로 참여하게 돼요.": [
+    "This removes the member from the server. They return as a regular member if they rejoin.",
+    "サーバーから退出させます。再参加すると一般メンバーになります。",
+    "将该成员移出服务器。重新加入后将成为普通成员。",
+  ],
+  "서버와 채팅 기록에 접근할 수 없고 초대를 받아도 재가입할 수 없어요. 타임아웃은 종료돼요.":
+    [
+      "The member loses access to the server and chat history and cannot rejoin even with an invite. Any timeout ends.",
+      "サーバーやチャット履歴にアクセスできなくなり、招待があっても再参加できません。タイムアウトは終了します。",
+      "该成员将无法访问服务器和聊天记录，即使收到邀请也无法重新加入。禁言将结束。",
+    ],
+  "차단을 해제하면 남아 있는 기존 역할에서 허용한 범위 안에서만 다시 접근할 수 있어요.":
+    [
+      "Unbanning restores only the access allowed by the remaining roles.",
+      "ブロック解除後は、残っているロールが許可する範囲でのみアクセスできます。",
+      "解除封禁后，仅恢复剩余角色允许的访问权限。",
+    ],
+  "서버에서 나가면 역할이 삭제돼요.": [
+    "Leaving the server removes your roles.",
+    "サーバーを退出するとロールが削除されます。",
+    "退出服务器后，你的角色将被移除。",
+  ],
+  "10분": ["10 minutes", "10分", "10分钟"],
+  "1시간": ["1 hour", "1時間", "1小时"],
+  하루: ["1 day", "1日", "1天"],
+  일주일: ["1 week", "1週間", "1周"],
+  "{0} 나가기": ["Leave {0}", "{0}から退出", "退出{0}"],
+  "{0} 님 {1}": ["{1} · {0}", "{0}さんの{1}", "{1} · {0}"],
+  제재: ["Moderate", "モデレーション", "处罚"],
+  "조치 선택": ["Choose action", "操作を選択", "选择操作"],
+  "타임아웃 기간": ["Timeout duration", "タイムアウト期間", "禁言时长"],
+  "사유를 입력해 주세요 (최대 500자)": [
+    "Enter a reason (up to 500 characters)",
+    "理由を入力してください（500文字以内）",
+    "请输入原因（最多500字）",
+  ],
+  "선택 입력 (최대 500자)": [
+    "Optional (up to 500 characters)",
+    "任意（500文字以内）",
+    "选填（最多500字）",
+  ],
+  "통화 종료와 음성 발언 제한, 감사 로그 연동은 아직 지원하지 않아요.": [
+    "Ending calls, restricting voice chat and recording audit logs are not yet supported.",
+    "通話の終了、音声発言の制限、監査ログの連携にはまだ対応していません。",
+    "暂不支持结束通话、限制语音发言及接入审计日志。",
+  ],
+  "이미 처리됐거나 상태가 달라졌어요.": [
+    "This action was already applied or the status changed.",
+    "処理済みか、状態が変わりました。",
+    "操作已完成或状态已更改。",
+  ],
+  "조치와 기간, 사유를 확인해 주세요.": [
+    "Check the action, duration and reason.",
+    "操作、期間、理由を確認してください。",
+    "请检查操作、时长和原因。",
+  ],
+  "서버로 돌아가기": ["Back to server", "サーバーに戻る", "返回服务器"],
+  "서버 관리": ["Manage server", "サーバー管理", "服务器管理"],
+  "조치를 처리하고 있어요.": ["Applying action…", "処理中です。", "正在处理…"],
+  "최신 목록에서 처리 여부를 확인해 주세요.": [
+    "Check the latest list to see if the action took effect.",
+    "最新の一覧で処理結果を確認してください。",
+    "请在最新列表中确认操作结果。",
+  ],
+  "서버에 조치를 반영했어요. 통화 종료와 음성 발언 제한, 감사 로그는 아직 연동되지 않았어요.":
+    [
+      "Action applied. Ending calls, restricting voice chat and recording audit logs are not yet supported.",
+      "操作を適用しました。通話の終了、音声発言の制限、監査ログの連携にはまだ対応していません。",
+      "操作已生效。暂不支持结束通话、限制语音发言及接入审计日志。",
+    ],
+  "차단 목록을 불러오는 중이에요.": [
+    "Loading ban list…",
+    "ブロック一覧を読み込んでいます。",
+    "正在加载封禁列表…",
+  ],
+  "차단한 멤버가 없어요.": [
+    "No banned members.",
+    "ブロック中のメンバーはいません。",
+    "没有被封禁的成员。",
+  ],
+  "차단한 멤버": ["Banned members", "ブロック中のメンバー", "已封禁成员"],
+  이름: ["Name", "名前", "名称"],
+  관리: ["Manage", "管理", "管理"],
+  "타임아웃 종료 시각 ·": [
+    "Timeout ends ·",
+    "タイムアウト終了 ·",
+    "禁言结束时间 ·",
+  ],
   임시방: ["Temporary room", "一時ルーム", "临时房间"],
   " 외 {0}명": [" and {0} more", " ほか{0}人", " 等另 {0} 人"],
   개: ["items", "件", "个"],

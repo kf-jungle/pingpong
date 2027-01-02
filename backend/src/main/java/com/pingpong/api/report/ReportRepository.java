@@ -2,6 +2,7 @@ package com.pingpong.api.report;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.ServerAccess;
 import com.pingpong.api.report.CreateReportRequest.ContextType;
 import com.pingpong.api.report.CreateReportRequest.TargetType;
 import java.sql.Timestamp;
@@ -18,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 class ReportRepository {
     private final JdbcClient db;
 
-    ReportRepository(JdbcClient db) {
+    private final ServerAccess access;
+
+    ReportRepository(JdbcClient db, ServerAccess access) {
+        this.access = access;
         this.db = db;
     }
 
@@ -46,7 +50,8 @@ class ReportRepository {
     }
 
     boolean serverMember(String serverId, String userId) {
-        return db.sql("SELECT 1 FROM server_members WHERE server_id = ? AND user_id = ? FOR SHARE")
+        access.holdPermissions(serverId);
+        return db.sql("SELECT 1 FROM server_member_access WHERE server_id = ? AND user_id = ?")
                 .params(serverId, userId)
                 .query(Integer.class)
                 .optional()
@@ -116,14 +121,19 @@ class ReportRepository {
                 .optional();
     }
 
-    // 권한 판정 후 탈퇴가 먼저 반영되지 않게 소속 행을 잠근다. 실제 읽기 판정은 ChannelAccess를 따른다.
+    // 채널 신고는 서버 잠금 후 활성 회원인지 다시 확인한다. DM은 기존 참여자 행을 잠근다.
     boolean lockMembership(String channel, String user) {
+        db.sql("SELECT server_id FROM channels WHERE channel_id=? AND server_id IS NOT NULL")
+                .param(channel)
+                .query(String.class)
+                .optional()
+                .ifPresent(access::holdPermissions);
         return db.sql(
                         """
                         SELECT EXISTS (
-                            SELECT 1 FROM channels c JOIN server_members m USING (server_id)
+                            SELECT 1 FROM channels c JOIN server_member_access m USING (server_id)
                             WHERE c.channel_id = :channel AND m.user_id = :user
-                            FOR SHARE OF c,m
+                            FOR SHARE OF c
                         ) OR EXISTS (
                             SELECT 1 FROM channels c JOIN dm_members d USING (channel_id)
                             WHERE c.channel_id = :channel AND c.server_id IS NULL AND d.user_id = :user

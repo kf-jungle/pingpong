@@ -45,7 +45,7 @@ export function RulesDialog({
             setAgreed(checked ? server.rulesVersion : undefined);
           }}
         />
-        <p>{t("서버에서 나가는 기능은 아직 없어요.")}</p>
+        <p>{t("나중에 멤버 관리에서 서버를 나갈 수 있어요.")}</p>
         {error != null && <p role="alert">{t(publicJoinError(error))}</p>}
         <button
           type="button"

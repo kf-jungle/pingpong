@@ -28,6 +28,7 @@ import { ApiError } from "../../shared/api/client";
 import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
 import { listMembers } from "../moderation/memberApi";
 import { useMember } from "../account/account";
+import { usePreferences } from "../settings/usePreferences";
 import type { Target } from "../settings/notifications";
 import type { Navigation } from "../workspace/serverRooms";
 import {
@@ -217,13 +218,52 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
-  const roster = useQuery({
+  const roster = useQuery<Awaited<ReturnType<typeof listMembers>>>({
     queryKey: ["chat-members", user, server],
+    // 읽기 전용 공지에서는 관리자가 일찍 해제해도 can_write가 바뀌지 않는다.
+    refetchInterval: ({ state }) =>
+      server && state.data?.members.find((m) => m.userId === user)?.timeoutUntil
+        ? 30_000
+        : false,
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
     gcTime: 0,
     retry: false,
   });
   const members = roster.data?.members;
+  const {
+    query: { refetch: refreshAccess },
+  } = usePreferences({ enabled: !!server, watchChat: !!server });
+  const timeoutUntil = members?.find((m) => m.userId === user)?.timeoutUntil;
+  const refreshRoster = roster.refetch;
+  const previousWrite = useRef(channelWritable);
+  useEffect(() => {
+    // 타임아웃이 새로 걸리면 최신 종료 시각을 명단에서 읽는다.
+    if (server && previousWrite.current && !channelWritable)
+      void refreshRoster({ cancelRefetch: false });
+    previousWrite.current = channelWritable;
+  }, [server, channelWritable, refreshRoster]);
+  useEffect(() => {
+    if (!server || !timeoutUntil) return;
+    const delay = Date.parse(timeoutUntil) - Date.now();
+    if (delay <= 0) return;
+    // 화면의 시계로 권한을 부여하지 않고 만료 시점에 서버 판정을 다시 받는다.
+    const timer = window.setTimeout(
+      () => {
+        void refreshAccess();
+        void refreshRoster();
+      },
+      Math.min(delay + 250, 604801000),
+    );
+    return () => window.clearTimeout(timer);
+  }, [server, timeoutUntil, refreshAccess, refreshRoster]);
+  useEffect(() => {
+    if (
+      server &&
+      history.error instanceof ApiError &&
+      history.error.status === 403
+    )
+      void refreshAccess();
+  }, [server, history.error, refreshAccess]);
   const names = useMemo(
     () => new Map(members?.map((m) => [m.userId, m.nickname])),
     [members],
@@ -313,8 +353,19 @@ function Timeline({
       ),
     [history.data, live, deleted],
   );
-  const activity = useActivity(user, channel, messages, appendLive);
+  const activity = useActivity(
+    user,
+    channel,
+    messages,
+    appendLive,
+    timeoutUntil,
+  );
   const pins = activity.pins;
+  useEffect(() => {
+    // 읽기 전용 채널에서는 타임아웃이 시작돼도 작성 권한이 바뀌지 않는다.
+    if (server && pins?.canReact === false && !timeoutUntil)
+      void refreshRoster({ cancelRefetch: false });
+  }, [server, pins?.canReact, timeoutUntil, refreshRoster]);
   const [target, setTarget] = useState("");
   const navigation = useRef<AbortController | null>(null);
   useEffect(() => () => navigation.current?.abort(), []);
@@ -430,6 +481,8 @@ function Timeline({
       const denied = error instanceof ApiError && error.status === 403;
       // 상대가 차단했거나 내가 나간 대화다. 다시 읽어 입력창이나 대화를 닫는다.
       if (denied && !server) void history.refetch();
+      // 타임아웃이나 차단으로 막혔을 수 있다. 쓰기 권한을 다시 읽는다.
+      if (denied && server) void refreshAccess();
       const reason = denied
         ? server
           ? "이 채널에 쓸 권한이 없어요."
@@ -602,6 +655,7 @@ function Timeline({
               m={m}
               user={user}
               canReact={pins.canReact}
+              canRemove={pins.canReact || !server}
               toggle={(emoji) => void activity.react(m, emoji)}
             />
           );

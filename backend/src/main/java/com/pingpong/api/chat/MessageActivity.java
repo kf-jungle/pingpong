@@ -4,6 +4,7 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.member.ServerRoleDelegations;
 import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelAccess.ServerReader;
 import com.pingpong.api.server.ChannelPermission;
 import java.util.List;
 import java.util.Map;
@@ -42,24 +43,37 @@ class MessageActivity {
         return emoji;
     }
 
-    private Optional<String> read(String user, String channel) {
-        var server = activity.server(channel);
-        if (server.isPresent()) messages.lockChannel(channel, user);
-        else messages.lockConversation(channel, user);
+    private Optional<ServerReader> read(String user, String channel) {
+        if (activity.server(channel).isPresent()) {
+            messages.lockChannel(channel, user);
+            return Optional.of(access.requireServerReader(user, channel));
+        }
+        messages.lockConversation(channel, user);
         access.require(user, channel, ChannelPermission.READ);
+        return Optional.empty();
+    }
+
+    private Optional<ServerReader> requireChange(String user, String channel, boolean add) {
+        var server = read(user, channel);
+        if (server.map(ServerReader::timedOut).orElse(false))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        // 차단된 DM에서도 기존 반응 취소와 고정 해제는 허용한다.
+        if (add && server.isEmpty()) access.require(user, channel, ChannelPermission.WRITE);
         return server;
     }
 
-    private boolean canPin(String user, Optional<String> server) {
-        return server.map(s -> activity.owner(user, s) || roles.canPin(user, s)).orElse(true);
+    private boolean canPin(String user, Optional<ServerReader> server) {
+        return server.map(s -> s.owner() || roles.canPin(user, s.serverId())).orElse(true);
     }
 
     record Pins(List<MessageResponse> items, boolean canPin, boolean canUnpin, boolean canReact) {}
 
     Pins pins(String user, String channel) {
         var server = read(user, channel);
-        boolean manage = canPin(user, server);
-        boolean canAdd = server.isPresent() || access.can(user, channel, ChannelPermission.WRITE);
+        boolean manage = !server.map(ServerReader::timedOut).orElse(false) && canPin(user, server);
+        boolean canAdd =
+                server.map(s -> !s.timedOut())
+                        .orElseGet(() -> access.can(user, channel, ChannelPermission.WRITE));
         return new Pins(
                 activity.decorate(user, messages.pins(channel)), manage && canAdd, manage, canAdd);
     }
@@ -75,8 +89,7 @@ class MessageActivity {
     }
 
     void react(String user, String channel, String id, String input, boolean add) {
-        var server = read(user, channel);
-        if (add && server.isEmpty()) access.require(user, channel, ChannelPermission.WRITE);
+        requireChange(user, channel, add);
         String emoji = normalize(input);
         long version = activity.target(channel, id, true).version() + 1;
         if (!activity.react(user, id, emoji, add, version)) return;
@@ -108,9 +121,8 @@ class MessageActivity {
     }
 
     void pin(String user, String channel, String id, boolean add) {
-        var server = read(user, channel);
+        var server = requireChange(user, channel, add);
         if (!canPin(user, server)) throw new ApiException(ErrorCode.FORBIDDEN);
-        if (add && server.isEmpty()) access.require(user, channel, ChannelPermission.WRITE);
         // 서로 다른 글을 동시에 고정해도 채널당 10개를 넘지 않게 한도 확인 전에 직렬화한다.
         messages.lockHead(channel);
         if (!Set.of("TEXT", "ROOM_INVITE").contains(activity.target(channel, id, true).type()))

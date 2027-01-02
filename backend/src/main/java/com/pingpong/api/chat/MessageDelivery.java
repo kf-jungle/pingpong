@@ -99,7 +99,7 @@ class MessageDelivery {
         return db.sql(
                         """
                         SELECT m.user_id, false AS in_group
-                        FROM channels c JOIN server_members m USING(server_id)
+                        FROM channels c JOIN server_member_access m USING(server_id)
                         WHERE c.channel_id=:channel
                         UNION ALL
                         SELECT d.user_id, true

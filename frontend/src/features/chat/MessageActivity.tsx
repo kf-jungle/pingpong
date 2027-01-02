@@ -163,6 +163,7 @@ type Props = {
   m: ChatMessage;
   user: string;
   canReact: boolean;
+  canRemove: boolean;
   toggle: (emoji: string) => void;
 };
 function PersonList({
@@ -257,6 +258,7 @@ function Chip({
   user,
   r,
   canReact,
+  canRemove,
   toggle,
   show,
 }: Props & { r: Reaction; show: () => void }) {
@@ -285,7 +287,7 @@ function Chip({
     >
       <button
         aria-pressed={r.mine}
-        disabled={!canReact && !r.mine}
+        disabled={r.mine ? !canRemove : !canReact}
         onClick={() => toggle(r.emoji)}
       >
         {r.emoji} {r.count}

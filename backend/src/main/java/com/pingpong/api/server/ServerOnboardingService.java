@@ -103,8 +103,8 @@ class ServerOnboardingService {
                                 UPDATE server_members m
                                 SET seen_rules_version = greatest(
                                     m.seen_rules_version, least(:version, s.rules_version))
-                                FROM servers s
-                                WHERE s.server_id = m.server_id
+                                FROM servers s JOIN server_member_access a USING (server_id)
+                                WHERE s.server_id = m.server_id AND a.user_id = m.user_id
                                   AND m.server_id = :server AND m.user_id = :user
                                 """)
                         .param("version", version)

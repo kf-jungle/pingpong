@@ -113,13 +113,6 @@ class MessageActivityRepository {
                 .optional();
     }
 
-    boolean owner(String user, String server) {
-        return db.sql("SELECT owner_user_id=? FROM servers WHERE server_id=?")
-                .params(user, server)
-                .query(Boolean.class)
-                .single();
-    }
-
     Optional<String> current(String id) {
         return db.sql(
                         "SELECT message_id FROM messages WHERE pin_target=? AND unpinned_at IS NULL AND deleted_at IS NULL")

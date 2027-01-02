@@ -126,15 +126,24 @@ class MessageRepository {
     }
 
     void lockChannel(String channel, String user) {
-        // 권한 확인과 실제 접근 사이에 소속이 삭제되거나 채널이 바뀌지 않도록 한다.
+        // 강퇴·차단과 같은 순서로 서버를 먼저 잠그고, 대기가 끝난 뒤 새 스냅샷에서 소속을 확인한다.
+        String server =
+                db.sql(
+                                """
+                                SELECT s.server_id FROM servers s JOIN channels c USING(server_id)
+                                WHERE c.channel_id=? FOR SHARE OF s
+                                """)
+                        .param(channel)
+                        .query(String.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
         if (db.sql(
                         """
-                        SELECT 1 FROM channels c JOIN server_members m ON m.server_id=c.server_id
-                        JOIN servers s ON s.server_id=c.server_id
-                        WHERE c.channel_id=? AND m.user_id=? AND c.type IN ('text','announcement')
-                        FOR SHARE OF c,m,s
+                        SELECT 1 FROM channels c JOIN server_member_access m USING(server_id)
+                        WHERE c.server_id=? AND c.channel_id=? AND m.user_id=? AND c.type IN ('text','announcement')
+                        FOR SHARE OF c
                         """)
-                .params(channel, user)
+                .params(server, channel, user)
                 .query(Integer.class)
                 .optional()
                 .isEmpty()) throw new ApiException(ErrorCode.FORBIDDEN);

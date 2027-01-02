@@ -15,6 +15,7 @@ export function useActivity(
   channel: string,
   messages: ChatMessage[],
   append: (items: ChatMessage[]) => void,
+  timeoutUntil?: string | null,
 ) {
   const [error, setError] = useState("");
   const pending = useRef(new Set<string>());
@@ -23,7 +24,7 @@ export function useActivity(
     current.current = messages;
   }, [messages]);
   const pins = useQuery({
-    queryKey: ["pins", user, channel],
+    queryKey: ["pins", user, channel, timeoutUntil ?? null],
     queryFn: ({ signal }) => getPins(channel, signal),
     retry: false,
     gcTime: 0,
@@ -111,6 +112,7 @@ export function useActivity(
         await sync(m);
     } catch (e) {
       setError(problem(e));
+      void refetch();
     } finally {
       pending.current.delete(m.id);
     }

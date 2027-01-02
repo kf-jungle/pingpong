@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
 import { GameCover } from "../party/GameCover";
 import { GameTabs } from "../party/GameTabs";
-import { gameName, languages } from "../room/roomApi";
+import { entryOutcomeUnknown, gameName, languages } from "../room/roomApi";
 import {
   discoverServers,
   joinPublicServer,
@@ -59,11 +59,15 @@ function Search({ userId }: { userId: string }) {
     gcTime: 0,
   });
   const mine = useServers();
-  const joined = (serverId?: string) =>
-    mine.data?.some((my) => my.serverId === serverId);
   const join = useServerJoin((server: PublicServer) =>
     joinPublicServer(server, userId),
   );
+  // 가입 처리 중이거나 거절된 서버는 이전 명단으로 열지 않는다. 응답 유실만 명단으로 복구한다.
+  const joined = (serverId?: string) =>
+    !(
+      join.variables?.serverId === serverId &&
+      (join.isPending || (join.isError && !entryOutcomeUnknown(join.error)))
+    ) && mine.data?.some((my) => my.serverId === serverId);
   const busy = join.isPending || join.isSuccess;
   // 규칙을 읽고 있는 서버. 목록에서 찾아 그사이 바뀐 규칙이 바로 보이게 한다.
   const [reading, setReading] = useState<string>();
@@ -85,11 +89,10 @@ function Search({ userId }: { userId: string }) {
       setReading(server.serverId);
       return;
     }
-    // 들어간 뒤에는 되돌릴 수 없어서 잘못 누른 것인지 한 번 묻는다.
     if (
       !window.confirm(
         t(
-          "'{0}' 서버에 들어갈까요? 서버에서 나가는 기능은 아직 없어요.",
+          "'{0}' 서버에 들어갈까요? 나중에 멤버 관리에서 서버를 나갈 수 있어요.",
           server.name,
         ),
       )
