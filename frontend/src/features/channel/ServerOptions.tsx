@@ -77,6 +77,7 @@ function Options({
     ...(game !== server.game && { game }),
     ...(visibility !== server.visibility && { visibility }),
   };
+  const changed = Object.keys(changes).length > 0;
   function change(value: ServerChanges) {
     save.reset();
     setEdit({ ...edit, ...value });
@@ -136,25 +137,20 @@ function Options({
             : "로그인한 회원 누구나 찾아서 들어오고, 지금까지 나눈 대화도 볼 수 있어요. 들어온 사람을 내보내는 기능은 아직 없어요."}
         </p>
       </div>
-      <button
-        type="submit"
-        className="btn pri"
-        disabled={locked || Object.keys(changes).length === 0}
-      >
+      <button type="submit" className="btn pri" disabled={locked || !changed}>
         {save.isPending ? "저장하는 중…" : "저장"}
       </button>
-      {outdated ? (
+      {save.isPending ? null : outdated ? (
         <Retry
           text="지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요."
-          retry={() => {
-            save.reset();
-            refetch();
-          }}
+          retry={refetch}
         />
+      ) : save.error && changed ? (
+        <p role="alert">저장하지 못했어요. {serverError(save.error)}</p>
       ) : (
-        save.error && <p role="alert">{serverError(save.error)}</p>
+        // 응답이 끊겼어도 다시 받은 값이 보낸 값과 같으면 저장된 것이다.
+        (save.isSuccess || save.error) && <p role="status">저장했어요.</p>
       )}
-      {save.isSuccess && <p role="status">저장했어요.</p>}
     </form>
   );
 }

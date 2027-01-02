@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -208,6 +209,24 @@ test("가입한 뒤 응답만 끊기면 내 서버와 알림 설정을 다시 �
   await screen.findByText(/서버에 들어갔어요/);
   expect(screen.queryByText(/서버에 연결할 수 없어요/)).toBeNull();
   expect(settings).toHaveBeenCalled();
+});
+
+test("가입한 서버가 목록에서 사라져도 안내에서 바로 연다", async () => {
+  answers["POST /servers/s_2/join"] = () => {
+    const { items } = contract("list.response");
+    answers["GET /servers"] = () =>
+      Response.json({ items: [...items, { ...items[0], server_id: "s_2" }] });
+    answers["GET /discover/servers"] = () => Response.json({ items: [] });
+    throw new TypeError("Failed to fetch");
+  };
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
+  );
+  await screen.findByText("아직 공개 서버가 없어요.");
+  fireEvent.click(await screen.findByRole("link", { name: "서버 열기" }));
+  expect(location.search).toContain("server_id=s_2");
 });
 
 test("가입하는 동안 찾는 조건을 바꿀 수 없고 끝나면 새 서버로 간다", async () => {
@@ -424,12 +443,56 @@ test("공개한 뒤 응답과 다시 받기가 모두 실패하면 지금 값을
   await waitFor(() => expect(choice("비공개").disabled).toBe(false));
   expect(choice("공개").checked).toBe(true);
   expect(form.queryByRole("alert")).toBeNull();
+  // 다시 받은 값으로 저장된 것을 확인했다.
+  await form.findByText("저장했어요.");
 
   calls.length = 0;
   answers["PATCH /servers/s_1"] = () =>
     Response.json({ ...saved, visibility: "private" });
   fireEvent.click(choice("비공개"));
+  expect(form.queryByText("저장했어요.")).toBeNull();
   fireEvent.click(save);
   await form.findByText("저장했어요.");
   expect(calls).toEqual([["PATCH /servers/s_1", { visibility: "private" }]]);
+});
+
+test("저장하는 동안 다시 받기가 실패해도 저장이 끝나기 전에 잠금을 풀 수 없다", async () => {
+  let finish!: (response: Response) => void;
+  answers["PATCH /servers/s_1"] = () =>
+    new Promise((resolve) => (finish = resolve));
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  fireEvent.click(form.getByRole("radio", { name: "공개" }));
+  fireEvent.click(form.getByRole("button", { name: "저장" }));
+  await form.findByRole("button", { name: "저장하는 중…" });
+  answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByText("채널을 불러오지 못했어요.");
+  expect(form.queryByRole("button", { name: "다시 시도" })).toBeNull();
+
+  const saved = { ...contract("update.response"), visibility: "public" };
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, server: saved });
+  finish(Response.json(saved));
+  await form.findByText("저장했어요.");
+});
+
+test("비공개로 저장하지 못했으면 지금 값을 다시 받은 뒤에도 알린다", async () => {
+  const server = { ...detail.server, visibility: "public" };
+  const current = () => Response.json({ ...detail, server });
+  answers["GET /servers/s_1"] = current;
+  answers["PATCH /servers/s_1"] = () => {
+    answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+    return fail("INTERNAL_ERROR", 500)();
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "저장" });
+  fireEvent.click(form.getByRole("radio", { name: "비공개" }));
+  fireEvent.click(save);
+  await form.findByText(/지금 설정을 확인하지 못했어요/);
+  answers["GET /servers/s_1"] = current;
+  fireEvent.click(form.getByRole("button", { name: "다시 시도" }));
+  await form.findByText(/저장하지 못했어요/);
+  expect(save.disabled).toBe(false);
 });
