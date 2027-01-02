@@ -409,6 +409,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 |---|---|---|---|---|
 | `values.before` | integer | O | 변경 전 음량 | 명세 |
 | `values.after` | integer | O | 변경 후 음량 | 명세 |
+| `values.muted` | boolean | X | 그 사람을 음소거해 두었는지. 음량을 바꿔도 음소거는 풀리지 않는다. 없으면 `false`. `client.command_result`에만 있다 | 현재 구현 |
 
 ```json
 [
@@ -431,13 +432,39 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
       "ok": true,
       "values": {
         "before": 80,
-        "after": 40
+        "after": 40,
+        "muted": false
       },
       "code": null,
       "read_aloud": true
     }
   }
 ]
+```
+
+**팀원 한 명 음소거**: "3번 잠깐 뮤트해 줘"
+
+`client.command`의 `args`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `args.target_participant_id` | string | O | 소리를 끄거나 켤 참여자 ID | 현재 구현 |
+| `args.muted` | boolean | O | 음소거하면 `true`, 해제하면 `false` | 현재 구현 |
+
+정해 둔 음량은 바꾸지 않는다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
+```json
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_3",
+    "name": "set_muted",
+    "args": {
+      "target_participant_id": "p_2",
+      "muted": true
+    }
+  }
+}
 ```
 
 **원음 청취 전환**: "일본어 원음도 같이 들려줘"

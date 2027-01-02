@@ -292,9 +292,12 @@ test('14 승인과 실행의 요청·결과 ID가 맞고 방 알림에는 개인
   checkFields('commands.reply', event('agent.reply'));
   checkFields('commands.meaning', event('agent.reply').values);
   const volume = event('client.command', 'set_volume');
+  const mute = event('client.command', 'set_muted');
   const original = event('client.command', 'set_original_audio');
   checkFields('commands.command', volume);
   checkFields('commands.volume', volume.args);
+  checkFields('commands.command', mute);
+  checkFields('commands.mute', mute.args);
   checkFields('commands.command', original);
   checkFields('commands.original', original.args);
   checkFields('commands.result', event('client.command_result'));

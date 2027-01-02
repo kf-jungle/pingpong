@@ -526,6 +526,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 명령 | 예시 발화 | 인자 | 실행 위치 | 권한 | 확인 |
 |---|---|---|---|---|---|
 | `set_volume` | "Alex 목소리 절반으로 줄여 줘" | `target_participant_id`, `mode`, `value` | 브라우저 | Participant | - |
+| `set_muted` | "3번 잠깐 뮤트해 줘" | `target_participant_id`, `muted` | 브라우저 | Participant | - |
 | `set_original_audio` | "일본어 원음도 같이 들려줘" | `lang`, `on` | 브라우저 | Participant | - |
 | `get_invite_code` | "우리 방 코드 알려줘" | 없음 | Spring Boot | `room_code_view` (기본 방장) | - |
 | `upsert_room_glossary` | "눕혔다는 처치가 아니라 기절이야" | `source_text`, `source_lang`, `meaning` | Spring Boot | 등록은 Participant, 수정은 `glossary_edit` (기본 참여자 모두) | O |
@@ -537,6 +538,8 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `set_volume` | `target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
 | `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율), `set`(정한 음량으로 맞춤) | 현재 구현 |
 | `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반. `set`이면 바꾼 뒤의 음량(%). “원래대로”는 100 | 현재 구현 |
+| `set_muted` | `target_participant_id` | string | O | 소리를 끄거나 켤 참여자 ID | 현재 구현 |
+| `set_muted` | `muted` | boolean | O | 음소거하면 `true`, 해제하면 `false` | 현재 구현 |
 | `set_original_audio` | `lang` | string | O | 원음을 들을 언어 | 명세 |
 | `set_original_audio` | `on` | boolean | O | 원음 청취 여부 | 명세 |
 | `upsert_room_glossary` | `source_text` | string | O | 원래 표현 | 명세 |
@@ -549,6 +552,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 - `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
 - 권한 범위는 `GET /rooms/{room_id}`의 `permissions`와 같은 값을 쓰고 Spring Boot가 확인. 방장이 바꾸는 기능은 P1
 - `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다. 다른 참여자가 한 명뿐인 방에서 이름을 말하지 않으면 되묻지 않고 그 사람에게 적용한다.
+- `set_muted`도 대상을 같은 방법으로 정한다. 정해 둔 음량은 그대로 두므로 해제하면 원래 음량으로 돌아온다. 음소거한 사람의 음량을 바꿔도 음소거는 풀리지 않으며, 그때는 아직 음소거 중이라고 함께 답한다. 모두를 한 번에 음소거하거나 자기 마이크를 끄는 명령은 없다.
 
 **명령을 듣고 답하는 순서**
 
@@ -607,11 +611,11 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 | 필드 | 값 |
 |---|---|
-| `action` | `SET_VOLUME`, `NONE`(맞는 명령 없음) |
+| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `NONE`(맞는 명령 없음) |
 | `target` | `PLAYER`(한 사람), `UNSAID`(누구인지 말하지 않음), `UNKNOWN`(모르는 이름이거나 둘 이상) |
 | `number` | 대상의 참여자 번호 |
-| `change` | `QUIETER`, `LOUDER`, `EXACT` |
-| `percent` | 말한 크기(%). 말하지 않았으면 `null` |
+| `change` | `QUIETER`, `LOUDER`, `EXACT`. `SET_VOLUME`이 아니면 `null` |
+| `percent` | 말한 크기(%). 말하지 않았거나 `SET_VOLUME`이 아니면 `null` |
 
 되물을 때는 참여자 목록(`players`)만 다시 보내고, 번호마다 말로 부르는 이름을 받는다. 답할 차례에 한 말은 보내지 않는다.
 

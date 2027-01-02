@@ -13,7 +13,20 @@ final class VoiceCommandTexts {
 
     private VoiceCommandTexts() {}
 
-    static String askWho(Lang lang, VolumeChange change) {
+    static String askWho(Lang lang, PlayerChange change) {
+        return switch (change) {
+            case VolumeChange volume -> askWhoseVolume(lang, volume);
+            case MuteChange(var muted) ->
+                    switch (lang) {
+                        case KO -> muted ? "누구 소리를 끌까요?" : "누구 소리를 다시 켤까요?";
+                        case EN -> muted ? "Who should I mute?" : "Who should I unmute?";
+                        case JA -> muted ? "誰をミュートしますか？" : "誰のミュートを解除しますか？";
+                        case ZH -> muted ? "要将谁静音？" : "要取消谁的静音？";
+                    };
+        };
+    }
+
+    private static String askWhoseVolume(Lang lang, VolumeChange change) {
         if (change.mode() == Mode.SET) {
             return switch (lang) {
                 case KO -> "누구 소리를 바꿀까요?";
@@ -71,6 +84,27 @@ final class VoiceCommandTexts {
                     case ZH -> quieter ? "已调低%s的音量。" : "已调高%s的音量。";
                 };
         return changed.formatted(nickname);
+    }
+
+    static String muteChanged(Lang lang, String nickname, boolean muted) {
+        var changed =
+                switch (lang) {
+                    case KO -> muted ? "%s 소리를 껐어요." : "%s 소리를 다시 켰어요.";
+                    case EN -> muted ? "Muted %s." : "Unmuted %s.";
+                    case JA -> muted ? "%sさんをミュートしました。" : "%sさんのミュートを解除しました。";
+                    case ZH -> muted ? "已将%s静音。" : "已取消%s的静音。";
+                };
+        return changed.formatted(nickname);
+    }
+
+    /** 음량을 바꿔도 음소거는 풀리지 않는다. 바꿨다고만 하면 소리가 안 나는 까닭을 알 수 없다. */
+    static String stillMuted(Lang lang) {
+        return switch (lang) {
+            case KO -> " 지금은 음소거 중이에요.";
+            case EN -> " They are still muted.";
+            case JA -> "今はミュート中です。";
+            case ZH -> "目前仍为静音。";
+        };
     }
 
     static String cancelled(Lang lang) {

@@ -5,7 +5,8 @@
     "ok": true,
     "values": {
       "before": 80,
-      "after": 40
+      "after": 40,
+      "muted": false
     },
     "code": null,
     "read_aloud": true

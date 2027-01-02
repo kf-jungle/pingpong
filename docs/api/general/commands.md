@@ -192,8 +192,8 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `command_id` | string | 필수 | 상철 | W31과 연결 |
-| `name` | string | 필수 | 상철 | `set_volume` 또는 `set_original_audio` |
-| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume) 또는 [원음](#original) 사용 |
+| `name` | string | 필수 | 상철 | `set_volume`, `set_muted`, `set_original_audio` 중 하나 |
+| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume), [음소거](#mute), [원음](#original) 사용 |
 
 <a id="volume"></a>
 
@@ -205,7 +205,18 @@
 | `mode` | string | 필수 | 상철 | `scale` 또는 `set` |
 | `value` | integer | 필수 | 상철 | `scale`이면 현재 음량에 대한 비율. 50은 절반. `set`이면 바꾼 뒤의 음량 |
 
-`scale`이면 브라우저는 지호의 [`scaleRoomParticipantVolume(target_participant_id, value)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 지금 음량에 비율을 곱해 원음과 통역음에 함께 적용하고 [변경 전후 음량](#levels)을 돌려줍니다. 현재 80에서 `value=50`이면 `{ before: 80, after: 40 }`입니다. 결과는 0~200%로 제한합니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `null`을 돌려줍니다. 음소거한 사람은 음량만 바뀌고 음소거는 풀리지 않습니다.
+`scale`이면 브라우저는 지호의 [`scaleRoomParticipantVolume(target_participant_id, value)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 지금 음량에 비율을 곱해 원음과 통역음에 함께 적용하고 [변경 전후 음량](#levels)을 돌려줍니다. 현재 80에서 `value=50`이면 `{ before: 80, after: 40 }`입니다. 결과는 0~200%로 제한합니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `null`을 돌려줍니다. 음소거한 사람은 음량만 바뀌고 음소거는 풀리지 않습니다. 그래서 웹은 음소거 여부를 결과에 함께 담고, 상철은 아직 음소거 중이라고 알립니다.
+
+<a id="mute"></a>
+
+### 음소거 요청 args
+
+| 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
+|---|---|---|---|---|
+| `target_participant_id` | string | 필수 | 영민 | 대상의 방 참여자 ID |
+| `muted` | boolean | 필수 | 상철 | 음소거하면 `true`, 해제하면 `false` |
+
+브라우저는 지호의 [`setRoomParticipantMuted(target_participant_id, muted)`](../../../frontend/src/features/room/roomSession.ts)를 부릅니다. 음량은 바꾸지 않으므로 해제하면 원래 음량으로 들립니다. 대상이 방에 없거나 본인이면 아무것도 바꾸지 않고 `NOT_FOUND`로 답합니다. 결과의 `values`는 `null`입니다.
 
 <a id="original"></a>
 
@@ -238,6 +249,7 @@
 |---|---|---|---|---|
 | `before` | integer | 필수 | 소희 | 변경 전 음량 |
 | `after` | integer | 필수 | 소희 | 변경 후 음량 |
+| `muted` | boolean | 선택 | 소희 | 그 사람을 음소거해 두었는지. 없으면 `false`. W31에만 있음 |
 
 <a id="p18"></a>
 

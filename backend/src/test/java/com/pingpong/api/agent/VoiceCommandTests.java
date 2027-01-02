@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
-import com.pingpong.api.agent.VoiceCommandInterpreter.Volume;
+import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
@@ -69,6 +69,8 @@ class VoiceCommandTests {
     static final String WORKER = "local-only-voice-command-test-token";
     private static final String ROOM = "r_44";
     private static final VolumeChange QUIETER = new VolumeChange(VolumeChange.Mode.SCALE, 50);
+    private static final MuteChange MUTE = new MuteChange(true);
+    private static final MuteChange UNMUTE = new MuteChange(false);
 
     @Autowired JdbcTemplate db;
     @Autowired StringRedisTemplate redis;
@@ -189,7 +191,7 @@ class VoiceCommandTests {
         return Files.readString(Path.of("../contracts/" + name));
     }
 
-    private void understands(Volume volume) {
+    private void understands(PlayerCommand volume) {
         when(interpreter.interpret(any(), any(), any(), any()))
                 .thenReturn(Optional.ofNullable(volume));
         namedBy("Alex", "알렉스");
@@ -204,8 +206,12 @@ class VoiceCommandTests {
                                 new VoiceAnswer.Candidate(3, List.of("소희"))));
     }
 
-    private static Volume aimedAt(Integer number) {
-        return new Volume(QUIETER, Optional.ofNullable(number), number == null);
+    private static PlayerCommand aimedAt(Integer number) {
+        return aimedAt(number, QUIETER);
+    }
+
+    private static PlayerCommand aimedAt(Integer number, PlayerChange change) {
+        return new PlayerCommand(change, Optional.ofNullable(number), number == null);
     }
 
     private JsonNode say(String text) throws Exception {
@@ -285,6 +291,52 @@ class VoiceCommandTests {
     }
 
     @Test
+    @DisplayName("명령한 사람의 화면에서만 팀원을 음소거한다")
+    void mutesOnlyOnRequestersScreen() throws Exception {
+        understands(aimedAt(2, MUTE));
+        screenResult = screenResult.replaceFirst("(?s)\"values\": \\{.*?\\}", "\"values\": null");
+
+        var response = say("2번 잠깐 뮤트해 줘");
+
+        assertOutcome(response, "done", null);
+        assertThat(reply(response)).isEqualTo("Alex 소리를 껐어요.");
+        var command = nextOnScreen("client.command");
+        var example = json.readTree(contract("websocket/client.command.mute.json")).path("data");
+        assertThat(command.path("name")).isEqualTo(example.path("name"));
+        assertThat(command.path("args")).isEqualTo(example.path("args"));
+        var shown = nextOnScreen("agent.reply");
+        assertThat(shown.path("name").asString()).isEqualTo("set_muted");
+        assertThat(shown.path("values").isNull()).isTrue();
+        assertThat(shown.path("text").asString()).isEqualTo("Alex 소리를 껐어요.");
+        assertThat(teammate).isEmpty();
+    }
+
+    @Test
+    @DisplayName("누구의 음소거를 풀지 말하지 않으면 되묻고, 답이 오면 푼다")
+    void unmutesAfterAsking() throws Exception {
+        understands(aimedAt(null, UNMUTE));
+
+        var question = say("음소거 풀어 줘");
+        assertOutcome(question, "clarifying", null);
+        assertThat(reply(question)).isEqualTo("누구 소리를 다시 켤까요?");
+        assertThat(nextOnScreen("agent.reply").path("name").asString()).isEqualTo("set_muted");
+
+        var done = say("알렉스", question.path("command_id").asString());
+        assertOutcome(done, "done", null);
+        assertThat(reply(done)).isEqualTo("Alex 소리를 다시 켰어요.");
+        assertThat(nextOnScreen("client.command").at("/args/muted").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    @DisplayName("음소거한 사람의 음량을 바꾸면 아직 음소거 중이라고 알린다")
+    void tellsThatPlayerIsStillMuted() throws Exception {
+        understands(aimedAt(2));
+        screenResult = screenResult.replace("\"muted\": false", "\"muted\": true");
+
+        assertThat(reply(say("알렉스 소리 줄여 줘"))).isEqualTo("Alex 소리를 줄였어요. 지금은 음소거 중이에요.");
+    }
+
+    @Test
     @DisplayName("결과를 소리로 듣지 않기로 했으면 화면에만 알린다")
     void staysQuietWhenTurnedOff() throws Exception {
         understands(aimedAt(2));
@@ -345,7 +397,7 @@ class VoiceCommandTests {
     @DisplayName("같은 이름으로 답하면 번호를 알려 주고 번호로 고르게 한다")
     void asksNumberForSameName() throws Exception {
         db.update("UPDATE participants SET nickname = 'Alex' WHERE participant_id = 'p_3'");
-        understands(new Volume(QUIETER, Optional.empty(), false));
+        understands(new PlayerCommand(QUIETER, Optional.empty(), false));
         when(interpreter.candidates(any(), any(), any()))
                 .thenReturn(
                         List.of(
@@ -404,7 +456,7 @@ class VoiceCommandTests {
         assertOutcome(say("소리 줄여 줘"), "done", null);
 
         // 방에 없는 이름을 말했으면 남은 한 사람으로 바꿔 듣지 않는다.
-        understands(new Volume(QUIETER, Optional.empty(), false));
+        understands(new PlayerCommand(QUIETER, Optional.empty(), false));
         assertOutcome(say("민수 소리 줄여 줘"), "clarifying", null);
 
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_2'");

@@ -1,6 +1,6 @@
 package com.pingpong.api.agent;
 
-import com.pingpong.api.agent.VoiceCommandInterpreter.Volume;
+import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
@@ -47,8 +47,6 @@ class VoiceCommandService {
 
     private static final Logger log = LoggerFactory.getLogger(VoiceCommandService.class);
 
-    private static final String SET_VOLUME = "set_volume";
-
     /** 워커는 응답을 10초까지 기다리고 연결이 끊기면 한 번 다시 보낸다. 그보다 넉넉히 기억한다. */
     private static final Duration KEEP_EVENTS = Duration.ofMinutes(1);
 
@@ -66,7 +64,7 @@ class VoiceCommandService {
             String commandId,
             RoomParticipant me,
             Lang lang,
-            VolumeChange change,
+            PlayerChange change,
             List<RoomParticipantResponse> others,
             Future<List<VoiceAnswer.Candidate>> candidates,
             long endsAt) {}
@@ -75,6 +73,8 @@ class VoiceCommandService {
     private record Event(RoomParticipant me, String id) {}
 
     private record VolumeArgs(String targetParticipantId, VolumeChange.Mode mode, int value) {}
+
+    private record MuteArgs(String targetParticipantId, boolean muted) {}
 
     private record Levels(int before, int after) {}
 
@@ -183,18 +183,18 @@ class VoiceCommandService {
                 participation.findParticipants(me.roomId()).stream()
                         .filter(it -> !it.participantId().equals(me.participantId()))
                         .toList();
-        Optional<Volume> volume;
+        Optional<PlayerCommand> understood;
         long started = System.nanoTime();
         try {
             quota.use(personId.get());
-            volume = interpreter.interpret(text, lang, others, agreed);
+            understood = interpreter.interpret(text, lang, others, agreed);
         } catch (ApiException ex) {
             return fail(commandId, me, lang, ex.errorCode());
         } finally {
             // 명령의 글은 남기지 않는다.
             log.info("음성 명령 해석 command_id={} duration_ms={}", commandId, millisSince(started));
         }
-        if (volume.isEmpty()) {
+        if (understood.isEmpty()) {
             return new VoiceCommandResponse(
                     commandId,
                     VoiceCommandState.REJECTED,
@@ -210,14 +210,14 @@ class VoiceCommandService {
                     ErrorCode.NOT_FOUND,
                     VoiceCommandTexts.noOneElse(lang));
         }
-        var command = volume.get();
+        var command = understood.get();
         // 둘만 있으면 이름을 말하지 않아도 누구인지 분명하다.
         var number =
                 command.unsaid() && others.size() == 1
                         ? Optional.of(others.getFirst().number())
                         : command.number();
         if (number.isPresent()) {
-            return changeVolume(commandId, me, lang, command.change(), find(others, number.get()));
+            return change(commandId, me, lang, command.change(), find(others, number.get()));
         }
         var question =
                 new Question(
@@ -269,7 +269,7 @@ class VoiceCommandService {
         return switch (people.size()) {
             case 0 -> ask(question, VoiceCommandTexts.askWho(question.lang(), question.change()));
             case 1 ->
-                    changeVolume(
+                    change(
                             question.commandId(),
                             question.me(),
                             question.lang(),
@@ -300,6 +300,7 @@ class VoiceCommandService {
             show(
                     earlier.commandId(),
                     earlier.me(),
+                    earlier.change(),
                     VoiceCommandState.CANCELLED,
                     null,
                     ErrorCode.CONFIRM_EXPIRED.name(),
@@ -307,7 +308,14 @@ class VoiceCommandService {
             notifyWorker(earlier);
         }
         timers.schedule(() -> expire(asked), answerWait.toMillis(), TimeUnit.MILLISECONDS);
-        show(question.commandId(), question.me(), VoiceCommandState.CLARIFYING, null, null, text);
+        show(
+                question.commandId(),
+                question.me(),
+                question.change(),
+                VoiceCommandState.CLARIFYING,
+                null,
+                null,
+                text);
         return new VoiceCommandResponse(
                 question.commandId(),
                 VoiceCommandState.CLARIFYING,
@@ -315,43 +323,59 @@ class VoiceCommandService {
                 new VoiceCommandReply(text, question.lang()));
     }
 
-    private VoiceCommandResponse changeVolume(
+    private VoiceCommandResponse change(
             String commandId,
             RoomParticipant me,
             Lang lang,
-            VolumeChange change,
+            PlayerChange change,
             RoomParticipantResponse target) {
+        var args =
+                switch (change) {
+                    case VolumeChange(var mode, var value) ->
+                            new VolumeArgs(target.participantId(), mode, value);
+                    case MuteChange(var muted) -> new MuteArgs(target.participantId(), muted);
+                };
         ClientCommands.Result result;
         long started = System.nanoTime();
         try {
-            result =
-                    screen.run(
-                            me,
-                            commandId,
-                            SET_VOLUME,
-                            new VolumeArgs(target.participantId(), change.mode(), change.value()));
+            result = screen.run(me, commandId, change.command(), args);
         } catch (ApiException ex) {
             return fail(commandId, me, lang, ex.errorCode());
         } finally {
             log.info("음성 명령 실행 command_id={} duration_ms={}", commandId, millisSince(started));
         }
         if (!result.ok()) {
-            // 화면이 음량을 바꾸지 못하는 이유는 대상이 나간 것뿐이다.
+            // 화면이 바꾸지 못하는 이유는 대상이 나간 것뿐이다.
             var code =
                     ErrorCode.NOT_FOUND.name().equals(result.code())
                             ? ErrorCode.NOT_FOUND
                             : ErrorCode.RESULT_UNKNOWN;
             return fail(commandId, me, lang, code);
         }
-        var values = result.values();
-        if (values == null || !values.path("before").isInt() || !values.path("after").isInt()) {
-            return fail(commandId, me, lang, ErrorCode.RESULT_UNKNOWN);
+        Levels levels = null;
+        String text;
+        switch (change) {
+            case VolumeChange volume -> {
+                var values = result.values();
+                if (values == null
+                        || !values.path("before").isInt()
+                        || !values.path("after").isInt()) {
+                    return fail(commandId, me, lang, ErrorCode.RESULT_UNKNOWN);
+                }
+                levels =
+                        new Levels(
+                                values.path("before").intValue(), values.path("after").intValue());
+                text =
+                        VoiceCommandTexts.volumeChanged(
+                                lang, target.nickname(), levels.before(), levels.after());
+                if (values.path("muted").asBoolean(false)) {
+                    text += VoiceCommandTexts.stillMuted(lang);
+                }
+            }
+            case MuteChange(var muted) ->
+                    text = VoiceCommandTexts.muteChanged(lang, target.nickname(), muted);
         }
-        var levels = new Levels(values.path("before").intValue(), values.path("after").intValue());
-        var text =
-                VoiceCommandTexts.volumeChanged(
-                        lang, target.nickname(), levels.before(), levels.after());
-        show(commandId, me, VoiceCommandState.DONE, levels, null, text);
+        show(commandId, me, change, VoiceCommandState.DONE, levels, null, text);
         return new VoiceCommandResponse(
                 commandId,
                 VoiceCommandState.DONE,
@@ -408,6 +432,7 @@ class VoiceCommandService {
         show(
                 question.commandId(),
                 question.me(),
+                question.change(),
                 VoiceCommandState.CANCELLED,
                 null,
                 ErrorCode.CONFIRM_EXPIRED.name(),
@@ -418,6 +443,7 @@ class VoiceCommandService {
     private void show(
             String commandId,
             RoomParticipant me,
+            PlayerChange change,
             VoiceCommandState state,
             @Nullable Levels values,
             @Nullable String code,
@@ -425,7 +451,7 @@ class VoiceCommandService {
         publisher.publishAgentReply(
                 me.roomId(),
                 me.participantId(),
-                new AgentReply(commandId, state, SET_VOLUME, values, code, text));
+                new AgentReply(commandId, state, change.command(), values, code, text));
     }
 
     /** 워커가 그 사람의 다음 말을 다시 통역하게 한다. 알림을 놓쳐도 워커가 12초 뒤에 스스로 돌아온다. */

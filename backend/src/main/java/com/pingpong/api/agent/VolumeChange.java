@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  *
  * @param value {@code SCALE} 이면 지금 음량에 대한 비율(%), {@code SET} 이면 바꾼 뒤의 음량(%)
  */
-record VolumeChange(Mode mode, int value) {
+record VolumeChange(Mode mode, int value) implements PlayerChange {
 
     enum Mode {
         @JsonProperty("scale")
@@ -15,5 +15,10 @@ record VolumeChange(Mode mode, int value) {
 
         @JsonProperty("set")
         SET
+    }
+
+    @Override
+    public String command() {
+        return "set_volume";
     }
 }

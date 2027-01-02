@@ -1020,31 +1020,48 @@ function changeVolume(
   participantId: string,
   next: (before: number) => number,
 ): { before: number; after: number } | null {
-  const { participants, participantVolumes, myParticipantId } =
-    useRoomSession.getState();
-  if (
-    participantId === myParticipantId ||
-    !Object.hasOwn(participants, participantId)
-  )
-    return null;
-  const before = participantVolumes[participantId] ?? 100;
+  if (!isTeammate(participantId)) return null;
+  const before =
+    useRoomSession.getState().participantVolumes[participantId] ?? 100;
   const after = Math.min(200, Math.max(0, Math.round(next(before))));
   setRoomParticipantVolume(participantId, after);
   return { before, after };
 }
 
-function runCommand({ commandId, participantId, mode, value }: ClientCommand) {
-  const earlier = commandResults.get(commandId);
-  if (earlier) return earlier;
-  const values =
+function isTeammate(participantId: string) {
+  const { participants, myParticipantId } = useRoomSession.getState();
+  return (
+    participantId !== myParticipantId &&
+    Object.hasOwn(participants, participantId)
+  );
+}
+
+function applyChange(
+  participantId: string,
+  change: ClientCommand["change"],
+): object | null {
+  if ("muted" in change) {
+    setRoomParticipantMuted(participantId, change.muted);
+    return null;
+  }
+  const { mode, value } = change;
+  const levels =
     mode === "scale"
       ? scaleRoomParticipantVolume(participantId, value)
       : changeVolume(participantId, () => value);
+  const { mutedParticipants } = useRoomSession.getState();
+  return { ...levels, muted: mutedParticipants.includes(participantId) };
+}
+
+function runCommand({ commandId, participantId, change }: ClientCommand) {
+  const earlier = commandResults.get(commandId);
+  if (earlier) return earlier;
+  const ok = isTeammate(participantId);
   const result = {
     command_id: commandId,
-    ok: values !== null,
-    values,
-    code: values ? null : "NOT_FOUND",
+    ok,
+    values: ok ? applyChange(participantId, change) : null,
+    code: ok ? null : "NOT_FOUND",
     read_aloud: useReadAloud.getState().readAloud,
   };
   commandResults.set(commandId, result);

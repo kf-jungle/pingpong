@@ -243,21 +243,31 @@ export type UtteranceCheck = z.infer<typeof utteranceCheckSchema>;
 
 /** 음성 명령을 이 기기에서 실행하라는 요청 */
 export const clientCommandSchema = z
-  .object({
-    command_id: z.string().min(1),
-    name: z.literal("set_volume"),
-    args: z.object({
-      target_participant_id: roomIdSchema,
-      mode: z.enum(["scale", "set"]),
-      value: z.int().nonnegative(),
+  .discriminatedUnion("name", [
+    z.object({
+      command_id: z.string().min(1),
+      name: z.literal("set_volume"),
+      args: z.object({
+        target_participant_id: roomIdSchema,
+        mode: z.enum(["scale", "set"]),
+        value: z.int().nonnegative(),
+      }),
     }),
-  })
-  .transform((v) => ({
-    commandId: v.command_id,
-    participantId: v.args.target_participant_id,
-    mode: v.args.mode,
-    value: v.args.value,
-  }));
+    z.object({
+      command_id: z.string().min(1),
+      name: z.literal("set_muted"),
+      args: z.object({
+        target_participant_id: roomIdSchema,
+        muted: z.boolean(),
+      }),
+    }),
+  ])
+  .transform(
+    ({
+      command_id: commandId,
+      args: { target_participant_id: participantId, ...change },
+    }) => ({ commandId, participantId, change }),
+  );
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
 /** 음성 명령의 결과나 되묻는 질문. 화면에는 `text`만 보여 준다. */

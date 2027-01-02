@@ -40,7 +40,7 @@ class VoiceCommandInterpreterTests {
 
     private final TextAi ai = mock();
 
-    private Optional<VoiceCommandInterpreter.Volume> interpret(Reading reading) {
+    private Optional<VoiceCommandInterpreter.PlayerCommand> interpret(Reading reading) {
         when(ai.ask(any(), any(), any(), any())).thenReturn(reading);
         return new VoiceCommandInterpreter(ai).interpret("소리 줄여 줘", Lang.KO, OTHERS, AGREED);
     }
@@ -100,6 +100,24 @@ class VoiceCommandInterpreterTests {
 
         assertThat(volume.change()).isEqualTo(new VolumeChange(mode, value));
         assertThat(volume.number()).hasValue(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MUTE, true", "UNMUTE, false"})
+    @DisplayName("음소거와 해제는 크기 없이도 명령으로 읽는다")
+    void readsMute(Action action, boolean muted) {
+        var reading =
+                new Reading(
+                        action,
+                        Optional.of(Target.PLAYER),
+                        Optional.of(3),
+                        Optional.empty(),
+                        Optional.empty());
+
+        var command = interpret(reading).orElseThrow();
+
+        assertThat(command.change()).isEqualTo(new MuteChange(muted));
+        assertThat(command.number()).hasValue(3);
     }
 
     @Test

@@ -124,6 +124,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "voice_clone.status.json",
     "utterance.reported.json",
     "client.command.json",
+    "client.command.mute.json",
     "agent.reply.json",
   ]) {
     expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
@@ -1020,6 +1021,33 @@ test("정한 음량으로 맞추는 명령을 실행하고, 방에 없는 사람
         code: "NOT_FOUND",
       },
     },
+  ]);
+});
+
+test("음성 명령으로 음소거하고, 해제하면 원래 음량으로 돌아온다", async () => {
+  const { socket, results } = await startCommands();
+  const mute = loadContract("websocket/client.command.mute.json");
+  setRoomParticipantVolume("p_2", 80);
+
+  act(() => socket.emitMessage(mute));
+  expect(useRoomSession.getState().mutedParticipants).toEqual(["p_2"]);
+
+  act(() => {
+    // 음량을 바꿔도 음소거는 풀리지 않으므로 그렇다고 함께 알린다.
+    socket.emitMessage(loadContract("websocket/client.command.json"));
+    socket.emitMessage(mute.replace("cmd_3", "cmd_4").replace("true", "false"));
+    socket.emitMessage(
+      mute.replace("cmd_3", "cmd_5").replace('"p_2"', '"p_9"'),
+    );
+  });
+
+  expect(useRoomSession.getState().mutedParticipants).toEqual([]);
+  expect(useRoomSession.getState().participantVolumes.p_2).toBe(40);
+  expect(results()).toMatchObject([
+    { data: { command_id: "cmd_3", ok: true, values: null, code: null } },
+    { data: { values: { before: 80, after: 40, muted: true } } },
+    { data: { command_id: "cmd_4", ok: true, values: null, code: null } },
+    { data: { command_id: "cmd_5", ok: false, code: "NOT_FOUND" } },
   ]);
 });
 

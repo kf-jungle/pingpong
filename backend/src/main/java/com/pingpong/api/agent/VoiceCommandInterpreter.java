@@ -30,6 +30,8 @@ class VoiceCommandInterpreter {
 
     enum Action {
         SET_VOLUME,
+        MUTE,
+        UNMUTE,
         NONE
     }
 
@@ -60,12 +62,12 @@ class VoiceCommandInterpreter {
     record SpokenNames(List<SpokenName> players) {}
 
     /**
-     * 음량 명령.
+     * 팀원 한 명에게 적용할 명령.
      *
      * @param number 대상의 번호. 한 사람으로 정하지 못했으면 비어 있다.
      * @param unsaid 누구인지 말하지 않았다. 모르는 이름을 말한 것과 구분한다.
      */
-    record Volume(VolumeChange change, Optional<Integer> number, boolean unsaid) {}
+    record PlayerCommand(PlayerChange change, Optional<Integer> number, boolean unsaid) {}
 
     private static final String INSTRUCTIONS =
             """
@@ -79,17 +81,19 @@ class VoiceCommandInterpreter {
 
             action: SET_VOLUME when the gamer wants another player to sound louder or quieter to \
             them. During a call, "turn it down" or "too loud" without saying whose sound is about \
-            a player too. NONE for everything else: talk to teammates, questions, muting someone \
-            completely, all players at once, the gamer's own microphone, or a sound the command \
-            names that is not a player, such as the game or the music.
+            a player too. MUTE when they want to stop hearing one player completely, such as \
+            "mute" or "turn off the sound", even for a moment. UNMUTE when they want to hear that \
+            player again, such as "unmute" or "turn the sound back on". NONE for everything else: \
+            talk to teammates, questions, all players at once, the gamer's own microphone, or a \
+            sound the command names that is not a player, such as the game or the music.
             target: PLAYER when the command gives the number of one listed player, or a name that \
             sounds like the nickname of exactly one of them. UNSAID when it does not say who. \
             UNKNOWN when it says a name that does not sound like any nickname on the list, or fits \
             more than one. Never choose the closest player for a name that sounds different.
             number: the number of that player. Only for PLAYER.
-            change: QUIETER or LOUDER. EXACT when the command gives the final level, such as "set \
+            change: only for SET_VOLUME. QUIETER or LOUDER. EXACT when the command gives the final level, such as "set \
             it to 50" or "back to normal", which is 100.
-            percent: for QUIETER and LOUDER, the new level compared with the current one, and only \
+            percent: only for SET_VOLUME. For QUIETER and LOUDER, the new level compared with the current one, and only \
             when the command says how much: "half" is 50, "twice as loud" is 200, "down by 20 \
             percent" is 80. For EXACT, the final level from 0 to 200. null when it does not say.\
             """;
@@ -118,7 +122,7 @@ class VoiceCommandInterpreter {
      * @param agreed 지금 안내에 동의한 사람의 참여자 ID. 나머지는 닉네임 없이 번호만 보낸다.
      * @return 지금 할 수 있는 명령이 아니면 비어 있다.
      */
-    Optional<Volume> interpret(
+    Optional<PlayerCommand> interpret(
             String text, Lang lang, List<RoomParticipantResponse> others, Set<String> agreed) {
         var reading =
                 ai.ask(
@@ -126,11 +130,10 @@ class VoiceCommandInterpreter {
                         INSTRUCTIONS.formatted(lang.englishName()),
                         Map.of("command", text, "players", players(others, agreed)),
                         TIMEOUT);
-        if (reading.action() != Action.SET_VOLUME) return Optional.empty();
         var target = reading.target().orElse(Target.UNKNOWN);
         return change(reading)
                 .map(change ->
-                        new Volume(
+                        new PlayerCommand(
                                 change,
                                 reading.number()
                                         .filter(it ->
@@ -170,7 +173,16 @@ class VoiceCommandInterpreter {
                 .collect(Collectors.joining("\n"));
     }
 
-    private static Optional<VolumeChange> change(Reading reading) {
+    private static Optional<PlayerChange> change(Reading reading) {
+        return switch (reading.action()) {
+            case SET_VOLUME -> volume(reading).map(it -> it);
+            case MUTE -> Optional.of(new MuteChange(true));
+            case UNMUTE -> Optional.of(new MuteChange(false));
+            case NONE -> Optional.empty();
+        };
+    }
+
+    private static Optional<VolumeChange> volume(Reading reading) {
         var percent = reading.percent();
         return reading.change()
                 .flatMap(change ->
