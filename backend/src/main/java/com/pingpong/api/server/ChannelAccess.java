@@ -2,8 +2,9 @@ package com.pingpong.api.server;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.server.ChannelGrants.Action;
+import java.util.Map;
 import java.util.Optional;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
@@ -14,13 +15,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class ChannelAccess {
 
-    private record Membership(String channelType, boolean owner) {}
-
-    private final JdbcClient jdbc;
+    private final ChannelGrants grants;
     private final DirectMessageAccess direct;
 
-    ChannelAccess(JdbcClient jdbc, DirectMessageAccess direct) {
-        this.jdbc = jdbc;
+    ChannelAccess(ChannelGrants grants, DirectMessageAccess direct) {
+        this.grants = grants;
         this.direct = direct;
     }
 
@@ -53,42 +52,27 @@ public class ChannelAccess {
         throw new ApiException(participant ? ErrorCode.CANNOT_MESSAGE : ErrorCode.FORBIDDEN);
     }
 
+    /** PP-105에서 키는 읽을 수 있는 채널 ID, 값은 쓰기 가능 여부다. 음성 접속·발언은 별도다. */
+    public Map<String, Boolean> readableChannels(String userId, String serverId) {
+        return grants.readableInServer(userId, serverId);
+    }
+
+    /** 알림 목록은 모든 가입 서버의 읽을 수 있는 문자·공지 채널을 한 번에 조회한다. */
+    public Map<String, Boolean> readableTextChannels(String userId) {
+        return grants.readableTextChannels(userId);
+    }
+
     public boolean can(String userId, String channelId, ChannelPermission permission) {
-        return jdbc.sql(
-                        """
-                        SELECT c.type, m.owner
-                        FROM channels c
-                        LEFT JOIN server_member_access m
-                            ON m.server_id = c.server_id AND m.user_id = :user
-                        LEFT JOIN dm_members d
-                            ON d.channel_id = c.channel_id AND d.user_id = :user
-                            -- DB는 DM 명단에 서버 채널이 들어가는 것을 막지 않는다. 들어가도 서버 명단으로만 판단한다.
-                            AND c.server_id IS NULL
-                        WHERE c.channel_id = :channel
-                            AND (m.user_id IS NOT NULL OR d.user_id IS NOT NULL
-                                OR c.type = 'direct')
-                        """)
-                .param("channel", channelId)
-                .param("user", userId)
-                .query((row, index) ->
-                        new Membership(row.getString("type"), row.getBoolean("owner")))
-                .optional()
+        return grants.membership(channelId, userId)
                 // 1:1은 참여와 차단을 함께 보는 곳에 맡긴다.
                 .filter(member ->
                         member.channelType().equals("direct")
                                 ? direct.peerIfAllowed(userId, channelId, permission).isPresent()
-                                : allows(member, permission))
+                                : member.allows(
+                                        switch (permission) {
+                                            case READ -> Action.READ;
+                                            case WRITE -> Action.WRITE;
+                                        }))
                 .isPresent();
-    }
-
-    private static boolean allows(Membership member, ChannelPermission permission) {
-        // 서버 주인은 모든 권한을 항상 가진다. 채널별 권한이 생겨도 주인을 가장 먼저 통과시킨다.
-        if (member.owner()) {
-            return true;
-        }
-        return switch (permission) {
-            case READ -> true;
-            case WRITE -> !member.channelType().equals("announcement");
-        };
     }
 }
