@@ -33,6 +33,8 @@ public enum ErrorCode {
     IN_ROOM_ON_OTHER_DEVICE(HttpStatus.CONFLICT, "다른 기기에서 이 계정으로 방에 참여 중입니다."),
     ROOM_FULL(HttpStatus.CONFLICT, "방 정원이 찼습니다."),
     ROOM_REENTRY_DENIED(HttpStatus.FORBIDDEN, "방장이 내보낸 계정은 이 방이 끝날 때까지 다시 입장할 수 없습니다."),
+    SERVER_BANNED(HttpStatus.FORBIDDEN, "이 서버에서 차단되어 들어갈 수 없습니다."),
+    SERVER_RULES_NOT_AGREED(HttpStatus.CONFLICT, "서버 규칙을 확인하고 동의해 주세요."),
     CONSENT_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "필수 동의가 필요합니다."),
     CALL_ENDED(HttpStatus.GONE, "이미 끝난 통화입니다."),
 

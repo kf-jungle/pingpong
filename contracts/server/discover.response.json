@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "server_id": "s_2",
+      "name": "배틀그라운드 공식",
+      "game": "pubg",
+      "visibility": "public",
+      "official": true,
+      "member_count": 3,
+      "langs": ["ko", "en"],
+      "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+      "rules_version": 2
+    },
+    {
+      "server_id": "s_1",
+      "name": "새벽 스쿼드",
+      "game": null,
+      "visibility": "public",
+      "official": false,
+      "member_count": 1,
+      "langs": [],
+      "rules": null,
+      "rules_version": 0
+    }
+  ]
+}

@@ -2,7 +2,9 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.notification.PersonalSocket;
 import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
 import jakarta.annotation.PreDestroy;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -38,42 +40,72 @@ class MessageDelivery {
 
     record Committed(MessageRepository.Stored saved, @Nullable String recipient) {}
 
+    record Change(
+            String channel,
+            String id,
+            String actor,
+            boolean direct,
+            @Nullable MessageResponse updated) {}
+
+    @TransactionalEventListener
+    public void changed(Change change) {
+        enqueue(() -> {
+            var recipients =
+                    change.direct()
+                            ? access.directPeer(
+                                            change.actor(),
+                                            change.channel(),
+                                            ChannelPermission.READ)
+                                    .map(peer -> List.of(change.actor(), peer))
+                                    .orElseGet(List::of)
+                            : members(change.channel());
+            for (String user : recipients)
+                socket.deliverChange(user, change.channel(), change.id(), change.updated());
+        });
+    }
+
+    private List<String> members(String channel) {
+        return db.sql(
+                        "SELECT m.user_id FROM channels c JOIN server_members m USING(server_id) WHERE c.channel_id=?")
+                .param(channel)
+                .query(String.class)
+                .list();
+    }
+
     @TransactionalEventListener
     public void committed(Committed event) {
+        enqueue(() -> deliver(event));
+    }
+
+    private void enqueue(Runnable action) {
         try {
-            queue.execute(() -> deliver(event));
+            queue.execute(() -> {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    log.warn("채팅 발송 실패 ({})", e.getClass().getSimpleName());
+                }
+            });
         } catch (java.util.concurrent.RejectedExecutionException e) {
-            log.warn("채팅 발송 대기열 포화, 순번 조회로 복구 필요");
+            log.warn("채팅 발송 대기열 포화, 재조회 필요");
         }
     }
 
     private void deliver(Committed event) {
-        try {
-            var saved = event.saved();
-            var message = saved.message();
-            if (event.recipient() != null) {
-                String sender = message.author().userId();
-                // 대기 중 관계가 바뀌면 저장 시점과 다른 상대에게 보내지 않는다.
-                if (access.deliveryPeer(sender, message.channelId())
-                        .filter(event.recipient()::equals)
-                        .isEmpty()) return;
-                socket.deliverDirect(event.recipient(), message, sender);
-                socket.deliverDirect(sender, message, event.recipient());
-                return;
-            }
-            var recipients =
-                    db.sql(
-                                    """
-                                    SELECT m.user_id FROM channels c JOIN server_members m USING(server_id)
-                                    WHERE c.channel_id=?
-                                    """)
-                            .param(saved.message().channelId())
-                            .query(String.class)
-                            .list();
-            for (String user : recipients) socket.deliver(user, saved.message(), saved.tag());
-        } catch (RuntimeException ex) {
-            log.warn("채팅 실시간 발송 실패 ({})", ex.getClass().getSimpleName());
+        var saved = event.saved();
+        var message = saved.message();
+        if (event.recipient() != null) {
+            String sender = message.author().userId();
+            // 대기 중 관계가 바뀌면 저장 시점과 다른 상대에게 보내지 않는다.
+            if (access.deliveryPeer(sender, message.channelId())
+                    .filter(event.recipient()::equals)
+                    .isEmpty()) return;
+            socket.deliverDirect(event.recipient(), message, sender);
+            socket.deliverDirect(sender, message, event.recipient());
+            return;
         }
+        var recipients = members(message.channelId());
+        for (String user : recipients) socket.deliver(user, saved.message(), saved.tag());
     }
 
     @PreDestroy

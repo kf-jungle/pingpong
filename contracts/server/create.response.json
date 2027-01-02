@@ -1,5 +1,8 @@
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private",
+  "members_can_invite": true
 }

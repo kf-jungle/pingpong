@@ -2,7 +2,10 @@
   "server": {
     "server_id": "s_1",
     "name": "새벽 스쿼드",
-    "owner_user_id": "u_1"
+    "owner_user_id": "u_1",
+    "game": null,
+    "visibility": "private",
+    "members_can_invite": true
   },
   "can_create_channel": true,
   "voice_rooms_enabled": true,
@@ -51,5 +54,13 @@
       "tag": "1183",
       "avatar_url": null
     }
-  ]
+  ],
+  "onboarding": {
+    "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+    "rules_version": 2,
+    "rules_unread": false,
+    "can_edit": true,
+    "welcome_channel_id": "c_1",
+    "welcome_text": "편하게 인사하고 파티를 찾아 보세요!"
+  }
 }
