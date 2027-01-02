@@ -1,15 +1,40 @@
 import { FriendPanel } from "../friends/FriendPanel";
 import { Link } from "react-router";
 import { MessageSquare, Search, Users } from "lucide-react";
+import { serverPath } from "./serverRooms";
 import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
 import { useSession } from "../room/session";
 import { ServerInvites } from "../channel/ServerInvites";
 
-export function Panel({ id }: { id: keyof typeof panels }) {
+export function Panel({
+  id,
+  serverId,
+}: {
+  id: keyof typeof panels;
+  serverId?: string;
+}) {
   const current = useSession((s) => s.current);
   if (id === "friends" || id === "friend-requests")
     return <FriendPanel requests={id === "friend-requests"} />;
+  if (id === "report")
+    return (
+      <div className="pg-s web-content">
+        <div className="web-empty">
+          <p>신고할 메시지나 회원 옆의 깃발 버튼을 눌러 주세요.</p>
+          <p>
+            서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
+            신고’를 선택할 수 있어요.
+          </p>
+          <Link
+            className="btn"
+            to={current ? "/rooms/current" : "/screens/home"}
+          >
+            {current ? "방으로 돌아가기" : "홈으로 돌아가기"}
+          </Link>
+        </div>
+      </div>
+    );
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   if (id === "server-invites") return <ServerInvites />;
@@ -18,7 +43,11 @@ export function Panel({ id }: { id: keyof typeof panels }) {
       {page.links && (
         <nav className="fb" aria-label="관련 화면">
           {page.links.map((key) => (
-            <Link className="btn" key={key} to={"/screens/" + key}>
+            <Link
+              className="btn"
+              key={key}
+              to={serverId ? serverPath(key, serverId) : "/screens/" + key}
+            >
               {panels[key as keyof typeof panels].title}
             </Link>
           ))}

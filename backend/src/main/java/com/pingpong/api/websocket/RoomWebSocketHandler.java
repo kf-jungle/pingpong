@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PongMessage;
@@ -58,6 +59,8 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
     private final JsonMapper json;
     private final RoomPresence presence;
     private final RoomPresenceScanner scanner;
+    private final ClientCommands commands;
+    private final ApplicationEventPublisher events;
     private final Duration authTimeout;
     private final ScheduledExecutorService scheduler;
     private final ConcurrentHashMap<String, ScheduledFuture<?>> authTimers =
@@ -70,7 +73,11 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
             JsonMapper json,
             @Value("${pingpong.websocket.auth-timeout:5s}") Duration authTimeout,
             RoomPresence presence,
-            RoomPresenceScanner scanner) {
+            RoomPresenceScanner scanner,
+            ClientCommands commands,
+            ApplicationEventPublisher events) {
+        this.events = events;
+        this.commands = commands;
         this.scanner = scanner;
         this.presence = presence;
         this.roomTokenService = roomTokenService;
@@ -237,7 +244,22 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
 
     private void handleAuthenticatedMessage(WebSocketSession session, String payload) {
         try {
-            json.readTree(payload);
+            var root = json.readTree(payload);
+            var me = registry.owner(session);
+            var data = root.path("data");
+            if (me == null || !data.isObject()) return;
+            switch (textField(root, "type")) {
+                case "client.command_result" ->
+                        commands.complete(me, json.treeToValue(data, ClientCommands.Result.class));
+                case "agent.confirm" -> {
+                    var commandId = textField(data, "command_id");
+                    var answer = textField(data, "answer");
+                    if (commandId != null && ("yes".equals(answer) || "no".equals(answer))) {
+                        events.publishEvent(new AgentConfirm(me, commandId, "yes".equals(answer)));
+                    }
+                }
+                case null, default -> {}
+            }
         } catch (JacksonException ex) {
             log.warn("인증된 방 WebSocket에서 잘못된 JSON을 받았습니다: sessionId={}", session.getId());
         }

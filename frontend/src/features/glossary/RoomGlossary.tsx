@@ -7,21 +7,28 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Search } from "lucide-react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Library, Pencil, Plus, Search } from "lucide-react";
 import { aiLimitReached } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
 import { gameName } from "../room/roomApi";
-import type { Term } from "../room/roomSchemas";
+import { langSchema, type Term } from "../room/roomSchemas";
 import { useRoomSession } from "../room/roomSession";
+import { GlossarySets } from "./GlossarySets";
 import { headingHeight, IndexRail } from "./IndexRail";
 import {
   isSameWord,
   lookup,
   matchOf,
-  targetOf,
+  openingTarget,
   toRows,
   wordKey,
+  writtenIn,
   type Draft,
   type Row,
 } from "./termList";
@@ -34,6 +41,7 @@ import {
   listRoomTerms,
   previewErrorMessage,
   previewRoomTerm,
+  roomGameChanged,
   roomTermsKey,
   saveErrorMessage,
   saveRoomTerm,
@@ -57,11 +65,14 @@ export function RoomGlossary({
   speakLang,
   game,
   map,
+  host,
 }: {
   session: RoomTermSession;
   speakLang: Term["sourceLang"];
   game: string;
   map: string | null;
+  /** 방장만 저장한 용어집을 방에 불러온다. */
+  host: boolean;
 }) {
   const client = useQueryClient();
   const queryKey = roomTermsKey(session.roomId);
@@ -77,6 +88,8 @@ export function RoomGlossary({
     queryFn: ({ signal }) => listDefaultTerms(game, map, signal),
     // 기본 용어는 서버를 새로 배포할 때만 바뀐다.
     staleTime: Infinity,
+    // 게임이나 맵이 바뀌어 다시 읽는 동안에도 목록을 남겨, 적던 칸과 키보드 위치가 사라지지 않게 한다.
+    placeholderData: keepPreviousData,
     networkMode: "always",
     retry: false,
   });
@@ -92,6 +105,17 @@ export function RoomGlossary({
   );
 
   const viewer = speakLang === "en" ? "en" : "ko";
+  const participants = useRoomSession((s) => s.participants);
+  const listenLang = useRoomSession((s) => s.mySettings?.listenLang);
+  // 기본 용어에는 네 언어가 있지만, 일본어와 중국어는 쓰는 사람이 방에 있을 때만 고르게 한다. 남이 듣는 언어는 알 수 없다.
+  const roomLangs = langSchema.options.filter(
+    (lang) =>
+      lang === "ko" ||
+      lang === "en" ||
+      lang === listenLang ||
+      Object.values(participants).some((person) => person.speakLang === lang),
+  );
+  const people = Object.values(participants);
   const roomRows = useMemo(
     () => toRows(terms.data ?? [], viewer),
     [terms.data, viewer],
@@ -102,9 +126,22 @@ export function RoomGlossary({
     return toRows(
       (defaults.data ?? []).filter((term) => !inRoom.has(wordKey(term))),
       viewer,
+      // 기본 용어에는 네 언어가 모두 있다. 다 보여 주면 줄이 길어져 내가 쓰는 언어만 보여 준다.
+      speakLang === "ko" ? "en" : speakLang,
     );
-  }, [defaults.data, terms.data, viewer]);
+  }, [defaults.data, terms.data, viewer, speakLang]);
 
+  // 게임이 바뀐 직후에는 앞 게임의 목록이 남아 있다. 두 목록을 모두 새로 읽어야 새 게임의 목록이다.
+  const [listedGame, setListedGame] = useState(game);
+  if (
+    listedGame !== game &&
+    !defaults.isPlaceholderData &&
+    terms.isSuccess &&
+    !terms.isFetching
+  )
+    setListedGame(game);
+
+  const [showSets, setShowSets] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string>();
   const [draft, setDraft] = useState<Draft>();
@@ -116,6 +153,7 @@ export function RoomGlossary({
   const openings = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   /** 마지막으로 적던 칸의 이름 */
   const lastField = useRef("");
   const searching = !!query.trim();
@@ -158,20 +196,24 @@ export function RoomGlossary({
         sourceText: asked.sourceText.trim(),
         sourceLang: asked.sourceLang,
         meaning: asked.meaning.trim(),
+        targetLang: asked.targetLang,
       }),
     onSuccess: (made, asked) =>
       setDraft((now) =>
         // 기다리는 동안 칸을 닫거나 입력을 바꿨으면 사용자가 쓴 것을 남긴다.
         now?.opening !== asked.opening ||
+        now.game !== asked.game ||
         now.sourceText !== asked.sourceText ||
         now.sourceLang !== asked.sourceLang ||
+        now.targetLang !== asked.targetLang ||
         now.meaning !== asked.meaning ||
         now.translation !== asked.translation
           ? now
           : {
               ...now,
-              translation: made.translations[targetOf(asked.sourceLang)] ?? "",
-              seen: made.old,
+              translation: made.translations[asked.targetLang] ?? "",
+              // 응답은 전 번역이 닉네임인지 알려 주지 않는다.
+              seen: { ...made.old, aliasOf: nowOf(asked)?.aliasOf },
               fromAi: true,
             },
       ),
@@ -204,9 +246,9 @@ export function RoomGlossary({
   function focusRow(key?: string) {
     const row = key ? itemOf(key) : undefined;
     // 접히는 칸에는 초점을 둘 수 없다.
-    const button = (row ?? list.current)?.querySelector<HTMLElement>(
-      "button:not([inert] *)",
-    );
+    const button = row
+      ? row.querySelector<HTMLElement>("button:not([inert] *)")
+      : addButton.current;
     (button ?? searchInput.current)?.focus({ preventScroll: true });
   }
 
@@ -253,17 +295,22 @@ export function RoomGlossary({
   }
 
   function edit({ key, term }: Row) {
+    const targetLang = openingTarget(term, listenLang);
     turn(
       {
         id: key,
         opening: ++openings.current,
         termId: lookup(terms.data, key)?.termId,
+        game: listedGame,
         sourceText: term.sourceText,
         sourceLang: term.sourceLang,
-        translation: term.translations[targetOf(term.sourceLang)] ?? "",
+        targetLang,
+        translation: writtenIn(term, targetLang),
         meaning: term.meaning ?? "",
         openedMeaning: term.meaning ?? "",
         seen: term,
+        // 닉네임이 같은 다른 사람일 수 있어 미리 골라 두지 않는다.
+        ...(term.aliasOf && { alias: {} }),
       },
       key,
     );
@@ -271,15 +318,18 @@ export function RoomGlossary({
 
   /** 찾던 말로 추가할 때는 적은 글자를 보고 용어 언어를 고른다. */
   function add(sourceText = "") {
+    const sourceLang = /[ㄱ-힣]/.test(sourceText)
+      ? "ko"
+      : /[a-z]/i.test(sourceText)
+        ? "en"
+        : viewer;
     turn({
       id: NEW,
       opening: ++openings.current,
+      game: listedGame,
       sourceText,
-      sourceLang: /[ㄱ-힣]/.test(sourceText)
-        ? "ko"
-        : /[a-z]/i.test(sourceText)
-          ? "en"
-          : viewer,
+      sourceLang,
+      targetLang: openingTarget({ sourceLang, translations: {} }, listenLang),
       translation: "",
       meaning: "",
       openedMeaning: "",
@@ -301,11 +351,32 @@ export function RoomGlossary({
     if (list.current) list.current.scrollTop = 0;
   }
 
-  // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
+  // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
+  const nowOf = (of: Draft): Draft["seen"] =>
+    of.seen ??
+    lookup(terms.data, wordKey(of)) ??
+    lookup(defaults.data, wordKey(of));
   const isListed = (key: string) =>
     [...roomRows, ...gameRows].some((row) => row.key === key);
+  // 적는 사이 방의 게임이 바뀌면 적던 내용은 남기고, 비교할 번역만 새 게임의 것으로 바꾼다.
+  if (draft && draft.game !== listedGame)
+    setDraft({
+      ...draft,
+      // AI 번역은 앞 게임의 말로 만든 것이라 더는 맞지 않는다.
+      ...(draft.fromAi && { translation: "", fromAi: false }),
+      game: listedGame,
+      moved: true,
+      // 지금 번역을 붙잡아 둬야, 저장하기 전에 다른 사람이 고친 것을 덮어쓰지 않는다.
+      seen: nowOf({ ...draft, seen: undefined }) ?? {
+        translations: {},
+        meaning: null,
+      },
+      conflicted: false,
+      termId: lookup(terms.data, draft.id)?.termId,
+    });
+  // 고치는 사이 다른 사람이 지운 용어는 목록에 없다. 적던 내용을 새 용어 칸으로 옮긴다.
   // 옮긴 뒤에는 용어도 바꿀 수 있으므로, 같은 용어가 다시 생겨도 그 줄로 돌아가지 않는다.
-  if (draft && draft.id !== NEW && !isListed(draft.id))
+  else if (draft && draft.id !== NEW && !isListed(draft.id))
     setDraft({ ...draft, id: NEW, termId: undefined });
   const adding = draft?.id === NEW;
   // 다른 사람이 용어를 바꿔 칸이 다른 묶음으로 옮겨져도, 적던 칸에서 키보드로 이어 적게 한다.
@@ -340,22 +411,32 @@ export function RoomGlossary({
     return () => observer.disconnect();
   }, [openId, place]);
 
-  // 직접 적은 용어가 이미 있으면 그 값을 보여 주고, 저장할 때 서버의 번역과 비교한다.
-  const nowOf = (of: Draft): Draft["seen"] =>
-    of.seen ??
-    lookup(terms.data, wordKey(of)) ??
-    lookup(defaults.data, wordKey(of));
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || locked || preview.isPending || !terms.data) return;
     resetResults();
-    if (!draft.sourceText.trim() || !draft.translation.trim()) {
+    const { alias } = draft;
+    if (
+      !draft.sourceText.trim() ||
+      !(alias ? alias.participantId : draft.translation.trim())
+    ) {
       // 화면 낭독기가 이유까지 읽도록 오류를 먼저 그린 뒤 초점을 옮긴다.
       flushSync(() => setTried(true));
       event.currentTarget
         .querySelector<HTMLElement>('[aria-invalid="true"]')
         ?.focus();
+      return;
+    }
+    if (alias) {
+      save.mutate({
+        sourceText: draft.sourceText.trim(),
+        sourceLang: draft.sourceLang,
+        meaning: "",
+        translations: {},
+        oldTranslations: nowOf(draft)?.translations ?? {},
+        game: draft.game,
+        aliasParticipantId: alias.participantId,
+      });
       return;
     }
     const meaning = draft.meaning.trim();
@@ -370,10 +451,12 @@ export function RoomGlossary({
       sourceLang: draft.sourceLang,
       meaning: sendMeaning ? meaning : undefined,
       translations: {
-        [targetOf(draft.sourceLang)]: draft.translation.trim(),
+        [draft.targetLang]: draft.translation.trim(),
       },
       // 목록에 없으면 빈 값을 보낸다. 그사이 다른 사람이 같은 용어를 등록했다면 덮어쓰지 않고 거절된다.
       oldTranslations: nowOf(draft)?.translations ?? {},
+      allGames: draft.allGames,
+      game: draft.game,
     });
   }
 
@@ -390,6 +473,12 @@ export function RoomGlossary({
         inRoom={terms.data?.find((term) => term.termId === of.termId)}
         byDefault={known}
         shown={nowOf(of)}
+        game={game}
+        allGames={
+          of.allGames ?? lookup(terms.data, wordKey(of))?.allGames ?? false
+        }
+        roomLangs={roomLangs}
+        people={people}
         tried={tried}
         busy={
           save.isPending
@@ -411,6 +500,8 @@ export function RoomGlossary({
                 ? previewErrorMessage(preview.error)
                 : undefined
         }
+        // 저장이 이 이유로 거절됐으면 오류가 같은 말을 한다.
+        movedTo={of.moved && !roomGameChanged(save.error) ? of.game : undefined}
         onChange={(change) => setDraft({ ...of, ...change })}
         onChangeSource={(change) =>
           setDraft({
@@ -468,7 +559,9 @@ export function RoomGlossary({
         >
           <b>{row.lead}</b>
           <span>{showSide && row.side}</span>
-          {!isOpen && row.term.meaning && <small>{row.term.meaning}</small>}
+          {!isOpen && (row.term.aliasOf || row.term.meaning) && (
+            <small>{row.term.aliasOf ? "별명" : row.term.meaning}</small>
+          )}
         </button>
         {!isOpen && (
           <button
@@ -505,15 +598,17 @@ export function RoomGlossary({
   );
   const addAction = (
     <button
+      ref={addButton}
       type="button"
       className="term-add"
       aria-expanded={adding}
       onClick={() => {
         if (adding) return turn(undefined);
         // 찾던 말이 이미 있는 용어면 그 말을 채우지 않는다.
-        const exists = [...roomRows, ...gameRows].some(
-          ({ lead, side }) =>
-            isSameWord(query, lead) || isSameWord(query, side),
+        const exists = [...roomRows, ...gameRows].some(({ term }) =>
+          [term.sourceText, ...Object.values(term.translations)].some((word) =>
+            isSameWord(query, word),
+          ),
         );
         add(exists ? "" : query.trim());
       }}
@@ -549,11 +644,25 @@ export function RoomGlossary({
   const status = save.isSuccess
     ? "저장했어요. 다음 말부터 이 번역을 써요."
     : remove.isSuccess
-      ? "지웠어요. 다음 말부터 고치기 전 번역을 써요."
+      ? "지웠어요. 다음 말부터 이 번역을 쓰지 않아요."
       : preview.isSuccess && draft?.fromAi
         ? "번역을 만들었어요. 확인하고 저장하면 다음 말부터 써요."
         : "";
   const loading = terms.isPending || defaults.isPending;
+  if (showSets)
+    return (
+      <GlossarySets
+        session={session}
+        game={game}
+        listedGame={listedGame}
+        host={host}
+        hasTerms={!!terms.data?.length}
+        onBack={() => {
+          flushSync(() => setShowSets(false));
+          searchInput.current?.focus({ preventScroll: true });
+        }}
+      />
+    );
   return (
     <div
       className={"room-terms" + (viewer === "en" ? " english" : "")}
@@ -619,7 +728,21 @@ export function RoomGlossary({
                   <h3>
                     이 방 {terms.data && <span>{terms.data.length}</span>}
                   </h3>
-                  {addAction}
+                  <div className="term-actions">
+                    <button
+                      type="button"
+                      className="term-add"
+                      disabled={locked}
+                      onClick={() => {
+                        turn(undefined);
+                        setShowSets(true);
+                      }}
+                    >
+                      <Library size={14} strokeWidth={2.2} aria-hidden="true" />
+                      저장·불러오기
+                    </button>
+                    {addAction}
+                  </div>
                 </div>
                 <ul>
                   {newRow}
@@ -633,7 +756,13 @@ export function RoomGlossary({
                 <section data-group="game">
                   <div className="term-heading">
                     <h3>
-                      {gameName(game)} <span>{gameRows.length}</span>
+                      {defaults.isPlaceholderData ? (
+                        "용어를 불러오고 있어요"
+                      ) : (
+                        <>
+                          {gameName(game)} <span>{gameRows.length}</span>
+                        </>
+                      )}
                     </h3>
                   </div>
                   <ul>{renderRows(gameRows)}</ul>

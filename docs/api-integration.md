@@ -11,11 +11,11 @@
 
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
-| [지호](#지호) | 17 | 8 | 3 | 28 |
-| [상철](#상철) | 19 | 15 | 6 | 40 |
+| [지호](#지호) | 23 | 8 | 3 | 34 |
+| [상철](#상철) | 19 | 17 | 6 | 42 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
-| [영민](#영민) | 27 | 10 | 10 | 47 |
-| REST 전체 | 75 | 41 | 22 | 138 |
+| [영민](#영민) | 23 | 10 | 10 | 43 |
+| REST 전체 | 77 | 43 | 22 | 142 |
 
 ## 함께 확인할 흐름
 
@@ -48,6 +48,12 @@
 | X | R034 | P0 | `PATCH /rooms/{room_id}/participants/me/settings` | `set-translate` | 발화·수신 언어 및 통역 변경 | — |
 | O | R035 | P0 | `POST /rooms/{room_id}/livekit-token` | `call-reconnect` | LiveKit 토큰 재발급 | [12/27 로컬](room-entry.md) 입장 10분 30초 뒤 새 토큰으로 통화 연결, 서버 오류(모의 503) 뒤 재시도, 무효한 방 토큰 거절 안내 |
 | X | R038 | P0 | `GET /rooms/{room_id}/metrics` | `round-report` | 이 방의 통역 지연 조회 | — |
+| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
 | X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
@@ -90,9 +96,11 @@
 | X | R046 | P1 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | `party-call` | 통역 확인 요청을 화자에게 전달 | — |
 | X | R047 | P1 | `POST /games/drafts` | `server-create` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | — |
 | O | R048 | P1 | `DELETE /rooms/{room_id}/glossary/{term_id}` | `glossary` | 등록 용어 삭제, 기본 용어로 복귀 | [12/30 로컬](features/PP-56.md#7-검증-결과-및-남은-한계) 되돌리면 기본 번역으로 복귀. 권한 거절은 화면 테스트로만 확인 |
-| X | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집·공유받은 용어집 목록 | — |
-| X | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | — |
-| X | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 적용 | — |
+| O | R049 | P1 | `GET /glossary-sets` | `glossary` | 내 용어집과 서버 용어집 목록 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 다른 멤버가 저장한 서버 용어집이 보이고, 역할을 맡긴 뒤에만 저장할 서버와 삭제가 나오는 것 확인 |
+| O | R050 | P1 | `POST /glossary-sets` | `glossary` | 방 용어를 용어집으로 저장 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 서버 용어집으로 저장 확인. 권한 거절은 자동 시험으로만 확인 |
+| O | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 불러오기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 방에 있던 용어 유지와 안내, 워커의 읽기 함수로 용어 반영 확인 |
+| O | R141 | P1 | `DELETE /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집 삭제 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 한 번 더 묻고 지우며 불러온 용어가 남는 것 확인 |
+| O | R142 | P1 | `GET /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집의 용어 보기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 용어집 관리 권한이 없는 서버 멤버가 안의 용어를 보는 것 확인 |
 | X | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-settings` | 채널 이름·설정 수정 | — |
 | X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
@@ -115,8 +123,8 @@
 | O | R029 | P0 | `PUT /rooms/{room_id}/participants/me/consents` | `consent` | 참여자 동의 변경 | [12/28 로컬](room-entry.md) 인증 누락 시 401과 이전 선택 유지, 재시도·철회 시 목소리 복제 동의 보존 |
 | X | R036 | P0 | `POST /voice-samples` | `voice-enroll` | 샘플 메타 등록 및 업로드 URL 발급 | — |
 | X | R037 | P0 | `DELETE /voice-samples/{voice_sample_id}` | `set-myvoice` | 녹음·특징값 삭제 | — |
-| X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | — |
-| X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | — |
+| X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | 12/31 채널 50개씩 조회, 누락 105개 중 복구 두 번째 요청 실패 후 재시도 성공. DM·스레드 대기 |
+| X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
 | X | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | — |
 | X | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | — |
 | X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
@@ -124,8 +132,8 @@
 | X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
 | X | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | — |
 | X | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | — |
-| X | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | — |
-| X | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | — |
+| O | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | 12/31 로컬 Chromium·Spring 조회 실패 후 재시도, 재접속 시 소속·설정·최신 순번 복원 |
+| O | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | 12/31 저장 실패 시 이전 값 유지, 재시도로 채널 무음과 개인 멘션 예외 저장 후 재접속 검증 |
 | X | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | — |
 | X | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | — |
 | X | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | — |
@@ -146,7 +154,7 @@
 | O | R025 | P0 | `GET /invites/{code}` | `code-ok` | 링크와 별도 입력 코드로 초대 정보 확인 | [12/27 로컬](room-entry.md) 유효한 초대에서만 세션 발급, 만료 후 재입력. [12/31 로컬](room-entry.md#pp38-check) 내보낸 계정은 403 안내 후 입장 요청 없이 홈 복귀 |
 | O | R026 | P0 | `POST /invites/{code}/join` | `channel-voice` | 가입 없이 입장하고 방과 음성 세션 연결 | [12/28 로컬](room-entry.md) 약관·버전을 포함한 입장과 정원 경합, 만석 후 같은 요청의 토큰 재발급. 입장 뒤 실제 음성 통화 연결 |
 | X | R028 | P0 | `DELETE /rooms/{room_id}/participants/me` | `call-leave` | 퇴장 | 12/28 임시방 퇴장 204, 같은 토큰 재요청 401, 마지막 퇴장 후 초대 410 확인. 1:1 종료 미검증 |
-| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인 |
+| O | R031 | P0 | `PATCH /rooms/{room_id}` | `party-call` | 방 공개 범위, 게임, 맵 변경 | [12/30 로컬](room-entry.md#pp38-check) 방장 전환·기존 초대 유지, 일반 참여자 변경 버튼 숨김과 403, 다른 브라우저의 변경 알림 수신 확인. 1/1 로컬에서 게임을 바꾸면 다른 참여자 화면의 게임과 용어 수가 함께 바뀌는 것 확인 |
 | O | R032 | P0 | `POST /rooms/{room_id}/invite-code` | `party-invite` | 입력 코드 재발급 후 기존 링크 유지 | [12/25 로컬](room-entry.md) 코드 재발급과 링크 유지, 인증 누락 후 재시도 |
 | O | R033 | P0 | `DELETE /rooms/{room_id}/participants/{participant_id}` | `party-call` | 참여자 내보내기·재입장 제한 | [12/30 로컬](room-entry.md#pp38-check) 게스트 통화 해제·초대 교체, 권한 거부와 자진 퇴장 경합, 시험 계정 재로그인 후 목록·링크·숫자 코드 입장 거부 확인 |
 | O | R136 | P0 | `GET /room-sessions/current` | `call-reconnect` | 현재 참여 중인 방 조회 | [12/28 로컬](room-entry.md#새로고침과-비정상-이탈-확인) 게스트 참여·활성 탭 조회, 세션이 없을 때 새 입장 없이 안내 |
@@ -161,15 +169,11 @@
 | X | R102 | P0 | `GET /friends` | `friends` | 친구 목록 (활동 상태 확인 시 포함) | — |
 | X | R103 | P0 | `DELETE /friends/{user_id}` | `friends` | 친구 삭제 | — |
 | X | R104 | P0 | `POST /rooms/{room_id}/friend-invites` | `party-invite` | 친구를 현재 방으로 초대 | — |
-| X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | — |
-| X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | — |
-| X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | — |
-| X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | — |
-| X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | — |
-| X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | — |
+| X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
+| X | R140 | P0 | `POST /room-invites/{invite_id}/resolve` | `dm` | 수신자 확인 후 입장 코드 교환 | PP-42 연동 경로 제안 |
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
-| X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 채널 접근 권한 조회 | — |
-| X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | — |
+| O | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 조회 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 문자·공지 조회, 비소유자 403과 기본 비활성 501 확인. 운영 비활성 |
+| O | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 개인 쓰기 거절·복구, 두 창의 409 재조회와 비공개 초기화 확인. 운영 비활성 |
 | O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
 | O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도 |
 | O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403 |
@@ -178,7 +182,7 @@
 | O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
 | O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |
 | X | R097 | P2 | `GET /me/limits` | `upload` | 업로드 한도 조회 | — |
-| X | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | — |
+| O | R116 | P2 | `POST /reports` | `report` | 신고 (계정, 발언, 메시지, 서버) | [1/2 로컬](features/reports/design.md#웹-신고-접수-검증) 운영 빌드에서 채팅 글·작성자·서버·DM 글·초대 접수 201, 중복 409 및 DB 5건 확인. [두 탭에서 계정 전환](features/reports/design.md#계정-전환-중-신고-검증) 시 403, 추가 저장 없음. [음성방](features/reports/design.md#음성방-신고-통합-검증) LiveKit 통화에서 6건 접수, 중복 409·게스트 대상 404 확인 |
 | X | R117 | P2 | `GET /servers/{server_id}/reports` | `review` | 신고 목록 조회 | — |
 | X | R118 | P2 | `PATCH /reports/{report_id}` | `review` | 신고 처리 상태 변경 | — |
 | X | R122 | P2 | `PUT /servers/{server_id}/members/{user_id}/timeout` | `sanction` | 타임아웃 적용 | — |
@@ -190,14 +194,16 @@
 
 ## 실시간 이벤트
 
-S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 31개에 포함하지 않는다.
+친구 초대는 W12의 `ROOM_INVITE` 한 건으로 전달한다. 이전 W20 번호는 재사용하지 않는다.
+
+S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 30개에 포함하지 않는다.
 
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
 | O | W01 | P0 | 영민 | 방 | S→C `participant.joined` | 참여자 입장 | [12/28 로컬](room-entry.md) 신규 입장 시 방장 목록 갱신, 응답 유실 후 재시도 시 중복 알림 없음 |
 | O | W02 | P0 | 영민 | 방 | S→C `participant.left` | 참여자 퇴장, 내보내기 | [12/30 로컬](room-entry.md#pp38-check) 자진 퇴장 시 명단 갱신, 내보내기 시 양쪽 브라우저에서 removed 수신과 대상 퇴장 확인 |
 | X | W03 | P0 | 영민 | 방 | S→C `participant.updated` | 참여자 정보 변경 | — |
-| O | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. [12/30 로컬](room-entry.md#pp38-check) 공개 전환 시 참여자 화면 갱신, 비방장 변경 거부 확인 |
+| O | W04 | P0 | 영민 | 방 | S→C `room.updated` | 방장 승계, 공개 범위·게임·맵 변경 | 12/28 임시방 승계 후 새 방장의 초대 조회 확인. [12/30 로컬](room-entry.md#pp38-check) 공개 전환 시 참여자 화면 갱신, 비방장 변경 거부 확인 |
 | X | W05 | P0 | 상철 | 방 | S→C `glossary.updated` | 방 용어 등록·교정·삭제 | — |
 | X | W06 | P0 | 지호 | 방 | S→C `interpretation.status` | 통역 장애·복구 | — |
 | X | W07 | P0 | 소희 | 방 | S→C `voice_clone.status` | 목소리 복제 상태 변경 | — |
@@ -205,15 +211,14 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W09 | P2 | 지호 | 방 | S→C `moderation.warned` | 발언 경고 | — |
 | X | W10 | P2 | 상철 | 방 | S→C `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | — |
 | X | W11 | P2 | 상철 | 방 | S→C `transcript.updated` | 대화 기록 시작·중지 | — |
-| X | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | — |
+| O | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | 12/31 두 계정 실제 채널 전송, 응답 유실 시 중복 제거, 재접속 후 누락 조회. 탈퇴 후 발송 차단 |
 | X | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | — |
 | X | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | — |
 | X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
 | X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |
-| X | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | — |
+| O | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | 12/31 개인 멘션 시 두 탭에서 W12·W17 수신, 알림 요청 합계 1회. 무음 예외 복구 확인 |
 | X | W18 | P0 | 영민 | 개인 | S→C `friend.requested` | 친구 요청 도착 | — |
 | X | W19 | P0 | 영민 | 개인 | S→C `friend.updated` | 친구 수락·삭제 | — |
-| X | W20 | P0 | 영민 | 개인 | S→C `room.invited` | 친구가 방으로 초대 | — |
 | X | W21 | P0 | 지호 | 개인 | S→C `call.incoming` | 전화 수신 | — |
 | X | W22 | P0 | 지호 | 개인 | S→C `call.accepted` | 상대가 수락 | — |
 | X | W23 | P0 | 지호 | 개인 | S→C `call.ended` | 통화 종료 | — |

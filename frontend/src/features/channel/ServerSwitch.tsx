@@ -1,6 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Compass, House, Plus, Users } from "lucide-react";
-import { Link } from "react-router";
+import {
+  Check,
+  ChevronDown,
+  Compass,
+  Flag,
+  House,
+  Plus,
+  Settings,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { useMember } from "../account/account";
+import { ReportDialog } from "../moderation/ReportDialog";
+import { serverPath as serverScreen } from "../workspace/serverRooms";
 import { Retry } from "./Retry";
 import { serverPath, useServers, type OpenServer } from "./serverApi";
 import "./servers.css";
@@ -17,6 +30,19 @@ export function ServerSwitch({
   const menu = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const member = useMember();
+  const { key } = useLocation();
+  const [report, setReport] = useState<{
+    userId: string;
+    locationKey: string;
+  } | null>(null);
+  if (
+    report &&
+    (!current?.name ||
+      report.userId !== member?.userId ||
+      report.locationKey !== key)
+  )
+    setReport(null);
   useEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => {
@@ -96,6 +122,42 @@ export function ServerSwitch({
               </Link>
             );
           })}
+          {current?.name && (
+            <>
+              <hr />
+              <Link
+                className="sy-item"
+                to={serverScreen("server-options", current.serverId)}
+                onClick={close}
+              >
+                <Settings className="ic" aria-hidden="true" />
+                서버 설정 및 규칙
+              </Link>
+              <Link
+                className="sy-item"
+                to={serverScreen("server-invites", current.serverId)}
+                onClick={close}
+              >
+                <UserPlus className="ic" aria-hidden="true" />
+                서버에 초대
+              </Link>
+              {member && (
+                <button
+                  type="button"
+                  className="sy-item"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    close();
+                    button.current?.focus();
+                    setReport({ userId: member.userId, locationKey: key });
+                  }}
+                >
+                  <Flag className="ic" aria-hidden="true" />
+                  서버 신고
+                </button>
+              )}
+            </>
+          )}
           <hr />
           <Link className="sy-item" to="/screens/server-create" onClick={close}>
             <Plus className="ic" aria-hidden="true" />
@@ -106,6 +168,12 @@ export function ServerSwitch({
             게임별 서버 찾기
           </Link>
         </nav>
+      )}
+      {report && current?.name && (
+        <ReportDialog
+          target={{ kind: "SERVER", id: current.serverId, label: current.name }}
+          close={() => setReport(null)}
+        />
       )}
     </>
   );

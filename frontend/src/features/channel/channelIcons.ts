@@ -1,7 +1,7 @@
-import { Megaphone, MessageSquare, Volume2 } from "lucide-react";
+import { Megaphone, Hash, Volume2 } from "lucide-react";
 
 export const channelIcons = {
-  text: MessageSquare,
+  text: Hash,
   voice: Volume2,
   announcement: Megaphone,
 };

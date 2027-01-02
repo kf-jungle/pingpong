@@ -35,7 +35,7 @@ node --test --test-name-pattern='05' docs/agreements/general.test.mjs
 | 원본 | 처음 정하는 쪽 | 그대로 받거나 이름을 바꿔 전달하는 곳 |
 |---|---|---|
 | `user_id` | 지호의 회원 시스템 | DM의 `user_ids[]`, 작성자의 `author.user_id`. 요청자 본인은 서버가 세션에서 확인 |
-| `channel_id` | 서버 채널은 상철, DM은 영민 | 소희의 메시지 경로, 상철의 번역·채널 입장 경로, 지호의 1:1 발신 경로 |
+| `channel_id` | 서버 채널은 상철, DM은 지호 | 소희의 메시지 경로, 상철의 번역·채널 입장 경로, 지호의 1:1 발신 경로 |
 | `room_id` · `participant_id` | 영민의 방 참여 처리 | 지호의 토큰 및 LiveKit, 소희의 소켓 인증. 회원 ID나 닉네임을 대신 쓰지 않음 |
 | `file_id` | 영민의 일반 파일 | 소희의 `file_ids[]`, 지호의 `avatar_file_id`. `voice_sample_id`와 구분 |
 | `client_message_id` → `message_id` | 웹이 전송 ID, 소희의 서버가 저장 ID 발급 | 전송 ID로 재시도, 저장 ID로 응답·목록·알림 중복 제거 및 번역 |

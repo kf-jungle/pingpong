@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "glossary_set_id": "gs_2",
+      "name": "우리 팀 콜",
+      "server": {
+        "server_id": "s_1",
+        "name": "치킨 헌터스"
+      },
+      "game": "pubg",
+      "term_count": 12,
+      "created_at": "2027-01-01T10:20:30Z",
+      "can_delete": false
+    },
+    {
+      "glossary_set_id": "gs_1",
+      "name": "친구 이름",
+      "server": null,
+      "game": null,
+      "term_count": 3,
+      "created_at": "2026-12-30T09:00:00Z",
+      "can_delete": true
+    }
+  ],
+  "save_to": [
+    {
+      "server_id": "s_2",
+      "name": "새벽 스크림"
+    }
+  ]
+}

@@ -2,7 +2,9 @@ package com.pingpong.api.server;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import com.pingpong.api.server.ChannelGrants.Action;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /**
@@ -13,47 +15,64 @@ import org.springframework.stereotype.Service;
 @Service
 public class ChannelAccess {
 
-    private record Membership(String channelType, boolean owner) {}
+    private final ChannelGrants grants;
+    private final DirectMessageAccess direct;
 
-    private final JdbcClient jdbc;
-
-    ChannelAccess(JdbcClient jdbc) {
-        this.jdbc = jdbc;
+    ChannelAccess(ChannelGrants grants, DirectMessageAccess direct) {
+        this.grants = grants;
+        this.direct = direct;
     }
 
-    /** 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다. */
+    public Optional<String> directPeer(
+            String userId, String channelId, ChannelPermission permission) {
+        return direct.peerIfAllowed(userId, channelId, permission)
+                .filter(peer -> !peer.isBlank() && !peer.equals(userId));
+    }
+
+    /** 1:1 메시지와 초대 모두 발신과 수신 권한이 같은 두 사람을 가리켜야 한다. */
+    public Optional<String> deliveryPeer(String sender, String channel) {
+        return directPeer(sender, channel, ChannelPermission.WRITE)
+                .filter(peer ->
+                        directPeer(peer, channel, ChannelPermission.READ)
+                                .filter(sender::equals)
+                                .isPresent());
+    }
+
+    /**
+     * 허용하지 않으면 {@code FORBIDDEN}으로 거절한다. 채널이 없을 때도 같은 오류를 주어 있는지 알리지 않는다.
+     *
+     * <p>1:1 DM의 참여자가 차단 때문에 보내지 못할 때만 {@code CANNOT_MESSAGE}로 거절한다.
+     */
     public void require(String userId, String channelId, ChannelPermission permission) {
-        if (!can(userId, channelId, permission)) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
+        if (can(userId, channelId, permission)) {
+            return;
         }
+        boolean participant =
+                direct.peerIfAllowed(userId, channelId, ChannelPermission.READ).isPresent();
+        throw new ApiException(participant ? ErrorCode.CANNOT_MESSAGE : ErrorCode.FORBIDDEN);
     }
 
-    /** DM은 참여자를 저장하는 테이블이 아직 없어 모두 거절한다. */
+    /** PP-105에서 키는 읽을 수 있는 채널 ID, 값은 쓰기 가능 여부다. 음성 접속·발언은 별도다. */
+    public Map<String, Boolean> readableChannels(String userId, String serverId) {
+        return grants.readableInServer(userId, serverId);
+    }
+
+    /** 알림 목록은 모든 가입 서버의 읽을 수 있는 문자·공지 채널을 한 번에 조회한다. */
+    public Map<String, Boolean> readableTextChannels(String userId) {
+        return grants.readableTextChannels(userId);
+    }
+
     public boolean can(String userId, String channelId, ChannelPermission permission) {
-        return jdbc.sql(
-                        """
-                        SELECT c.type, m.owner
-                        FROM channels c
-                        JOIN server_member_access m ON m.server_id = c.server_id
-                        WHERE c.channel_id = :channel AND m.user_id = :user
-                        """)
-                .param("channel", channelId)
-                .param("user", userId)
-                .query((row, index) ->
-                        new Membership(row.getString("type"), row.getBoolean("owner")))
-                .optional()
-                .filter(member -> allows(member, permission))
+        return grants.membership(channelId, userId)
+                // 1:1은 참여와 차단을 함께 보는 곳에 맡긴다.
+                .filter(member ->
+                        member.channelType().equals("direct")
+                                ? direct.peerIfAllowed(userId, channelId, permission).isPresent()
+                                : member.allows(
+                                        switch (permission) {
+                                            case READ -> Action.READ;
+                                            case WRITE -> Action.WRITE;
+                                        }))
                 .isPresent();
-    }
-
-    private static boolean allows(Membership member, ChannelPermission permission) {
-        // 서버 주인은 모든 권한을 항상 가진다. 채널별 권한이 생겨도 주인을 가장 먼저 통과시킨다.
-        if (member.owner()) {
-            return true;
-        }
-        return switch (permission) {
-            case READ -> true;
-            case WRITE -> !member.channelType().equals("announcement");
-        };
     }
 }

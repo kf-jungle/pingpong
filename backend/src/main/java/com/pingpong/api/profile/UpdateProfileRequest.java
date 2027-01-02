@@ -9,7 +9,13 @@ record UpdateProfileRequest(
         @Nullable @Schema(description = "새 닉네임. 식별번호는 바뀌지 않는다", example = "민수") String nickname,
         @Nullable @Schema(description = "발화 언어") Lang speakLang,
         @Nullable @Schema(description = "수신 언어") Lang listenLang,
+        @Nullable @Schema(description = "동의를 확인한 회원 ID") String expectedUserId,
         @Nullable @Schema(description = "AI 음성 처리 동의. `false`면 참여 중인 방에서 나간다") Boolean aiProcessing,
+        @Nullable
+                @Schema(
+                        description = "동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수다",
+                        example = MemberAccounts.NOTICE_VERSION)
+                String noticeVersion,
         @Nullable @Schema(description = "`POST /files`로 올린 이미지의 `file_id`. 아직 받지 않는다")
                 String avatarFileId,
         @Nullable @Schema(description = "활동 상태. 아직 받지 않는다") String status) {}

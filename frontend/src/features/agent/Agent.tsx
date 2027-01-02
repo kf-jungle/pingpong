@@ -160,7 +160,7 @@ export function Agent() {
             <div className="assistant-chat">
               {last && <p>{last}</p>}
               <div role="status">
-                {listening ? "듣는 중 · 팀원 송출 차단 (시연)" : answer}
+                {listening ? "듣는 중 · 통역하지 않음 (시연)" : answer}
               </div>
               <button
                 type="button"

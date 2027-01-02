@@ -29,6 +29,21 @@ const [mine, other] = list.items;
 const fail = (code: string, status: number) => () =>
   Response.json({ code }, { status });
 
+const notificationSettings = (targets: unknown[]) =>
+  Response.json({
+    user_id: "u_1",
+    mode: "ALL",
+    mentions: true,
+    allow_mentions_when_muted: false,
+    targets,
+  });
+
+function delayedResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
 let answers: Record<string, () => Response | Promise<Response>>;
 const calls: [string, unknown][] = [];
 
@@ -72,8 +87,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 화면을 닫으면 지우는 캐시(gcTime 0)가 다음 시험에 남지 않게 한다.
+  await new Promise((resolve) => setTimeout(resolve));
   calls.length = 0;
   clearReturnPath();
   setGuest();
@@ -185,10 +202,30 @@ test("초대 목록을 받지 못하면 다시 시도한다", async () => {
   expect(screen.queryByLabelText("내 초대 링크")).toBeNull();
 });
 
-test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연다", async () => {
+// 채널을 볼 수 있는지는 알림 설정의 대상 목록으로 정한다.
+function joinWithSettings(...answer: (() => Response | Promise<Response>)[]) {
+  // 알림 소켓이 다시 연결되면서 우연히 새로 받거나 다음 시험까지 캐시를 남기지 않게 한다.
+  vi.stubGlobal("WebSocket", undefined);
+  const settings = vi.fn(() => (answer.shift() ?? joinedSettings)());
+  answers["GET /me/notification-settings"] = settings;
   answers["POST /server-invites/Qm4Zt8/join"] = () =>
     Response.json(contract("invite-join.response"), { status: 201 });
   setup("/s/Qm4Zt8");
+  return settings;
+}
+const joinedSettings = () =>
+  notificationSettings([
+    {
+      server_id: "s_1",
+      server_name: "새벽 스쿼드",
+      channel_id: "c_1",
+      channel_name: "모집",
+      can_write: true,
+    },
+  ]);
+
+test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연다", async () => {
+  joinWithSettings();
   const dialog = within(
     await screen.findByRole("dialog", { name: "서버 초대" }),
   );
@@ -199,6 +236,40 @@ test("회원은 초대받은 서버를 확인하고 들어가 그 서버를 연�
   expect(location.pathname).toBe("/screens/channel-text");
   expect(new URLSearchParams(location.search).get("server_id")).toBe("s_1");
   expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]);
+});
+
+test("가입하면 새 서버의 채널을 볼 수 있게 된 뒤에 그 서버를 연다", async () => {
+  const later = delayedResponse();
+  const settings = joinWithSettings(
+    () => notificationSettings([]),
+    () => later.promise,
+  );
+  await waitFor(() => expect(settings).toHaveBeenCalledOnce());
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await waitFor(() => expect(settings).toHaveBeenCalledTimes(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(location.pathname).toBe("/s/Qm4Zt8");
+  later.resolve(joinedSettings());
+  await screen.findByRole("heading", { name: "모집" });
+  expect(screen.queryByText("이 채널을 볼 수 없어요.")).toBeNull();
+  expect(await screen.findByRole("region", { name: "채널 대화" })).toBeTruthy();
+});
+
+test("가입 전에 보낸 조회가 늦게 끝나도 새 서버의 채널을 연다", async () => {
+  const before = delayedResponse();
+  const settings = joinWithSettings(() => before.promise);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await waitFor(() =>
+    expect(calls).toEqual([["POST /server-invites/Qm4Zt8/join", null]]),
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  before.resolve(notificationSettings([]));
+  expect(await screen.findByRole("region", { name: "채널 대화" })).toBeTruthy();
+  expect(settings).toHaveBeenCalledTimes(2);
 });
 
 test("로그인하지 않았으면 서버를 먼저 보여 주고 로그인한 뒤 같은 초대로 돌아온다", async () => {

@@ -1,5 +1,6 @@
 package com.pingpong.api.server;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pingpong.api.common.Lang;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
@@ -28,4 +29,15 @@ record ChannelResponse(
                 @Schema(
                         description = "음성 채널 참여자들의 언어. 다른 채널은 `null` (제안)",
                         requiredMode = RequiredMode.REQUIRED)
-                List<Lang> langs) {}
+                List<Lang> langs,
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) VoiceRoom voiceRoom) {
+    record VoiceRoom(
+            String roomId,
+            String game,
+            @Nullable Integer capacity,
+            @Nullable String recruitmentTitle,
+            List<Speaker> voiceParticipants,
+            boolean reentryDenied) {}
+
+    record Speaker(int number, String nickname, Lang speakLang) {}
+}

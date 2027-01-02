@@ -27,6 +27,16 @@ function Screen() {
     View = views[id];
   const [tool, setTool] = useState<ChatTool | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  // 좁은 내 목소리 화면에서만 목록을 접고, 다른 화면의 사이드바 설정은 보존한다.
+  const [voiceFold, setVoiceFold] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (screen.base !== "set-myvoice") return;
+    const narrow = window.matchMedia("(max-width: 720px)");
+    const resize = () => setVoiceFold(narrow.matches ? true : null);
+    resize();
+    narrow.addEventListener("change", resize);
+    return () => narrow.removeEventListener("change", resize);
+  }, [screen.base]);
   const micError = useDemo((s) => s.micError);
   const folded = useDemo((s) => s.folded),
     notice = useDemo((s) => s.notice);
@@ -108,7 +118,7 @@ function Screen() {
       <h1 className="sr-only">PingPong</h1>
       <div
         key={id}
-        className={screen.classes + (folded ? " sy-fold" : "")}
+        className={screen.classes + ((voiceFold ?? folded) ? " sy-fold" : "")}
         data-screen={screen.base}
         data-edge="none"
         data-bt="fill"
@@ -124,6 +134,14 @@ function Screen() {
           if (!button) {
             if (target.matches(".sy-layer,.scrim")) dismiss(id, go);
             if (read().menu) update({ menu: false });
+            return;
+          }
+          if (
+            voiceFold !== null &&
+            (button.dataset.ui === "fold" ||
+              button.dataset.go === "set-myvoice")
+          ) {
+            setVoiceFold(!voiceFold);
             return;
           }
           if (button.closest(".context-menu,.assistant-panel")) {

@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -17,10 +18,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class FriendService {
     private static final Logger log = LoggerFactory.getLogger(FriendService.class);
     private final FriendRepository friends;
+    private final BlockRepository blocks;
     private final ApplicationEventPublisher events;
 
-    FriendService(FriendRepository friends, ApplicationEventPublisher events) {
+    FriendService(
+            FriendRepository friends, BlockRepository blocks, ApplicationEventPublisher events) {
         this.friends = friends;
+        this.blocks = blocks;
         this.events = events;
     }
 
@@ -41,7 +45,10 @@ class FriendService {
             throw new ApiException(ErrorCode.CANNOT_MESSAGE);
         }
         var pair = friends.lock(actor, target);
-        // 잠금을 획득한 뒤의 스냅샷으로 두 테이블을 읽는다.
+        // 잠금을 획득한 뒤의 스냅샷으로 세 테이블을 읽는다.
+        if (blocks.between(pair)) {
+            throw new ApiException(ErrorCode.CANNOT_MESSAGE);
+        }
         if (friends.areFriends(pair)) {
             throw new ApiException(ErrorCode.ALREADY_FRIENDS);
         }
@@ -95,6 +102,20 @@ class FriendService {
         if (!friends.remove(pair)) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
+        publishRemoved(actor, target);
+    }
+
+    /** 차단할 때 부른다. 대기 중인 요청이 남으면 나중에 수락해 차단한 채로 친구가 될 수 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void sever(String actor, String target, FriendRepository.Pair pair) {
+        friends.removePending(pair);
+        // 상대에게는 친구를 삭제했을 때와 같은 알림만 간다.
+        if (friends.remove(pair)) {
+            publishRemoved(actor, target);
+        }
+    }
+
+    private void publishRemoved(String actor, String target) {
         publishAfterCommit(new Updated(friends.user(actor), friends.user(target), "removed"));
     }
 

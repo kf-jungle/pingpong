@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App";
 import { NoticeText } from "./ConsentNotice";
@@ -19,6 +19,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   window.history.replaceState(null, "", "/");
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -31,9 +32,50 @@ test("개인정보 안내는 로그인 확인이나 방 연결 없이 바로 열
   expect(
     screen.getByRole("row", { name: /목소리 샘플.*방이 모두 빌 때까지/ }),
   ).toBeDefined();
+  expect(
+    screen.getByRole("row", {
+      name: /통화 중 자동 등록.*3초.*이번 방에서만.*삭제/,
+    }),
+  ).toBeDefined();
+  expect(
+    screen.getByText(/자동 등록에 따로 동의해 모은 3초를 제외/),
+  ).toBeDefined();
+  for (const name of [
+    /채팅과 개인 메시지.*삭제할 때까지/,
+    /파티 초대.*초대 기록은 남음/,
+    /알림 설정.*서버를 탈퇴/,
+    /알림 중복 방지.*24시간/,
+  ]) {
+    expect(screen.getByRole("row", { name })).toBeDefined();
+  }
   expect(document.title).toBe("개인정보 안내 · PingPong");
   expect(screen.queryByText("방 연결")).toBeNull();
   expect(request).not.toHaveBeenCalled();
+});
+
+test("계정·서버 신고의 보관 범위와 만료·탈퇴 시 처리 기준을 안내한다", () => {
+  window.history.replaceState(null, "", "/privacy");
+  render(<App />);
+  const report = screen.getByRole("row", { name: /계정·서버 신고 내역/ });
+  const text = report.textContent;
+  expect(text).toMatch(/신고자 회원 번호.*신고 대상 회원 또는 서버 번호/);
+  expect(text).toMatch(/접수 후 90일.*매일 오전 3시\(한국 시간\).*삭제/);
+  expect(text).toMatch(/신고 대상이 삭제돼도 보관 기간은 유지/);
+  expect(text).toMatch(/신고자 계정이 삭제되면 신고자 번호만 제거/);
+  expect(text).not.toMatch(/메시지|원문|녹음|통화 음성/);
+});
+
+test("메시지를 삭제해도 신고한 글 한 건과 작성자 번호는 별도 보관한다고 알린다", () => {
+  window.history.replaceState(null, "", "/privacy");
+  render(<App />);
+  const chat = screen.getByRole("row", { name: /^채팅과 개인 메시지/ });
+  expect(chat.textContent).toMatch(/삭제할 때까지.*신고된 메시지 사본.*별도/);
+  const report = screen.getByRole("row", { name: /^메시지 신고/ });
+  const text = report.textContent;
+  expect(text).toMatch(/채팅.*개인·그룹 DM 한 건.*원문.*작성자 번호/);
+  expect(text).toMatch(/메시지나 채널이 삭제돼도.*접수 후 90일.*별도 보관/);
+  expect(text).toMatch(/매일 오전 3시\(한국 시간\).*만료된 내역.*삭제/);
+  expect(text).toMatch(/신고자 계정이 삭제되면 신고자 번호만 제거/);
 });
 
 test("다른 화면은 지금처럼 방 연결과 로그인 확인을 시작한다", () => {

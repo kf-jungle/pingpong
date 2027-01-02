@@ -1,3 +1,4 @@
+import type { PartyDestination } from "../party/partyNavigation";
 import { playDeparture } from "./departure";
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
@@ -5,17 +6,24 @@ import {
   currentRoomSession,
   defaultRoomApi,
   issueCode,
-  updateRoomVisibility,
+  updateRoom,
+  updateRoomRecruitment,
   requireRoomConnection,
   leaveRoom,
   removeParticipant,
   roomError,
   type FetchRoomDetail,
+  type RoomChange,
   type RoomSession,
 } from "./roomApi";
 import { useSession } from "./session";
+import { useReadAloud } from "../agent/readAloud";
 import type {
+  AgentConfirm,
+  AgentReply,
+  ClientCommand,
   InterpretationStatus,
+  Lang,
   RoomDetail,
   RoomInfo,
   RoomInvite,
@@ -23,6 +31,7 @@ import type {
   RoomSettings,
   RoomWsEvent,
   VoiceCloneStatus,
+  UtteranceCheck,
 } from "./roomSchemas";
 import {
   createRoomSocket,
@@ -47,13 +56,15 @@ export type RoomSessionState = {
   removedByHost: boolean;
   left: boolean;
   leaving: boolean;
+  afterLeave: PartyDestination | null;
   removing: boolean;
   leaveError: string | null;
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
-  changingVisibility: boolean;
-  visibilityError: string | null;
+  /** 서버에 보내고 기다리는 방 정보 변경 */
+  changingRoom: RoomChange | null;
+  roomChangeError: { change: RoomChange; message: string } | null;
   issuingCode: boolean;
   issueError: string | null;
   codeBeforeIssue: string | null;
@@ -68,6 +79,14 @@ export type RoomSessionState = {
   savedAudioBeforeFallback: SavedAudioSettings | null;
   /** 방 용어집을 다시 읽어야 할 때마다 1씩 커진다. */
   glossaryChanges: number;
+  /** 확인을 기다리는 내 말. 대화 내용이라 방을 나가면 함께 지우고 브라우저에 저장하지 않는다. */
+  utteranceChecks: UtteranceCheck[];
+  /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
+  closedChecks: string[];
+  /** 음성 명령의 마지막 질문이나 결과. 나에게만 온다. */
+  agentReply: AgentReply | null;
+  /** 음성 명령이 확인을 기다리는 용어. 답했으면 결과가 올 때까지 남겨 둔다. */
+  agentConfirm: (AgentConfirm & { answered: boolean }) | null;
 };
 
 const initialSessionState: RoomSessionState = {
@@ -79,13 +98,14 @@ const initialSessionState: RoomSessionState = {
   removedByHost: false,
   left: false,
   leaving: false,
+  afterLeave: null,
   removing: false,
   leaveError: null,
   syncErrorCode: null,
   room: null,
   invite: null,
-  changingVisibility: false,
-  visibilityError: null,
+  changingRoom: null,
+  roomChangeError: null,
   issuingCode: false,
   issueError: null,
   codeBeforeIssue: null,
@@ -98,6 +118,10 @@ const initialSessionState: RoomSessionState = {
   mutedParticipants: [],
   savedAudioBeforeFallback: null,
   glossaryChanges: 0,
+  utteranceChecks: [],
+  closedChecks: [],
+  agentReply: null,
+  agentConfirm: null,
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -110,7 +134,24 @@ let syncRetry: ReturnType<typeof setTimeout> | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
+/** 이 방에서 실행한 음성 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
+const commandResults = new Map<string, object>();
 let refresh: (() => Promise<void>) | null = null;
+
+/** 음성 명령의 확인 요청에 답한다. 답이 닿지 않으면 서버가 10초 뒤에 저장하지 않고 끝낸다. */
+export function answerAgentConfirm(commandId: string, yes: boolean) {
+  const { agentConfirm } = useRoomSession.getState();
+  if (agentConfirm?.commandId !== commandId || agentConfirm.answered) return;
+  const sent = activeSocket?.send("agent.confirm", {
+    command_id: commandId,
+    answer: yes ? "yes" : "no",
+  });
+  // 다시 연결하는 중이라 보내지 못했으면 연결된 뒤 다시 누를 수 있게 둔다.
+  if (!sent) return;
+  useRoomSession.setState({
+    agentConfirm: { ...agentConfirm, answered: true },
+  });
+}
 
 export function refreshRoomSession() {
   return refresh?.();
@@ -141,33 +182,75 @@ function isCurrentHost(session: RoomSession, generation: number) {
   );
 }
 
-export async function changeRoomVisibility(
+export async function changeRecruitment(
   session: RoomSession,
-  visibility: RoomInfo["visibility"],
+  title: string,
+  game?: string,
 ) {
+  const generation = sessionGeneration;
+  const state = useRoomSession.getState();
+  const channel = state.room?.voiceChannel;
+  if (!channel || state.leaving || !isCurrentHost(session, generation))
+    throw new ApiError("ROOM_SESSION_CHANGED", 409);
+  try {
+    const updated = await updateRoomRecruitment(session, title, game);
+    if (!isCurrentHost(session, generation)) return;
+    if (
+      updated.voiceChannel?.channelId !== channel.channelId ||
+      updated.voiceChannel.recruitmentTitle !== (title || null)
+    )
+      throw new ApiError("INVALID_RESPONSE", 200);
+    if (useRoomSession.getState().room === state.room)
+      useRoomSession.setState((now) => withRoom(now, updated));
+    if (activeSync) await refreshRoomSession();
+  } catch (e) {
+    if (isCurrentHost(session, generation) && navigator.onLine !== false)
+      await refreshRoomSession();
+    throw e;
+  }
+}
+
+/** 게임을 바꾸면 서버가 앞 게임의 방 용어를 숨긴다. 어디에서 알게 되든 용어도 다시 읽게 한다. */
+const withRoom = (
+  { room: before, glossaryChanges }: RoomSessionState,
+  room: RoomInfo,
+) => ({
+  room,
+  glossaryChanges:
+    before && before.game !== room.game ? glossaryChanges + 1 : glossaryChanges,
+});
+
+const isApplied = (room: RoomInfo | null, change: RoomChange) =>
+  !!room &&
+  Object.entries(change).every(
+    ([key, value]) => room[key as "visibility" | "game" | "map"] === value,
+  );
+
+/** 방장이 공개 범위나 게임, 맵을 바꾼다. */
+export async function changeRoom(session: RoomSession, change: RoomChange) {
   const generation = sessionGeneration;
   const state = useRoomSession.getState();
   if (
     !isCurrentHost(session, generation) ||
-    state.changingVisibility ||
+    state.changingRoom ||
     state.leaving ||
-    state.room?.visibility === visibility
+    isApplied(state.room, change)
   )
     return;
-  useRoomSession.setState({ changingVisibility: true, visibilityError: null });
+  useRoomSession.setState({ changingRoom: change, roomChangeError: null });
   try {
-    const updated = await updateRoomVisibility(session, visibility);
+    const updated = await updateRoom(session, change);
     if (!isCurrentHost(session, generation)) return;
     if (
       updated.hostParticipantId !== session.participantId ||
-      updated.visibility !== visibility
+      !isApplied(updated, change)
     ) {
       throw new ApiError("INVALID_RESPONSE", 200);
     }
-    // 더 늦게 온 HTTP 응답으로 승계나 공개 범위 변경 알림을 덮어쓰지 않는다.
+    // 더 늦게 온 HTTP 응답으로 승계나 방 정보 변경 알림을 덮어쓰지 않는다.
     if (useRoomSession.getState().room === state.room)
-      useRoomSession.setState({ room: updated });
-    if (activeSync || useRoomSession.getState().room?.visibility !== visibility)
+      useRoomSession.setState((now) => withRoom(now, updated));
+    if (activeSync || !isApplied(useRoomSession.getState().room, change))
       await refreshRoomSession();
   } catch (error) {
     if (!isCurrentHost(session, generation)) return;
@@ -175,12 +258,14 @@ export async function changeRoomVisibility(
       endSession("ROOM_TOKEN_INVALID");
       return;
     }
-    useRoomSession.setState({ visibilityError: roomError(error) });
+    useRoomSession.setState({
+      roomChangeError: { change, message: roomError(error) },
+    });
     // 권한이 바뀌거나 변경 결과만 유실됐을 수 있어 최신 상태를 확인한다.
     if (navigator.onLine !== false) await refreshRoomSession();
   } finally {
     if (generation === sessionGeneration)
-      useRoomSession.setState({ changingVisibility: false });
+      useRoomSession.setState({ changingRoom: null });
   }
 }
 
@@ -450,7 +535,7 @@ function applyRoomDetail(
         ? state.sessionVersion
         : Math.max(detail.mySessionVersion, state.sessionVersion ?? 0),
     myParticipantId: baseState.myParticipantId,
-    room: baseState.room,
+    ...withRoom(state, detail.room),
     invite: baseState.invite,
     // 발급 전과 같은 코드라면 실제 재발급 실패 안내를 유지한다.
     ...(!detail.invite ||
@@ -521,7 +606,7 @@ function applyRoomEvent(
       if (!Object.hasOwn(state.participants, event.data.room.hostParticipantId))
         return {};
       return {
-        room: event.data.room,
+        ...withRoom(state, event.data.room),
         ...(event.data.room.hostParticipantId !== state.myParticipantId
           ? { invite: null, issueError: null, codeBeforeIssue: null }
           : {}),
@@ -530,6 +615,43 @@ function applyRoomEvent(
       return applyInterpretationStatus(state, event.data);
     case "voice_clone.status":
       return { voiceCloneStatus: event.data };
+    case "utterance.reported":
+      return state.closedChecks.includes(event.data.id) ||
+        state.utteranceChecks.some((check) => check.id === event.data.id)
+        ? {}
+        : { utteranceChecks: [...state.utteranceChecks, event.data] };
+    case "agent.reply":
+      // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
+      return event.data.text === null &&
+        event.data.commandId !== state.agentReply?.commandId &&
+        event.data.commandId !== state.agentConfirm?.commandId
+        ? {}
+        : {
+            agentReply: event.data,
+            // 답했거나 시간이 지나 끝난 질문의 확인 창을 닫는다.
+            ...(event.data.commandId === state.agentConfirm?.commandId && {
+              agentConfirm: null,
+            }),
+          };
+    case "agent.confirm_request":
+      // 번역은 이미 띄운 질문에 채운다. 그사이 끝난 질문이 늦게 온 번역 때문에 다시 뜨거나 새 질문을 가리지 않게 한다.
+      if (
+        event.data.translations &&
+        event.data.commandId !== state.agentConfirm?.commandId
+      )
+        return {};
+      return {
+        // 앞 명령의 답이 질문 옆에 남으면 이 질문의 답처럼 보인다.
+        agentReply: null,
+        agentConfirm: {
+          ...event.data,
+          // 답한 뒤에 늦게 온 번역이 답을 다시 묻지 않게 한다.
+          answered:
+            event.data.commandId === state.agentConfirm?.commandId &&
+            state.agentConfirm.answered,
+        },
+      };
+    case "client.command":
     case "glossary.updated":
     case "auth.ok":
     case "auth.error":
@@ -538,20 +660,26 @@ function applyRoomEvent(
 }
 
 function endSession(code: string, departure?: "left" | "removed") {
+  const { roomId, afterLeave } = useRoomSession.getState();
   cancelSync();
   refresh = null;
   activeSocket?.disconnect();
   useRoomSession.setState({
     ...initialSessionState,
-    roomId: useRoomSession.getState().roomId,
+    roomId,
     connectionState: "disconnected",
     removedByHost: departure === "removed",
     left: !!departure,
+    // 퇴장 응답과 내 퇴장 이벤트 중 먼저 확인된 한 번만 이동한다.
+    afterLeave: departure === "left" ? afterLeave : null,
     authErrorCode: code,
   });
 }
 
-export async function leaveRoomSession(session: RoomSession) {
+export async function leaveRoomSession(
+  session: RoomSession,
+  afterLeave: PartyDestination | null = null,
+) {
   const generation = sessionGeneration;
   function stillCurrent() {
     const current = useSession.getState().current;
@@ -564,7 +692,7 @@ export async function leaveRoomSession(session: RoomSession) {
     );
   }
   if (!stillCurrent() || useRoomSession.getState().leaving) return;
-  useRoomSession.setState({ leaving: true, leaveError: null });
+  useRoomSession.setState({ leaving: true, leaveError: null, afterLeave });
   try {
     await leaveRoom(session);
     // 내 퇴장 알림이 먼저 도착했거나 방을 옮겼다면 뒤늦은 응답은 무시한다.
@@ -603,8 +731,24 @@ export async function leaveRoomSession(session: RoomSession) {
         if (!stillCurrent()) return;
       }
     }
-    useRoomSession.setState({ leaving: false, leaveError });
+    useRoomSession.setState({ leaving: false, leaveError, afterLeave: null });
   }
+}
+
+export function closeUtteranceCheck(id: string) {
+  useRoomSession.setState(({ utteranceChecks, closedChecks }) => ({
+    utteranceChecks: utteranceChecks.filter((check) => check.id !== id),
+    closedChecks: [...closedChecks, id],
+  }));
+}
+
+/** 보관 시간이 지난 말을 지운다. */
+export function dropUtteranceChecks(expiresAt: number) {
+  useRoomSession.setState(({ utteranceChecks }) => ({
+    utteranceChecks: utteranceChecks.filter(
+      (check) => check.expiresAt > expiresAt,
+    ),
+  }));
 }
 
 function markGlossaryChanged() {
@@ -635,6 +779,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   let denied = options.previousAccessError;
   const fetchDetail = options.fetchRoomDetail ?? defaultRoomApi.fetchRoomDetail;
 
+  commandResults.clear();
   useRoomSession.setState({
     ...initialSessionState,
     roomId: options.roomId,
@@ -688,6 +833,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         useSession.setState({
           current: {
             ...current,
+            voiceOrigin: detail.room.voiceChannel ?? undefined,
             entry: { consent: detail.myConsents, session: current },
           },
         });
@@ -802,6 +948,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         markGlossaryChanged();
         return;
       }
+      if (event.type === "client.command") {
+        activeSocket?.send("client.command_result", runCommand(event.data));
+        return;
+      }
       const before = useRoomSession.getState();
       // 연속 승계에서 앞선 방장의 알림이 늦으면 대기열에도 남기지 않는다.
       if (
@@ -907,21 +1057,79 @@ export function setRoomParticipantMuted(participantId: string, muted: boolean) {
 export function scaleRoomParticipantVolume(
   participantId: string,
   percent: number,
+) {
+  return changeVolume(participantId, (before) => (before * percent) / 100);
+}
+
+function changeVolume(
+  participantId: string,
+  next: (before: number) => number,
 ): { before: number; after: number } | null {
-  const { participants, participantVolumes, myParticipantId } =
-    useRoomSession.getState();
-  if (
-    participantId === myParticipantId ||
-    !Object.hasOwn(participants, participantId)
-  )
-    return null;
-  const before = participantVolumes[participantId] ?? 100;
-  const after = Math.min(
-    200,
-    Math.max(0, Math.round((before * percent) / 100)),
-  );
+  if (!isTeammate(participantId)) return null;
+  const before =
+    useRoomSession.getState().participantVolumes[participantId] ?? 100;
+  const after = Math.min(200, Math.max(0, Math.round(next(before))));
   setRoomParticipantVolume(participantId, after);
   return { before, after };
+}
+
+function isTeammate(participantId: string) {
+  const { participants, myParticipantId } = useRoomSession.getState();
+  return (
+    participantId !== myParticipantId &&
+    Object.hasOwn(participants, participantId)
+  );
+}
+
+// 원음 비율은 통화 쪽에 있고 통화가 이 파일을 불러 쓴다. 서로 부르지 않도록 함수를 넘겨받는다.
+let setOriginal: ((lang: Lang, on: boolean) => boolean) | null = null;
+export function onOriginalCommand(set: typeof setOriginal) {
+  setOriginal = set;
+}
+
+function execute(command: ClientCommand): {
+  values: object | null;
+  code: string | null;
+} {
+  const done = { values: null, code: null };
+  if (command.name === "set_original_audio") {
+    if (!setOriginal) return { values: null, code: "CLIENT_UNAVAILABLE" };
+    return setOriginal(command.lang, command.on)
+      ? done
+      : { values: null, code: "INVALID_REQUEST" };
+  }
+  const { participantId } = command;
+  if (!isTeammate(participantId)) return { values: null, code: "NOT_FOUND" };
+  if (command.name === "set_muted") {
+    setRoomParticipantMuted(participantId, command.muted);
+    return done;
+  }
+  const { mode, value } = command;
+  const levels =
+    mode === "scale"
+      ? scaleRoomParticipantVolume(participantId, value)
+      : changeVolume(participantId, () => value);
+  const { mutedParticipants } = useRoomSession.getState();
+  return {
+    values: { ...levels, muted: mutedParticipants.includes(participantId) },
+    code: null,
+  };
+}
+
+function runCommand(command: ClientCommand) {
+  const { commandId } = command;
+  const earlier = commandResults.get(commandId);
+  if (earlier) return earlier;
+  const { values, code } = execute(command);
+  const result = {
+    command_id: commandId,
+    ok: code === null,
+    values,
+    code,
+    read_aloud: useReadAloud.getState().readAloud,
+  };
+  commandResults.set(commandId, result);
+  return result;
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {

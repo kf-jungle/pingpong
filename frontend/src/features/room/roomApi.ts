@@ -28,7 +28,10 @@ export const games = {
   lostark: "로스트아크",
   minecraft: "마인크래프트",
 };
+/** 서버 음성방은 방장이 고르기 전까지 게임이 없다. */
+export const isGameChosen = (key: string) => key !== "voice";
 export function gameName(key: string) {
+  if (!isGameChosen(key)) return "음성방";
   return Object.hasOwn(games, key) ? games[key as keyof typeof games] : key;
 }
 export const gameMaps: Partial<
@@ -123,34 +126,64 @@ function roomTransport(path: string, init: RequestInit) {
 }
 const roomRequest = createApi(roomTransport);
 
+const publicVoice = z
+  .object({
+    number: z.int().positive(),
+    nickname: z.string().trim().min(1),
+    speak_lang: language,
+  })
+  .transform(({ number, nickname, speak_lang }) => ({
+    number,
+    nickname,
+    speakLang: speak_lang,
+  }));
+
 const publicParties = z
   .object({
     items: z.array(
       invitePreview
         .extend({
           invite_code: id.refine((value) => !code.safeParse(value).success),
+          voice_participants: z.array(publicVoice).optional(),
         })
         .refine(
           (item) => item.participants > 0 && item.participants < item.capacity,
         )
-        .transform(({ invite_code, ...item }) => ({
+        .refine(
+          ({ participants, voice_participants: voices }) =>
+            !voices ||
+            (voices.length <= participants &&
+              new Set(voices.map((p) => p.number)).size === voices.length),
+        )
+        .transform(({ invite_code, voice_participants, ...item }) => ({
           ...item,
           inviteCode: invite_code,
+          ...(voice_participants && { voiceParticipants: voice_participants }),
         })),
     ),
     next_before: z.string().min(1).nullable(),
   })
   .transform(({ items, next_before }) => ({ items, nextBefore: next_before }));
 
+export function countPublicParties(signal: AbortSignal) {
+  requireRoomConnection();
+  return api("R023", z.object({ total: z.int().nonnegative() }), {
+    query: { sidebar: "true", summary: "true" },
+    signal,
+  });
+}
+
 export function searchPublicParties(
   game: string,
   lang: string,
   before: string | null,
   signal: AbortSignal,
+  sidebar = false,
 ) {
   requireRoomConnection();
   return api("R023", publicParties, {
     query: {
+      ...(sidebar && { sidebar: "true", limit: "20" }),
       ...(game && { game }),
       ...(lang && { lang }),
       ...(before && { before }),
@@ -159,15 +192,28 @@ export function searchPublicParties(
   });
 }
 
-export function updateRoomVisibility(
+export function updateRoomRecruitment(
   session: RoomSession,
-  visibility: RoomInfo["visibility"],
+  title: string,
+  game?: string,
 ) {
   requireRoomConnection();
   return roomRequest("R031", roomInfoSchema, {
     params: { room_id: session.roomId },
     headers: { Authorization: "Bearer " + session.roomToken },
-    body: { visibility },
+    body: { recruitment_title: title, ...(game && { recruitment_game: game }) },
+  });
+}
+
+export type RoomChange =
+  Pick<RoomInfo, "visibility"> | Pick<RoomInfo, "game" | "map">;
+
+export function updateRoom(session: RoomSession, change: RoomChange) {
+  requireRoomConnection();
+  return roomRequest("R031", roomInfoSchema, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    body: change,
   });
 }
 
@@ -222,20 +268,38 @@ export function roomProfile(form: FormData) {
   return profile;
 }
 
-export async function enterRoom(form: FormData, inviteCode?: string) {
+export type VoiceTarget = {
+  serverId: string;
+  channelId: string;
+  expectedRoomId?: string;
+  fromRecruitment?: boolean;
+};
+export async function enterRoom(
+  form: FormData,
+  inviteCode?: string,
+  voice?: VoiceTarget,
+) {
   const text = (name: string) => String(form.get(name) ?? "").trim();
   const profile = roomProfile(form);
   const entry = {
     nickname: profile.nickname,
     speak_lang: profile.speakLang,
     listen_lang: profile.listenLang,
-    ...entryNoticeBody(profile),
+    ...(!voice && entryNoticeBody(profile)),
     consents: {
       ai_processing: profile.consent.aiProcessing,
       voice_sample: profile.consent.voiceEnrollment,
       transcript: profile.consent.transcript,
     },
   };
+  if (voice) {
+    const body = {
+      ...entry,
+      ...(voice.expectedRoomId && { expected_room_id: voice.expectedRoomId }),
+      from_recruitment: !!voice.fromRecruitment,
+    };
+    return submitRoomEntry(body, undefined, undefined, voice);
+  }
   const body = inviteCode
     ? entry
     : {
@@ -255,39 +319,49 @@ export async function submitRoomEntry(
   body: { nickname: string; name?: string },
   inviteCode?: string,
   signal?: AbortSignal,
+  voice?: VoiceTarget,
 ) {
   if (inviteCode !== undefined && !invitePath.test("/i/" + inviteCode))
     throw new ApiError("INVITE_NOT_FOUND", 0);
   if (
     invalidName(body.nickname, nicknameLimit) ||
-    (!inviteCode && invalidName(body.name ?? "", roomNameLimit))
+    (!voice && !inviteCode && invalidName(body.name ?? "", roomNameLimit))
   )
     throw new ApiError("INVALID_REQUEST", 0);
   if (entering) throw new ApiError("ENTRY_PENDING", 0);
   requireRoomConnection();
   entering = true;
   try {
-    if (!inviteCode) await prepareGuestSession();
-    const pending = await beginEntry(body, inviteCode).catch(() => {
+    if (!voice && !inviteCode) await prepareGuestSession();
+    const pending = await beginEntry(
+      body,
+      voice ? "voice/" + voice.channelId : inviteCode,
+    ).catch(() => {
       throw new ApiError("REQUEST_ID_UNAVAILABLE", 0);
     });
     try {
       requireRoomConnection();
       if (signal?.aborted) throw new ApiError("ENTRY_CANCELLED", 0);
       const payload = { ...body, request_id: pending.id };
-      const result = inviteCode
-        ? await api("R026", session.transform(toSession), {
-            params: { code: inviteCode },
-            signal,
+      const result = voice
+        ? await api("R057", session.transform(toSession), {
+            params: { channel_id: voice.channelId },
             body: payload,
+            signal,
           })
-        : await api(
-            "R022",
-            session.extend({ invite_url: link }).transform(toSession),
-            {
+        : inviteCode
+          ? await api("R026", session.transform(toSession), {
+              params: { code: inviteCode },
+              signal,
               body: payload,
-            },
-          );
+            })
+          : await api(
+              "R022",
+              session.extend({ invite_url: link }).transform(toSession),
+              {
+                body: payload,
+              },
+            );
       pending.complete();
       return result;
     } catch (error) {

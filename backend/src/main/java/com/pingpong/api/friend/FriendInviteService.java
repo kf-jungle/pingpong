@@ -44,10 +44,7 @@ class FriendInviteService {
         if (!dm.canSend(sender.userId(), receiverId))
             throw new ApiException(ErrorCode.CANNOT_MESSAGE);
 
-        var requestId =
-                request.requestId() == null
-                        ? UUID.randomUUID()
-                        : UUID.fromString(request.requestId());
+        var requestId = UUID.fromString(request.requestId());
         var inviteId = "inv_" + UUID.randomUUID();
         if (invites.create(
                 inviteId,

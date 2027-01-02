@@ -20,6 +20,9 @@ Read this before writing code that touches servers, channels, channel messages, 
 | `server_member_roles` | one assigned role for one server member | [PP-102](#pp-102) supports only `admin`. Ownership stays in `servers` |
 | `server_custom_roles` | a [server-defined role](#pp-103) | Name, color, position and three permissions: manage members, manage channels, create invites |
 | `server_custom_role_assignments` | a member holding one server-defined role | Both references include the server ID. Leaving or deleting the role removes the assignment |
+| `server_role_delegations` | one explicit operation delegated to a custom role | [PP-104](../features/permissions.md#pp-104) keeps these separate from existing permissions. No rows are created automatically. Deleting a role removes its delegations |
+| `channel_permission_settings` | one configured server channel | [PP-104](../features/permissions.md#pp-104). Stores visibility even after the last rule disappears |
+| `channel_permission_grants` | one allow or deny rule for everyone, administrators, a custom role or a member | Deleting a role or removing a member clears the corresponding grants |
 | `channel_categories` | a heading that groups channels | belongs to one server |
 | `channels` | a server channel or a DM | `type`: `text`, `voice`, `announcement`, `direct`, `group` |
 
@@ -31,15 +34,19 @@ Read this before writing code that touches servers, channels, channel messages, 
 
 ## Access rule
 
-Call `ChannelAccess.require(userId, channelId, permission)` before the action. It throws `FORBIDDEN`. Use `can(...)` when you need a boolean. Order of checks:
+Call `ChannelAccess.require(userId, channelId, permission)` before the action. It throws `FORBIDDEN`, or `CANNOT_MESSAGE` when a 1:1 DM member may not write because of a block. Call it in the same transaction that saves the message, so a block cannot slip in between. Use `can(...)` when you need a boolean. Order of checks:
 
-1. No such channel, a DM, or a user who is not a member of the server: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
+1. No such channel, or a user who is not a member of the server or the DM: deny. The answer is the same in each case, so it does not reveal whether the channel exists.
 2. Server owner: allow everything.
-3. Other members: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`.
+3. Members of a 1:1 DM: `READ` is always allowed. `WRITE` is denied to both when either one blocked the other. `DmAccess` in `com.pingpong.api.dm` answers this through `DirectMessageAccess`.
+4. Configured server channels use [PP-104](../features/permissions.md#pp-104) for each action. Check the user first, then their custom roles and administrator role together (any allow wins), then everyone. Deny if no rule applies. A private channel never grants access to everyone. Sending a message requires both READ and WRITE after evaluating each action separately.
+5. Members of a group DM and members of unconfigured server channels: `READ` is allowed everywhere. `WRITE` is allowed everywhere except `announcement`. Blocks do not affect a group.
 
 Creating a category or a channel is for the owner only. `ServerService` checks this through the `server_member_access` view. Managing an existing channel uses `ServerAccess.requireManageChannel` instead. The web shows the add buttons from `can_create_channel` in `GET /servers/{server_id}` and does not work out ownership itself.
 
 Inviting people uses `ServerAccess.canInvite`: the owner, administrators and members whose role has `create_invites`. A link works only while its creator still passes this check.
+
+Saving and deleting a server glossary uses `ServerAccess.requireManageGlossary`: the owner, administrators and members whose role has `manage_glossary`. Any current member may read one. `GlossarySets` decides reading in one SQL condition.
 
 ## Do not break these
 
@@ -55,13 +62,13 @@ Inviting people uses `ServerAccess.canInvite`: the owner, administrators and mem
 | Work | Owner | How it attaches |
 |---|---|---|
 | Messages (PP-41) | 소희 | Table references `channels (channel_id)`. `require(..., READ)` before listing, `require(..., WRITE)` before sending. See `messageExample` in the tests, then replace it with the real test |
-| DM participants (PP-50) | 영민 | Insert a `channels` row, add a participant table keyed by `channel_id` and `user_id`, then add the DM rule inside `ChannelAccess`. Nothing here stops two `direct` rows for the same pair, so handle simultaneous requests |
+| DM participants (PP-50) | 지호 | Done. `dm_members` holds the participants and `dm_pairs` allows one `direct` channel per pair. See the [DM design](../features/dm/design.md) |
 | Roles (PP-103) | 영민 | Use [ServerAccess](#pp-103) for management. Its `server_management_access` view combines custom assignments with ownership and administrator status. `server_member_roles` still holds only `admin` |
-| Channel permissions (PP-104) | 영민 | Needs PP-103. Store channel, receiver (everyone, a role or a user) and permissions. Read them in `ChannelAccess` after step 2. Where a channel has its own settings, they replace the defaults in step 3; otherwise every member could still read a private channel. Add values such as connect and speak to `ChannelPermission` when something checks them |
-| Private channels (PP-105) | 상철 | Uses the rows from PP-104. Losing access must also stop new events on open connections |
+| Channel permissions (PP-104) | 영민 | `ChannelAccess` checks read and write. Only the owner can replace or reset rules. Resetting a private channel keeps it private. [Text and announcement settings](../api/rest.md#channel-permission-proposal) are disabled by default pending PP-105. Voice enforcement is pending |
+| Private channels (PP-105) | 상철 | Use `ChannelAccess.readableChannels(userId, serverId).keySet()` to filter the existing channel list. A false value still means readable. Losing access must also stop new events on open connections |
 | Voice channels (PP-57) | 상철 | Until this exists, `participants` is 0 and `langs` is empty. Link the channel to its current room. A party room is deleted after it ends, so never use `room_id` as the channel's identity |
 
-PP-104 needs PP-103, and PP-105 needs PP-104. DM messages stay closed until the DM rule exists.
+PP-104 needs PP-103, and PP-105 needs PP-104.
 
 Sending an event to everyone in a channel needs a list of readers. Add that method to `ChannelAccess` instead of writing the rule again in the WebSocket code.
 
@@ -80,8 +87,7 @@ The earlier proposal for a built-in moderator role was superseded by [PP-103](#p
 ## Not decided
 
 - `server.updated` after creating a category or a channel, or after someone joins. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
-- Whether PP-104 also stores denials, and which rule wins when a user's own setting and a role setting conflict.
-- Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerInviteService.join` must refuse a banned user. Removing a membership now cascades to its role assignments only.
+- Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerInviteService.join` must refuse a banned user. Removing a membership clears its role assignments and individual channel grants.
 
 ## Check
 

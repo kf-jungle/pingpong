@@ -1,7 +1,5 @@
 package com.pingpong.api.server;
 
-import com.pingpong.api.room.JoinRoomRequest;
-import com.pingpong.api.room.JoinRoomResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -100,35 +98,6 @@ class ServerChannelController {
     @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
     @DeleteMapping("/channels/{channel_id}")
     void delete(@PathVariable("channel_id") String channelId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(
-            summary = "음성 채널 입장",
-            description =
-                    """
-                    **우선순위:** P0 · **인증:** Member
-
-                    - 입장한 뒤에는 파티방과 같은 `/rooms/{room_id}` API를 쓴다.
-                    - 서버 멤버에게 WebSocket `voice.updated`를 보낸다.\
-                    """)
-    @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "201", description = "참여자 생성, 토큰 발급", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 서버 멤버가 아님")
-    @ApiResponse(
-            responseCode = "422",
-            description =
-                    """
-                    - `CONSENT_REQUIRED`: `ai_processing`이 `false`인 경우
-                    - `VOICE_SAMPLE_INVALID`: `voice_sample_id`의 녹음이 업로드되지 않았거나 내 것이 아님(제안)
-                    - `INVALID_REQUEST`: 음성 채널이 아님\
-                    """)
-    @PostMapping("/channels/{channel_id}/join")
-    @ResponseStatus(HttpStatus.CREATED)
-    JoinRoomResponse joinVoice(
-            @PathVariable("channel_id") String channelId,
-            @Valid @RequestBody JoinRoomRequest request) {
-        request.consents().requireAiProcessing();
         throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

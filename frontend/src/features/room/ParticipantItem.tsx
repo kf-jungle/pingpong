@@ -1,11 +1,61 @@
-import { useId, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { useMember } from "../account/account";
+import { ReportDialog, type ReportTarget } from "../moderation/ReportDialog";
 import { RoomAvatar } from "./RoomAvatar";
+import { useSession } from "./session";
 import {
   setRoomParticipantMuted,
   setRoomParticipantVolume,
   useRoomSession,
 } from "./roomSession";
+
+type VoiceTarget = Extract<ReportTarget, { kind: "VOICE" }>;
+const VoiceReport = createContext<((target: VoiceTarget) => void) | null>(null);
+
+// 상대가 퇴장하거나 통화 재연결로 명단이 사라져도 처음 선택한 참여자와 입력을 유지한다.
+export function VoiceReportProvider({ children }: { children: ReactNode }) {
+  const member = useMember();
+  const session = useSession((s) => s.current);
+  const left = useRoomSession((s) => s.left);
+  const [report, setReport] = useState<{
+    target: VoiceTarget;
+    reporter: string;
+    participant: string;
+  } | null>(null);
+  if (
+    report &&
+    (left ||
+      report.reporter !== member?.userId ||
+      report.target.roomId !== session?.roomId ||
+      report.participant !== session?.participantId)
+  ) {
+    setReport(null);
+  }
+  function open(target: VoiceTarget) {
+    if (!member || !session || session.roomId !== target.roomId || left) return;
+    setReport({
+      target,
+      reporter: member.userId,
+      participant: session.participantId,
+    });
+  }
+  return (
+    <VoiceReport.Provider value={open}>
+      {children}
+      {report && (
+        <ReportDialog target={report.target} close={() => setReport(null)} />
+      )}
+    </VoiceReport.Provider>
+  );
+}
 
 type Props = {
   id: string;
@@ -26,6 +76,19 @@ export function ParticipantItem({
   const trigger = useRef<HTMLButtonElement>(null);
   const volume = useRoomSession((s) => s.participantVolumes[id] ?? 100);
   const muted = useRoomSession((s) => s.mutedParticipants.includes(id));
+  const member = useMember();
+  const roomId = useRoomSession((s) =>
+    s.room &&
+    s.myParticipantId &&
+    s.myParticipantId !== id &&
+    s.participants[id] &&
+    !s.left &&
+    !s.leaving
+      ? s.roomId
+      : null,
+  );
+  const serverVoice = useRoomSession((s) => !!s.room?.voiceChannel);
+  const openReport = useContext(VoiceReport);
   const popoverId = useId();
   const avatar = <RoomAvatar nickname={nickname} />;
   if (!enabled)
@@ -68,7 +131,10 @@ export function ParticipantItem({
         className="cr-member-trigger"
         ref={trigger}
         aria-label={nickname + " 음량 설정"}
-        title={nickname + " 음량 설정"}
+        title={
+          nickname +
+          (member && roomId && openReport ? " 음량 설정 및 신고" : " 음량 설정")
+        }
         aria-controls={popoverId}
         aria-haspopup="dialog"
         onClick={openAtAvatar}
@@ -128,6 +194,26 @@ export function ParticipantItem({
         <button type="button" onClick={() => setRoomParticipantVolume(id, 100)}>
           기본 음량으로
         </button>
+        {member && roomId && openReport && (
+          <button
+            type="button"
+            aria-label={nickname + " 음성 발언 신고"}
+            aria-haspopup="dialog"
+            onClick={() => {
+              menu.current?.hidePopover();
+              trigger.current?.focus({ preventScroll: true });
+              openReport({
+                kind: "VOICE",
+                participantId: id,
+                label: nickname,
+                roomId,
+                serverVoice,
+              });
+            }}
+          >
+            음성 발언 신고
+          </button>
+        )}
       </div>
     </li>
   );
