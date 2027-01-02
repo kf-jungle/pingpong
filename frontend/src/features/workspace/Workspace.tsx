@@ -32,7 +32,12 @@ import { ChannelChat, ChatTools } from "../chat/ChannelChat";
 import { useChatTarget } from "./serverRooms";
 import { AudioLines } from "lucide-react";
 import { Recruitment } from "../party/Recruitment";
-import { channelPath, serverPath, useOpenServer } from "../channel/serverApi";
+import {
+  channelPath,
+  channelPermissionsPath,
+  serverPath,
+  useOpenServer,
+} from "../channel/serverApi";
 import { ServerChannels } from "../channel/ServerChannels";
 import { ServerSwitch } from "../channel/ServerSwitch";
 import { GameDirectory } from "../party/GameDirectory";
@@ -384,13 +389,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                         className="ib"
                         aria-label={server.channel.name + " 권한 설정"}
                         title="채널 권한 설정"
-                        to={
-                          "/screens/channel-settings?" +
-                          new URLSearchParams({
-                            server_id: server.serverId,
-                            channel_id: server.channel.channelId,
-                          })
-                        }
+                        to={channelPermissionsPath(
+                          server.serverId,
+                          server.channel.channelId,
+                        )}
                       >
                         <ShieldCheck size={19} aria-hidden="true" />
                       </Link>

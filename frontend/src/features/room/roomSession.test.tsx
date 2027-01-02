@@ -1860,13 +1860,15 @@ test.each([
       const room = read().current;
       vi.stubGlobal("WebSocket", FakeWebSocket);
       render(
-        <MemoryRouter initialEntries={[route]}>
-          <RoomRealtime />
-          <Routes>
-            <Route path="/screens/code" element={<CodeScreen />} />
-            <Route path="*" element={<RoomStatusBanner />} />
-          </Routes>
-        </MemoryRouter>,
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={[route]}>
+            <RoomRealtime />
+            <Routes>
+              <Route path="/screens/code" element={<CodeScreen />} />
+              <Route path="*" element={<RoomStatusBanner />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
       );
       await act(async () => {
         await Promise.resolve();

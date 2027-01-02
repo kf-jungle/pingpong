@@ -14,6 +14,7 @@ import com.pingpong.api.room.ChannelCalls;
 import com.pingpong.api.room.RoomResponse;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
 import com.pingpong.api.websocket.RoomEventPublisher;
+import java.io.File;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +26,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -61,7 +64,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"livekit.url=http://127.0.0.1:1", "pingpong.room.presence-interval=1h"})
+        properties = {
+            "livekit.url=${PP105_LIVEKIT_URL:http://127.0.0.1:1}",
+            "pingpong.room.presence-interval=1h",
+            "server.address=127.0.0.1",
+            "spring.web.resources.static-locations=file:../frontend/dist/"
+        })
 @Import(TestcontainersConfiguration.class)
 class PrivateChannelTests {
     private static final String SERVER = "s_105p";
@@ -247,6 +255,37 @@ class PrivateChannelTests {
                         eq(entry.required("participant_id").asString()),
                         anyInt(),
                         eq(reason));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PP105_BROWSER", matches = "1")
+    @DisplayName("운영 웹 빌드와 실제 통화 서버로 세 계정의 목록, 이름 변경, 통화 중 삭제를 확인한다")
+    void browser() throws Exception {
+        // 시간이 지나 끝내도 어디까지 했는지 볼 수 있게 출력을 파일로 받는다.
+        var log = Files.createTempFile("private-channels", ".log");
+        var builder =
+                new ProcessBuilder("node", "integration/private-channels.mjs")
+                        .directory(new File("../frontend"))
+                        .redirectErrorStream(true)
+                        .redirectOutput(log.toFile());
+        builder.environment()
+                .putAll(
+                        Map.of(
+                                "TEST_PORT", Integer.toString(port),
+                                "TEST_OWNER", owner,
+                                "TEST_ALLOWED", minjae,
+                                "TEST_HIDDEN", neighbor));
+        var process = builder.start();
+        try {
+            boolean ended = process.waitFor(60, TimeUnit.SECONDS);
+            var output = Files.readString(log);
+            assertThat(ended).as(output).isTrue();
+            assertThat(process.exitValue()).as(output).isZero();
+            System.out.print(output);
+        } finally {
+            process.destroyForcibly();
+            Files.deleteIfExists(log);
+        }
     }
 
     @Test

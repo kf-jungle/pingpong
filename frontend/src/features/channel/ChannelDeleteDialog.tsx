@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
+import { RequiredField } from "../room/formFields";
 import { entryOutcomeUnknown } from "../room/roomApi";
 import { RoomDialog } from "../room/RoomDialog";
 import {
@@ -55,54 +56,52 @@ export function ChannelDeleteDialog({
   const ready = same(typed, channel.name);
   return (
     <RoomDialog title={`'${channel.name}' 채널을 지울까요?`} close={close}>
-      <form
-        className="channel-delete"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (ready && !remove.isPending) remove.mutate();
-        }}
-      >
-        <p>
-          {channel.type === "voice"
-            ? "지운 채널은 되돌릴 수 없어요."
-            : "이 채널의 글이 모두 지워지고 되돌릴 수 없어요."}
-        </p>
-        {calling > 0 && (
+      <div className="room-page room-create">
+        <form
+          className="room-card channel-delete"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (ready && !remove.isPending) remove.mutate();
+          }}
+        >
           <p>
-            <strong>지금 {calling}명이 통화 중이에요.</strong> 지우면 통화가
-            바로 끊겨요.
+            {channel.type === "voice"
+              ? "지운 채널은 되돌릴 수 없어요."
+              : "이 채널의 글이 모두 지워지고 되돌릴 수 없어요."}
           </p>
-        )}
-        <label>
-          확인을 위해 채널 이름을 써 주세요
-          <input
-            value={typed}
-            placeholder={channel.name}
-            autoComplete="off"
-            disabled={remove.isPending}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </label>
-        {remove.isError && (
-          <p role="alert">
-            {entryOutcomeUnknown(remove.error)
-              ? "지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요."
-              : serverError(remove.error)}
-          </p>
-        )}
-        <footer>
-          <button type="button" onClick={close}>
-            취소
-          </button>
-          <button
-            type="submit"
-            className="cr-destructive"
-            disabled={!ready || remove.isPending}
-          >
-            {remove.isPending ? "지우는 중…" : "채널 삭제"}
-          </button>
-        </footer>
-      </form>
+          {calling > 0 && (
+            <p>
+              <strong>지금 {calling}명이 통화 중이에요.</strong> 지우면 통화가
+              바로 끊겨요.
+            </p>
+          )}
+          <fieldset className="room-fields" disabled={remove.isPending}>
+            <RequiredField
+              label="확인을 위해 채널 이름을 써 주세요"
+              placeholder={channel.name}
+              autoComplete="off"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </fieldset>
+          {remove.isError && (
+            <p role="alert">
+              {entryOutcomeUnknown(remove.error)
+                ? "지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요."
+                : serverError(remove.error)}
+            </p>
+          )}
+          <div className="room-actions">
+            <button type="button" onClick={close}>
+              취소
+            </button>
+            <button type="submit" disabled={!ready || remove.isPending}>
+              {remove.isPending ? "지우는 중…" : "채널 삭제"}
+            </button>
+          </div>
+        </form>
+      </div>
     </RoomDialog>
   );
 }

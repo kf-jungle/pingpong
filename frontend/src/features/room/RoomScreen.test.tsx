@@ -57,7 +57,13 @@ const preview = {
 
 let sendRoomEvent: (event: object) => void;
 function VoiceRoute() {
-  return <h1>음성 채널{useLocation().search}</h1>;
+  const { search, state } = useLocation();
+  return (
+    <>
+      <h1>음성 채널{search}</h1>
+      <p>{state?.leftMessage}</p>
+    </>
+  );
 }
 function openRoom(path: string, reactStrictMode = false) {
   vi.stubGlobal(
@@ -1764,6 +1770,40 @@ test.each(["left", "removed", "access_lost", "channel_deleted"])(
     expect(useSession.getState().current).toBeNull();
     expect(available).toHaveBeenCalledTimes(reason === "left" ? 1 : 0);
     expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  ["access_lost", "채널을 볼 수 있는 권한이 바뀌어서 통화가 끝났어요."],
+  ["channel_deleted", "채널이 지워져서 통화가 끝났어요."],
+])(
+  "음성 채널 통화가 %s로 끝나면 보던 서버에 남아 이유를 보고 채널 목록을 다시 받는다",
+  async (reason, message) => {
+    vi.stubEnv("DEV", false);
+    useSession.setState({
+      current: {
+        ...current,
+        voiceOrigin: { serverId: "s_a", channelId: "c_b" },
+      },
+    });
+    mockCurrentRoom();
+    const client = openRoom("/rooms/current");
+    const again = vi.spyOn(client, "invalidateQueries");
+    await screen.findByRole("heading", { name: "현재 방" });
+    act(() =>
+      sendRoomEvent({
+        type: "participant.left",
+        data: { participant_id: current.participantId, count: 0, reason },
+      }),
+    );
+    await screen.findByText(message);
+    expect(
+      screen.getByRole("heading", {
+        name: "음성 채널?server_id=s_a&channel_id=c_b",
+      }),
+    ).toBeTruthy();
+    expect(useSession.getState().current).toBeNull();
+    expect(again).toHaveBeenCalledWith({ queryKey: ["servers"] });
   },
 );
 
