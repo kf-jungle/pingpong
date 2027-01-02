@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useDisplay } from "../../shared/display/language";
 import { languageNames } from "../glossary/termList";
 import { gameName, mapName } from "../room/roomApi";
 import { filledDraft, knownDraft } from "../room/roomDraft";
@@ -6,14 +7,16 @@ import { langSchema, type AgentConfirm } from "../room/roomSchemas";
 import { answerAgentConfirm, type RoomSessionState } from "../room/roomSession";
 import "./agentReply.css";
 
+type Translate = ReturnType<typeof useDisplay>["t"];
 type Card = { label: string; no: string; yes: string; body: ReactNode };
 
 function Rows({ rows }: { rows: [name: string, value: ReactNode][] }) {
+  const { t } = useDisplay();
   return (
     <dl>
       {rows.map(([name, value]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>{t(name)}</dt>
           <dd>{value}</dd>
         </div>
       ))}
@@ -22,7 +25,7 @@ function Rows({ rows }: { rows: [name: string, value: ReactNode][] }) {
 }
 
 /** 확인 창의 내용. 확인을 받는 명령을 더하면 roomSchemas의 값과 여기에 한 가지씩 적는다. */
-function describe(confirm: AgentConfirm): Card {
+function describe(confirm: AgentConfirm, t: Translate): Card {
   const title = <p className="agent-confirm-title">{confirm.text}</p>;
   switch (confirm.name) {
     case "upsert_room_glossary":
@@ -45,14 +48,19 @@ function describe(confirm: AgentConfirm): Card {
             <Rows
               rows={[
                 ["방 이름", room.name],
-                ["게임", room.game && gameName(room.game)],
+                ["게임", room.game && t(gameName(room.game))],
                 ...(room.game && room.map
-                  ? [["맵", mapName(room.game, room.map)] as [string, string]]
+                  ? [
+                      ["맵", t(mapName(room.game, room.map))] as [
+                        string,
+                        string,
+                      ],
+                    ]
                   : []),
-                ["인원", room.capacity + "명"],
+                ["인원", t("{0}명", room.capacity)],
                 [
                   "공개 범위",
-                  room.visibility === "public" ? "공개" : "비공개 · 초대만",
+                  t(room.visibility === "public" ? "공개" : "비공개 · 초대만"),
                 ],
               ]}
             />
@@ -85,7 +93,7 @@ function describe(confirm: AgentConfirm): Card {
           <>
             {title}
             {confirm.values.changesInvite && (
-              <p>게스트라서 이 방의 초대 링크와 방 코드도 바뀌어요.</p>
+              <p>{t("게스트라서 이 방의 초대 링크와 방 코드도 바뀌어요.")}</p>
             )}
           </>
         ),
@@ -102,9 +110,9 @@ function describe(confirm: AgentConfirm): Card {
             <Rows
               rows={[
                 ...(oldGame
-                  ? [["지금 게임", gameName(oldGame)] as [string, string]]
+                  ? [["지금 게임", t(gameName(oldGame))] as [string, string]]
                   : []),
-                ["바꿀 게임", gameName(newGame)],
+                ["바꿀 게임", t(gameName(newGame))],
               ]}
             />
           </>
@@ -120,26 +128,31 @@ function TermChange({
   newMeaning,
   translations,
 }: Extract<AgentConfirm, { name: "upsert_room_glossary" }>["values"]) {
+  const { t } = useDisplay();
   return (
     <>
       <p className="agent-confirm-term">
         <b>{sourceText}</b>
         <span aria-hidden="true">→</span>
-        <span className="sr-only">의 뜻을 </span>
+        <span className="sr-only">{t("의 뜻을")} </span>
         <b>{newMeaning}</b>
       </p>
-      {oldMeaning && <p>지금 뜻: {oldMeaning}</p>}
+      {oldMeaning && (
+        <p>
+          {t("지금 뜻:")} {oldMeaning}
+        </p>
+      )}
       {translations ? (
         <Rows
           rows={langSchema.options
             .filter((lang) => translations[lang])
             .map((lang) => [
-              languageNames[lang],
+              t(languageNames[lang]),
               <span lang={lang}>{translations[lang]}</span>,
             ])}
         />
       ) : (
-        <p>번역을 만들고 있어요.</p>
+        <p>{t("번역을 만들고 있어요.")}</p>
       )}
     </>
   );
@@ -152,9 +165,10 @@ export function ConfirmCard({
   confirm: NonNullable<RoomSessionState["agentConfirm"]>;
 }) {
   const { commandId, answered } = confirm;
-  const { label, no, yes, body } = describe(confirm);
+  const { t } = useDisplay();
+  const { label, no, yes, body } = describe(confirm, t);
   return (
-    <section className="agent-confirm" aria-label={label}>
+    <section className="agent-confirm" aria-label={t(label)}>
       {body}
       <div className="agent-confirm-actions">
         <button
@@ -162,7 +176,7 @@ export function ConfirmCard({
           disabled={answered}
           onClick={() => answerAgentConfirm(commandId, false)}
         >
-          {no}
+          {t(no)}
         </button>
         <button
           type="button"
@@ -170,7 +184,7 @@ export function ConfirmCard({
           disabled={answered}
           onClick={() => answerAgentConfirm(commandId, true)}
         >
-          {yes}
+          {t(yes)}
         </button>
       </div>
     </section>

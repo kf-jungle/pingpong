@@ -12,10 +12,10 @@
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
 | [지호](#지호) | 27 | 8 | 3 | 38 |
-| [상철](#상철) | 19 | 17 | 6 | 42 |
-| [소희](#소희) | 12 | 8 | 3 | 23 |
+| [상철](#상철) | 19 | 20 | 6 | 45 |
+| [소희](#소희) | 13 | 8 | 3 | 24 |
 | [영민](#영민) | 23 | 10 | 11 | 44 |
-| REST 전체 | 81 | 43 | 23 | 147 |
+| REST 전체 | 82 | 46 | 23 | 151 |
 
 ## 함께 확인할 흐름
 
@@ -134,11 +134,12 @@
 | X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
 | O | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | 1/2 로컬 Chromium 작성자 수정·거절·요청 중단 후 재시도 (DM 접근 대역) |
 | O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, 역할 화면에서 위임 부여 후 삭제, 확인 중 회수 후 403 (DM 접근 대역) |
-| X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
-| X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
-| X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
-| X | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | — |
-| X | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | — |
+| O | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | [1/2 로컬](features/PP-61.md#pp61-qa) 두 계정 반응 추가와 중복 방지 |
+| O | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | [1/2 로컬](features/PP-61.md#pp61-qa) 내 반응 취소 후 상대 집계 유지 |
+| O | R149 | P0 | `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `channel-text` | 이모지 반응 참여자 | [1/2 로컬](features/PP-61.md#pp61-qa) 두 참여자 명단과 비회원 거부 |
+| O | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정 목록과 원문 이동 |
+| O | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정 알림과 10건 상한 |
+| O | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | [1/2 로컬](features/PP-61.md#pp61-qa) 해제 후 재고정과 이력 구분 |
 | O | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | 12/31 로컬 Chromium·Spring 조회 실패 후 재시도, 재접속 시 소속·설정·최신 순번 복원 |
 | O | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | 12/31 저장 실패 시 이전 값 유지, 재시도로 채널 무음과 개인 멘션 예외 저장 후 재접속 검증. 01/02 대화 하나만 끄고 다시 켜기 |
 | X | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | — |
@@ -222,8 +223,8 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | O | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | 12/31 두 계정 실제 채널 전송, 응답 유실 시 중복 제거, 재접속 후 누락 조회. 탈퇴 후 발송 차단 |
 | O | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | 1/2 로컬 Chromium 두 세션 수정 반영·재접속, P1 제외 (DM 접근 대역) |
 | O | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | 1/2 로컬 Chromium 두 세션 삭제 반영·재접속 (DM 접근 대역) |
-| X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
-| X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |
+| O | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | [1/2 로컬](features/PP-61.md#pp61-qa) 상대 집계와 본인 선택 구분 |
+| O | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정·해제 동기화와 이력 갱신 |
 | O | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | 12/31 개인 멘션 시 두 탭에서 W12·W17 수신, 알림 요청 합계 1회. 무음 예외 복구 확인 |
 | X | W18 | P0 | 영민 | 개인 | S→C `friend.requested` | 친구 요청 도착 | — |
 | X | W19 | P0 | 영민 | 개인 | S→C `friend.updated` | 친구 수락·삭제 | — |

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
@@ -38,10 +39,11 @@ import "./agentPanel.css";
 
 /** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
 function Unsaid({ children }: { children: ReactNode }) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="ai-unsaid" role="group" aria-labelledby={id}>
-      <b id={id}>안 적은 항목</b>
+      <b id={id}>{t("안 적은 항목")}</b>
       {children}
     </div>
   );
@@ -56,6 +58,7 @@ function DraftCard({
   member: Member;
   entering: boolean;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const enter = useRoomEntry();
   const submitting = useRef(false);
@@ -99,10 +102,10 @@ function DraftCard({
   const seats = <Capacity value={capacity} onChange={setCapacity} />;
   const audience = (
     <div className="ai-row">
-      <span>공개 범위</span>
+      <span>{t("공개 범위")}</span>
       <Choice
         soft
-        label="공개 범위"
+        label={t("공개 범위")}
         name="visibility"
         value={visibility}
         onChange={setVisibility}
@@ -122,20 +125,22 @@ function DraftCard({
         create();
       }}
     >
-      <p role="status">{game ? "이렇게 만들까요?" : "게임을 골라 주세요."}</p>
+      <p role="status">
+        {game ? t("이렇게 만들까요?") : t("게임을 골라 주세요.")}
+      </p>
       <fieldset disabled={busy}>
-        <legend className="sr-only">방 초안</legend>
+        <legend className="sr-only">{t("방 초안")}</legend>
         <label className="ai-row">
-          방 이름
+          {t("방 이름")}
           <input
             value={name}
             aria-invalid={!!nameError}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        {nameError && <p className="ai-error">{nameError}</p>}
+        {nameError && <p className="ai-error">{t(nameError)}</p>}
         <label className="ai-row">
-          게임
+          {t("게임")}
           <select
             required
             value={game ?? ""}
@@ -146,27 +151,27 @@ function DraftCard({
           >
             {!game && (
               <option value="" disabled>
-                게임 선택
+                {t("게임 선택")}
               </option>
             )}
             {Object.entries(games).map(([key, title]) => (
               <option key={key} value={key}>
-                {title}
+                {t(title)}
               </option>
             ))}
           </select>
         </label>
         {draft.map && game === draft.game && (
           <label className="ai-row">
-            맵
+            {t("맵")}
             <select
               value={map ?? ""}
               onChange={(event) => setMap(event.target.value || null)}
             >
-              <option value="">선택 안 함</option>
+              <option value="">{t("선택 안 함")}</option>
               {Object.entries(maps).map(([key, title]) => (
                 <option key={key} value={key}>
-                  {title}
+                  {t(title)}
                 </option>
               ))}
             </select>
@@ -186,7 +191,7 @@ function DraftCard({
       </fieldset>
       {enter.isError && (
         <p className="ai-error" role="alert">
-          {roomEntryError(enter.error)}
+          {t(roomEntryError(enter.error))}
         </p>
       )}
       {inRoomElsewhere(enter.error) && (
@@ -197,7 +202,7 @@ function DraftCard({
         className="ai-primary"
         disabled={!game || !!nameError || busy}
       >
-        {enter.isPending ? "만드는 중…" : "이대로 방 만들기"}
+        {enter.isPending ? t("만드는 중…") : t("이대로 방 만들기")}
       </button>
     </form>
   );
@@ -215,11 +220,12 @@ function HomeAnswer({
   entering: boolean;
   retry: () => void;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   if (turn.status === "waiting")
     return (
       <div className="ai-bubble">
-        <p role="status">방 초안을 만들고 있어요.</p>
+        <p role="status">{t("방 초안을 만들고 있어요.")}</p>
         <div className="ai-skeleton" aria-hidden="true">
           <i />
           <i />
@@ -255,8 +261,8 @@ function HomeAnswer({
     <div className="ai-bubble">
       <p role="alert">
         {limited
-          ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
-          : "초안을 만들지 못했어요."}
+          ? t("{0} 내일 다시 쓸 수 있어요.", t(aiLimitNotice))
+          : t("초안을 만들지 못했어요.")}
       </p>
       <div className="ai-choices">
         <button
@@ -265,11 +271,11 @@ function HomeAnswer({
             void navigate("/rooms/new", { state: { guest: true } })
           }
         >
-          직접 만들기
+          {t("직접 만들기")}
         </button>
         {!limited && (
           <button type="button" className="ai-primary" onClick={retry}>
-            다시 시도
+            {t("다시 시도")}
           </button>
         )}
       </div>
@@ -287,6 +293,7 @@ function RoomTalk({
   retry: () => void;
   intro: ReactNode;
 }) {
+  const { t } = useDisplay();
   const end = useRef<HTMLDivElement>(null);
   const latest = useRoomSession((s) => s.agentReply);
   const confirm = useRoomSession((s) => s.agentConfirm);
@@ -325,22 +332,22 @@ function RoomTalk({
         <div role="status">
           {turn?.status === "waiting" ? (
             <div className="ai-bubble">
-              <p>처리하고 있어요.</p>
+              <p>{t("처리하고 있어요.")}</p>
             </div>
           ) : (
             reply && (
               <div className="ai-bubble">
-                <p>{reply.text ?? "시간이 지나 취소했어요."}</p>
+                <p>{t(reply.text ?? "시간이 지나 취소했어요.")}</p>
               </div>
             )
           )}
         </div>
         {turn?.status === "unsent" && (
           <div className="ai-bubble">
-            <p role="alert">보내지 못했어요.</p>
+            <p role="alert">{t("보내지 못했어요.")}</p>
             <div className="ai-choices">
               <button type="button" className="ai-primary" onClick={retry}>
-                다시 시도
+                {t("다시 시도")}
               </button>
             </div>
           </div>
@@ -374,12 +381,13 @@ const places = {
 
 /** 하고 싶은 것을 글로 적는 AI 창. 방 안에서는 명령을, 방 밖에서는 방 만들기를 맡긴다. */
 export function AgentPanel({ id, close }: { id: string; close: () => void }) {
+  const { t, locale } = useDisplay();
   const member = useMember();
   const inRoom = useSession((s) => !!s.current);
   const turn = useAgentWindow((s) => s.turn);
   const place = places[inRoom ? "room" : "home"];
   const [text, setText] = useState("");
-  const slash = useSlashList(text, setText);
+  const slash = useSlashList(text, setText, locale);
   // 동의를 기다리는 문장. 동의하기 전에는 서버로 보내지 않는다.
   const [unsent, setUnsent] = useState<string | null>(null);
   const [declined, setDeclined] = useState<Turn | null>(null);
@@ -453,18 +461,18 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
 
   const intro = (
     <div className="ai-intro">
-      <h3>{place.title}</h3>
-      {place.hint && <p>{place.hint}</p>}
+      <h3>{t(place.title)}</h3>
+      {place.hint && <p>{t(place.hint)}</p>}
       {place.examples.map((example) => (
         <button
           key={example}
           type="button"
           onClick={() => {
-            setText(example);
+            setText(t(example));
             input.current?.focus();
           }}
         >
-          {example}
+          {t(example)}
         </button>
       ))}
     </div>
@@ -483,12 +491,16 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
       <header>
         <Bot size={20} aria-hidden="true" />
         <h2>PingPong AI</h2>
-        <button type="button" aria-label="PingPong AI 닫기" onClick={close}>
+        <button
+          type="button"
+          aria-label={t("PingPong AI 닫기")}
+          onClick={close}
+        >
           <X size={19} aria-hidden="true" />
         </button>
         <p>
           <Lock size={13} aria-hidden="true" />
-          나에게만 보여요
+          {t("나에게만 보여요")}
         </p>
       </header>
       <div className="ai-talk">
@@ -522,15 +534,15 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
         <SlashList {...slash.popup} />
         <input
           ref={input}
-          aria-label={place.label}
+          aria-label={t(place.label)}
           value={text}
           maxLength={commandLimit}
           placeholder={
             !inRoom &&
             turn?.status === "answered" &&
             turn.reply.name === "create_room"
-              ? "다시 적으면 새 초안을 만들어요"
-              : place.placeholder
+              ? t("다시 적으면 새 초안을 만들어요")
+              : t(place.placeholder)
           }
           autoComplete="off"
           aria-autocomplete="list"
@@ -540,7 +552,7 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
         />
         <button
           type="submit"
-          aria-label="보내기"
+          aria-label={t("보내기")}
           disabled={!text.trim() || busy}
         >
           <ArrowUp size={18} aria-hidden="true" />

@@ -1,6 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App";
+import { DisplayProvider } from "../../shared/display/DisplayProvider";
+import { accountNotice } from "./accountNotice";
+import { PrivacyNotice } from "./PrivacyNotice";
 import { NoticeText } from "./ConsentNotice";
 
 vi.mock("../room/RoomRealtime", () => ({
@@ -21,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -95,3 +99,64 @@ test("동의 내용에서 개인정보 안내를 새 탭으로 연다", () => {
   expect(link.getAttribute("href")).toBe("/privacy");
   expect(link.getAttribute("target")).toBe("_blank");
 });
+
+test.each([
+  ["en", "speech synthesis", "speech recognition", "5 seconds", "30 days"],
+  ["ja", "音声合成", "音声認識", "5秒", "30日"],
+  ["zh", "语音合成", "语音识别", "5 秒", "30 天"],
+])(
+  "%s 화면에 조합된 AI 동의문과 개인정보 처리 안내가 번역되어 표시된다",
+  (locale, synthesis, recognition, interval, retention) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(locale);
+    const { container } = render(
+      <DisplayProvider>
+        <NoticeText paragraphs={accountNotice.ai} />
+        <PrivacyNotice />
+      </DisplayProvider>,
+    );
+    // 사전 항목을 순회하면 JSON과 안내 문장을 합친 실제 문단이 빠져도 발견하지 못한다.
+    const consent = container
+      .querySelector(".room-consent-notice")!
+      .textContent.toLowerCase();
+    const disclosures = screen
+      .getAllByRole("definition")
+      .map((item) => item.textContent);
+    const interpretation = disclosures.find(
+      (text) => text.includes("AWS") && text.includes("OpenAI"),
+    );
+    const ai = disclosures.find((text) => text.startsWith("OpenAI"));
+    expect.soft(consent).toContain(synthesis);
+    expect.soft(consent).toContain(recognition);
+    expect.soft(consent).toContain(interval);
+    expect.soft(interpretation).toContain(interval);
+    expect.soft(ai).toContain(interval);
+    expect.soft(ai).toContain(retention);
+    expect.soft(container.textContent).not.toMatch(/[가-힣]/);
+  },
+);
+
+test.each([
+  [
+    "en",
+    /Interpretation playback times.*random ID that changes with each call.*No speech content or member information.*No fixed period/,
+  ],
+  [
+    "ja",
+    /通訳音声の再生時刻.*通話ごとに変わるランダムな番号.*発言内容や会員情報は含みません.*期間の定めなし/,
+  ],
+  [
+    "zh",
+    /口译音频播放时间.*每次通话都会更换的随机编号.*不包含发言内容或会员信息.*无固定期限/,
+  ],
+] as const)(
+  "%s 통역 재생 시각 안내에 통화별 식별 방식과 수집 제외 정보, 보관 기간을 표시한다",
+  (locale, row) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(locale);
+    render(
+      <DisplayProvider>
+        <PrivacyNotice />
+      </DisplayProvider>,
+    );
+    expect(screen.getByRole("row", { name: row })).toBeDefined();
+  },
+);

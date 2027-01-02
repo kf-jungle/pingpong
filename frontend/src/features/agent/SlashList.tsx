@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { useDisplay } from "../../shared/display/language";
 import type { useSlashList } from "./slashCommands";
 import "./slashList.css";
 
@@ -10,6 +11,7 @@ export function SlashList({
   active,
   choose,
 }: ReturnType<typeof useSlashList>["popup"]) {
+  const { t } = useDisplay();
   useLayoutEffect(() => {
     document
       .getElementById(`${id}-${active}`)
@@ -21,7 +23,7 @@ export function SlashList({
       className="slash-list"
       id={id}
       role="group"
-      aria-label="쓸 수 있는 명령"
+      aria-label={t("쓸 수 있는 명령")}
     >
       {items.map((item, i) => (
         <button

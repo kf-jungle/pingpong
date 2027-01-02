@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useMutation } from "@tanstack/react-query";
 import { Check, ChevronUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -17,6 +18,7 @@ const accountChanged = (error: unknown) =>
 
 /** 내 활동 상태를 보여 주고 바꾼다. */
 export function StatusMenu() {
+  const { t } = useDisplay();
   const member = useMember();
   const status = member?.status;
   const id = useId();
@@ -59,7 +61,7 @@ export function StatusMenu() {
       <button
         type="button"
         ref={button}
-        title="활동 상태 바꾸기"
+        title={t("활동 상태 바꾸기")}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => {
@@ -67,7 +69,7 @@ export function StatusMenu() {
           setOpen(!open);
         }}
       >
-        <span className="sr-only">내 활동 상태</span>
+        <span className="sr-only">{t("내 활동 상태")}</span>
         <PresenceLabel status={status} />
         <ChevronUp size={14} aria-hidden="true" />
       </button>
@@ -76,7 +78,7 @@ export function StatusMenu() {
           className="sy-menu status-choices"
           id={id}
           role="group"
-          aria-label="활동 상태"
+          aria-label={t("활동 상태")}
         >
           {(Object.keys(statuses) as Status[]).map((choice) => (
             <button
@@ -92,16 +94,20 @@ export function StatusMenu() {
                 aria-hidden="true"
               />
               <span className="t">
-                {choice === "offline" ? "오프라인으로 표시" : statuses[choice]}
+                {t(
+                  choice === "offline" ? "오프라인으로 표시" : statuses[choice],
+                )}
               </span>
               {choice === status && <Check className="ic" aria-hidden="true" />}
             </button>
           ))}
           {save.isError && (
             <p role="alert">
-              {accountChanged(save.error)
-                ? "로그인한 계정이 바뀌어 상태를 바꾸지 않았어요. 지금 계정을 확인하고 다시 골라 주세요."
-                : accountError(save.error)}
+              {t(
+                accountChanged(save.error)
+                  ? "로그인한 계정이 바뀌어 상태를 바꾸지 않았어요. 지금 계정을 확인하고 다시 골라 주세요."
+                  : accountError(save.error),
+              )}
             </p>
           )}
         </div>

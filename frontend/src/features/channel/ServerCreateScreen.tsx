@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
@@ -26,36 +27,37 @@ const templates = [
 ] as const satisfies { value: ServerTemplate; text: string; help: string }[];
 
 export function ServerCreateScreen() {
+  const { t } = useDisplay();
   const member = useMember();
   const navigate = useNavigate();
   const show = useNewServer();
   const [template, setTemplate] = useState<ServerTemplate>("friends");
   useEffect(() => {
-    document.title = title + " · PingPong";
-  }, []);
+    document.title = t(title) + " · PingPong";
+  }, [t]);
   const close = () => void navigate("/screens/home");
   if (!member)
     return (
-      <RoomDialog title={title} close={close}>
-        <p>로그인하면 서버를 만들 수 있어요.</p>
+      <RoomDialog title={t(title)} close={close}>
+        <p>{t("로그인하면 서버를 만들 수 있어요.")}</p>
         <Link className="cr-primary server-login" to="/screens/login">
-          로그인하기
+          {t("로그인하기")}
         </Link>
       </RoomDialog>
     );
   return (
     <NameDialog
-      title={title}
-      label="서버 이름"
-      placeholder="예) 새벽 스쿼드"
+      title={t(title)}
+      label={t("서버 이름")}
+      placeholder={t("예) 새벽 스쿼드")}
       submitText="만들기"
       close={close}
       submit={async (name) => show(await createServer({ name, template }))}
       after={
         <div className="room-wide server-choice">
-          <span>처음 채널</span>
+          <span>{t("처음 채널")}</span>
           <Choice
-            label="처음 채널"
+            label={t("처음 채널")}
             name="template"
             options={templates}
             value={template}
@@ -63,7 +65,7 @@ export function ServerCreateScreen() {
             onChange={setTemplate}
           />
           <p role="status">
-            {templates.find((item) => item.value === template)?.help}
+            {t(templates.find((item) => item.value === template)?.help ?? "")}
           </p>
         </div>
       }

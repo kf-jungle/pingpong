@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
@@ -9,6 +10,7 @@ import { refreshDms } from "./useDms";
 import "./dm.css";
 
 export function DmGroupForm({ userId }: { userId: string }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [name, setName] = useState("");
@@ -31,13 +33,13 @@ export function DmGroupForm({ userId }: { userId: string }) {
   return (
     <div className="pg-s web-content dm-group">
       <label className="fld">
-        그룹 이름 (선택)
+        {t("그룹 이름 (선택)")}
         <input
           type="text"
           className="rev-input"
           autoComplete="off"
           maxLength={maxDmName}
-          placeholder="비우면 참여자 이름으로 보여요"
+          placeholder={t("비우면 참여자 이름으로 보여요")}
           disabled={create.isPending}
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -48,22 +50,24 @@ export function DmGroupForm({ userId }: { userId: string }) {
           <>
             <p className="mut">
               {chosen.length === 1
-                ? "한 명과는 친구 목록에서 대화를 시작해 주세요."
-                : "친구를 2명부터 고를 수 있어요."}
+                ? t("한 명과는 친구 목록에서 대화를 시작해 주세요.")
+                : t("친구를 2명부터 고를 수 있어요.")}
             </p>
             {create.isError && (
               <p role="alert">
                 {unknown ? (
                   <>
-                    만들어졌을 수 있어요. 목록을 확인해 주세요.{" "}
-                    <Link to="/screens/dm">모든 대화</Link>
+                    {t("만들어졌을 수 있어요. 목록을 확인해 주세요.")}{" "}
+                    <Link to="/screens/dm">{t("모든 대화")}</Link>
                   </>
                 ) : (
-                  dmError(create.error, {
-                    CANNOT_MESSAGE:
-                      "함께 대화할 수 없는 사람이 있어요. 선택을 확인해 주세요.",
-                    INVALID_REQUEST: "그룹 이름과 고른 친구를 확인해 주세요.",
-                  })
+                  t(
+                    dmError(create.error, {
+                      CANNOT_MESSAGE:
+                        "함께 대화할 수 없는 사람이 있어요. 선택을 확인해 주세요.",
+                      INVALID_REQUEST: "그룹 이름과 고른 친구를 확인해 주세요.",
+                    }),
+                  )
                 )}
               </p>
             )}
@@ -79,7 +83,7 @@ export function DmGroupForm({ userId }: { userId: string }) {
                 });
               }}
             >
-              {create.isPending ? "만드는 중…" : "그룹 만들기"}
+              {create.isPending ? t("만드는 중…") : t("그룹 만들기")}
             </button>
           </>
         )}

@@ -35,7 +35,7 @@ export function matchSlash(
 export function useSlashList(
   text: string,
   fill: (text: string) => void,
-  lang: Lang = "ko",
+  lang: Lang,
 ) {
   const id = useId();
   const inRoom = useSession((s) => !!s.current);

@@ -3,6 +3,7 @@ export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.pw.ts",
   use: {
+    locale: "ko-KR",
     baseURL: "http://127.0.0.1:5195",
     viewport: { width: 1440, height: 900 },
     launchOptions: {

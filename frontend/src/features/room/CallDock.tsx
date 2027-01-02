@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useState, type ReactNode } from "react";
 import {
   AudioLines,
@@ -38,10 +39,11 @@ export function VolumeSlider({
   max: number;
   onChange: (volume: number) => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="cr-volume">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{t(label)}</label>
       <input
         type="range"
         min={0}
@@ -58,9 +60,10 @@ export function VolumeSlider({
 }
 
 export function InterpretationVolume() {
+  const { t } = useDisplay();
   return (
     <VolumeSlider
-      label="통역 음량"
+      label={t("통역 음량")}
       volume={useRoomCall((s) => s.interpretationVolume)}
       max={200}
       onChange={setRoomInterpretationVolume}
@@ -70,6 +73,7 @@ export function InterpretationVolume() {
 
 /** 통역해서 듣는 언어마다 원음을 얼마나 함께 들을지 정한다. */
 function OriginalVolumes({ room }: { room: Room }) {
+  const { t } = useDisplay();
   const volumes = useRoomCall((s) => s.originalVolumes);
   const langs = new Set(
     room.participants
@@ -79,7 +83,7 @@ function OriginalVolumes({ room }: { room: Room }) {
   return [...langs].map((lang) => (
     <VolumeSlider
       key={lang}
-      label={languages[lang] + " 원음 함께 듣기"}
+      label={t("{0} 원음 함께 듣기", languages[lang])}
       volume={volumes[lang] ?? 0}
       max={100}
       onChange={(volume) => setRoomOriginalVolume(lang, volume)}
@@ -96,6 +100,7 @@ function DockMenu({
   title: string;
   children: ReactNode;
 }) {
+  const { t } = useDisplay();
   const [open, setOpen] = useState(false);
   return (
     <div
@@ -103,12 +108,12 @@ function DockMenu({
       className="cr-dock-menu"
       popover="auto"
       role="group"
-      aria-label={title}
+      aria-label={t(title)}
       onToggle={(event) => setOpen(event.newState === "open")}
     >
       {open && (
         <>
-          <b>{title}</b>
+          <b>{t(title)}</b>
           {children}
         </>
       )}
@@ -152,6 +157,7 @@ export function CallDock({
   shareBlocked: string;
   toggleShare: () => void;
 }) {
+  const { t } = useDisplay();
   const me = room.participants.find((p) => p.id === room.myId);
   const speaker = room.participants.find((p) => p.id === call.speaking[0]);
   const member = useMember();
@@ -178,7 +184,7 @@ export function CallDock({
   return (
     <section
       className="cr-dock"
-      aria-label="통화 제어"
+      aria-label={t("통화 제어")}
       data-connected={connected}
     >
       {showConnection && (
@@ -194,10 +200,10 @@ export function CallDock({
             <Link
               className="cr-status"
               to="/rooms/current"
-              title="방으로 돌아가기"
+              title={t("방으로 돌아가기")}
             >
               {status}
-              <span className="sr-only">방으로 돌아가기</span>
+              <span className="sr-only">{t("방으로 돌아가기")}</span>
             </Link>
           ) : (
             <div className="cr-status">{status}</div>
@@ -205,8 +211,8 @@ export function CallDock({
           {tools && (
             <button
               type="button"
-              aria-label="음성 연결 정보"
-              title="음성 연결 정보"
+              aria-label={t("음성 연결 정보")}
+              title={t("음성 연결 정보")}
               popoverTarget={info}
             >
               <AudioLines size={19} aria-hidden="true" />
@@ -217,24 +223,29 @@ export function CallDock({
       )}
       {tools && (
         <>
-          <DockMenu id={info} title="음성 연결 정보">
+          <DockMenu id={info} title={t("음성 연결 정보")}>
             <span>
               {call.status} · {room.name}
             </span>
-            {connected && <span>통화 중 {memberCount}명</span>}
+            {connected && (
+              <span>
+                {t("통화 중")} {memberCount}
+                {t("명")}
+              </span>
+            )}
             <span>
               {speaker
-                ? speaker.nickname + "님이 말하는 중"
+                ? speaker.nickname + t("님이 말하는 중")
                 : call.mic
-                  ? "마이크 켜짐"
-                  : "마이크 꺼짐"}
+                  ? t("마이크 켜짐")
+                  : t("마이크 꺼짐")}
             </span>
           </DockMenu>
-          <div className="cr-controls" role="group" aria-label="통화 도구">
+          <div className="cr-controls" role="group" aria-label={t("통화 도구")}>
             <button
               type="button"
-              aria-label="통역"
-              title={call.translate ? "통역 끄기" : "통역 켜기"}
+              aria-label={t("통역")}
+              title={call.translate ? t("통역 끄기") : t("통역 켜기")}
               aria-pressed={call.translate}
               onClick={toggleTranslate}
             >
@@ -254,8 +265,10 @@ export function CallDock({
             <button
               type="button"
               disabled={!sharing && !!shareBlocked}
-              aria-label="화면 공유"
-              title={sharing ? "화면 공유 끝내기" : shareBlocked || "화면 공유"}
+              aria-label={t("화면 공유")}
+              title={t(
+                sharing ? "화면 공유 끝내기" : shareBlocked || "화면 공유",
+              )}
               aria-pressed={sharing}
               onClick={toggleShare}
             >
@@ -263,8 +276,8 @@ export function CallDock({
             </button>
             <button
               type="button"
-              aria-label="용어집 열기"
-              title="방 용어집"
+              aria-label={t("용어집 열기")}
+              title={t("방 용어집")}
               disabled={!openGlossary}
               aria-haspopup="dialog"
               onClick={openGlossary}
@@ -273,9 +286,11 @@ export function CallDock({
             </button>
             <button
               type="button"
-              aria-label="목소리 설정 열기"
+              aria-label={t("목소리 설정 열기")}
               title={
-                openVoice ? "내 목소리" : "목소리 설정을 사용할 수 없어요."
+                openVoice
+                  ? t("내 목소리")
+                  : t("목소리 설정을 사용할 수 없어요.")
               }
               disabled={!openVoice}
               aria-haspopup="dialog"
@@ -291,8 +306,8 @@ export function CallDock({
           <button
             type="button"
             className="cr-profile-info"
-            aria-label="내 프로필"
-            title="내 프로필"
+            aria-label={t("내 프로필")}
+            title={t("내 프로필")}
             aria-haspopup="dialog"
             aria-expanded={profileOpen}
             onClick={() => setProfileOpen(true)}
@@ -302,8 +317,12 @@ export function CallDock({
             </span>
             <span>
               <b>{me.nickname}</b>
-              <small title={roleLabel}>
-                {tools ? (online ? "온라인" : "연결 확인 중") : roleLabel}
+              <small title={t(roleLabel)}>
+                {tools
+                  ? online
+                    ? t("온라인")
+                    : t("연결 확인 중")
+                  : t(roleLabel)}
               </small>
             </span>
           </button>
@@ -312,8 +331,8 @@ export function CallDock({
               <div className="cr-split">
                 <button
                   type="button"
-                  aria-label="마이크"
-                  title={micHint}
+                  aria-label={t("마이크")}
+                  title={t(micHint)}
                   aria-pressed={call.mic}
                   onClick={toggleMic}
                 >
@@ -325,24 +344,26 @@ export function CallDock({
                 </button>
                 <button
                   type="button"
-                  aria-label="입력 옵션"
-                  title="입력 옵션"
+                  aria-label={t("입력 옵션")}
+                  title={t("입력 옵션")}
                   popoverTarget={input}
                 >
                   <ChevronDown size={13} aria-hidden="true" />
                 </button>
               </div>
-              <DockMenu id={input} title="입력 옵션">
-                <span>말하기 · {languages[room.speakLang]}</span>
+              <DockMenu id={input} title={t("입력 옵션")}>
+                <span>
+                  {t("말하기 ·")} {t(languages[room.speakLang])}
+                </span>
                 <button type="button" onClick={toggleMic}>
-                  {micHint}
+                  {t(micHint)}
                 </button>
               </DockMenu>
               <div className="cr-split">
                 <button
                   type="button"
-                  aria-label="듣기"
-                  title={listenHint}
+                  aria-label={t("듣기")}
+                  title={t(listenHint)}
                   onClick={
                     restoreSound ?? (() => change({ listen: !call.listen }))
                   }
@@ -356,22 +377,24 @@ export function CallDock({
                 </button>
                 <button
                   type="button"
-                  aria-label="출력 옵션"
-                  title="출력 옵션"
+                  aria-label={t("출력 옵션")}
+                  title={t("출력 옵션")}
                   popoverTarget={output}
                 >
                   <ChevronDown size={13} aria-hidden="true" />
                 </button>
               </div>
-              <DockMenu id={output} title="출력 옵션">
-                <span>듣기 · {languages[room.listenLang]}</span>
+              <DockMenu id={output} title={t("출력 옵션")}>
+                <span>
+                  {t("듣기 ·")} {t(languages[room.listenLang])}
+                </span>
                 {restoreSound && (
                   <button type="button" onClick={restoreSound}>
-                    소리 켜기
+                    {t("소리 켜기")}
                   </button>
                 )}
                 <button type="button" onClick={toggleTranslate}>
-                  {call.translate ? "원음으로 듣기" : "번역음으로 듣기"}
+                  {call.translate ? t("원음으로 듣기") : t("번역음으로 듣기")}
                 </button>
                 {!call.demo && call.translate && (
                   <>
@@ -385,38 +408,46 @@ export function CallDock({
           <button
             type="button"
             disabled={!openSettings}
-            aria-label="설정"
-            title={openSettings ? "방 설정" : "실제 방에서 설정할 수 있어요."}
+            aria-label={t("설정")}
+            title={
+              openSettings ? t("방 설정") : t("실제 방에서 설정할 수 있어요.")
+            }
             aria-haspopup="dialog"
             onClick={openSettings}
           >
             <Settings size={19} aria-hidden="true" />
           </button>
           {profileOpen && (
-            <RoomDialog title="내 프로필" close={() => setProfileOpen(false)}>
+            <RoomDialog
+              title={t("내 프로필")}
+              close={() => setProfileOpen(false)}
+            >
               <div className="cr-actions">
                 <RoomAvatar nickname={me.nickname} />
                 <b>{me.nickname}</b>
                 <small>
-                  {room.hostId === me.id ? "방장" : "참여자"} · {call.status}
+                  {room.hostId === me.id ? t("방장") : t("참여자")} ·{" "}
+                  {call.status}
                 </small>
               </div>
               <p>
-                {gameName(room.game)} · {room.name}
+                {t(gameName(room.game))} · {room.name}
               </p>
               <p>
-                말하기 · {languages[room.speakLang]}
+                {t("말하기 ·")} {t(languages[room.speakLang])}
                 <br />
-                듣기 · {languages[room.listenLang]}
+                {t("듣기 ·")} {t(languages[room.listenLang])}
               </p>
               {!call.demo && (
                 <small>
-                  말하기와 듣기 언어는 방 설정의 ‘통역 언어’에서 바꿀 수 있어요.
+                  {t(
+                    "말하기와 듣기 언어는 방 설정의 ‘통역 언어’에서 바꿀 수 있어요.",
+                  )}
                 </small>
               )}
               {sidebar && member && (
                 <footer className="cr-actions">
-                  <Link to="/screens/set-profile">프로필 설정</Link>
+                  <Link to="/screens/set-profile">{t("프로필 설정")}</Link>
                   <LogoutButton />
                 </footer>
               )}

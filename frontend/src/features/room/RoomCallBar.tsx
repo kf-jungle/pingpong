@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
@@ -39,13 +40,16 @@ export function RoomCallBar() {
 }
 
 export function CallStatusRetry() {
+  const { t } = useDisplay();
   const retry = useRoomCall((s) => s.retryStatus);
   if (!retry) return null;
   return (
     <div className="cr-actions">
-      <p role="alert">통화 상태를 서버에 알리지 못했어요. 다시 보내 주세요.</p>
+      <p role="alert">
+        {t("통화 상태를 서버에 알리지 못했어요. 다시 보내 주세요.")}
+      </p>
       <button type="button" onClick={retry}>
-        상태 다시 보내기
+        {t("상태 다시 보내기")}
       </button>
     </div>
   );
@@ -55,6 +59,7 @@ const NOTICE_MS = 10_000;
 
 /** 공유 안내를 보여 준다. 읽을 시간을 주고 지우며, 화면이 가려진 동안은 시간을 세지 않는다. */
 export function ShareNotice() {
+  const { t } = useDisplay();
   const notice = useRoomCall((s) => s.shareNotice);
   useEffect(() => {
     // 소리 없이 보낸다는 안내는 공유하는 동안 계속 맞는 말이다.
@@ -75,17 +80,18 @@ export function ShareNotice() {
       document.removeEventListener("visibilitychange", wait);
     };
   }, [notice]);
-  return notice && <p role="status">{notice}</p>;
+  return notice && <p role="status">{t(notice)}</p>;
 }
 
 export function CallBar({ docked = false }: { docked?: boolean }) {
+  const { t } = useDisplay();
   const restoring = useRoomCall(awaitingCallRestore);
   const { call, connecting, error, retryStatus } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
   if (!call && !connecting && !error && !retryStatus)
     return docked ? (
       <Link className="web-return" to="/rooms/current">
-        방으로 돌아가기
+        {t("방으로 돌아가기")}
       </Link>
     ) : null;
   const status = call
@@ -97,18 +103,21 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
       : "";
   const Icon = call?.micOn ? Mic : MicOff;
   return (
-    <aside className="cr-ui cr-callbar" aria-label="음성 통화">
+    <aside className="cr-ui cr-callbar" aria-label={t("음성 통화")}>
       {inRoom ? (
-        status && <b>{status}</b>
+        status && <b>{t(status)}</b>
       ) : (
-        <Link to="/rooms/current" title="방으로 돌아가기">
+        <Link to="/rooms/current" title={t("방으로 돌아가기")}>
           {docked && status ? (
             <>
-              {status}
-              <span className="sr-only"> · 방으로 돌아가기</span>
+              {t(status)}
+              <span className="sr-only"> {t("· 방으로 돌아가기")}</span>
             </>
           ) : (
-            <>{status && status + " · "}방으로 돌아가기</>
+            <>
+              {status && t(status) + " · "}
+              {t("방으로 돌아가기")}
+            </>
           )}
         </Link>
       )}
@@ -116,22 +125,22 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
         <>
           {call.soundBlocked && (
             <button type="button" onClick={startRoomSound}>
-              소리 켜기
+              {t("소리 켜기")}
             </button>
           )}
           {call.sharing && (
             <>
-              <span>화면 공유 중</span>
+              <span>{t("화면 공유 중")}</span>
               <button type="button" onClick={stopRoomShare}>
-                공유 종료
+                {t("공유 종료")}
               </button>
             </>
           )}
           <button
             type="button"
-            aria-label="마이크"
+            aria-label={t("마이크")}
             aria-pressed={call.micOn}
-            title={call.micOn ? "마이크 끄기" : "마이크 켜기"}
+            title={call.micOn ? t("마이크 끄기") : t("마이크 켜기")}
             onClick={() => void setRoomMicrophone(!call.micOn)}
           >
             <Icon size={18} aria-hidden="true" />
@@ -139,8 +148,8 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
           <button
             type="button"
             className="cr-danger"
-            aria-label="통화 나가기"
-            title="통화 나가기"
+            aria-label={t("통화 나가기")}
+            title={t("통화 나가기")}
             disabled={restoring}
             onClick={leaveRoomCall}
           >
@@ -150,14 +159,14 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
       ) : restoring ? null : (
         <button
           type="button"
-          aria-label={connecting ? "통화 연결 취소" : "안내 닫기"}
-          title={connecting ? "통화 연결 취소" : "안내 닫기"}
+          aria-label={connecting ? t("통화 연결 취소") : t("안내 닫기")}
+          title={connecting ? t("통화 연결 취소") : t("안내 닫기")}
           onClick={leaveRoomCall}
         >
           <X size={18} aria-hidden="true" />
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       <ShareNotice />
       <CallStatusRetry />
     </aside>

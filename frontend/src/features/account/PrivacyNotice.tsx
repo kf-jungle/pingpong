@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect } from "react";
 import "./privacyNotice.css";
 
@@ -167,48 +168,56 @@ const processed = [
 
 /** 로그인이나 통화와 상관없이 누구나 읽는 화면이다. */
 export function PrivacyNotice() {
+  const { t } = useDisplay();
   useEffect(() => {
-    document.title = "개인정보 안내 · PingPong";
-  }, []);
+    document.title = t("개인정보 안내") + " · PingPong";
+  }, [t]);
   return (
     <main className="privacy">
-      <h1>개인정보 안내</h1>
-      <p>PingPong은 부트캠프 팀 프로젝트입니다. {updatedAt} 기준.</p>
-      <h2 id="privacy-stored">저장하는 정보</h2>
+      <h1>{t("개인정보 안내")}</h1>
+      <p>
+        {t("PingPong은 부트캠프 팀 프로젝트입니다.")} {t(updatedAt)}{" "}
+        {t("기준.")}
+      </p>
+      <h2 id="privacy-stored">{t("저장하는 정보")}</h2>
       <table aria-labelledby="privacy-stored">
         <thead>
           <tr>
-            <th scope="col">정보</th>
-            <th scope="col">내용</th>
-            <th scope="col">보관 기간</th>
+            <th scope="col">{t("정보")}</th>
+            <th scope="col">{t("내용")}</th>
+            <th scope="col">{t("보관 기간")}</th>
           </tr>
         </thead>
         <tbody>
           {stored.map(([name, content, period]) => (
             <tr key={name}>
-              <th scope="row">{name}</th>
-              <td>{content}</td>
-              <td>{period}</td>
+              <th scope="row">{t(name)}</th>
+              <td>{t(content)}</td>
+              <td>{t(period)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <h2>저장하지 않는 정보</h2>
-      <p>자동 등록에 따로 동의해 모은 3초를 제외한 통화 음성</p>
-      <h2>처리하는 곳</h2>
+      <h2>{t("저장하지 않는 정보")}</h2>
+      <p>{t("자동 등록에 따로 동의해 모은 3초를 제외한 통화 음성")}</p>
+      <h2>{t("처리하는 곳")}</h2>
       <dl>
         {processed.map(([name, content]) => (
           <div key={name}>
-            <dt>{name}</dt>
-            <dd>{content}</dd>
+            <dt>{t(name)}</dt>
+            <dd>{t(content)}</dd>
           </div>
         ))}
       </dl>
-      <h2>삭제 요청</h2>
+      <h2>{t("삭제 요청")}</h2>
       <p>
-        PingPong 팀원에게 알려 주세요. 아는 팀원이 없으면{" "}
-        <a href="https://github.com/kf-jungle/pingpong/issues">GitHub 이슈</a>로
-        남겨 주세요. 이슈는 누구나 볼 수 있으니 이메일이나 이름은 적지 마세요.
+        {t("PingPong 팀원에게 알려 주세요. 아는 팀원이 없으면")}{" "}
+        <a href="https://github.com/kf-jungle/pingpong/issues">
+          {t("GitHub 이슈")}
+        </a>
+        {t(
+          "로 남겨 주세요. 이슈는 누구나 볼 수 있으니 이메일이나 이름은 적지 마세요.",
+        )}
       </p>
     </main>
   );
@@ -216,6 +225,7 @@ export function PrivacyNotice() {
 
 /** 동의 내용을 읽는 창에 붙인다. 적던 가입·입장 내용이 남도록 새 탭으로 연다. */
 export function PrivacyLink() {
+  const { t } = useDisplay();
   return (
     <a
       className="privacy-link"
@@ -223,7 +233,8 @@ export function PrivacyLink() {
       target="_blank"
       rel="noopener noreferrer"
     >
-      개인정보 안내<span className="sr-only"> (새 탭)</span>
+      {t("개인정보 안내")}
+      <span className="sr-only"> {t("(새 탭)")}</span>
     </a>
   );
 }

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Choice } from "../room/formFields";
@@ -28,6 +29,7 @@ export function ChannelCreateDialog({
   initialCategory: string | null;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const [kind, setKind] = useState<ChannelType | "category">("text");
   const [categoryId, setCategoryId] = useState(initialCategory);
@@ -46,17 +48,17 @@ export function ChannelCreateDialog({
   const category = kind === "category";
   return (
     <NameDialog
-      title="채널 추가"
-      label={category ? "카테고리 이름" : "채널 이름"}
-      placeholder={category ? "예) 배틀그라운드" : "예) 모집"}
+      title={t("채널 추가")}
+      label={category ? t("카테고리 이름") : t("채널 이름")}
+      placeholder={category ? t("예) 배틀그라운드") : t("예) 모집")}
       submitText="추가"
       close={close}
       submit={add}
       before={
         <div className="room-wide server-choice">
-          <span>종류</span>
+          <span>{t("종류")}</span>
           <Choice
-            label="종류"
+            label={t("종류")}
             name="kind"
             options={kinds}
             value={kind}
@@ -69,11 +71,11 @@ export function ChannelCreateDialog({
         !category &&
         categories.length > 0 && (
           <DialogSelect
-            label="카테고리"
+            label={t("카테고리")}
             value={categoryId ?? ""}
             onChange={(value) => setCategoryId(value || null)}
             options={[
-              { value: "", text: "없음" },
+              { value: "", text: t("없음") },
               ...categories.map((item) => ({
                 value: item.categoryId,
                 text: item.name,

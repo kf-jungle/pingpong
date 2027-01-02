@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useEffect,
   useMemo,
@@ -74,6 +75,7 @@ export function RoomGlossary({
   /** 방장만 저장한 용어집을 방에 불러온다. */
   host: boolean;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const queryKey = roomTermsKey(session.roomId);
   const terms = useQuery({
@@ -560,14 +562,14 @@ export function RoomGlossary({
           <b>{row.lead}</b>
           <span>{showSide && row.side}</span>
           {!isOpen && (row.term.aliasOf || row.term.meaning) && (
-            <small>{row.term.aliasOf ? "별명" : row.term.meaning}</small>
+            <small>{row.term.aliasOf ? t("별명") : row.term.meaning}</small>
           )}
         </button>
         {!isOpen && (
           <button
             type="button"
             className="term-pen"
-            aria-label={row.lead + " 고치기"}
+            aria-label={row.lead + " " + t("고치기")}
             onClick={() => edit(row)}
           >
             <Pencil size={15} aria-hidden="true" />
@@ -614,7 +616,7 @@ export function RoomGlossary({
       }}
     >
       <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
-      추가
+      {t("추가")}
     </button>
   );
 
@@ -675,8 +677,8 @@ export function RoomGlossary({
         <input
           ref={searchInput}
           type="text"
-          aria-label="용어 찾기"
-          placeholder="용어나 번역으로 찾기"
+          aria-label={t("용어 찾기")}
+          placeholder={t("용어나 번역으로 찾기")}
           maxLength={100}
           value={query}
           readOnly={locked}
@@ -687,22 +689,22 @@ export function RoomGlossary({
         <div className="term-list" ref={list}>
           {terms.isError && (
             <p role="alert" className="term-note">
-              방 용어를 불러오지 못했어요.
+              {t("방 용어를 불러오지 못했어요.")}
               <button type="button" onClick={() => void terms.refetch()}>
-                다시 불러오기
+                {t("다시 불러오기")}
               </button>
             </p>
           )}
           {defaults.isError && (
             <p role="alert" className="term-note">
-              게임 기본 용어를 불러오지 못했어요.
+              {t("게임 기본 용어를 불러오지 못했어요.")}
               <button type="button" onClick={() => void defaults.refetch()}>
-                다시 불러오기
+                {t("다시 불러오기")}
               </button>
             </p>
           )}
           {loading ? (
-            <p className="term-note">용어를 불러오고 있어요.</p>
+            <p className="term-note">{t("용어를 불러오고 있어요.")}</p>
           ) : searching ? (
             found.length || newRow ? (
               <ul className="term-found">
@@ -715,9 +717,10 @@ export function RoomGlossary({
               </ul>
             ) : (
               <div className="term-none">
-                <p>맞는 용어가 없어요</p>
+                <p>{t("맞는 용어가 없어요")}</p>
                 <button type="button" onClick={() => add(query.trim())}>
-                  ‘{query.trim()}’ 추가하기
+                  ‘{query.trim()}
+                  {t("’ 추가하기")}
                 </button>
               </div>
             )
@@ -726,7 +729,8 @@ export function RoomGlossary({
               <section data-group="room">
                 <div className="term-heading">
                   <h3>
-                    이 방 {terms.data && <span>{terms.data.length}</span>}
+                    {t("이 방")}{" "}
+                    {terms.data && <span>{terms.data.length}</span>}
                   </h3>
                   <div className="term-actions">
                     <button
@@ -739,7 +743,7 @@ export function RoomGlossary({
                       }}
                     >
                       <Library size={14} strokeWidth={2.2} aria-hidden="true" />
-                      저장·불러오기
+                      {t("저장·불러오기")}
                     </button>
                     {addAction}
                   </div>
@@ -749,7 +753,7 @@ export function RoomGlossary({
                   {renderRows(roomRows)}
                 </ul>
                 {terms.data?.length === 0 && !adding && (
-                  <p className="term-note">아직 고친 용어가 없어요.</p>
+                  <p className="term-note">{t("아직 고친 용어가 없어요.")}</p>
                 )}
               </section>
               {gameRows.length > 0 && (
@@ -757,10 +761,10 @@ export function RoomGlossary({
                   <div className="term-heading">
                     <h3>
                       {defaults.isPlaceholderData ? (
-                        "용어를 불러오고 있어요"
+                        t("용어를 불러오고 있어요")
                       ) : (
                         <>
-                          {gameName(game)} <span>{gameRows.length}</span>
+                          {t(gameName(game))} <span>{gameRows.length}</span>
                         </>
                       )}
                     </h3>
@@ -778,7 +782,7 @@ export function RoomGlossary({
           )}
       </div>
       <p role="status" className="sr-only">
-        {status}
+        {t(status)}
       </p>
     </div>
   );

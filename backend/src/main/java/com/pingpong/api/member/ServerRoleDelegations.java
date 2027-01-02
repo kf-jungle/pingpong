@@ -11,9 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 사용자 정의 역할에 명시한 위임만 다룬다. 채널 접근이나 제재 대상 등 개별 동작의 인가는 별도다. */
 @Service
-class ServerRoleDelegations {
+public class ServerRoleDelegations {
     enum Action {
         MANAGE_MESSAGES,
+        PIN_MESSAGES,
         MODERATE_MEMBERS,
         MANAGE_SERVER
     }
@@ -71,6 +72,10 @@ class ServerRoleDelegations {
     }
 
     /** 배정이 사라진 역할의 위임이 남지 않도록 요청마다 현재 서버의 배정만 합산한다. */
+    public boolean canPin(String userId, String serverId) {
+        return delegatedTo(userId, serverId).contains(Action.PIN_MESSAGES);
+    }
+
     Set<Action> delegatedTo(String userId, String serverId) {
         return Set.copyOf(
                 jdbc.sql(

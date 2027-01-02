@@ -1,0 +1,116 @@
+.display-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--b-tx);
+  font-size: 14px;
+}
+.display-picker select {
+  font: inherit;
+  color: inherit;
+  background: var(--b-bg, #fff);
+  border: 1px solid var(--b-l2, #dadde3);
+  border-radius: 8px;
+  padding: 8px;
+  max-width: 100%;
+}
+.display-entry {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 3;
+  font-size: 13px;
+}
+.display-confirm {
+  border: none;
+  border-radius: 14px;
+  padding: 24px;
+  box-sizing: border-box;
+  width: min(388px, 92vw);
+  color: #24262d;
+  background: white;
+  box-shadow: 0 16px 60px #15183230;
+  font:
+    15px "Wanted Sans Variable",
+    sans-serif;
+}
+.display-confirm::backdrop {
+  background: #11182740;
+}
+.display-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #646b7a;
+}
+.display-pair strong,
+.display-pair svg:first-child {
+  color: #6600ff;
+}
+.display-confirm h2 {
+  font-size: 20px;
+  line-height: 1.4;
+  margin: 18px 0 24px;
+  word-break: keep-all;
+}
+.display-confirm h2 span,
+.display-confirm button span {
+  display: block;
+}
+.display-confirm h2 span + span {
+  font-size: 15px;
+  font-weight: 450;
+  color: #596173;
+  margin-top: 5px;
+}
+.display-confirm footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.display-confirm button,
+.display-warning {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+.display-confirm button {
+  background: #f1f3f6;
+  color: #303543;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.display-confirm button span + span {
+  font-size: 12px;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.display-confirm button:focus-visible {
+  outline: 2px solid #7943f3;
+  outline-offset: 2px;
+}
+.display-confirm button:hover {
+  filter: brightness(0.96);
+}
+.display-confirm button:last-child {
+  background: #6600ff;
+  color: #fff;
+}
+.display-warning {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #24262d;
+  color: white;
+  z-index: 100;
+}
+@media (max-height: 600px), (max-width: 720px) {
+  .sc:has(> .display-entry) .gt-r {
+    padding-top: 64px;
+  }
+}

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { Bot } from "lucide-react";
 import { endQuestion, useRoomSession } from "../room/roomSession";
@@ -11,6 +12,7 @@ const ASK_MS = 62000;
 
 /** 명령의 질문과 결과를 명령한 사람에게만 잠깐 보여 준다. */
 export function AgentReplyNotice() {
+  const { t } = useDisplay();
   // AI 창이 열려 있으면 그 창에 같은 내용이 나온다.
   const open = useAgentWindow((s) => s.open);
   const reply = useRoomSession((s) => s.agentReply);
@@ -49,11 +51,13 @@ export function AgentReplyNotice() {
         {text && (
           <p className="agent-reply">
             <Bot size={18} aria-hidden="true" />
-            {text}
+            {t(text)}
           </p>
         )}
         {confirm && !confirm.answered && (
-          <span className="sr-only">답을 기다리는 확인 창이 있어요.</span>
+          <span className="sr-only">
+            {t("답을 기다리는 확인 창이 있어요.")}
+          </span>
         )}
       </div>
     </div>

@@ -705,6 +705,33 @@ test("게임 바꾸기 확인은 지금 게임과 바꿀 게임을 함께 보여
   ]);
 });
 
+test("화면 언어가 영어면 명령 목록과 확인 창도 영어로 나온다", async () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
+  await openApp("/rooms/current");
+  fireEvent.click(button("AI"));
+  const input = screen.getByLabelText("Message to AI");
+  fireEvent.change(input, { target: { value: "/" } });
+  const list = await screen.findByRole("group", {
+    name: "Available commands",
+  });
+  expect(list.textContent).toContain("/volume");
+  expect(list.textContent).not.toMatch(/[가-힣]/);
+  fireEvent.change(input, { target: { value: "" } });
+
+  await emit(gameConfirm);
+  const region = screen.getByRole("region", { name: "Confirm game change" });
+  expect(
+    [...region.querySelectorAll("dt, dd, button")].map((it) => it.textContent),
+  ).toEqual([
+    "Current game",
+    "PUBG",
+    "New game",
+    "VALORANT",
+    "Cancel",
+    "Change",
+  ]);
+});
+
 const moving = {
   ...createRoom,
   data: {

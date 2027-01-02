@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../../shared/api/client";
 import { sameSettings, type PermissionSettings } from "./channelPermissionApi";
@@ -64,6 +65,7 @@ export function ChannelPermissionEditor({
   reload?: () => void;
   children?: ReactNode;
 }) {
+  const { t: tr } = useDisplay();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [selected, select] = useState(targets[0]?.id);
@@ -82,7 +84,9 @@ export function ChannelPermissionEditor({
   if (!owner || !target)
     return (
       <div className="se-b">
-        <p role="status">서버 소유자만 채널 권한을 설정할 수 있습니다.</p>
+        <p role="status">
+          {tr("서버 소유자만 채널 권한을 설정할 수 있습니다.")}
+        </p>
       </div>
     );
 
@@ -93,9 +97,9 @@ export function ChannelPermissionEditor({
   )
     return (
       <div role="alert" className="web-empty">
-        {failure(error)}
+        {tr(failure(error))}
         <button type="button" className="btn" onClick={reload}>
-          다시 불러오기
+          {tr("다시 불러오기")}
         </button>
       </div>
     );
@@ -156,19 +160,26 @@ export function ChannelPermissionEditor({
       <div className="se-b">
         {!reload && (
           <p className="mut sm">
-            개발용 미리보기 · 변경 사항은 이 탭을 새로고침하기 전까지만
-            유지됩니다.
+            {tr(
+              "개발용 미리보기 · 변경 사항은 이 탭을 새로고침하기 전까지만 유지됩니다.",
+            )}
           </p>
         )}
         <div className="set" onClick={(e) => e.stopPropagation()}>
           <div className="grow">
-            <p>비공개 채널</p>
+            <p>{tr("비공개 채널")}</p>
             <p className="mut sm">
               {!everyoneReads
-                ? "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다. 비공개를 끄면 모두에게 읽기를 허용합니다."
+                ? tr(
+                    "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다. 비공개를 끄면 모두에게 읽기를 허용합니다.",
+                  )
                 : savedPrivate
-                  ? "저장하면 모두에게 읽기를 허용합니다. 해제된 쓰기 허용은 자동 복구되지 않습니다. 개인과 역할별 예외는 그대로 적용됩니다."
-                  : "비공개로 바꾸면 모두의 읽기를 거부하고 모두의 쓰기 허용도 해제합니다. 다시 공개해도 쓰기 허용은 자동 복구되지 않습니다."}
+                  ? tr(
+                      "저장하면 모두에게 읽기를 허용합니다. 해제된 쓰기 허용은 자동 복구되지 않습니다. 개인과 역할별 예외는 그대로 적용됩니다.",
+                    )
+                  : tr(
+                      "비공개로 바꾸면 모두의 읽기를 거부하고 모두의 쓰기 허용도 해제합니다. 다시 공개해도 쓰기 허용은 자동 복구되지 않습니다.",
+                    )}
             </p>
           </div>
           <button
@@ -176,7 +187,7 @@ export function ChannelPermissionEditor({
             type="button"
             role="switch"
             aria-checked={!everyoneReads}
-            aria-label="비공개 채널"
+            aria-label={tr("비공개 채널")}
             disabled={blocked}
             onClick={() => setEveryoneRead(!everyoneReads)}
           />
@@ -186,30 +197,32 @@ export function ChannelPermissionEditor({
           onClick={(e) => e.stopPropagation()}
         >
           <div>
-            <h2 className="h2">역할과 멤버</h2>
+            <h2 className="h2">{tr("역할과 멤버")}</h2>
             <ul>
               {targets.map((t) => (
                 <li key={t.id}>
                   <button
                     className={"ch" + (t.id === selected ? " on" : "")}
                     type="button"
-                    aria-label={t.name + " " + t.kind}
+                    aria-label={t.name + " " + tr(t.kind)}
                     aria-pressed={t.id === selected}
                     onClick={() => select(t.id)}
                   >
                     <span className="grow t">{t.name}</span>
-                    <span className="mut sm">{t.kind}</span>
+                    <span className="mut sm">{tr(t.kind)}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </div>
           <div>
-            <h2 className="h2">{target.name} 권한</h2>
+            <h2 className="h2">
+              {target.name} {tr("권한")}
+            </h2>
             {actions.map(([action, label]) => (
               <div className="set" key={action}>
-                <p className="grow">{label}</p>
-                <div role="group" aria-label={label} className="seg">
+                <p className="grow">{tr(label)}</p>
+                <div role="group" aria-label={tr(label)} className="seg">
                   {choices.map(([value, text]) => {
                     const everyoneRead = everyoneSelected && action === "read";
                     if (everyoneRead && value === undefined) return null;
@@ -239,7 +252,7 @@ export function ChannelPermissionEditor({
                             choose(action, value);
                         }}
                       >
-                        {text}
+                        {tr(text)}
                       </button>
                     );
                   })}
@@ -247,43 +260,54 @@ export function ChannelPermissionEditor({
               </div>
             ))}
             <p className="mut sm">
-              상속을 선택하면 이 대상의 예외를 지웁니다. 개인 설정이 우선하며
-              여러 역할 중 하나가 허용하면 허용합니다.
+              {tr(
+                "상속을 선택하면 이 대상의 예외를 지웁니다. 개인 설정이 우선하며 여러 역할 중 하나가 허용하면 허용합니다.",
+              )}
             </p>
             <p className="mut sm">
-              적용할 규칙이 없으면 거부합니다. 읽기와 쓰기를 모두 허용해야
-              메시지를 쓸 수 있습니다.
+              {tr(
+                "적용할 규칙이 없으면 거부합니다. 읽기와 쓰기를 모두 허용해야 메시지를 쓸 수 있습니다.",
+              )}
             </p>
             {!everyoneReads && everyoneSelected && (
               <p role="status">
-                모두의 읽기를 허용하면 비공개가 해제됩니다. 쓰기 허용은 별도로
-                설정하세요.
+                {tr(
+                  "모두의 읽기를 허용하면 비공개가 해제됩니다. 쓰기 허용은 별도로 설정하세요.",
+                )}
               </p>
             )}
             {draft.configured &&
               !draft.rules.some((r) => r.action === "read" && r.allowed) && (
-                <p role="status">저장하면 소유자만 채널을 볼 수 있습니다.</p>
+                <p role="status">
+                  {tr("저장하면 소유자만 채널을 볼 수 있습니다.")}
+                </p>
               )}
             {!draft.configured && (
               <p role="status">
-                서버 기본 권한을 사용합니다.{" "}
+                {tr("서버 기본 권한을 사용합니다.")}{" "}
                 {announcement
-                  ? "모두 읽을 수 있고 소유자만 쓸 수 있습니다."
-                  : "모두 읽고 쓸 수 있습니다."}
+                  ? tr("모두 읽을 수 있고 소유자만 쓸 수 있습니다.")
+                  : tr("모두 읽고 쓸 수 있습니다.")}
               </p>
             )}
           </div>
         </div>
         <div className="set" onClick={(e) => e.stopPropagation()}>
           <div className="grow">
-            <p>권한 초기화</p>
+            <p>{tr("권한 초기화")}</p>
             <p className="mut sm">
               {legacyRestricted
-                ? "이전 설정에서 모두의 읽기가 제한되어 있습니다. 초기화하면 비공개로 저장하고 소유자만 접근할 수 있습니다."
+                ? tr(
+                    "이전 설정에서 모두의 읽기가 제한되어 있습니다. 초기화하면 비공개로 저장하고 소유자만 접근할 수 있습니다.",
+                  )
                 : savedPrivate
-                  ? "저장된 비공개 상태를 유지하고 소유자만 접근할 수 있게 합니다."
-                  : "초기화하면 모두에게 읽기를 허용하고 역할과 개인별 예외를 지웁니다."}{" "}
-              변경 저장을 눌러야 적용됩니다.
+                  ? tr(
+                      "저장된 비공개 상태를 유지하고 소유자만 접근할 수 있게 합니다.",
+                    )
+                  : tr(
+                      "초기화하면 모두에게 읽기를 허용하고 역할과 개인별 예외를 지웁니다.",
+                    )}{" "}
+              {tr("변경 저장을 눌러야 적용됩니다.")}
             </p>
           </div>
           <button
@@ -292,7 +316,7 @@ export function ChannelPermissionEditor({
             disabled={blocked}
             onClick={resetPermissions}
           >
-            초기화
+            {tr("초기화")}
           </button>
         </div>
         {children}
@@ -304,17 +328,17 @@ export function ChannelPermissionEditor({
         <span className="grow" role={error ? "alert" : "status"}>
           {error
             ? reload
-              ? failure(error)
-              : "저장하지 못했습니다. 변경 내용을 확인하고 다시 시도하세요."
+              ? tr(failure(error))
+              : tr("저장하지 못했습니다. 변경 내용을 확인하고 다시 시도하세요.")
             : busy
-              ? "저장 중…"
+              ? tr("저장 중…")
               : dirty
-                ? "저장하지 않은 변경이 있습니다."
-                : notice}
+                ? tr("저장하지 않은 변경이 있습니다.")
+                : tr(notice)}
         </span>
         {reload && error ? (
           <button type="button" className="btn pri" onClick={reload}>
-            다시 불러오기
+            {tr("다시 불러오기")}
           </button>
         ) : (
           <>
@@ -324,7 +348,7 @@ export function ChannelPermissionEditor({
               disabled={!dirty || blocked}
               onClick={() => edit(saved)}
             >
-              되돌리기
+              {tr("되돌리기")}
             </button>
             <button
               className="btn pri"
@@ -332,7 +356,7 @@ export function ChannelPermissionEditor({
               disabled={!dirty || blocked}
               onClick={() => void commit()}
             >
-              {error ? "다시 저장" : "변경 저장"}
+              {error ? tr("다시 저장") : tr("변경 저장")}
             </button>
           </>
         )}

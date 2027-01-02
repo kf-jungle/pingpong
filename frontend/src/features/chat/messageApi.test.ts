@@ -153,3 +153,33 @@ test("W14에는 채널과 메시지 식별자가 필요하다", () => {
     parseChange({ type: "message.deleted", data: { message_id: "m" } }),
   ).toBeUndefined();
 });
+test("본문 수정과 반응이 역순으로 와도 최신 본문과 내 반응을 함께 보존한다", () => {
+  const update = parseChange({
+    ...edited,
+    data: {
+      message: { ...edited.data.message, reaction_version: 3, reactions: [] },
+    },
+  })?.updated;
+  if (!update) throw new Error("수정 이벤트 누락");
+  const older = {
+    ...update,
+    text: "이전",
+    editedAt: undefined,
+    version: 2,
+    reactions: [{ emoji: "👍" as const, count: 1, mine: true }],
+  };
+  const later = {
+    ...older,
+    version: 3,
+    reactions: [{ ...older.reactions[0], count: 2 }],
+  };
+  for (const events of [
+    [later, update],
+    [update, later],
+  ]) {
+    const [m] = mergeMessages([older], events);
+    expect(m.text).toBe(update.text);
+    expect(m.reactions).toEqual(later.reactions);
+    expect(m.version).toBe(3);
+  }
+});

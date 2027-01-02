@@ -9,7 +9,7 @@ const browser = await chromium.launch({
 });
 
 async function session(cookie) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "ko-KR" });
   await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
   context.setDefaultTimeout(8000);
   return context;

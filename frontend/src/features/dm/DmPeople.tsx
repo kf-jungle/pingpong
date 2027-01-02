@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FriendPicker } from "../friends/FriendPicker";
@@ -25,6 +26,7 @@ export function DmPeople({
   userId: string;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const [view, setView] = useState<View>("people");
   const back = () => setView("people");
   if (view === "rename")
@@ -33,22 +35,27 @@ export function DmPeople({
     return <AddPeople dm={dm} userId={userId} close={close} back={back} />;
   const full = dm.members.length >= maxDmMembers;
   return (
-    <RoomDialog title={`참여자 ${dm.members.length}명`} close={close}>
+    <RoomDialog title={t("참여자 {0}명", dm.members.length)} close={close}>
       <ul className="dm-people">
         {dm.members.map((person) => (
           <li key={person.userId}>
             <RoomAvatar nickname={person.nickname} />
             <span>
               {person.nickname} #{person.tag}
-              {person.userId === userId && <small> 나</small>}
+              {person.userId === userId && <small> {t("나")}</small>}
             </span>
           </li>
         ))}
       </ul>
-      {full && <p>그룹에는 {maxDmMembers}명까지 참여할 수 있어요.</p>}
+      {full && (
+        <p>
+          {t("그룹에는")} {maxDmMembers}
+          {t("명까지 참여할 수 있어요.")}
+        </p>
+      )}
       <footer className="cr-actions">
         <button type="button" onClick={() => setView("rename")}>
-          이름 바꾸기
+          {t("이름 바꾸기")}
         </button>
         <button
           type="button"
@@ -56,7 +63,7 @@ export function DmPeople({
           disabled={full}
           onClick={() => setView("add")}
         >
-          친구 추가
+          {t("친구 추가")}
         </button>
       </footer>
     </RoomDialog>
@@ -79,12 +86,17 @@ function useEdit({ userId, back }: Edit) {
 }
 
 function Rename(props: Edit) {
+  const { t } = useDisplay();
   const { dm, close, back } = props;
   const [name, setName] = useState(dm.name ?? "");
   const save = useEdit(props);
   const value = name.trim() || null;
   return (
-    <RoomDialog title="그룹 이름 바꾸기" close={close} pending={save.isPending}>
+    <RoomDialog
+      title={t("그룹 이름 바꾸기")}
+      close={close}
+      pending={save.isPending}
+    >
       <form
         className="dm-form"
         onSubmit={(event) => {
@@ -93,28 +105,31 @@ function Rename(props: Edit) {
         }}
       >
         <label>
-          그룹 이름
+          {t("그룹 이름")}
           <input
             type="text"
             autoComplete="off"
             maxLength={maxDmName}
-            placeholder="비우면 참여자 이름으로 보여요"
+            placeholder={t("비우면 참여자 이름으로 보여요")}
             disabled={save.isPending}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <p>바꾼 이름은 모든 참여자에게 보여요.</p>
+        <p>{t("바꾼 이름은 모든 참여자에게 보여요.")}</p>
         {save.isError && (
           <p role="alert">
-            {dmError(save.error, {
-              INVALID_REQUEST: "사용할 수 없는 이름이에요. 다시 입력해 주세요.",
-            })}
+            {t(
+              dmError(save.error, {
+                INVALID_REQUEST:
+                  "사용할 수 없는 이름이에요. 다시 입력해 주세요.",
+              }),
+            )}
           </p>
         )}
         <footer className="cr-actions">
           <button type="button" disabled={save.isPending} onClick={back}>
-            취소
+            {t("취소")}
           </button>
           <button
             type="submit"
@@ -122,10 +137,10 @@ function Rename(props: Edit) {
             disabled={save.isPending || value === dm.name}
           >
             {save.isPending
-              ? "저장하는 중…"
+              ? t("저장하는 중…")
               : save.isError
-                ? "다시 시도"
-                : "저장"}
+                ? t("다시 시도")
+                : t("저장")}
           </button>
         </footer>
       </form>
@@ -134,10 +149,11 @@ function Rename(props: Edit) {
 }
 
 function AddPeople(props: Edit) {
+  const { t } = useDisplay();
   const { dm, close, back } = props;
   const save = useEdit(props);
   return (
-    <RoomDialog title="친구 추가" close={close} pending={save.isPending}>
+    <RoomDialog title={t("친구 추가")} close={close} pending={save.isPending}>
       <FriendPicker
         exclude={dm.members.map((m) => m.userId)}
         limit={maxDmMembers - dm.members.length}
@@ -147,17 +163,19 @@ function AddPeople(props: Edit) {
           <>
             {save.isError && (
               <p role="alert">
-                {dmError(save.error, {
-                  CANNOT_MESSAGE:
-                    "추가할 수 없는 사람이 있어 아무도 추가하지 않았어요. 선택을 확인해 주세요.",
-                  INVALID_REQUEST: `${maxDmMembers}명까지 참여할 수 있어요. 참여자를 확인해 주세요.`,
-                })}
+                {t(
+                  dmError(save.error, {
+                    CANNOT_MESSAGE:
+                      "추가할 수 없는 사람이 있어 아무도 추가하지 않았어요. 선택을 확인해 주세요.",
+                    INVALID_REQUEST: `${maxDmMembers}명까지 참여할 수 있어요. 참여자를 확인해 주세요.`,
+                  }),
+                )}
               </p>
             )}
-            <p>새로 들어온 사람도 지난 대화를 모두 볼 수 있어요.</p>
+            <p>{t("새로 들어온 사람도 지난 대화를 모두 볼 수 있어요.")}</p>
             <footer className="cr-actions">
               <button type="button" disabled={save.isPending} onClick={back}>
-                취소
+                {t("취소")}
               </button>
               <button
                 type="button"
@@ -173,10 +191,10 @@ function AddPeople(props: Edit) {
                 }
               >
                 {save.isPending
-                  ? "추가하는 중…"
+                  ? t("추가하는 중…")
                   : save.isError
-                    ? "다시 시도"
-                    : "추가"}
+                    ? t("다시 시도")
+                    : t("추가")}
               </button>
             </footer>
           </>
