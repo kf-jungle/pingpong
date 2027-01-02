@@ -406,4 +406,21 @@ class VoiceCommandInterpreterTests {
                                 .interpret(text, Lang.KO, twins, AGREED, Map.of()))
                 .hasValue(new RemoveCommand(Optional.ofNullable(number), false));
     }
+
+    @ParameterizedTest
+    @CsvSource({"2번타자 내보내 줘,", "2번 2번타자 내보내 줘, 2"})
+    @DisplayName("닉네임에 번호처럼 보이는 말이 들어 있어도 이름 밖에서 말한 번호만 쓴다")
+    void findsNumberOutsideNames(String text, Integer number) {
+        when(ai.ask(any(), any(), any(), any()))
+                .thenReturn(hostReading(Action.REMOVE_PLAYER, 2, null));
+        var twins =
+                List.of(
+                        new RoomParticipantResponse("p_2", 2, "2번타자", Lang.KO),
+                        new RoomParticipantResponse("p_3", 3, "2번타자", Lang.KO));
+
+        assertThat(
+                        new VoiceCommandInterpreter(ai)
+                                .interpret(text, Lang.KO, twins, AGREED, Map.of()))
+                .hasValue(new RemoveCommand(Optional.ofNullable(number), false));
+    }
 }

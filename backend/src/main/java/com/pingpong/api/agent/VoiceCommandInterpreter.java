@@ -303,11 +303,13 @@ class VoiceCommandInterpreter {
             Map<String, List<String>> aliases) {
         var players = candidates(others, aliases, List.of());
         var names = players.stream().filter(it -> it.number() == number).findFirst().orElseThrow();
-        // "Alex2"나 "2분 뒤에"의 2는 번호가 아니다. 번호라고 말했을 때만 믿는다.
+        // "Alex2"나 "2분 뒤에", 닉네임 "2번타자"의 2는 번호가 아니다. 이름 밖에서 번호라고 말했을 때만 믿는다.
+        var rest = plain(text);
+        for (var name : names.names()) rest = rest.replace(plain(name), " ");
         var numbered =
                 "(?<![\\p{L}\\p{N}])(?:(?:#|number|no\\.?)\\s*%1$d(?!\\p{N})|%1$d\\s*[번番号])"
                         .formatted(number);
-        if (Pattern.compile(numbered).matcher(plain(text)).find()) return true;
+        if (Pattern.compile(numbered).matcher(rest).find()) return true;
         return names.names().stream()
                 .allMatch(name -> VoiceAnswer.named(name, players).equals(List.of(number)));
     }
