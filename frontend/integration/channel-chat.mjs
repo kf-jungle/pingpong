@@ -1,4 +1,4 @@
-// MessageTests가 시작한 격리된 로컬 서버와 테스트 세션 두 개만 사용한다.
+// MessageTests가 시작한 격리된 로컬 서버와 테스트 세션만 사용한다.
 import { chromium, expect } from "@playwright/test";
 const origin = "http://127.0.0.1:" + process.env.TEST_PORT;
 const browser = await chromium.launch({
@@ -371,6 +371,27 @@ try {
   await reconnect(observer);
   await expect(bubbles(observer, "재접속 수정 완료")).toHaveCount(1);
   await expect(bubbles(observer, "재접속 삭제 대상")).toHaveCount(0);
+  // 쓰기가 막힌 위임 운영자는 동료의 글을 삭제할 수 있지만 수정하거나 소유자 글을 지울 수 없다.
+  const moderator = await open(process.env.TEST_MOD, "c_41");
+  await expect(moderator.getByText("읽기 전용 채널입니다.")).toBeVisible();
+  await expect(
+    moderator.getByRole("textbox", { name: "메시지 입력" }),
+  ).toHaveCount(0);
+  const protectedMessage = bubbles(moderator, "재접속 수정 완료");
+  await expect(protectedMessage).toHaveCount(1);
+  await expect(
+    protectedMessage.getByRole("button", { name: "메시지 작업" }),
+  ).toHaveCount(0);
+  await send(observer, "위임 삭제 대상");
+  const delegated = bubbles(moderator, "위임 삭제 대상");
+  await delegated.getByRole("button", { name: "메시지 작업" }).click();
+  await expect(
+    delegated.getByRole("button", { name: "수정", exact: true }),
+  ).toHaveCount(0);
+  await delegated.getByRole("button", { name: "삭제", exact: true }).click();
+  await delegated.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(delegated).toHaveCount(0);
+  await expect(bubbles(observer, "위임 삭제 대상")).toHaveCount(0);
   // PP-41은 같은 서버의 실제 DM 기록을 읽는다. 미연동 PP-42의 상태·코드 응답은 여기에서만 대체한다.
   const dm = await b.context().newPage();
   pages.push(dm);

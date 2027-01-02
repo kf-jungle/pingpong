@@ -621,6 +621,23 @@ class MessageTests {
     @EnabledIfEnvironmentVariable(named = "PP41_BROWSER", matches = "1")
     @DisplayName("실제 서버와 브라우저 두 계정에서 전송·알림·복구를 확인한다")
     void browser() throws Exception {
+        db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_out')").update();
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_41','mod','운영','#123456',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_out','mod')").update();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
+                .update();
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',false)")
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,allowed,administrator)
+                        VALUES ('s_41','c_41','read',null,true,false), ('s_41','c_41','write',null,true,false),
+                               ('s_41','c_41','write','u_out',false,false)
+                        """)
+                .update();
         permit("dm_41");
         when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.WRITE))
                 .thenReturn(Optional.of("u_a"));
@@ -634,6 +651,7 @@ class MessageTests {
         pb.environment().put("TEST_PORT", "" + port);
         pb.environment().put("TEST_A", a);
         pb.environment().put("TEST_B", b);
+        pb.environment().put("TEST_MOD", out);
         var proc = pb.start();
         try {
             assertThat(proc.waitFor(110, TimeUnit.SECONDS)).isTrue();
@@ -665,6 +683,97 @@ class MessageTests {
         var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
         return response.body();
+    }
+
+    private boolean deleteMenu(String target) throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/servers/s_41/members");
+        var request = HttpRequest.newBuilder(uri).header("Cookie", "SESSION=" + b).GET().build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        for (var member : json.readTree(response.body()).get("members")) {
+            if (member.get("user_id").asString().equals(target))
+                return member.get("can_delete_messages").asBoolean();
+        }
+        throw new AssertionError(target);
+    }
+
+    @Test
+    @DisplayName("기존 소켓에서 읽기를 회수하면 새 글·멘션·편집·삭제를 받지 않고 재허용 후 다시 받는다")
+    void revokedSubscriber() throws Exception {
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            db.sql(
+                            "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',true)")
+                    .update();
+            var saved = call(a, "c_41", input("hidden", "비공개 <@u_b>"), 201);
+            String id = saved.get("message_id").asString();
+            change(a, "c_41", id, "수정", 200);
+            change(a, "c_41", id, null, 204);
+            assertThat(received.poll(600, TimeUnit.MILLISECONDS)).isNull();
+            db.sql("DELETE FROM channel_permission_settings WHERE channel_id='c_41'").update();
+            var visible = call(a, "c_41", input("visible", "안녕 <@u_b>"), 201);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).at("/data/message"))
+                    .isEqualTo(visible);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/mention.created", visible));
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("위임과 최고 역할에 따라 동급·하위만 삭제하며 읽기·위임 회수 직후 거절한다")
+    void delegatedDelete() throws Exception {
+        db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_out')").update();
+        db.sql(
+                        """
+                        INSERT INTO server_custom_roles(server_id,role_id,name,color,position,manage_channels)
+                        VALUES ('s_41','high','상위','#123456',1,false), ('s_41','mod','운영','#123456',2,true)
+                        """)
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_b','mod')").update();
+        String owner = call(a, "c_41", input("owner", "보호"), 201).get("message_id").asString();
+        String id = call(out, "c_41", input("peer", "동급"), 201).get("message_id").asString();
+        String lower = call(out, "c_41", input("lower", "일반"), 201).get("message_id").asString();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_server')")
+                .update();
+        assertThat(deleteMenu("u_out")).isFalse();
+        change(b, "c_41", id, null, 403);
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
+                .update();
+        assertThat(deleteMenu("u_a")).isFalse();
+        change(b, "c_41", owner, null, 403);
+        change(b, "c_41", id, "남의 글", 403);
+        assertThat(deleteMenu("u_out")).isTrue();
+        change(b, "c_41", lower, null, 204);
+        db.sql(
+                        "INSERT INTO server_custom_role_assignments VALUES ('s_41','u_out','high'), ('s_41','u_out','mod')")
+                .update();
+        assertThat(deleteMenu("u_out")).isFalse();
+        change(b, "c_41", id, null, 403);
+        db.sql(
+                        "DELETE FROM server_custom_role_assignments WHERE server_id='s_41' AND role_id='high'")
+                .update();
+        assertThat(deleteMenu("u_out")).isTrue();
+        db.sql(
+                        "DELETE FROM server_role_delegations WHERE server_id='s_41' AND action='manage_messages'")
+                .update();
+        change(b, "c_41", id, null, 403);
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
+                .update();
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',true)")
+                .update();
+        change(b, "c_41", id, null, 403);
+        db.sql("DELETE FROM channel_permission_settings WHERE channel_id='c_41'").update();
+        change(b, "c_41", id, null, 204);
+        assertThat(
+                        db.sql(
+                                        "SELECT count(*) FROM pending_message_deletions WHERE actor_user_id='u_b' AND target_user_id='u_out'")
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(2);
     }
 
     @Test

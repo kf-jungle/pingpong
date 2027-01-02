@@ -70,6 +70,8 @@ erDiagram
 - **받음**　[N05 채널 ID · 상철](../agreements/README.md#n05) / [N06 DM 참여 · 지호](../agreements/README.md#n06) / [N08 첨부 파일 · 영민](../agreements/README.md#n08) / [N12 편집 권한 · 영민](../agreements/README.md#n12)
 - **전달**　[N07 메시지 번역 · 상철](../agreements/README.md#n07)
 
+PP-60은 [메시지 삭제](../api/p0/consent-voice-message.md#메시지)에서 채널 읽기를 확인하고 [위임 판정](../../backend/src/main/java/com/pingpong/api/member/MessageModeration.java)을 적용한다. 멤버 목록은 표시용이며, 실제 삭제는 서버와 메시지 잠금 안에서 위임과 대상의 최고 역할을 다시 확인한다. 설정 화면과 위임 저장 API는 별도 작업이다.
+
 전송·수정·삭제·답장·스레드·반응·고정·멘션을 한 전송 경로로 설계한다. 메시지 API의 501 응답을 실제 전송으로 세지 않는다. 채널 또는 DM이 대화 공간을 제공한다. 권한 검사를 거쳐 메시지 ID를 발급하고 수신자에게 알린다. 검색·예약·알림·채팅 필터도 같은 식별자를 사용하도록 검토한다.
 
 **책임과 인계**　소희는 공통 메시지와 알림을 맡는다. [파티 초대 DM 연동](../api/general/chat.md#room-invite)에서 친구 초대와 메시지 저장의 경계, 재시도 기준을 확인한다. 영민의 파일 권한을 호출하고 상철의 번역을 표시한다. DM과 채널에서 전송 로직을 각각 만들지 않는다.

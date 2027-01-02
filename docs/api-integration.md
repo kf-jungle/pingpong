@@ -126,7 +126,7 @@
 | X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | 12/31 채널 50개씩 조회, 누락 105개 중 복구 두 번째 요청 실패 후 재시도 성공. DM·스레드 대기 |
 | X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
 | O | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | 1/2 로컬 Chromium 작성자 수정·거절·요청 중단 후 재시도 (DM 접근 대역) |
-| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, PP-104 위임 대기 (DM 접근 대역) |
+| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, PP-104 위임 삭제 확인, 위임 설정 UI 대기 (DM 접근 대역) |
 | X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
 | X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
 | X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |

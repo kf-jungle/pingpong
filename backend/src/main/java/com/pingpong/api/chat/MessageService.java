@@ -2,6 +2,7 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.MessageModeration;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import org.springframework.context.ApplicationEventPublisher;
@@ -14,8 +15,14 @@ class MessageService {
     private final MessageRepository messages;
     private final ApplicationEventPublisher events;
 
+    private final MessageModeration moderation;
+
     MessageService(
-            ChannelAccess access, MessageRepository messages, ApplicationEventPublisher events) {
+            MessageModeration moderation,
+            ChannelAccess access,
+            MessageRepository messages,
+            ApplicationEventPublisher events) {
+        this.moderation = moderation;
         this.access = access;
         this.messages = messages;
         this.events = events;
@@ -131,8 +138,8 @@ class MessageService {
     public void delete(String user, String channel, String id) {
         boolean direct = lockConversation(user, channel);
         var existing = messages.lockText(channel, id);
-        // PP-104의 메시지 관리 판정 연동 전까지 일반 관리 권한으로 위임하지 않는다.
-        if (!existing.author().userId().equals(user) && (direct || !messages.owner(channel, user)))
+        String author = existing.author().userId();
+        if (!author.equals(user) && (direct || !moderation.canDelete(user, channel, author)))
             throw new ApiException(ErrorCode.FORBIDDEN);
         messages.delete(existing, user, direct);
         events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, null));

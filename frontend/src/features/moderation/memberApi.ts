@@ -13,15 +13,17 @@ const member = z
     user_id: memberPathId,
     nickname: z.string().regex(/\S/),
     tag: z.string().regex(/^\d{4}$/),
+    can_delete_messages: z.boolean().optional(),
     role_ids: z
       .array(customId)
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
     role: z.enum(["owner", "admin", "member"]),
   })
-  .transform(({ user_id, role_ids, ...rest }) => ({
+  .transform(({ user_id, role_ids, can_delete_messages, ...rest }) => ({
     userId: user_id,
     roleIds: role_ids,
+    canDeleteMessages: can_delete_messages,
     ...rest,
   }));
 

@@ -237,6 +237,11 @@ function Timeline({
       ).filter((m) => !deleted.has(m.id)),
     [history.data, live, deleted],
   );
+  const deletableAuthors = useMemo(
+    () =>
+      new Set(members?.filter((m) => m.canDeleteMessages).map((m) => m.userId)),
+    [members],
+  );
   const owner = members?.some((m) => m.userId === user && m.role === "owner");
   // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
   const rows = useMemo(() => {
@@ -459,14 +464,16 @@ function Timeline({
                   <Body text={m.text} names={names} user={user} />
                 )}
                 {"authorId" in m && m.editedAt && <small>수정됨</small>}
-                {"authorId" in m && !m.roomInvite && (mine || owner) && (
-                  <MessageActions
-                    names={names}
-                    user={user}
-                    message={m}
-                    canEdit={mine && !!writable}
-                  />
-                )}
+                {"authorId" in m &&
+                  !m.roomInvite &&
+                  (mine || owner || deletableAuthors.has(m.authorId)) && (
+                    <MessageActions
+                      names={names}
+                      user={user}
+                      message={m}
+                      canEdit={mine && !!writable}
+                    />
+                  )}
                 {local &&
                   (local.error ? (
                     <div className="chat-problem">

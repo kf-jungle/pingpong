@@ -129,13 +129,14 @@ class MessageController {
             summary = "텍스트 메시지 삭제",
             description =
                     """
-                    **우선순위:** P0 · **인증:** 작성자/Owner
+                    **우선순위:** P0 · **인증:** 작성자/서버 소유자/메시지 관리 위임자
 
-                    - 채널 전체에 WebSocket `message.deleted`를 보낸다.\
+                    - 위임자는 동급·하위 작성자 글만 삭제할 수 있다. 서버 소유자의 글은 보호한다.
+                    - 현재 채널 열람자에게 WebSocket `message.deleted`를 보낸다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "삭제 완료. 응답 본문 없음")
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 작성자도 서버 소유자도 아님")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 읽기 또는 삭제 권한 없음")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 없거나 이미 삭제된 메시지")
     @DeleteMapping("/channels/{channel_id}/messages/{message_id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

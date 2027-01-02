@@ -157,14 +157,6 @@ class MessageRepository {
                 .list();
     }
 
-    boolean owner(String channel, String user) {
-        return db.sql(
-                        "SELECT EXISTS (SELECT 1 FROM channels c JOIN servers s USING(server_id) WHERE c.channel_id=? AND s.owner_user_id=?)")
-                .params(channel, user)
-                .query(Boolean.class)
-                .single();
-    }
-
     MessageResponse lockText(String channel, String id) {
         return db.sql(
                         SELECT
