@@ -471,12 +471,16 @@ DM.
 | `server_id` | string | O | 서버 ID | 명세 |
 | `name` | string | O | 서버 이름 | 제안 |
 | `owner_user_id` | string | O | 서버 소유자의 사용자 ID | 제안 |
+| `game` | string 또는 null | O | 대표 게임 키. 고르지 않았으면 null | 현재 구현 |
+| `visibility` | string | O | `public`, `private`. 새 서버는 `private` | 현재 구현 |
 
 ```json
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private"
 }
 ```
 

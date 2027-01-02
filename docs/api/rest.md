@@ -180,15 +180,47 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | PUT | `/channels/{channel_id}/permissions` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | 권한 |
 | P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
 | P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
-| P1 | PATCH | `/servers/{server_id}` | 이름·대표 게임·공개 범위 수정 | Owner |
-| P1 | POST | `/servers/{server_id}/join` | 공개 서버 가입. 비공개이면 `NOT_FOUND` | User |
-| P1 | GET | `/discover/servers` | 공개 서버 검색. `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
+| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
+| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
+| P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
-**공개·공식 서버 (P1)**
+<a id="public-servers"></a>
 
+### 공개·공식 서버 (P1)
+
+- 서버는 비공개로 시작하고 소유자만 공개로 바꿈. 공개 서버는 로그인한 회원 누구나 찾아 초대 없이 가입
 - 공식 표시(`official`)는 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙음. 요청으로 바꿀 수 없음
-- `account_type`은 서비스 운영자만 변경
+- `account_type`은 서비스 운영자만 변경. 바꾸는 API는 없고 [DB에서 직접 바꿈](../architecture/server-channels.md#pp-106)
 - 파티의 `server_id`는 모집하는 장소를 뜻함. 파티는 서버에 속하지 않음
+
+**R069** 소유자가 [바꿀 값만](../../contracts/server/update.request.json) 보낸다. 200과 [바뀐 `Server`](../../contracts/server/update.response.json)를 받는다.
+
+| 필드 | 형식 | 의미 |
+|---|---|---|
+| `name` | 문자열 | 서버 이름. 만들 때와 같은 규칙 |
+| `game` | 문자열 또는 null | 대표 게임 키(`GET /games`). null이면 지운다 |
+| `visibility` | 문자열 | `public`, `private`. 비공개로 돌려도 이미 들어온 멤버는 남는다 |
+
+소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
+
+**R070** 본문 없이 보낸다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+
+**R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
+
+| 쿼리 | 의미 |
+|---|---|
+| `q` | 서버 이름에 들어 있는 글자. 대소문자를 가리지 않는다 |
+| `game` | 대표 게임 키. 없는 게임이면 422 `INVALID_REQUEST` |
+| `official` | `true`이면 공식 서버만, `false`이면 공식이 아닌 서버만 |
+
+| 응답 필드 | 형식과 의미 |
+|---|---|
+| `server_id`, `name` | 서버 ID와 이름 |
+| `game` | 대표 게임 키. 고르지 않았으면 null |
+| `visibility` | 항상 `public` |
+| `official` | 공식 표시 |
+| `member_count` | 소유자를 포함한 멤버 수 |
+| `langs` | 멤버가 계정에 정한 말하기 언어. 쓰는 사람이 많은 순서이며 정한 사람이 없으면 빈 배열 |
 
 ## 7. 멤버 · 역할
 
@@ -388,7 +420,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - **게스트를 내보내면** 초대 링크와 이미 발급한 6자리 코드를 모두 교체한다. 기존 초대를 받은 다른 사람도 새 초대가 필요하다. 새 초대를 받은 게스트는 다시 입장할 수 있다.
 - 내보낸 사람의 `room_token`을 무효로 하고 LiveKit 연결도 끊는다. 방에는 `participant.left`(`reason: removed`)로 알린다.
 - 정원 확인과 입장은 한 번에 처리해, 동시에 들어와도 정원을 넘지 않게 한다.
-- 공개 서버 검색과 가입은 P1이다. 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다.
+- 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다. 서버는 [공개 서버 검색](#public-servers)으로 따로 가입한다.
 - P1에서 `POST /rooms`에 `server_id`(생략 가능)를, 목록 항목에 `server`(`server_id`, `name`, `official`)를 추가한다. 그 서버의 멤버만 지정할 수 있고 비공개 서버는 지정할 수 없다.
 - 이름 구분: `invite_code`는 방을 만들 때 발급하는 링크 코드, `room_code`는 6자리 코드다.
 
@@ -403,20 +435,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
   "capacity": 4,
   "langs": ["ko", "en"],
   "invite_code": "k7Qx2m"
-}
-```
-
-`GET /discover/servers` 응답의 항목 (P1)
-
-```json
-{
-  "server_id": "s_2",
-  "name": "배틀그라운드 공식",
-  "game": "pubg",
-  "visibility": "public",
-  "official": true,
-  "member_count": 312,
-  "langs": ["ko", "en", "ja"]
 }
 ```
 
@@ -633,7 +651,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-`has_password`는 내 정보에만 포함. P1에서 `account_type`(`personal`, `business`) 추가.
+`has_password`는 내 정보에만 포함. `account_type`(`personal`, `business`)은 DB에만 있고, 쓰는 화면이 생기면 추가.
 
 ## 14. REST API가 없는 기능
 
@@ -725,7 +743,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - 서버 나가기·삭제가 기능 목록에 없음
 - P0 권한은 Owner와 Member 2단계로 시작 (역할은 P1)
-- 기업 회원 확인 절차. 처음에는 운영자가 DB에서 직접 변경 (제안)
+- 게임사 계정인지 확인하는 절차. 지금은 운영자가 확인하고 [DB에서 직접 변경](../architecture/server-channels.md#pp-106)
 
 **멤버 · 역할**
 

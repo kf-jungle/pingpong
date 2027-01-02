@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -81,13 +82,21 @@ class ServerController {
                     """
                     **우선순위:** P1 · **인증:** Owner
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 보낸 값만 바꾼다. `game`은 `null`을 보내면 지운다.
+                    - 공개 서버는 로그인한 회원 누구나 찾아 가입한다. 비공개로 돌려도 이미 들어온 멤버는 남는다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "200", description = "바뀐 서버", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 소유자가 아니거나 없는 서버")
+    @ApiResponse(
+            responseCode = "422",
+            description = "`INVALID_REQUEST`: 이름 규칙 위반, 없는 게임, 바꿀 수 없는 필드, 빈 요청")
     @PatchMapping("/servers/{server_id}")
-    void update(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ServerResponse update(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @RequestBody UpdateServerRequest request) {
+        return servers.update(authentication.getName(), serverId, request);
     }
 
     @Operation(
@@ -126,15 +135,18 @@ class ServerController {
                     """
                     **우선순위:** P1 · **인증:** User
 
-                    - 비공개이면 `NOT_FOUND`
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 비공개 서버")
+    @ApiResponse(responseCode = "201", description = "서버 가입", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 비공개이거나 없는 서버")
     @PostMapping("/servers/{server_id}/join")
-    void join(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    ResponseEntity<ServerResponse> join(
+            Authentication authentication, @PathVariable("server_id") String serverId) {
+        var joined = servers.join(authentication.getName(), serverId);
+        return ResponseEntity.status(joined.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(joined.server());
     }
 
     @Operation(
@@ -143,20 +155,21 @@ class ServerController {
                     """
                     **우선순위:** P1 · **인증:** User
 
-                    - `q`, `game`, `official`로 필터링, 공식 서버 우선
-                    - 항목의 형식은 REST 명세서 13장에 있다. 목록을 `items`로 감싸는 것은 P0 초안의 규칙을 따른 제안이다.
-                    - `official`은 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙는다. 요청으로 바꿀 수 없다.
-                    - 설계 후보다. 필수 여부와 상태 코드는 구현할 때 정한다.\
+                    - 공식 서버가 먼저, 그다음은 멤버가 많은 순서로 최대 50개를 준다.
+                    - `official`은 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙는다. 요청으로 바꿀 수 없다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 상태 코드 미정", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "찾은 공개 서버", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 없는 게임, 저장할 수 없는 글자")
     @GetMapping("/discover/servers")
     ItemsResponse<DiscoverServerResponse> discover(
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false) String q,
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
-                    String game,
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
+            @Parameter(description = "서버 이름에 들어 있는 글자. 대소문자를 가리지 않는다")
+                    @RequestParam(required = false)
+                    String q,
+            @Parameter(description = "대표 게임 키로 거르기") @RequestParam(required = false) String game,
+            @Parameter(description = "`true`이면 공식 서버만, `false`이면 공식이 아닌 서버만")
+                    @RequestParam(required = false)
                     Boolean official) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        return new ItemsResponse<>(servers.discover(q, game, official));
     }
 }

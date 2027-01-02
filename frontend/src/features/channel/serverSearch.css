@@ -1,0 +1,40 @@
+.server-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.web .web-grid .server-search .rev-input {
+  flex: 1 1 200px;
+  max-width: 360px;
+  min-width: 0;
+  padding: 0 12px;
+  border-color: var(--ln);
+  border-radius: 10px;
+  background: white;
+}
+/* 글자 칸, 버튼, 고르는 칸의 기본 높이가 달라 한 줄에서 어긋난다. */
+.web .web-grid .server-search :is(.rev-input, .btn, select) {
+  height: 42px;
+  font-size: 15px;
+}
+.server-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+/* 휴대폰에서도 인원과 버튼이 이름 옆에 남게 한다. */
+.sc.v2 .server-found li > div {
+  flex-basis: 130px;
+}
+.server-official {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: #5800db;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
