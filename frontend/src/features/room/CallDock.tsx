@@ -27,7 +27,7 @@ import {
 import type { CallView, DemoState } from "./RoomCallDemo";
 import type { Room } from "./useRoom";
 
-function VolumeSlider({
+export function VolumeSlider({
   label,
   volume,
   max,
@@ -130,6 +130,9 @@ export function CallDock({
   online,
   openSettings,
   restoreSound,
+  sharing,
+  shareBlocked,
+  toggleShare,
 }: {
   sidebar?: boolean;
   call: CallView;
@@ -144,6 +147,10 @@ export function CallDock({
   online: boolean;
   openSettings?: () => void;
   restoreSound?: () => void;
+  sharing: boolean;
+  /** 화면 공유를 시작할 수 없는 이유 */
+  shareBlocked: string;
+  toggleShare: () => void;
 }) {
   const me = room.participants.find((p) => p.id === room.myId);
   const speaker = room.participants.find((p) => p.id === call.speaking[0]);
@@ -246,9 +253,11 @@ export function CallDock({
             </button>
             <button
               type="button"
-              disabled
+              disabled={!sharing && !!shareBlocked}
               aria-label="화면 공유"
-              title="화면 공유는 아직 지원하지 않아요."
+              title={sharing ? "화면 공유 끝내기" : shareBlocked || "화면 공유"}
+              aria-pressed={sharing}
+              onClick={toggleShare}
             >
               <MonitorUp size={19} aria-hidden="true" />
             </button>

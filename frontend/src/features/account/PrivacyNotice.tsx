@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import "./privacyNotice.css";
 
 // 저장하는 정보나 보관 기간, 보내는 곳이 바뀌면 같은 PR에서 이 글과 날짜를 고친다.
-const updatedAt = "2027년 1월 1일";
+const updatedAt = "2027년 1월 2일";
 
 const stored = [
   [
@@ -105,7 +105,7 @@ const stored = [
   ],
   [
     "이 브라우저",
-    "언어, 마이크와 스피커 설정, 초대 문구 말투, 데스크톱 알림 설정",
+    "언어, 마이크와 스피커 설정, 화면 공유 설정, 초대 문구 말투, 데스크톱 알림 설정",
     "브라우저에서 지울 때까지",
   ],
 ] as const;
@@ -114,6 +114,10 @@ const processed = [
   [
     "음성 통역",
     "서울에 있는 PingPong 서버(AWS). 통역 확인을 요청한 말의 글만 아래 OpenAI로 보냄",
+  ],
+  [
+    "화면 공유",
+    "서울에 있는 PingPong 서버(AWS). 공유한 화면과 소리를 같은 통화에서 보기를 누른 사람에게 전달하고 저장하지 않음",
   ],
   [
     "AI 기능",

@@ -4,6 +4,12 @@ import { livekitUrl } from "../../shared/api/session";
 import { useAudio } from "../call/audioSettings";
 import type { CallState, createLiveCall } from "../call/liveCall";
 import {
+  captureScreen,
+  stopCapture,
+  type ScreenCapture,
+  type ShareSettings,
+} from "../call/screenShare";
+import {
   issueLiveKitToken,
   updateCallState,
   roomError,
@@ -38,6 +44,8 @@ const idle = {
   restoring: false,
   error: "",
   retryStatus: null,
+  sharePending: false,
+  shareNotice: "",
 };
 
 /** 화면을 옮기면 방 화면이 사라지므로 통화는 화면 밖에 둔다. `call`은 연결된 동안에만 있다. */
@@ -55,8 +63,14 @@ export const useRoomCall = create<{
   restoring: boolean;
   error: string;
   retryStatus: (() => void) | null;
+  /** 화면을 고르거나 보내기 시작하는 중인지 */
+  sharePending: boolean;
+  /** 화면 공유 안내. 통화 오류와 섞이면 통화가 끊긴 것으로 보인다. */
+  shareNotice: string;
+  shareVolume: number;
 }>(() => ({
   ...idle,
+  shareVolume: 100,
   callAttempted: false,
   interpretationVolume: 100,
   originalVolumes: {},
@@ -65,7 +79,7 @@ export const useRoomCall = create<{
 
 declare global {
   interface Window {
-    pingpongDesktop?: { call(active: boolean): void };
+    pingpongDesktop?: { call(active: boolean): void; screenShare?: boolean };
     pingpongOverlay?: (state: unknown) => void;
   }
 }
@@ -136,6 +150,7 @@ useSession.subscribe(({ current }, { current: previous }) => {
       interpretationVolume: 100,
       originalVolumes: {},
       originalOnly: false,
+      shareVolume: 100,
     });
     // 이전 방에서 끈 듣기가 남으면 새 방에서 고장으로 보인다.
     useAudio.setState({ deafened: false });
@@ -146,8 +161,10 @@ useSession.subscribe(({ current }, { current: previous }) => {
 useRoomSession.subscribe((state, previous) => {
   const { authErrorCode, leaving, mySettings, participants } = state;
   if (authErrorCode && active) end();
-  else if (leaving && !previous.leaving && active)
+  else if (leaving && !previous.leaving && active) {
     void setRoomMicrophone(false);
+    stopRoomShare();
+  }
   // 다시 연결하는 동안의 빈 명단을 넘기면 상대의 언어를 몰라 통역음과 원음이 함께 들린다.
   if (active && state.room && participants !== previous.participants) {
     active.known = new Set(Object.keys(participants));
@@ -290,7 +307,11 @@ export async function joinRoomCall(
         end("통화가 끊겼어요. 다시 연결해 주세요.", !!mine.sid || restoring);
         return;
       }
-      const { call: before, error } = useRoomCall.getState();
+      const { call: before, error, shareNotice } = useRoomCall.getState();
+      // 스스로 끝낸 경우에는 끝낸 쪽에서 안내를 지운다.
+      const shareEnded =
+        (before?.sharing && !call.sharing) ||
+        (before?.watching && !call.watching);
       const connected = call.connection === "connected";
       // 다시 연결되면 연결을 기다리라는 안내를 지운다.
       const recovered = connected && before?.connection !== "connected";
@@ -298,6 +319,7 @@ export async function joinRoomCall(
         call,
         connecting: false,
         error: recovered ? "" : error,
+        shareNotice: shareEnded ? "화면 공유가 끝났어요." : shareNotice,
       });
       if (
         connected &&
@@ -312,7 +334,7 @@ export async function joinRoomCall(
         void loadParticipants(mine, ids);
     };
     const settings = useRoomSession.getState().mySettings ?? room;
-    const { originalOnly, originalVolumes, interpretationVolume } =
+    const { originalOnly, originalVolumes, interpretationVolume, shareVolume } =
       useRoomCall.getState();
     mine.live = createLiveCall(
       {
@@ -326,6 +348,7 @@ export async function joinRoomCall(
     mine.live.setParticipantVolumes(audibleVolumes(useRoomSession.getState()));
     mine.live.setOriginalVolumes(originalVolumes);
     mine.live.setInterpretationVolume(interpretationVolume);
+    mine.live.setShareVolume(shareVolume);
     await mine.live.join(livekitUrl(), token);
     joined = true;
     // 연결하는 동안의 변화는 화면에 알리지 않았으므로 지금 상태를 한 번 알린다.
@@ -419,6 +442,68 @@ export async function setRoomMicrophone(on: boolean) {
           "마이크를 켜지 못했어요. 마이크 연결과 브라우저 권한을 확인해 주세요. 상대 목소리는 계속 들을 수 있어요.",
       });
   }
+}
+
+/** 화면을 고르고 공유한다. 시작했으면 true다. 실패하거나 취소해도 통화는 그대로 둔다. */
+export async function startRoomShare(settings: ShareSettings) {
+  const mine = active;
+  const { call, sharePending } = useRoomCall.getState();
+  if (
+    !mine?.live ||
+    sharePending ||
+    call?.sharing ||
+    call?.connection !== "connected" ||
+    useRoomSession.getState().leaving
+  )
+    return false;
+  useRoomCall.setState({ sharePending: true, shareNotice: "" });
+  let capture: ScreenCapture | undefined;
+  try {
+    capture = await captureScreen(settings);
+    // 고르는 사이에 통화나 방에서 나갔으면 아무것도 보내지 않는다.
+    if (active !== mine || useRoomSession.getState().leaving) {
+      stopCapture(capture);
+      return false;
+    }
+    const withAudio = await mine.live.startShare(capture);
+    if (active !== mine || !useRoomCall.getState().call?.sharing) return false;
+    if (settings.audio && !withAudio)
+      useRoomCall.setState({
+        shareNotice:
+          "소리 없이 공유하고 있어요. 소리도 보내려면 다시 공유하면서 브라우저 창에서 소리를 켜 주세요.",
+      });
+    return true;
+  } catch {
+    if (active === mine)
+      useRoomCall.setState({
+        // 브라우저는 취소와 권한 거부를 같은 오류로 알린다.
+        shareNotice: capture
+          ? "화면을 보내지 못했어요. 통화는 그대로예요. 다시 시도해 주세요."
+          : "공유를 시작하지 않았어요. 권한을 막았다면 브라우저와 시스템 설정을 확인해 주세요.",
+      });
+    return false;
+  } finally {
+    if (active === mine) useRoomCall.setState({ sharePending: false });
+  }
+}
+
+export function stopRoomShare() {
+  void active?.live?.stopShare();
+  useRoomCall.setState({ shareNotice: "" });
+}
+
+export function watchRoomShare(participantId?: string) {
+  active?.live?.watch(participantId);
+  useRoomCall.setState({ shareNotice: "" });
+}
+
+export function setRoomScreen(element: HTMLVideoElement | null) {
+  active?.live?.setScreen(element);
+}
+
+export function setRoomShareVolume(percent: number) {
+  useRoomCall.setState({ shareVolume: percent });
+  active?.live?.setShareVolume(percent);
 }
 
 /** 브라우저가 막은 소리는 버튼을 누른 순간에만 켤 수 있다. */

@@ -8,6 +8,7 @@ import {
   leaveRoomCall,
   setRoomMicrophone,
   startRoomSound,
+  stopRoomShare,
   useRoomCall,
 } from "./roomCall";
 import "./currentRoom.css";
@@ -51,7 +52,7 @@ export function CallStatusRetry() {
 
 export function CallBar({ docked = false }: { docked?: boolean }) {
   const restoring = useRoomCall(awaitingCallRestore);
-  const { call, connecting, error, retryStatus } = useRoomCall();
+  const { call, connecting, error, retryStatus, shareNotice } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
   if (!call && !connecting && !error && !retryStatus)
     return docked ? (
@@ -90,6 +91,14 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
               소리 켜기
             </button>
           )}
+          {call.sharing && (
+            <>
+              <span>화면 공유 중</span>
+              <button type="button" onClick={stopRoomShare}>
+                공유 종료
+              </button>
+            </>
+          )}
           <button
             type="button"
             aria-label="마이크"
@@ -121,6 +130,7 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      {shareNotice && <p role="status">{shareNotice}</p>}
       <CallStatusRetry />
     </aside>
   );

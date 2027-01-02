@@ -869,6 +869,35 @@
 .cr-preview a {
   margin-left: auto;
 }
+.cr-shares {
+  flex: none;
+  display: grid;
+  gap: 12px;
+  padding-block: 10px;
+}
+.cr-shares ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+.cr-shares li,
+.cr-share-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr-shares li button {
+  margin-left: auto;
+  flex: none;
+}
+.cr-shares video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 64dvh;
+  border-radius: 12px;
+  background: #111318;
+  object-fit: contain;
+}
 .cr-captions {
   flex: 1;
   display: flex;
