@@ -137,7 +137,14 @@ class PersonalHandshakeTests {
                             null,
                             null,
                             null,
-                            0);
+                            0,
+                            null,
+                            0,
+                            false,
+                            false,
+                            false,
+                            false,
+                            null);
             publisher.deliver("u_test", msg, "0002");
             assertThat(received.poll(3, TimeUnit.SECONDS))
                     .contains("message.created", "message_id", "channel_id", "user_id");

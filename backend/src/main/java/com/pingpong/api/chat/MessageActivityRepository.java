@@ -22,7 +22,7 @@ class MessageActivityRepository {
 
     Target target(String channel, String id, boolean lock) {
         return db.sql(
-                        "SELECT message_type,reaction_version FROM messages WHERE channel_id=? AND message_id=? AND deleted_at IS NULL"
+                        "SELECT CASE WHEN thread_root_id IS NOT NULL AND shared_seq IS NULL THEN 'THREAD_ONLY' ELSE message_type END,reaction_version FROM messages WHERE channel_id=? AND message_id=? AND deleted_at IS NULL"
                                 + (lock ? " FOR UPDATE" : ""))
                 .params(channel, id)
                 .query((r, i) -> new Target(r.getString(1), r.getLong(2)))
@@ -52,8 +52,24 @@ class MessageActivityRepository {
                                                                 r.getString(2),
                                                                 r.getInt(3),
                                                                 r.getBoolean(4))));
+        var roles =
+                rows.stream().anyMatch(m -> m.text().contains("<@&"))
+                        ? db.sql(
+                                        "SELECT message_id FROM messages WHERE message_id IN (:ids) AND :viewer=ANY(role_audience)")
+                                .param(
+                                        "ids",
+                                        rows.stream().map(MessageResponse::messageId).toList())
+                                .param("viewer", user)
+                                .query(String.class)
+                                .list()
+                        : List.<String>of();
         return rows.stream()
-                .map(m -> m.withReactions(result.getOrDefault(m.messageId(), List.of())))
+                .map(m ->
+                        m.deleted()
+                                ? m
+                                : m.forViewer(
+                                        result.getOrDefault(m.messageId(), List.of()),
+                                        roles.contains(m.messageId())))
                 .toList();
     }
 

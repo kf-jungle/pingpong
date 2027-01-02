@@ -16,4 +16,5 @@ record SendMessageRequest(
         @Schema(description = "스레드 첫 메시지 ID") String threadRootId,
         @Schema(description = "첨부할 파일 ID. `POST /files`로 등록한 값 (제안)") List<String> fileIds,
         @Null @Schema(hidden = true) Object messageType,
-        @Null @Schema(hidden = true) Object roomInvite) {}
+        @Null @Schema(hidden = true) Object roomInvite,
+        Boolean shareToChannel) {}

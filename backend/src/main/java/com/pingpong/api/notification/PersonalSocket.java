@@ -213,7 +213,8 @@ public class PersonalSocket extends TextWebSocketHandler {
                 if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
                 send(ws, "message.created", Map.of("message", message));
                 if (message.messageType() == null
-                        && message.text().contains("<@" + recipient + ">")) {
+                        && !message.author().userId().equals(recipient)
+                        && com.pingpong.api.chat.ChatMentions.personal(message.text(), recipient)) {
                     send(
                             ws,
                             "mention.created",

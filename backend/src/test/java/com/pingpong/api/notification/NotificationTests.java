@@ -212,4 +212,32 @@ class NotificationTests {
                                 .content("{\"channel_id\":\"c_a\",\"mode\":\"ALL\"}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void mentionSettings() throws Exception {
+        var session = login("u_1");
+        mvc.perform(
+                        patch(URL)
+                                .session(session)
+                                .contentType("application/json")
+                                .content(
+"""
+{"server_id":"s_1","mention_mask":5}
+"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].mention_mask").value(5));
+        String setting =
+"""
+{"server_id":"s_1","allow_everyone":false}
+""";
+        mvc.perform(
+                        patch(URL)
+                                .session(login("u_2"))
+                                .contentType("application/json")
+                                .content(setting))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(URL).session(session).contentType("application/json").content(setting))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].allow_everyone").value(false));
+    }
 }

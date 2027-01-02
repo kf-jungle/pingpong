@@ -228,6 +228,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `through` | string | 선택 | 웹 | after와 함께 사용. 복구할 마지막 순번 포함 |
 | `limit` | integer | 선택 | 웹 | 1~100개, 기본 50개 |
 | `thread_root_id` | string | 선택 | 소희 | 스레드 첫 메시지의 ID. 생략하면 일반 목록 |
+| `include_threads` | boolean | 선택 | 소희 | 복구 시 스레드 전용 글 포함. 기본 false |
 
 <a id="page"></a>
 
@@ -252,6 +253,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `file_ids` | string[] | 조건 | 영민 | 본문이 없으면 한 개 이상 필수. 웹이 R089의 ID만 배열로 전달 |
 | `reply_to_id` | string | 선택 | 소희 | 답장할 메시지 ID를 웹이 전달 |
 | `thread_root_id` | string | 선택 | 소희 | 스레드 첫 메시지 ID를 웹이 전달 |
+| `share_to_channel` | boolean | 선택 | 소희 | 스레드 작성 시 일반 목록에 함께 표시. 기본 false |
 
 <a id="edit"></a>
 
@@ -371,3 +373,13 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `text` | string 또는 null | 필수 | 상철 | 성공이면 번역문, 실패면 `null` |
 
 [메시지 예시](../p0/consent-voice-message.md) · [DM·파일 예시](../p0/room-friend-dm-file.md) · [프로필 예시](../p0/auth-profile-call.md) · [번역 예시](../p0/glossary-server-translation.md)
+
+<a id="thread-share"></a>
+
+### PP-60 답장과 스레드 공유
+
+- 같은 대화의 일반 글을 인용한다. [인용 예시](../../../contracts/chat/reply.response.json)의 `quote`에는 원문 순번, 작성자 닉네임, 앞 160자와 수정 여부가 들어간다. 원문 삭제 시 reply_to_id만 유지한다. 답글은 같은 스레드 안에서 인용한다.
+- 루트는 일반 텍스트 한 단계만 허용한다. 살아 있는 답글 수가 양수일 때 `reply_count`를 준다. 삭제한 루트는 답글이 남아 있을 때만 `deleted=true`, 빈 본문, 익명 작성자 표시로 남기고 답글을 허용한다. 다른 채널 참조와 삭제 글 직접 인용은 404다.
+- R150 PUT /channels/{channel_id}/messages/{message_id}/share는 답글 작성자와 현재 쓰기 권한을 확인한다. 성공하면 200과 같은 ID의 Message를 반환한다. 일반 글은 422, 접근 거절은 403, 없는 글은 404다. 이미 공유했다면 새 순번이나 이벤트를 만들지 않는다.
+- `shared`는 채널에도 공개된 답글이다. 사후 공유는 `shared_later`와 기존 순번 `thread_seq`를 함께 준다. 채널 목록에서는 공유 시점의 새 순번을, 스레드 목록에서는 원래 순번을 channel_seq로 쓴다. 복구는 ID로 합치고 사후 공유를 다시 알리지 않는다.
+- 개인은 `<@u_id>`, 역할은 `<@&r_id>`, 전체는 `@everyone`, 채널은 `<#c_id>`로 쓴다. 코드 안에서는 효과가 없다. 역할은 같은 서버에서 열람 가능한 멤버로 한정해 본인을 빼고 수신자별 `role_mention`만 전달한다. 재접속 시 수정된 본문으로 새 멘션 알림을 만들지 않는다. 수신 설정은 [알림 설정](../rest.md)을 따른다.

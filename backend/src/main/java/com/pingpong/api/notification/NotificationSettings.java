@@ -38,11 +38,13 @@ class NotificationSettings {
                                 SELECT server_id,server_name,c.channel_id,c.name,NULL::boolean FROM visible JOIN channels c USING(server_id)
                                 WHERE c.type IN ('text','announcement')
                                 )
-                                SELECT t.*,o.mode,coalesce(h.last_seq,0)::text AS latest_seq FROM targets t
+                                SELECT t.*,o.mode,CASE WHEN t.channel_id IS NULL THEN sm.mention_mask END AS mention_mask,
+                                CASE WHEN t.channel_id IS NULL THEN s.allow_everyone END AS allow_everyone,coalesce(h.last_seq,0)::text AS latest_seq FROM targets t JOIN servers s USING(server_id)
+                                JOIN server_members sm ON sm.server_id=t.server_id AND sm.user_id=:u
                                 LEFT JOIN channel_message_heads h ON h.channel_id=t.channel_id
                                 LEFT JOIN notification_overrides o
                                 ON o.user_id=:u AND o.server_id=t.server_id AND o.channel_id IS NOT DISTINCT FROM t.channel_id
-                                ORDER BY server_name,t.server_id,t.channel_id NULLS FIRST
+                                ORDER BY t.server_name,t.server_id,t.channel_id NULLS FIRST
                                 """)
                         .param("u", user)
                         .query(NotificationTarget.class)
@@ -62,7 +64,9 @@ class NotificationSettings {
                                                 t.channelName(),
                                                 t.mode(),
                                                 t.latestSeq(),
-                                                readable.get(t.channelId())))
+                                                readable.get(t.channelId()),
+                                                null,
+                                                null))
                         .toList();
         var mutedDms =
                 db.sql(
@@ -109,6 +113,29 @@ class NotificationSettings {
         var channel = change.channelId();
         boolean scoped = server != null || channel != null;
         boolean flags = change.mentions() != null || change.allowMentionsWhenMuted() != null;
+        var mask = change.mentionMask();
+        var everyone = change.allowEveryone();
+        if (mask != null || everyone != null) {
+            if (server == null
+                    || channel != null
+                    || mode != null
+                    || flags
+                    || (mask != null && everyone != null))
+                throw new ApiException(ErrorCode.INVALID_REQUEST);
+            if (mask != null) {
+                if (mask < 0 || mask > 7) throw new ApiException(ErrorCode.INVALID_REQUEST);
+                if (db.sql(
+                                        "UPDATE server_members SET mention_mask=? WHERE user_id=? AND server_id=?")
+                                .params(mask, user, server)
+                                .update()
+                        != 1) throw new ApiException(ErrorCode.FORBIDDEN);
+            } else if (db.sql(
+                                    "UPDATE servers SET allow_everyone=? WHERE server_id=? AND owner_user_id=?")
+                            .params(everyone, server, user)
+                            .update()
+                    != 1) throw new ApiException(ErrorCode.FORBIDDEN);
+            return read(user);
+        }
         if ((server != null && channel != null)
                 || (scoped && flags)
                 || (mode == null && !flags)

@@ -13,9 +13,9 @@
 |---|---:|---:|---:|---:|
 | [지호](#지호) | 27 | 8 | 3 | 38 |
 | [상철](#상철) | 19 | 18 | 6 | 43 |
-| [소희](#소희) | 13 | 8 | 3 | 24 |
+| [소희](#소희) | 14 | 8 | 3 | 25 |
 | [영민](#영민) | 23 | 10 | 11 | 44 |
-| REST 전체 | 82 | 44 | 23 | 149 |
+| REST 전체 | 83 | 44 | 23 | 150 |
 
 ## 함께 확인할 흐름
 
@@ -134,6 +134,7 @@
 | O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, 역할 화면에서 위임 부여 후 삭제, 확인 중 회수 후 403 (DM 접근 대역) |
 | O | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | [1/2 로컬](features/PP-61.md#pp61-qa) 두 계정 반응 추가와 중복 방지 |
 | O | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | [1/2 로컬](features/PP-61.md#pp61-qa) 내 반응 취소 후 상대 집계 유지 |
+| X | R150 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/share` | `channel-text` | 스레드 답글 채널 공유 | 두 기기 연동 대기 |
 | O | R149 | P0 | `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `channel-text` | 이모지 반응 참여자 | [1/2 로컬](features/PP-61.md#pp61-qa) 두 참여자 명단과 비회원 거부 |
 | O | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정 목록과 원문 이동 |
 | O | R087 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 메시지 고정 | [1/2 로컬](features/PP-61.md#pp61-qa) 고정 알림과 10건 상한 |
@@ -237,6 +238,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W29 | P0 | 상철 | 명령 | S→C `agent.reply` | 처리 결과, 되묻기 | — |
 | X | W30 | P0 | 상철 | 명령 | S→C `client.command` | 브라우저가 실행할 명령 | — |
 | X | W31 | P0 | 상철 | 명령 | C→S `client.command_result` | 실행 결과 | — |
+| X | W33 | P0 | 소희 | 개인 | S→C `thread.shared` | 스레드 답글 사후 공유 | 두 기기 연동 대기 |
 | O | W32 | P0 | 지호 | 개인 | S→C `dm.updated` | 그룹 이름·참여자 변경 | [01/02 로컬](features/PP-50.md#check) 여러 계정의 실제 화면에서 이름·참여자 변경 즉시 반영 |
 
 ## 서비스 간 연결
