@@ -237,6 +237,8 @@ export type ModerationRequest = {
   userId: string;
   reason?: string;
   durationSeconds?: number;
+  expectedTimeoutUntil?: string;
+  expectedBannedAt?: string;
 };
 
 export function moderate(
@@ -246,7 +248,14 @@ export function moderate(
 ) {
   if (currentMember()?.userId !== viewerId)
     throw new ApiError("ACCOUNT_UNAVAILABLE", 0);
-  const { action, userId, reason, durationSeconds } = command;
+  const {
+    action,
+    userId,
+    reason,
+    durationSeconds,
+    expectedTimeoutUntil,
+    expectedBannedAt,
+  } = command;
   return request(moderationEndpoints[action], z.undefined(), {
     params: { server_id: serverId, user_id: userId },
     body: {
@@ -254,6 +263,8 @@ export function moderate(
       request_id: crypto.randomUUID(),
       reason,
       duration_seconds: durationSeconds,
+      expected_timeout_until: expectedTimeoutUntil,
+      expected_banned_at: expectedBannedAt,
     },
   }).catch((error: unknown) => {
     if (currentMember()?.userId !== viewerId) throw error;

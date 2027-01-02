@@ -132,6 +132,12 @@ try {
     const response = await pending;
     expect(response.status()).toBe(status);
     const body = response.request().postDataJSON();
+    // 예시의 시각 자리에는 화면이 목록에서 읽은 실제 제재 시각이 들어간다.
+    for (const key of ["expected_timeout_until", "expected_banned_at"])
+      if (sample[key]) {
+        expect(Date.parse(body[key])).not.toBeNaN();
+        sample[key] = body[key];
+      }
     expect(body).toEqual({
       ...sample,
       expected_user_id: actor,

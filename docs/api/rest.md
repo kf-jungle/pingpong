@@ -411,14 +411,14 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | ID와 요청 예시 | 입력과 처리 |
 |---|---|
-| [R122 타임아웃](../../contracts/member/timeout.request.json) | `duration_seconds`는 600, 3600, 86400, 604800 중 하나다. 재설정하면 현재 시각부터 새로 계산한다. 사유 선택. |
-| [R123 타임아웃 해제](../../contracts/member/clear-timeout.request.json) | 만료 전 제한을 해제한다. |
+| [R122 타임아웃](../../contracts/member/timeout.request.json) | `duration_seconds`는 600, 3600, 86400, 604800 중 하나다. 재설정하면 현재 시각부터 새로 계산한다. 사유 선택. 화면에 타임아웃이 있었으면 그 `timeout_until`을 `expected_timeout_until`로 보내고, 없었으면 생략한다. |
+| [R123 타임아웃 해제](../../contracts/member/clear-timeout.request.json) | 만료 전 제한을 해제한다. 명단에서 본 `timeout_until`을 `expected_timeout_until`로 보낸다(필수). |
 | [R124 강퇴](../../contracts/member/kick.request.json) | 사유 선택. 멤버와 역할 배정을 삭제한다. 공개 서버에는 즉시, 비공개 서버에는 유효한 초대로 재가입할 수 있다. |
 | [R126 차단](../../contracts/member/ban.request.json) | 공백이 아닌 사유 필수. 타임아웃을 종료하고 역할을 보존하되 접근과 역할 배정 변경을 막는다. |
-| [R127 차단 해제](../../contracts/member/unban.request.json) | 공백이 아닌 사유 필수. 현재 남은 역할의 범위만 다시 적용한다. |
+| [R127 차단 해제](../../contracts/member/unban.request.json) | 공백이 아닌 사유 필수. 차단 목록에서 본 `banned_at`을 `expected_banned_at`으로 보낸다(필수). 현재 남은 역할의 범위만 다시 적용한다. |
 | [R148 서버 나가기](../../contracts/member/leave.request.json) | 본인만 탈퇴한다. 소유자와 차단된 회원은 거절한다. 역할은 강퇴와 동일하게 삭제한다. |
 
-성공은 변경 204(본문 없음), 조회 200이다. 미로그인은 401 `LOGIN_REQUIRED`, 세션 불일치나 권한 부족은 403 `FORBIDDEN`, 잘못된 입력은 422 `INVALID_REQUEST`다. 요청 ID를 다른 내용에 재사용하거나 상태가 맞지 않으면 409 `MODERATION_CONFLICT`다. 차단 중 유효한 초대 가입(R062)은 403 `SERVER_BANNED`다. 통화 종료·마이크·통역·외부 감사 기록 전달은 미연동이다.
+성공은 변경 204(본문 없음), 조회 200이다. 미로그인은 401 `LOGIN_REQUIRED`, 세션 불일치나 권한 부족은 403 `FORBIDDEN`, 잘못된 입력은 422 `INVALID_REQUEST`다. 요청 ID를 다른 내용에 재사용하거나 상태가 맞지 않으면 409 `MODERATION_CONFLICT`다. R122·R123·R127은 `expected_timeout_until`·`expected_banned_at`이 현재 값과 다를 때도 409다. 그 사이 다른 운영자가 새로 건 제재를 풀거나 바꾸지 않으며, 웹은 재전송하지 않고 목록을 다시 읽는다. 이미 성공한 `request_id`를 다시 보내면 이 시각은 비교하지 않고 이전 성공을 반환한다. 차단 중 유효한 초대 가입(R062)은 403 `SERVER_BANNED`다. 통화 종료·마이크·통역·외부 감사 기록 전달은 미연동이다.
 
 **R125 차단 목록**은 서버 소유자와 `moderate_members` 위임자만 조회한다. [응답 예시](../../contracts/member/bans.response.json)의 `server_id`는 경로와 같아야 한다. `items`는 차단 회원의 `user_id`, `nickname`, 네 자리 `tag`, UTC 시각 `banned_at`, 현재 요청자의 해제 가능 여부 `can_unban`을 담는다. 비공개 사유는 보내지 않는다. 회원이 없으면 빈 배열이다. 실행 시 서버가 권한과 대상의 현재 역할을 다시 확인한다.
 

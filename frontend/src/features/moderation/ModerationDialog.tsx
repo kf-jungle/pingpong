@@ -16,7 +16,7 @@ const effects = {
   timeout:
     "선택한 기간 동안 채팅을 쓸 수 없어요. 이미 타임아웃 중이면 지금부터 다시 계산해요.",
   clear: "기존 역할에서 허용한 범위 안에서 채팅을 다시 쓸 수 있어요.",
-  kick: "서버에서 내보내고 역할을 삭제해요. " + rejoin,
+  kick: "서버에서 내보내요. 다시 가입하면 일반 멤버로 참여하게 돼요. " + rejoin,
   ban: "서버와 채팅 기록에 접근할 수 없고 초대를 받아도 재가입할 수 없어요. 타임아웃은 종료돼요.",
   unban:
     "차단을 해제하면 남아 있는 기존 역할에서 허용한 범위 안에서만 다시 접근할 수 있어요.",
@@ -85,6 +85,12 @@ export function ModerationDialog({
             userId: target.userId,
             reason: withReason && reason ? reason : undefined,
             durationSeconds: action === "timeout" ? duration : undefined,
+            // 창을 연 뒤 제재가 바뀌었는지 서버가 판단하도록 화면에서 본 시각을 그대로 보낸다.
+            expectedTimeoutUntil:
+              action === "timeout" || action === "clear"
+                ? (target.timeoutUntil ?? undefined)
+                : undefined,
+            expectedBannedAt: action === "unban" ? target.bannedAt : undefined,
           });
         }}
       >

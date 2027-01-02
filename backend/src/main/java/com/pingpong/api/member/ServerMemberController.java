@@ -92,7 +92,8 @@ class ServerMemberController {
     @Operation(
             summary = "[P2] 타임아웃 적용",
             description =
-                    "expected_user_id, request_id 필수. duration_seconds 필수, reason 선택. 기간은 현재 시각부터 재설정한다.")
+                    "expected_user_id, request_id 필수. duration_seconds 필수, reason 선택. 기간은 현재 시각부터 재설정한다. "
+                            + "화면에 타임아웃이 있었으면 expected_timeout_until로 그 종료 시각을 보낸다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
     @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
@@ -116,7 +117,8 @@ class ServerMemberController {
 
     @Operation(
             summary = "[P2] 타임아웃 해제",
-            description = "expected_user_id, request_id 필수. 활성 타임아웃만 해제한다.")
+            description =
+                    "expected_user_id, request_id, expected_timeout_until 필수. 확인한 활성 타임아웃만 해제한다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
     @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
@@ -180,7 +182,8 @@ class ServerMemberController {
 
     @Operation(
             summary = "[P2] 서버 차단 해제",
-            description = "expected_user_id, request_id 필수. reason 필수. 현존 역할 범위만 복원한다.")
+            description =
+                    "expected_user_id, request_id, expected_banned_at 필수. reason 필수. 확인한 차단만 풀고 현존 역할 범위만 복원한다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "204", description = "성공 또는 동일 요청 재전달")
     @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")

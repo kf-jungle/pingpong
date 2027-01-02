@@ -1,5 +1,6 @@
 {
   "expected_user_id": "u_1",
   "request_id": "00000000-0000-4000-8000-000000000127",
-  "reason": "재검토 후 해제"
+  "reason": "재검토 후 해제",
+  "expected_banned_at": "2027-01-02T06:00:00Z"
 }

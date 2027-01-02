@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Objects;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,23 +107,35 @@ class ServerModerationService {
 
         Instant now =
                 jdbc.sql("SELECT clock_timestamp()").query(Timestamp.class).single().toInstant();
-        var current =
+        record Current(ModerationState state, Instant bannedAt) {}
+        var saved =
                 jdbc.sql(
                                 """
-                                SELECT banned_at IS NOT NULL AS banned, timeout_until
+                                SELECT banned_at, timeout_until
                                 FROM server_moderation WHERE server_id = ? AND user_id = ?
                                 """)
                         .params(serverId, target)
                         .query((rs, i) -> {
                             var until = rs.getTimestamp("timeout_until");
-                            return new ModerationState(
-                                    rs.getBoolean("banned"),
-                                    until == null ? null : until.toInstant());
+                            var banned = rs.getTimestamp("banned_at");
+                            return new Current(
+                                    new ModerationState(
+                                            banned != null,
+                                            until == null ? null : until.toInstant()),
+                                    banned == null ? null : banned.toInstant());
                         })
                         .optional()
-                        .orElse(new ModerationState(false, null));
+                        .orElse(new Current(new ModerationState(false, null), null));
+        var current = saved.state();
         if (current.banned() != (action == Action.UNBAN)
                 || (action == Action.CLEAR_TIMEOUT && !current.timedOut(now)))
+            throw new ApiException(ErrorCode.MODERATION_CONFLICT);
+        // 화면을 연 뒤 다른 운영자가 새로 건 제재를 풀거나 줄이지 않도록 확인한 시각과 비교한다.
+        // 목록은 만료된 타임아웃을 표시하지 않으므로 여기서도 없는 것으로 본다.
+        var activeUntil = current.timedOut(now) ? current.timeoutUntil() : null;
+        if (((action == Action.TIMEOUT || action == Action.CLEAR_TIMEOUT)
+                        && !Objects.equals(request.expectedTimeoutUntil(), activeUntil))
+                || (action == Action.UNBAN && !request.expectedBannedAt().equals(saved.bannedAt())))
             throw new ApiException(ErrorCode.MODERATION_CONFLICT);
 
         switch (action) {

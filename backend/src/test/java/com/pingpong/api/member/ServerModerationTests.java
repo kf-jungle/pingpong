@@ -119,14 +119,47 @@ class ServerModerationTests {
     }
 
     private void apply(MockHttpServletRequestBuilder request, String file) throws Exception {
-        mvc.perform(body(request, example(file)).session(login("u_1")))
-                .andExpect(status().isNoContent());
+        String content = example(file);
+        // 해제 예시의 시각은 이 시험에서 방금 만든 제재의 시각으로 바꿔 보낸다.
+        if (file.equals("clear-timeout"))
+            content = content.replace("2027-01-02T07:00:00Z", shownTimeout());
+        if (file.equals("unban")) content = content.replace("2027-01-02T06:00:00Z", shownBan());
+        mvc.perform(body(request, content).session(login("u_1"))).andExpect(status().isNoContent());
     }
 
     private void blocked(MockHttpServletRequestBuilder request) throws Exception {
         mvc.perform(request.session(login("u_2")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private String shown(String path, String field) throws Exception {
+        var content =
+                mvc.perform(get(path).session(login("u_1")))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return com.jayway.jsonpath.JsonPath.<List<String>>read(content, field).getFirst();
+    }
+
+    private String shownTimeout() throws Exception {
+        return shown(MEMBERS, "$.members[?(@.user_id=='u_2')].timeout_until");
+    }
+
+    private String shownBan() throws Exception {
+        return shown(BAN, "$.items[?(@.user_id=='u_2')].banned_at");
+    }
+
+    private void send(MockHttpServletRequestBuilder request, int expected, String fields)
+            throws Exception {
+        String content =
+                "{\"expected_user_id\":\"u_1\",\"request_id\":\"%s\"%s}"
+                        .formatted(java.util.UUID.randomUUID(), fields);
+        var response = mvc.perform(body(request, content).session(login("u_1")));
+        response.andExpect(status().is(expected));
+        if (expected == 409) response.andExpect(jsonPath("$.code").value("MODERATION_CONFLICT"));
+        if (expected == 422) response.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     private int actions() {
@@ -175,6 +208,84 @@ class ServerModerationTests {
                 .update();
         mvc.perform(body(post(CHAT), TEXT.replace("test-a", "test-b")).session(member))
                 .andExpect(status().isCreated());
+        // 만료된 행이 남아 있어도 목록처럼 타임아웃이 없는 것으로 보고 다시 적용한다.
+        send(
+                put(TIMEOUT),
+                409,
+                ",\"duration_seconds\":600,\"expected_timeout_until\":\"2027-01-02T07:00:00Z\"");
+        send(put(TIMEOUT), 204, ",\"duration_seconds\":600");
+    }
+
+    @Test
+    @DisplayName("창을 연 뒤 타임아웃이 새로 걸리거나 바뀌면 이전 창의 해제와 재설정을 409로 거절한다")
+    void staleTimeout() throws Exception {
+        send(put(TIMEOUT), 204, ",\"duration_seconds\":604800");
+        String first = shownTimeout();
+        // 타임아웃이 없을 때 연 창에서 더 짧은 기간을 적용한다.
+        send(put(TIMEOUT), 409, ",\"duration_seconds\":600");
+        assertThat(shownTimeout()).isEqualTo(first);
+
+        String seen = ",\"expected_timeout_until\":\"" + first + "\"";
+        send(put(TIMEOUT), 204, ",\"duration_seconds\":604800" + seen);
+        String second = shownTimeout();
+        assertThat(second).isNotEqualTo(first);
+        send(delete(TIMEOUT), 409, seen);
+        send(put(TIMEOUT), 409, ",\"duration_seconds\":600" + seen);
+        assertThat(shownTimeout()).isEqualTo(second);
+        assertThat(actions()).isEqualTo(2);
+
+        send(delete(TIMEOUT), 204, ",\"expected_timeout_until\":\"" + second + "\"");
+        assertThat(shownTimeout()).isNull();
+    }
+
+    @Test
+    @DisplayName("성공한 해제 요청을 다시 받아도 그 뒤에 새로 걸린 타임아웃은 유지한다")
+    void replayClearTimeout() throws Exception {
+        send(put(TIMEOUT), 204, ",\"duration_seconds\":600");
+        String clear = example("clear-timeout").replace("2027-01-02T07:00:00Z", shownTimeout());
+        var owner = login("u_1");
+        mvc.perform(body(delete(TIMEOUT), clear).session(owner)).andExpect(status().isNoContent());
+        send(put(TIMEOUT), 204, ",\"duration_seconds\":604800");
+        String renewed = shownTimeout();
+        mvc.perform(body(delete(TIMEOUT), clear).session(owner)).andExpect(status().isNoContent());
+        assertThat(shownTimeout()).isEqualTo(renewed);
+    }
+
+    @Test
+    @DisplayName("창을 연 뒤 해제되고 다시 차단되면 이전 창의 차단 해제를 409로 거절한다")
+    void staleUnban() throws Exception {
+        send(put(BAN + "/u_2"), 204, ",\"reason\":\"첫 차단\"");
+        String reason = ",\"reason\":\"재검토\",\"expected_banned_at\":\"";
+        String first = shownBan();
+        send(delete(BAN + "/u_2"), 204, reason + first + "\"");
+        send(put(BAN + "/u_2"), 204, ",\"reason\":\"다시 차단\"");
+        String second = shownBan();
+        assertThat(second).isNotEqualTo(first);
+        send(delete(BAN + "/u_2"), 409, reason + first + "\"");
+        assertThat(shownBan()).isEqualTo(second);
+        assertThat(actions()).isEqualTo(3);
+        send(delete(BAN + "/u_2"), 204, reason + second + "\"");
+        mvc.perform(get(MEMBERS).session(login("u_2"))).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("확인한 제재 시각이 빠지거나 형식이 틀리거나 다른 조치에 붙으면 422로 거절한다")
+    void invalidExpectedTime() throws Exception {
+        String until = ",\"expected_timeout_until\":\"2027-01-02T07:00:00Z\"";
+        String banned = ",\"expected_banned_at\":\"2027-01-02T06:00:00Z\"";
+        String reason = ",\"reason\":\"재검토\"";
+        send(delete(TIMEOUT), 422, "");
+        send(delete(TIMEOUT), 422, until + banned);
+        send(delete(BAN + "/u_2"), 422, reason);
+        send(delete(BAN + "/u_2"), 422, reason + until + banned);
+        send(put(BAN + "/u_2"), 422, reason + banned);
+        send(delete(MEMBERS + "/u_2"), 422, until);
+        for (String invalid : List.of("null", "\"\"", "\"어제\"", "1767337200"))
+            send(
+                    put(TIMEOUT),
+                    422,
+                    ",\"duration_seconds\":600,\"expected_timeout_until\":" + invalid);
+        assertThat(actions()).isZero();
     }
 
     @Test

@@ -109,6 +109,74 @@ test.each(["상태 충돌", "응답 유실"])(
   },
 );
 
+const until = "2099-01-02T07:00:00.123456Z";
+const bannedAt = fixture("bans").items[0].banned_at;
+test.each([
+  ["타임아웃", null, { duration_seconds: 3600 }],
+  [
+    "타임아웃",
+    until,
+    { duration_seconds: 3600, expected_timeout_until: until },
+  ],
+  ["타임아웃 해제", until, { expected_timeout_until: until }],
+  ["내보내기", until, {}],
+  ["차단 해제", null, { reason: "재검토", expected_banned_at: bannedAt }],
+])(
+  "%s 요청에 화면에서 본 제재 시각(%s)을 보내고 409면 다시 보내지 않는다",
+  async (action, timeout_until, fields) => {
+    setMember(owner);
+    const list = fixture("list");
+    list.members[2].timeout_until = timeout_until;
+    const send = vi.fn<typeof fetch>(async (path, init) => {
+      if (init?.method !== "GET")
+        return Response.json({ code: "MODERATION_CONFLICT" }, { status: 409 });
+      return Response.json(
+        String(path).endsWith("/bans") ? fixture("bans") : list,
+      );
+    });
+    vi.stubGlobal("fetch", send);
+    const unban = action === "차단 해제";
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter
+          initialEntries={[
+            "/screens/members?server_id=s_1" + (unban ? "&view=bans" : ""),
+          ]}
+        >
+          <ServerMembers serverId="s_1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await button("구름#0003 " + (unban ? action : "제재")));
+    if (unban)
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "재검토" },
+      });
+    else fireEvent.click(await button(action));
+    fireEvent.click(await button(action + " 확인"));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "상태가 달라졌어요",
+    );
+    const writes = send.mock.calls.filter(([, init]) => init?.method !== "GET");
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0][1]?.body))).toEqual({
+      expected_user_id: "u_1",
+      request_id: expect.any(String),
+      ...fields,
+    });
+  },
+);
+
+test("내보내기는 재가입하면 일반 멤버가 된다는 점과 비공개 서버의 초대 조건을 안내한다", async () => {
+  setup();
+  fireEvent.click(await button("구름#0003 제재"));
+  fireEvent.click(await button("내보내기"));
+  const text = screen.getByRole("dialog").textContent;
+  expect(text).toContain("다시 가입하면 일반 멤버로 참여하게 돼요");
+  expect(text).toContain("비공개 서버는 유효한 초대가 필요해요");
+  expect(text).not.toContain("역할을 삭제");
+});
+
 test("회원이 바뀌면 이전 제재 확인창과 입력을 지우고 새 회원의 권한을 조회한다", async () => {
   const send = setup();
   fireEvent.click(await button("구름#0003 제재"));
