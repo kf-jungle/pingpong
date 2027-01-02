@@ -122,7 +122,7 @@ function destination(target: ReportTarget) {
 
 export async function submitReport(
   target: ReportTarget,
-  reason: Reason,
+  reasons: Reason[],
   description: string,
   reporter: string,
   signal: AbortSignal,
@@ -137,7 +137,9 @@ export async function submitReport(
     body: {
       expected_user_id: reporter,
       ...destination(target),
-      reason_code: reason,
+      ...(reasons.length === 1
+        ? { reason_code: reasons[0] }
+        : { reason_codes: reasons }),
       description: description || undefined,
     },
   });
@@ -156,7 +158,7 @@ export function reportError(error: unknown, target: ReportTarget) {
         if (error.code === "REPORT_DUPLICATE")
           return target.kind === "MESSAGE"
             ? "이미 신고한 메시지예요."
-            : "같은 사유로 이미 신고했어요. 10분 후에 다시 시도해 주세요.";
+            : "최근 10분 안에 신고한 사유가 포함돼 있어요. 겹치는 사유를 빼고 다시 시도해 주세요.";
         break;
       case 422:
         return "신고 대상과 사유, 상세 설명을 확인해 주세요.";

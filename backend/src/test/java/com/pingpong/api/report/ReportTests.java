@@ -2,6 +2,7 @@ package com.pingpong.api.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -995,6 +996,22 @@ class ReportTests {
     }
 
     @Test
+    @DisplayName("사유 하나만 겹치는 두 복수 신고가 동시에 도착해도 한 건만 접수한다")
+    void overlappingReasonRace() throws Exception {
+        addMessage();
+        String first = multi("author");
+        String second =
+                first.replace("HARASSMENT", "THREAT").replace("ABUSIVE_LANGUAGE", "HARASSMENT");
+        assertThat(race(2, i -> send(i == 0 ? first : second))).containsExactlyInAnyOrder(201, 409);
+        assertThat(count()).isOne();
+        assertThat(
+                        db.sql("SELECT array_to_string(reason_codes, ',') FROM reports")
+                                .query(String.class)
+                                .single())
+                .isIn("ABUSIVE_LANGUAGE,HARASSMENT", "HARASSMENT,THREAT");
+    }
+
+    @Test
     @DisplayName("C03 이미 9건일 때 다른 대상 10명에 대한 동시 신고 중 한 건만 접수한다")
     void lastSlot() throws Exception {
         seed(9);
@@ -1051,6 +1068,230 @@ class ReportTests {
             assertThat(race(2, i -> send(i == 0 ? mvc : other, 1, target(11 + i))))
                     .containsExactlyInAnyOrder(201, 429);
             assertThat(count()).isEqualTo(10);
+        }
+    }
+
+    private static final String REVIEW = "/api/v1/servers/s_1/reports";
+
+    private String multi(String name) throws Exception {
+        return Files.readString(FIXTURES.resolve(name + "-multi.request.json"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정과 서버는 단일·복수 사유의 순서와 관계없이 일부가 겹쳐도 전체를 거부한다")
+    void overlappingReasons(boolean legacyFirst) throws Exception {
+        addMessage();
+        String author = multi("author");
+        String site = multi("server");
+        send(legacyFirst ? user : author).andExpect(status().isCreated());
+        send(legacyFirst ? server : site).andExpect(status().isCreated());
+        rejected(legacyFirst ? author : user, 409, "REPORT_DUPLICATE");
+        rejected(legacyFirst ? site : server, 409, "REPORT_DUPLICATE");
+        assertThat(count()).isEqualTo(2);
+        if (!legacyFirst) {
+            rejected(author.replace("ABUSIVE_LANGUAGE", "THREAT"), 409, "REPORT_DUPLICATE");
+            rejected(site.replace("ILLEGAL_ACTIVITY", "SCAM"), 409, "REPORT_DUPLICATE");
+            send(user.replace("HARASSMENT", "THREAT")).andExpect(status().isCreated());
+        }
+        db.sql(
+                        "UPDATE reports SET created_at=created_at-interval '10 minutes', expires_at=expires_at-interval '10 minutes'")
+                .update();
+        send(legacyFirst ? author : user).andExpect(status().isCreated());
+        send(legacyFirst ? site : server).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("복수 사유는 기존 응답을 유지하고 증거와 시간당 신고 횟수 모두 한 건이다")
+    void oneReportForManyReasons() throws Exception {
+        addMessage();
+        seed(9);
+        var receipt =
+                send(multi("message")).andExpect(status().isCreated()).andReturn().getResponse();
+        assertThat(json.readTree(receipt.getContentAsByteArray()).propertyNames())
+                .containsExactlyInAnyOrder("report_id", "created_at");
+        assertThat(reports.recentCount("u_1", reports.now())).isEqualTo(10);
+        assertThat(
+                        db.sql(
+                                        """
+                                        SELECT reason_code, array_to_string(reason_codes, ',') AS reasons, message_snapshot
+                                        FROM reports WHERE target_message_id='m_1'
+                                        """)
+                                .query()
+                                .singleRow())
+                .containsEntry("reason_code", "ABUSIVE_LANGUAGE")
+                .containsEntry("reasons", "ABUSIVE_LANGUAGE,SPAM")
+                .containsEntry("message_snapshot", "테스트용 문장");
+        rejected(message.replace("SPAM", "SCAM"), 409, "REPORT_DUPLICATE");
+        rejected(target(12), 429, "TOO_MANY_REQUESTS");
+        assertThat(count()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("복수 사유 요청은 배열의 각 원소와 중복·대상·기타 설명·단수 필드 동시 지정을 검증한다")
+    void invalidReasonSets() throws Exception {
+        addServer();
+        for (String value :
+                List.of(
+                        "null",
+                        "[]",
+                        "42",
+                        "\"HARASSMENT\"",
+                        "[1]",
+                        "[null]",
+                        "[true]",
+                        "[{}]",
+                        "[\"UNKNOWN\"]",
+                        "[\"THREAT\",\"THREAT\"]",
+                        "[\"THREAT\",\"SPAM\"]")) {
+            rejected(
+                    user.replace("\"reason_code\": \"HARASSMENT\"", "\"reason_codes\": " + value),
+                    422,
+                    "INVALID_REQUEST");
+        }
+        rejected(user.replace("{", "{\"reason_codes\":null,"), 422, "INVALID_REQUEST");
+        rejected(
+                multi("server").replace("{", "{\"reason_code\":\"ILLEGAL_ACTIVITY\","),
+                422,
+                "INVALID_REQUEST");
+        rejected(multi("server").replace("{", "{\"reason_code\":null,"), 422, "INVALID_REQUEST");
+        var site = (ObjectNode) json.readTree(multi("server"));
+        site.remove("description");
+        rejected(site.toString(), 422, "INVALID_REQUEST");
+        for (String reason : List.of(" ", "\u00a0\u0085", "가".repeat(501))) {
+            site.put("description", reason);
+            rejected(site.toString(), 422, "INVALID_REQUEST");
+        }
+        site.put("description", "가".repeat(500));
+        send(site.toString()).andExpect(status().isCreated());
+        send(user.replace("\"reason_code\": \"HARASSMENT\"", "\"reason_codes\": [\"HARASSMENT\"]"))
+                .andExpect(status().isCreated());
+        rejected(user, 409, "REPORT_DUPLICATE");
+    }
+
+    @Test
+    @DisplayName("음성 참여자 복수 사유는 회원 신고 한 건으로 저장하고 같은 회원의 단일 신고와 중복 처리한다")
+    void voiceReasons() throws Exception {
+        addServerRoom();
+        send(multi("voice").replace("PARTY_VOICE", "SERVER_VOICE")).andExpect(status().isCreated());
+        rejected(user.replace("HARASSMENT", "THREAT"), 409, "REPORT_DUPLICATE");
+        assertThat(
+                        db.sql(
+                                        "SELECT target_user_id, message_snapshot, context_server_id FROM reports")
+                                .query()
+                                .singleRow())
+                .containsEntry("target_user_id", "u_2")
+                .containsEntry("context_server_id", "s_1")
+                .containsEntry("message_snapshot", null);
+        mvc.perform(get(REVIEW).session(login(2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].target_type").value("USER"))
+                .andExpect(
+                        jsonPath("$.items[0].reason_codes")
+                                .value(
+                                        org.hamcrest.Matchers.contains(
+                                                "ABUSIVE_LANGUAGE", "THREAT")));
+    }
+
+    @Test
+    @DisplayName("서버 신고 목록은 소유자와 명시적으로 위임받은 회원만 읽고 회수와 탈퇴 직후 차단한다")
+    void reviewPermission() throws Exception {
+        addServer();
+        mvc.perform(get(REVIEW))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+        mvc.perform(get(REVIEW).session(login(3))).andExpect(status().isForbidden());
+        mvc.perform(get(REVIEW).session(login(2))).andExpect(status().isOk());
+        db.sql("INSERT INTO server_member_roles VALUES ('s_1','u_1','admin')").update();
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_1','reviewer','역할','#123456',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_1','u_1','reviewer')")
+                .update();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_1','reviewer','manage_messages')")
+                .update();
+        var session = login(1);
+        mvc.perform(get(REVIEW).session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        var grant =
+                "INSERT INTO server_role_delegations VALUES ('s_1','reviewer','moderate_members')";
+        db.sql(grant).update();
+        mvc.perform(get(REVIEW).session(session)).andExpect(status().isOk());
+        db.sql(
+                        "DELETE FROM server_role_delegations WHERE server_id='s_1' AND action='moderate_members'")
+                .update();
+        mvc.perform(get(REVIEW).session(session)).andExpect(status().isForbidden());
+        db.sql(grant).update();
+        db.sql("DELETE FROM server_members WHERE server_id='s_1' AND user_id='u_1'").update();
+        mvc.perform(get(REVIEW).session(session)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("서버 목록에는 신고자·대상·원문·설명 없이 단일 및 복수 사유를 배열로만 보여 준다")
+    void reviewResponse() throws Exception {
+        addMessage();
+        send(message).andExpect(status().isCreated());
+        send(multi("author")).andExpect(status().isCreated());
+        send(server).andExpect(status().isCreated());
+        send(target(3)).andExpect(status().isCreated());
+        db.sql(
+                        "UPDATE reports SET report_id=CASE WHEN target_type='MESSAGE' THEN 'rpt_1' ELSE 'rpt_2' END, description='비공개' WHERE context_type='SERVER_CHAT'")
+                .update();
+        var result =
+                mvc.perform(get(REVIEW).session(login(2)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        var actual = json.readTree(result.getContentAsByteArray());
+        var expected = json.readTree(FIXTURES.resolve("list.response.json").toFile());
+        for (int i = 0; i < 2; i++) {
+            String stamp = actual.required("items").required(i).required("created_at").asString();
+            Instant.parse(stamp);
+            ((ObjectNode) expected.required("items").required(i)).put("created_at", stamp);
+        }
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("30건을 넘겨도 동일 접수 시각은 ID 역순으로 이어지고 비공개·타 서버·만료 신고를 커서로 쓸 수 없다")
+    void reviewCursor() throws Exception {
+        addServer();
+        db.sql(
+                        """
+                        INSERT INTO reports(report_id,reporter_id,target_type,target_user_id,reason_code,context_type,context_server_id,created_at,expires_at)
+                        SELECT 'rpt_'||lpad(i::text,2,'0'),'u_1','USER','u_2','HARASSMENT',
+                               CASE i WHEN 31 THEN 'DM' WHEN 32 THEN 'PARTY_VOICE' ELSE 'SERVER_CHAT' END,
+                               CASE WHEN i=33 THEN 's_2' ELSE 's_1' END,
+                               moment,moment + interval '2160 hours'
+                        FROM generate_series(1,34) i
+                        CROSS JOIN LATERAL (SELECT now() - CASE i WHEN 34 THEN interval '91 days' ELSE interval '0' END AS moment) t
+                        """)
+                .update();
+        var owner = login(2);
+        mvc.perform(get(REVIEW).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(30))
+                .andExpect(jsonPath("$.items[0].report_id").value("rpt_30"))
+                .andExpect(jsonPath("$.items[29].report_id").value("rpt_01"))
+                .andExpect(jsonPath("$.next_before").isEmpty());
+        db.sql(
+                        "INSERT INTO reports(report_id,target_type,target_user_id,reason_code,context_type,context_server_id,created_at,expires_at) SELECT 'rpt_00',target_type,target_user_id,reason_code,context_type,context_server_id,created_at,expires_at FROM reports WHERE report_id='rpt_01'")
+                .update();
+        mvc.perform(get(REVIEW).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(30))
+                .andExpect(jsonPath("$.next_before").value("rpt_01"));
+        mvc.perform(get(REVIEW).session(owner).param("before", "rpt_01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].report_id").value("rpt_00"))
+                .andExpect(jsonPath("$.next_before").isEmpty());
+        for (String id : List.of("", " ", "unknown", "rpt_31", "rpt_32", "rpt_33", "rpt_34")) {
+            mvc.perform(get(REVIEW).session(owner).param("before", id))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }
     }
 }

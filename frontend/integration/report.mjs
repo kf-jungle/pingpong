@@ -47,7 +47,16 @@ try {
     { duplicate = false, messageId, reporter } = {},
   ) => {
     const before = page.url();
-    await dialog.getByRole("radio", { name: reason, exact: true }).check();
+    for (const name of [reason].flat())
+      await dialog.getByRole("checkbox", { name, exact: true }).check();
+    const body = JSON.parse(
+      readFileSync("../contracts/report/" + fixture + ".request.json", "utf8"),
+    );
+    if (body.description) {
+      await dialog.getByRole("textbox").fill("   ");
+      await expect(button("신고하기")).toBeDisabled();
+      await dialog.getByRole("textbox").fill(body.description);
+    }
     if (!duplicate)
       await capture(
         (messageId === "m_3" ? "invite" : fixture) +
@@ -62,17 +71,16 @@ try {
     await button("신고하기").click();
     const response = await pending;
     expect(response.status()).toBe(duplicate ? 409 : 201);
-    const body = JSON.parse(
-      readFileSync("../contracts/report/" + fixture + ".request.json", "utf8"),
-    );
     if (messageId) body.target_id = messageId;
     if (reporter) body.expected_user_id = reporter;
     expect(response.request().postDataJSON()).toEqual(body);
     if (duplicate) {
       await expect(dialog.getByRole("alert")).toContainText(
-        "이미 신고한 메시지",
+        body.target_type === "MESSAGE" ? "이미 신고한 메시지" : "겹치는 사유",
       );
-      await capture("duplicate");
+      await capture(
+        body.target_type === "MESSAGE" ? "duplicate" : "duplicate-" + fixture,
+      );
       await button("취소").click();
     } else {
       await expect(dialog.getByRole("status")).toContainText(
@@ -85,15 +93,26 @@ try {
   };
   await open("/screens/channel-text?server_id=s_1&channel_id=c_1");
   await reportMessage();
-  await send("도배 및 광고", "message");
+  await expect(button("신고하기")).toBeDisabled();
+  await send(["도배 및 광고", "욕설 및 비방"], "message-multi");
   await reportMessage();
   await send("도배 및 광고", "message", { duplicate: true });
   await reportMessage();
   await button("작성자").click();
   await send("괴롭힘 및 따돌림", "author");
+  await reportMessage();
+  await dialog.getByRole("checkbox", { name: "도배 및 광고" }).check();
+  await button("작성자").click();
+  await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await send(["욕설 및 비방", "괴롭힘 및 따돌림"], "author-multi", {
+    duplicate: true,
+  });
   await page.getByTitle("서버 전환").click();
   await page.getByRole("button", { name: "서버 신고" }).click();
   await send("불법 행위", "server");
+  await page.getByTitle("서버 전환").click();
+  await page.getByRole("button", { name: "서버 신고" }).click();
+  await send(["불법 행위", "기타"], "server-multi", { duplicate: true });
   for (const path of ["/screens/members?server_id=s_1", "/screens/friends"]) {
     await open(path);
     await page.getByRole("button", { name: /하늘.*계정 신고/ }).click();
@@ -122,7 +141,7 @@ try {
   await open("/screens/channel-text?server_id=s_1&channel_id=c_1");
   await reportMessage();
   await button("작성자").click();
-  await dialog.getByRole("radio", { name: "협박 및 위협" }).check();
+  await dialog.getByRole("checkbox", { name: "협박 및 위협" }).check();
   await dialog.getByRole("textbox").fill("계정 전환 전 시험 설명");
   const other = await context.newPage();
   await other.goto(origin + "/api/v1/me");
@@ -172,9 +191,53 @@ try {
   expect((await (await refresh).json()).user_id).toBe("u_3");
   await reportMessage();
   await button("작성자").click();
-  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveValue("");
   await send("괴롭힘 및 따돌림", "author", { reporter: "u_3" });
+
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const review = "/screens/review?server_id=s_1";
+  const endpoint = origin + "/api/v1/servers/s_1/reports";
+  const denied = page.waitForResponse(endpoint);
+  await page.getByTitle("서버 전환").click();
+  await page.getByRole("link", { name: "신고 목록" }).click();
+  await expect(page).toHaveURL(origin + review);
+  expect((await denied).status()).toBe(403);
+  await expect(page.getByRole("alert")).toContainText("권한");
+  await capture("review-forbidden");
+
+  // 서버 소유자도 사유와 신고 번호·시각·유형만 본다. DM과 서버 자체 신고는 제외한다.
+  await context.addCookies([
+    { url: origin, name: "SESSION", value: process.env.TEST_OWNER },
+  ]);
+  await page.goto("about:blank");
+  const allowed = page.waitForResponse(endpoint);
+  await open(review);
+  const response = await allowed;
+  expect(response.status()).toBe(200);
+  const item = (target_type, reason_codes) => ({
+    target_type,
+    reason_codes,
+    report_id: expect.any(String),
+    created_at: expect.any(String),
+  });
+  expect(await response.json()).toEqual({
+    server_id: "s_1",
+    items: [
+      item("USER", ["HARASSMENT"]),
+      item("USER", ["HARASSMENT"]),
+      item("MESSAGE", ["ABUSIVE_LANGUAGE", "SPAM"]),
+    ],
+    next_before: null,
+  });
+  const list = page.getByRole("list", { name: "신고 내역" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list).toContainText("욕설 및 비방 · 도배 및 광고");
+  await expect(list.getByText("괴롭힘 및 따돌림")).toHaveCount(2);
+  await expect(list).not.toContainText(
+    /테스트 메시지|시험 설명|여름|하늘|구름/,
+  );
+  await capture("review-owner");
 } finally {
   await browser.close();
 }

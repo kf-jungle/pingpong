@@ -1,0 +1,111 @@
+.cr-ui.server-reports {
+  display: grid;
+  grid-template-columns: clamp(232px, 20vw, 272px) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.server-reports aside {
+  background: #f6f7f9;
+  padding: 30px 16px;
+  border-right: 1px solid var(--cr-line);
+}
+.server-reports aside :is(a, span) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  color: var(--cr-muted);
+}
+.server-reports aside > a:first-child {
+  padding-top: 0;
+}
+.server-reports aside h2 {
+  margin: 12px 0;
+  padding: 22px 12px 0;
+  border-top: 1px solid var(--cr-line);
+}
+.server-reports aside a:hover {
+  color: var(--cr-accent);
+}
+.server-reports aside [aria-current] {
+  color: #5e24d3;
+  background: #ebe6fa;
+  font-weight: 700;
+}
+.server-reports section {
+  width: min(820px, 100% - 80px);
+  margin: 0 auto;
+  padding: 64px 0 220px;
+  min-width: 0;
+}
+.server-reports section h1 {
+  margin-bottom: 22px;
+}
+.server-reports .cr-actions {
+  justify-content: space-between;
+}
+.server-reports section ol {
+  margin: 22px 0;
+  border-bottom: 1px solid var(--cr-line);
+}
+.server-reports ol li {
+  display: grid;
+  gap: 8px;
+  padding: 18px 0;
+  border-top: 1px solid var(--cr-line);
+}
+.server-reports li > div {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.server-reports time,
+.server-reports section > p,
+.server-reports small {
+  color: var(--cr-muted);
+  font-size: 14px;
+}
+.server-reports section > p {
+  margin: 12px 0;
+}
+.server-reports li p {
+  line-height: 1.6;
+  word-break: keep-all;
+}
+@media (max-width: 760px) {
+  .cr-ui.server-reports {
+    display: block;
+  }
+  .server-reports aside {
+    padding: 16px 10px;
+    border: none;
+  }
+  .server-reports aside > a {
+    display: inline-flex;
+    padding: 4px 8px;
+  }
+  .server-reports aside nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .server-reports aside nav :is(a, span) {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .server-reports aside h2 {
+    margin: 8px 0;
+    padding: 12px 8px 0;
+  }
+  .server-reports section {
+    width: calc(100% - 32px);
+    padding-top: 24px;
+  }
+}
+@media (max-width: 410px) {
+  .server-reports aside nav svg {
+    display: none;
+  }
+}

@@ -27,6 +27,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 [신고 접수 R116](../docs/api/rest.md#report-create)의 [계정](report/user.request.json) · [채팅 작성자](report/author.request.json) · [음성방 참여자](report/voice-participant.request.json) · [음성방 회원](report/voice.request.json) · [서버](report/server.request.json) · [메시지](report/message.request.json) 요청은 [201 응답](report/create.response.json) 형식을 쓴다. 신고 창을 연 회원 ID는 `expected_user_id`로 보낸다. 서버는 세션의 회원과 다르면 403으로 거절한다. 신고자 지정 필드(`reporter_id`), 메시지 원문과 작성자는 요청에 넣지 않는다. 중복이면 [409 응답](error.report_duplicate.json)을 보낸다.
 
+복수 사유는 [작성자](report/author-multi.request.json) · [메시지](report/message-multi.request.json) · [서버](report/server-multi.request.json) · [음성 발언](report/voice-multi.request.json) 예시처럼 `reason_codes` 배열만 보낸다. 단일 사유의 `reason_code`와 함께 보낼 수 없다. [R117 서버 신고 목록](report/list.response.json)은 사유가 하나여도 배열을 반환한다.
+
 ## REST 공통 응답
 
 실패하면 모든 API가 `code`와 `message`만 담아 응답한다. 화면은 `code`로 분기한다. 전체 코드는 `backend`의 `ErrorCode`에 있다.

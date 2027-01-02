@@ -7,11 +7,12 @@ import java.util.Locale;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 사용자 정의 역할에 명시한 위임만 다룬다. 채널 접근이나 제재 대상 등 개별 동작의 인가는 별도다. */
 @Service
-class ServerRoleDelegations {
+public class ServerRoleDelegations {
     enum Action {
         MANAGE_MESSAGES,
         MODERATE_MEMBERS,
@@ -24,6 +25,21 @@ class ServerRoleDelegations {
     ServerRoleDelegations(JdbcClient jdbc, ServerAccess access) {
         this.jdbc = jdbc;
         this.access = access;
+    }
+
+    /** 명시적 제재 위임은 현재 서버의 활성 회원에게만 유효하다. 관리자 권한과는 별개다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireReportReview(String actor, String serverId) {
+        access.holdPermissions(serverId);
+        boolean owner =
+                jdbc.sql(
+                                "SELECT owner FROM server_member_access WHERE server_id = ? AND user_id = ?")
+                        .params(serverId, actor)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+        if (!owner && !delegatedTo(actor, serverId).contains(Action.MODERATE_MEMBERS))
+            throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
     Set<Action> forRole(String actor, String serverId, String roleId) {

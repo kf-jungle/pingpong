@@ -1,0 +1,9 @@
+{
+  "expected_user_id": "u_1",
+  "target_type": "MESSAGE",
+  "target_id": "m_1",
+  "reason_codes": [
+    "ABUSIVE_LANGUAGE",
+    "SPAM"
+  ]
+}

@@ -69,6 +69,8 @@ export function ReportDialog({ target, close }: Props) {
           target.kind,
           target.id,
           target.kind === "SERVER" ? null : target.channelId,
+          target.kind === "SERVER" ? null : target.direct,
+          target.kind === "MESSAGE" ? target.authorId : null,
         ];
   return (
     <Submission
@@ -97,7 +99,7 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
   }
   async function send(
     subject: ReportTarget,
-    reason: Reason,
+    reasons: Reason[],
     description: string,
   ) {
     if (pending.current || done || currentMember()?.userId !== reporter) return;
@@ -110,7 +112,7 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
     try {
       await submitReport(
         subject,
-        reason,
+        reasons,
         description,
         reporter,
         controller.signal,
@@ -184,14 +186,14 @@ export function ReportForm({
   reset,
 }: {
   target: ReportTarget;
-  send?: (target: ReportTarget, reason: Reason, description: string) => void;
+  send?: (target: ReportTarget, reasons: Reason[], description: string) => void;
   close?: () => void;
   busy?: boolean;
   error?: string;
   reset?: () => void;
 }) {
   const [author, setAuthor] = useState(false);
-  const [reason, select] = useState<Reason | null>(null);
+  const [reasons, select] = useState<Reason[]>([]);
   const [description, describe] = useState("");
   const id = useId();
   const subject: ReportTarget =
@@ -207,7 +209,7 @@ export function ReportForm({
   const kind = subject.kind === "VOICE" ? "USER" : subject.kind;
   const characters = Array.from(description);
   const size = characters.length;
-  const required = reason === "OTHER";
+  const required = reasons.includes("OTHER");
   // 서버의 공백 판정에는 NEL과 문자 구분 기호도 포함된다.
   const blank = characters.every(
     (char) =>
@@ -224,7 +226,8 @@ export function ReportForm({
       onSubmit={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!busy && reason && !invalid) send?.(subject, reason, description);
+        if (!busy && reasons.length && !invalid)
+          send?.(subject, reasons, description);
       }}
     >
       <div className="report-target">
@@ -249,7 +252,7 @@ export function ReportForm({
               onClick={() => {
                 if (author !== Boolean(index)) {
                   setAuthor(Boolean(index));
-                  select(null);
+                  select([]);
                   describe("");
                   reset?.();
                 }
@@ -260,18 +263,36 @@ export function ReportForm({
           ))}
         </fieldset>
       )}
-      <fieldset className="report-reasons" disabled={busy}>
+      <fieldset
+        className="report-reasons"
+        disabled={busy}
+        aria-describedby={id + "-help"}
+      >
         <legend>신고 사유</legend>
+        <p className="report-selection">
+          <span id={id + "-help"}>
+            1개 이상 선택해 주세요. 복수 선택이 가능해요.
+          </span>
+          <span aria-live="polite" aria-atomic="true">
+            {reasons.length}개 선택
+          </span>
+        </p>
         <div>
           {reportReasons[kind].map((code) => (
             <label key={code}>
               <input
-                type="radio"
+                type="checkbox"
                 name={id}
-                checked={reason === code}
+                checked={reasons.includes(code)}
                 value={code}
-                onChange={() => {
-                  select(code);
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  // 선택한 순서와 관계없이 화면에 표시된 순서로 한 건을 접수한다.
+                  select((previous) =>
+                    reportReasons[kind].filter((item) =>
+                      item === code ? checked : previous.includes(item),
+                    ),
+                  );
                   reset?.();
                 }}
               />
@@ -299,7 +320,9 @@ export function ReportForm({
           value={description}
           required={required}
           aria-invalid={invalid}
-          aria-describedby={id + "-count"}
+          aria-describedby={
+            invalid ? id + "-count " + id + "-error" : id + "-count"
+          }
           placeholder={
             required
               ? "신고 사유를 직접 입력해 주세요."
@@ -311,7 +334,7 @@ export function ReportForm({
           }}
         />
         {invalid && (
-          <p role="alert">
+          <p role="alert" id={id + "-error"}>
             {size > 500
               ? "500자 이내로 입력해 주세요."
               : description.includes("\0")
@@ -340,7 +363,7 @@ export function ReportForm({
         <button
           type="submit"
           className="cr-primary"
-          disabled={!send || busy || !reason || invalid}
+          disabled={!send || busy || !reasons.length || invalid}
         >
           {busy ? "접수 중…" : "신고하기"}
         </button>

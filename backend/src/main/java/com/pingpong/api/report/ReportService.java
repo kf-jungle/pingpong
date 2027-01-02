@@ -2,10 +2,12 @@ package com.pingpong.api.report;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.ServerRoleDelegations;
 import com.pingpong.api.report.CreateReportRequest.ContextType;
 import com.pingpong.api.report.ReportRepository.Context;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -19,9 +21,21 @@ class ReportService {
     private final ReportRepository reports;
     private final ChannelAccess access;
 
-    ReportService(ReportRepository reports, ChannelAccess access) {
+    private final ServerRoleDelegations delegations;
+
+    ReportService(
+            ReportRepository reports, ChannelAccess access, ServerRoleDelegations delegations) {
+        this.delegations = delegations;
         this.reports = reports;
         this.access = access;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ServerReportsResponse list(String actor, String serverId, @Nullable String before) {
+        delegations.requireReportReview(actor, serverId);
+        if (before != null && (before.isBlank() || before.indexOf('\0') >= 0))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        return reports.list(serverId, before);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
