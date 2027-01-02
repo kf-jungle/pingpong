@@ -574,7 +574,17 @@ test("게스트가 회원 홈을 직접 열어도 예시 계정과 인증 요청
   expect(fetch).not.toHaveBeenCalled();
 });
 test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴다", async () => {
-  open("/screens/explore");
+  vi.spyOn(accountApi, "fetchMe").mockResolvedValue({
+    userId: "u_1",
+    nickname: "민수",
+    tag: "0427",
+    email: null,
+    hasPassword: false,
+    speakLang: null,
+    listenLang: null,
+    aiProcessing: null,
+  });
+  open("/screens/home");
   fireEvent.click(await screen.findByRole("button", { name: "발로란트" }));
   expect(
     screen.queryByRole("link", { name: "배틀그라운드 방 만들기" }),
@@ -584,7 +594,9 @@ test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴
     (await screen.findByRole<HTMLSelectElement>("combobox", { name: "게임" }))
       .value,
   ).toBe("valorant");
-  expect(fetch).not.toHaveBeenCalled();
+  // 게임만 고른 것이다. 방은 아직 만들지 않는다.
+  for (const [, init] of vi.mocked(fetch).mock.calls)
+    expect(init?.method).toBe("GET");
 });
 test.each([
   ["friends", "친구"],
