@@ -19,7 +19,7 @@ function initial(): Choice {
   }
 }
 function device() {
-  return deviceLocale(navigator.language);
+  return deviceLocale(navigator.language ?? "en");
 }
 export function DisplayProvider({ children }: { children: ReactNode }) {
   const [saved, save] = useState(initial);

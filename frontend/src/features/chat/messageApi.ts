@@ -21,20 +21,54 @@ const roomInvite = z
   }));
 export type RoomInvite = z.infer<typeof roomInvite>;
 
-const message = z
+export const emojis = ["👍", "👎", "❤️", "😂", "😢", "✅"] as const;
+export const reaction = z.object({
+  emoji: z.enum(emojis),
+  count: z.number().int().positive(),
+  mine: z.boolean(),
+});
+export type Reaction = z.infer<typeof reaction>;
+export const message = z
   .object({
     channel_id: memberPathId,
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
-    message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
+    message_type: z
+      .enum(["TEXT", "ROOM_INVITE", "PIN_NOTICE", "MEMBER_JOINED"])
+      .optional(),
     room_invite: roomInvite.nullish(),
+    reactions: z.array(reaction).optional(),
+    pinned: z.boolean().optional(),
+    reaction_version: z.number().int().nonnegative().optional(),
+    pin_notice: z
+      .object({
+        target_id: memberPathId,
+        target_seq: sequence,
+        released: z.boolean(),
+      })
+      .nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
     edited_at: z.iso.datetime({ offset: true }).nullish(),
     created_at: z.iso.datetime({ offset: true }),
   })
+  .refine((v) => (v.message_type === "PIN_NOTICE") === !!v.pin_notice)
   .refine((v) => (v.message_type === "ROOM_INVITE") === !!v.room_invite)
   .transform((v) => ({
+    ...(v.pin_notice
+      ? {
+          notice: {
+            targetId: v.pin_notice.target_id,
+            targetSeq: v.pin_notice.target_seq,
+            released: v.pin_notice.released,
+          },
+        }
+      : {}),
+    ...(v.reactions ? { reactions: v.reactions } : {}),
+    ...(v.reaction_version !== undefined
+      ? { version: v.reaction_version }
+      : {}),
+    ...(v.pinned !== undefined ? { pinned: v.pinned } : {}),
     ...(v.room_invite ? { roomInvite: v.room_invite } : {}),
     // 작성자가 서버에 들어왔다. 본문은 환영 문구이고 비어 있을 수 있다.
     ...(v.message_type === "MEMBER_JOINED" ? { joined: true } : {}),
@@ -62,7 +96,7 @@ export function parseCreated(event: unknown) {
       : {}),
   };
 }
-const api = createApi((path, init) =>
+export const chatApi = createApi((path, init) =>
   sessionFetch(path, { ...init, cache: "no-store" }),
 );
 function authError(error: unknown): never {
@@ -81,7 +115,7 @@ export function historyPage(
   query: Record<string, string>,
   signal: AbortSignal,
 ) {
-  return api(
+  return chatApi(
     "R079",
     page
       .refine((v) => v.items.every((m) => m.channelId === channelId))
@@ -96,7 +130,7 @@ export function historyPage(
   ).catch(authError);
 }
 export function sendMessage(channelId: string, clientId: string, text: string) {
-  return api(
+  return chatApi(
     "R080",
     message.refine((m) => m.channelId === channelId),
     {
@@ -147,7 +181,20 @@ export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
       (!m.editedAt || revision(prior.editedAt) > revision(m.editedAt))
     )
       continue;
-    unique.set(m.id, m);
+    // 본문 수정과 반응은 별개 순서로 도착한다. 공용 수정 이벤트에는 내 선택이 없다.
+    const keep =
+      prior?.reactions &&
+      ((prior.version ?? 0) > (m.version ?? 0) ||
+        ((prior.version ?? 0) === (m.version ?? 0) && !m.reactions?.length));
+    const merged = keep
+      ? { ...m, reactions: prior.reactions, version: prior.version }
+      : m;
+    unique.set(
+      m.id,
+      prior?.notice?.released && m.notice
+        ? { ...merged, notice: prior.notice }
+        : merged,
+    );
   }
   return [...unique.values()].sort(
     (a, b) => a.seq.length - b.seq.length || a.seq.localeCompare(b.seq),
@@ -222,10 +269,10 @@ export async function changeMessage(
 ) {
   const params = { channel_id: m.channelId, message_id: m.id };
   if (text === undefined) {
-    await api("R082", z.undefined(), { params }).catch(authError);
+    await chatApi("R082", z.undefined(), { params }).catch(authError);
     emitChange(user, { channelId: m.channelId, id: m.id });
   } else {
-    const updated = await api(
+    const updated = await chatApi(
       "R081",
       message.refine((x) => x.channelId === m.channelId && x.id === m.id),
       { params, body: { text } },

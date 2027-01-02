@@ -41,7 +41,7 @@ export function EmailField({
       />
       {error && (
         <p className="entry-error" role="alert" id={id + "-error"}>
-          {error}
+          {t(error)}
         </p>
       )}
     </div>

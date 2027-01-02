@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
@@ -39,18 +40,20 @@ function Result({ save, children }: { save: Save; children: ReactNode }) {
 }
 
 function SaveButton({ save, disabled }: { save: Save; disabled?: boolean }) {
+  const { t } = useDisplay();
   return (
     <button
       type="submit"
       className="btn pri"
       disabled={save.isPending || disabled}
     >
-      {save.isPending ? "저장 중…" : "저장"}
+      {save.isPending ? t("저장 중…") : t("저장")}
     </button>
   );
 }
 
 function Nickname({ member }: { member: Member }) {
+  const { t } = useDisplay();
   const save = useSave();
   const [nickname, setNickname] = useState(member.nickname);
   const [invalid, setInvalid] = useState("");
@@ -62,14 +65,14 @@ function Nickname({ member }: { member: Member }) {
         event.preventDefault();
         const wrong = nickname.trim()
           ? nameLengthError(nickname, nicknameLimit)
-          : "닉네임을 입력해 주세요.";
+          : t("닉네임을 입력해 주세요.");
         setInvalid(wrong);
         if (!wrong && !save.isPending)
           save.mutate({ nickname: nickname.trim() });
       }}
     >
       <label className="fld">
-        닉네임
+        {t("닉네임")}
         <input
           className="rev-input"
           name="nickname"
@@ -89,7 +92,7 @@ function Nickname({ member }: { member: Member }) {
       {invalid ? (
         <p role="alert">{invalid}</p>
       ) : (
-        <Result save={save}>닉네임을 바꿨어요.</Result>
+        <Result save={save}>{t("닉네임을 바꿨어요.")}</Result>
       )}
       <SaveButton save={save} />
     </form>
@@ -97,6 +100,7 @@ function Nickname({ member }: { member: Member }) {
 }
 
 function Languages({ member }: { member: Member }) {
+  const { t } = useDisplay();
   const save = useSave();
   const inRoom = useSession((s) => !!s.current);
   const [change, setChange] = useState<
@@ -119,16 +123,17 @@ function Languages({ member }: { member: Member }) {
       />
       <p className="mut">
         {inRoom
-          ? "지금 참여 중인 방에는 바뀌지 않고 다음 방부터 적용돼요."
-          : "방에 들어갈 때 이 언어가 먼저 선택돼요."}
+          ? t("지금 참여 중인 방에는 바뀌지 않고 다음 방부터 적용돼요.")
+          : t("방에 들어갈 때 이 언어가 먼저 선택돼요.")}
       </p>
-      <Result save={save}>언어를 저장했어요.</Result>
+      <Result save={save}>{t("언어를 저장했어요.")}</Result>
       <SaveButton save={save} disabled={!Object.keys(change).length} />
     </form>
   );
 }
 
 function AiConsent({ member }: { member: Member }) {
+  const { t } = useDisplay();
   const save = useSave();
   const [confirming, setConfirming] = useState(false);
   const on = member.aiProcessing === true;
@@ -179,7 +184,7 @@ function AiConsent({ member }: { member: Member }) {
           </p>
           <footer className="cr-actions">
             <button type="button" onClick={() => setConfirming(false)}>
-              취소
+              {t("취소")}
             </button>
             <button
               type="button"
@@ -199,10 +204,11 @@ function AiConsent({ member }: { member: Member }) {
 }
 
 function Email({ member }: { member: Member }) {
+  const { t } = useDisplay();
   return (
     <div className="set">
       <div className="grow">
-        <p>이메일</p>
+        <p>{t("이메일")}</p>
         <p className="mut">{member.email ?? "등록된 이메일이 없어요."}</p>
       </div>
       <LogoutButton />
@@ -211,6 +217,7 @@ function Email({ member }: { member: Member }) {
 }
 
 function Password({ member }: { member: Member }) {
+  const { t } = useDisplay();
   const inRoom = useSession((s) => !!s.current);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -276,7 +283,7 @@ function Password({ member }: { member: Member }) {
               "방에서 나온 뒤 비밀번호 찾기를 이용해 주세요."
             ) : (
               <Link className="pp-link" to="/screens/password">
-                비밀번호 찾기
+                {t("비밀번호 찾기")}
               </Link>
             )}
           </p>
@@ -330,7 +337,7 @@ function Password({ member }: { member: Member }) {
         )
       )}
       <button type="submit" className="btn pri" disabled={save.isPending}>
-        {save.isPending ? "저장 중…" : "저장"}
+        {save.isPending ? t("저장 중…") : t("저장")}
       </button>
     </form>
   );
@@ -354,6 +361,7 @@ const sections = {
 
 /** 계정에 저장하는 설정만 보여 준다. 해당하는 설정이 없는 화면에는 아무것도 넣지 않는다. */
 export function AccountSettings({ id }: { id: string }) {
+  const { t } = useDisplay();
   const member = useMember();
   const expired = useAccount((s) => s.status === "guest" && s.expired);
   if (!Object.hasOwn(sections, id)) return null;
@@ -364,7 +372,7 @@ export function AccountSettings({ id }: { id: string }) {
       {expired
         ? "로그인이 풀렸어요. 다시 로그인하면 저장할 수 있어요. "
         : "로그인하면 이 설정을 계정에 저장할 수 있어요. "}
-      <Link to="/screens/login">로그인</Link>
+      <Link to="/screens/login">{t("로그인")}</Link>
     </p>
   );
 }

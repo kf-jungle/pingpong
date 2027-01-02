@@ -45,7 +45,7 @@ export function EmailLogin() {
         event.preventDefault();
         const wrong = {
           email: emailError(email.trim()),
-          password: password ? "" : t("비밀번호를 입력해 주세요."),
+          password: password ? "" : "비밀번호를 입력해 주세요.",
         };
         setInvalid(wrong);
         if (!wrong.email && !wrong.password && !login.isPending) login.mutate();
@@ -65,18 +65,21 @@ export function EmailLogin() {
         <p className="entry-error" role="alert">
           {code === "PASSWORD_RESET_REQUIRED" ? (
             <>
-              비밀번호를 5번 틀려 로그인을 잠갔어요. 비밀번호 찾기로 새
-              비밀번호를 정하면 다시 로그인할 수 있어요.{" "}
+              {t(
+                "비밀번호를 5번 틀려 로그인을 잠갔어요. 비밀번호 찾기로 새 비밀번호를 정하면 다시 로그인할 수 있어요.",
+              )}{" "}
               <Link className="pp-link" to="/screens/password">
-                비밀번호 찾기로 이동
+                {t("비밀번호 찾기로 이동")}
               </Link>
             </>
           ) : code === "LOGIN_FAILED" ? (
             t("이메일 또는 비밀번호가 맞지 않아요.")
           ) : (
-            accountError(
-              login.error,
-              t("로그인하지 못했어요. 연결을 확인하고 다시 시도해 주세요."),
+            t(
+              accountError(
+                login.error,
+                "로그인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+              ),
             )
           )}
         </p>

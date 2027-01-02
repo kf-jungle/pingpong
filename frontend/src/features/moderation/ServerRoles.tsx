@@ -59,6 +59,7 @@ function RoleForm({
           createInvites: values.has("invites"),
           manageGlossary: values.has("glossary"),
           manageMessages: values.has("messages"),
+          pinMessages: values.has("pins"),
         };
         if (!role) return onSave(details);
 
@@ -77,6 +78,8 @@ function RoleForm({
           patch.manageGlossary = details.manageGlossary;
         if (details.manageMessages !== role.manageMessages)
           patch.manageMessages = details.manageMessages;
+        if (details.pinMessages !== role.pinMessages)
+          patch.pinMessages = details.pinMessages;
         if (!Object.keys(patch).length) return onCancel();
         onSave(patch);
       }}
@@ -145,6 +148,14 @@ function RoleForm({
             />
             메시지 관리
           </label>
+          <label>
+            <input
+              type="checkbox"
+              name="pins"
+              defaultChecked={role?.pinMessages}
+            />
+            메시지 고정
+          </label>
         </div>
         <small id="message-permission-hint">
           메시지 관리를 켜면 읽을 수 있는 채널에서 자신과 같거나 낮은 역할의
@@ -169,6 +180,7 @@ const permissionNames = {
   createInvites: "초대하기",
   manageGlossary: "용어집 관리",
   manageMessages: "메시지 관리",
+  pinMessages: "메시지 고정",
 };
 /** 맡은 역할 중 하나라도 허용하는 권한을 모두 적는다. */
 function permissions(roles: RoleDetails[], admin = false) {
@@ -177,7 +189,7 @@ function permissions(roles: RoleDetails[], admin = false) {
     keys
       .filter(
         (key) =>
-          (admin && key !== "manageMessages") ||
+          (admin && key !== "manageMessages" && key !== "pinMessages") ||
           roles.some((role) => role[key]),
       )
       .map((key) => permissionNames[key])

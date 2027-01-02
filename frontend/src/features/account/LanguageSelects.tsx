@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { languages } from "../room/roomApi";
 import { langSchema, type Lang } from "../room/roomSchemas";
 
@@ -14,9 +15,10 @@ export function LanguageSelects({
   values: Values;
   onChange: (change: Partial<Record<keyof Values, Lang>>) => void;
 }) {
+  const { t } = useDisplay();
   return fields.map(([key, label]) => (
     <label className="fld" key={key}>
-      {label}
+      {t(label)}
       <select
         className="rev-input"
         value={values[key] ?? ""}
@@ -26,7 +28,7 @@ export function LanguageSelects({
       >
         {values[key] === null && (
           <option value="" disabled>
-            선택해 주세요
+            {t("선택해 주세요")}
           </option>
         )}
         {Object.entries(languages).map(([code, name]) => (

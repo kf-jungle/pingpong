@@ -1,3 +1,5 @@
+import { useDisplay } from "../../shared/display/language";
+import { Pin, PinOff } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, Flag, Pencil, Trash2 } from "lucide-react";
 import {
@@ -13,6 +15,7 @@ export function MessageActions({
   message,
   user,
   canEdit,
+  onPin,
   canDelete,
   onReport,
   names,
@@ -20,10 +23,12 @@ export function MessageActions({
   message: ChatMessage;
   user: string;
   canEdit: boolean;
+  onPin?: () => void;
   canDelete: boolean;
   onReport?: () => void;
   names: ReadonlyMap<string, string>;
 }) {
+  const { t } = useDisplay();
   const [mode, setMode] = useState<"menu" | "edit" | "delete" | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
   const text = messageBody(draft);
@@ -102,7 +107,7 @@ export function MessageActions({
       <button
         className="chat-more"
         ref={trigger}
-        aria-label="메시지 작업"
+        aria-label={t("메시지 작업")}
         aria-expanded={mode === "menu"}
         disabled={busy}
         onClick={() => (mode ? close() : setMode("menu"))}
@@ -113,7 +118,7 @@ export function MessageActions({
         <div
           className="chat-choices"
           role="group"
-          aria-label="메시지 작업 목록"
+          aria-label={t("메시지 작업 목록")}
           ref={choices}
         >
           {onReport && (
@@ -126,7 +131,18 @@ export function MessageActions({
               }}
             >
               <Flag size={16} aria-hidden="true" />
-              신고
+              {t("신고")}
+            </button>
+          )}
+          {onPin && (
+            <button
+              onClick={() => {
+                close();
+                onPin();
+              }}
+            >
+              {message.pinned ? <PinOff size={16} /> : <Pin size={16} />}
+              {t(message.pinned ? "고정 해제" : "고정")}
             </button>
           )}
           {canEdit && (
@@ -137,13 +153,13 @@ export function MessageActions({
               }}
             >
               <Pencil size={16} aria-hidden="true" />
-              수정
+              {t("수정")}
             </button>
           )}
           {canDelete && (
             <button className="chat-danger" onClick={() => setMode("delete")}>
               <Trash2 size={16} aria-hidden="true" />
-              삭제
+              {t("삭제")}
             </button>
           )}
         </div>
@@ -153,11 +169,11 @@ export function MessageActions({
           className="chat-change"
           data-editing={editing || undefined}
           role="group"
-          aria-label={mode === "edit" ? "메시지 수정" : "메시지 삭제"}
+          aria-label={t(mode === "edit" ? "메시지 수정" : "메시지 삭제")}
         >
           {mode === "edit" ? (
             <textarea
-              aria-label="수정할 메시지"
+              aria-label={t("수정할 메시지")}
               autoFocus
               rows={1}
               onFocus={(e) =>
@@ -186,24 +202,30 @@ export function MessageActions({
               }
             />
           ) : (
-            <p>이 메시지를 삭제할까요? 대화에서 바로 사라집니다.</p>
+            <p>
+              {t(
+                message.pinned
+                  ? "이 메시지를 삭제할까요? 삭제하면 고정이 자동으로 해제되고 고정 목록에서도 사라집니다."
+                  : "이 메시지를 삭제할까요? 대화에서 바로 사라집니다.",
+              )}
+            </p>
           )}
           {mode === "edit" && text.length > 4000 && (
-            <p role="alert">4,000자 이내로 입력해 주세요.</p>
+            <p role="alert">{t("4,000자 이내로 입력해 주세요.")}</p>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{t(error)}</p>}
           <div className="chat-change-controls">
-            {editing && <span aria-hidden="true">Esc로</span>}
+            {editing && <span aria-hidden="true">{t("Esc로")}</span>}
             <button disabled={busy} onClick={close}>
-              취소
+              {t("취소")}
             </button>
-            {editing && <span aria-hidden="true">· Enter로</span>}
+            {editing && <span aria-hidden="true">{t("· Enter로")}</span>}
             <button
               className={mode === "delete" ? "chat-danger" : "chat-save"}
               disabled={disabled}
               onClick={() => void confirm()}
             >
-              {editing ? (busy ? "저장 중…" : "저장") : "삭제 확인"}
+              {t(editing ? (busy ? "저장 중…" : "저장") : "삭제 확인")}
             </button>
           </div>
         </div>

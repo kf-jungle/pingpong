@@ -186,6 +186,7 @@ test.each([
   ["초대하기", "create_invites"],
   ["용어집 관리", "manage_glossary"],
   ["메시지 관리", "manage_messages"],
+  ["메시지 고정", "pin_messages"],
 ])("%s만 켜면 그 권한만 보내고 역할에 표시한다", async (name, field) => {
   const updated = { ...first, [field]: true };
   const transport = setup()

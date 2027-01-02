@@ -1,3 +1,6 @@
+import { ReactionBar, PinBar, PinNotice } from "./MessageActivity";
+import { useActivity } from "./useActivity";
+import { problem } from "./activityApi";
 import { useDisplay } from "../../shared/display/language";
 import {
   useCallback,
@@ -58,9 +61,9 @@ export function ChatTools({
         className="chat-mentions"
         aria-pressed={mentionsOnly}
         aria-label={t("내 멘션")}
-        title={
-          mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기"
-        }
+        title={t(
+          mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기",
+        )}
         onClick={toggle}
       >
         <AtSign size={17} aria-hidden="true" /> <span>{t("내 멘션")}</span>
@@ -143,8 +146,8 @@ type Props = {
   mentionsOnly: boolean;
   showAll: () => void;
 };
-function MessageTime({ value }: { value: string }) {
-  const { locale } = useDisplay();
+const formats = new Map<string, ReturnType<typeof createFormats>>();
+function createFormats(locale: string) {
   const time = new Intl.DateTimeFormat(locale, {
     month: "numeric",
     day: "numeric",
@@ -155,6 +158,18 @@ function MessageTime({ value }: { value: string }) {
     hour: "numeric",
     minute: "2-digit",
   });
+  return { time, todayTime };
+}
+function messageFormats(locale: string) {
+  const cached = formats.get(locale);
+  if (cached) return cached;
+  const value = createFormats(locale);
+  formats.set(locale, value);
+  return value;
+}
+function MessageTime({ value }: { value: string }) {
+  const { locale } = useDisplay();
+  const { time, todayTime } = messageFormats(locale);
   const date = new Date(value);
   const today = date.toDateString() === new Date().toDateString();
   return (
@@ -286,9 +301,56 @@ function Timeline({
       mergeMessages(
         history.data?.pages.flatMap((p) => p.items) ?? [],
         live,
-      ).filter((m) => !deleted.has(m.id)),
+      ).filter(
+        (m) =>
+          !deleted.has(m.id) && (!m.notice || !deleted.has(m.notice.targetId)),
+      ),
     [history.data, live, deleted],
   );
+  const activity = useActivity(user, channel, messages, appendLive);
+  const pins = activity.pins;
+  const [target, setTarget] = useState("");
+  const navigation = useRef<AbortController | null>(null);
+  useEffect(() => () => navigation.current?.abort(), []);
+  async function jump(id: string, seq: string) {
+    navigation.current?.abort();
+    const c = new AbortController();
+    navigation.current = c;
+    if (mentionsOnly) showAll();
+    if (!messages.some((m) => m.id === id)) {
+      try {
+        const page = await historyPage(
+          channel,
+          {
+            after: String(BigInt(seq) > 11n ? BigInt(seq) - 11n : 0n),
+            limit: "21",
+          },
+          c.signal,
+        );
+        if (c.signal.aborted) return;
+        if (!page.items.some((m) => m.id === id)) {
+          activity.setError("메시지를 찾을 수 없어요.");
+          return;
+        }
+        appendLive(page.items);
+      } catch (e) {
+        if (!c.signal.aborted) activity.setError(problem(e));
+        return;
+      }
+    }
+    pinned.current = false;
+    setTarget(id);
+    setBelow(true);
+  }
+  useLayoutEffect(() => {
+    if (!target) return;
+    const row = Array.from(
+      list.current?.querySelectorAll<HTMLElement>("[data-message]") ?? [],
+    ).find((el) => el.dataset.message === target);
+    row?.scrollIntoView?.({ block: "center" });
+    const timer = setTimeout(() => setTarget(""), 2000);
+    return () => clearTimeout(timer);
+  }, [target]);
   const deletableAuthors = useMemo(
     () =>
       new Set(members?.filter((m) => m.canDeleteMessages).map((m) => m.userId)),
@@ -407,10 +469,28 @@ function Timeline({
           </button>
         </div>
       )}
+      {pins && pins.items.length > 0 && (
+        <PinBar
+          key={pins.items[0].id}
+          pins={pins}
+          jump={jump}
+          unpin={(m) => void activity.pin(m, false)}
+        />
+      )}
+      {activity.error && (
+        <div className="activity-error" role="alert">
+          {t(activity.error)}
+          <button onClick={() => activity.setError("")}>{t("닫기")}</button>
+        </div>
+      )}
       {below && (
         <button
           className="chat-latest"
           onClick={() => {
+            navigation.current?.abort();
+            setTarget("");
+            setBelow(false);
+            pinned.current = true;
             if (list.current)
               list.current.scrollTop = list.current.scrollHeight;
           }}
@@ -457,16 +537,6 @@ function Timeline({
           </p>
         )}
         {rows.map((m) => {
-          if ("joined" in m && m.joined)
-            return (
-              <article key={m.id} className="chat-joined">
-                <p>
-                  <strong>{m.nickname}</strong>님이 들어왔어요
-                  <MessageTime value={m.createdAt} />
-                </p>
-                {m.text && <Body text={m.text} names={names} user={user} />}
-              </article>
-            );
           const local = "draft" in m ? m : null;
           const nickname = "nickname" in m ? m.nickname : self;
           const mine = !("authorId" in m) || m.authorId === user;
@@ -480,10 +550,42 @@ function Timeline({
                 BigInt(other.seq) > BigInt(local.after),
             );
           if (possibleEcho && !local.error) return null;
+          const fixed = pins
+            ? pins.items.some((p) => p.id === m.id)
+            : "pinned" in m && m.pinned;
+          const pinAllowed = !!pins && (fixed ? pins.canUnpin : pins.canPin);
+          const actions = "authorId" in m && pins && (
+            <ReactionBar
+              m={m}
+              user={user}
+              canReact={pins.canReact}
+              toggle={(emoji) => void activity.react(m, emoji)}
+            />
+          );
+          if ("joined" in m && m.joined)
+            return (
+              <article key={m.id} className="chat-joined">
+                <p>
+                  <strong>{m.nickname}</strong>{t("님이 들어왔어요")}
+                  <MessageTime value={m.createdAt} />
+                </p>
+                {m.text && <Body text={m.text} names={names} user={user} />}
+                {actions}
+              </article>
+            );
+          if ("authorId" in m && m.notice)
+            return (
+              <div key={m.id} className="system-chat" data-message={m.id}>
+                <PinNotice m={m} jump={jump} />
+                {actions}
+              </div>
+            );
           return (
             <article
               key={m.id}
               className={mine ? "chat-mine" : ""}
+              data-message={m.id}
+              data-highlight={target === m.id || undefined}
               data-local={local ? true : undefined}
             >
               <div aria-hidden="true" className="chat-avatar">
@@ -507,12 +609,18 @@ function Timeline({
                 ) : (
                   <Body text={m.text} names={names} user={user} />
                 )}
-                {"authorId" in m && m.editedAt && <small>수정됨</small>}
-                {"authorId" in m && (!mine || !m.roomInvite) && (
+                {"authorId" in m && m.editedAt && <small>{t("수정됨")}</small>}
+                {actions}
+                {"authorId" in m && (!mine || !m.roomInvite || pinAllowed) && (
                   <MessageActions
                     names={names}
                     user={user}
-                    message={m}
+                    message={{ ...m, pinned: fixed }}
+                    onPin={
+                      pinAllowed
+                        ? () => void activity.pin(m, !fixed)
+                        : undefined
+                    }
                     canEdit={mine && !!writable && !m.roomInvite}
                     canDelete={
                       !m.roomInvite &&

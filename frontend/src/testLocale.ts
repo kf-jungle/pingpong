@@ -2,6 +2,7 @@
 if (typeof navigator !== "undefined") {
   Object.defineProperty(navigator, "language", {
     configurable: true,
+    enumerable: true,
     get: () => "ko-KR",
   });
 }

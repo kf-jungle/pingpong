@@ -756,6 +756,15 @@ export const endpoints = {
     screen: "channel-text",
     auth: "Channel",
   },
+  R143: {
+    method: "GET",
+    path: "/channels/{channel_id}/messages/{message_id}/reactions/{emoji}",
+    priority: "P0",
+    owner: "소희",
+    detail: "이모지 반응 참여자",
+    screen: "channel-text",
+    auth: "Channel",
+  },
   R084: {
     method: "PUT",
     path: "/channels/{channel_id}/messages/{message_id}/reactions/{emoji}",
