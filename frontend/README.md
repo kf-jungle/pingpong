@@ -143,7 +143,7 @@ PP41_BROWSER=1 ./gradlew test --tests '*.chat.MessageTests' --tests '*.notificat
 
 대상을 고른 화면에서 창을 열어 사유를 선택한다. 기타는 설명이 필수다. 접수에 성공하면 확인을 눌러 원래 화면으로 돌아간다. `/screens/report`에 직접 접근하면 신고 위치를 안내하고, 개발 시안은 실제 신고를 전송하지 않는다. 운영자 검토·상태 변경은 별도 범위다.
 
-웹을 빌드한 뒤 Java 21, Docker, Playwright Chromium이 준비된 환경에서 아래 명령을 실행한다. [브라우저 시험](integration/report.mjs)은 격리된 Spring 서버·PostgreSQL·Redis로 채팅, 작성자, 서버, DM 글과 초대의 실제 접수와 중복 거절을 확인한다. 친구·서버 멤버 신고 창의 진입과 직접 접근 안내도 검사한다.
+웹을 빌드한 뒤 Java 21, Docker, Playwright Chromium이 준비된 환경에서 아래 명령을 실행한다. [브라우저 시험](integration/report.mjs)은 격리된 Spring 서버·PostgreSQL·Redis로 채팅, 작성자, 서버, DM 글과 초대의 실제 접수와 중복 거절을 확인한다. 친구·서버 멤버 신고 창의 진입과 직접 접근 안내도 검사한다. 같은 브라우저의 두 탭으로 회원 조회 직후 다른 계정에 로그인하면 403으로 거절되고 신고가 추가되지 않는지 확인한다.
 
 ```sh
 npm run build

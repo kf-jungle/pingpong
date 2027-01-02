@@ -32,6 +32,7 @@ class ReportController {
             summary = "[P2] 회원의 계정·메시지·서버 신고 접수",
             description =
                     """
+                    expected_user_id가 현재 세션의 회원 ID와 일치해야 한다. 신고자는 세션에서만 결정한다.
                     음성 발언은 계정 신고의 발생 경로로만 기록한다. 음성·자막은 저장하지 않는다.
                     음성은 USER와 PARTY_VOICE 또는 SERVER_VOICE, context_room_id를 보낸다.
                     target_id 또는 target_participant_id 중 하나만 지정한다. 해당 방에서 함께 참여한 회원만 신고할 수 있다.
@@ -42,11 +43,12 @@ class ReportController {
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "신고 접수", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "401", description = "LOGIN_REQUIRED")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN · 신고 창을 연 회원과 현재 회원이 다름")
     @ApiResponse(responseCode = "404", description = "NOT_FOUND · 대상이 없거나 접근할 수 없음")
     @ApiResponse(responseCode = "409", description = "REPORT_DUPLICATE")
     @ApiResponse(
             responseCode = "422",
-            description = "INVALID_REQUEST · 잘못된 대상·사유·발생 경로 또는 본인 계정 신고")
+            description = "INVALID_REQUEST · 잘못된 회원 ID·대상·사유·발생 경로 또는 본인 계정 신고")
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS")
     @PostMapping("/reports")
     @ResponseStatus(HttpStatus.CREATED)

@@ -135,6 +135,7 @@ export async function submitReport(
   await request("R116", receipt, {
     signal,
     body: {
+      expected_user_id: reporter,
       ...destination(target),
       reason_code: reason,
       description: description || undefined,

@@ -26,6 +26,9 @@ class ReportService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CreateReportResponse create(String reporterId, CreateReportRequest request) {
+        // 웹에서 회원을 조회한 직후 다른 탭이 로그인 계정을 바꿀 수 있다.
+        if (!reporterId.equals(request.expectedUserId()))
+            throw new ApiException(ErrorCode.FORBIDDEN);
         request.validate(reporterId);
         reports.lockReporter(reporterId);
         if (!reports.memberExists(reporterId)) throw new ApiException(ErrorCode.LOGIN_REQUIRED);

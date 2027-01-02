@@ -3,6 +3,7 @@ import { CircleCheck, Info } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { ApiError } from "../../shared/api/client";
 import {
+  checkAccount,
   currentMember,
   noteLoginRequired,
   useMember,
@@ -84,12 +85,15 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
-  const [blocked, setBlocked] = useState("");
+  const [blocked, setBlocked] = useState<"expired" | "changed" | null>(null);
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => pending.current?.abort(), []);
   function dismiss() {
     pending.current?.abort();
     close();
+    // 안내를 먼저 보여 준 뒤 갱신해야 명단과 함께 창이 사라져도 이유를 알 수 있다.
+    if (blocked === "changed" && currentMember()?.userId === reporter)
+      void checkAccount();
   }
   async function send(
     subject: ReportTarget,
@@ -117,16 +121,17 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
       if (cause instanceof ApiError && cause.status === 401) {
         // 세션을 바꾸면 신고 창을 연 참여자 메뉴도 사라진다. 통화 중에는 먼저 안내한다.
         if (useSession.getState().current) {
-          setBlocked("로그인이 풀렸어요. 방에서 나간 뒤 다시 로그인해 주세요.");
+          setBlocked("expired");
         } else {
           noteLoginRequired(cause);
           void navigate("/screens/login", { replace: true });
         }
       } else if (
         cause instanceof ApiError &&
-        cause.code === "ACCOUNT_UNAVAILABLE"
+        (cause.code === "ACCOUNT_UNAVAILABLE" ||
+          (cause.status === 403 && cause.code === "FORBIDDEN"))
       )
-        setBlocked("계정이 변경됐어요. 신고할 대상을 다시 선택해 주세요.");
+        setBlocked("changed");
       else setError(reportError(cause, subject));
     } finally {
       pending.current = null;
@@ -143,7 +148,11 @@ function Submission({ target, reporter, close }: Props & { reporter: string }) {
               신고가 접수됐어요.
             </p>
           ) : (
-            <p role="alert">{blocked}</p>
+            <p role="alert">
+              {blocked === "changed"
+                ? "계정이 변경됐어요. 신고할 대상을 다시 선택해 주세요."
+                : "로그인이 풀렸어요. 방에서 나간 뒤 다시 로그인해 주세요."}
+            </p>
           )}
           <footer className="cr-actions">
             <button type="button" className="cr-primary" onClick={dismiss}>

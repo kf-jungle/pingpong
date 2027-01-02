@@ -143,7 +143,7 @@ sequenceDiagram
 | **공통** |  |  |
 | `INVALID_REQUEST` | 422 | 필수 값 누락, 형식·범위 오류 |
 | `LOGIN_REQUIRED` | 401 | 로그인 세션이 없거나 만료됨. 로그인 화면으로 안내 |
-| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 같은 세션에서 중복으로 방 입장 |
+| `FORBIDDEN` | 403 | 권한 없음, 다른 방의 `room_token` 사용, 같은 세션에서 중복으로 방 입장, [R116](rest.md#report-create) 신고 창을 연 회원과 요청 시점의 세션 회원 불일치 |
 | `NOT_FOUND` | 404 | 대상이 없거나 삭제됨 |
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |

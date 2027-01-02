@@ -50,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(properties = "spring.application.name=report-test")
 @Import(TestcontainersConfiguration.class)
@@ -193,6 +194,12 @@ class ReportTests {
         assertThat(count()).isEqualTo(before);
     }
 
+    private String expectedBy(String body, int member) {
+        var fields = (ObjectNode) json.readTree(body);
+        fields.put("expected_user_id", "u_" + member);
+        return fields.toString();
+    }
+
     private String target(int member) {
         return user.replace("u_2", "u_" + member);
     }
@@ -233,11 +240,54 @@ class ReportTests {
     }
 
     @Test
+    @DisplayName("다른 탭에서 로그인 계정이 바뀌면 양쪽 모두 읽을 수 있는 글도 신고되지 않는다")
+    void switchedReporter() throws Exception {
+        addMessage();
+        db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_1','u_3')").update();
+        send(mvc, 3, message)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(count()).isZero();
+        send(mvc, 3, expectedBy(message, 3)).andExpect(status().isCreated());
+        assertThat(db.sql("SELECT reporter_id FROM reports").query(String.class).single())
+                .isEqualTo("u_3");
+    }
+
+    @Test
+    @DisplayName("신고자 불일치를 본인 신고나 게스트 여부보다 먼저 거절한다")
+    void reporterBeforeTarget() throws Exception {
+        rejected(expectedBy(target(1), 3), 403, "FORBIDDEN");
+        addRoom();
+        db.sql("UPDATE participants SET user_id=NULL,guest_id='g_2' WHERE participant_id='p_2'")
+                .update();
+        var participant = Files.readString(FIXTURES.resolve("voice-participant.request.json"));
+        rejected(expectedBy(participant, 3), 403, "FORBIDDEN");
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    @DisplayName("신고를 시작한 회원 번호는 비어 있지 않은 문자열로 반드시 보낸다")
+    void invalidExpectedUser() throws Exception {
+        String body =
+                """
+                {"target_type":"USER","target_id":"u_2","reason_code":"THREAT"}
+                """;
+        rejected(body, 422, "INVALID_REQUEST");
+        for (var value :
+                List.of("null", "\"\"", "\"   \"", "\"\\u00a0\"", "1", "true", "[]", "{}")) {
+            rejected(
+                    body.replace("{", "{\"expected_user_id\":" + value + ","),
+                    422,
+                    "INVALID_REQUEST");
+        }
+    }
+
+    @Test
     @DisplayName("N03·F07·F15·D04 소속 서버만 신고하고 중복을 거절하며 서버 삭제 후에도 신고가 남는다")
     void serverReport() throws Exception {
         rejected(server, 404, "NOT_FOUND");
         addServer();
-        send(mvc, 3, server).andExpect(status().isNotFound());
+        send(mvc, 3, expectedBy(server, 3)).andExpect(status().isNotFound());
         assertThat(count()).isZero();
         send(server).andExpect(status().isCreated());
         rejected(server, 409, "REPORT_DUPLICATE");
@@ -350,16 +400,16 @@ class ReportTests {
         }
         db.sql("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ('u_2','u_1')").update();
         insertMessage("dm_1");
-        send(mvc, 3, message)
+        send(mvc, 3, expectedBy(message, 3))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
         assertThat(count()).isZero();
         String body =
                 """
-                {"target_type":"USER","target_id":"u_2","reason_code":"HARASSMENT",
+                {"expected_user_id":"u_1","target_type":"USER","target_id":"u_2","reason_code":"HARASSMENT",
                  "context_type":"DM","context_channel_id":"dm_1"}
                 """;
-        send(mvc, 3, body).andExpect(status().isNotFound());
+        send(mvc, 3, expectedBy(body, 3)).andExpect(status().isNotFound());
         assertThat(count()).isZero();
         send(body).andExpect(status().isCreated());
         assertThat(db.sql("SELECT context_channel_id FROM reports").query(String.class).single())
@@ -525,7 +575,7 @@ class ReportTests {
     void nextLineOnly() throws Exception {
         String body =
                 """
-                {"target_type":"USER","target_id":"u_2","reason_code":"OTHER","description":"%s"}
+                {"expected_user_id":"u_1","target_type":"USER","target_id":"u_2","reason_code":"OTHER","description":"%s"}
                 """;
         rejected(body.formatted((char) 0x85), 422, "INVALID_REQUEST");
     }
@@ -554,14 +604,14 @@ class ReportTests {
     @DisplayName("F04·F09·F10·F11 본인·대상·사유·발생 위치·위조 필드를 거절한다")
     @ValueSource(
             strings = {
-                "{\"target_type\":\"USER\",\"target_id\":\"u_1\",\"reason_code\":\"THREAT\"}",
-                "{\"target_type\":\"VOICE\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\"}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"SPAM\"}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"OTHER\"}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"OTHER\",\"description\":\"  \"}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\",\"reporter_id\":\"u_3\"}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":0}",
-                "{\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\",\"context_type\":\"PARTY_VOICE\"}"
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_1\",\"reason_code\":\"THREAT\"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"VOICE\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"SPAM\"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"OTHER\"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"OTHER\",\"description\":\"  \"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\",\"reporter_id\":\"u_3\"}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":0}",
+                "{\"expected_user_id\":\"u_1\",\"target_type\":\"USER\",\"target_id\":\"u_2\",\"reason_code\":\"THREAT\",\"context_type\":\"PARTY_VOICE\"}"
             })
     void invalid(String body) throws Exception {
         rejected(body, 422, "INVALID_REQUEST");
@@ -572,7 +622,7 @@ class ReportTests {
     void descriptionLength() throws Exception {
         String body =
                 """
-                {"target_type":"USER","target_id":"u_2","reason_code":"OTHER","description":"%s"}
+                {"expected_user_id":"u_1","target_type":"USER","target_id":"u_2","reason_code":"OTHER","description":"%s"}
                 """;
         rejected(body.formatted("🐧".repeat(501)), 422, "INVALID_REQUEST");
         send(body.formatted("🐧".repeat(500))).andExpect(status().isCreated());
@@ -590,7 +640,7 @@ class ReportTests {
     @DisplayName("F06·F08 삭제·권한 없는 메시지는 숨기며 신고를 저장하지 않는다")
     void messageAccess() throws Exception {
         addMessage();
-        send(mvc, 3, message)
+        send(mvc, 3, expectedBy(message, 3))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
         assertThat(count()).isZero();
@@ -635,7 +685,7 @@ class ReportTests {
         addMessage();
         db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_1','u_3')").update();
         send(message).andExpect(status().isCreated());
-        send(mvc, 3, message).andExpect(status().isCreated());
+        send(mvc, 3, expectedBy(message, 3)).andExpect(status().isCreated());
         assertThat(count()).isEqualTo(2);
         String changed = message.replace("SPAM", "THREAT");
         rejected(changed, 409, "REPORT_DUPLICATE");
@@ -687,7 +737,9 @@ class ReportTests {
                         SELECT 's_1','u_'||i FROM generate_series(3,102) i
                         """)
                 .update();
-        assertThat(race(100, i -> send(mvc, i + 3, message))).hasSize(100).containsOnly(201);
+        assertThat(race(100, i -> send(mvc, i + 3, expectedBy(message, i + 3))))
+                .hasSize(100)
+                .containsOnly(201);
         assertThat(
                         db.sql(
                                         "SELECT count(distinct reporter_id) FROM reports WHERE target_message_id='m_1'")
@@ -965,7 +1017,9 @@ class ReportTests {
     @Test
     @DisplayName("100명이 같은 계정을 동시에 신고하면 각자 한 건씩 접수한다")
     void separateReporters() throws Exception {
-        assertThat(race(100, i -> send(mvc, i + 3, user))).containsOnly(201).hasSize(100);
+        assertThat(race(100, i -> send(mvc, i + 3, expectedBy(user, i + 3))))
+                .containsOnly(201)
+                .hasSize(100);
         assertThat(
                         db.sql("SELECT count(distinct reporter_id) FROM reports")
                                 .query(Integer.class)

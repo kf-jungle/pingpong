@@ -38,7 +38,7 @@ try {
   const send = async (
     reason,
     fixture,
-    { duplicate = false, messageId } = {},
+    { duplicate = false, messageId, reporter } = {},
   ) => {
     const before = page.url();
     await dialog.getByRole("radio", { name: reason, exact: true }).check();
@@ -60,6 +60,7 @@ try {
       readFileSync("../contracts/report/" + fixture + ".request.json", "utf8"),
     );
     if (messageId) body.target_id = messageId;
+    if (reporter) body.expected_user_id = reporter;
     expect(response.request().postDataJSON()).toEqual(body);
     if (duplicate) {
       await expect(dialog.getByRole("alert")).toContainText(
@@ -110,6 +111,64 @@ try {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+
+  // 첫 탭의 실제 회원 조회는 완료시키고, 신고 요청이 브라우저에서 나가기 직전에 멈춘다.
+  await open("/screens/channel-text?server_id=s_1&channel_id=c_1");
+  await flag.click();
+  await button("작성자").click();
+  await dialog.getByRole("radio", { name: "협박 및 위협" }).check();
+  await dialog.getByRole("textbox").fill("계정 전환 전 시험 설명");
+  const other = await context.newPage();
+  await other.goto(origin + "/api/v1/me");
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url === "/api/v1/reports" && init?.method === "POST") {
+        window.fetch = original;
+        await new Promise((resolve) => {
+          window.resumeReport = resolve;
+        });
+      }
+      return original(url, init);
+    };
+  });
+  const checked = page.waitForResponse(origin + "/api/v1/me");
+  await button("신고하기").click();
+  expect((await (await checked).json()).user_id).toBe("u_1");
+  await page.waitForFunction(() => typeof window.resumeReport === "function");
+
+  const switched = await other.evaluate(async (password) => {
+    const logout = await fetch("/api/v1/auth/logout", { method: "POST" });
+    const login = await fetch("/api/v1/auth/password/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "other@example.com", password }),
+    });
+    const me = await fetch("/api/v1/me");
+    return [logout.status, login.status, (await me.json()).user_id];
+  }, process.env.TEST_OTHER_PASSWORD);
+  expect(switched).toEqual([204, 200, "u_3"]);
+
+  const pending = page.waitForResponse(origin + "/api/v1/reports");
+  await page.evaluate(() => window.resumeReport());
+  const rejected = await pending;
+  expect(rejected.status()).toBe(403);
+  expect(rejected.request().postDataJSON().expected_user_id).toBe("u_1");
+  expect((await rejected.json()).code).toBe("FORBIDDEN");
+  await expect(dialog.getByRole("alert")).toContainText("계정이 변경");
+  await expect(button("신고하기")).toHaveCount(0);
+  await capture("account-changed");
+
+  // 두 번째 탭에서 로그인 API만 호출해 storage 이벤트가 없는 경우도 확인한다.
+  const refresh = page.waitForResponse(origin + "/api/v1/me");
+  await button("확인").click();
+  await expect(dialog).toHaveCount(0);
+  expect((await (await refresh).json()).user_id).toBe("u_3");
+  await flag.click();
+  await button("작성자").click();
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveValue("");
+  await send("괴롭힘 및 따돌림", "author", { reporter: "u_3" });
 } finally {
   await browser.close();
 }

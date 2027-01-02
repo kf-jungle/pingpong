@@ -1,4 +1,5 @@
 {
+  "expected_user_id": "u_1",
   "target_type": "SERVER",
   "target_id": "s_1",
   "reason_code": "ILLEGAL_ACTIVITY"

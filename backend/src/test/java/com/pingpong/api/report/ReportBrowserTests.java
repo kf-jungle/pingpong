@@ -6,6 +6,7 @@ import com.pingpong.api.TestcontainersConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
@@ -52,18 +54,25 @@ class ReportBrowserTests {
     }
 
     @Test
-    @DisplayName("웹에서 글과 작성자·서버·DM을 신고하고 중복 거절 후에는 추가로 저장하지 않는다")
+    @DisplayName("웹에서 글과 작성자·서버·DM을 신고하고 중복·계정 전환을 거절한 뒤 새 계정으로 다시 신고한다")
     void submitFromWeb() throws Exception {
+        var password = UUID.randomUUID().toString();
+        var hash = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(password);
         transaction.executeWithoutResult(tx -> {
             db.sql(
                             "INSERT INTO users(user_id,nickname,tag) VALUES ('u_1','여름','0123'), ('u_2','하늘','0456')")
+                    .update();
+            // 두 번째 탭의 회원도 같은 채널을 읽을 수 있어 접근 거절과 계정 불일치를 구분할 수 있다.
+            db.sql(
+                            "INSERT INTO users(user_id,nickname,tag,email,password_hash) VALUES ('u_3','구름','0789','other@example.com',?)")
+                    .param(hash)
                     .update();
             db.sql("INSERT INTO friendships(user_low_id,user_high_id) VALUES ('u_1','u_2')")
                     .update();
             db.sql("INSERT INTO servers(server_id,name,owner_user_id) VALUES ('s_1','주말 파티','u_2')")
                     .update();
             db.sql(
-                            "INSERT INTO server_members(server_id,user_id) VALUES ('s_1','u_1'), ('s_1','u_2')")
+                            "INSERT INTO server_members(server_id,user_id) VALUES ('s_1','u_1'), ('s_1','u_2'), ('s_1','u_3')")
                     .update();
             db.sql(
                             "INSERT INTO channels(channel_id,server_id,name,type) VALUES ('c_1','s_1','일반','text'), ('dm_1',null,null,'direct')")
@@ -97,6 +106,7 @@ class ReportBrowserTests {
                         .redirectErrorStream(true);
         command.environment().put("TEST_PORT", String.valueOf(port));
         command.environment().put("TEST_REPORTER", login(sessions));
+        command.environment().put("TEST_OTHER_PASSWORD", password);
         var proc = command.start();
         try {
             assertThat(proc.waitFor(90, TimeUnit.SECONDS)).isTrue();
@@ -106,8 +116,13 @@ class ReportBrowserTests {
         } finally {
             proc.destroyForcibly();
         }
+        assertThat(
+                        db.sql("SELECT count(*) FROM reports WHERE reason_code='THREAT'")
+                                .query(Integer.class)
+                                .single())
+                .isZero();
         assertThat(db.sql("SELECT count(*) FROM reports").query(Integer.class).single())
-                .isEqualTo(5);
+                .isEqualTo(6);
         assertThat(
                         db.sql(
                                         "SELECT message_snapshot FROM reports WHERE target_type='MESSAGE' ORDER BY target_message_id")
@@ -116,10 +131,10 @@ class ReportBrowserTests {
                 .containsExactly("채널 신고 테스트 메시지", "개인 대화 신고 테스트 메시지", "파티에 초대했어요.");
         assertThat(
                         db.sql(
-                                        "SELECT target_user_id FROM reports WHERE context_type='SERVER_CHAT' AND target_type='USER'")
+                                        "SELECT reporter_id FROM reports WHERE context_type='SERVER_CHAT' AND target_user_id='u_2' AND reason_code='HARASSMENT' AND description IS NULL")
                                 .query(String.class)
-                                .single())
-                .isEqualTo("u_2");
+                                .list())
+                .containsExactlyInAnyOrder("u_1", "u_3");
         assertThat(
                         db.sql("SELECT target_server_id FROM reports WHERE target_type='SERVER'")
                                 .query(String.class)

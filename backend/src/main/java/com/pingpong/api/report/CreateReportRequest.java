@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 record CreateReportRequest(
+        @NotNull @Schema(description = "신고 창을 연 회원 ID. 세션과 일치하는지 확인할 때만 사용") String expectedUserId,
         @NotNull TargetType targetType,
         @Nullable @Schema(description = "대상 ID. 음성 발언은 방 참여자 ID로 대신 지정할 수 있다") String targetId,
         @Nullable @Schema(description = "음성 발언 신고에만 사용하는 방 참여자 ID. target_id와 동시에 보낼 수 없다")
@@ -27,6 +28,7 @@ record CreateReportRequest(
 
     private static final Set<String> FIELDS =
             Set.of(
+                    "expected_user_id",
                     "target_type",
                     "target_id",
                     "target_participant_id",
@@ -41,11 +43,15 @@ record CreateReportRequest(
     static CreateReportRequest parse(JsonNode input) {
         if (!input.isObject() || !FIELDS.containsAll(input.propertyNames()))
             throw new IllegalArgumentException("신고 요청 형식 오류");
+        var expected = text(input, "expected_user_id");
+        if (expected == null || blank(expected))
+            throw new IllegalArgumentException("신고 창을 연 회원 ID 누락");
         var type = text(input, "target_type");
         var reason = text(input, "reason_code");
         var context = text(input, "context_type");
         if (type == null || reason == null) throw new IllegalArgumentException("신고 대상과 사유 누락");
         return new CreateReportRequest(
+                expected,
                 TargetType.valueOf(type),
                 text(input, "target_id"),
                 text(input, "target_participant_id"),
@@ -109,8 +115,7 @@ record CreateReportRequest(
                         && (!voiceReport() || targetParticipantId.isBlank()))
                 || !reasonCode.targets.contains(targetType)
                 || (targetType == USER && reporterId.equals(targetId))
-                || (reasonCode == ReasonCode.OTHER
-                        && (description == null || blankDescription(description)))
+                || (reasonCode == ReasonCode.OTHER && (description == null || blank(description)))
                 || (description != null
                         && description.codePointCount(0, description.length()) > 500)
                 || !validContext()) {
@@ -126,6 +131,7 @@ record CreateReportRequest(
 
     CreateReportRequest forMember(String userId) {
         return new CreateReportRequest(
+                expectedUserId,
                 USER,
                 userId,
                 null,
@@ -137,7 +143,7 @@ record CreateReportRequest(
     }
 
     // PostgreSQL의 공백 판정에는 Java isBlank()가 놓치는 NEL(U+0085)도 포함된다.
-    private static boolean blankDescription(String text) {
+    private static boolean blank(String text) {
         return text.codePoints()
                 .allMatch(c ->
                         Character.isWhitespace(c)

@@ -1,4 +1,5 @@
 {
+  "expected_user_id": "u_1",
   "target_type": "USER",
   "target_id": "u_2",
   "reason_code": "HARASSMENT"

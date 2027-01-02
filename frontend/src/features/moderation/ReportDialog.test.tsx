@@ -16,7 +16,12 @@ import server from "../../../../contracts/report/server.request.json";
 import user from "../../../../contracts/report/user.request.json";
 import voice from "../../../../contracts/report/voice-participant.request.json";
 import detail from "../../../../contracts/room/detail.response.json";
-import { setGuest, setMember, useAccount } from "../account/account";
+import {
+  currentMember,
+  setGuest,
+  setMember,
+  useAccount,
+} from "../account/account";
 import { fetchMe } from "../account/accountApi";
 import { ParticipantItem, VoiceReportProvider } from "../room/ParticipantItem";
 import { roomDetailSchema } from "../room/roomSchemas";
@@ -160,7 +165,7 @@ test("기타 사유는 공백과 501자를 거절하고 이모지 500자는 그�
 });
 
 test.each([
-  [403, "FORBIDDEN", "권한"],
+  [403, "ACCESS_DENIED", "권한"],
   [404, "NOT_FOUND", "삭제"],
   [409, "REPORT_DUPLICATE", "이미 신고한 메시지"],
   [422, "INVALID_REQUEST", "상세 설명"],
@@ -222,14 +227,52 @@ test.each([true, false])(
   },
 );
 
-test("다른 탭에서 회원이 바뀌면 제출 직전 중단한다", async () => {
-  show();
-  sessionUser = "u_4";
-  select("도배 및 광고");
-  submit();
-  await screen.findByText(/계정이 변경/);
-  expect(post).not.toHaveBeenCalled();
-});
+test.each(["확인", "닫기"])(
+  "다른 탭에서 회원이 바뀌면 제출 전 중단하고 %s 후 동기화한다",
+  async (dismiss) => {
+    show();
+    sessionUser = "u_4";
+    select("도배 및 광고");
+    submit();
+    await screen.findByText(/계정이 변경/);
+    expect(currentMember()?.userId).toBe(me.user_id);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(button(dismiss));
+    expect(close).toHaveBeenCalledOnce();
+    await waitFor(() => expect(currentMember()?.userId).toBe("u_4"));
+    expect(post).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["확인", "닫기"])(
+  "회원 조회 직후 계정이 변경되면 통화를 유지하고 %s 후 동기화한다",
+  async (dismiss) => {
+    sessionUser = "u_3";
+    setMember(await fetchMe());
+    openVoice();
+    select("욕설 및 비방");
+    describe("신고자 변경 시험");
+    post.mockImplementationOnce(async () => {
+      // 사전 회원 조회까지 일치했지만 서버가 신고를 받을 때는 다른 계정이다.
+      sessionUser = "u_4";
+      return Response.json({ code: "FORBIDDEN" }, { status: 403 });
+    });
+    submit();
+    await screen.findByText(/계정이 변경/);
+    expect(sent()).toEqual(
+      expect.objectContaining({ expected_user_id: "u_3" }),
+    );
+    expect(post).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "신고하기" })).toBeNull();
+    expect(screen.queryByText("신고가 접수됐어요.")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(useSession.getState().current).toBe(current);
+    expect(currentMember()?.userId).toBe("u_3");
+    fireEvent.click(button(dismiss));
+    await waitFor(() => expect(currentMember()?.userId).toBe("u_4"));
+    expect(post).toHaveBeenCalledOnce();
+  },
+);
 
 test.each(["닫기", "계정 변경"])(
   "두 번 눌러도 한 번만 전송하고 %s 후 늦은 성공을 무시한다",
