@@ -10,6 +10,10 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import me from "../../../../contracts/account/me.response.json";
 import author from "../../../../contracts/report/author.request.json";
+import authorMulti from "../../../../contracts/report/author-multi.request.json";
+import messageMulti from "../../../../contracts/report/message-multi.request.json";
+import serverMulti from "../../../../contracts/report/server-multi.request.json";
+import voiceMulti from "../../../../contracts/report/voice-multi.request.json";
 import receipt from "../../../../contracts/report/create.response.json";
 import message from "../../../../contracts/report/message.request.json";
 import server from "../../../../contracts/report/server.request.json";
@@ -93,7 +97,7 @@ function show(target: ReportTarget = chat) {
 }
 const button = (name: string) => screen.getByRole("button", { name });
 const select = (name: string) =>
-  fireEvent.click(screen.getByRole("radio", { name }));
+  fireEvent.click(screen.getByRole("checkbox", { name }));
 const describe = (value: string) =>
   fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 const submit = () => fireEvent.click(button("신고하기"));
@@ -136,8 +140,12 @@ test.each([false, true])(
   async (direct) => {
     show({ ...chat, direct });
     select("도배 및 광고");
+    select("욕설 및 비방");
     describe("입력했던 설명");
     fireEvent.click(button("작성자"));
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(
+      0,
+    );
     expect((button("신고하기") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
     select("괴롭힘 및 따돌림");
@@ -396,7 +404,7 @@ test("상대가 나가고 명단이 다시 연결되는 동안 입력과 전송 
     voice.description,
   );
   expect(
-    (screen.getByRole("radio", { name: "욕설 및 비방" }) as HTMLInputElement)
+    (screen.getByRole("checkbox", { name: "욕설 및 비방" }) as HTMLInputElement)
       .checked,
   ).toBe(true);
   submit();
@@ -461,4 +469,63 @@ test("개발용 신고 시안은 사유를 골라도 신고 API를 호출하지 
   expect(send.disabled).toBe(true);
   fireEvent.click(send);
   expect(post).not.toHaveBeenCalled();
+});
+
+test("메시지 사유는 모두 해제하면 제출할 수 없고 다시 선택하면 계약 순서로 한 번만 보낸다", async () => {
+  show();
+  select("도배 및 광고");
+  select("도배 및 광고");
+  expect(button("신고하기").hasAttribute("disabled")).toBe(true);
+  select("도배 및 광고");
+  select("욕설 및 비방");
+  submit();
+  await screen.findByText("신고가 접수됐어요.");
+  expect(post).toHaveBeenCalledOnce();
+  expect(sent()).toEqual(messageMulti);
+});
+
+test("서버 복수 사유에 기타가 있으면 공백 설명은 거부하고 해제하면 설명 없이 제출할 수 있다", async () => {
+  show({ kind: "SERVER", id: "s_1", label: "서버" });
+  select("불법 행위");
+  select("기타");
+  describe("  ");
+  expect(button("신고하기").hasAttribute("disabled")).toBe(true);
+  select("기타");
+  expect(button("신고하기").hasAttribute("disabled")).toBe(false);
+  select("기타");
+  describe(serverMulti.description);
+  submit();
+  await screen.findByText("신고가 접수됐어요.");
+  expect(sent()).toEqual(serverMulti);
+});
+
+test("작성자 사유가 일부 겹치면 선택을 보존하고 중복 항목만 빼서 단일 계약으로 재시도한다", async () => {
+  post.mockResolvedValueOnce(
+    Response.json({ code: "REPORT_DUPLICATE" }, { status: 409 }),
+  );
+  show();
+  fireEvent.click(button("작성자"));
+  select("욕설 및 비방");
+  select("괴롭힘 및 따돌림");
+  submit();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "겹치는 사유",
+  );
+  expect(sent()).toEqual(authorMulti);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  select("욕설 및 비방");
+  submit();
+  await screen.findByText("신고가 접수됐어요.");
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(post.mock.calls[1][1].body))).toEqual(author);
+});
+
+test("음성 복수 사유는 참여자와 방 정보만 포함하고 녹음과 자막은 보내지 않는다", async () => {
+  show(peer);
+  select("협박 및 위협");
+  select("욕설 및 비방");
+  describe(voiceMulti.description);
+  submit();
+  await screen.findByText("신고가 접수됐어요.");
+  expect(sent()).toEqual(voiceMulti);
 });

@@ -7,6 +7,7 @@ import {
   House,
   Plus,
   Settings,
+  ClipboardList,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -148,6 +149,16 @@ export function ServerSwitch({
                 <UserPlus className="ic" aria-hidden="true" />
                 서버에 초대
               </Link>
+              {member && (
+                <Link
+                  className="sy-item"
+                  to={serverScreen("review", current.serverId)}
+                  onClick={close}
+                >
+                  <ClipboardList className="ic" aria-hidden="true" />
+                  신고 목록
+                </Link>
+              )}
               {member && (
                 <button
                   type="button"

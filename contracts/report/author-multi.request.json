@@ -1,0 +1,11 @@
+{
+  "expected_user_id": "u_1",
+  "target_type": "USER",
+  "target_id": "u_2",
+  "context_type": "SERVER_CHAT",
+  "context_channel_id": "c_1",
+  "reason_codes": [
+    "ABUSIVE_LANGUAGE",
+    "HARASSMENT"
+  ]
+}

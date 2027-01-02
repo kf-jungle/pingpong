@@ -1,0 +1,10 @@
+{
+  "expected_user_id": "u_1",
+  "target_type": "SERVER",
+  "target_id": "s_1",
+  "reason_codes": [
+    "ILLEGAL_ACTIVITY",
+    "OTHER"
+  ],
+  "description": "테스트용 상세 설명"
+}

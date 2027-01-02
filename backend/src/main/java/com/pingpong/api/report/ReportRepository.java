@@ -7,9 +7,11 @@ import com.pingpong.api.report.CreateReportRequest.TargetType;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -159,6 +161,63 @@ class ReportRepository {
                 .isPresent();
     }
 
+    private static SqlArrayValue reasonArray(CreateReportRequest request) {
+        return new SqlArrayValue("text", request.reasons().stream().map(Enum::name).toArray());
+    }
+
+    private static final int PAGE_SIZE = 30;
+    private static final String REVIEW_FILTER =
+            """
+            context_server_id = :server AND expires_at > :now
+            AND context_type IN ('SERVER_CHAT', 'SERVER_VOICE') AND target_type IN ('USER', 'MESSAGE')
+            """;
+
+    ServerReportsResponse list(String serverId, @Nullable String before) {
+        var stamp = Timestamp.from(now());
+        // 페이지 기준도 조회 가능한 신고여야 한다. 다른 서버나 비공개 신고의 시각을 기준으로 삼지 않는다.
+        Timestamp cursor =
+                before == null
+                        ? null
+                        : db.sql(
+                                        "SELECT created_at FROM reports WHERE report_id = :before AND "
+                                                + REVIEW_FILTER)
+                                .param("before", before)
+                                .param("server", serverId)
+                                .param("now", stamp)
+                                .query(Timestamp.class)
+                                .optional()
+                                .orElseThrow(() -> new ApiException(ErrorCode.INVALID_REQUEST));
+        var rows =
+                db.sql(
+                                """
+                                SELECT report_id, target_type, created_at, coalesce(reason_codes, ARRAY[reason_code]) AS reasons
+                                FROM reports WHERE
+                                """
+                                        + REVIEW_FILTER
+                                        + """
+                                        AND (CAST(:cursor AS timestamptz) IS NULL OR (created_at, report_id) < (:cursor, :before))
+                                        ORDER BY created_at DESC, report_id DESC LIMIT :limit
+                                        """)
+                        .param("server", serverId)
+                        .param("now", stamp)
+                        .param("cursor", cursor)
+                        .param("before", before)
+                        .param("limit", PAGE_SIZE + 1)
+                        .query((rs, i) ->
+                                new ServerReportsResponse.Item(
+                                        rs.getString("report_id"), rs.getString("target_type"),
+                                        rs.getTimestamp("created_at").toInstant(),
+                                                List.of(
+                                                        (String[])
+                                                                rs.getArray("reasons").getArray())))
+                        .list();
+        boolean more = rows.size() > PAGE_SIZE;
+        return new ServerReportsResponse(
+                serverId,
+                more ? rows.subList(0, PAGE_SIZE) : rows,
+                more ? rows.get(PAGE_SIZE - 1).reportId() : null);
+    }
+
     boolean isDuplicate(String reporterId, CreateReportRequest request, Instant now) {
         if (request.targetType() == TargetType.MESSAGE) {
             return db.sql(
@@ -175,13 +234,13 @@ class ReportRepository {
                         """
                         SELECT 1 FROM reports
                         WHERE reporter_id = ? AND target_type = ? AND coalesce(target_user_id,target_server_id) = ?
-                          AND reason_code = ? AND created_at > ? LIMIT 1
+                          AND coalesce(reason_codes, ARRAY[reason_code]) && ? AND created_at > ? LIMIT 1
                         """)
                 .params(
                         reporterId,
                         request.targetType().name(),
                         request.targetId(),
-                        request.reasonCode().name(),
+                        reasonArray(request),
                         Timestamp.from(now.minus(Duration.ofMinutes(10))))
                 .query(Integer.class)
                 .optional()
@@ -216,9 +275,9 @@ class ReportRepository {
                             WHERE message_id = :message AND channel_id = :channel
                         )
                         INSERT INTO reports (reporter_id, target_type, target_user_id, target_server_id,
-                            reason_code, description, context_type, context_server_id, context_channel_id,
+                            reason_code, reason_codes, description, context_type, context_server_id, context_channel_id,
                             context_room_id, created_at, expires_at, target_message_id, message_author_id, message_snapshot)
-                        VALUES (:reporter, :target, :user, :server, :reason, :description, :context,
+                        VALUES (:reporter, :target, :user, :server, :reason, :reasons, :description, :context,
                             :serverContext, :channel, :room, :created, :expires, :message,
                             (SELECT author_id FROM evidence), (SELECT body FROM evidence))
                         ON CONFLICT (reporter_id, target_message_id) WHERE target_message_id IS NOT NULL
@@ -232,7 +291,8 @@ class ReportRepository {
                 .param(
                         "server",
                         request.targetType() == TargetType.SERVER ? request.targetId() : null)
-                .param("reason", request.reasonCode().name())
+                .param("reason", request.reasons().getFirst().name())
+                .param("reasons", request.reasons().size() == 1 ? null : reasonArray(request))
                 .param("description", request.description())
                 .param("context", context.type().name())
                 .param("serverContext", context.serverId())

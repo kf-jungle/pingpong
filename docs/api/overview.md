@@ -148,7 +148,7 @@ sequenceDiagram
 | `TOO_MANY_REQUESTS` | 429 | 짧은 시간에 너무 많이 시도 |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | **신고** | | |
-| `REPORT_DUPLICATE` | 409 | [R116](rest.md#report-create) 같은 회원이 같은 계정 또는 서버를 같은 사유로 10분 안에 다시 신고하거나, 같은 글의 기존 신고가 만료되기 전에 다시 신고함 |
+| `REPORT_DUPLICATE` | 409 | [R116](rest.md#report-create) 같은 회원이 같은 계정 또는 서버에 대해 10분 내 신고한 사유와 하나라도 겹치거나, 같은 글의 기존 신고가 만료되기 전에 다시 신고함 |
 | **계정** |  |  |
 | `LOGIN_FAILED` | 401 | Google 로그인 실패, 가입 대기가 없거나 만료됐거나 다른 탭의 가입으로 바뀜, 이메일·비밀번호 불일치 |
 | `PASSWORD_RESET_REQUIRED` | 403 | 비밀번호를 연속 5번 틀림. 비밀번호 찾기로 안내 |

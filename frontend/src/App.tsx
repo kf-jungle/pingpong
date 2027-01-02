@@ -19,6 +19,7 @@ import { UtteranceCheckCard } from "./features/glossary/UtteranceCheckCard";
 import { RoomScreen } from "./features/room/RoomScreen";
 import { ServerJoinScreen } from "./features/channel/ServerJoinScreen";
 import { serverInviteFromPath } from "./features/channel/serverInviteApi";
+import { ServerReports } from "./features/moderation/ServerReports";
 import { ServerMembers } from "./features/moderation/ServerMembers";
 import VoiceScreen from "./features/voice/VoiceScreen";
 import { WebScreen } from "./app/WebScreen";
@@ -61,6 +62,19 @@ function Routes() {
         <ServerJoinScreen key={serverInvite} code={serverInvite} />
       </>
     );
+  if (pathname === "/screens/review") {
+    const ids = new URLSearchParams(search).getAll("server_id");
+    if (ids.length || !import.meta.env.DEV) {
+      const reports = (
+        <ServerReports serverId={ids.length === 1 ? ids[0] : ""} />
+      );
+      return import.meta.env.DEV ? (
+        <AccountGate>{reports}</AccountGate>
+      ) : (
+        reports
+      );
+    }
+  }
   if (pathname === "/screens/members" || pathname === "/screens/roles") {
     const ids = new URLSearchParams(search).getAll("server_id");
     // 서버가 선택되지 않은 개발 화면만 기존 시안을 사용한다.

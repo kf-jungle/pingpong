@@ -41,13 +41,13 @@ class ReportBrowserTests {
     @Autowired JdbcClient db;
     @Autowired TransactionTemplate transaction;
 
-    private <S extends Session> String login(SessionRepository<S> store) {
+    private <S extends Session> String login(SessionRepository<S> store, String userId) {
         var session = store.createSession();
         session.setAttribute(
                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl(
                         UsernamePasswordAuthenticationToken.authenticated(
-                                "u_1", null, List.of(new SimpleGrantedAuthority("ROLE_USER")))));
+                                userId, null, List.of(new SimpleGrantedAuthority("ROLE_USER")))));
         session.setAttribute("id_changed_at", System.currentTimeMillis());
         store.save(session);
         return Base64.getEncoder().encodeToString(session.getId().getBytes(StandardCharsets.UTF_8));
@@ -105,7 +105,8 @@ class ReportBrowserTests {
                         .directory(new java.io.File("../frontend"))
                         .redirectErrorStream(true);
         command.environment().put("TEST_PORT", String.valueOf(port));
-        command.environment().put("TEST_REPORTER", login(sessions));
+        command.environment().put("TEST_REPORTER", login(sessions, "u_1"));
+        command.environment().put("TEST_OWNER", login(sessions, "u_2"));
         command.environment().put("TEST_OTHER_PASSWORD", password);
         var proc = command.start();
         try {
@@ -121,6 +122,12 @@ class ReportBrowserTests {
                                 .query(Integer.class)
                                 .single())
                 .isZero();
+        assertThat(
+                        db.sql(
+                                        "SELECT count(*) FROM reports WHERE target_message_id='m_1' AND reason_code='ABUSIVE_LANGUAGE' AND reason_codes=ARRAY['ABUSIVE_LANGUAGE','SPAM']::text[]")
+                                .query(Integer.class)
+                                .single())
+                .isOne();
         assertThat(db.sql("SELECT count(*) FROM reports").query(Integer.class).single())
                 .isEqualTo(6);
         assertThat(

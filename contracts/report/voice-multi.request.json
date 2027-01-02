@@ -1,0 +1,12 @@
+{
+  "expected_user_id": "u_1",
+  "target_type": "USER",
+  "target_participant_id": "p_2",
+  "description": "임시방 발언 신고 예시",
+  "context_type": "PARTY_VOICE",
+  "context_room_id": "room_1",
+  "reason_codes": [
+    "ABUSIVE_LANGUAGE",
+    "THREAT"
+  ]
+}
