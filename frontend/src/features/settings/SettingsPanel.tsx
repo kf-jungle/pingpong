@@ -1,3 +1,4 @@
+import { useAgentKey } from "./device";
 import { DisplayPanel, KeyPanel } from "./DevicePanels";
 import { NotificationSettings } from "./NotificationCenter";
 import { Link } from "react-router";
@@ -33,7 +34,6 @@ const options: Record<Setting, Record<string, string[]>> = {
     "민감한 표현": ["표시", "가리기"],
   },
   "set-agent": {
-    "에이전트 호출": ["단축키", "버튼"],
     "답변 언어": Object.values(languages),
   },
   "set-camera": { 카메라: ["시스템 기본값"], "영상 배경": ["없음", "흐리게"] },
@@ -53,6 +53,7 @@ const accountFields = [
 
 export function SettingsPanel({ id }: { id: Setting }) {
   const member = useMember();
+  const agentKey = useAgentKey();
   if (id === "set-display" || id === "set-keys")
     return (
       <div className="pg-s web-content">
@@ -77,6 +78,12 @@ export function SettingsPanel({ id }: { id: Setting }) {
   return (
     <div className="pg-s web-content">
       <AccountSettings id={id} />
+      {id === "set-agent" && (
+        <div className="web-settings">
+          <b>에이전트 호출 · {agentKey || "키 미지정"}</b>
+          <Link to="/screens/set-keys">호출 키 설정</Link>
+        </div>
+      )}
       {id === "set-privacy" && <RoomConsentSettings target="room" />}
       {id === "set-camera" && <div className="web-empty">카메라 미리보기</div>}
       {locked.length > 0 && (

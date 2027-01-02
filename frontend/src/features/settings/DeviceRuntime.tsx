@@ -218,6 +218,7 @@ export function DeviceRuntime() {
     }
     const changed = useRoomCall.subscribe((next, before) => {
       if (
+        next.call?.participantSid !== before.call?.participantSid ||
         next.call?.micOn !== before.call?.micOn ||
         next.call?.connection !== before.call?.connection
       ) {

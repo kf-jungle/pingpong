@@ -1,5 +1,6 @@
 import { partyListPath } from "../party/partyNavigation";
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
+import { useAgentKey } from "../settings/device";
 import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { restoreAccountVoice, useVoiceOwner } from "../voice/sample";
@@ -230,6 +231,7 @@ function Profile({
     };
   });
   const errorId = useId();
+  const agentKey = useAgentKey();
   const consentError = errors.terms_accepted || errors.ai_processing;
   return (
     <>
@@ -304,6 +306,13 @@ function Profile({
           </p>
         )}
       </fieldset>
+      {agentKey && (
+        <small>
+          통화 중 마이크가 켜진 상태에서 {agentKey} 키를 누르면 5초 안에 시작한
+          말의 첫 문장이 일반 대화여도 글로 변환되어 OpenAI로 전송될 수 있어요.
+          설정에서 호출 키를 바꾸거나 해제할 수 있어요.
+        </small>
+      )}
     </>
   );
 }

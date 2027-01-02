@@ -102,6 +102,7 @@ export function KeyPanel() {
   } = useDevice();
   const [error, setError] = useState("");
   const talkKey = useAudio((s) => s.talkKey);
+  const audioNotice = useAudio((s) => s.notice);
   const desktop = window.pingpongDesktop;
   const selected = effective(keys, talkKey);
   function pick(id: Action | null) {
@@ -119,7 +120,7 @@ export function KeyPanel() {
   useEffect(() => {
     if (!editing || editing === "ptt") return;
     const id = editing;
-    const cancel = () => useDevice.setState({ editing: null });
+    const cancel = () => pick(null);
     function capture(e: KeyboardEvent) {
       if (e.key === "Tab") return cancel();
       e.preventDefault();
@@ -226,6 +227,11 @@ export function KeyPanel() {
       <section>
         <h2>눌러서 말하기</h2>
         <TransmitMode />
+        {audioNotice && (
+          <p className="device-error" role="alert">
+            {audioNotice}
+          </p>
+        )}
       </section>
       <section className="shortcut-search">
         <b>메시지 검색</b>

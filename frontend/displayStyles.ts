@@ -33,6 +33,7 @@ for (const c of [
 ])
   ink[c] = "#f0f1f5";
 for (const c of [
+  "#555c6c",
   "#606777",
   "#626775",
   "#6b7180",
@@ -47,6 +48,7 @@ for (const c of [
 ])
   ink[c] = "#b6bbc8";
 for (const c of [
+  "#6200df",
   "#6600ff",
   "#6100ff",
   "#5800db",
@@ -68,7 +70,7 @@ export const displayStyles = {
     value: string;
     source?: { input: { file?: string } };
   }) {
-    const file = decl.source?.input.file ?? "";
+    const file = (decl.source?.input.file ?? "").replaceAll("\\", "/");
     if (!file.includes("/src/") || file.endsWith("appearance.css")) return;
     const { prop, value } = decl;
     if (/^(?:font|font-size|--fs(?:-\d+)?|--h1|--p)$/.test(prop)) {

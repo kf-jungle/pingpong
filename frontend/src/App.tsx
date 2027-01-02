@@ -87,7 +87,12 @@ function Routes() {
   }
   if (
     import.meta.env.DEV &&
-    (pathname === "/screens/set-display" || pathname === "/screens/set-keys")
+    [
+      "/screens/set-display",
+      "/screens/set-keys",
+      "/screens/set-voice",
+      "/screens/set-agent",
+    ].includes(pathname)
   )
     return <WebScreen />;
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;

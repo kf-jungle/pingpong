@@ -8,6 +8,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useAudio } from "../call/audioSettings";
+import { useTalkKey } from "../call/pushToTalk";
+import * as controls from "../room/roomCall";
+import * as settings from "../room/roomSettings";
+import { useRoomSession } from "../room/roomSession";
 import { useRoomCall } from "../room/roomCall";
 import { DeviceRuntime } from "./DeviceRuntime";
 import { KeyPanel, DisplayPanel } from "./DevicePanels";
@@ -26,10 +30,18 @@ import type { Member } from "../account/accountApi";
 afterEach(() => {
   cleanup();
   useRoomCall.setState({ call: null });
-  useAudio.setState({ transmit: "auto", talkKey: "", deafened: false });
+  useRoomSession.setState({ mySettings: null });
+  settings.useRoomSettings.setState({ pending: {} });
+  useAudio.setState({
+    notice: "",
+    transmit: "auto",
+    talkKey: "",
+    deafened: false,
+  });
   setGuest();
   localStorage.clear();
   delete window.pingpongDesktop;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -215,4 +227,198 @@ test("메시지 검색 버튼이 있는 대화에서만 검색을 열고 조합 
   expect(clicked).toHaveBeenCalledOnce();
   view.rerender(<DeviceRuntime />);
   expect(press("KeyF")).toBe(true);
+});
+
+const inCall = {
+  connection: "connected" as const,
+  participantSid: "here",
+  micOn: true,
+  interpretation: "off" as const,
+  speaking: [],
+  soundBlocked: false,
+  volumes: {},
+};
+const keyDown = (code: string) =>
+  fireEvent.keyDown(window, { key: code, code });
+
+test("일부 저장값이 깨져도 해제한 호출 키와 화면 설정은 복원한다", () => {
+  const keys = {
+    ...defaults,
+    agent: "",
+    mic: "CommandOrControl+Q",
+    overlay: "F10",
+  };
+  localStorage.setItem(
+    ownerKey(),
+    JSON.stringify({ theme: "dark", size: "large", keys }),
+  );
+  expect(readDevice(ownerKey())).toEqual({
+    theme: "dark",
+    size: "large",
+    keys: { ...defaults, agent: "" },
+  });
+});
+
+test("호출 성공 후 PTT 키를 안내하고 대기 중에는 마이크를 열지 않는다", async () => {
+  vi.useFakeTimers();
+  const wake = vi.spyOn(controls, "wakeRoomAgent").mockResolvedValue("ready");
+  useAudio.setState({ transmit: "press", talkKey: "KeyV" });
+  useRoomCall.setState({ call: inCall });
+  render(<DeviceRuntime />);
+  await act(async () => {
+    keyDown("F7");
+    keyDown("F7");
+  });
+  expect(wake).toHaveBeenCalledOnce();
+  expect(screen.getByRole("status").textContent).toContain("V 키");
+  expect(useTalkKey.getState().pressed).toBe(false);
+  act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+  expect(screen.queryByRole("status")).toBeNull();
+  wake.mockResolvedValueOnce("busy").mockRejectedValueOnce(new Error());
+  await act(async () => {
+    keyDown("F7");
+  });
+  expect(screen.getByRole("status").textContent).toContain("진행 중");
+  await act(async () => {
+    keyDown("F7");
+  });
+  expect(screen.getByRole("status").textContent).toContain("호출어");
+});
+
+test("호출 중 음소거했다가 다시 켜도 이전 응답으로 대기를 표시하지 않는다", async () => {
+  const wake = vi.spyOn(controls, "wakeRoomAgent").mockResolvedValue("ready");
+  useRoomCall.setState({ call: inCall });
+  render(<DeviceRuntime />);
+  await act(async () => {
+    keyDown("F7");
+    useRoomCall.setState({ call: { ...inCall, micOn: false } });
+    useRoomCall.setState({ call: inCall });
+  });
+  expect(wake).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("말하기 중 입력칸 이동, 단축키 편집, 재접속 직후에는 다시 누를 때까지 닫는다", () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  useAudio.setState({ transmit: "press", talkKey: "KeyV" });
+  useRoomCall.setState({ call: inCall });
+  render(
+    <>
+      <DeviceRuntime />
+      <input />
+    </>,
+  );
+  const pressed = () => useTalkKey.getState().pressed;
+  keyDown("KeyV");
+  expect(pressed()).toBe(true);
+  const field = screen.getByRole("textbox");
+  field.focus();
+  expect(pressed()).toBe(false);
+  keyDown("KeyV");
+  expect(pressed()).toBe(false);
+  field.blur();
+  keyDown("KeyV");
+  expect(pressed()).toBe(true);
+  act(() => useDevice.setState({ editing: "mic" }));
+  expect(pressed()).toBe(false);
+  act(() => useDevice.setState({ editing: null }));
+  keyDown("KeyV");
+  expect(pressed()).toBe(true);
+  act(() =>
+    useRoomCall.setState({ call: { ...inCall, connection: "reconnecting" } }),
+  );
+  expect(pressed()).toBe(false);
+  act(() => useRoomCall.setState({ call: inCall }));
+  fireEvent.keyDown(window, { code: "KeyV", repeat: true });
+  expect(pressed()).toBe(false);
+  keyDown("KeyV");
+  expect(pressed()).toBe(true);
+  fireEvent.keyUp(window, { code: "KeyV" });
+  expect(pressed()).toBe(false);
+});
+
+test("F9는 통역 저장 중에 중복 요청하지 않고 마이크는 지정한 키로만 제어한다", async () => {
+  const mic = vi.spyOn(controls, "setRoomMicrophone").mockResolvedValue();
+  const translate = vi
+    .spyOn(settings, "setRoomInterpretationEnabled")
+    .mockImplementation(() => {});
+  useRoomSession.setState({
+    mySettings: {
+      speakLang: "ko",
+      listenLang: "en",
+      interpretationOn: true,
+      voiceCloneOn: false,
+    },
+  });
+  useRoomCall.setState({ call: inCall });
+  render(<DeviceRuntime />);
+  keyDown("F9");
+  expect(translate).toHaveBeenCalledWith(false);
+  settings.useRoomSettings.setState({ pending: { interpretationOn: false } });
+  keyDown("F9");
+  expect(translate).toHaveBeenCalledOnce();
+  keyDown("F8");
+  expect(mic).not.toHaveBeenCalled();
+  await act(async () => {
+    await changeKeys({ ...defaults, mic: "F8" }, "mic");
+  });
+  keyDown("F8");
+  expect(mic).toHaveBeenCalledWith(false);
+});
+
+test("키 지정 실패 후 Esc를 누르면 오류가 사라지고 기존 키는 유지된다", async () => {
+  render(
+    <>
+      <DeviceRuntime />
+      <KeyPanel />
+    </>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /AI 에이전트 호출 단축키 F7/ }),
+  );
+  keyDown("F9");
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  keyDown("Escape");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(useDevice.getState().prefs.keys.agent).toBe("F7");
+});
+
+test("앱에서 입력칸으로 돌아오면 전역 말하기 키를 뗐다가 다시 눌러야 한다", async () => {
+  let send: (down: boolean) => void = () => {};
+  const watchKey = vi.fn().mockResolvedValue(true);
+  window.pingpongDesktop = {
+    call: vi.fn(),
+    watchKey,
+    onKey: (listener) => {
+      send = listener;
+    },
+  };
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  useAudio.setState({ transmit: "press", talkKey: "KeyV" });
+  useRoomCall.setState({ call: inCall });
+  render(
+    <>
+      <DeviceRuntime />
+      <input />
+    </>,
+  );
+  await act(async () => {
+    send(true);
+  });
+  expect(useTalkKey.getState().pressed).toBe(true);
+  const field = screen.getByRole("textbox");
+  field.focus();
+  expect(useTalkKey.getState().pressed).toBe(false);
+  field.blur();
+  send(true);
+  expect(useTalkKey.getState().pressed).toBe(false);
+  send(false);
+  send(true);
+  expect(useTalkKey.getState().pressed).toBe(true);
+  act(() => useRoomCall.setState({ call: { ...inCall, micOn: false } }));
+  expect(watchKey).toHaveBeenLastCalledWith(null);
+  send(true);
+  expect(useTalkKey.getState().pressed).toBe(false);
 });

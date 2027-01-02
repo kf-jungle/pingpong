@@ -65,7 +65,7 @@ function watchWindow(code: string) {
   function down(event: KeyboardEvent) {
     // Mac 브라우저는 Command를 함께 누르면 다른 키를 뗀 것을 알려 주지 않을 수 있다.
     if (event.key === "Meta") return cut();
-    if (event.code !== code || typing(code)) return;
+    if (event.code !== code || event.isComposing || typing(code)) return;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     event.preventDefault();
     // 닫힌 뒤에도 계속 누르고 있으면 반복 입력만 온다. 새로 눌러야 열린다.
@@ -80,6 +80,10 @@ function watchWindow(code: string) {
   function up(event: KeyboardEvent) {
     if (event.code === code) end(RELEASE_SECONDS);
   }
+  const focus = () => {
+    if (typing(code)) cut();
+  };
+  window.addEventListener("focusin", focus);
   window.addEventListener("keydown", down, true);
   window.addEventListener("keyup", up, true);
   window.addEventListener("blur", cut);
@@ -87,6 +91,7 @@ function watchWindow(code: string) {
   document.addEventListener("visibilitychange", hide);
   return () => {
     cut();
+    window.removeEventListener("focusin", focus);
     window.removeEventListener("keydown", down, true);
     window.removeEventListener("keyup", up, true);
     window.removeEventListener("blur", cut);
@@ -102,6 +107,13 @@ function watchKey(code: string) {
   let stopWindow: (() => void) | undefined;
   let held = false;
   let ignored = false;
+  function focus() {
+    if (held && !ignored && typing(code)) {
+      ignored = true;
+      release(0);
+    }
+  }
+  window.addEventListener("focusin", focus);
   app.onKey((down) => {
     if (stopped || stopWindow) return;
     if (!down) {
@@ -109,8 +121,10 @@ function watchKey(code: string) {
       release(RELEASE_SECONDS);
       return;
     }
-    if (!held) ignored = typing(code);
+    // 누른 채 입력칸으로 돌아오면 새로 누르기 전까지 다시 열지 않는다.
+    if (!held) ignored = false;
     held = true;
+    focus();
     if (!ignored) press();
   });
   void app
@@ -123,6 +137,7 @@ function watchKey(code: string) {
     });
   return () => {
     stopped = true;
+    window.removeEventListener("focusin", focus);
     stopWindow?.();
     release(0);
     void app.watchKey?.(null).catch(() => false);

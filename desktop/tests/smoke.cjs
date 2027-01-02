@@ -58,6 +58,23 @@ app.whenReady().then(async () => {
       await panel.webContents.executeJavaScript("document.body.innerText"),
       /안녕/,
     );
+    const desktop = (script) =>
+      win.webContents.executeJavaScript("window.pingpongDesktop." + script);
+    const captions = () =>
+      panel.webContents.executeJavaScript("document.body.innerText");
+    await desktop('agentStatus("press",5000)');
+    await wait(150);
+    assert.match(await captions(), /말하기 키를 누른 채/);
+    await desktop("agentStatus(null,0)");
+    await wait(150);
+    assert.doesNotMatch(await captions(), /말하기 키를 누른 채/);
+    assert.match(await captions(), /안녕/);
+    await desktop("toggleOverlay()");
+    await wait(150);
+    assert.ok(!panel.isVisible());
+    await desktop("toggleOverlay()");
+    await wait(150);
+    assert.ok(panel.isVisible());
     const { screen } = require("electron");
     let cursor = { x: -1, y: -1 };
     const actualCursor = screen.getCursorScreenPoint;

@@ -82,9 +82,14 @@
 .cr-ui .cr-dark,
 .cr-ui .cr-destructive {
   background: var(--cr-accent);
-  color: white;
+  color: light-dark(white, #171127);
   border-color: transparent;
   padding: 10px 20px;
+}
+.cr-ui .cr-dark,
+.cr-ui .cr-destructive,
+.cr-ui .cr-primary:hover:not(:disabled) {
+  color: white;
 }
 .cr-ui .cr-dark {
   background: #15171f;

@@ -201,11 +201,11 @@ class VoiceCommands:
         """부르기만 했다. 이어서 할 말은 새 명령일 수 있어 앞 질문의 ID를 붙이지 않는다."""
         self._turns[participant_id] = Turn(None, ended_at, ended_at + CALL_SECONDS)
 
-    def shortcut(self, participant_id: str, now: float) -> bool:
+    def shortcut(self, participant_id: str, now: float, elapsed: float) -> bool:
         # 이전 질문이나 이미 열린 5초 대기를 덮어쓰거나 연장하지 않는다.
         if self.turn_at(participant_id, now):
             return False
-        self._turns[participant_id] = Turn(None, now, now + CALL_SECONDS, shortcut=True)
+        self._turns[participant_id] = Turn(None, now, now + CALL_SECONDS - elapsed, shortcut=True)
         return True
 
     def cancel_shortcut(self, participant_id: str) -> None:

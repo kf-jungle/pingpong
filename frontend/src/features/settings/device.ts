@@ -24,7 +24,7 @@ export const defaults: Keys = {
 const allowed =
   /^(?:(?:CommandOrControl\+|Alt\+)(?:Shift\+)?[A-Z0-9]|F(?:[1-46-9]|10|1[3-9]|20))$/;
 const reserved =
-  /^(?:CommandOrControl\+(?:Shift\+)?[ABCFILNPRSTVWXYZ]|Alt\+(?:Shift\+)?[FS])$/;
+  /^(?:CommandOrControl\+(?:[DHKMOQU0-9]|(?:Shift\+)?[ABCFILNPRSTVWXYZ])|Alt\+(?:Shift\+)?[DFS])$/;
 const key = z
   .string()
   .refine((k) => !k || (allowed.test(k) && !reserved.test(k)));
@@ -50,7 +50,23 @@ export const ownerKey = () =>
 
 export function readDevice(owner: string): Preferences {
   try {
-    return schema.parse(JSON.parse(localStorage.getItem(owner) ?? "null"));
+    const saved = JSON.parse(localStorage.getItem(owner) ?? "null");
+    if (!saved || typeof saved !== "object") return initial;
+    // 한 키가 손상되거나 예약 키가 되어도 직접 해제한 호출 키는 되살리지 않는다.
+    if (!saved.keys || typeof saved.keys !== "object") return initial;
+    const keys = { ...defaults };
+    const taken = new Set<string>();
+    for (const id of ids) {
+      const parsed = key.safeParse(saved.keys?.[id]);
+      const value = parsed.success ? parsed.data : "";
+      keys[id] = taken.has(value) ? "" : value;
+      if (value) taken.add(value);
+    }
+    return {
+      theme: schema.shape.theme.catch("system").parse(saved.theme),
+      size: schema.shape.size.catch("normal").parse(saved.size),
+      keys,
+    };
   } catch {
     return initial;
   }
@@ -98,6 +114,11 @@ export function accelerator(e: KeyboardEvent) {
     (e.shiftKey ? "Shift+" : "") +
     base;
   return key.safeParse(k).success ? k : "";
+}
+export function useAgentKey() {
+  const keys = useDevice((s) => s.prefs.keys);
+  const talkKey = useAudio((s) => s.talkKey);
+  return label(effective(keys, talkKey).agent);
 }
 export function label(k: string) {
   return k

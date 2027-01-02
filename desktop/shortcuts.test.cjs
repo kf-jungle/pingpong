@@ -8,7 +8,7 @@ const base = {
   mic: "",
   overlay: "",
 };
-function setup() {
+function setup(available) {
   const registered = new Map();
   const events = [];
   const api = {
@@ -25,6 +25,7 @@ function setup() {
     api,
     (id, k) => events.push([id, k]),
     () => false,
+    available,
   );
   return { registered, keys, events };
 }
@@ -33,7 +34,17 @@ test("게임 키가 점유되거나 중복되면 기존 키를 유지하고 임�
   assert.deepEqual(keys.apply(base, false, true), []);
   assert.equal(registered.size, 0);
   assert.deepEqual(keys.apply(base, true, false), []);
-  for (const mic of ["F6", "F7", "CommandOrControl+F", "A", "F11", "Meta+Q"]) {
+  for (const mic of [
+    "F6",
+    "F7",
+    "CommandOrControl+F",
+    "CommandOrControl+Q",
+    "CommandOrControl+H",
+    "Alt+D",
+    "A",
+    "F11",
+    "Meta+Q",
+  ]) {
     assert.ok(keys.apply({ ...base, mic }, true, true).length);
     assert.deepEqual([...registered.keys()], ["F7", "F10", "F9"]);
   }
@@ -69,6 +80,25 @@ test("시작할 때 등록하지 못한 키가 있어도 다른 키를 먼저 �
     assert.deepEqual(keys.apply({ ...base, agent: "F6" }, true, "agent"), [
       "agent",
     ]);
+    assert.ok(registered.has("F8"));
+  } finally {
+    keys.clear();
+  }
+});
+
+test("다른 앱이 독점한 키는 등록 전에 거절하고 점유 해제 뒤 복구한다", () => {
+  let occupied = true;
+  const { keys, registered } = setup((key) => !(occupied && key === "F8"));
+  const next = { ...base, agent: "F8" };
+  try {
+    assert.deepEqual(keys.apply(base, true, false), []);
+    assert.deepEqual(keys.apply(next, true, "agent"), ["agent"]);
+    assert.ok(registered.has("F7") && !registered.has("F8"));
+    keys.clear();
+    assert.deepEqual(keys.apply(next, true, false), ["agent"]);
+    assert.ok(registered.has("F9") && registered.has("F10"));
+    occupied = false;
+    assert.deepEqual(keys.apply(next, true, false), []);
     assert.ok(registered.has("F8"));
   } finally {
     keys.clear();

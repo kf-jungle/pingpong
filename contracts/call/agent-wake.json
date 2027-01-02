@@ -1,5 +1,5 @@
 {
   "method": "agent.wake",
-  "payload": "PA_example",
+  "payload": { "participant_sid": "PA_example", "sent_at_ms": 1800000000000 },
   "responses": ["ready", "busy", "unavailable"]
 }

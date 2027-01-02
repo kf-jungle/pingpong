@@ -576,13 +576,36 @@ def test_단축키는_발신자_세션만_한번_열고_첫_문장을_보호한�
         app = call.app
         person = app._room.remote_participants["speaker"]
         person.kind = rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
-        request = rtc.RpcInvocationData("id", "speaker", person.sid, 5, contract["method"])
+        payload = {**contract["payload"], "participant_sid": person.sid}
+        request = rtc.RpcInvocationData("id", "speaker", json.dumps(payload), 5, contract["method"])
         ready, busy, unavailable = contract["responses"]
         assert app.wake(request) == unavailable
         track = Mock(muted=False)
         app._microphones["speaker"] = (track, Mock(aclose=AsyncMock()))
         assert app.wake(replace(request, caller_identity="one")) == unavailable
         assert app.wake(replace(request, payload="old")) == unavailable
+        for invalid in (
+            [],
+            {},
+            {**payload, "participant_sid": "old"},
+            {**payload, "sent_at_ms": True},
+        ):
+            assert app.wake(replace(request, payload=json.dumps(invalid))) == unavailable
+        for delay in (5000, 8000, -2000, 3000):
+            delayed = {**payload, "sent_at_ms": payload["sent_at_ms"] - delay}
+            response = app.wake(replace(request, payload=json.dumps(delayed)))
+            if delay == 3000:
+                assert response == ready
+                turn = app._commands.turn_at("speaker", time.monotonic())
+                assert turn and turn.until - turn.opened_at == pytest.approx(2)
+                app._cancel_shortcuts()
+                assert app.wake(request) == unavailable
+                payload["sent_at_ms"] += 100
+                clock.return_value += 100_000_000
+                request = replace(request, payload=json.dumps(payload))
+            else:
+                assert response == unavailable
+            assert not app._commands.turn_at("speaker", time.monotonic())
         track.muted = True
         assert app.wake(request) == unavailable
         track.muted = False
@@ -602,11 +625,15 @@ def test_단축키는_발신자_세션만_한번_열고_첫_문장을_보호한�
         app._muted(person, Mock(source=rtc.TrackSource.SOURCE_MICROPHONE))
         assert not app._commands.turn_at("speaker", time.monotonic())
 
-        assert app.wake(request) == ready
+        assert app.wake(request) == unavailable
+        payload["sent_at_ms"] += 100
+        clock.return_value += 100_000_000
+        assert app.wake(replace(request, payload=json.dumps(payload))) == ready
         call.answers = [_answer("done")]
         call.say("원음 꺼 줘. 핑퐁아, 방 코드 알려줘. 왼쪽!")
         await call.finish()
         assert call.sent[-1] == (None, "원음 꺼 줘.")
         assert call.translated == ["오른쪽이야!", "왼쪽!"]
 
-    _run(check)
+    with patch("time.time_ns", return_value=contract["payload"]["sent_at_ms"] * 1_000_000) as clock:
+        _run(check)

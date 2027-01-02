@@ -513,7 +513,10 @@ export function createLiveCall(
       return room.localParticipant.performRpc({
         destinationIdentity: workers[0].identity,
         method: "agent.wake",
-        payload: room.localParticipant.sid,
+        payload: JSON.stringify({
+          participant_sid: room.localParticipant.sid,
+          sent_at_ms: Date.now(),
+        }),
         responseTimeout: 8000,
       });
     },

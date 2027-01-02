@@ -5,6 +5,7 @@
 
 import asyncio
 import faulthandler
+import json
 import logging
 import time
 import uuid
@@ -48,6 +49,7 @@ from interpretation.stages.tts import SpeechStream, TtsRequest, TtsResult
 from interpretation.stages.voice import default_voice_id_for_number
 from interpretation.stages.voice_clone import VoiceClones
 from interpretation.voice_command import (
+    CALL_SECONDS,
     VERDICT_SECONDS,
     Reply,
     Speech,
@@ -86,11 +88,12 @@ LANGS_ATTRIBUTE_PREFIX = "interpretation_langs:"
 server = AgentServer(drain_timeout=1)
 
 
-@dataclass(frozen=True, eq=False)
+@dataclass(eq=False)
 class _Connection:
     """명단에서 빠졌다가 같은 SID로 돌아와도 이전 발화는 이어받지 않는다."""
 
     sid: str
+    shortcut_cutoff_ms: int = 0
 
 
 # 단계의 결과와, 그동안 남긴 진단 기록
@@ -275,11 +278,22 @@ class Interpreter:
         room.on("track_unsubscribed", self._on_track_unsubscribed)
         room.on("participant_connected", lambda _: self._update_listeners())
         room.on("participant_disconnected", lambda _: self._update_listeners())
+        room.on("reconnecting", self._cancel_shortcuts)
         room.on("reconnected", self._update_listeners)
         room.on("reconnected", self._resend_failures)
 
     def wake(self, request: rtc.RpcInvocationData) -> str:
         """LiveKit이 확인한 발신자의 현재 마이크에만 명령 대기를 연다."""
+        try:
+            data = json.loads(request.payload)
+        except (ValueError, RecursionError):
+            return "unavailable"
+        if not isinstance(data, dict) or type(data.get("sent_at_ms")) is not int:
+            return "unavailable"
+        # 지연된 요청이 도착한 시점부터 새로 5초를 열면 일반 대화가 명령으로 넘어간다.
+        age_ms = time.time_ns() // 1_000_000 - data["sent_at_ms"]
+        if not -1000 <= age_ms < CALL_SECONDS * 1000:
+            return "unavailable"
         identity = request.caller_identity
         participant = self._room.remote_participants.get(identity)
         connection = self._connections.get(identity)
@@ -289,7 +303,8 @@ class Interpreter:
             or participant.kind != rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
             or not connection
             or connection.sid != participant.sid
-            or request.payload != connection.sid
+            or data.get("participant_sid") != connection.sid
+            or data["sent_at_ms"] <= connection.shortcut_cutoff_ms
             or not self._played_state
             or identity not in self._played_state.participants
             or not mic
@@ -302,15 +317,25 @@ class Interpreter:
             for utterance in self._interpreting.values()
         ):
             return "busy"
-        if not self._commands.shortcut(identity, time.monotonic()):
+        if not self._commands.shortcut(identity, time.monotonic(), max(0, age_ms) / 1000):
             return "busy"
         return "ready"
+
+    def _cancel_shortcut(self, identity: str) -> None:
+        self._commands.cancel_shortcut(identity)
+        # 같은 SID로 음소거를 풀어도 이전에 보낸 요청을 뒤늦게 수락하지 않는다.
+        if connection := self._connections.get(identity):
+            connection.shortcut_cutoff_ms = time.time_ns() // 1_000_000
+
+    def _cancel_shortcuts(self) -> None:
+        for identity in self._connections:
+            self._cancel_shortcut(identity)
 
     def _muted(
         self, participant: rtc.RemoteParticipant, publication: rtc.RemoteTrackPublication
     ) -> None:
         if publication.source == rtc.TrackSource.SOURCE_MICROPHONE:
-            self._commands.cancel_shortcut(participant.identity)
+            self._cancel_shortcut(participant.identity)
 
     def watch(self, redis: Redis) -> None:
         self._start(
@@ -587,7 +612,7 @@ class Interpreter:
             self._stop_speaker(participant.identity)
 
     def _stop_speaker(self, identity: str) -> None:
-        self._commands.cancel_shortcut(identity)
+        self._cancel_shortcut(identity)
         if mic := self._microphones.pop(identity, None):
             self._start(mic[1].aclose())
         self._cancel_speech(identity)
