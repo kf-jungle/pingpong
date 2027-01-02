@@ -37,7 +37,10 @@ import {
 } from "./messageApi";
 import { RoomInviteCard } from "./RoomInviteCard";
 import { ChatComposer } from "./ChatComposer";
-import { emptyDraft, type Draft } from "./mentionDraft";
+import { ScheduleEditor, MySchedules, Attachment } from "./Schedule";
+import { useSearchPosition } from "./useSearchPosition";
+import { MessageFinder } from "./MessageFinder";
+import { emptyDraft, messageBody, type Draft } from "./mentionDraft";
 import { ChannelNotifications } from "../settings/NotificationCenter";
 import "./channelChat.css";
 import { MessageActions } from "./MessageActions";
@@ -70,11 +73,13 @@ export function ChatTools({
   );
 }
 export function ChannelChat({
+  title,
   nav,
   mentionsOnly,
   showAll,
   closed,
 }: {
+  title?: string;
   nav: Navigation;
   mentionsOnly: boolean;
   showAll: () => void;
@@ -91,6 +96,7 @@ export function ChannelChat({
       <section className="channel-chat" aria-label="개인 대화">
         <Timeline
           key={JSON.stringify([member.userId, id])}
+          title={title ?? "현재 대화"}
           user={member.userId}
           self={member.nickname}
           channel={id}
@@ -129,6 +135,7 @@ export function ChannelChat({
         showAll={showAll}
         self={member.nickname}
         user={p.userId}
+        title={title ?? selected.channelName ?? "현재 채널"}
         server={selected.serverId}
         channel={id}
         writable={selected.canWrite === true}
@@ -138,6 +145,7 @@ export function ChannelChat({
 }
 
 type Props = {
+  title: string;
   user: string;
   channel: string;
   server?: string;
@@ -176,6 +184,7 @@ type Outgoing = {
 };
 
 function Timeline({
+  title,
   channel,
   server,
   user,
@@ -277,6 +286,16 @@ function Timeline({
     [],
   );
   const [draft, change] = useState(emptyDraft);
+  const [planning, plan] = useState(false);
+  const [notice, announce] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => announce(""), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const { current, context, clear } = useSearchPosition({ user, channel });
+  const focusId = current?.id;
+  const contextItems = context.isError ? undefined : context.data;
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const sending = useRef(new Set<string>());
   const [below, setBelow] = useState(false);
@@ -318,10 +337,14 @@ function Timeline({
   const messages = useMemo(
     () =>
       mergeMessages(
-        history.data?.pages.flatMap((p) => p.items) ?? [],
-        live,
+        focusId
+          ? (contextItems ?? [])
+          : (history.data?.pages.flatMap((p) => p.items) ?? []),
+        focusId
+          ? live.filter((m) => contextItems?.some((v) => v.id === m.id))
+          : live,
       ).filter((m) => !deleted.has(m.id)),
-    [history.data, live, deleted],
+    [history.data, live, deleted, focusId, contextItems],
   );
   // 서버는 차단 해제를 알리지 않는다. 쓸 수 없다고 읽은 뒤에 글이 왔으면 풀렸을 수 있어 쓰기 권한만 다시 읽는다.
   // 대화 전체를 다시 읽으면 불러온 지난 글이 밀려 읽던 자리가 바뀐다.
@@ -364,6 +387,7 @@ function Timeline({
   const owner = members?.some((m) => m.userId === user && m.role === "owner");
   // 전송한 뒤 새 글이 와도 실패한 글은 처음 보낸 위치에 남긴다.
   const rows = useMemo(() => {
+    if (focusId) return messages as (ChatMessage | Outgoing)[];
     if (mentionsOnly)
       return messages.filter(
         (m) => !m.roomInvite && !m.joined && m.text.includes("<@" + user + ">"),
@@ -376,7 +400,7 @@ function Timeline({
       result.push(m);
     }
     return result.concat(outgoing.slice(i));
-  }, [messages, outgoing, mentionsOnly, user]);
+  }, [messages, outgoing, mentionsOnly, user, focusId]);
   function discard(id: string) {
     setOutgoing((items) => items.filter((item) => item.id !== id));
   }
@@ -422,6 +446,7 @@ function Timeline({
       after: messages.at(-1)?.seq ?? "0",
       createdAt: new Date().toISOString(),
     };
+    if (focusId) clear();
     pinned.current = true;
     showAll();
     change(emptyDraft);
@@ -431,10 +456,14 @@ function Timeline({
   useLayoutEffect(() => {
     pinned.current = true;
     anchor.current = null;
-  }, [mentionsOnly]);
+  }, [mentionsOnly, focusId]);
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
+    if (focusId) {
+      el.querySelector("[data-found]")?.scrollIntoView({ block: "center" });
+      return;
+    }
     const pages = history.data?.pages.length ?? 0;
     if (anchor.current && pages > previousPages.current) {
       el.scrollTop =
@@ -443,10 +472,10 @@ function Timeline({
     } else if (pinned.current || !previousPages.current)
       el.scrollTop = el.scrollHeight;
     previousPages.current = pages;
-  }, [rows, history.data]);
+  }, [rows, history.data, focusId]);
   function older() {
     const el = list.current;
-    if (!el || !history.hasNextPage || history.isFetching) return;
+    if (focusId || !el || !history.hasNextPage || history.isFetching) return;
     anchor.current = { height: el.scrollHeight, top: el.scrollTop };
     pinned.current = false;
     void history.fetchNextPage();
@@ -470,6 +499,45 @@ function Timeline({
     );
   return (
     <>
+      <div className="plan-tools">
+        {notice && (
+          <button role="status" onClick={() => announce("")}>
+            {notice} ×
+          </button>
+        )}
+        {current && (
+          <button onClick={clear}>
+            <ArrowDown size={14} />
+            최신 글로
+          </button>
+        )}
+        <MySchedules
+          user={user}
+          title={title}
+          channel={channel}
+          names={names}
+        />
+        <MessageFinder
+          user={user}
+          channel={channel}
+          server={server}
+          showAll={showAll}
+        />
+      </div>
+      {planning && (
+        <ScheduleEditor
+          channel={channel}
+          title={title}
+          initial={messageBody(draft)}
+          names={names}
+          close={() => plan(false)}
+          done={() => {
+            plan(false);
+            change(emptyDraft);
+            announce("예약했어요");
+          }}
+        />
+      )}
       {reloadFailed && (
         <div role="alert">
           최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
@@ -478,7 +546,7 @@ function Timeline({
           </button>
         </div>
       )}
-      {below && (
+      {!current && below && (
         <button
           className="chat-latest"
           onClick={() => {
@@ -503,7 +571,7 @@ function Timeline({
           if (el.scrollTop < 24 && !history.isFetchNextPageError) older();
         }}
       >
-        {history.hasNextPage && (
+        {!current && history.hasNextPage && (
           <button
             className="chat-older"
             onClick={older}
@@ -516,7 +584,15 @@ function Timeline({
                 : "이전 메시지 보기"}
           </button>
         )}
-        {!rows.length && (
+        {current &&
+          (context.isError || deleted.has(current.id) || context.isPending) && (
+            <p role="status">
+              {context.isPending
+                ? "메시지 위치를 찾고 있어요."
+                : "이 메시지를 더 이상 볼 수 없어요."}
+            </p>
+          )}
+        {!current && !rows.length && (
           <p className="chat-empty">
             {history.isPending
               ? "대화를 불러오는 중이에요."
@@ -555,6 +631,7 @@ function Timeline({
             <article
               key={m.id}
               className={mine ? "chat-mine" : ""}
+              data-found={m.id === focusId || undefined}
               data-local={local ? true : undefined}
             >
               <div aria-hidden="true" className="chat-avatar">
@@ -578,6 +655,10 @@ function Timeline({
                 ) : (
                   <Body text={m.text} names={names} user={user} />
                 )}
+                {"files" in m &&
+                  m.files?.map((file) => (
+                    <Attachment key={file.id} file={file} />
+                  ))}
                 {"authorId" in m && m.editedAt && <small>수정됨</small>}
                 {"authorId" in m && (!mine || !m.roomInvite) && (
                   <MessageActions
@@ -659,6 +740,7 @@ function Timeline({
           }
           draft={draft}
           change={change}
+          schedule={() => plan(true)}
           send={send}
         />
       ) : closed ? (

@@ -359,9 +359,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/pin` | 고정 해제 | Owner / DM 참여자 |
 | P0 | POST | `/files` | 파일 메타데이터 등록, S3 업로드 URL 발급 | User |
 | P0 | GET | `/files/{file_id}` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | Channel |
-| P1 | GET | `/messages/search` | 메시지 검색 (`q`, `author`, `channel`, 기간) | User |
+| P1 | GET | `/messages/search` | [원문·번역문 검색 및 예약 전송 규격](general/scheduled-search.md) | User |
 | P1 | POST | `/channels/{channel_id}/scheduled-messages` | 예약 전송 등록 | Channel |
 | P1 | GET | `/me/scheduled-messages` | 내 예약 목록 | User |
+| P1 | PATCH | `/me/scheduled-messages/{scheduled_id}` | 예약 본문·시각·첨부 수정 | 본인 |
 | P1 | DELETE | `/me/scheduled-messages/{scheduled_id}` | 예약 취소 | 본인 |
 | P1 | GET | `/gifs/search` | GIF 검색 (외부 서비스 중계) | User |
 | P1 | GET | `/stickers` | 스티커 목록 | User |

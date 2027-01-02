@@ -875,8 +875,38 @@ class MessageTests {
         invites.send(
                 new RoomInviteMessages.Command(
                         "dm_41", "u_a", UUID.randomUUID(), "inv_1", "r_1", "배그 스쿼드"));
+        runBrowser("integration/channel-chat.mjs");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PP113_BROWSER", matches = "1")
+    @DisplayName("두 브라우저에서 예약 변경·취소, 번역 검색·원문 이동, 앱 종료 후 실제 예약 수신")
+    void scheduleBrowser() throws Exception {
+        var original =
+                service.send(
+                                "u_a",
+                                "c_41",
+                                new SendMessageRequest(
+                                        "strategy", "strategy", null, null, null, null, null))
+                        .message();
+        translations.index(
+                "c_41",
+                original.messageId(),
+                original.createdAt(),
+                com.pingpong.api.common.Lang.KO,
+                "작전");
+        for (int i = 0; i < 52; i++)
+            service.send(
+                    "u_b",
+                    "c_41",
+                    new SendMessageRequest(
+                            "later-" + i, "연습 경기 " + (i + 1) + "회차", null, null, null, null, null));
+        runBrowser("integration/scheduled-search.mjs");
+    }
+
+    private void runBrowser(String path) throws Exception {
         var pb =
-                new ProcessBuilder("node", "integration/channel-chat.mjs")
+                new ProcessBuilder("node", path)
                         .directory(new java.io.File("../frontend"))
                         .redirectErrorStream(true);
         pb.environment().put("TEST_PORT", "" + port);
@@ -1119,5 +1149,225 @@ class MessageTests {
         } finally {
             ws.abort();
         }
+    }
+
+    @Autowired ScheduledDelivery delivery;
+    @Autowired com.pingpong.api.translation.TranslationSearchIndex translations;
+
+    private JsonNode chatApi(String cookie, String method, String path, Object body, int expected)
+            throws Exception {
+        var request =
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/" + path))
+                        .header("Cookie", "SESSION=" + cookie)
+                        .header("Content-Type", "application/json")
+                        .method(
+                                method,
+                                body == null
+                                        ? HttpRequest.BodyPublishers.noBody()
+                                        : HttpRequest.BodyPublishers.ofString(
+                                                json.writeValueAsString(body)))
+                        .build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return expected == 204 ? null : json.readTree(response.body());
+    }
+
+    private Map<String, Object> reservation(String text, String... files) {
+        return Map.of(
+                "request_id",
+                UUID.randomUUID(),
+                "send_at",
+                java.time.Instant.now().plusSeconds(180).toString(),
+                "text",
+                text,
+                "file_ids",
+                List.of(files));
+    }
+
+    private String reserve(String cookie, String channel, Object body) throws Exception {
+        return chatApi(cookie, "POST", "channels/" + channel + "/scheduled-messages", body, 200)
+                .get("scheduled_id")
+                .asString();
+    }
+
+    private JsonNode search(String cookie, String filters) throws Exception {
+        return chatApi(cookie, "GET", "messages/search?" + filters, null, 200).get("items");
+    }
+
+    private void dueNow() {
+        db.sql(
+                        "UPDATE scheduled_messages SET send_at=now()-interval '1 second' WHERE state='pending'")
+                .update();
+    }
+
+    @Test
+    @DisplayName("예약 재등록, 다른 사람의 취소, 수정과 동시 발송을 실제 DB로 확인한다")
+    void scheduleDispatch() throws Exception {
+        var payload = reservation("later", "gif_bounce");
+        var id = reserve(a, "c_41", payload);
+        assertThat(reserve(a, "c_41", payload)).isEqualTo(id);
+        assertThat(search(a, "server=s_41&q=later").size()).isZero();
+        String path = "me/scheduled-messages/" + id;
+        chatApi(b, "DELETE", path, null, 404);
+        var edit = new HashMap<>(reservation("changed", "sticker_nice"));
+        edit.put("revision", 1);
+        chatApi(a, "PATCH", path, edit, 200);
+        chatApi(a, "PATCH", path, edit, 422);
+        assertThat(chatApi(b, "GET", "me/scheduled-messages", null, 200).get("items").size())
+                .isZero();
+        var cancel = reserve(a, "c_41", reservation("cancelled"));
+        chatApi(a, "DELETE", "me/scheduled-messages/" + cancel, null, 204);
+        var queue = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, queue);
+        try {
+            dueNow();
+            var jobs =
+                    java.util.stream.IntStream.range(0, 5)
+                            .mapToObj(i -> CompletableFuture.runAsync(delivery::tick))
+                            .toList();
+            jobs.forEach(CompletableFuture::join);
+            assertThat(queue.poll(5, TimeUnit.SECONDS)).contains("changed", "sticker_nice");
+            delivery.tick();
+            var rows = call(b, "c_41", null, 200).get("items");
+            assertThat(rows.size()).isOne();
+            assertThat(rows.get(0).get("files").get(0).get("file_id").asString())
+                    .isEqualTo("sticker_nice");
+            chatApi(a, "DELETE", path, null, 404);
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("차단·쓰기 회수·기한 경과는 실패하고 그룹 DM의 GIF 단독 예약은 한 번만 보낸다")
+    void schedulePermissions() throws Exception {
+        createPair();
+        db.sql("INSERT INTO channels(channel_id,type) VALUES ('group_41','group')").update();
+        db.sql(
+                        "INSERT INTO dm_members(channel_id,user_id) VALUES ('group_41','u_a'),('group_41','u_b')")
+                .update();
+        reserve(b, "dm_41", reservation("blocked"));
+        reserve(b, "c_41", reservation("removed"));
+        reserve(b, "group_41", reservation("", "gif_bounce"));
+        reserve(b, "group_41", reservation("late"));
+        chatApi(b, "POST", "channels/c_42/scheduled-messages", reservation("notice"), 403);
+        chatApi(
+                b,
+                "POST",
+                "channels/c_41/scheduled-messages",
+                reservation("unsafe", "foreign"),
+                422);
+        db.sql("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES ('u_a','u_b')").update();
+        db.sql("DELETE FROM server_members WHERE user_id='u_b' AND server_id='s_41'").update();
+        db.sql("UPDATE scheduled_messages SET send_at=now()-interval '1 hour' WHERE body='late'")
+                .update();
+        db.sql("UPDATE scheduled_messages SET send_at=now() WHERE body<>'late'").update();
+        delivery.tick();
+        assertThat(call(a, "dm_41", null, 200).get("items").size()).isZero();
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isZero();
+        assertThat(call(a, "group_41", null, 200).get("items").size()).isOne();
+        var failures = chatApi(b, "GET", "me/scheduled-messages", null, 200).get("items");
+        assertThat(failures.size()).isEqualTo(3);
+        assertThat(failures.get(0).get("state").asString()).isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("원문과 번역문 검색은 같은 글을 한 번만 반환하고 편집·삭제·권한 회수를 반영한다")
+    void searchHistory() throws Exception {
+        createPair();
+        var m = call(a, "c_41", input("one", "Hello %_"), 201);
+        String id = m.get("message_id").asString();
+        var at = java.time.Instant.parse(m.get("created_at").asString());
+        assertThat(translations.index("c_41", id, at, com.pingpong.api.common.Lang.KO, "안녕 hello"))
+                .isTrue();
+        assertThat(
+                        search(
+                                        b,
+                                        "server=s_41&q=HELLO&author=u_a&from="
+                                                + at
+                                                + "&until="
+                                                + at.plusSeconds(1))
+                                .size())
+                .isOne();
+        assertThat(search(b, "server=s_41&q=hello&until=" + at).size()).isZero();
+        assertThat(search(b, "server=s_41&q=%EC%95%88%EB%85%95").size()).isOne();
+        assertThat(search(out, "server=s_41&q=hello").size()).isZero();
+        assertThat(search(b, "channel=c_41&q=%25_").size()).isOne();
+        call(a, "dm_41", input("two", "hello DM"), 201);
+        assertThat(search(b, "q=hello").size()).isOne();
+        assertThat(search(out, "q=hello").size()).isZero();
+        change(a, "c_41", id, "new", 200);
+        assertThat(translations.index("c_41", id, at, com.pingpong.api.common.Lang.KO, "stale"))
+                .isFalse();
+        assertThat(search(b, "server=s_41&q=hello").size()).isZero();
+        db.sql("DELETE FROM server_members WHERE user_id='u_b' AND server_id='s_41'").update();
+        assertThat(search(b, "server=s_41&q=new").size()).isZero();
+        change(a, "c_41", id, null, 204);
+        assertThat(search(a, "server=s_41&q=new").size()).isZero();
+    }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.pingpong.api.file.ReadyChatFile fileCheck;
+
+    @Test
+    @DisplayName("첨부는 예약과 발송 때 두 번 확인하고 거절된 경우 본문도 저장하지 않는다")
+    void scheduledFile() throws Exception {
+        var ready =
+                new com.pingpong.api.file.FileResponse(
+                        "f_test",
+                        "route.png",
+                        "image/png",
+                        123L,
+                        com.pingpong.api.file.FileStatus.READY);
+        when(fileCheck.requireReady("u_a", "c_41", "f_test")).thenReturn(ready);
+        reserve(a, "c_41", reservation("", "f_test"));
+        dueNow();
+        delivery.tick();
+        var rows = call(b, "c_41", null, 200).get("items");
+        assertThat(rows.size()).isOne();
+        assertThat(rows.get(0).get("files").get(0).get("file_id").asString()).isEqualTo("f_test");
+        reserve(a, "c_41", reservation("with file", "f_test"));
+        when(fileCheck.requireReady("u_a", "c_41", "f_test")).thenReturn(null);
+        dueNow();
+        delivery.tick();
+        assertThat(call(b, "c_41", null, 200).get("items").size()).isOne();
+        assertThat(
+                        chatApi(a, "GET", "me/scheduled-messages", null, 200)
+                                .get("items")
+                                .get(0)
+                                .get("state")
+                                .asString())
+                .isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("시각이 같은 결과도 페이지가 겹치지 않으며 채널별 읽기 거절은 검색 후보에서도 제외한다")
+    void searchPages() throws Exception {
+        for (int i = 0; i < 33; i++)
+            service.send(
+                    "u_a",
+                    "c_41",
+                    new SendMessageRequest("page" + i, "match", null, null, null, null, null));
+        db.sql("UPDATE messages SET created_at='2027-01-02 15:00:00+00' WHERE channel_id='c_41'")
+                .update();
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_42',true)")
+                .update();
+        call(a, "c_42", input("private", "match"), 201);
+        var first =
+                chatApi(
+                        b,
+                        "GET",
+                        "messages/search?server=s_41&q=match&from=2027-01-02T15:00:00Z",
+                        null,
+                        200);
+        assertThat(first.get("channels").size()).isOne();
+        assertThat(first.get("more").asBoolean()).isTrue();
+        var cursor = first.get("items").get(29).get("message_id").asString();
+        var rest = search(b, "server=s_41&q=match&before=2027-01-02T15:00:00Z&before_id=" + cursor);
+        assertThat(rest.size()).isEqualTo(3);
+        assertThat(rest.toString()).doesNotContain(cursor);
+        assertThat(search(b, "server=s_41&q=match&until=2027-01-02T15:00:00Z").size()).isZero();
+        chatApi(b, "GET", "messages/search?server=s_41&channel=c_42&q=match", null, 403);
     }
 }

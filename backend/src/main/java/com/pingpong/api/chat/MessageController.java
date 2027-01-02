@@ -148,27 +148,6 @@ class MessageController {
     }
 
     @Operation(
-            summary = "[P1] 메시지 검색 (q, author, channel, 기간)",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** User
-
-                    - 기간으로도 거른다. 기간 파라미터의 이름은 미정이다.
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @GetMapping("/messages/search")
-    void search(
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false) String q,
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
-                    String author,
-            @Parameter(description = "이름만 정해졌고 필수 여부는 미정") @RequestParam(required = false)
-                    String channel) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(
             summary = "[P2] 메시지 일괄 삭제",
             description =
                     """

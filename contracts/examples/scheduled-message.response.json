@@ -1,0 +1,10 @@
+{
+  "scheduled_id": "1db9a0b6-36e3-40f8-bbb5-812073d29f27",
+  "channel_id": "c_41",
+  "text": "출발합니다",
+  "send_at": "2027-01-03T00:00:00Z",
+  "file_ids": ["sticker_nice"],
+  "revision": 1,
+  "state": "pending",
+  "destination": null
+}

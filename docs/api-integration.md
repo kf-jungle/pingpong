@@ -12,10 +12,10 @@
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
 | [지호](#지호) | 27 | 8 | 3 | 38 |
-| [상철](#상철) | 19 | 17 | 6 | 42 |
-| [소희](#소희) | 12 | 8 | 3 | 23 |
+| [상철](#상철) | 19 | 18 | 6 | 43 |
+| [소희](#소희) | 12 | 9 | 3 | 24 |
 | [영민](#영민) | 23 | 10 | 11 | 44 |
-| REST 전체 | 81 | 43 | 23 | 147 |
+| REST 전체 | 81 | 45 | 23 | 149 |
 
 ## 함께 확인할 흐름
 
@@ -139,10 +139,11 @@
 | X | R088 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/pin` | `channel-text` | 고정 해제 | — |
 | O | R019 | P1 | `GET /me/notification-settings` | `set-notify` | 알림 설정 조회 | 12/31 로컬 Chromium·Spring 조회 실패 후 재시도, 재접속 시 소속·설정·최신 순번 복원 |
 | O | R020 | P1 | `PATCH /me/notification-settings` | `set-notify` | 전체·서버·채널별 알림 수정 | 12/31 저장 실패 시 이전 값 유지, 재시도로 채널 무음과 개인 멘션 예외 저장 후 재접속 검증. 01/02 대화 하나만 끄고 다시 켜기 |
-| X | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | — |
-| X | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | — |
-| X | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | — |
-| X | R094 | P1 | `DELETE /me/scheduled-messages/{scheduled_id}` | `schedule` | 예약 취소 | — |
+| O | R091 | P1 | `GET /messages/search` | `search` | 메시지 검색 (q, author, channel, 기간) | [01/03 로컬](../frontend/src/features/chat/PP-113-design.md) 원문·번역 테스트 자료 검색과 원문 이동, 접근 거절. PP-62 실제 번역 생성 대기 |
+| O | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | [01/03 로컬](../frontend/src/features/chat/PP-113-design.md) 시간대·내장 미디어 등록, 파일 오류 처리. PP-51 실파일 대기 |
+| O | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | [01/03 로컬](../frontend/src/features/chat/PP-113-design.md) 본인 목록과 타 계정 분리 |
+| O | R094 | P1 | `DELETE /me/scheduled-messages/{scheduled_id}` | `schedule` | 예약 취소 | [01/03 로컬](../frontend/src/features/chat/PP-113-design.md) 취소 후 미발송, 타인 거절 |
+| O | R150 | P1 | `PATCH /me/scheduled-messages/{scheduled_id}` | `schedule` | 예약 수정 | [01/03 로컬](../frontend/src/features/chat/PP-113-design.md) 시각·본문 수정과 오래된 버전 거절 |
 | X | R095 | P1 | `GET /gifs/search` | `channel-text` | GIF 검색 (외부 서비스 중계) | — |
 | X | R096 | P1 | `GET /stickers` | `channel-text` | 스티커 목록 | — |
 | X | R119 | P2 | `GET /servers/{server_id}/automod` | `automod` | 자동 관리 규칙 조회 | — |

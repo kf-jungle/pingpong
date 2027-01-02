@@ -2,7 +2,7 @@ package com.pingpong.api.file;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-enum FileStatus {
+public enum FileStatus {
     @JsonProperty("pending")
     PENDING,
 

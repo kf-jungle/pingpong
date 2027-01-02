@@ -502,6 +502,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 <ChannelPermissions server={server} />
               ) : chat || (navigation.direct && member) ? (
                 <ChannelChat
+                  title={heading ?? undefined}
                   nav={navigation}
                   mentionsOnly={mentionsOnly}
                   showAll={() => setMentionsFor(null)}
