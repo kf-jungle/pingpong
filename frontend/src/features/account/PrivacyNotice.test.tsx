@@ -32,6 +32,14 @@ test("개인정보 안내는 로그인 확인이나 방 연결 없이 바로 열
   expect(
     screen.getByRole("row", { name: /목소리 샘플.*방이 모두 빌 때까지/ }),
   ).toBeDefined();
+  expect(
+    screen.getByRole("row", {
+      name: /통화 중 자동 등록.*3초.*이번 방에서만.*삭제/,
+    }),
+  ).toBeDefined();
+  expect(
+    screen.getByText(/자동 등록에 따로 동의해 모은 3초를 제외/),
+  ).toBeDefined();
   for (const name of [
     /채팅과 개인 메시지.*삭제할 때까지/,
     /파티 초대.*초대 기록은 남음/,

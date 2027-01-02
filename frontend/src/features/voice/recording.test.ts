@@ -1,56 +1,47 @@
 import { expect, it } from "vitest";
-import { splitRecording } from "./recording";
+import { trimRecording } from "./recording";
 
-// 16kHz 모노 PCM을 20ms 프레임 단위로 만든다.
-function recording(...frames: number[]) {
-  const samples = new Float32Array(frames.reduce((a, b) => a + b, 0) * 320);
-  let offset = 0;
-  frames.forEach((length, i) => {
-    const end = offset + length * 320;
-    if (i % 2) samples.fill(i / 10, offset, end);
-    offset = end;
-  });
-  return samples;
-}
+const frame = 320;
+const second = 16000;
 
-it("앞뒤 무음과 짧은 단어 사이 쉼을 제외하고 긴 두 쉼에서 순서대로 나눈다", () => {
-  const samples = recording(40, 25, 5, 20, 20, 35, 30, 30, 50);
-  const clips = splitRecording(samples);
-  expect(clips.map((clip) => clip.length)).toEqual([24000, 19200, 19200]);
-  const trimmed = samples.slice(25 * 320, -35 * 320);
-  const joined = new Float32Array(trimmed.length);
-  let offset = 0;
-  for (const clip of clips) {
-    joined.set(clip, offset);
-    offset += clip.length;
-  }
-  expect(joined.every((value, i) => value === trimmed[i])).toBe(true);
+it("한 문장을 쉬지 않고 읽어도 분할하거나 무음을 추가하지 않는다", () => {
+  const samples = new Float32Array(second * 3).fill(0.1);
+  expect(trimRecording(samples)).toEqual(samples);
 });
 
-it("세 구간이 각각 최소·최대 표본 수에 걸쳐 있어도 허용한다", () => {
-  const clips = splitRecording(recording(0, 15, 20, 630, 20, 15));
-  expect(clips.map((clip) => clip.length)).toEqual([8000, 208000, 8000]);
+it("앞뒤의 긴 침묵만 300ms씩 남기고 문장 안의 쉼과 말소리는 그대로 둔다", () => {
+  const samples = new Float32Array(second * 12);
+  samples.fill(0.1, second, second * 2);
+  samples.fill(-0.2, second * 3, second * 4);
+  const margin = 15 * frame;
+  expect(trimRecording(samples)).toEqual(
+    samples.slice(second - margin, second * 4 + margin),
+  );
 });
 
-it("무음이면 입력이 없다고 알린다", () => {
-  expect(() => splitRecording(recording(150))).toThrow("NO_INPUT");
+it("2초 미만의 녹음은 전송 전에 거절한다", () => {
+  const samples = new Float32Array(2 * second - 1).fill(0.1);
+  expect(() => trimRecording(samples)).toThrow("TOO_SHORT");
 });
 
-it.each([
-  ["쉬지 않고 읽음", [40, 120, 40]],
-  ["한 번만 쉬어 읽음", [0, 50, 25, 50]],
-  ["첫 구간이 너무 짧음", [0, 14, 20, 50, 20, 50]],
-  ["중간 구간이 너무 김", [0, 30, 20, 631, 20, 30]],
-] as const)("%s 조건에서 임의로 세 구간을 만들지 않는다", (_, frames) => {
-  expect(() => splitRecording(recording(...frames))).toThrow("NO_PAUSES");
+it("서버와 같은 PCM16 경계로 20ms 구간 25개를 검사한다", () => {
+  const samples = new Float32Array(second * 2);
+  expect(() => trimRecording(samples)).toThrow("NO_INPUT");
+  samples.fill(412 / 32767);
+  expect(() => trimRecording(samples)).toThrow("NO_INPUT");
+  samples.fill(413 / 32767, 0, 24 * frame);
+  expect(() => trimRecording(samples)).toThrow("NO_INPUT");
+  samples.fill(-413 / 32767, 30 * frame, 31 * frame);
+  expect(trimRecording(samples)).toHaveLength(second * 2);
 });
 
-it("세 문장을 읽고 18초 자동 종료까지 기다려도 끝 무음을 정리한다", () => {
-  const clips = splitRecording(recording(0, 75, 25, 75, 25, 75, 625));
-  expect(clips.map((clip) => clip.length)).toEqual([27840, 32000, 32960]);
-  for (const clip of clips) {
-    expect(clip.length).toBeGreaterThanOrEqual(24000);
-    expect(clip.length).toBeLessThanOrEqual(208000);
-    expect(clip.filter((sample) => sample !== 0)).toHaveLength(24000);
-  }
-});
+it.each([0, 175])(
+  "말소리가 %i번째 프레임부터 시작해도 원본에서 최소 2초를 보존한다",
+  (start) => {
+    const samples = new Float32Array(second * 4 + 67);
+    samples.fill(0.25, start * frame, (start + 25) * frame);
+    const clip = trimRecording(samples);
+    expect(clip.length).toBeGreaterThanOrEqual(second * 2);
+    expect(clip.filter((value) => value === 0.25)).toHaveLength(frame * 25);
+  },
+);

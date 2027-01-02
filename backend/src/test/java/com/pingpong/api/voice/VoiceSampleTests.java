@@ -31,7 +31,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "VOICE_CLONE_WORKER_TOKEN=local-only-clone-contract-test-token")
+        properties = {
+            "VOICE_CLONE_WORKER_TOKEN=local-only-clone-contract-test-token",
+            "VOICE_EMBEDDING_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        })
 class VoiceSampleTests {
     @Autowired VoiceSampleService samples;
     @Autowired VoiceNotifications notifications;
@@ -42,6 +45,7 @@ class VoiceSampleTests {
     @Autowired JdbcTemplate db;
     @Autowired JsonMapper json;
     @MockitoBean VoiceStorage storage;
+    @MockitoBean VoiceEmbeddingClient encoder;
     @MockitoBean VoiceTranscriber transcriber;
     @Autowired com.pingpong.api.auth.RoomTokenService tokens;
     @Autowired org.springframework.data.redis.core.StringRedisTemplate redis;
@@ -53,7 +57,7 @@ class VoiceSampleTests {
     private static final CurrentUser guest =
             new CurrentUser(CurrentUser.Type.GUEST, null, "g_test");
     private static final CreateVoiceSampleRequest input =
-            new CreateVoiceSampleRequest("voice.wav", "audio/wav", 208044L);
+            new CreateVoiceSampleRequest("voice.wav", "audio/wav", 208044L, null);
 
     @BeforeEach
     void setup() {
@@ -227,7 +231,7 @@ class VoiceSampleTests {
         join(id);
         when(profiles.enabled()).thenReturn(true);
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
-        when(model.previewProfile(any())).thenReturn(new byte[] {2});
+        when(model.previewProfile(any(), eq("안녕하세요. 준비되면 함께 출발해요."))).thenReturn(new byte[] {2});
         samples.preview(guest, id);
         var registered = registry.active(id).orElseThrow();
         db.update(
@@ -539,7 +543,7 @@ class VoiceSampleTests {
                                 me, new RoomVoiceController.Selection(id, true, false), token))
                 .hasMessage("VOICE_CLONE_UNAVAILABLE");
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
-        when(model.previewProfile(any()))
+        when(model.previewProfile(any(), eq("안녕하세요. 준비되면 함께 출발해요.")))
                 .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
                 .thenReturn(new byte[] {2});
         assertThatThrownBy(() -> samples.preview(guest, id)).hasMessage("VOICE_CLONE_UNAVAILABLE");
@@ -557,13 +561,13 @@ class VoiceSampleTests {
         join(id);
         when(profiles.enabled()).thenReturn(true);
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
-        when(model.previewProfile(any())).thenReturn(new byte[] {2});
+        when(model.previewProfile(any(), eq("안녕하세요. 준비되면 함께 출발해요."))).thenReturn(new byte[] {2});
         samples.preview(guest, id);
         var registration = registry.active(id).orElseThrow();
         db.update("UPDATE voice_uploads SET preview_after=NULL WHERE sample_id=?", id);
         samples.preview(guest, id);
         verify(profiles).register(registration, new byte[] {1});
-        verify(model, times(2)).previewProfile(registration);
+        verify(model, times(2)).previewProfile(registration, "안녕하세요. 준비되면 함께 출발해요.");
         verify(storage).reference(eq(id), anyLong());
         String check =
                 Files.readString(Path.of("../contracts/voice/check.request.json"))
@@ -603,7 +607,7 @@ class VoiceSampleTests {
         var id = samples.create(guest, input).voiceSampleId();
         when(profiles.enabled()).thenReturn(true);
         when(storage.reference(eq(id), anyLong())).thenReturn(new byte[] {1});
-        when(model.previewProfile(any()))
+        when(model.previewProfile(any(), eq("안녕하세요. 준비되면 함께 출발해요.")))
                 .thenAnswer(call -> {
                     assertThat(registry.active(id)).isEmpty();
                     throw new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE);
@@ -612,7 +616,7 @@ class VoiceSampleTests {
         var registration = org.mockito.ArgumentCaptor.forClass(java.util.UUID.class);
         var order = inOrder(profiles, model);
         order.verify(profiles).register(registration.capture(), any());
-        order.verify(model).previewProfile(registration.getValue());
+        order.verify(model).previewProfile(registration.getValue(), "안녕하세요. 준비되면 함께 출발해요.");
         order.verify(profiles).delete(registration.getValue());
         assertThat(registry.active(id)).isEmpty();
         verify(model, never()).synthesize(any(), anyString(), anyString());
@@ -974,5 +978,662 @@ class VoiceSampleTests {
         assertThat(samples.status(me).state()).isEqualTo("collecting");
         notifications.notifyOwners(id);
         verify(publisher).publishVoiceCloneStatus("voice_test", "p_1", status);
+    }
+
+    @Autowired RoomEnrollment automatic;
+
+    @Nested
+    @DisplayName("통화에서 한 번만 등록하는 임시 목소리")
+    class Automatic {
+        private final com.pingpong.api.auth.RoomParticipant me =
+                new com.pingpong.api.auth.RoomParticipant("voice_test", "p_1");
+        private String token;
+
+        @BeforeEach
+        void enter() {
+            db.update(
+                    "INSERT INTO rooms (room_id,name,game,capacity,visibility) VALUES ('voice_test','테스트','game',3,'private')");
+            db.update(
+                    """
+                    INSERT INTO participants (participant_id, room_id, guest_id, number,nickname,is_host,
+                         speak_lang,listen_lang,interpretation_on,voice_clone_on,
+                         transcript_consent,ai_processing_consent,voice_sample_consent)
+                    VALUES ('p_1','voice_test','g_test',1,'A',true,'ko','en',true,false,false,true,false),
+                           ('p_auto_listener','voice_test','g_listener',2,'B',false,'en','ko',true,false,false,true,false)
+                    """);
+            token = tokens.issueTokens(me.roomId(), me.participantId()).roomToken();
+        }
+
+        @AfterEach
+        void removeMember() {
+            db.update("DELETE FROM participants WHERE participant_id='p_1'");
+            db.update("DELETE FROM users WHERE user_id='auto_member'");
+        }
+
+        HttpResponse<String> send(String method, String suffix, String body) throws Exception {
+            var request =
+                    HttpRequest.newBuilder(
+                                    URI.create(
+                                            "http://localhost:"
+                                                    + port
+                                                    + "/api/v1/rooms/voice_test/participants/me/voice-sample/automatic"
+                                                    + suffix))
+                            .header("Authorization", "Bearer " + token)
+                            .header("Content-Type", "application/json")
+                            .method(method, HttpRequest.BodyPublishers.ofString(body))
+                            .build();
+            return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        }
+
+        byte[] automaticSignal() {
+            byte[] signal = new byte[(int) VoiceAudio.AUTOMATIC_BYTES];
+            var buffer = java.nio.ByteBuffer.wrap(signal).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            for (int i = 44; i < signal.length; i += 2) {
+                buffer.putShort(i, (short) (6000 * Math.sin((i - 44) * Math.PI * 220 / 16000)));
+            }
+            return signal;
+        }
+
+        String collect() {
+            String id = automatic.begin(me, token, null).voiceSampleId();
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
+            return id;
+        }
+
+        VoiceCloneController.Speaker speaker(String id) {
+            return new VoiceCloneController.Speaker("voice_test", "p_1", id);
+        }
+
+        @Test
+        @DisplayName("통역 동의만 있거나 복제 동의가 문자열이면 발급하지 않는다")
+        void optIn() throws Exception {
+            for (String body :
+                    java.util.List.of(
+                            "{}",
+                            "{\"grant_voice_consent\":false}",
+                            "{\"grant_voice_consent\":\"true\"}"))
+                assertThat(send("POST", "", body).statusCode()).isEqualTo(422);
+            db.update(
+                    "UPDATE participants SET ai_processing_consent=false WHERE participant_id='p_1'");
+            assertThat(send("POST", "", "{\"grant_voice_consent\":true}").statusCode())
+                    .isEqualTo(409);
+            verifyNoInteractions(storage, model);
+            assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+        }
+
+        @Test
+        @DisplayName("게스트는 대기 중 기본음, 준비 후 복제음을 사용하고 해제한 즉시 권한이 사라진다")
+        void lifecycle() throws Exception {
+            var root = Path.of("../contracts/voice");
+            var begin = send("POST", "", Files.readString(root.resolve("automatic.request.json")));
+            assertThat(begin.statusCode()).isEqualTo(201);
+            String id = json.readTree(begin.body()).get("voice_sample_id").asString();
+            var status = samples.status(me);
+            assertThat(status.automatic()).isTrue();
+            assertThat(status.state()).isEqualTo("collecting");
+            assertThat(status.voiceCloneOn()).isFalse();
+            assertThatThrownBy(() -> samples.requireReady(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> automatic.begin(me, token, null))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> samples.verifyUpload(guest, id))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> samples.preview(guest, id)).isInstanceOf(ApiException.class);
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
+            when(profiles.enabled()).thenReturn(true);
+            when(model.previewProfile(any(), eq("안녕하세요."))).thenReturn(new byte[] {1});
+            var ready = send("POST", "/" + id + "/complete", "");
+            assertThat(ready.statusCode()).isEqualTo(200);
+            String expected =
+                    Files.readString(root.resolve("automatic.response.json")).replace("vs_123", id);
+            assertThat(json.readTree(ready.body())).isEqualTo(json.readTree(expected));
+            assertThat(samples.requireReady(speaker(id))).isEqualTo(VoiceAudio.AUTOMATIC_BYTES);
+            var registration = registry.active(id).orElseThrow();
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() ->
+                            samples.select(
+                                    me, new RoomVoiceController.Selection(id, true, true), token))
+                    .isInstanceOf(ApiException.class);
+            verify(profiles, times(1)).register(eq(registration), any());
+            verify(model).previewProfile(registration, "안녕하세요.");
+            verifyNoInteractions(transcriber);
+            assertThat(send("DELETE", "/" + id, "").statusCode()).isEqualTo(200);
+            assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+            assertThatThrownBy(() -> samples.reference(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+            samples.requireActive(speaker(id));
+            samples.cleanUp();
+            verify(profiles).delete(registration);
+            verify(storage).delete(id);
+        }
+
+        @Test
+        @DisplayName("등록 화자 기능이 꺼져 있어도 자동 등록 확인은 짧은 합성 한 번만 요청한다")
+        void shortProbeWithoutProfile() {
+            var id = collect();
+            when(model.synthesize(any(), eq("안녕하세요."), eq("ko"))).thenReturn(new byte[] {1});
+            var status = automatic.complete(me, id, token);
+            assertThat(status.voiceCloneOn()).isTrue();
+            assertThat(status.state()).isEqualTo("ready");
+            verify(model).synthesize(eq(automaticSignal()), eq("안녕하세요."), eq("ko"));
+            verifyNoMoreInteractions(model);
+            verifyNoInteractions(transcriber);
+        }
+
+        @Test
+        @DisplayName("철회 후 다른 시도를 시작하면 이전 등록 완료와 취소 요청 모두 새 시도를 바꾸지 못한다")
+        void cancelDuringRegistration() {
+            when(profiles.enabled()).thenReturn(true);
+            var id = collect();
+            var next = new java.util.concurrent.atomic.AtomicReference<String>();
+            when(model.previewProfile(any(), eq("안녕하세요.")))
+                    .thenAnswer(call -> {
+                        automatic.cancel(me, id, token);
+                        next.set(automatic.begin(me, token, null).voiceSampleId());
+                        return new byte[] {1};
+                    });
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            assertThat(next.get()).isNotNull();
+            var current = automatic.cancel(me, id, token);
+            assertThat(current.voiceSampleId()).isEqualTo(next.get());
+            assertThat(current.voiceCloneOn()).isFalse();
+            assertThat(current.state()).isEqualTo("collecting");
+            verify(profiles).delete(any());
+            assertThat(registry.active(id)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("다른 탭의 늦은 끄기 요청은 새로 수집하는 목소리를 취소하지 않는다")
+        void staleDisableDoesNotCancelReplacement() throws Exception {
+            String first = collect();
+            automatic.cancel(me, first, token);
+            String next = automatic.begin(me, token, null).voiceSampleId();
+            String disable = Files.readString(Path.of("../contracts/voice/disable.request.json"));
+
+            var stale = settings(token, disable.replace("vs_123", first));
+            assertThat(stale.statusCode()).isEqualTo(200);
+            var current = json.readTree(stale.body());
+            assertThat(current.required("voice_sample_id").asString()).isEqualTo(next);
+            assertThat(current.required("voice_sample_consent").asBoolean()).isTrue();
+            assertThat(current.required("state").asString()).isEqualTo("collecting");
+
+            assertThat(settings(token, disable.replace("vs_123", next)).statusCode())
+                    .isEqualTo(200);
+            assertThat(samples.status(me).voiceSampleId()).isNull();
+        }
+
+        private CurrentUser asMember() {
+            db.update(
+                    "INSERT INTO users(user_id,nickname,tag,ai_processing_consent) VALUES('auto_member','Auto','5522',true)");
+            db.update(
+                    "UPDATE participants SET guest_id=NULL,user_id='auto_member' WHERE participant_id='p_1'");
+            when(encoder.extract(any())).thenReturn(vector());
+            when(model.previewVector(any(), any())).thenReturn(new byte[] {1, 2, 3});
+            return new CurrentUser(CurrentUser.Type.MEMBER, "auto_member", null);
+        }
+
+        @Test
+        void guestEntryConsentIsOptionalAndSingleUse() {
+            db.update(
+                    "UPDATE participants SET voice_sample_consent=false WHERE participant_id='p_1'");
+            assertThatThrownBy(() -> automatic.begin(me, token, null, true))
+                    .hasMessage("CONSENT_REQUIRED");
+            db.update(
+                    "UPDATE participants SET auto_voice_pending=true,voice_sample_consent=true WHERE participant_id='p_1'");
+            assertThat(samples.status(me).autoVoicePending()).isTrue();
+            automatic.begin(me, token, null, true);
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            samples.select(me, new RoomVoiceController.Selection(null, false, false), token);
+            assertThatThrownBy(() -> automatic.begin(me, token, null, true))
+                    .hasMessage("CONSENT_REQUIRED");
+        }
+
+        @Test
+        @DisplayName("마이크를 켜기 전에 계정 목소리를 삭제하면 현재 방에서 직접 등록할 수 있다")
+        void deleteAccountVoiceClearsPendingEntry() {
+            var user = asMember();
+            String id = reserveMember(user);
+            samples.preview(user, id);
+            samples.setAutoVoice(user.userId(), true);
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            assertThat(samples.status(me).autoVoicePending()).isTrue();
+
+            samples.delete(user, id);
+
+            assertThat(samples.autoVoice(user.userId())).isFalse();
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            assertThatThrownBy(() -> automatic.begin(me, token, user.userId(), true))
+                    .hasMessage("CONSENT_REQUIRED");
+            assertThat(automatic.begin(me, token, user.userId()).voiceSampleId()).isNotBlank();
+        }
+
+        @Test
+        void memberEntryUsesAccountVoiceAndHonorsWithdrawal() {
+            var user = asMember();
+            samples.setAutoVoice(user.userId(), true);
+            assertThat(samples.autoVoice(user.userId())).isTrue();
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            samples.setAutoVoice(user.userId(), false);
+            assertThatThrownBy(() -> automatic.begin(me, token, user.userId(), true))
+                    .hasMessage("CONSENT_REQUIRED");
+            samples.setAutoVoice(user.userId(), true);
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            String id = automatic.begin(me, token, user.userId(), true).voiceSampleId();
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
+            automatic.complete(me, id, token);
+            db.update(
+                    "UPDATE participants SET voice_sample_id=NULL,voice_clone_on=false,auto_voice_pending=true WHERE participant_id='p_1'");
+            var enable = new RoomVoiceController.Selection(id, true, true);
+            assertThat(samples.select(me, enable, token, true).voiceCloneOn()).isTrue();
+            assertThatThrownBy(() -> samples.select(me, enable, token, true))
+                    .hasMessage("CONSENT_REQUIRED");
+            samples.delete(user, id);
+            assertThat(samples.autoVoice(user.userId())).isFalse();
+        }
+
+        private byte[] vector() {
+            return java.nio.ByteBuffer.allocate(8192)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    .putFloat(0.25f)
+                    .array();
+        }
+
+        private String reserveMember(CurrentUser user) {
+            String id =
+                    samples.create(
+                                    user,
+                                    new CreateVoiceSampleRequest(
+                                            "voice.wav", "audio/wav", 208044L, user.userId()))
+                            .voiceSampleId();
+            when(storage.reference(id, 208044L)).thenReturn(automaticSignal());
+            return id;
+        }
+
+        @Test
+        @DisplayName("회원은 저장 동의가 필요하며 다른 계정이나 게스트의 동의로 발급할 수 없다")
+        void accountConsent() {
+            var user = asMember();
+            assertThatThrownBy(() -> samples.create(user, input)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> automatic.begin(me, token, null))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> automatic.begin(me, token, "other"))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() ->
+                            samples.create(
+                                    guest,
+                                    new CreateVoiceSampleRequest(
+                                            "voice.wav", "audio/wav", 208044L, user.userId())))
+                    .isInstanceOf(ApiException.class);
+            verify(storage, never()).sign(any(), any());
+        }
+
+        @Test
+        @DisplayName("원본 삭제 후 계정에 암호화한 특징만 남고 새 세션과 다른 방에서 다시 쓴다")
+        void accountReuse() {
+            var user = asMember();
+            when(profiles.enabled()).thenReturn(true);
+            String id = reserveMember(user);
+            assertThatThrownBy(() -> samples.verifyUpload(user, id))
+                    .isInstanceOf(ApiException.class);
+            samples.preview(user, id);
+            var order = inOrder(encoder, storage, model);
+            order.verify(encoder).extract(any());
+            order.verify(storage).delete(id);
+            order.verify(model).previewVector(eq(vector()), any());
+            var saved =
+                    db.queryForObject(
+                            "SELECT encrypted_vector FROM account_voices WHERE sample_id=?",
+                            byte[].class,
+                            id);
+            assertThat(saved).hasSize(8220);
+            assertThat(java.util.Arrays.copyOfRange(saved, 12, 8204)).isNotEqualTo(vector());
+            db.update(
+                    "UPDATE voice_uploads SET expires_at=now()-interval '2 hours',purge_at=now()-interval '1 hour',raw_cleanup_after=now(),preview_after=NULL WHERE sample_id=?",
+                    id);
+            samples.cleanUp();
+            verify(storage, times(2)).delete(id);
+            var again =
+                    new CurrentUser(
+                            CurrentUser.Type.MEMBER,
+                            user.userId(),
+                            null,
+                            java.util.UUID.randomUUID());
+            assertThat(samples.accountSample(again.userId())).isEqualTo(id);
+            samples.verifyUpload(again, id);
+            samples.preview(again, id);
+            verify(storage, times(1)).reference(any(), anyLong());
+            verify(storage, never()).verify(any(), anyLong(), any());
+            verify(encoder, times(1)).extract(any());
+            verify(profiles, never()).register(any(), any());
+            assertThat(samples.accountSample("other")).isNull();
+            var other = new CurrentUser(CurrentUser.Type.MEMBER, "other", null);
+            assertThatThrownBy(() -> samples.preview(other, id)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> samples.delete(other, id)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> reserveMember(user)).isInstanceOf(ApiException.class);
+            samples.select(me, new RoomVoiceController.Selection(id, true, true), token);
+            assertThat(samples.reference(speaker(id)))
+                    .containsOnlyKeys("x_vector_f32le")
+                    .containsEntry(
+                            "x_vector_f32le",
+                            java.util.Base64.getEncoder().encodeToString(vector()));
+            samples.delete(again, id);
+            assertThat(samples.accountSample(user.userId())).isNull();
+            assertThatThrownBy(() -> samples.reference(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+            assertThat(db.queryForObject("SELECT count(*) FROM account_voices", Integer.class))
+                    .isZero();
+        }
+
+        @Test
+        @DisplayName("회원 자동 등록은 끄기와 퇴장 후에도 유지되며 동의 철회 즉시 지운다")
+        void memberLeave() {
+            var user = asMember();
+            String id = automatic.begin(me, token, user.userId()).voiceSampleId();
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES)).thenReturn(automaticSignal());
+            assertThat(automatic.complete(me, id, token).automatic()).isFalse();
+            // 완료 응답을 잃어 임시 등록 취소가 뒤늦게 온 경우 계정 목소리 상태를 반환한다.
+            var committed = automatic.cancel(me, id, token);
+            assertThat(committed.voiceSampleId()).isEqualTo(id);
+            assertThat(committed.automatic()).isFalse();
+            assertThat(committed.voiceCloneOn()).isTrue();
+            verify(storage).delete(id);
+            samples.select(me, new RoomVoiceController.Selection(id, false, false), token);
+            assertThatThrownBy(() -> samples.requireReady(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+            db.update("UPDATE participants SET left_at=now() WHERE participant_id='p_1'");
+            samples.cleanUp();
+            assertThat(samples.accountSample(user.userId())).isEqualTo(id);
+            db.update("UPDATE participants SET left_at=NULL WHERE participant_id='p_1'");
+            samples.select(me, new RoomVoiceController.Selection(id, true, true), token);
+            db.update(
+                    "UPDATE participants SET voice_sample_consent=false,voice_clone_on=false,voice_sample_id=NULL WHERE participant_id='p_1'");
+            assertThat(db.queryForObject("SELECT count(*) FROM account_voices", Integer.class))
+                    .isZero();
+            assertThatThrownBy(() -> samples.requireReady(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+        }
+
+        @Test
+        @DisplayName("계정 AI 동의를 철회하면 방 밖에서도 즉시 삭제하고 미완료 요청과 재등록을 차단한다")
+        void revokeAccountConsent() {
+            var user = asMember();
+            String id = reserveMember(user);
+            String pending = reserveMember(user);
+            samples.preview(user, id);
+            db.update("UPDATE users SET ai_processing_consent=false WHERE user_id='auto_member'");
+            assertThat(samples.accountSample(user.userId())).isNull();
+            assertThatThrownBy(() -> reserveMember(user)).isInstanceOf(ApiException.class);
+            db.update("UPDATE users SET ai_processing_consent=true WHERE user_id='auto_member'");
+            assertThatThrownBy(() -> samples.preview(user, pending))
+                    .isInstanceOf(ApiException.class);
+            assertThat(samples.accountSample(user.userId())).isNull();
+        }
+
+        @Test
+        @DisplayName("합성 시간 초과 시 원본이 남지 않고 등록을 다시 할 수 있다")
+        void synthesisTimeout() {
+            var user = asMember();
+            String id = reserveMember(user);
+            when(model.previewVector(any(), any()))
+                    .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
+            assertThatThrownBy(() -> samples.preview(user, id)).isInstanceOf(ApiException.class);
+            verify(storage).delete(id);
+            assertThat(samples.accountSample(user.userId())).isNull();
+            assertThat(reserveMember(user)).isNotEqualTo(id);
+        }
+
+        @Test
+        @DisplayName("계정 삭제 시 저장한 특징도 함께 지운다")
+        void closeAccount() {
+            var user = asMember();
+            var id = reserveMember(user);
+            samples.preview(user, id);
+            db.update("DELETE FROM participants WHERE participant_id='p_1'");
+            db.update("DELETE FROM users WHERE user_id='auto_member'");
+            assertThat(db.queryForObject("SELECT count(*) FROM account_voices", Integer.class))
+                    .isZero();
+            assertThatThrownBy(() -> samples.verifyUpload(user, id))
+                    .isInstanceOf(ApiException.class);
+        }
+
+        @Test
+        @DisplayName("원본 삭제 실패 시 계정 등록을 중단하고 정리 작업이 재시도한다")
+        void deletionFailure() {
+            var user = asMember();
+            String id = reserveMember(user);
+            doThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE))
+                    .doNothing()
+                    .when(storage)
+                    .delete(id);
+            assertThatThrownBy(() -> samples.preview(user, id)).isInstanceOf(ApiException.class);
+            verify(model, never()).previewVector(any(), any());
+            assertThat(samples.accountSample(user.userId())).isNull();
+            samples.cleanUp();
+            verify(storage, times(2)).delete(id);
+        }
+
+        @Test
+        @DisplayName("추출 실패 시에도 원본을 지우며 다른 등록을 덮어쓰지 않는다")
+        void extractionFailure() {
+            var user = asMember();
+            String first = reserveMember(user);
+            String second = reserveMember(user);
+            String third = reserveMember(user);
+            samples.preview(user, first);
+            assertThatThrownBy(() -> samples.preview(user, second))
+                    .isInstanceOf(ApiException.class);
+            verify(storage).delete(second);
+            when(encoder.extract(any()))
+                    .thenThrow(new ApiException(ErrorCode.VOICE_CLONE_UNAVAILABLE));
+            assertThatThrownBy(() -> samples.preview(user, third)).isInstanceOf(ApiException.class);
+            verify(storage).delete(third);
+            assertThat(samples.accountSample(user.userId())).isEqualTo(first);
+        }
+
+        @Test
+        @DisplayName("동시에 등록하는 두 화자의 녹음과 철회는 각자에게만 적용한다")
+        void isolatedSpeakers() throws Exception {
+            var other = new com.pingpong.api.auth.RoomParticipant("voice_test", "p_auto_listener");
+            var otherToken = tokens.issueTokens(other.roomId(), other.participantId()).roomToken();
+            try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var first = executor.submit(() -> automatic.begin(me, token, null).voiceSampleId());
+                var second =
+                        executor.submit(
+                                () -> automatic.begin(other, otherToken, null).voiceSampleId());
+                var a = first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                var b = second.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(a).isNotEqualTo(b);
+                when(storage.reference(a, VoiceAudio.AUTOMATIC_BYTES))
+                        .thenReturn(automaticSignal());
+                when(storage.reference(b, VoiceAudio.AUTOMATIC_BYTES))
+                        .thenReturn(automaticSignal());
+                assertThatThrownBy(() -> automatic.complete(me, b, token))
+                        .isInstanceOf(ApiException.class);
+                assertThat(automatic.cancel(me, b, token).voiceSampleId()).isEqualTo(a);
+                verifyNoInteractions(model);
+                var completeA = executor.submit(() -> automatic.complete(me, a, token));
+                var completeB = executor.submit(() -> automatic.complete(other, b, otherToken));
+                assertThat(completeA.get(5, java.util.concurrent.TimeUnit.SECONDS).voiceSampleId())
+                        .isEqualTo(a);
+                assertThat(completeB.get(5, java.util.concurrent.TimeUnit.SECONDS).voiceSampleId())
+                        .isEqualTo(b);
+                assertThatThrownBy(() -> samples.requireReady(speaker(b)))
+                        .isInstanceOf(ApiException.class);
+                automatic.cancel(me, a, token);
+                samples.cleanUp();
+                assertThat(samples.status(other).voiceCloneOn()).isTrue();
+                verify(storage).delete(a);
+                verify(storage, never()).delete(b);
+                automatic.cancel(other, b, otherToken);
+            } finally {
+                redis.delete("room_token:voice_test:p_auto_listener");
+            }
+        }
+
+        @Test
+        @DisplayName("같은 참여자가 동시에 발급해도 하나만 유효하고 등록 중의 기존 끄기 요청도 철회한다")
+        void simultaneousStarts() throws Exception {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<String> begin =
+                    () -> {
+                        start.await(3, java.util.concurrent.TimeUnit.SECONDS);
+                        try {
+                            return automatic.begin(me, token, null).voiceSampleId();
+                        } catch (ApiException unavailable) {
+                            return null;
+                        }
+                    };
+            try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var first = executor.submit(begin);
+                var second = executor.submit(begin);
+                start.countDown();
+                var ids =
+                        java.util.stream.Stream.of(
+                                        first.get(5, java.util.concurrent.TimeUnit.SECONDS),
+                                        second.get(5, java.util.concurrent.TimeUnit.SECONDS))
+                                .filter(java.util.Objects::nonNull)
+                                .toList();
+                assertThat(ids).containsExactly(samples.status(me).voiceSampleId());
+                assertThat(
+                                db.queryForObject(
+                                        "SELECT count(*) FROM voice_uploads WHERE automatic_participant_id='p_1'",
+                                        Integer.class))
+                        .isOne();
+                var disabled =
+                        samples.select(
+                                me, new RoomVoiceController.Selection(null, false, false), token);
+                assertThat(disabled.voiceSampleId()).isNull();
+                assertThat(disabled.voiceSampleConsent()).isFalse();
+                assertThatThrownBy(() -> automatic.complete(me, ids.getFirst(), token))
+                        .isInstanceOf(ApiException.class);
+                verifyNoInteractions(model);
+            }
+        }
+
+        @Test
+        @DisplayName("방에서만 받은 임시 동의를 저장한 개인 샘플에 재사용하지 않는다")
+        void explicitGrantForManual() {
+            var manual = samples.create(guest, input).voiceSampleId();
+            db.update("UPDATE voice_uploads SET clone_ready=true WHERE sample_id=?", manual);
+            var id = collect();
+            automatic.complete(me, id, token);
+            assertThatThrownBy(() ->
+                            samples.select(
+                                    me,
+                                    new RoomVoiceController.Selection(manual, true, false),
+                                    token))
+                    .isInstanceOf(ApiException.class);
+            assertThat(samples.status(me).voiceSampleId()).isEqualTo(id);
+            var selected =
+                    samples.select(
+                            me, new RoomVoiceController.Selection(manual, true, true), token);
+            assertThat(selected.voiceSampleId()).isEqualTo(manual);
+            assertThat(selected.automatic()).isFalse();
+            assertThat(selected.voiceCloneOn()).isTrue();
+            samples.cleanUp();
+            verify(storage).delete(id);
+            verify(storage, never()).delete(manual);
+        }
+
+        @Test
+        @DisplayName("다른 참여자에 연결하거나 계정 전환 뒤 샘플을 다시 켤 수 없다")
+        void differentPrincipal() {
+            var id = collect();
+            automatic.complete(me, id, token);
+            assertThatThrownBy(() ->
+                            db.update(
+                                    "UPDATE participants SET voice_sample_id=? WHERE participant_id='p_auto_listener'",
+                                    id))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            db.update("UPDATE participants SET guest_id='g_changed' WHERE participant_id='p_1'");
+            assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+            assertThat(samples.status(me).voiceSampleId()).isNull();
+            db.update("UPDATE participants SET guest_id='g_test' WHERE participant_id='p_1'");
+            assertThatThrownBy(() -> samples.requireReady(speaker(id)))
+                    .isInstanceOf(ApiException.class);
+            samples.cleanUp();
+            verify(storage).delete(id);
+        }
+
+        @Test
+        @DisplayName("준비 실패 뒤 브라우저가 닫혀도 별도 취소 요청 없이 서버가 샘플을 정리한다")
+        void failedWithoutCancellation() {
+            var id = collect();
+            when(profiles.enabled()).thenReturn(true);
+            when(model.previewProfile(any(), eq("안녕하세요.")))
+                    .thenThrow(
+                            new ApiException(
+                                    com.pingpong.api.common.error.ErrorCode
+                                            .VOICE_CLONE_UNAVAILABLE));
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            assertThat(samples.status(me).voiceCloneOn()).isFalse();
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            samples.requireActive(speaker(id));
+            samples.cleanUp();
+            assertThat(samples.status(me).voiceSampleId()).isNull();
+            verify(model).previewProfile(any(), eq("안녕하세요."));
+            verify(profiles).delete(any());
+            verify(storage).delete(id);
+        }
+
+        @Test
+        @DisplayName("직류나 포화된 소리는 3초가 가득 차도 화자 등록에 사용할 수 없다")
+        void invalidAudio() {
+            for (byte level : new byte[] {14, 127}) {
+                byte[] signal = automaticSignal();
+                java.util.Arrays.fill(signal, 44, signal.length, level);
+                assertThatThrownBy(() -> VoiceAudio.validateAutomatic(signal))
+                        .isInstanceOf(ApiException.class);
+            }
+        }
+
+        @Test
+        @DisplayName("자동 등록은 정확히 3초 분량에서 2초 이상 소리가 있어야 한다")
+        void automaticDuration() {
+            byte[] signal = automaticSignal();
+            assertThat(signal).hasSize(96044);
+            for (int length : new int[] {96042, 96046, 102444, 192044}) {
+                assertThatThrownBy(() ->
+                                VoiceAudio.validateAutomatic(
+                                        java.util.Arrays.copyOf(signal, length)))
+                        .isInstanceOf(ApiException.class);
+            }
+            int twoSeconds = 44 + 32000 * 2;
+            java.util.Arrays.fill(signal, twoSeconds, signal.length, (byte) 0);
+            VoiceAudio.validateAutomatic(signal);
+            java.util.Arrays.fill(signal, twoSeconds - 640, twoSeconds, (byte) 0);
+            assertThatThrownBy(() -> VoiceAudio.validateAutomatic(signal))
+                    .isInstanceOf(ApiException.class);
+        }
+
+        @Test
+        @DisplayName("무음·시간 만료·교체된 토큰은 준비 완료가 될 수 없고 원음은 계속 허용한다")
+        void expiry() {
+            var id = collect();
+            when(storage.reference(id, VoiceAudio.AUTOMATIC_BYTES))
+                    .thenReturn(new byte[(int) VoiceAudio.AUTOMATIC_BYTES]);
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            verifyNoInteractions(model);
+            db.update(
+                    "UPDATE voice_uploads SET expires_at=now()-interval '1 minute' WHERE sample_id=?",
+                    id);
+            assertThatThrownBy(() -> automatic.complete(me, id, token))
+                    .isInstanceOf(ApiException.class);
+            samples.cleanUp();
+            assertThat(samples.status(me).voiceSampleId()).isNull();
+            assertThat(samples.status(me).voiceSampleConsent()).isFalse();
+            var current = collect();
+            tokens.issueTokens(me.roomId(), me.participantId());
+            assertThatThrownBy(() -> automatic.complete(me, current, token))
+                    .isInstanceOf(ApiException.class);
+            assertThat(samples.status(me).voiceCloneOn()).isFalse();
+            samples.requireActive(speaker(current));
+        }
     }
 }
