@@ -6,6 +6,7 @@ import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.game.Games;
 import com.pingpong.api.room.RoomParticipation;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -180,10 +181,12 @@ public class RoomTermService {
         }
 
         // 쓰는 곳을 보내지 않으면 새 용어는 지금 게임에서만 쓰고, 있던 용어는 그대로 둔다.
+        // 게임을 고르지 않은 방에서 지금 게임으로 묶으면, 게임을 고른 뒤 숨어서 다시 꺼낼 수 없다.
         boolean allGames =
-                request.allGames() != null
-                        ? request.allGames()
-                        : existing.filter(term -> term.game() == null).isPresent();
+                room.game().equals(Games.NOT_CHOSEN)
+                        || (request.allGames() != null
+                                ? request.allGames()
+                                : existing.filter(term -> term.game() == null).isPresent());
         var game = allGames ? null : room.game();
         var meaning = request.meaning() == null ? null : request.meaning().strip();
         RoomTerm saved;

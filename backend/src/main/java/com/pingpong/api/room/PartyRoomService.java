@@ -271,7 +271,7 @@ class PartyRoomService {
         }
         if (previous.isPresent()) throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
         // 모집 게임은 나중에 정한다. 통화의 기본 용어집은 게임에 종속되지 않는다.
-        String game = "voice";
+        String game = Games.NOT_CHOSEN;
         requireNoActiveRoom(user, identify);
         saveMemberEntry(user, entry);
         String id = "r_" + UUID.randomUUID();

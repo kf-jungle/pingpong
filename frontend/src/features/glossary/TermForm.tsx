@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import { Choice, LanguageChoice } from "../room/formFields";
-import { gameName } from "../room/roomApi";
+import { gameName, isGameChosen } from "../room/roomApi";
 import { langSchema, type Lang, type Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
 import { languageNames as languages, targetOf, type Draft } from "./termList";
@@ -215,20 +215,22 @@ export function TermForm({
                 : "번역 만들기"}
           </button>
         </Field>
-        <div className="term-scope">
-          <span>쓰는 곳</span>
-          <Choice
-            label="쓰는 곳"
-            name="term_scope"
-            options={[
-              { value: "all", text: "모두" },
-              { value: "game", text: gameName(game) },
-            ]}
-            value={allGames ? "all" : "game"}
-            disabled={locked}
-            onChange={(scope) => onChange({ allGames: scope === "all" })}
-          />
-        </div>
+        {isGameChosen(game) && (
+          <div className="term-scope">
+            <span>쓰는 곳</span>
+            <Choice
+              label="쓰는 곳"
+              name="term_scope"
+              options={[
+                { value: "all", text: "모두" },
+                { value: "game", text: gameName(game) },
+              ]}
+              value={allGames ? "all" : "game"}
+              disabled={locked}
+              onChange={(scope) => onChange({ allGames: scope === "all" })}
+            />
+          </div>
+        )}
         {showNow && current && <p>지금 번역: {current}</p>}
         {showNow && shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
         {onlyMeaningChanged && (

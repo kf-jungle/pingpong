@@ -277,7 +277,7 @@ P0 API 19개다.
 | `meaning` | string | X | [등록 요청](../../../backend/src/main/java/com/pingpong/api/glossary/RegisterTermRequest.java) 기준 200자 이하. [웹은 유지할 때 생략](../general/commands.md#p18)하고 삭제할 때 빈 문자열을 보낸다. 서버 내부의 `null`은 기존 뜻 유지 | 현재 구현 |
 | `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지 | 현재 구현 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
-| `all_games` | boolean | X | 모든 게임에서 쓰면 `true`, 방의 지금 게임에서만 쓰면 `false`. 생략하면 새 용어는 `false`, 있던 용어는 그대로 | 명세 |
+| `all_games` | boolean | X | 모든 게임에서 쓰면 `true`, 방의 지금 게임에서만 쓰면 `false`. 생략하면 새 용어는 `false`, 있던 용어는 그대로. 게임을 고르지 않은 서버 음성방(`game`이 `voice`)에서는 보낸 값과 상관없이 `true`로 저장 | 명세 |
 | `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
 
 ```json

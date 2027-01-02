@@ -582,6 +582,19 @@ class GlossarySetTests {
     }
 
     @Test
+    @DisplayName("게임을 고르지 않은 음성방에서 적은 용어는 게임을 골라도 남는다")
+    void keepsTermsOfVoiceRoomWithoutGame() throws Exception {
+        db.sql("UPDATE rooms SET game = 'voice', map = NULL WHERE room_id = 'r_a'").update();
+        register("r_a/g_1", "집", "house", ",\"all_games\":false")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.all_games").value(true));
+
+        change("r_a/g_1", "{\"game\":\"valorant\"}").andExpect(status().isOk());
+        assertThat(listed("r_a/g_1")).containsExactly("집");
+        assertThat(workerUses("r_a", "집")).isEqualTo("house");
+    }
+
+    @Test
     @DisplayName("맵만 바꾸면 게임은 그대로고, 맵을 비우면 모든 맵의 용어를 쓴다")
     void changesOnlyMap() throws Exception {
         register("r_a/g_1", "뒷집", "back house", "");

@@ -1,6 +1,8 @@
 -- 방 용어를 등록한 게임에서만 쓰게 한다. 비어 있으면 어느 게임에서나 쓴다.
 ALTER TABLE room_terms ADD COLUMN game text CHECK (game ~ '^[^[:space:]]+$');
-UPDATE room_terms t SET game = r.game FROM rooms r WHERE r.room_id = t.room_id;
+-- 서버 음성방은 게임을 고르지 않은 방이라 비워 둔다.
+UPDATE room_terms t SET game = r.game FROM rooms r
+WHERE r.room_id = t.room_id AND r.voice_channel_id IS NULL;
 
 -- 게임마다 같은 말을 다르게 번역할 수 있다. 빈 게임끼리도 같은 값으로 본다.
 ALTER TABLE room_terms DROP CONSTRAINT room_terms_room_id_source_lang_source_text_key;

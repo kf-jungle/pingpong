@@ -660,6 +660,15 @@ test("쓰는 곳을 고르지 않으면 보내지 않고, 고르면 모든 게�
   expect(saves()[2]).toMatchObject({ source_text: "영민", all_games: true });
 });
 
+test("게임을 고르지 않은 음성방에서는 쓰는 곳을 묻지 않는다", async () => {
+  play("voice");
+  await startAdding();
+  expect(field("한국어 용어")).toBeTruthy();
+  expect(screen.queryByText("쓰는 곳")).toBeNull();
+  play("valorant");
+  expect(await screen.findByText("쓰는 곳")).toBeTruthy();
+});
+
 test("뜻만 바꾸면 번역은 그대로라고 저장하기 전에 알린다", async () => {
   items = [{ ...term("killed"), meaning: "처치했다" }];
   reopen();

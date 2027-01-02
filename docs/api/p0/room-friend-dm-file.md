@@ -11,7 +11,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 | POST | `/rooms` | 파티방 생성, 초대 링크 발급 | 201 | 있음 |
 | GET | `/rooms` | 공개 파티 목록 | 200 | 있음 |
 | GET | `/rooms/{room_id}` | 방 상태, 참여자, 내 설정 조회 | 200 | 있음 |
-| PATCH | `/rooms/{room_id}` | 공개 범위 또는 서버 음성방 모집 변경 | 200 | 있음 |
+| PATCH | `/rooms/{room_id}` | 공개 범위, 게임, 맵 또는 서버 음성방 모집 변경 | 200 | 있음 |
 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급 | 200 | 있음 |
 | GET | `/invites/{code}` | 초대 정보 조회 | 200 | 있음 |
 | POST | `/invites/{code}/join` | 초대로 방 입장 | 201 | 있음 |
@@ -303,7 +303,7 @@ P0 API 29개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연�
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `visibility` | string | X | 공개 범위. `public`, `private`. 서버 음성방은 private 유지 | 현재 구현 |
-| `game` | string | X | 게임 키. `GET /games`의 값 | 현재 구현 |
+| `game` | string | X | 게임 키. `GET /games`의 값. 서버 음성방도 바꿀 수 있고, `voice`로 되돌릴 수는 없음 | 현재 구현 |
 | `map` | string 또는 null | X | 맵 키. `null`이면 맵을 고르지 않은 것으로 바꿈. 게임을 바꾸면서 생략하면 맵을 비움 | 현재 구현 |
 | `recruitment_title` | string | X | 서버 음성방 방장이 모집 시작·수정 시 제목 1~26자, 마감 시 빈 문자열을 보낸다. `visibility`, `game`, `map`과 동시 사용 불가 | 현재 구현 |
 | `recruitment_game` | string | X | 모집 제목과 함께 보낼 수 있는 게임 키. 생략하면 게임 지정 없이 모집하며 통화의 게임과 용어집은 그대로 유지 | 현재 구현 |
