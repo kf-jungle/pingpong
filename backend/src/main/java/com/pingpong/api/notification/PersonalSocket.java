@@ -8,6 +8,7 @@ import com.pingpong.api.websocket.WsMessage;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -174,7 +175,7 @@ public class PersonalSocket extends TextWebSocketHandler {
                 }
                 if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
                 send(ws, "message.created", Map.of("message", message));
-                if (message.roomInvite() == null
+                if (message.messageType() == null
                         && message.text().contains("<@" + recipient + ">")) {
                     send(
                             ws,
@@ -195,6 +196,42 @@ public class PersonalSocket extends TextWebSocketHandler {
                                             "tag",
                                             authorTag)));
                 }
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
+        }
+    }
+
+    /** 그룹 DM의 글. 멘션 알림은 서버 채널에서만 보낸다. */
+    public void deliverGroup(String recipient, MessageResponse message) {
+        push(
+                recipient,
+                () -> access.can(recipient, message.channelId(), ChannelPermission.READ),
+                "message.created",
+                Map.of("message", message, "channel_type", "group"));
+    }
+
+    /** 나간 사람의 다른 기기도 알아야 하므로 읽기 권한을 묻지 않고 대화방 ID만 보낸다. */
+    public void deliverDmUpdated(String recipient, String channelId) {
+        push(recipient, () -> true, "dm.updated", Map.of("channel_id", channelId));
+    }
+
+    public void deliverChange(
+            String user, String channel, String id, @Nullable MessageResponse updated) {
+        push(
+                user,
+                () -> access.can(user, channel, ChannelPermission.READ),
+                updated == null ? "message.deleted" : "message.updated",
+                updated == null
+                        ? Map.of("channel_id", channel, "message_id", id)
+                        : Map.of("message", updated));
+    }
+
+    private void push(String recipient, BooleanSupplier allowed, String type, Object data) {
+        for (var ws : clients.getOrDefault(recipient, Map.of()).values()) {
+            try {
+                if (!active(ws, recipient)) ws.close(CloseStatus.POLICY_VIOLATION);
+                else if (allowed.getAsBoolean()) send(ws, type, data);
             } catch (IOException | RuntimeException ex) {
                 disconnect(ws, ex);
             }

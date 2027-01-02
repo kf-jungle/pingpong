@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -59,7 +60,8 @@ class ServerInviteController {
                     **우선순위:** P0 · **인증:** 초대 권한
 
                     - 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
-                    - 초대 권한은 소유자, 관리자, `create_invites`가 켜진 역할을 맡은 멤버에게 있다.
+                    - 모든 멤버가 만든다. 서버의 `members_can_invite`가 `false`이면 소유자, 관리자,
+                      `create_invites`가 켜진 역할을 맡은 멤버만 만든다.
                     - 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.\
                     """)
     @SecurityRequirement(name = "session")
@@ -112,18 +114,33 @@ class ServerInviteController {
                     """
                     **우선순위:** P0 · **인증:** User
 
-                    - 요청 본문은 없다. WebSocket `server.updated`는 서버 멤버용 연결이 생기면 보낸다.\
+                    - 초대 화면을 연 회원을 함께 보낸다. 규칙이 있는 서버는 읽고 동의한 `rules_version`도 보낸다.
+                    - 이전 웹은 본문 없이 보낸다. 규칙이 없는 서버만 그대로 가입한다.
+                    - 이미 멤버이면 규칙을 확인하지 않는다. WebSocket `server.updated`는 서버 멤버용 연결이 생기면 보낸다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "서버 가입", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 코드")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 초대 화면을 연 회원과 로그인한 회원이 다름, `SERVER_BANNED`: 이 서버에서 차단됨")
+    @ApiResponse(
+            responseCode = "409",
+            description = "`SERVER_RULES_NOT_AGREED`: 규칙에 동의하지 않았거나 그사이 규칙이 바뀜")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 본문에 회원 ID 누락")
     @PostMapping("/server-invites/{code}/join")
     ResponseEntity<ServerResponse> join(
             Authentication authentication,
-            @Parameter(description = "서버 초대 코드", example = "Qm4Zt8") @PathVariable String code) {
-        var joined = invites.join(authentication.getName(), code);
+            @Parameter(description = "서버 초대 코드", example = "Qm4Zt8") @PathVariable String code,
+            @Nullable @Valid @RequestBody(required = false) JoinServerRequest request) {
+        if (request != null) request.requireSentBy(authentication.getName());
+        var joined =
+                invites.join(
+                        authentication.getName(),
+                        code,
+                        request == null ? null : request.rulesVersion());
         return ResponseEntity.status(joined.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(joined.server());
     }

@@ -1,9 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import prefs from "../../../../contracts/account/notification-settings.response.json";
+import deleted from "../../../../contracts/websocket/message.deleted.json";
+import edited from "../../../../contracts/websocket/message.updated.json";
 import created from "../../../../contracts/websocket/message.created.json";
 import direct from "../../../../contracts/websocket/direct-message.created.json";
+import group from "../../../../contracts/websocket/group-message.created.json";
+import updated from "../../../../contracts/websocket/dm.updated.json";
 import mentioned from "../../../../contracts/websocket/mention.created.json";
-import { subscribeMessages } from "../chat/messageApi";
+import { onChange, subscribeMessages } from "../chat/messageApi";
 import { settingsSchema } from "./notifications";
 import { deviceKey, listen } from "./notificationStream";
 
@@ -41,6 +45,7 @@ async function openStream(user: string, newChannel = false) {
   const refresh = vi.fn(async () => settings);
   const popup = vi.fn();
   const chat = vi.fn();
+  const refreshDirect = vi.fn();
   cleanups.push(subscribeMessages(chat));
   const readable = { popup: true };
   const stop = listen(
@@ -51,7 +56,7 @@ async function openStream(user: string, newChannel = false) {
     popup,
     vi.fn(),
     vi.fn(),
-    vi.fn(),
+    refreshDirect,
   );
   cleanups.push(stop);
   const send = (event: unknown) =>
@@ -65,6 +70,7 @@ async function openStream(user: string, newChannel = false) {
     refresh,
     popup,
     chat,
+    refreshDirect,
     focus,
     send,
     socket,
@@ -329,3 +335,88 @@ test.each(["ALL", "MUTE"] as const)(
     expect(popup).toHaveBeenCalledTimes(mode === "ALL" ? 1 : 0);
   },
 );
+
+test("알림을 끈 대화는 팝업만 생략하고 목록과 대화에는 전달한다", async () => {
+  const { settings, popup, chat, send } = await openStream("member-dm-muted");
+  settings.mutedDms = ["group_41"];
+  send(group);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(chat).toHaveBeenCalledTimes(1);
+  expect(popup).not.toHaveBeenCalled();
+
+  // 끄지 않은 대화의 알림은 그대로 오고, 다시 켜면 다음 글부터 알린다.
+  send(direct);
+  settings.mutedDms = [];
+  send({
+    ...group,
+    data: {
+      ...group.data,
+      message: { ...group.data.message, message_id: "next" },
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(popup.mock.calls.map(([value]) => value)).toEqual([
+    expect.objectContaining({ directChannel: "dm_41" }),
+    {
+      title: "해솔 · 그룹 대화",
+      body: "넷이서 시작할까요?",
+      directChannel: "group_41",
+      key: JSON.stringify(["member-dm-muted", "group_41", "next"]),
+    },
+  ]);
+});
+
+test("연결되면 모든 DM을, 변경 알림을 받으면 그 대화를 다시 조회하게 한다", async () => {
+  const { refreshDirect, popup, chat, send } =
+    await openStream("member-dm-updated");
+  expect(refreshDirect.mock.calls).toEqual([[]]);
+  send(updated);
+  expect(refreshDirect).toHaveBeenLastCalledWith("c_9");
+  send({ type: "dm.updated", data: {} });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(refreshDirect).toHaveBeenCalledTimes(2);
+  expect(chat).not.toHaveBeenCalled();
+  expect(popup).not.toHaveBeenCalled();
+});
+
+test("삭제·수정이 먼저 오면 뒤늦은 본문과 멘션 알림을 표시하지 않는다", async () => {
+  const { send, popup } = await openStream("change-first");
+  send(edited);
+  send(created);
+  send(deleted);
+  send(mentioned);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(popup).not.toHaveBeenCalled();
+});
+
+test("이전 소켓에서 대기한 수정·삭제는 재접속 후 다시 전달하지 않는다", async () => {
+  const { settings, refresh, send, socket } = await openStream("stale-changes");
+  const changes = vi.fn();
+  cleanups.push(onChange(changes));
+  await socket.onclose({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(2000);
+  let finish!: (value: typeof settings) => void;
+  refresh.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  socket.onopen();
+  await vi.advanceTimersByTimeAsync(0);
+  send(edited);
+  send(deleted);
+  expect(changes).not.toHaveBeenCalled();
+  await socket.onclose({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(4000);
+  socket.onopen();
+  await vi.advanceTimersByTimeAsync(0);
+  finish(settings);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(changes.mock.calls).toEqual([["stale-changes", undefined]]);
+  send(deleted);
+  expect(changes).toHaveBeenLastCalledWith("stale-changes", {
+    channelId: "c_41",
+    id: "m_41",
+  });
+});

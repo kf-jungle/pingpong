@@ -36,12 +36,12 @@
 
 **[V03 분담안](../../agreements/README.md#v03)**　[지호의 워커](https://github.com/kf-jungle/pingpong/pull/217#issuecomment-8187307163)가 이번 확정 원문과 같은 방·워커 실행·화자·연결의 직전 인식 성공 발화를 보낸다. 앞말은 원문과 재생 상태를 함께 넘긴다. 청자 한 명이라도 아직 다 듣지 못했다면 `pending=true`다.
 
-**영민 확인 전**　영민의 판별 함수가 앞말이 지시였는지 판단하고 이번 말의 긴급 여부와 이전 지시 취소 여부를 독립적으로 정하는 안이다. 앞말이 지시가 아니거나 모두 들었다면 더 오래된 지시를 찾아 취소하지 않는다. “확킬하지 마!”에서 금지 표현만으로 긴급이나 취소를 확정하지 않는다.
+**판별**　영민의 [판별 함수](../../../ai-worker/interpretation/directive.py)가 앞말이 지시였는지 판단하고 이번 말의 긴급 여부와 이전 지시 취소 여부를 독립적으로 정한다. 앞말이 지시가 아니거나 모두 들었다면 더 오래된 지시를 찾아 취소하지 않는다. “확킬하지 마!”에서 금지 표현만으로 긴급이나 취소를 확정하지 않는다.
 
 - **정정**　대상이 확실하면 이전 ID만 취소하고 새 지시를 번역한다. [예시](examples.json)에서 `u17`의 정정 대상은 `u15`다. 다른 화자가 사이에 말했더라도 그 사람의 발화는 남는다.
-- **취소만 요청**　`cancel_only`는 새 번역·합성 없이 해당 순번을 닫는다. 대상이 없으면 `cancel_target_id`는 `null`이며 기존 발화를 건드리지 않는다.
+- **취소만 요청**　`cancel_only`는 새 번역·합성 없이 해당 순번을 닫는다. 워커는 앞말을 듣기 시작한 사람이 없을 때만 이렇게 하고, 한 명이라도 들었으면 취소한다는 말을 번역해 들려준다([PP-43](../../features/PP-43.md), 2027-01-02 지호·영민 합의). 앞말을 실시간 원음으로 들은 사람도 센다. 단, 취소도 실시간 원음으로 들은 사람은 세지 않는다. 대상이 없으면 `cancel_target_id`는 `null`이며 기존 발화를 건드리지 않는다.
 
-[현재 워커](../../../ai-worker/interpretation/worker.py)는 STT 결과의 취소 표시를 읽는다. 새 판별 함수 연결과 [재생 중단 기준 B2](../../guide/speech.md#b2)는 확인 전이다.
+[현재 워커](../../../ai-worker/interpretation/worker.py)는 번역 전에 [판별 함수](../../../ai-worker/interpretation/directive.py)를 부르고, 말끝이 확인된 뒤에 돌려받은 대상 ID만 취소한다. 재생 중인 말은 명시적인 취소이고 대상이 확실할 때만 끊는다. “취소”라고 하지 않고 “아니야, 진입하지 마”처럼 고쳐 말한 경우도 끊는다.
 
 <a id="translation"></a>
 
@@ -90,8 +90,8 @@
 | 호출자 → 담당자 | 함수 | 입력 | 결과 | 실패 시 조치 |
 |---|---|---|---|---|
 | 지호 → 상철 | [transcribe](../../../ai-worker/interpretation/stages/stt.py) [V02](../../agreements/fields.md#v02) | `request, audio, *, config, session` | `SttResult` · 중간/최종 원문과 오류 코드 | 지호가 중간 결과로 지시를 확정하지 않는다. 최종 오류면 해당 발화만 생략한다. |
-| 지호 → 영민 | **제안** `decide_directive` [V03](../../agreements/fields.md#v03) | `current, previous, *, rules` · 게임·언어별 규칙 | `action, is_urgent, is_cancel, cancel_target_id` | 대상 불명은 영민이 ID를 비운다. 판별 실패 시 지호는 기존 지시를 유지하고 정상 번역 경로를 쓴다. |
-| 지호 → 영민 | **제안** `priority_key` [V04](../../agreements/fields.md#v04) | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
+| 지호 → 영민 | **호출 연결, 규칙은 영민** `decide_directive` [V03](../../agreements/fields.md#v03) | `current, previous, *, rules` · 게임·언어별 규칙 | `action, is_urgent, is_cancel, cancel_target_id` | 대상 불명은 영민이 ID를 비운다. 판별 실패 시 지호는 기존 지시를 유지하고 정상 번역 경로를 쓴다. |
+| 영민 재생기 내부, 번역 대기열은 **제안** | `priority_key` [V04](../../agreements/fields.md#v04) | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
 | 지호 → 상철 | [translate](../../../ai-worker/interpretation/stages/translation.py) [V04](../../agreements/fields.md#v04) | `request, *, config, session` · 언어별 1건 | `TranslationResult` · 번역문과 두 표시 또는 오류 | 지호가 오류 난 언어만 [skip](../../api/tts-room-functions.md#43-skip)한다. |
 | 지호 → 영민 | [RoomPlayback.capture · update](../../../ai-worker/interpretation/playback.py) [V01](../../agreements/fields.md#v01)·[갱신](../../agreements/fields.md#queue) | 방 스냅샷. 갱신 시 다음 순번과 재접속자 | 시작 시 `UtteranceStart` 반환. 갱신 시 청자 상태 반영 | 지호가 이전 버전을 재조회하고 영민이 재접속자의 옛 대기분만 버린다. |
 | 지호 → 영민 | [RoomPlayback.submit · skip](../../../ai-worker/interpretation/playback.py) [V12](../../agreements/fields.md#v12) | 제출은 번역 결과·시작 상태·순번, 생략은 순번·언어. 허용된 원음은 시작 상태와 함께 전달 | 제출은 `TtsResult` 또는 `None`, 생략은 반환값 없이 차례 종료 | 영민이 중복·청자 없음·취소를 구분한다. 지호가 제출한 건을 다시 생략하거나 원음으로 보내지 않는다. |

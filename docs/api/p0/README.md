@@ -3,7 +3,7 @@
 > 팀 노션 문서(2026-12-24 16:57 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
 - [지호: 로그인·내 정보·통화 (20개)](auth-profile-call.md)
-- [영민: 방·초대·친구·DM·파일 (29개)](room-friend-dm-file.md)
+- [영민: 방·초대·친구·DM·파일 (33개)](room-friend-dm-file.md)
 - [소희: 동의·목소리 샘플·메시지 (12개)](consent-voice-message.md)
 - [상철: 용어집·서버·채널·번역 (19개)](glossary-server-translation.md)
 
@@ -12,7 +12,7 @@
 | 상태 | 팀 검토 전 초안 |
 | 작성일 | 2026-12-24 |
 | 작성 기준 | [REST API 명세서](../rest.md) v0.10(2026-12-24), 노션 역할 분담의 담당 API |
-| 범위 | P0 API 80개. 지호 20, 영민 29, 소희 12, 상철 19 |
+| 범위 | P0 API 84개. 지호 20, 영민 33, 소희 12, 상철 19 |
 
 REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응답 필드는 담당자가 구현하면서 확정하도록 남겨 두었다. 그래서 필드 타입이 없고 P0 중 54개는 응답 형식도 없다. 이 문서는 그 부분을 채운 제안이다. 담당자가 맡은 페이지를 확인하고, 아래 "팀 확인이 필요한 항목"을 결정하면 확정할 수 있다.
 
@@ -331,7 +331,7 @@ REST API 명세서는 함께 쓰는 형식만 정하고, 나머지 요청·응�
 |---|---|---|---|---|
 | `message_id` | string | O | 메시지 ID | 명세 |
 | `channel_seq` | string | O | 채널별 순번 | PP-41 |
-| `message_type` | string | X | 초대는 `ROOM_INVITE`, 일반 글은 생략 | PP-41 |
+| `message_type` | string | X | 초대는 `ROOM_INVITE`, [새 멤버 환영 글](../general/chat.md#member-joined)은 `MEMBER_JOINED`, 일반 글은 생략 | PP-41 |
 | `room_invite` | object | X | [초대 ID, 방 ID, 방 이름과 발급 상태](../general/chat.md#room-invite). 초대에만 포함 | PP-41 |
 | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `author` | object | O | 작성자 | 명세 |
@@ -437,13 +437,15 @@ DM.
 |---|---|---|---|---|
 | `channel_id` | string | O | DM ID. 메시지 API의 `channel_id`로 사용 | 명세 |
 | `type` | string | O | `direct`(1:1), `group`(그룹) | 제안 |
-| `members` | `User` 배열 | O | 나를 포함한 참여자 | 제안 |
+| `name` | string 또는 null | O | 그룹 이름. 1:1이거나 정하지 않았으면 `null` | 제안 |
+| `members` | `User` 배열 | O | 나를 포함한 참여자. 내가 맨 앞 | 제안 |
 | `last_message` | `Message` 또는 null | O | 마지막 메시지. 없으면 `null` | 제안 |
 
 ```json
 {
   "channel_id": "c_9",
   "type": "direct",
+  "name": null,
   "members": [
     {
       "user_id": "u_1",
@@ -471,12 +473,18 @@ DM.
 | `server_id` | string | O | 서버 ID | 명세 |
 | `name` | string | O | 서버 이름 | 제안 |
 | `owner_user_id` | string | O | 서버 소유자의 사용자 ID | 제안 |
+| `game` | string 또는 null | O | 대표 게임 키. 고르지 않았으면 null | 현재 구현 |
+| `visibility` | string | O | `public`, `private`. 새 서버는 `private` | 현재 구현 |
+| `members_can_invite` | boolean | O | 멤버 누구나 초대할 수 있는지. 새 서버는 `true` | 현재 구현 |
 
 ```json
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 

@@ -24,6 +24,8 @@ export const settingsSchema = z
         mode: mode.nullish(),
       }),
     ),
+    // 먼저 배포된 웹이 이전 서버의 응답을 받을 수 있다.
+    muted_dms: z.array(id).default([]),
   })
   .transform((v) => ({
     userId: v.user_id,
@@ -39,6 +41,7 @@ export const settingsSchema = z
       canWrite: t.can_write,
       mode: t.mode,
     })),
+    mutedDms: v.muted_dms,
   }));
 export type Preferences = z.infer<typeof settingsSchema>;
 export type Target = Preferences["targets"][number];
@@ -81,6 +84,7 @@ const message = z.object({
   channel_id: id,
   author,
   text: z.string(),
+  message_type: z.string().optional(),
 });
 const event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message.created"), data: z.object({ message }) }),
@@ -111,6 +115,8 @@ export function notice(raw: unknown, p: Preferences) {
   const data = parsed.data.data;
   if ("message" in data) {
     const m = data.message;
+    // 환영 글은 대화가 아니다. 사람이 들어올 때마다 모두에게 알리지 않는다.
+    if (m.message_type === "MEMBER_JOINED") return;
     return decision(
       p,
       m.channel_id,
@@ -132,12 +138,13 @@ export function notice(raw: unknown, p: Preferences) {
   );
 }
 export function recoveredNotice(p: Preferences, m: ChatMessage) {
+  if (m.joined) return;
   return decision(
     p,
     m.channelId,
     m.id,
     m.authorId,
-    m.text.includes("<@" + p.userId + ">"),
+    !m.editedAt && m.text.includes("<@" + p.userId + ">"),
     m.nickname,
     m.text,
   );
