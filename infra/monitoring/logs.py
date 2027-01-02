@@ -12,13 +12,14 @@ HTTP = re.compile(
 )
 LABELS = set(
     """event outcome failed_stage error_code cause_type timeout_scope path provider_mode
-source_lang target_lang requested_voice actual_voice end_reason""".split()
+source_lang target_lang requested_voice actual_voice end_reason action""".split()
 )
 TIMES = set(
     """endpoint_at_ms stt_start_at_ms stt_end_at_ms translation_start_at_ms translation_end_at_ms
 tts_submit_at_ms tts_start_at_ms tts_first_chunk_at_ms tts_ready_at_ms tts_end_at_ms
 enqueued_at_ms dequeued_at_ms output_attempt_at_ms capture_start_at_ms first_frame_accepted_at_ms
-remaining_budget_ms stage_timeout_ms tts_budget_ms target_count queue_depth upstream_status""".split()
+remaining_budget_ms stage_timeout_ms tts_budget_ms target_count queue_depth upstream_status
+directive_ms is_urgent is_cancel active_translations""".split()
 )
 STAGES = {
     "stt_ms": ("stt_start", "stt_end"),

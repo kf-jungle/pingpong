@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { Flag } from "lucide-react";
 import {
   currentMember,
   noteLoginRequired,
@@ -12,9 +13,15 @@ import {
   friendDraft,
   rememberFriendRequest,
 } from "../account/returnPath";
+import { dmError, dmPath, openDm } from "../dm/dmApi";
+import { ReportDialog } from "../moderation/ReportDialog";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
+import { entryOutcomeUnknown } from "../room/roomApi";
 import { useSession } from "../room/session";
+import { BlockDialog } from "./BlockDialog";
 import {
   answerRequest,
   friendError,
@@ -32,7 +39,7 @@ function Profile({
   children,
 }: {
   person: Friend;
-  detail: string;
+  detail: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -209,16 +216,23 @@ function MemberPanel({
   requests: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [report, setReport] = useState<Friend | null>(null);
   const [remove, setRemove] = useState<Friend | null>(null);
+  const [block, setBlock] = useState<Friend | null>(null);
   const client = useQueryClient();
+  const navigate = useNavigate();
   function loginError(error: unknown): never {
     if (currentMember()?.userId === userId) noteLoginRequired(error);
     throw error;
   }
   const query = useQuery({
     queryKey: ["friends", userId, requests],
-    queryFn: async ({ signal }) =>
-      (requests ? listRequests(signal) : listFriends(signal)).catch(loginError),
+    queryFn: async ({ signal }) => {
+      if (requests) return listRequests(signal).catch(loginError);
+      const latest = trackPresence();
+      const found = await listFriends(signal).catch(loginError);
+      return { ...found, items: latest(found.items) };
+    },
     gcTime: 0,
     retry: false,
     networkMode: "always",
@@ -232,7 +246,12 @@ function MemberPanel({
         return client.invalidateQueries({ queryKey: ["friends", userId] });
     },
   });
-  const busy = action.isPending || query.isPending;
+  const open = useMutation({
+    mutationFn: (person: Friend) => openDm([person.userId]),
+    retry: false,
+    networkMode: "always",
+  });
+  const busy = action.isPending || query.isPending || open.isPending;
   const data = query.data;
   const filter = search.trim().toLowerCase();
   const friends =
@@ -268,6 +287,7 @@ function MemberPanel({
           disabled={query.isFetching || busy}
           onClick={() => {
             action.reset();
+            open.reset();
             void query.refetch();
           }}
         >
@@ -276,6 +296,12 @@ function MemberPanel({
       </div>
       {action.isError && <p role="alert">{friendError(action.error)}</p>}
       {action.isSuccess && <p role="status">{action.data}</p>}
+      {open.isError && (
+        <p role="alert">
+          {dmError(open.error)}{" "}
+          {entryOutcomeUnknown(open.error) && "메시지를 다시 눌러 주세요."}
+        </p>
+      )}
       {query.isPending && <p role="status">목록을 불러오고 있어요.</p>}
       {query.isError && <p role="alert">{friendError(query.error)}</p>}
       {data && "received" in data && (
@@ -309,6 +335,13 @@ function MemberPanel({
                     }
                   >
                     거절
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => setBlock(item.fromUser)}
+                  >
+                    차단
                   </button>
                 </Profile>
               ))}
@@ -344,14 +377,23 @@ function MemberPanel({
               <Profile
                 key={person.userId}
                 person={person}
-                detail={
-                  person.status === "online"
-                    ? "온라인"
-                    : person.status === "offline"
-                      ? "오프라인"
-                      : "활동 상태 미확인"
-                }
+                detail={<PresenceLabel status={person.status} />}
               >
+                <button
+                  className="btn pri"
+                  disabled={busy}
+                  onClick={() => {
+                    action.reset();
+                    // 기다리는 사이 다른 화면으로 갔으면 대화로 데려가지 않는다.
+                    open.mutate(person, {
+                      onSuccess: (dm) => void navigate(dmPath(dm.channelId)),
+                    });
+                  }}
+                >
+                  {open.isPending && open.variables.userId === person.userId
+                    ? "여는 중…"
+                    : "메시지"}
+                </button>
                 <button
                   className="btn"
                   disabled={busy}
@@ -359,10 +401,42 @@ function MemberPanel({
                 >
                   친구 삭제
                 </button>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => setBlock(person)}
+                >
+                  차단
+                </button>
+                {person.userId !== userId && (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={
+                      person.nickname + "#" + person.tag + " 계정 신고"
+                    }
+                    aria-haspopup="dialog"
+                    title="계정 신고"
+                    onClick={() => setReport(person)}
+                  >
+                    <Flag size={16} aria-hidden="true" />
+                  </button>
+                )}
               </Profile>
             ))}
           </ul>
         </section>
+      )}
+      {block && <BlockDialog person={block} close={() => setBlock(null)} />}
+      {report && (
+        <ReportDialog
+          target={{
+            kind: "USER",
+            id: report.userId,
+            label: report.nickname + "#" + report.tag,
+          }}
+          close={() => setReport(null)}
+        />
       )}
       {remove && (
         <RoomDialog title="친구 삭제" close={() => setRemove(null)}>

@@ -1,0 +1,9 @@
+{
+  "command_id": "cmd_1",
+  "state": "clarifying",
+  "code": null,
+  "reply": {
+    "text": "누구 소리를 줄일까요?",
+    "lang": "ko"
+  }
+}

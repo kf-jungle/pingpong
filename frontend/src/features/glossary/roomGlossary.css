@@ -268,6 +268,8 @@
 }
 .term-form-title {
   display: flex;
+  /* 네 언어를 모두 쓰는 방은 휴대폰에서 이름과 한 줄에 들어가지 않는다. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   min-height: 40px;
@@ -275,6 +277,12 @@
 }
 .term-form-title b {
   font-weight: 600;
+}
+/* 아래 칸의 이름과 같은 글씨로 보인다. */
+.term-target b {
+  color: var(--cr-muted);
+  font-size: 13px;
+  font-weight: inherit;
 }
 .cr-ui .room-terms .pp-choice {
   gap: 0;
@@ -286,6 +294,7 @@
   height: 28px;
 }
 .cr-ui .room-terms .pp-choice span {
+  white-space: nowrap;
   padding: 0 12px;
   border: 0;
   border-radius: 7px;
@@ -412,6 +421,284 @@
   color: #6b7180;
 }
 
+.term-actions {
+  display: flex;
+  gap: 8px;
+}
+.term-scope {
+  display: grid;
+  grid-template-columns: var(--label) max-content;
+  align-items: center;
+  min-height: var(--field);
+}
+.term-scope > span {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.term-tags {
+  display: grid;
+  grid-template-columns: var(--label) max-content;
+  align-items: center;
+  min-height: var(--field);
+}
+.term-tags > span,
+.term-owner > label {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-tags .pp-choice {
+  gap: 4px;
+  padding: 2px 0;
+  background: transparent;
+}
+.cr-ui .room-terms .term-tags .pp-choice span {
+  background: white;
+}
+.cr-ui .room-terms .term-tags .pp-choice input:checked + span {
+  box-shadow: inset 0 0 0 1.5px var(--cr-accent);
+  color: var(--cr-accent);
+}
+.term-owner {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  align-items: start;
+}
+.term-owner > label {
+  line-height: var(--field);
+}
+.term-owner-box {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: white;
+  color: var(--cr-muted);
+}
+.term-owner-box > svg {
+  justify-self: center;
+}
+.term-owner-box:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--cr-accent);
+}
+.term-owner-box:has([aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 1.5px #cd354c;
+}
+.cr-ui .room-terms .term-owner-box input {
+  min-width: 0;
+  height: var(--field);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #111318;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.cr-ui .room-terms .term-owner-box .cr-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+.term-owner-box > :is(ul, p) {
+  grid-column: 1 / -1;
+}
+.term-owner-box > ul {
+  --row: 36px;
+  position: relative;
+  height: calc(var(--row) * var(--people) + 9px);
+  padding: 4px 0;
+  margin: 0 -6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--cr-line);
+}
+.term-owner-box li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  height: var(--row);
+  padding: 0 6px;
+  border-radius: 6px;
+  color: #111318;
+  cursor: pointer;
+}
+.term-owner-box li:hover {
+  background: var(--cr-soft);
+}
+.term-owner-box li[data-active] {
+  background: #f2ecff;
+}
+.term-owner-box li[aria-selected="true"] {
+  color: var(--cr-accent);
+}
+.term-owner-box li > span:not(.cr-avatar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 빈 목록 자리에 겹쳐 적는다. */
+.term-owner-box > :is(ul, p) {
+  grid-row: 2;
+}
+.cr-ui .room-terms .term-owner-box > p {
+  align-self: start;
+  color: var(--cr-muted);
+  padding: 13px 0 0 32px;
+}
+.term-owner > p {
+  grid-column: 2;
+  padding-top: 4px;
+}
+.cr-ui .room-terms .term-owner > .term-error {
+  color: #cd354c;
+}
+
+/* 저장한 용어집 */
+.cr-ui .room-terms .term-back {
+  margin: 0 0 -4px -8px;
+}
+.term-sets {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 0 8px;
+}
+.term-sets h3 {
+  margin-bottom: 8px;
+  color: var(--cr-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.term-sets form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  margin-top: 8px;
+}
+.term-sets section {
+  margin-top: 12px;
+}
+.term-sets form > :is(h3, p) {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+.term-sets form > p {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.cr-ui .term-sets :is(input, select) {
+  min-width: 0;
+  height: var(--field);
+  padding: 0 10px;
+  border: 1px solid var(--cr-line);
+  border-radius: 8px;
+  background: white;
+  color: #111318;
+  font: inherit;
+}
+.cr-ui .term-sets select {
+  max-width: 180px;
+}
+.cr-ui .room-terms .term-sets .term-note {
+  padding: 0;
+}
+.cr-ui .room-terms .term-sets .term-save {
+  --fill: var(--cr-accent);
+  --hover: #4920ad;
+  padding: 0 16px;
+  color: white;
+}
+.cr-ui .room-terms .term-sets .term-save:is(:disabled, [aria-disabled="true"]) {
+  --fill: #e3e5eb;
+  --hover: #e3e5eb;
+  color: #6b7180;
+}
+.term-set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cr-line);
+}
+.term-set small {
+  grid-column: 1;
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.term-set div {
+  display: flex;
+  grid-area: 1 / 2 / 3;
+  gap: 4px;
+}
+.cr-ui .room-terms .term-set button {
+  --hover: #e5e7ed;
+  height: var(--action);
+  padding: 0 12px;
+  font-size: 13px;
+}
+.cr-ui .room-terms .term-set button:disabled {
+  color: #6b7180;
+}
+.cr-ui .room-terms .term-set .term-set-name {
+  --hover: none;
+  justify-self: start;
+  justify-content: start;
+  gap: 4px;
+  height: auto;
+  min-height: 24px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.term-set-name svg {
+  flex: none;
+  color: var(--cr-muted);
+}
+.term-set-name[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.term-set > :is(ul, p) {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.term-set ul {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f5f8;
+  font-size: 14px;
+}
+.term-set li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.term-set li b {
+  font-weight: 600;
+}
+.term-set li small {
+  grid-column: 2;
+}
+.cr-ui .room-terms .term-set .term-load {
+  --fill: #efe6ff;
+  --hover: #e6d9ff;
+  color: var(--cr-accent);
+}
+.cr-ui .room-terms .term-set .term-load:disabled {
+  --fill: #f1f2f6;
+}
+.cr-ui .room-terms .term-set .term-remove {
+  color: #cd354c;
+}
+
 .term-rail {
   position: absolute;
   top: 14px;
@@ -485,8 +772,17 @@
     height: 44px;
   }
   /* iPhone Safari는 글자가 16px보다 작은 칸을 누르면 화면을 확대한다. */
-  .cr-ui .room-terms input {
+  .cr-ui .room-terms :is(input, select) {
     font-size: 16px;
+  }
+  .term-sets form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .term-sets form > input {
+    grid-column: 1 / -1;
+  }
+  .cr-ui .term-sets select {
+    max-width: none;
   }
   .cr-ui .room-terms .term-pick {
     padding: 3px 48px 3px 8px;
@@ -517,6 +813,19 @@
   }
   .cr-ui .room-terms .pp-choice label {
     height: 36px;
+  }
+  .term-owner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .term-owner > label {
+    padding-bottom: 5px;
+    line-height: normal;
+  }
+  .term-owner-box > ul {
+    --row: 44px;
+  }
+  .term-owner > p {
+    grid-column: 1;
   }
   .term-form-actions i {
     display: none;

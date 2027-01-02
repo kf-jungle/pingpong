@@ -53,6 +53,9 @@ export type RoomSocketOptions = {
 
 export type RoomSocketHandle = {
   connect(): void;
+  /** 인증된 연결로 이벤트를 보낸다. 끊겨 있으면 버린다. */
+  /** 인증을 마친 연결로 보냈으면 true */
+  send(type: string, data: object): boolean;
   reconnectNow(): void;
   disconnect(): void;
 };
@@ -80,6 +83,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
   } = options;
 
   let socket: WebSocketLike | null = null;
+  let authenticated: WebSocketLike | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let authTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempt = 0;
@@ -175,6 +179,7 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
         hasConnectedOnce = true;
         reconnectAttempt = 0;
         authenticatedParticipantId = parsed.data.participantId;
+        authenticated = current;
         onStateChange("connected");
         onAuthenticated(parsed.data, isReconnect);
         return;
@@ -247,6 +252,14 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
       closedByClient = false;
       terminalRejection = false;
       openSocket();
+    },
+    send(type, data) {
+      // 인증을 마치기 전에 보내면 서버가 첫 메시지로 읽고 연결을 거절한다.
+      // 닫히는 중인 연결은 보낸 것을 알리지 않고 버린다.
+      if (!socket || socket !== authenticated || socket.readyState !== 1)
+        return false;
+      socket.send(JSON.stringify({ type, data }));
+      return true;
     },
     reconnectNow() {
       if (closedByClient || terminalRejection) return;

@@ -44,6 +44,7 @@ class FriendInviteTests {
     @Autowired FriendInviteService service;
     @Autowired FriendRepository friends;
     @Autowired FriendService relations;
+    @Autowired BlockService blocks;
     @Autowired FriendInviteRepository invites;
     @Autowired RoomTokenService tokens;
     @Autowired TransactionTemplate transactions;
@@ -177,6 +178,22 @@ class FriendInviteTests {
     }
 
     @Test
+    @DisplayName("차단하면 보낸 초대를 철회하고 새 초대를 거절하며 해제해도 되살리지 않는다")
+    void block() {
+        service.send(caller, request);
+        String id = inviteId();
+        blocks.block("u_2", "u_1");
+        var another = new InviteFriendRequest("u_2", UUID.randomUUID().toString());
+        assertThat(
+                        assertThrows(ApiException.class, () -> service.send(caller, another))
+                                .errorCode())
+                .isEqualTo(ErrorCode.CANNOT_MESSAGE);
+        assertThat(service.status(id, "u_2")).isEqualTo(Status.REVOKED);
+        blocks.unblock("u_2", "u_1");
+        assertThat(service.status(id, "u_2")).isEqualTo(Status.REVOKED);
+    }
+
+    @Test
     @DisplayName("연동 부재, 차단, DM 저장 실패 시 초대를 남기지 않는다")
     void rollback() {
         var absent = new FriendInviteService(friends, invites, Optional.empty());
@@ -222,16 +239,27 @@ class FriendInviteTests {
     @Test
     @DisplayName("초대 수신자 ID의 널 문자는 조회 전에 거절한다")
     void rejectNulUserId() throws Exception {
-        assertThat(inviteResponse("{\"user_id\":\"u_2\\u0000\"}")).isEqualTo(422);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\\u0000\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(422);
     }
 
     @Test
     @DisplayName("잘못된 요청 ID나 없는 회원, 친구가 아닌 회원은 DM 저장까지 진행하지 않는다")
     void invalidInvite() throws Exception {
         assertThat(inviteResponse("{\"user_id\":\"u_2\",\"request_id\":\"bad\"}")).isEqualTo(422);
-        assertThat(inviteResponse("{\"user_id\":\"missing\"}")).isEqualTo(404);
+        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(422);
+        assertThat(inviteResponse("{\"user_id\":\"u_2\",\"request_id\":null}")).isEqualTo(422);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"missing\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(404);
         relations.delete("u_1", "u_2");
-        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(403);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(403);
         verifyNoInteractions(delivery);
     }
 
@@ -240,7 +268,10 @@ class FriendInviteTests {
     void guestCannotInvite() throws Exception {
         db.update(
                 "UPDATE participants SET user_id=NULL, guest_id='g_friend' WHERE participant_id='p_sender'");
-        assertThat(inviteResponse("{\"user_id\":\"u_2\"}")).isEqualTo(403);
+        assertThat(
+                        inviteResponse(
+                                "{\"user_id\":\"u_2\",\"request_id\":\"00000000-0000-4000-8000-000000000001\"}"))
+                .isEqualTo(403);
         verifyNoInteractions(delivery);
     }
 

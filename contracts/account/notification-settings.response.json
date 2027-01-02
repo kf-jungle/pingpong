@@ -1,0 +1,37 @@
+{
+  "user_id": "u_b",
+  "mode": "ALL",
+  "mentions": true,
+  "allow_mentions_when_muted": false,
+  "targets": [
+    {
+      "server_id": "s_41",
+      "server_name": "테스트 서버",
+      "channel_id": null,
+      "channel_name": null,
+      "mode": null,
+      "latest_seq": "0",
+      "can_write": null
+    },
+    {
+      "server_id": "s_41",
+      "server_name": "테스트 서버",
+      "channel_id": "c_41",
+      "channel_name": "일반",
+      "mode": null,
+      "latest_seq": "1",
+      "can_write": true
+    },
+    {
+      "server_id": "s_41",
+      "server_name": "테스트 서버",
+      "channel_id": "c_42",
+      "channel_name": "공지",
+      "mode": null,
+      "latest_seq": "0",
+      "can_write": false
+    }
+  ],
+  "muted_dms": [],
+  "dms": []
+}

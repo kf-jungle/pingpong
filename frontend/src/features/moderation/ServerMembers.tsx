@@ -6,9 +6,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router";
-import { Search, RotateCw } from "lucide-react";
+import { Flag, Search, RotateCw } from "lucide-react";
+import { useMember } from "../account/account";
+import { ReportDialog, type ReportTarget } from "./ReportDialog";
 import { ApiError } from "../../shared/api/client";
 import { changeAdmin, listMembers, memberPathId } from "./memberApi";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import "./serverMembers.css";
 import { ServerRoles } from "./ServerRoles";
 
@@ -67,12 +71,25 @@ export function ServerMembers({
 }
 
 function MemberList({ serverId }: { serverId: string }) {
+  const viewerId = useMember()?.userId;
+  const [report, setReport] = useState<{
+    viewerId: string;
+    serverId: string;
+    target: ReportTarget;
+  } | null>(null);
+  // 명단을 다시 마운트하면 로그인 만료 응답이 사라지므로 신고 창만 닫는다.
+  if (report && (report.viewerId !== viewerId || report.serverId !== serverId))
+    setReport(null);
   const [filter, setFilter] = useState("");
   const client = useQueryClient();
   const queryKey = ["server-members", serverId];
   const roster = useQuery({
     queryKey,
-    queryFn: ({ signal }) => listMembers(serverId, signal),
+    queryFn: async ({ signal }) => {
+      const latest = trackPresence();
+      const found = await listMembers(serverId, signal);
+      return { ...found, members: latest(found.members) };
+    },
     networkMode: "always",
     retry: false,
     gcTime: 0,
@@ -158,7 +175,7 @@ function MemberList({ serverId }: { serverId: string }) {
         </small>
       )}
       <ul aria-label="서버 멤버" aria-busy={busy}>
-        {visible.map(({ userId, nickname, tag, role }) => {
+        {visible.map(({ userId, nickname, tag, role, status }) => {
           const assign = role === "member";
           const action = assign ? "관리자 지정" : "관리자 회수";
           return (
@@ -166,6 +183,9 @@ function MemberList({ serverId }: { serverId: string }) {
               <span>
                 <b>{nickname}</b> <small>#{tag}</small>
               </span>
+              <small>
+                <PresenceLabel status={status} />
+              </small>
               <span className={"member-role member-role-" + role}>
                 {roles[role]}
               </span>
@@ -191,10 +211,35 @@ function MemberList({ serverId }: { serverId: string }) {
                   {action}
                 </button>
               )}
+              {viewerId && userId !== viewerId && (
+                <button
+                  type="button"
+                  className="member-report"
+                  aria-haspopup="dialog"
+                  aria-label={nickname + "#" + tag + " 계정 신고"}
+                  title="계정 신고"
+                  onClick={() =>
+                    setReport({
+                      viewerId,
+                      serverId,
+                      target: {
+                        kind: "USER",
+                        id: userId,
+                        label: nickname + "#" + tag,
+                      },
+                    })
+                  }
+                >
+                  <Flag size={16} aria-hidden="true" />
+                </button>
+              )}
             </li>
           );
         })}
       </ul>
+      {report && (
+        <ReportDialog target={report.target} close={() => setReport(null)} />
+      )}
       {!visible.length && <p role="status">검색 결과가 없어요.</p>}
     </>
   );

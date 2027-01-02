@@ -48,7 +48,7 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
-    /** 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버가 초대 링크를 만들고 본다. */
+    /** 모든 멤버가 초대 링크를 만들고 본다. 소유자가 막은 서버는 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버만 한다. */
     public boolean canInvite(String userId, String serverId) {
         return allowed(
                 jdbc.sql(
@@ -62,6 +62,18 @@ public class ServerAccess {
 
     public void requireInvite(String userId, String serverId) {
         if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+
+    /** 소유자, 관리자, 용어집 관리가 켜진 역할을 맡은 멤버가 서버 용어집을 저장하고 지운다. */
+    public void requireManageGlossary(String userId, String serverId) {
+        requireAllowed(
+                jdbc.sql(
+                                """
+                                SELECT manage_glossary FROM server_management_access
+                                WHERE server_id = :server AND user_id = :actor
+                                """)
+                        .param("server", serverId)
+                        .param("actor", userId));
     }
 
     /** 권한을 확인한 뒤 저장할 때까지 역할 변경을 기다리게 한다. 역할 변경 중이면 끝난 뒤의 권한으로 확인한다. */

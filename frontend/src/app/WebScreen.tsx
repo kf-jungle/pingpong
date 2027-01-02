@@ -104,8 +104,8 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
   const entry = Object.hasOwn(entryPaths, id)
     ? entryPaths[id as ScreenId]
     : undefined;
-  // 방에 있으면 회원도 게스트처럼 현재 방으로 돌아간다. 방이 없는 홈은 회원만 볼 수 있다.
-  if (!backdrop && id === "home" && (current || !member))
+  // 홈에서 만든 방에는 바로 들어간다. 이후 회원은 통화를 유지하며 홈과 서버를 오갈 수 있다.
+  if (!backdrop && id === "home" && (!member || current?.freshHost))
     return (
       <Navigate to={current ? "/rooms/current" : "/screens/login"} replace />
     );

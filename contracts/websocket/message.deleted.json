@@ -1,0 +1,4 @@
+{
+  "type": "message.deleted",
+  "data": { "channel_id": "c_41", "message_id": "m_41" }
+}

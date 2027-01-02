@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "source_text": "개피",
+      "source_lang": "ko",
+      "meaning": "체력이 거의 없음",
+      "translations": {
+        "en": "one shot"
+      },
+      "alias_of": null
+    },
+    {
+      "source_text": "뒷집",
+      "source_lang": "ko",
+      "meaning": null,
+      "translations": {
+        "en": "back house"
+      },
+      "alias_of": null
+    },
+    {
+      "source_text": "찬영",
+      "source_lang": "ko",
+      "meaning": null,
+      "translations": {
+        "en": "Alex",
+        "ja": "Alex",
+        "zh": "Alex"
+      },
+      "alias_of": "Alex"
+    }
+  ]
+}

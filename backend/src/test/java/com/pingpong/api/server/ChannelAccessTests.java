@@ -128,7 +128,7 @@ class ChannelAccessTests {
     }
 
     @Test
-    @DisplayName("없는 채널과 참여자를 확인할 수 없는 DM은 거절한다")
+    @DisplayName("없는 채널과 참여자 명단에 없는 DM은 거절한다")
     void deniesUnknownChannelAndDirectMessage() {
         var dm =
                 db.sql("INSERT INTO channels (type) VALUES ('direct') RETURNING channel_id")

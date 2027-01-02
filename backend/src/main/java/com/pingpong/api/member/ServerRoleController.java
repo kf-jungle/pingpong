@@ -11,12 +11,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "역할과 권한")
 @RestController
@@ -42,7 +40,8 @@ class ServerRoleController {
 
     @Operation(
             summary = "[P1] 역할 생성",
-            description = "소유자가 이름, 색상과 멤버 관리, 채널 관리, 초대하기 권한을 지정한다. 새 역할은 맨 아래에 추가한다.")
+            description =
+                    "소유자가 이름, 색상과 멤버 관리, 채널 관리, 초대하기, 용어집 관리, 메시지 관리 권한을 지정한다. 새 역할은 맨 아래에 추가한다.")
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "생성한 역할")
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
@@ -88,35 +87,5 @@ class ServerRoleController {
             @PathVariable("server_id") String serverId,
             @PathVariable("role_id") String roleId) {
         roles.delete(authentication.getName(), serverId, roleId);
-    }
-
-    @Operation(
-            summary = "[P1] 채널 접근 권한 조회",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @GetMapping("/channels/{channel_id}/permissions")
-    void getChannelPermissions(@PathVariable("channel_id") String channelId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
-    }
-
-    @Operation(
-            summary = "[P1] 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정",
-            description =
-                    """
-                    **우선순위:** P1 · **인증:** 권한
-
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
-                    """)
-    @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
-    @PutMapping("/channels/{channel_id}/permissions")
-    void updateChannelPermissions(@PathVariable("channel_id") String channelId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 }

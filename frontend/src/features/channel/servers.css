@@ -1,5 +1,5 @@
 /* 채널 제목 줄의 추가 버튼을 아래 카테고리 줄의 추가 버튼과 세로로 맞춘다. */
-.sc.v2 .sy-tree.server-tree > h3 {
+.sc.v2 .sy-tree.server-tree h3 {
   padding: 0 0 0 14px;
   min-height: 32px;
 }
@@ -40,6 +40,15 @@
 }
 .web .web-grid .server-tree li a.sy-item {
   min-height: 38px;
+}
+.web .server-tree .sy-item .channel-languages {
+  display: block;
+  color: var(--mu);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.web .server-tree .sy-num {
+  flex: none;
 }
 .server-menu .sy-item > .ic:last-child:not(:first-child) {
   flex: none;
@@ -82,4 +91,15 @@
   display: grid;
   place-items: center;
   text-decoration: none;
+}
+/* 아직 읽지 않은 서버 규칙 */
+.server-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+}
+.server-menu .server-dot {
+  margin-left: auto;
 }

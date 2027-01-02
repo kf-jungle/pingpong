@@ -37,7 +37,8 @@ class VoiceSampleController {
 
                     - 브라우저가 `upload_url`에 `PUT`으로 파일을 직접 올린다. `If-None-Match: *`를 보낸다. `Content-Type`은 요청에 적은 `content_type`과 같아야 한다. [Amazon S3 문서](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
                     - 최대 2 MiB의 WAV·WebM을 받는다. 문구 확인과 복제는 앱에서 녹음한 16 kHz 모노 PCM16 WAV(2~40초)만 지원한다. 주소는 5분 동안 유효하며 발급과 업로드만으로 복제가 시작되지 않는다.
-                    - 방에 연결하지 않은 파일은 발급 1시간 뒤 정리한다. 연결된 게스트 파일은 마지막 방이 비면 정리한다.\
+                    - 회원은 계정 저장에 동의한 본인의 save_to_account_id가 필요하다. 등록 시 특징만 저장하고 원본을 삭제한다.
+                    - 게스트는 방에 연결하지 않은 파일은 발급 1시간 뒤, 연결한 파일은 마지막 방이 비면 정리한다.\
                     """)
     @SecurityRequirement(name = "session")
     @ApiResponse(
@@ -59,6 +60,36 @@ class VoiceSampleController {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         return samples.create(CurrentUser.of(http), request);
+    }
+
+    record AccountProfile(String userId, String voiceSampleId, boolean autoVoice) {}
+
+    record Preference(
+            @jakarta.validation.constraints.NotBlank String userId,
+            @jakarta.validation.constraints.NotNull
+                    @tools.jackson.databind.annotation.JsonDeserialize(
+                            using = VoiceInput.Flag.class)
+                    Boolean autoVoice) {}
+
+    @org.springframework.web.bind.annotation.PutMapping("/voice-profile")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void preference(@Valid @RequestBody Preference input, HttpServletRequest request) {
+        var user = CurrentUser.of(request);
+        if (user.type() != CurrentUser.Type.MEMBER || !input.userId().equals(user.userId()))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        samples.setAutoVoice(user.userId(), input.autoVoice());
+    }
+
+    @GetMapping("/voice-profile")
+    org.springframework.http.ResponseEntity<AccountProfile> profile(HttpServletRequest request) {
+        var user = CurrentUser.existing(request).map(CurrentUser::userId).orElse(null);
+        return org.springframework.http.ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(
+                        new AccountProfile(
+                                user,
+                                user == null ? null : samples.accountSample(user),
+                                user != null && samples.autoVoice(user)));
     }
 
     @GetMapping("/voice-samples/{id}/availability")

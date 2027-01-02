@@ -1,8 +1,8 @@
-# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 27개)
+# P0 요청·응답: 방·초대·친구·DM·파일 (영민, 33개)
 
 > 팀 노션 문서(2026-12-24 16:54 수정본)에서 옮겼다. 지금은 이 파일이 기준이며, API나 이벤트를 바꾸는 PR에서 함께 고친다.
 
-P0 API 27개다.
+P0 API 33개다. 이 중 파티 초대의 상태 조회와 코드 교환은 연동 경로 제안이다.
 
 > 방 생성과 초대 입장의 약관 확인(`notice_version`, `terms_accepted`)은 2026-12-28 PP-14에서 추가했다. 오류와 구버전 처리는 [최초 입장 동의 이력](../../room-entry.md#최초-입장-동의-이력)을 참고한다.
 
@@ -11,7 +11,7 @@ P0 API 27개다.
 | POST | `/rooms` | 파티방 생성, 초대 링크 발급 | 201 | 있음 |
 | GET | `/rooms` | 공개 파티 목록 | 200 | 있음 |
 | GET | `/rooms/{room_id}` | 방 상태, 참여자, 내 설정 조회 | 200 | 있음 |
-| PATCH | `/rooms/{room_id}` | 공개 범위 변경 | 200 | 있음 |
+| PATCH | `/rooms/{room_id}` | 공개 범위, 게임, 맵 또는 서버 음성방 모집 변경 | 200 | 있음 |
 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급 | 200 | 있음 |
 | GET | `/invites/{code}` | 초대 정보 조회 | 200 | 있음 |
 | POST | `/invites/{code}/join` | 초대로 방 입장 | 201 | 있음 |
@@ -27,6 +27,8 @@ P0 API 27개다.
 | GET | `/friends` | 친구 목록 | 200 | 있음 |
 | DELETE | `/friends/{user_id}` | 친구 삭제 | 204 | 없음 |
 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | 204 | 없음 |
+| GET | `/room-invites/{invite_id}/status` | [최신 상태 확인 제안](../general/chat.md#room-invite) | 200 | 있음 |
+| POST | `/room-invites/{invite_id}/resolve` | [참여 시 코드 교환 제안](../general/chat.md#room-invite) | 200 | 있음 |
 | POST | `/dms` | 1:1·그룹 DM 생성 | 201, 200 | 있음 |
 | GET | `/dms` | 최근 DM 목록 | 200 | 있음 |
 | POST | `/dms/{channel_id}/hide` | DM을 목록에서 숨기기 | 204 | 없음 |
@@ -59,7 +61,7 @@ P0 API 27개다.
 | `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
-| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v2` | 제안 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v5` | 제안 |
 | `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
@@ -77,7 +79,7 @@ P0 API 27개다.
   "nickname": "민수",
   "speak_lang": "ko",
   "listen_lang": "ko",
-  "notice_version": "room-entry-v2",
+  "notice_version": "room-entry-v5",
   "terms_accepted": true,
   "consents": {
     "ai_processing": true,
@@ -128,6 +130,10 @@ P0 API 27개다.
 
 회원 세션이 없으면 `401 LOGIN_REQUIRED`다. 공개 상태이고 활성 링크와 빈자리가 있는 방만 조회한다. 언어는 현재 참여자 중 한 명이라도 해당 언어로 말하면 일치한다. 인원과 언어 목록에는 필터와 일치하지 않는 참여자도 포함한다. 재접속 대기 중인 사람은 퇴장이 확정될 때까지 자리를 차지한다.
 
+서버 사이드바와 중앙 모집 목록에서 `sidebar=true`를 사용한다. 이때 로그인한 회원이 이미 참여 중이거나 내보내진 방은 페이지를 나누기 전에 제외한다. 명단에는 서버가 LiveKit 연결을 확인한 뒤 아직 통화를 나가지 않은 사람을 방 안의 번호순으로 담는다. 퇴장, 재접속 대기, 복귀 예약 중인 사람은 명단에서 뺀다. 음성 참여자가 없으면 빈 배열이다. 방 인원과 정원 계산은 그대로다. 기본 조회는 명단을 반환하지 않는다.
+
+사이드바는 `sidebar=true&summary=true`로 참여 가능한 팀 수만 받는다. 같은 필터와 참여 조건을 적용하고 `items`는 빈 배열, `next_before`는 `null`이다. 초대 코드와 음성 참여자는 돌려주지 않는다. `summary=true`에 `before` 또는 `limit`을 함께 보내거나 `sidebar=true`를 생략하면 `422 INVALID_REQUEST`다.
+
 목록은 자리를 예약하지 않는다. 선택한 `invite_code`로 초대를 확인하고 기존 입장 절차를 거친다. 마지막 자리가 먼저 찼다면 `409 ROOM_FULL`을 받은 쪽이 목록을 다시 조회한다.
 
 **성공**
@@ -138,6 +144,8 @@ P0 API 27개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
+| `summary` | boolean | X | 기본 `false`. `true`이면 페이지 조건 없이 서버 메뉴용 팀 수만 조회 | 제안 |
+| `sidebar` | boolean | X | 기본 `false`. `true`이면 다른 공개 파티의 음성 명단을 함께 조회 | 제안 |
 | `game` | string | X | 게임 키로 거르기 | 명세 |
 | `lang` | string | X | 참여자 언어로 거르기 | 명세 |
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
@@ -147,6 +155,7 @@ P0 API 27개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
+| `total` | integer | X | 요약 조회에서만 포함하는 참여 가능한 팀 수 | 제안 |
 | `items` | object 배열 | O | 공개 상태이고 빈자리가 있는 방 | 제안 |
 | `items[].name` | string | O | 방 이름 | 명세 |
 | `items[].game` | string | O | 게임 키 | 명세 |
@@ -155,9 +164,13 @@ P0 API 27개다.
 | `items[].capacity` | integer | O | 정원 | 명세 |
 | `items[].langs` | string 배열 | O | 참여자들이 쓰는 언어 | 명세 |
 | `items[].invite_code` | string | O | 링크 코드. `POST /invites/{code}/join`에 사용 | 명세 |
+| `items[].voice_participants` | object 배열 | X | 모집 목록에서만 포함. 음성 접속이 확인된 사람 | 제안 |
+| `items[].voice_participants[].number` | integer | O | 방 안의 표시 순서. 퇴장 후 재사용할 수 있음 | 제안 |
+| `items[].voice_participants[].nickname` | string | O | 이 방에서 사용하는 닉네임 | 제안 |
+| `items[].voice_participants[].speak_lang` | string | O | 말하기 언어 | 제안 |
 | `next_before` | string 또는 null | O | 같은 필터의 다음 조회에 `before`로 그대로 보낼 값. 마지막 페이지면 `null` | 제안 |
 
-[목록 응답 예시](../../../contracts/room/public-rooms.response.json) · 지원하지 않는 게임·언어, 잘못된 커서 또는 범위를 벗어난 개수는 `422 INVALID_REQUEST`로 거절한다.
+[요약 응답 예시](../../../contracts/room/public-rooms-summary.response.json) · [모집 응답 예시](../../../contracts/room/public-rooms-sidebar.response.json) · [목록 응답 예시](../../../contracts/room/public-rooms.response.json) · 지원하지 않는 게임·언어, 잘못된 커서 또는 범위를 벗어난 개수는 `422 INVALID_REQUEST`로 거절한다.
 
 ```json
 {
@@ -189,6 +202,7 @@ P0 API 27개다.
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `room` | `Room` | O | 방 정보 | 명세 |
+| `room.voice_channel` | object | X | 서버 음성방에만 server_id, channel_id, recruitment_title, recruitment_game 포함. 모집을 마감하면 제목과 게임은 null. 초대 코드 미발급 | 현재 구현 |
 | `my_participant_id` | string | O | 내 참여자 ID | 제안 |
 | `invite` | object | X | 초대 정보. `room_code_view` 권한이 있는 참여자(기본은 방장)에게만 포함 | 명세 |
 | `invite.invite_url` | string | O | 초대 링크 | 명세 |
@@ -278,7 +292,7 @@ P0 API 27개다.
 
 ### PATCH /rooms/{room_id}
 
-공개 범위 변경. 인증: Host
+공개 범위, 게임, 맵 또는 서버 음성방 모집 변경. 인증: Host
 
 **성공**
 
@@ -288,11 +302,18 @@ P0 API 27개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `visibility` | string | X | 공개 범위. `public`, `private` | 명세 |
+| `visibility` | string | X | 공개 범위. `public`, `private`. 서버 음성방은 private 유지 | 현재 구현 |
+| `game` | string | X | 게임 키. `GET /games`의 값. 서버 음성방도 바꿀 수 있고, `voice`로 되돌릴 수는 없음 | 현재 구현 |
+| `map` | string 또는 null | X | 맵 키. `null`이면 맵을 고르지 않은 것으로 바꿈. 게임을 바꾸면서 생략하면 맵을 비움 | 현재 구현 |
+| `recruitment_title` | string | X | 서버 음성방 방장이 모집 시작·수정 시 제목 1~26자, 마감 시 빈 문자열을 보낸다. `visibility`, `game`, `map`과 동시 사용 불가 | 현재 구현 |
+| `recruitment_game` | string | X | 모집 제목과 함께 보낼 수 있는 게임 키. 생략하면 게임 지정 없이 모집하며 통화의 게임과 용어집은 그대로 유지 | 현재 구현 |
+
+[모집 요청](../../../contracts/room/recruitment.request.json)은 서버 멤버 자격과 방장 권한을 확인한다. 마감해도 통화를 유지하고 `room.updated`로 변경 내용을 보낸다. 음성방은 인원수와 관계없이 모집할 수 있다.
 
 ```json
 {
-  "visibility": "public"
+  "game": "pubg",
+  "map": "erangel"
 }
 ```
 
@@ -320,11 +341,13 @@ P0 API 27개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 방장이 아님 |
+| 422 | `INVALID_REQUEST` | 지원하지 않는 게임이거나 그 게임에 없는 맵 |
 
 **참고**
 
-- P0는 `visibility`만 받는다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
-- 공개 범위가 바뀌면 커밋 후 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다. `visibility`를 생략하거나 현재 값과 같으면 방 정보만 반환한다.
+- 용어 팩과 `permissions` 변경은 P1이다.
+- 게임이나 맵을 바꾸면 다음 발화부터 그 게임의 기본 용어를 쓴다. 앞 게임에서 등록한 방 용어는 지우지 않고 숨기며, 그 게임으로 돌아오면 다시 쓴다. 모든 게임용(`all_games`) 용어는 계속 쓴다.
+- 방 정보가 바뀌면 커밋 후 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다. 보낸 값이 없거나 모두 현재 값과 같으면 방 정보만 반환한다.
 
 ## 초대와 입장·퇴장
 
@@ -412,7 +435,7 @@ P0 API 27개다.
 | `request_id` | string 또는 null | X | [응답 유실 복구](../../room-entry.md#생성입장-응답-유실-복구-1227-로컬-검증용)용 UUID v4. 같은 요청에만 재사용. 생략·`null`이면 복구 불가 | 현재 구현 |
 | `speak_lang` | string | O | 발화 언어. `ko`, `en`, `ja`, `zh` | 명세 |
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 명세 |
-| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v2` | 제안 |
+| `notice_version` | string | O | 약관 안내 버전. 지금은 `room-entry-v5` | 제안 |
 | `terms_accepted` | boolean | O | 약관 동의. 반드시 `true` | 제안 |
 | `consents` | `Consents` | O | 동의 항목 | 명세 |
 | `consents.ai_processing` | boolean | O | 통화 중 음성 사용 및 AI 통역 처리 동의. 필수 | 명세 |
@@ -425,7 +448,7 @@ P0 API 27개다.
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "notice_version": "room-entry-v2",
+  "notice_version": "room-entry-v5",
   "terms_accepted": true,
   "consents": {
     "ai_processing": true,
@@ -724,7 +747,7 @@ P0 API 27개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `User` 배열 | O | 친구. 활동 상태를 확인할 수 없으면 `status` 생략 | 명세 |
+| `items` | `User` 배열 | O | 친구. `status`는 지금 보이는 [활동 상태](README.md#user) | 현재 구현 |
 
 ```json
 {
@@ -760,41 +783,51 @@ P0 API 27개다.
 
 ### POST /rooms/{room_id}/friend-invites
 
-친구를 현재 방으로 초대. 인증: Participant(User)
-
-**성공**
-
-- `204` 초대와 메시지를 함께 저장했거나 같은 발신자가 같은 참여·수신자에 대해 같은 요청을 재시도했다. 응답 본문 없음. 요청 ID 생략 시 매번 별도 초대다.
+방에 참여 중인 회원이 친구를 현재 방으로 초대한다. 인증: Participant(User). 방 토큰으로 확인한 참여자에서 발신자를 얻는다.
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `user_id` | string | O | 초대할 친구의 사용자 ID | 명세 |
-| `request_id` | string | X | 중복 방지용 UUID. 같은 초대 재시도에만 재사용 | 제안 |
+| `request_id` | string | O | 중복 방지용 UUID. 같은 초대 재시도에만 재사용 | 합의 |
 
 ```json
 {
-  "user_id": "u_2"
+  "user_id": "u_2",
+  "request_id": "00000000-0000-4000-8000-000000000041"
 }
 ```
+
+**성공**
+
+- `204` 초대와 메시지를 함께 저장했거나 같은 발신자가 같은 참여·수신자에 대해 같은 요청을 재시도했다. 응답 본문 없음.
 
 **실패**
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 403 | `FORBIDDEN` | 회원으로 참여 중이 아님 |
-| 422 | `INVALID_REQUEST` | 잘못된 입력 또는 기존 요청 ID를 다른 초대에 재사용 |
-| 501 | `INTERNAL_ERROR` | DM 연동 제공자 없음 |
+| 422 | `INVALID_REQUEST` | 요청 ID 누락·잘못된 입력 또는 기존 요청 ID를 다른 초대에 재사용 |
 | 404 | `USER_NOT_FOUND` | 없는 사용자 |
 | 403 | `CANNOT_MESSAGE` | 초대할 수 없는 상대. 차단 여부는 알리지 않음 |
 
 **참고**
 
-- [재시도 키를 포함한 요청](../../../contracts/friend/invite.request.json). DM을 통한 전송 연동이 없는 환경에서는 501로 중단한다. 초대 저장이나 전송에 성공한 것으로 표시하지 않는다.
-- 기존 계약은 `room.invited`로 초대 링크를 전달한다. DM의 `message.created`로 대체하는 방안은 [연동 합의 대기 중](../../features/friends/design.md)이다. 두 알림을 동시에 전송하지 않는다.
+- 두 필드가 필수다. [재시도 키를 포함한 요청](../../../contracts/friend/invite.request.json)은 최초 전송 시 UUID를 한 번 만들고 응답이 끊기면 그대로 재사용한다. 다른 초대에는 새 UUID를 사용한다.
+- PP-42의 실제 발급 경로를 유지한다. PP-50이 두 사람의 1:1 DM을 찾거나 만들고, 초대 발급과 메시지 저장 중 하나라도 실패하면 모두 취소한다.
+- PP-42 발급과 PP-41의 `ROOM_INVITE` 메시지를 한 트랜잭션에서 저장하고 커밋 후 W12 `message.created`로 알리는 방식은 [#256 리뷰에서 합의](https://github.com/kf-jungle/pingpong/pull/256#pullrequestreview-6573724619)했다. 기존 `room.invited`와 중복 전송하지 않는다. 최신 상태 조회와 코드 교환은 [DM 초대 연동](../general/chat.md#room-invite)을 따른다.
 
 ## DM과 차단
+
+2026-12-30부터 지호가 맡는다. 규칙을 정한 이유는 [DM과 차단 설계](../../features/dm/design.md)에 있다.
+
+- 친구가 아닌 회원에게도 DM을 보낼 수 있다.
+- 어느 한쪽이라도 차단하면 1:1 DM에서 둘 다 보낼 수 없다. 지난 대화는 둘 다 계속 읽는다. 해제하면 바로 다시 보낼 수 있다.
+- 그룹 DM은 이미 만든 뒤에는 차단의 영향을 받지 않는다. 만들거나 추가할 때는 요청한 사람과 새로 들어올 사람 사이의 차단만 확인한다.
+- 그룹의 이름과 참여자는 참여자 누구나 바꾼다. 새로 들어온 사람도 지난 대화를 모두 읽는다.
+- 대화방을 만들어도 첫 글이 오기 전에는 만든 사람의 목록에만 보인다.
+- 메시지와 통화는 저장·발신 직전에 [ChannelAccess](../../architecture/server-channels.md#access-rule)로 확인한다.
 
 ### POST /dms
 
@@ -803,13 +836,14 @@ P0 API 27개다.
 **성공**
 
 - `201` 새 DM 생성
-- `200` 같은 상대와의 기존 1:1 DM 반환
+- `200` 같은 상대와의 기존 1:1 DM 반환. 내가 숨겼던 대화면 내 목록에 다시 보인다. 상대의 숨김은 그대로다
 
 **요청**
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `user_ids` | string 배열 | O | 나를 제외한 참여자의 사용자 ID. 1명이면 1:1, 2명 이상이면 그룹 | 제안 |
+| `user_ids` | string 배열 | O | 나를 제외한 참여자의 사용자 ID. 1명이면 1:1, 2~9명이면 그룹 | 제안 |
+| `name` | string 또는 null | X | 그룹 이름. 앞뒤 공백을 빼고 1~26자. 생략하면 이름 없는 그룹. 1:1에는 보낼 수 없음 | 제안 |
 
 ```json
 {
@@ -819,12 +853,13 @@ P0 API 27개다.
 
 **응답**
 
-`Dm` 객체를 반환한다.
+`Dm` 객체를 반환한다. `members`는 요청한 본인이 맨 앞이다. [요청 예시](../../../contracts/dm/create.request.json) · [응답 예시](../../../contracts/dm/create.response.json) · [그룹 요청](../../../contracts/dm/group.create.request.json) · [그룹 응답](../../../contracts/dm/group.response.json)
 
 ```json
 {
   "channel_id": "c_9",
   "type": "direct",
+  "name": null,
   "members": [
     {
       "user_id": "u_1",
@@ -849,6 +884,12 @@ P0 API 27개다.
 |---|---|---|
 | 404 | `USER_NOT_FOUND` | 없는 사용자가 있음 |
 | 403 | `CANNOT_MESSAGE` | 대화할 수 없는 상대가 있음. 차단 여부는 알리지 않음 |
+| 422 | `INVALID_REQUEST` | 빈 목록, 본인 포함, 중복 ID, 나를 포함해 10명 초과, 1:1에 이름을 지정, 그룹 이름이 1~26자가 아님 |
+
+**참고**
+
+- 같은 두 사람이 동시에 요청해도 1:1 대화방은 하나다.
+- 그룹은 같은 사람들로 다시 만들어도 새 대화방이다.
 
 ### GET /dms
 
@@ -863,13 +904,13 @@ P0 API 27개다.
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
-| `limit` | integer | X | 한 번에 받을 개수. 기본값과 최댓값은 미정 | 명세 |
+| `limit` | integer | X | 한 번에 받을 개수. 1~100개, 기본 20개 | 명세 |
 
 **응답**
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Dm` 배열 | O | 최근 대화 순. 숨긴 DM은 제외 | 제안 |
+| `items` | `Dm` 배열 | O | 마지막 글이 늦은 순. 글이 없으면 만든 시각으로 비교. 숨긴 뒤 새 글이 없는 DM은 제외 | 제안 |
 | `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | 제안 |
 
 ```json
@@ -878,6 +919,7 @@ P0 API 27개다.
     {
       "channel_id": "c_9",
       "type": "direct",
+      "name": null,
       "members": [
         {
           "user_id": "u_1",
@@ -895,6 +937,7 @@ P0 API 27개다.
       "last_message": {
         "message_id": "m_1",
         "channel_id": "c_9",
+        "channel_seq": "1",
         "author": {
           "user_id": "u_1",
           "nickname": "민수"
@@ -915,6 +958,14 @@ P0 API 27개다.
 }
 ```
 
+[응답 예시](../../../contracts/dm/list.response.json)를 서버와 웹 시험이 함께 읽는다. 목록을 나누어 읽는 동안 새 글이 오면 순서가 바뀌어 같은 대화가 두 번 올 수 있다. 웹은 `channel_id`로 하나만 보여 준다.
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 422 | `INVALID_REQUEST` | 1~100을 벗어난 `limit`, 내 대화방이 아닌 `before` |
+
 ### POST /dms/{channel_id}/hide
 
 DM을 목록에서 숨기기. 인증: DM 참여자
@@ -923,9 +974,105 @@ DM을 목록에서 숨기기. 인증: DM 참여자
 
 - `204` 숨김 완료. 응답 본문 없음
 
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 참여자가 아니거나 없는 DM |
+
 **참고**
 
 - 요청 본문은 없다. 내 목록에서만 숨기고 대화 내용은 지우지 않는다.
+- 새 글이 오거나 내가 같은 상대와 1:1 DM을 다시 열면 목록에 다시 보인다.
+
+### GET /dms/{channel_id}
+
+DM 한 건 조회. 인증: DM 참여자
+
+**성공**
+
+- `200` [`Dm`](README.md#dm) 객체. 목록에서 숨긴 대화도 준다
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 참여자가 아니거나 없는 DM |
+
+### PATCH /dms/{channel_id}
+
+그룹 이름 변경. 인증: DM 참여자
+
+**성공**
+
+- `200` 바뀐 [`Dm`](README.md#dm) 객체
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string 또는 null | O | 앞뒤 공백을 빼고 1~26자. `null`이면 이름을 지움 | 제안 |
+
+[요청 예시](../../../contracts/dm/rename.request.json)
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 참여자가 아니거나 없는 DM |
+| 422 | `INVALID_REQUEST` | 1:1 DM, `name` 누락, 1~26자가 아님 |
+
+### POST /dms/{channel_id}/members
+
+그룹 참여자 추가. 인증: DM 참여자
+
+**성공**
+
+- `200` 바뀐 [`Dm`](README.md#dm) 객체. 이미 참여 중인 사람은 그대로 둔다
+
+**요청**
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `user_ids` | string 배열 | O | 추가할 사용자 ID. 본인과 중복 없이 1~9명 | 제안 |
+
+[요청 예시](../../../contracts/dm/add-members.request.json)
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 404 | `USER_NOT_FOUND` | 없는 사용자가 있음 |
+| 403 | `FORBIDDEN` | 참여자가 아니거나 없는 DM |
+| 403 | `CANNOT_MESSAGE` | 추가하는 사람과 연락할 수 없는 상대가 있음. 차단 여부는 알리지 않음 |
+| 422 | `INVALID_REQUEST` | 1:1 DM, 빈 목록, 본인 포함, 중복 ID, 추가한 뒤 10명 초과 |
+
+**참고**
+
+- 한 명이라도 거절되면 아무도 추가하지 않는다.
+- 새로 들어온 사람은 지난 대화를 처음부터 읽는다. 나갔던 사람도 다시 추가할 수 있다.
+
+### DELETE /dms/{channel_id}/members/me
+
+그룹에서 나가기. 인증: DM 참여자
+
+**성공**
+
+- `204` 나가기 완료. 응답 본문 없음
+
+**실패**
+
+| 상태 | 코드 | 발생하는 경우 |
+|---|---|---|
+| 403 | `FORBIDDEN` | 참여자가 아니거나 없는 DM. 이미 나간 뒤 다시 보낸 요청도 같음 |
+| 422 | `INVALID_REQUEST` | 1:1 DM |
+
+**참고**
+
+- 나가면 지난 대화를 읽을 수 없다. 내가 쓴 글은 남은 사람에게 계속 보인다.
+- 마지막 참여자가 나가면 대화방과 글을 지운다.
+
+이름이나 참여자가 바뀌면 남은 참여자와 나간 사람에게 [`dm.updated`](../websocket.md#3-개인-이벤트-wsme)를 보낸다.
 
 ### GET /blocks
 
@@ -939,7 +1086,7 @@ DM을 목록에서 숨기기. 인증: DM 참여자
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `User` 배열 | O | 차단한 사용자. `status`는 넣지 않음 | 제안 |
+| `items` | `User` 배열 | O | 내가 차단한 사용자. 나를 차단한 사람은 알리지 않는다. `status`는 넣지 않음. [응답 예시](../../../contracts/friend/blocks.response.json) | 제안 |
 
 ```json
 {
@@ -967,10 +1114,13 @@ DM을 목록에서 숨기기. 인증: DM 참여자
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 404 | `USER_NOT_FOUND` | 없는 사용자 |
+| 422 | `INVALID_REQUEST` | 자기 자신 |
 
 **참고**
 
 - 요청 본문은 없다. 이미 차단한 사용자여도 204를 반환한다.
+- 친구였으면 친구 관계를 끊고 양쪽에 `friend.updated`(`removed`)를 알린다. 대기 중인 친구 요청은 방향과 관계없이 지운다. 친구가 아니었으면 아무것도 알리지 않는다.
+- 차단 중에는 양쪽 모두 친구 요청, 1:1 DM 전송, 새 DM 만들기가 `CANNOT_MESSAGE`다. 이미 보낸 파티 초대도 친구 관계가 끊기면서 철회된다.
 
 ### DELETE /blocks/{user_id}
 
@@ -983,6 +1133,8 @@ DM을 목록에서 숨기기. 인증: DM 참여자
 **참고**
 
 - 차단하지 않은 사용자여도 204를 반환한다.
+- 끊긴 친구 관계는 되살리지 않는다. 다시 친구 요청을 보낸다.
+- 상대도 나를 차단했으면 상대가 해제할 때까지 연락할 수 없다.
 
 ## 파일
 

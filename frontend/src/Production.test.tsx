@@ -214,7 +214,7 @@ test.each([
   ]);
 });
 
-test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한다", async () => {
+test("전체 동의는 목소리 등록을 포함하고 각 선택 항목을 따로 해제할 수 있다", async () => {
   open("/i/test-link");
   await screen.findByLabelText("닉네임");
   const checkbox = (name: RegExp) =>
@@ -226,12 +226,17 @@ test("전체 동의 후 기록 저장을 취소해도 필수 동의는 유지한
   expect(record.required).toBe(false);
   fireEvent.click(all);
   expect(record.checked).toBe(true);
+  const voice = checkbox(/내 목소리로 통역하기/);
+  expect(voice.checked).toBe(true);
+  fireEvent.click(voice);
+  expect(all.indeterminate).toBe(true);
+  expect(record.checked).toBe(true);
   fireEvent.click(record);
   expect(all.indeterminate).toBe(true);
   expect(checkbox(/게스트 이용약관/).checked).toBe(true);
   expect(checkbox(/실시간 AI 통역/).checked).toBe(true);
   fireEvent.click(all);
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(4);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(5);
   fireEvent.click(all);
   expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
 });
@@ -442,7 +447,7 @@ test("직접 연 초대 링크는 서버에서 확인한 방의 프로필로 연
 test("배포본에서도 목소리를 관리하고 기본 목소리로 로그인 화면에 돌아올 수 있다", async () => {
   open("/screens/set-myvoice");
   const back = await screen.findByRole("button", {
-    name: "기본 목소리로 계속",
+    name: "돌아가기",
   });
   expect(screen.queryByLabelText("4단계 중 4단계")).toBeNull();
   fireEvent.click(back);
@@ -456,7 +461,7 @@ test("삭제 결과를 확인할 수 없을 때 녹음 화면 안에 안내를 �
   render(<App />);
   const notice = await screen.findByText(message);
   expect(notice.closest(".voice-enrollment")).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "기본 목소리로 계속" }));
+  fireEvent.click(screen.getByRole("button", { name: "돌아가기" }));
   await screen.findByLabelText("초대 코드 또는 링크");
   expect(screen.queryByText(message)).toBeNull();
 });
@@ -574,7 +579,17 @@ test("게스트가 회원 홈을 직접 열어도 예시 계정과 인증 요청
   expect(fetch).not.toHaveBeenCalled();
 });
 test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴다", async () => {
-  open("/screens/explore");
+  vi.spyOn(accountApi, "fetchMe").mockResolvedValue({
+    userId: "u_1",
+    nickname: "민수",
+    tag: "0427",
+    email: null,
+    hasPassword: false,
+    speakLang: null,
+    listenLang: null,
+    aiProcessing: null,
+  });
+  open("/screens/home");
   fireEvent.click(await screen.findByRole("button", { name: "발로란트" }));
   expect(
     screen.queryByRole("link", { name: "배틀그라운드 방 만들기" }),
@@ -584,7 +599,9 @@ test("게임 분류를 고르면 실제 방 설정에 선택한 게임을 넘긴
     (await screen.findByRole<HTMLSelectElement>("combobox", { name: "게임" }))
       .value,
   ).toBe("valorant");
-  expect(fetch).not.toHaveBeenCalled();
+  // 게임만 고른 것이다. 방은 아직 만들지 않는다.
+  for (const [, init] of vi.mocked(fetch).mock.calls)
+    expect(init?.method).toBe("GET");
 });
 test.each([
   ["friends", "친구"],

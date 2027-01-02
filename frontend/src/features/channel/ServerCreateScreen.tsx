@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
 import { RoomDialog } from "../room/RoomDialog";
 import { NameDialog } from "./NameDialog";
-import { createServer, serverPath, type ServerTemplate } from "./serverApi";
+import { createServer, type ServerTemplate } from "./serverApi";
+import { useNewServer } from "./useNewServer";
 import "./servers.css";
 
 const title = "새 서버 만들기";
@@ -21,22 +21,15 @@ const templates = [
   {
     value: "community",
     text: "커뮤니티",
-    help: "공지, 대화, 음성으로 나눈 채널 다섯 개로 시작해요.",
+    help: "공지와 함께 라운지와 파티에 채팅·음성 채널이 하나씩 생겨요.",
   },
 ] as const satisfies { value: ServerTemplate; text: string; help: string }[];
 
 export function ServerCreateScreen() {
   const member = useMember();
   const navigate = useNavigate();
-  const client = useQueryClient();
+  const show = useNewServer();
   const [template, setTemplate] = useState<ServerTemplate>("friends");
-  async function create(name: string) {
-    const { serverId } = await createServer({ name, template });
-    await client.invalidateQueries({ queryKey: ["servers"] });
-    // 휴대폰은 메뉴가 접혀 있어 새 서버의 채널이 보이지 않는다.
-    return () =>
-      void navigate(serverPath(serverId), { state: { openMenu: true } });
-  }
   useEffect(() => {
     document.title = title + " · PingPong";
   }, []);
@@ -57,7 +50,7 @@ export function ServerCreateScreen() {
       placeholder="예) 새벽 스쿼드"
       submitText="만들기"
       close={close}
-      submit={create}
+      submit={async (name) => show(await createServer({ name, template }))}
       after={
         <div className="room-wide server-choice">
           <span>처음 채널</span>

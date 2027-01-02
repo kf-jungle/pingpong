@@ -367,6 +367,74 @@ class ServerMemberTests {
     }
 
     @Test
+    @DisplayName("메시지 관리 위임은 소유자만 조회·변경하고 다른 위임과 생략한 값을 보존한다")
+    void messagePermission() throws Exception {
+        var owner = login("u_1");
+        var member = login("u_2");
+        var body =
+                json.readTree(Files.readString(EXAMPLES.resolve("role.create.request.json")))
+                        .asObject();
+        body.put("manage_messages", true);
+        String id = createRole(body.toString());
+        String url = ROLES + "/" + id;
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_1', ?, 'moderate_members')")
+                .param(id)
+                .update();
+        mvc.perform(get(ROLES).session(owner))
+                .andExpect(jsonPath("$.roles[0].manage_messages").value(true));
+        mvc.perform(get(ROLES).session(member))
+                .andExpect(jsonPath("$.roles[0].manage_messages").doesNotExist());
+        String disable = "{\"manage_messages\":false}";
+        mvc.perform(patch(url).session(member).contentType("application/json").content(disable))
+                .andExpect(status().isForbidden());
+        for (String bad : List.of("null", "1", "\"true\"")) {
+            mvc.perform(
+                            patch(url)
+                                    .session(owner)
+                                    .contentType("application/json")
+                                    .content("{\"manage_messages\":" + bad + "}"))
+                    .andExpect(status().isUnprocessableContent());
+        }
+        mvc.perform(
+                        patch(url)
+                                .session(owner)
+                                .contentType("application/json")
+                                .content("{\"name\":\"수정\"}"))
+                .andExpect(jsonPath("$.manage_messages").value(true));
+        mvc.perform(patch(url).session(owner).contentType("application/json").content(disable))
+                .andExpect(jsonPath("$.manage_messages").value(false));
+        assertThat(
+                        db.sql(
+                                        "SELECT action FROM server_role_delegations WHERE server_id='s_1' AND role_id=?")
+                                .param(id)
+                                .query(String.class)
+                                .list())
+                .containsExactly("moderate_members");
+    }
+
+    @Test
+    @DisplayName("용어집 권한을 모르는 이전 화면이 역할을 만들면 그 권한은 끈 채로 만든다")
+    void createsRoleWithoutGlossaryPermission() throws Exception {
+        var body =
+                json.readTree(Files.readString(EXAMPLES.resolve("role.create.request.json")))
+                        .asObject();
+        body.remove("manage_glossary");
+        body.remove("manage_messages");
+        createRole(body.toString());
+        mvc.perform(get(ROLES).session(login("u_1")))
+                .andExpect(jsonPath("$.roles[0].manage_glossary").value(false))
+                .andExpect(jsonPath("$.roles[0].manage_messages").value(false));
+
+        body.remove("manage_channels");
+        mvc.perform(
+                        post(ROLES)
+                                .session(login("u_1"))
+                                .contentType("application/json")
+                                .content(body.toString()))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     @DisplayName("기존 채널 관리 권한만으로는 카테고리나 새 채널을 만들 수 없다")
     void channelManagementDoesNotGrantCreation() throws Exception {
         var member = login("u_2");
@@ -374,7 +442,7 @@ class ServerMemberTests {
         String id =
                 createRole(
                         """
-                        {"name":"채널 담당","color":"#168268","manage_members":false,"manage_channels":true,"create_invites":false}
+                        {"name":"채널 담당","color":"#168268","manage_members":false,"manage_channels":true,"create_invites":false,"manage_glossary":false}
                         """);
         mvc.perform(put(MEMBERS + "/u_2/roles/" + id).session(login("u_1")))
                 .andExpect(status().isNoContent());

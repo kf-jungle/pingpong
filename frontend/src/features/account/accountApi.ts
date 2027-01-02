@@ -14,6 +14,7 @@ const memberSchema = z
     speak_lang: langSchema.nullable(),
     listen_lang: langSchema.nullable(),
     ai_processing: z.boolean().nullable(),
+    status: z.string().optional(),
   })
   .transform((v) => ({
     userId: v.user_id,
@@ -24,6 +25,8 @@ const memberSchema = z
     speakLang: v.speak_lang,
     listenLang: v.listen_lang,
     aiProcessing: v.ai_processing,
+    // 이전 서버의 응답에는 활동 상태가 없다.
+    ...(v.status !== undefined && { status: v.status }),
   }));
 export type Member = z.infer<typeof memberSchema>;
 
@@ -38,6 +41,8 @@ export type MemberChange = {
   speakLang?: Lang;
   listenLang?: Lang;
   aiProcessing?: boolean;
+  expectedUserId?: string;
+  status?: string;
 };
 
 export function patchMe(change: MemberChange) {
@@ -48,6 +53,9 @@ export function patchMe(change: MemberChange) {
       speak_lang: change.speakLang,
       listen_lang: change.listenLang,
       ai_processing: change.aiProcessing,
+      expected_user_id: change.expectedUserId,
+      notice_version: change.aiProcessing ? accountNotice.version : undefined,
+      status: change.status,
     },
   });
 }
@@ -150,6 +158,7 @@ export function fetchSignup() {
 }
 
 export function postSignup(form: {
+  autoVoice?: boolean;
   signupId: string;
   passwordRequired: boolean;
   password: string;
@@ -165,6 +174,7 @@ export function postSignup(form: {
     // 두 필수 항목에 동의해야만 이 요청을 보낼 수 있다.
     terms_accepted: true,
     ai_processing: true,
+    ...(form.autoVoice && { auto_voice: true }),
   };
   return form.passwordRequired
     ? api("R004", memberSchema, {

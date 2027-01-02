@@ -64,13 +64,21 @@ async function fillRoom(host: Page, capacity = "2") {
 async function configureRoom(host: Page, capacity = "2") {
   await host.getByRole("checkbox", { name: "임시방으로 만들기" }).check();
   await host.locator('[name="room"]').fill("듀오 연습");
-  await host.locator('[name="capacity"]').selectOption(capacity);
+  const size = host.locator('[name="capacity"]');
+  const delta = Number(capacity) - Number(await size.inputValue());
+  const change = host.getByRole("button", {
+    name: delta > 0 ? "한 명 늘리기" : "한 명 줄이기",
+  });
+  for (let i = 0; i < Math.abs(delta); i++) await change.click();
+  await expect(size).toHaveValue(capacity);
   await host.locator('[name="game"]').selectOption("valorant");
   await host.getByRole("button", { name: "다음", exact: true }).click();
   await host.locator('[name="nickname"]').fill("방장");
   await host.locator('[name="terms_accepted"]').check();
   await host.locator('[name="ai_processing"]').check();
-  await host.getByRole("button", { name: "설정 확인" }).click();
+  await expect(
+    host.getByRole("button", { name: "만들기", exact: true }),
+  ).toBeEnabled();
 }
 
 async function createRoom(host: Page, capacity = "2") {
@@ -80,7 +88,7 @@ async function createRoom(host: Page, capacity = "2") {
 async function createRoomInvites(host: Page, capacity = "2") {
   await fillRoom(host, capacity);
   const created = host.waitForResponse((r) => isEntryPost(r.request()));
-  await host.getByRole("button", { name: "방 만들기", exact: true }).click();
+  await host.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(quickCode(host)).toHaveText(/^\d{6}$/);
   const displayed = await quickCode(host).innerText();
   await inviteFromChannel(host);
@@ -112,10 +120,16 @@ async function fillGuest(guest: Page) {
   ).toBeVisible();
   await expect(guest.locator(".room-banner")).toContainText("발로란트");
   await expect(guest.getByLabel("닉네임")).toHaveCount(1);
-  await expect(guest.locator('[name="voice_sample"]')).toHaveCount(0);
-  await expect(guest.getByText(/기본 목소리로 바로 입장/)).toBeVisible();
+  const voice = guest.locator('[name="voice_sample"]');
+  await expect(voice).toBeVisible();
+  await expect(voice).not.toBeChecked();
+  await expect(voice).toHaveAccessibleName(
+    /선택 내 목소리로 통역하기.*3초 녹음.*퇴장 시 삭제/,
+  );
   await expect(guest.getByLabel("내 언어")).toBeVisible();
-  await expect(guest.locator('select[name="listen_lang"]')).toHaveCount(0);
+  await expect(
+    guest.getByRole("button", { name: /^듣기 언어/ }),
+  ).toHaveAttribute("aria-expanded", "false");
   await expect(guest.locator('[name="transcript"]')).not.toBeChecked();
   await guest.locator('[name="nickname"]').fill("두번째 사용자");
   await guest.locator('[name="terms_accepted"]').check();
@@ -191,24 +205,20 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   const next = page.getByRole("button", { name: "다음", exact: true });
   await next.click();
   await page.getByLabel("닉네임").fill("방장");
-  await page.getByLabel("내 언어").selectOption("ja");
-  await page.getByRole("button", { name: "듣기 언어 따로 설정" }).click();
-  await expect(page.locator('select[name="listen_lang"]')).toHaveValue("ja");
-  await page.locator('select[name="listen_lang"]').selectOption("en");
+  const language = (group: string, name: string) =>
+    page.getByRole("radiogroup", { name: group }).getByRole("radio", { name });
+  await language("내 언어", "日本語").check();
+  await page.getByRole("button", { name: /^듣기 언어/ }).click();
+  await expect(language("듣기 언어", "日本語")).toBeChecked();
+  await language("듣기 언어", "English").check();
   await page.locator('[name="transcript"]').check();
   await page.locator('[name="terms_accepted"]').check();
   await page.locator('[name="ai_processing"]').check();
-  const review = page.getByRole("button", { name: "설정 확인" });
-  await review.click();
   const creation = page.getByRole("dialog", { name: "임시방 만들기" });
   await expect(creation).toBeVisible();
-  const summary = creation.getByLabel("설정 확인", { exact: true });
-  await expect(summary).toBeVisible();
-  await expect(summary).toContainText("기본 목소리");
-  await expect(summary).toContainText("日本語 / English");
-  await page.getByRole("button", { name: "수정" }).click();
+  await expect(creation.locator('[name="voice_sample"]')).not.toBeChecked();
   await expect(page.getByLabel("닉네임")).toHaveValue("방장");
-  await expect(page.locator('[name="listen_lang"]')).toHaveValue("en");
+  await expect(language("듣기 언어", "English")).toBeChecked();
   await expect(page.locator('[name="transcript"]')).toBeChecked();
   await page.getByRole("button", { name: "이전", exact: true }).click();
   await expect(page.getByLabel("방 이름")).toHaveValue("첫 번째 이름");
@@ -216,11 +226,11 @@ test("홈에서 설정을 수정한 뒤 한 번만 생성하고 같은 탭에서
   await next.click();
   await expect(page.locator('[name="terms_accepted"]')).toBeChecked();
   await expect(page.locator('[name="ai_processing"]')).toBeChecked();
-  await review.click();
-  await expect(summary).toContainText("최종 이름");
+  await expect(language("내 언어", "日本語")).toBeChecked();
+  await expect(language("듣기 언어", "English")).toBeChecked();
   expect(creates).toBe(0);
   const created = page.waitForRequest(isEntryPost);
-  await page.getByRole("button", { name: "방 만들기", exact: true }).click();
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
   expect((await created).postDataJSON()).toMatchObject({
     speak_lang: "ja",
     listen_lang: "en",
@@ -304,7 +314,10 @@ async function offlineAttempt(page: Page, action: string) {
   await page.context().setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
   await page.getByRole("button", { name: action, exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
+  const scope = action.startsWith("코드")
+    ? page.getByRole("dialog", { name: "참여자 초대" })
+    : page;
+  await expect(scope.getByRole("alert")).toContainText(
     "오프라인 상태라 요청을 보내지 않았어요",
   );
   if (action === "임시방 입장") await page.goBack();
@@ -319,12 +332,12 @@ async function offlineAttempt(page: Page, action: string) {
   return () => posts;
 }
 
-for (const action of ["방 만들기", "임시방 입장"]) {
+for (const action of ["만들기", "임시방 입장"]) {
   test(`오프라인 ${action} 후 홈으로 나가면 연결이 복구돼도 직접 제출할 때만 전송한다`, async ({
     page,
     browser,
   }) => {
-    const create = action === "방 만들기";
+    const create = action === "만들기";
     const link = create ? null : await createRoom(await browser.newPage());
     const prepare = async () => {
       if (link) {
@@ -361,9 +374,7 @@ for (const action of ["코드 발급", "코드 재발급"]) {
         { times: 1 },
       );
       await fillRoom(page);
-      await page
-        .getByRole("button", { name: "방 만들기", exact: true })
-        .click();
+      await page.getByRole("button", { name: "만들기", exact: true }).click();
       await expect(
         page.getByRole("button", { name: "코드 발급 재시도" }),
       ).toBeVisible();
@@ -388,8 +399,8 @@ for (const action of ["코드 발급", "코드 재발급"]) {
 }
 
 for (const [action, loseSession] of [
-  ["방 만들기", false],
-  ["방 만들기", true],
+  ["만들기", false],
+  ["만들기", true],
   ["임시방 입장", false],
 ] as const) {
   const scenario = loseSession
@@ -400,7 +411,7 @@ for (const [action, loseSession] of [
     browser,
     request,
   }) => {
-    const creating = action === "방 만들기";
+    const creating = action === "만들기";
     const host = creating ? null : await browser.newPage();
     const arrivals: {
       participant: { participant_id: string };
@@ -589,7 +600,7 @@ test("생성 응답 전에 홈으로 돌아가도 확정된 방을 다시 열 �
   await openRoomCreation(page);
   await configureRoom(page);
   const creation = await delayEntry(page, "**/api/v1/rooms");
-  await page.getByRole("button", { name: "방 만들기", exact: true }).click();
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
   expect(await creation.status).toBe(201);
   await page.goBack();
   await expect(page).toHaveURL(/screens\/home$/);
@@ -772,7 +783,9 @@ test("재발급한 숫자 링크와 코드가 일치하고 고정 링크는 계�
   await expect(code).not.toHaveText(old);
   await expect(code).toHaveText(/^\d{6}$/);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "초대 코드 복사" }).click();
+  await page
+    .getByRole("button", { name: "초대 코드 복사", exact: true })
+    .click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied === (await code.innerText())).toBe(true);
   const input = page.getByLabel("초대 링크", { exact: true });
@@ -816,7 +829,7 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
       }),
     { times: 1 },
   );
-  const submit = page.getByRole("button", { name: "방 만들기", exact: true });
+  const submit = page.getByRole("button", { name: "만들기", exact: true });
   await submit.click();
   await expect(page.getByRole("alert")).toContainText("입력");
   for (const suffix of ["*", "*/invite-code"]) {
@@ -843,9 +856,9 @@ test("서버가 잘못된 정원과 인증 누락을 거부하면 입력을 고�
   const verified = waitForDetail(page);
   await issue.click();
   expect((await verified).status()).toBe(200);
-  await expect(page.getByRole("alert")).toContainText(
-    "코드를 발급하지 못했어요",
-  );
+  await expect(
+    page.getByRole("dialog", { name: "참여자 초대" }).getByRole("alert"),
+  ).toContainText("코드를 발급하지 못했어요");
   await page.unroute("**/api/v1/rooms/*/invite-code");
   await issue.click();
   await expect(page.locator("[data-room-code]")).toHaveText(/^\d{6}$/);
@@ -911,7 +924,10 @@ test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 
 }) => {
   const { fixedUrl } = await createRoomInvites(page);
   const code = page.locator("[data-room-code]");
-  const copy = page.getByRole("button", { name: "초대 코드 복사" });
+  const copy = page.getByRole("button", {
+    name: "초대 코드 복사",
+    exact: true,
+  });
   await expect(copy).toBeVisible();
   const old = await code.innerText();
   expect(/^\d{6}$/.test(old)).toBe(true);
@@ -929,7 +945,9 @@ test("재발급 성공 응답이 끊기면 만료된 코드를 숨기고 연결 
   });
   try {
     await page.getByRole("button", { name: "코드 재발급" }).click();
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "참여자 초대" }).getByRole("alert"),
+    ).toBeVisible();
     expect(/^\d{6}$/.test(next) && next !== old).toBe(true);
     // 페이지와 분리된 요청으로 서버가 이전 코드만 만료시켰는지 확인한다.
     expect((await request.get("/api/v1/invites/" + old)).status()).toBe(410);
@@ -1635,7 +1653,7 @@ test("방 실시간 · 입장 직후 첫 조회가 실패해도 직접 누르지
   await fillRoom(page);
   await page.route("**/api/v1/rooms/*", failDetailOnce, { times: 1 });
   const failed = waitForDetail(page);
-  await page.getByRole("button", { name: "방 만들기", exact: true }).click();
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
   expect((await failed).status()).toBe(500);
   const recovered = waitForDetail(page);
   await expect(page.getByRole("alert")).toContainText(

@@ -3,5 +3,7 @@
   "color": "#2563EB",
   "manage_members": true,
   "manage_channels": false,
-  "create_invites": false
+  "create_invites": false,
+  "manage_glossary": false,
+  "manage_messages": false
 }

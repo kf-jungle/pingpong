@@ -62,38 +62,6 @@ export function OnboardingGtL() {
         <p className="brand">
           <img className="pp-lockup" src="/wordmark.svg" alt="PingPong" />
         </p>
-        <div className="x-gp">
-          <ol className="gt-steps" aria-label="4단계 중 4단계">
-            <li className="done">
-              <i>
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#g614b95e7d4" />
-                </svg>
-              </i>
-              <span>프로필</span>
-            </li>
-            <li className="done">
-              <i>
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#g614b95e7d4" />
-                </svg>
-              </i>
-              <span>언어와 동의</span>
-            </li>
-            <li className="done">
-              <i>
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="/artwork.svg#g614b95e7d4" />
-                </svg>
-              </i>
-              <span>마이크와 스피커</span>
-            </li>
-            <li className="on">
-              <i>4</i>
-              <span>목소리</span>
-            </li>
-          </ol>
-        </div>
       </section>
     </>
   );

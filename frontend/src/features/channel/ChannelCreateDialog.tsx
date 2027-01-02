@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Choice } from "../room/formFields";
+import { DialogSelect } from "./DialogSelect";
 import { NameDialog } from "./NameDialog";
 import {
   createCategory,
@@ -38,6 +39,7 @@ export function ChannelCreateDialog({
         type: kind,
         category_id: categoryId,
       });
+    void client.invalidateQueries({ queryKey: ["notification-settings"] });
     await client.invalidateQueries({ queryKey: ["servers"] });
     return close;
   }
@@ -66,20 +68,18 @@ export function ChannelCreateDialog({
       after={
         !category &&
         categories.length > 0 && (
-          <label className="room-wide">
-            카테고리
-            <select
-              value={categoryId ?? ""}
-              onChange={(event) => setCategoryId(event.target.value || null)}
-            >
-              <option value="">없음</option>
-              {categories.map((item) => (
-                <option key={item.categoryId} value={item.categoryId}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DialogSelect
+            label="카테고리"
+            value={categoryId ?? ""}
+            onChange={(value) => setCategoryId(value || null)}
+            options={[
+              { value: "", text: "없음" },
+              ...categories.map((item) => ({
+                value: item.categoryId,
+                text: item.name,
+              })),
+            ]}
+          />
         )
       }
     />

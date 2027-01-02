@@ -4,7 +4,6 @@ import com.pingpong.api.auth.MemberSessions;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
 import com.pingpong.api.common.Lang;
-import com.pingpong.api.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -74,7 +73,14 @@ class RoomController {
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`: 회원 로그인 필요")
     @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 필터 또는 페이지 조건")
     @GetMapping("/rooms")
-    PageResponse<PublicRoomResponse> list(
+    PublicRoomPage list(
+            HttpServletRequest http,
+            @Parameter(description = "사이드바에서 참여 중인 방과 내보내진 방을 빼고 음성 참여자를 함께 조회")
+                    @RequestParam(defaultValue = "false")
+                    boolean sidebar,
+            @Parameter(description = "sidebar=true일 때 공개 파티 수만 조회. 페이지 조건과 함께 사용할 수 없음")
+                    @RequestParam(defaultValue = "false")
+                    boolean summary,
             @Parameter(description = "게임 키로 거르기") @RequestParam(required = false) String game,
             @Parameter(description = "참여자 중 한 명 이상이 말하는 언어로 거르기") @RequestParam(required = false)
                     Lang lang,
@@ -90,7 +96,13 @@ class RoomController {
                                             + "개")
                     @RequestParam(required = false)
                     Integer limit) {
-        return rooms.publicRooms(game, lang, before, limit);
+        return rooms.publicRooms(
+                game,
+                lang,
+                before,
+                limit,
+                sidebar ? http.getUserPrincipal().getName() : null,
+                summary);
     }
 
     @Operation(
@@ -123,6 +135,25 @@ class RoomController {
         return rooms.create(request, () -> sessions.live(http), inviteBase);
     }
 
+    @Operation(summary = "음성 채널 입장", description = "서버 멤버만 입장한다. 빈 채널은 처음 참여한 회원이 방장이 된다.")
+    @SecurityRequirement(name = "session")
+    @ApiResponse(
+            responseCode = "403",
+            description =
+                    "`FORBIDDEN`: 서버 멤버가 아니거나 이미 방에 참여 중. `ROOM_REENTRY_DENIED`: 내보내진 방에 재입장할 수 없음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "`ROOM_SESSION_CHANGED`: 방 변경 또는 모집 종료. `IN_ROOM_ON_OTHER_DEVICE`: 다른 기기에서 참여 중")
+    @PostMapping("/channels/{channel_id}/join")
+    @ResponseStatus(HttpStatus.CREATED)
+    JoinRoomResponse joinVoice(
+            @PathVariable("channel_id") String channelId,
+            @Valid @RequestBody VoiceEntryRequest request,
+            HttpServletRequest http) {
+        return rooms.joinVoice(channelId, request, () -> sessions.live(http));
+    }
+
     @Operation(
             summary = "방 상태, 참여자, 내 설정 조회",
             description =
@@ -146,27 +177,35 @@ class RoomController {
     }
 
     @Operation(
-            summary = "공개 범위 변경",
+            summary = "공개 범위, 게임, 맵 변경",
             description =
                     """
                     **우선순위:** P0 · **인증:** Host
 
-                    - P0는 `visibility`만 받는다. 생략하거나 현재 값과 같으면 변경과 알림 없이 현재 방 정보를 반환한다. 게임, 맵, 용어 팩, `permissions` 변경은 P1이다.
+                    - 바꿀 값만 보낸다. 모두 생략하거나 현재 값과 같으면 변경과 알림 없이 현재 방 정보를 반환한다.
+                    - 게임이나 맵을 바꾸면 다음 발화부터 그 게임의 용어집을 쓴다. 앞 게임에서 등록한 방 용어는 지우지 않고 숨긴다. 게임만 바꾸면 맵은 비운다.
+                    - 음성 채널은 `recruitment_title`로 모집을 변경한다. 모집은 다른 값과 함께 보낼 수 없다.
                     - 방 전체에 WebSocket `room.updated`를 보낸다. `private`로 바꾸면 공개 목록에서만 숨기고 기존 초대는 유지한다.
-                    - 이후 확장(REST 명세서): 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1\
+                    - 이후 확장(REST 명세서): 권한 범위(`permissions`) 변경은 P1\
                     """)
     @SecurityRequirement(name = "roomToken")
     @ApiResponse(responseCode = "200", description = "변경한 방 정보 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 방장이 아님")
     @ApiResponse(responseCode = "401", description = "`ROOM_TOKEN_INVALID`: 방 토큰이 없거나 무효함")
-    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 공개 범위")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 잘못된 공개 범위, 지원하지 않는 게임이나 맵")
     @PatchMapping("/rooms/{room_id}")
     RoomResponse update(
             @PathVariable("room_id") String roomId,
             @Valid @RequestBody UpdateRoomRequest request,
             @AuthenticationPrincipal RoomParticipant caller,
             HttpServletRequest http) {
-        return rooms.updateVisibility(caller, RoomTokenService.bearer(http), request.visibility());
+        if (request.recruitmentTitle() != null)
+            return rooms.updateRecruitment(
+                    caller,
+                    RoomTokenService.bearer(http),
+                    request.recruitmentTitle(),
+                    request.recruitmentGame());
+        return rooms.update(caller, RoomTokenService.bearer(http), request);
     }
 
     @Operation(

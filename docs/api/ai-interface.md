@@ -259,7 +259,7 @@ sequenceDiagram
 |---|---|---|---|
 | P0 | `participant.joined`, `participant.left` | 참여자 한 명의 상태 | 즉시 |
 | P0 | `settings.updated` | 바뀐 언어, 통역 on/off, 목소리 복제 on/off | 다음 발화 |
-| P0 | `glossary.updated` | 새 `glossary_version` | 다음 발화 |
+| P0 | `glossary.updated` | 새 `glossary_version`. 방의 `game`이나 `map`이 바뀔 때도 보내므로 방 상태를 다시 읽는다 | 다음 발화 |
 | P0 | `voice_sample.deleted` | 지울 `voice_sample_id` | 즉시. 메모리의 특징값도 삭제 |
 | P0 | `agent.pending_ended` | 끝난 `command_id`, 요청한 참여자, `reply` | 즉시 |
 
@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P1 | `utterance.finalized` | 발화 번호, 화자, 원문, 언어별 번역문 | 역번역용으로 Redis에 잠시 보관 |
+| P1 | `utterance.finalized` | 발화 번호, 화자, 말하기 시작한 시각, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
 **`type`별 `data` 필드**
@@ -355,6 +355,13 @@ sequenceDiagram
 | `quality.recorded` | `failed_stage` | string 또는 null | O | 실패한 단계. `stt`, `translation`, `tts`. 모두 성공하면 `null` | 제안 |
 | `quality.recorded` | `audio_ms` | integer 또는 null | X | 인식에 보낸 소리 길이(밀리초). 말 앞뒤의 조용한 구간도 들어 있음 | 제안 |
 | `quality.recorded` | `voice` | string 또는 null | X | 내보낸 통역음의 목소리. `clone`(복제), `default`(기본). 통역음을 내보내지 않았으면 `null` | 제안 |
+| `utterance.finalized` | `utterance_id` | string | O | 발화 ID. 자막과 같은 값 | 현재 구현 |
+| `utterance.finalized` | `participant_id` | string | O | 말한 사람의 참여자 ID | 현재 구현 |
+| `utterance.finalized` | `started_at` | string(UTC 시각) | O | 말하기 시작한 시각. 말 앞의 조용한 구간부터 센다. 이때 이미 지금 안내에 동의한 사람의 말만 보관 | 현재 구현 |
+| `utterance.finalized` | `source_lang` | string | O | 말한 언어 | 현재 구현 |
+| `utterance.finalized` | `source_text` | string | O | 받아쓴 원문. 2000자 이하 | 현재 구현 |
+| `utterance.finalized` | `translations` | object(언어 코드별 string) | O | 번역에 성공한 언어만. 하나 이상이고 각각 4000자 이하 | 현재 구현 |
+| `utterance.finalized` | `listeners` | object(참여자 ID별 언어 코드) | O | 통역을 들은 사람과 그 언어. 말이 시작될 때의 설정이며, 번역에 실패한 언어를 듣는 사람은 뺀다 | 현재 구현 |
 
 **재생 연결 제어 메시지**(LiveKit DataChannel, 워커 → 청자 앱, 검토 중)
 
@@ -374,7 +381,9 @@ sequenceDiagram
 - `endpoint_detected_at`과 `speech_ended_at`의 차이가 100ms 미만이면 너무 길어 중간에 끊은 발화로 보고 지연 계산에서 뺀다.
 - Spring Boot가 멈춰 있으면 워커가 최근 이벤트만 메모리에 두고 재전송. 가득 차면 품질 기록부터 버림
 - `quality.recorded`에 음성과 대화 내용은 넣지 않음
-- `utterance.finalized`는 대화 기록에 동의한 참여자의 발화만 전송
+- `utterance.finalized`는 마지막 언어의 번역이 끝나면 발화마다 한 번 보낸다. 합성과 재생은 기다리지 않는다. 받아쓰지 못했거나 모든 번역이 실패한 발화는 보내지 않는다.
+- <a id="recent-utterances"></a>Spring Boot는 글만 Redis의 `room:{room_id}:utterance:{utterance_id}`에 두고, 화자가 나갈 때 지울 발화 번호를 `room:{room_id}:utterances:{participant_id}`에 모은다. 통역이 끝난 시각부터 30분이 지나거나 화자가 방을 나가면 지운다. 같은 `utterance_id`를 다시 받으면 먼저 둔 것을 남긴다. 대화 내용이므로 DB와 로그에는 남기지 않고, 워커는 이 키를 읽지 않는다.
+- 방에 들어올 때 필수인 AI 처리 동의에 이 보관과 사용 목적을 적었다. 선택인 대화 기록 동의와는 별개다.
 
 ### `POST /internal/voice-commands` (P0)
 
@@ -426,8 +435,11 @@ sequenceDiagram
 ```
 
 - `reply`는 요청자에게 읽어 줄 문장. 워커가 음성으로 합성해 요청자에게만 재생. 읽을 말이 없으면 `null`
-- 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 정해진 시간 안에 오지 않으면 `RESULT_UNKNOWN`
-- `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 사람의 다음 발화를 통역하지 않고 답으로 전송
+- 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 3초 안에 오지 않으면 `RESULT_UNKNOWN`
+- `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 사람의 다음 발화를 답일 수 있는 말로 보고 전송
+- 답이 아닌 말이면 `state`는 그대로 두고 `code`를 `COMMAND_NOT_FOUND`, `reply`를 `null`로 1초 안에 응답. 질문은 그대로 남고 워커는 그 말을 통역
+- 이미 끝난 질문에 답하면 `state`는 `cancelled`, `code`는 `CONFIRM_EXPIRED`
+- 명령이 실패해도 HTTP 200이며 `state`와 `code`로 구분
 - 화면에서 먼저 답했거나 시간이 지나면 `agent.pending_ended`를 받아 다시 통역
 - 같은 `event_id`는 한 번만 처리한다. 다시 받으면 앞의 응답을 돌려준다. 같은 발화를 재시도할 때는 같은 `event_id`를 사용하고, 새 명령과 확인 발화에는 새 `event_id`를 부여한다.
 
@@ -445,7 +457,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`, `AI_LIMIT_REACHED`. 직접 입력으로 등록 |
-| P1 | 역번역 | `GET /rooms/{room_id}/utterances/{utterance_id}/back-translation` | 보관 중인 원문과 번역문 | 역번역, 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED` |
+| P1 | 역번역 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | 확인을 요청받은 발화 하나의 원문과 번역문, 게임 이름 | 역번역, 잘못 전달된 것으로 보이는 게임 은어와 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
 | P0 | 비공개 음성 명령 해석 | `POST /internal/voice-commands` | 발화와 권한 범위 | 명령, 인자, 확인 요청 | `AI_FAILED` |
 | P1 | 입력창·슬래시 명령 해석 | `POST /agent/messages` | 문장, 방 상태, 쓸 수 있는 명령 | 명령과 인자, 되묻기 | `AI_FAILED` |
@@ -514,6 +526,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 명령 | 예시 발화 | 인자 | 실행 위치 | 권한 | 확인 |
 |---|---|---|---|---|---|
 | `set_volume` | "Alex 목소리 절반으로 줄여 줘" | `target_participant_id`, `mode`, `value` | 브라우저 | Participant | - |
+| `set_muted` | "3번 잠깐 뮤트해 줘" | `target_participant_id`, `muted` | 브라우저 | Participant | - |
 | `set_original_audio` | "일본어 원음도 같이 들려줘" | `lang`, `on` | 브라우저 | Participant | - |
 | `get_invite_code` | "우리 방 코드 알려줘" | 없음 | Spring Boot | `room_code_view` (기본 방장) | - |
 | `upsert_room_glossary` | "눕혔다는 처치가 아니라 기절이야" | `source_text`, `source_lang`, `meaning` | Spring Boot | 등록은 Participant, 수정은 `glossary_edit` (기본 참여자 모두) | O |
@@ -523,8 +536,10 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 명령 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `set_volume` | `target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
-| `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
-| `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+| `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율), `set`(정한 음량으로 맞춤) | 현재 구현 |
+| `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반. `set`이면 바꾼 뒤의 음량(%). “원래대로”는 100 | 현재 구현 |
+| `set_muted` | `target_participant_id` | string | O | 소리를 끄거나 켤 참여자 ID | 현재 구현 |
+| `set_muted` | `muted` | boolean | O | 음소거하면 `true`, 해제하면 `false` | 현재 구현 |
 | `set_original_audio` | `lang` | string | O | 원음을 들을 언어 | 명세 |
 | `set_original_audio` | `on` | boolean | O | 원음 청취 여부 | 명세 |
 | `upsert_room_glossary` | `source_text` | string | O | 원래 표현 | 명세 |
@@ -533,10 +548,21 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 `get_invite_code`는 인자가 없다.
 
-- `set_volume`, `set_original_audio`는 말이 끝난 뒤 설정 반영까지 1초 이내가 목표 (PRD 3-7)
+- PRD 3-7의 목표는 말이 끝난 뒤 설정 반영까지 1초 이내다. AI로 해석하는 첫 명령은 1초를 넘을 수 있다(2027-01-02 상철). 되물은 뒤의 답은 AI를 부르지 않고 1초 안에 처리한다
 - `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
+  - “눕혔다를 기절로 통역할까요?”처럼 말한 사람의 언어와 뜻으로 묻는다(2027-01-02 상철). 만들어진 외국어 표현은 화면에만 보여 준다.
+  - 말한 사람의 언어를 뺀 세 언어의 번역을 모두 만든다. 하나라도 만들지 못하면 저장하지 않고 그렇게 알린다. 하루 횟수는 묻기 전에 셋을 모두 세고, 모자라면 묻지 않고 `AI_LIMIT_REACHED`로 답한다.
+  - 묻는 사이 다른 사람이 같은 용어를 바꿨으면 `TERM_CONFLICT`, 방의 게임이 바뀌었으면 `ROOM_GAME_CHANGED`로 끝내고 전에 쓰던 뜻을 남긴다.
+  - 새 용어는 지금 게임에서만 쓴다. 이미 있던 용어면 쓰는 곳을 그대로 둔다.
+- `get_invite_code`의 답은 “0, 4, 8, 2, 9, 1”처럼 한 자리씩 읽는다. 코드가 없으면 새로 만들지 않고 없다고 알린다.
 - 권한 범위는 `GET /rooms/{room_id}`의 `permissions`와 같은 값을 쓰고 Spring Boot가 확인. 방장이 바꾸는 기능은 P1
-- `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다.
+- `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다. 다른 참여자가 한 명뿐인 방에서 이름을 말하지 않으면 되묻지 않고 그 사람에게 적용한다.
+- `set_muted`도 대상을 같은 방법으로 정한다. 정해 둔 음량은 그대로 두므로 해제하면 원래 음량으로 돌아온다. 음소거한 사람의 음량을 바꿔도 음소거는 풀리지 않으며, 그때는 아직 음소거 중이라고 함께 답한다. 모두를 한 번에 음소거하거나 자기 마이크를 끄는 명령은 없다.
+- `set_original_audio`는 언어마다 켠다. “알렉스 원음도 들려줘”처럼 사람을 말하면 서버가 그 사람의 발화 언어로 바꾸므로, 같은 언어를 쓰는 사람의 원음이 함께 켜진다(2027-01-02 상철). 답도 “영어 원음도 함께 들려드릴게요.”처럼 언어로 말한다.
+  - 사람도 언어도 말하지 않으면, 통역해서 듣는 언어가 하나일 때는 그 언어로 하고 둘 이상이면 누구인지 되묻는다. 방에서 아무도 쓰지 않는 언어를 말해도 되묻는다.
+  - 듣는 언어와 같은 언어는 이미 원음으로 들으므로 바꾸지 않고 `rejected`, `INVALID_REQUEST`와 함께 그렇게 알린다.
+  - 통역을 끄고 원음만 듣는 중이면 비율을 바꿔도 들리는 소리가 그대로다. 그래서 바꾸지 않고 `rejected`, `INVALID_REQUEST`와 함께 지금 상태를 알린다.
+  - 통역을 끄거나 원음만 듣는 명령은 없다.
 
 **명령을 듣고 답하는 순서**
 
@@ -565,94 +591,48 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 입력창·슬래시 명령과 방 생성은 P1이다. 전체 명령 35개와 상세 확인 절차는 **AI 에이전트 상세 명세**를 참고한다.
 
-**해석 입력 예시**
+**되물은 뒤의 답**　“누구 소리를 줄일까요?”라고 물은 뒤에는 AI를 부르지 않고 규칙으로 답을 가려낸다. 말 전체가 번호, 이름, 취소일 때만 답이다.
 
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `command_id` | string | O | 명령 ID | 명세 |
-| `lang` | string | O | 발화 언어 | 명세 |
-| `text` | string | O | 글자로 바꾼 발화 | 명세 |
-| `context` | object | O | 명령을 해석할 때 참고하는 정보 | 명세 |
-| `context.room_id` | string | O | 방 ID | 명세 |
-| `context.server_id` | string 또는 null | O | 서버 ID. 서버 밖이면 `null` | 명세 |
-| `context.channel_id` | string 또는 null | O | 채널 ID. 채널 밖이면 `null` | 명세 |
-| `context.participants` | object 배열 | O | 방 참여자 목록 | 명세 |
-| `context.participants[].participant_id` | string | O | 참여자 ID | 명세 |
-| `context.participants[].number` | integer | O | 참여자 번호 | 명세 |
-| `context.participants[].nickname` | string | O | 닉네임 | 명세 |
-| `commands` | object 배열 | O | 사용할 수 있는 명령 목록 | 명세 |
-| `commands[].name` | string | O | 명령 이름 | 명세 |
-| `commands[].description` | string | O | 명령 설명 | 명세 |
-| `commands[].input_schema` | object | O | 인자의 JSON Schema | 명세 |
-| `pending` | object 또는 null | O | 되묻는 중인 명령. 첫 요청이면 `null` | 명세 |
-| `pending.name` | string | O | 명령 이름 | 명세 |
-| `pending.args` | object | O | 지금까지 파악한 인자 | 명세 |
-| `pending.question` | string | O | 사용자에게 한 질문 | 명세 |
-
-```json
-{
-  "command_id": "cmd_3",
-  "lang": "ko",
-  "text": "2번",
-  "context": {
-    "room_id": "r_1",
-    "server_id": null,
-    "channel_id": null,
-    "participants": [
-      {
-        "participant_id": "p_2",
-        "number": 2,
-        "nickname": "Jake"
-      }
-    ]
-  },
-  "commands": [
-    {
-      "name": "set_volume",
-      "description": "내 기기에서 팀원 한 명의 소리 크기를 바꾼다",
-      "input_schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "pending": {
-    "name": "set_volume",
-    "args": {},
-    "question": "누구 소리를 줄일까요?"
-  }
-}
-```
-
-**해석 결과 예시**
-
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `result` | string | O | `command`, `clarify`, `cancel`, `none` | 명세 |
-| `name` | string 또는 null | O | 명령 이름. 파악하지 못했으면 `null` | 명세 |
-| `args` | object 또는 null | O | 명령별 인자. 파악하지 못했으면 `null` | 명세 |
-| `question` | string 또는 null | O | 되물을 질문. `clarify`가 아니면 `null` | 명세 |
-
-```json
-{
-  "result": "command",
-  "name": "set_volume",
-  "args": {
-    "target_participant_id": "p_2",
-    "mode": "scale",
-    "value": 70
-  },
-  "question": null
-}
-```
-
-| `result` | 의미 |
+| 말 | 처리 |
 |---|---|
-| `command` | 명령과 인자를 모두 파악 |
-| `clarify` | 추가 질문 필요 |
-| `cancel` | 사용자가 취소 |
-| `none` | 맞는 명령 없음 |
+| “2번”, “알렉스”, “소희 님이요”, 용어집의 별명 | 그 사람에게 실행 |
+| “취소”, “아니야” | `cancelled`. 아무것도 바꾸지 않음 |
+| “3번 뒤에 적!”, “소희야 뒤에 적!”, “1, 2!” | 답이 아님. `state`는 그대로 두고 `code`는 `COMMAND_NOT_FOUND`, `reply`는 `null` |
+| 방에 없는 번호 | 같은 질문을 다시 함 |
+| 이름이 같은 사람이 둘 이상 | 번호를 알려 주고 번호로 다시 물음 |
+| 10초 동안 답이 없음 | `agent.pending_ended`를 보내고 끝냄. 그 뒤의 답에는 `CONFIRM_EXPIRED` |
 
-`pending`은 되묻는 중일 때만 있고, 첫 요청이면 `null`. `input_schema`는 줄여 쓴 예시.
+닉네임이 `Alex`여도 받아쓴 글에는 “알렉스”로 적힌다. 그래서 질문을 들려주는 동안 닉네임마다 말로 부르는 이름을 AI로 만들고, 답은 닉네임과 그 이름에 비교한다. 이름이 준비되지 않았으면 기다리지 않고 닉네임과 번호로만 가린다. 그때 “알렉스”라고 답하면 답이 아닌 말로 보고 통역한다. 질문은 그대로 남는다.
+
+용어를 저장해도 되는지 물은 뒤에도 같은 방법으로 가린다. 말 전체가 “응”, “네”, “바꿔 줘” 같은 승낙이면 저장하고, “아니”, “취소”, “하지 마”면 그만둔다. 급할 때 내는 “어!”와 방향을 말하는 “right”는 승낙으로 보지 않는다. 답이 아닌 말에는 `needs_confirm`과 `COMMAND_NOT_FOUND`로 답하고 통역한다.
+
+질문을 기다리는 중에 `command_id` 없이 온 말은 먼저 답인지 보고, 답이 아니면 앞의 질문을 끝내고 새 명령으로 처리한다.
+
+되물은 질문과 처리한 `event_id`는 서버 메모리에 둔다. 서버가 다시 켜지면 질문을 잊고 `CONFIRM_EXPIRED`로 답한다. 서버를 여러 대로 늘리면 다시 정한다.
+
+**OpenAI로 보내는 값**　명령의 글, 명령한 사람을 뺀 방 참여자의 번호, 닉네임, 용어집에 등록한 별명만 보낸다. 지금 동의 안내에 동의하지 않은 사람은 닉네임과 별명 없이 번호만 보낸다. 용어 명령이면 확인을 기다리는 동안 원래 표현, 뜻, 게임을 번역에 보낸다. 참여자 ID, 회원 ID, 방 이름, 음성, 답할 차례에 한 말은 보내지 않는다.
+
+```json
+{
+  "command": "알렉스 소리 반으로 줄여 줘",
+  "players": "2 Alex | 찬영\n3 민수"
+}
+```
+
+**받는 값**　AI는 아래 값만 고르고, 서버가 번호와 범위를 다시 확인한 뒤 명령의 인자로 바꾼다.
+
+| 필드 | 값 |
+|---|---|
+| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `ORIGINAL_ON`, `ORIGINAL_OFF`, `INVITE_CODE`, `SET_TERM`, `NONE`(맞는 명령 없음) |
+| `target` | `PLAYER`(한 사람), `UNSAID`(누구인지 말하지 않음. 언어만 말한 때도), `UNKNOWN`(모르는 이름이거나 둘 이상) |
+| `number` | 대상의 참여자 번호 |
+| `change` | `QUIETER`, `LOUDER`, `EXACT`. `SET_VOLUME`이 아니면 `null` |
+| `percent` | 말한 크기(%). 말하지 않았거나 `SET_VOLUME`이 아니면 `null` |
+| `language` | “일본어 원음”처럼 언어로 말했을 때 `KOREAN`, `ENGLISH`, `JAPANESE`, `CHINESE`. 나머지는 `null` |
+| `word` | `SET_TERM`에서 뜻을 말한 낱말. 명령에 그대로 있는 글자가 아니면 서버가 쓰지 않는다 |
+| `meaning` | `SET_TERM`에서 말한 뜻. 뜻을 말하지 않았으면 `null`이고 명령으로 보지 않는다 |
+
+되물을 때는 참여자 목록(`players`)만 다시 보내고, 번호마다 말로 부르는 이름을 받는다. 답할 차례에 한 말은 보내지 않는다. 첫 해석을 기다리는 사이에 동의를 거둔 사람이 있을 수 있어, 보내기 바로 전에 동의를 다시 확인한다.
 
 **처리 상태**
 
@@ -694,7 +674,5 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 - 워커 상태 확인(heartbeat) 방법. Redis는 Spring Boot만 쓰므로 워커가 HTTP로 알려야 함
 - 받아쓴 말이 명령인지 판단하는 위치와 방법, 명령인지 불확실하거나 명령과 대화의 경계가 불확실한 말을 통역할지, 판단이 끝나기 전에 중간 자막을 보낼지, QA에서 명령하는 원음이 거슬리면 막는 방법 (§7)
 - 호출어의 이름, 브라우저가 호출 시작과 끝을 워커에 알리는 방법 (LiveKit DataChannel 제안)
-- 되묻기와 확인을 기다리는 시간
-- 역번역에 쓸 최근 발화의 보관 시간, 대화 기록에 동의하지 않은 사람의 발화를 써도 되는지 (PRD 5-3은 동의한 경우에만 임시 보관)
-- 상용 API로 보내는 데이터의 범위 (음성, 발화, 명령, 참여자 닉네임)와 약관 표시
+- 상용 API로 보내는 데이터의 범위(음성, 발화)와 약관 표시. 음성 명령과 참여자의 닉네임, 별명은 정함 (§7)
 - 목소리 특징값의 저장 위치와 보관 기간, 업로드한 녹음의 길이·소음을 검사하는 위치

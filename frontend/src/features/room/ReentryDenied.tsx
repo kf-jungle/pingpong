@@ -1,3 +1,4 @@
+import { partyListPath } from "../party/partyNavigation";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { ApiError } from "../../shared/api/client";
@@ -26,7 +27,7 @@ export function ReentryDenied({
     await cleanup.current?.done;
     if (useInvitation.getState().pending?.code === code)
       useInvitation.setState({ pending: null });
-    void navigate("/screens/home", {
+    void navigate(partyListPath(state?.partySearch), {
       replace: true,
       state: { partySearch: state?.partySearch },
     });

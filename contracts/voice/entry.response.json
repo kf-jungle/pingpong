@@ -1,0 +1,9 @@
+{
+  "voice_sample_id": null,
+  "voice_clone_on": false,
+  "state": "none",
+  "voice_sample_consent": true,
+  "ai_processing_consent": true,
+  "transcript_consent": true,
+  "auto_voice_pending": true
+}

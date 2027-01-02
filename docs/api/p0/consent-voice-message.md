@@ -145,6 +145,8 @@ P0 API 12개다.
 
 메시지 목록. 인증: Channel
 
+PP-41에서 서버 문자·공지 채널을 지원한다. 전체 필드는 [채팅 연동 계약](../general/chat.md#query)을 따른다. 1:1과 그룹 DM도 같은 경로를 쓰며 [채널과 DM의 메시지](../general/chat.md#p12)의 참여·차단 규칙을 따른다. 스레드·답장과 파일 첨부는 각각 PP-60과 파일 권한 연동 전까지 지정 시 422로 거절한다.
+
 **성공**
 
 - `200` 조회 성공. 메시지가 없으면 `items`는 빈 배열
@@ -154,21 +156,26 @@ P0 API 12개다.
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `before` | string | X | 이전 응답의 `next_before` 값. 첫 조회에서는 생략 | 명세 |
-| `limit` | integer | X | 한 번에 받을 개수. 기본값과 최댓값은 미정 | 명세 |
+| `after` | string | X | 복구 시작 순번 제외. before와 함께 쓰지 않는다 | PP-41 |
+| `through` | string | X | after 조회의 상한 포함. 생략하면 최신 순번 | PP-41 |
+| `limit` | integer | X | 기본 50개, 1~100개 | 명세 |
 | `thread_root_id` | string | X | 지정하면 해당 스레드의 메시지만 조회 | 명세 |
 
 **응답**
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Message` 배열 | O | 최신 메시지부터 정렬 | 제안 |
-| `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | 제안 |
+| `items` | `Message` 배열 | O | 최신순, after 조회는 오래된 순 | PP-41 |
+| `next_before` | string 또는 null | O | 다음 조회에 `before`로 보낼 값. 마지막 페이지면 `null` | PP-41 |
+| `next_after` | string 또는 null | O | 복구 다음 페이지 위치 | PP-41 |
+| `through` | string | O | 마지막 페이지까지 성공하면 이 순번까지 복구 완료 | PP-41 |
 
 ```json
 {
   "items": [
     {
       "message_id": "m_1",
+      "channel_seq": "12",
       "channel_id": "c_1",
       "author": {
         "user_id": "u_1",
@@ -191,7 +198,9 @@ P0 API 12개다.
       "created_at": "2026-12-30T12:00:00Z"
     }
   ],
-  "next_before": "m_1"
+  "next_before": "12",
+  "next_after": null,
+  "through": "12"
 }
 ```
 
@@ -208,6 +217,8 @@ P0 API 12개다.
 ### POST /channels/{channel_id}/messages
 
 메시지 전송. 인증: Channel
+
+PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위다. client_message_id는 1~128자이며 발신자와 채널이 같은 요청에서 본문이 달라지면 422 INVALID_REQUEST다. 작성자와 언어는 회원 정보에서 얻고 발화 언어 미설정 시 ko를 쓴다. 신규 저장 커밋 이후에만 W12·W17을 발송한다.
 
 **성공**
 
@@ -239,6 +250,7 @@ P0 API 12개다.
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",
@@ -271,7 +283,7 @@ P0 API 12개다.
 
 ### PATCH /channels/{channel_id}/messages/{message_id}
 
-메시지 수정. 인증: 작성자
+일반 텍스트에 한해 현재 읽기·쓰기 권한이 있는 작성자만 수정한다. 같은 본문으로 재요청하면 시각을 바꾸거나 이벤트를 다시 보내지 않는다.
 
 **성공**
 
@@ -296,6 +308,7 @@ P0 API 12개다.
 ```json
 {
   "message_id": "m_1",
+  "channel_seq": "12",
   "channel_id": "c_1",
   "author": {
     "user_id": "u_1",
@@ -323,16 +336,18 @@ P0 API 12개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 작성자가 아님 |
-| 404 | `NOT_FOUND` | 없거나 삭제된 메시지 |
+| 403 | `FORBIDDEN` | 작성자 또는 채널 권한 확인 실패 |
+| 403 | `CANNOT_MESSAGE` | DM 쓰기 제한 |
+| 404 | `NOT_FOUND` | 해당 채널에 없거나 삭제된 글 또는 초대 카드 |
+| 422 | `INVALID_REQUEST` | 공백뿐인 본문·널 문자 포함 본문 또는 4천 자 초과 |
 
 **참고**
 
-- 채널 전체에 WebSocket `message.updated`를 보낸다.
+- 커밋 후 현재 열람자에게 [message.updated](../../../contracts/websocket/message.updated.json)를 보낸다. 기존 순번을 유지하고 새 멘션 알림을 만들지 않는다.
 
 ### DELETE /channels/{channel_id}/messages/{message_id}
 
-메시지 삭제. 인증: 작성자/Owner
+일반 텍스트 삭제. 채널 읽기가 필요하다. 작성자와 서버 소유자는 삭제할 수 있다. 그 외에는 현재 서버에서 `manage_messages`를 위임받고 대상의 최고 역할이 본인과 같거나 낮을 때만 허용한다. 서버 소유자와 현재 역할을 확인할 수 없는 탈퇴자는 위임 삭제 대상에서 제외한다. 기본 관리자는 사용자 정의 역할보다 높지만 위임 없이 타인 글을 삭제할 수 없다. 1:1 DM은 차단 후에도 본인 글을 삭제할 수 있다. 그룹 DM은 참여자가 본인 글만 삭제한다. 초대 카드는 대상에서 제외한다.
 
 **성공**
 
@@ -342,12 +357,12 @@ P0 API 12개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 작성자도 서버 소유자도 아님 |
+| 403 | `FORBIDDEN` | 읽기 권한 없음 또는 작성자·소유자·위임 삭제 조건 미충족 |
 | 404 | `NOT_FOUND` | 없거나 이미 삭제된 메시지 |
 
 **참고**
 
-- 채널 전체에 WebSocket `message.deleted`를 보낸다.
+- 커밋 후 현재 열람자에게 [message.deleted](../../../contracts/websocket/message.deleted.json)를 보낸다. 원문은 목록과 복구 결과에서 빠진다. 순번과 중복 전송 키는 재사용하지 않는다.
 
 ## 반응과 고정
 

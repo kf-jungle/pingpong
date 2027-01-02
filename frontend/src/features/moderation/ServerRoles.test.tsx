@@ -13,6 +13,12 @@ import { setGuest, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 
+// 순서대로 준비한 멤버·역할 응답을 전역 알림 조회가 먼저 소비하지 않게 한다.
+vi.mock("../settings/NotificationCenter", async (load) => ({
+  ...(await load<typeof import("../settings/NotificationCenter")>()),
+  NotificationCenter: () => null,
+}));
+
 function fixture(file: string) {
   return JSON.parse(
     readFileSync(resolve(process.cwd(), "../contracts/member", file), "utf8"),
@@ -153,8 +159,35 @@ test("삭제 권한을 잃으면 재조회 후 변경 버튼이 사라진다", a
   expect(screen.queryByRole("button", { name: "역할 만들기" })).toBeNull();
 });
 
-test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", async () => {
-  const updated = { ...first, create_invites: true };
+test.each([false, true])(
+  "기본 관리자의 메시지 관리는 위임 여부(%s)를 따른다",
+  async (enabled) => {
+    const roster = {
+      ...members,
+      members: members.members.map((m: { role: string }) =>
+        m.role === "admin" ? { ...m, role_ids: [first.role_id] } : m,
+      ),
+    };
+    setup()
+      .mockResolvedValueOnce(Response.json(roster))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...list,
+          roles: [{ ...first, manage_messages: enabled }, second],
+        }),
+      );
+    render(<App />);
+    const summary = await screen.findByText(/^관리자 · /);
+    expect(summary.textContent?.includes("메시지 관리")).toBe(enabled);
+  },
+);
+
+test.each([
+  ["초대하기", "create_invites"],
+  ["용어집 관리", "manage_glossary"],
+  ["메시지 관리", "manage_messages"],
+])("%s만 켜면 그 권한만 보내고 역할에 표시한다", async (name, field) => {
+  const updated = { ...first, [field]: true };
   const transport = setup()
     .mockResolvedValueOnce(Response.json(members))
     .mockResolvedValueOnce(Response.json(list))
@@ -165,11 +198,11 @@ test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", as
     );
   render(<App />);
   fireEvent.click(await action("운영진 수정"));
-  fireEvent.click(screen.getByRole("checkbox", { name: "초대하기" }));
+  fireEvent.click(screen.getByRole("checkbox", { name }));
   fireEvent.click(await action("저장"));
-  await screen.findByText("멤버 관리 · 초대하기");
+  await screen.findByText("멤버 관리 · " + name);
   expect(JSON.parse(String(transport.mock.calls[2][1]?.body))).toEqual({
-    create_invites: true,
+    [field]: true,
   });
 });
 

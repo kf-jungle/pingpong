@@ -22,4 +22,12 @@ public record TermResponse(
                         requiredMode = RequiredMode.REQUIRED)
                 String meaning,
         @NotNull @Schema(description = "언어 코드별 번역 표현") Map<Lang, String> translations,
+        @Nullable
+                @Schema(
+                        description =
+                                "팀원을 부르는 별명이면 그 사람의 닉네임. 이때 `translations`는 모두 이 닉네임이다. 별명이 아니면 `null`",
+                        example = "Alex",
+                        requiredMode = RequiredMode.REQUIRED)
+                String aliasOf,
+        @Schema(description = "모든 게임에서 쓰는지. `false`면 지금 방의 게임에서만 쓴다") boolean allGames,
         @NotNull @Schema(description = "등록한 참여자 ID", example = "p_1") String createdBy) {}

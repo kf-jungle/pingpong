@@ -1,0 +1,11 @@
+{
+  "signup_id": "3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
+  "password": "<비밀번호>",
+  "nickname": "민수",
+  "speak_lang": "ko",
+  "listen_lang": "ko",
+  "terms_accepted": true,
+  "ai_processing": true,
+  "auto_voice": true,
+  "notice_version": "account-email-v4"
+}
