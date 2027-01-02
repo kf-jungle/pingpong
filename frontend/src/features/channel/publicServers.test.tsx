@@ -164,6 +164,38 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   expect(calls).toEqual([["POST /servers/s_2/join", null]]);
 });
 
+test("가입하는 동안 찾는 조건을 바꿀 수 없고 끝나면 새 서버로 간다", async () => {
+  const joined = { ...contract("join.response"), server_id: "s_2" };
+  let finish!: (response: Response) => void;
+  answers["POST /servers/s_2/join"] = () =>
+    new Promise((resolve) => (finish = resolve));
+  answers["GET /servers/s_2"] = () =>
+    Response.json({ ...detail, server: joined });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
+  );
+  await screen.findByText("들어가는 중…");
+  for (const control of [
+    screen.getByRole("button", { name: "찾기" }),
+    screen.getByLabelText("게임"),
+    screen.getByLabelText("공식 서버만"),
+  ])
+    expect((control as HTMLButtonElement).disabled).toBe(true);
+  finish(Response.json(joined, { status: 201 }));
+  await waitFor(() => expect(location.search).toContain("server_id=s_2"));
+});
+
+test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
+  setup(explore);
+  expect(await rows()).toHaveLength(2);
+  answers["GET /discover/servers"] = () =>
+    Response.json({ items: discovered.items.slice(0, 1) });
+  fireEvent.click(screen.getByRole("button", { name: "찾기" }));
+  await waitFor(async () => expect(await rows()).toHaveLength(1));
+});
+
 test("그사이 비공개로 바뀐 서버는 이유를 알리고 목록에서 뺀다", async () => {
   answers["POST /servers/s_2/join"] = () => {
     answers["GET /discover/servers"] = () =>
@@ -220,6 +252,53 @@ test("소유자는 바꾼 값만 저장하고 공개하기 전에 누가 무엇�
   expect(save.disabled).toBe(true);
 });
 
+test("골랐다가 되돌린 값은 다른 창에서 바꾼 공개 여부를 덮어쓰지 않는다", async () => {
+  const open = contract("update.response");
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, server: open });
+  answers["PATCH /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const choice = (name: string) =>
+    form.getByRole<HTMLInputElement>("radio", { name });
+  fireEvent.click(choice("비공개"));
+  fireEvent.click(choice("공개"));
+
+  // 다른 창에서 비공개로 저장한 뒤 이 창으로 돌아온다.
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, server: { ...open, visibility: "private" } });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  await waitFor(() => expect(choice("비공개").checked).toBe(true));
+  fireEvent.change(form.getByLabelText("서버 이름"), {
+    target: { value: "아침 스쿼드" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "저장" }));
+  await form.findByRole("alert");
+  expect(calls).toEqual([["PATCH /servers/s_1", { name: "아침 스쿼드" }]]);
+});
+
+test("저장한 뒤 목록을 다시 받지 못해도 메뉴에 새 이름이 보인다", async () => {
+  const saved = { ...contract("update.response"), name: "아침 스쿼드" };
+  answers["PATCH /servers/s_1"] = () => {
+    answers["GET /servers"] = fail("INTERNAL_ERROR", 500);
+    answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+    return Response.json(saved);
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  fireEvent.click(await screen.findByRole("button", { name: /새벽 스쿼드/ }));
+  const menu = within(
+    await screen.findByRole("navigation", { name: "서버 전환" }),
+  );
+  await menu.findByRole("link", { name: "새벽 스쿼드" });
+  fireEvent.change(form.getByLabelText("서버 이름"), {
+    target: { value: "아침 스쿼드" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "저장" }));
+  await form.findByText("저장했어요.");
+  expect(menu.getByRole("link", { name: "아침 스쿼드" })).toBeTruthy();
+});
+
 test("저장하지 못하면 고친 값을 그대로 두고 대표 게임은 null로 지운다", async () => {
   answers["GET /servers/s_1"] = () =>
     Response.json({ ...detail, server: contract("update.response") });
@@ -238,7 +317,7 @@ test("저장하지 못하면 고친 값을 그대로 두고 대표 게임은 nul
 
 test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
   setup(options, "u_2");
-  await screen.findByText(/서버 소유자만 바꿀 수 있어요/);
+  await screen.findByText("이 설정은 서버 소유자만 바꿀 수 있어요.");
   expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
   // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.
   expect(screen.getByRole("navigation", { name: "관련 화면" })).toBeTruthy();

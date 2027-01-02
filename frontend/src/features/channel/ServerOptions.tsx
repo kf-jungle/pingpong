@@ -39,11 +39,7 @@ export function ServerOptions() {
       <p role="status">서버 설정을 불러오는 중이에요.</p>
     );
   if (data.server.ownerUserId !== member.userId)
-    return (
-      <p className="web-empty">
-        서버 이름과 대표 게임, 공개 여부는 서버 소유자만 바꿀 수 있어요.
-      </p>
-    );
+    return <p className="web-empty">이 설정은 서버 소유자만 바꿀 수 있어요.</p>;
   return <Options key={data.server.serverId} server={data.server} />;
 }
 
@@ -59,7 +55,14 @@ function Options({ server }: { server: Server }) {
   };
   function change(value: ServerChanges) {
     save.reset();
-    setEdit({ ...edit, ...value });
+    // 되돌린 값을 남겨 두면 다른 창에서 비공개로 바꾼 서버를 저장할 때 다시 공개한다.
+    setEdit(
+      Object.fromEntries(
+        Object.entries({ ...edit, ...value }).filter(
+          ([key, next]) => next !== server[key as keyof ServerChanges],
+        ),
+      ),
+    );
   }
   return (
     <form

@@ -173,11 +173,21 @@ export function useUpdateServer(serverId: string) {
       }),
     networkMode: "always",
     // 목록을 다시 받지 못해도 저장한 값이 보이게 한다.
-    onSuccess: (saved) =>
+    onSuccess: (saved) => {
       client.setQueryData<z.infer<typeof detail> | null>(
         [...key, "detail", serverId],
         (old) => old && { ...old, server: saved },
-      ),
+      );
+      client.setQueryData<{ items: Server[] }>(
+        [...key, "list"],
+        (old) =>
+          old && {
+            items: old.items.map((it) =>
+              it.serverId === serverId ? saved : it,
+            ),
+          },
+      );
+    },
     // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
     onSettled: () => void client.invalidateQueries({ queryKey: key }),
   });

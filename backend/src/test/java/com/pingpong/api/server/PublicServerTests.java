@@ -221,6 +221,27 @@ class PublicServerTests {
                 .andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
     }
 
+    @Test
+    @DisplayName("멤버가 적어도 공식 서버가 먼저, 그다음은 멤버가 많은 서버 순서로 50개까지만 준다")
+    void ordersAndLimits() throws Exception {
+        accountType("u_1", "business");
+        open("s_1", "u_1");
+        // 혼자 있는 서버 50개가 먼저 만들어졌어도 멤버가 3명인 s_2가 앞선다.
+        db.sql(
+                        """
+                        WITH made AS (
+                            INSERT INTO servers (server_id, name, owner_user_id, visibility, created_at)
+                            SELECT 's_more_' || n, '서버 ' || n, 'u_5', 'public', '2026-12-01'
+                            FROM generate_series(1, 50) n RETURNING server_id
+                        )
+                        INSERT INTO server_members (server_id, user_id)
+                        SELECT server_id, 'u_5' FROM made
+                        """)
+                .update();
+        open("s_2", "u_2");
+        assertThat(found()).hasSize(50).startsWith("s_1", "s_2");
+    }
+
     @ParameterizedTest
     @DisplayName("이름과 게임, 공식 여부로 거른다")
     @CsvSource(

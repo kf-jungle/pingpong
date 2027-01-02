@@ -55,12 +55,14 @@ function Search({ userId }: { userId: string }) {
     setFilters({ ...filters, name: name.trim(), ...change });
   }
   return (
-    <section className="public-parties" aria-label="공개 서버">
+    <section className="public-parties server-found" aria-label="공개 서버">
       <form
         className="server-search"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
+          // 조건이 그대로면 그사이 바뀐 목록을 다시 받는다.
+          if (name.trim() === filters.name) void found.refetch();
           search({});
         }}
       >
@@ -73,11 +75,13 @@ function Search({ userId }: { userId: string }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" className="btn">
+        {/* 가입하는 동안 조건을 바꾸면 끝난 뒤 새 서버로 가지 못한다. */}
+        <button type="submit" className="btn" disabled={busy}>
           찾기
         </button>
         <select
           aria-label="게임"
+          disabled={busy}
           value={filters.game}
           onChange={(event) => search({ game: event.target.value })}
         >
@@ -91,6 +95,7 @@ function Search({ userId }: { userId: string }) {
         <label>
           <input
             type="checkbox"
+            disabled={busy}
             checked={filters.official}
             onChange={(event) => search({ official: event.target.checked })}
           />
