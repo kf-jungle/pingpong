@@ -200,6 +200,113 @@ final class VoiceCommandTexts {
         };
     }
 
+    /**
+     * @param code 아직 만들지 않았으면 null
+     */
+    static String roomCode(Lang lang, @Nullable String code) {
+        if (code == null) {
+            return switch (lang) {
+                case KO -> "아직 방 코드가 없어요. 화면에서 코드 발급을 눌러 주세요.";
+                case EN -> "There is no room code yet. You can create one on the screen.";
+                case JA -> "部屋コードはまだありません。画面から発行できます。";
+                case ZH -> "还没有房间代码，可以在页面上生成。";
+            };
+        }
+        return switch (lang) {
+            case KO -> "방 코드예요. " + code + ".";
+            case EN -> "The room code is " + code + ".";
+            case JA -> "部屋コードは" + code + "です。";
+            case ZH -> "房间代码是" + code + "。";
+        };
+    }
+
+    static String confirmTerm(Lang lang, String word, String meaning) {
+        return switch (lang) {
+            case KO ->
+                    word
+                            + particle(word, "을", "를")
+                            + " "
+                            + meaning
+                            + particle(meaning, "으로", "로")
+                            + " 통역할까요?";
+            case EN -> "Should I interpret \"%s\" as \"%s\"?".formatted(word, meaning);
+            case JA -> "「%s」を「%s」という意味で通訳しますか？".formatted(word, meaning);
+            case ZH -> "要把“%s”按“%s”的意思翻译吗？".formatted(word, meaning);
+        };
+    }
+
+    static String termSaved(Lang lang, String word, String meaning) {
+        return switch (lang) {
+            case KO ->
+                    "이제 "
+                            + word
+                            + particle(word, "을", "를")
+                            + " "
+                            + meaning
+                            + particle(meaning, "으로", "로")
+                            + " 통역할게요.";
+            case EN -> "From now on, \"%s\" means \"%s\".".formatted(word, meaning);
+            case JA -> "これから「%s」を「%s」という意味で通訳します。".formatted(word, meaning);
+            case ZH -> "从现在起，“%s”会按“%s”的意思翻译。".formatted(word, meaning);
+        };
+    }
+
+    /** 받침에 맞는 조사. 한글이 아닌 글자로 끝나면 읽는 소리를 알 수 없어 받침이 없는 것으로 본다. */
+    private static String particle(String word, String closed, String open) {
+        int last = word.charAt(word.length() - 1) - '가';
+        if (last < 0 || last > '힣' - '가') return open;
+        int consonant = last % 28;
+        // "절벽으로"와 달리 "교실로"는 ㄹ 받침이어도 "로"를 쓴다.
+        boolean rieul = consonant == 8 && open.equals("로");
+        return consonant == 0 || rieul ? open : closed;
+    }
+
+    /** 용어를 바꾸지 못하면 늘 전에 쓰던 뜻이 그대로 남는다. */
+    static @Nullable String termFailed(Lang lang, ErrorCode code) {
+        return switch (code) {
+            case CONSENT_REQUIRED, AI_LIMIT_REACHED -> failed(lang, code);
+            case TERM_CONFLICT ->
+                    switch (lang) {
+                        case KO -> "그사이 다른 사람이 이 용어를 바꿨어요. 용어집을 보고 다시 불러 주세요.";
+                        case EN ->
+                                "Someone else just changed that term. Please check the glossary and"
+                                        + " call me again.";
+                        case JA -> "その間に他の人がこの用語を変更しました。用語集を確認してもう一度呼んでください。";
+                        case ZH -> "刚才有其他人修改了这个用语，请查看用语集后再叫我。";
+                    };
+            case ROOM_GAME_CHANGED ->
+                    switch (lang) {
+                        case KO -> "그사이 방의 게임이 바뀌어서 저장하지 않았어요.";
+                        case EN -> "The room's game changed, so I didn't save it.";
+                        case JA -> "その間に部屋のゲームが変わったため、保存しませんでした。";
+                        case ZH -> "房间的游戏刚才变了，所以没有保存。";
+                    };
+            case INVALID_REQUEST ->
+                    switch (lang) {
+                        case KO -> "말이 너무 길어서 용어로 저장할 수 없어요.";
+                        case EN -> "That's too long to save as a term.";
+                        case JA -> "長すぎるため、用語として保存できません。";
+                        case ZH -> "内容太长，无法保存为用语。";
+                    };
+            case AI_FAILED ->
+                    switch (lang) {
+                        case KO -> "번역을 만들지 못해서 바꾸지 않았어요. 잠시 뒤에 다시 불러 주세요.";
+                        case EN ->
+                                "I couldn't make the translations, so nothing changed. Please try"
+                                        + " again shortly.";
+                        case JA -> "翻訳を作れなかったため、変更していません。しばらくしてからもう一度呼んでください。";
+                        case ZH -> "未能生成翻译，所以没有更改，请稍后再叫我。";
+                    };
+            default ->
+                    switch (lang) {
+                        case KO -> "용어를 저장하지 못했어요. 통역은 전처럼 해요.";
+                        case EN -> "I couldn't save the term. Interpretation stays as before.";
+                        case JA -> "用語を保存できませんでした。通訳は前のままです。";
+                        case ZH -> "未能保存用语，翻译保持不变。";
+                    };
+        };
+    }
+
     /** 따로 할 말이 없는 코드는 비운다. 명령이 아니거나 질문이 끝났다는 말은 워커가 읽는다. */
     static @Nullable String failed(Lang lang, ErrorCode code) {
         return switch (code) {
@@ -209,6 +316,13 @@ final class VoiceCommandTexts {
                         case EN -> "I couldn't find that player in the room.";
                         case JA -> "その人は部屋に見つかりませんでした。";
                         case ZH -> "在房间里没有找到那个人。";
+                    };
+            case FORBIDDEN ->
+                    switch (lang) {
+                        case KO -> "방 코드는 방장만 볼 수 있어요.";
+                        case EN -> "Only the host can see the room code.";
+                        case JA -> "部屋コードはホストだけが確認できます。";
+                        case ZH -> "只有房主可以查看房间代码。";
                     };
             case CLIENT_UNAVAILABLE ->
                     switch (lang) {

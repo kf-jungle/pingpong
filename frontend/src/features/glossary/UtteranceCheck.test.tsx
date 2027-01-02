@@ -112,6 +112,7 @@ test("뜻을 고르면 청자가 들은 언어의 번역을 만들어 저장한�
         source_lang: "ko",
         meaning: "체력이 거의 없음",
         translations: { zh: "残血" },
+        alias_of: null,
         all_games: false,
         created_by: "p_1",
       }),

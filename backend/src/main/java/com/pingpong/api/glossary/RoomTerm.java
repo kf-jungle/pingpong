@@ -25,4 +25,8 @@ record RoomTerm(String termId, TermEntry entry, String createdBy) {
     Map<String, String> translations() {
         return entry.translations();
     }
+
+    TermEntry.@Nullable AliasOwner aliasOf() {
+        return entry.aliasOf();
+    }
 }

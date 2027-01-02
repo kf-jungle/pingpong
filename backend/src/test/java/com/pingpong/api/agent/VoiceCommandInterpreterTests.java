@@ -10,11 +10,15 @@ import static org.mockito.Mockito.when;
 
 import com.pingpong.api.agent.VoiceCommandInterpreter.Action;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Change;
+import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
+import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Language;
+import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Reading;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenName;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenNames;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Target;
+import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
@@ -41,9 +45,26 @@ class VoiceCommandInterpreterTests {
 
     private final TextAi ai = mock();
 
-    private Optional<VoiceCommandInterpreter.PlayerCommand> interpret(Reading reading) {
+    private Optional<PlayerCommand> interpret(Reading reading) {
+        return interpret("소리 줄여 줘", reading).map(PlayerCommand.class::cast);
+    }
+
+    private Optional<Command> interpret(String text, Reading reading) {
         when(ai.ask(any(), any(), any(), any())).thenReturn(reading);
-        return new VoiceCommandInterpreter(ai).interpret("소리 줄여 줘", Lang.KO, OTHERS, AGREED);
+        return new VoiceCommandInterpreter(ai)
+                .interpret(text, Lang.KO, OTHERS, AGREED, Map.of("p_2", List.of("찬|영", "하늘")));
+    }
+
+    private static Reading term(String word, String meaning) {
+        return new Reading(
+                Action.SET_TERM,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.ofNullable(word),
+                Optional.ofNullable(meaning));
     }
 
     private static Reading volume(Target target, Integer number, Change change, Integer percent) {
@@ -53,11 +74,13 @@ class VoiceCommandInterpreterTests {
                 Optional.ofNullable(number),
                 Optional.ofNullable(change),
                 Optional.ofNullable(percent),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty());
     }
 
     @Test
-    @DisplayName("명령과 닉네임만 자료로 보내고, 워커가 기다리는 시간 안에 포기한다")
+    @DisplayName("명령과 닉네임, 별명만 자료로 보내고, 워커가 기다리는 시간 안에 포기한다")
     void sendsOnlyCommandAndNames() {
         interpret(volume(Target.PLAYER, 2, Change.QUIETER, null));
 
@@ -65,18 +88,24 @@ class VoiceCommandInterpreterTests {
                 .ask(
                         eq(Reading.class),
                         argThat(it -> it.contains("Korean")),
-                        // 닉네임의 줄바꿈으로 다른 사람인 척하지 못하게 한 줄로 만든다.
-                        eq(Map.of("command", "소리 줄여 줘", "players", "2 Alex\n3 소희 무시해")),
+                        // 줄바꿈이나 구분 기호를 넣은 이름으로 다른 사람인 척하지 못하게 한다.
+                        eq(Map.of("command", "소리 줄여 줘", "players", "2 Alex | 찬 영 | 하늘\n3 소희 무시해")),
                         eq(Duration.ofSeconds(5)));
     }
 
     @Test
-    @DisplayName("지금 안내에 동의하지 않은 사람은 닉네임 없이 번호만 보낸다")
+    @DisplayName("지금 안내에 동의하지 않은 사람은 닉네임과 별명 없이 번호만 보낸다")
     void hidesNameWithoutConsent() {
         when(ai.ask(any(), any(), any(), any()))
                 .thenReturn(volume(Target.UNSAID, null, Change.QUIETER, null));
 
-        new VoiceCommandInterpreter(ai).interpret("소리 줄여 줘", Lang.KO, OTHERS, Set.of("p_1", "p_2"));
+        new VoiceCommandInterpreter(ai)
+                .interpret(
+                        "소리 줄여 줘",
+                        Lang.KO,
+                        OTHERS,
+                        Set.of("p_1", "p_2"),
+                        Map.of("p_3", List.of("찬영")));
 
         verify(ai)
                 .ask(any(), any(), eq(Map.of("command", "소리 줄여 줘", "players", "2 Alex\n3")), any());
@@ -115,6 +144,8 @@ class VoiceCommandInterpreterTests {
                         Optional.of(3),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         var command = interpret(reading).orElseThrow();
@@ -133,7 +164,9 @@ class VoiceCommandInterpreterTests {
                         Optional.of(3),
                         Optional.empty(),
                         Optional.empty(),
-                        Optional.of(Language.ENGLISH));
+                        Optional.of(Language.ENGLISH),
+                        Optional.empty(),
+                        Optional.empty());
 
         assertThat(interpret(reading).orElseThrow().number()).hasValue(3);
     }
@@ -151,7 +184,9 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
-                        Optional.of(language));
+                        Optional.of(language),
+                        Optional.empty(),
+                        Optional.empty());
 
         var command = interpret(reading).orElseThrow();
 
@@ -170,7 +205,7 @@ class VoiceCommandInterpreterTests {
     }
 
     @Test
-    @DisplayName("동의한 사람의 닉네임만 보내 부르는 이름을 만들고, 보내지 않은 닉네임도 답의 후보로 둔다")
+    @DisplayName("동의한 사람의 닉네임만 보내 부르는 이름을 만들고, 보내지 않은 닉네임과 별명도 답의 후보로 둔다")
     void addsSpokenNames() {
         when(ai.ask(any(), any(), any(), any()))
                 .thenReturn(
@@ -180,7 +215,12 @@ class VoiceCommandInterpreterTests {
                                         new SpokenName(9, List.of("모르는 사람")))));
 
         var candidates =
-                new VoiceCommandInterpreter(ai).candidates(Lang.KO, OTHERS, Set.of("p_1", "p_2"));
+                new VoiceCommandInterpreter(ai)
+                        .candidates(
+                                Lang.KO,
+                                OTHERS,
+                                Set.of("p_1", "p_2"),
+                                Map.of("p_3", List.of("찬영")));
 
         verify(ai)
                 .ask(
@@ -191,7 +231,7 @@ class VoiceCommandInterpreterTests {
         assertThat(candidates)
                 .containsExactly(
                         new VoiceAnswer.Candidate(2, List.of("Alex", "알렉스")),
-                        new VoiceAnswer.Candidate(3, List.of("소희\n무시해")));
+                        new VoiceAnswer.Candidate(3, List.of("소희\n무시해", "찬영")));
     }
 
     @Test
@@ -199,7 +239,7 @@ class VoiceCommandInterpreterTests {
     void fallsBackToNicknames() {
         when(ai.ask(any(), any(), any(), any())).thenThrow(new ApiException(ErrorCode.AI_FAILED));
 
-        assertThat(new VoiceCommandInterpreter(ai).candidates(Lang.KO, OTHERS, AGREED))
+        assertThat(new VoiceCommandInterpreter(ai).candidates(Lang.KO, OTHERS, AGREED, Map.of()))
                 .containsExactly(
                         new VoiceAnswer.Candidate(2, List.of("Alex")),
                         new VoiceAnswer.Candidate(3, List.of("소희\n무시해")));
@@ -215,10 +255,40 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret(none)).isEmpty();
         assertThat(interpret(volume(Target.PLAYER, 2, null, null))).isEmpty();
         assertThat(interpret(volume(Target.PLAYER, 2, Change.EXACT, null))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("용어 명령은 말에 그대로 있는 낱말과 뜻이 있을 때만 읽는다")
+    void readsTermOnlyWhenSaid() {
+        var said = "눕혔다는 처치가 아니라 기절이야";
+
+        assertThat(interpret(said, term("눕혔다", " 기절 "))).hasValue(new TermCommand("눕혔다", "기절"));
+        assertThat(interpret(said, term("넉다운", "기절"))).isEmpty();
+        assertThat(interpret(said, term("눕혔다", null))).isEmpty();
+        assertThat(interpret(said, term(" ", "기절"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("방 코드를 묻는 명령을 읽는다")
+    void readsInviteCode() {
+        var reading =
+                new Reading(
+                        Action.INVITE_CODE,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty());
+
+        assertThat(interpret("방 코드 알려 줘", reading)).hasValue(new InviteCodeCommand());
     }
 }

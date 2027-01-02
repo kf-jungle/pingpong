@@ -54,7 +54,8 @@ export type RoomSocketOptions = {
 export type RoomSocketHandle = {
   connect(): void;
   /** 인증된 연결로 이벤트를 보낸다. 끊겨 있으면 버린다. */
-  send(type: string, data: object): void;
+  /** 인증을 마친 연결로 보냈으면 true */
+  send(type: string, data: object): boolean;
   reconnectNow(): void;
   disconnect(): void;
 };
@@ -254,8 +255,11 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
     },
     send(type, data) {
       // 인증을 마치기 전에 보내면 서버가 첫 메시지로 읽고 연결을 거절한다.
-      if (socket && socket === authenticated)
-        socket.send(JSON.stringify({ type, data }));
+      // 닫히는 중인 연결은 보낸 것을 알리지 않고 버린다.
+      if (!socket || socket !== authenticated || socket.readyState !== 1)
+        return false;
+      socket.send(JSON.stringify({ type, data }));
+      return true;
     },
     reconnectNow() {
       if (closedByClient || terminalRejection) return;
