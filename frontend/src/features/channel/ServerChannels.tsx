@@ -4,18 +4,21 @@ import { Link } from "react-router";
 import { toggleCategory, useCategoryFolds } from "./categoryFolds";
 import { ChannelCreateDialog } from "./ChannelCreateDialog";
 import { channelIcons } from "./channelIcons";
+import { PartySidebar, ChannelPeople } from "./PartySidebar";
 import { Retry } from "./Retry";
-import { channelPath, useServer, type Channel } from "./serverApi";
+import { recruiting, channelPath, useServer, type Channel } from "./serverApi";
 import "./servers.css";
 
 /** 왼쪽 메뉴에 한 서버의 채널을 카테고리별로 보여 준다. */
 export function ServerChannels({
   serverId,
   currentId,
+  showParties,
   onSelect,
 }: {
   serverId: string;
   currentId: string | undefined;
+  showParties: boolean;
   onSelect: () => void;
 }) {
   const server = useServer(serverId);
@@ -38,8 +41,10 @@ export function ServerChannels({
                 serverId={serverId}
                 channel={channel}
                 current={channel.channelId === currentId}
+                instant={!!data?.voiceRoomsEnabled}
                 onSelect={onSelect}
               />
+              {channel.voiceRoom && <ChannelPeople channel={channel} />}
             </li>
           ))}
         </ul>
@@ -59,55 +64,63 @@ export function ServerChannels({
       </button>
     );
   return (
-    <nav className="sy-tree server-tree" aria-label="서버 채널">
-      <h3>
-        채널
-        {addButton("채널 추가", null)}
-      </h3>
-      {server.isPending && <p role="status">불러오는 중…</p>}
-      {(server.denied || server.failed) && (
-        <Retry
-          text={
-            server.denied
-              ? "이 서버를 볼 수 없어요."
-              : "채널을 불러오지 못했어요."
-          }
-          retry={() => void server.refetch()}
+    <div className="sy-tree server-tree">
+      {showParties && data && !server.failed && (
+        <PartySidebar
+          channels={data.voiceRoomsEnabled ? data.channels : undefined}
+          onSelect={onSelect}
         />
       )}
-      {data?.channels.length === 0 && data.categories.length === 0 && (
-        <p>아직 채널이 없어요.</p>
-      )}
-      {list(null)}
-      {data?.categories.map(({ categoryId, name }) => {
-        const closed = folded.includes(categoryId);
-        const Fold = closed ? ChevronRight : ChevronDown;
-        return (
-          <div key={categoryId}>
-            <div className="server-category">
-              <button
-                type="button"
-                aria-expanded={!closed}
-                onClick={() => toggleCategory(categoryId)}
-              >
-                <Fold size={14} aria-hidden="true" />
-                <span className="t">{name}</span>
-              </button>
-              {addButton(`${name}에 채널 추가`, categoryId)}
+      <nav aria-label="서버 채널">
+        <h3>
+          채널
+          {addButton("채널 추가", null)}
+        </h3>
+        {server.isPending && <p role="status">불러오는 중…</p>}
+        {(server.denied || server.failed) && (
+          <Retry
+            text={
+              server.denied
+                ? "이 서버를 볼 수 없어요."
+                : "채널을 불러오지 못했어요."
+            }
+            retry={() => void server.refetch()}
+          />
+        )}
+        {data?.channels.length === 0 && data.categories.length === 0 && (
+          <p>아직 채널이 없어요.</p>
+        )}
+        {list(null)}
+        {data?.categories.map(({ categoryId, name }) => {
+          const closed = folded.includes(categoryId);
+          const Fold = closed ? ChevronRight : ChevronDown;
+          return (
+            <div key={categoryId}>
+              <div className="server-category">
+                <button
+                  type="button"
+                  aria-expanded={!closed}
+                  onClick={() => toggleCategory(categoryId)}
+                >
+                  <Fold size={14} aria-hidden="true" />
+                  <span className="t">{name}</span>
+                </button>
+                {addButton(`${name}에 채널 추가`, categoryId)}
+              </div>
+              {!closed && list(categoryId)}
             </div>
-            {!closed && list(categoryId)}
-          </div>
-        );
-      })}
-      {adding !== undefined && data && (
-        <ChannelCreateDialog
-          serverId={serverId}
-          categories={data.categories}
-          initialCategory={adding}
-          close={() => setAdding(undefined)}
-        />
-      )}
-    </nav>
+          );
+        })}
+        {adding !== undefined && data && (
+          <ChannelCreateDialog
+            serverId={serverId}
+            categories={data.categories}
+            initialCategory={adding}
+            close={() => setAdding(undefined)}
+          />
+        )}
+      </nav>
+    </div>
   );
 }
 
@@ -115,11 +128,13 @@ function ChannelLink({
   serverId,
   channel,
   current,
+  instant,
   onSelect,
 }: {
   serverId: string;
   channel: Channel;
   current: boolean;
+  instant: boolean;
   onSelect: () => void;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
@@ -128,16 +143,53 @@ function ChannelLink({
     if (current) link.current?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
   const Icon = channelIcons[channel.type];
+  const voice = channel.type === "voice" && (channel.participants ?? 0) > 0;
+  const languages = [...new Set(channel.langs)].join(" · ").toUpperCase();
   return (
     <Link
       className="sy-item"
       to={channelPath(serverId, channel)}
+      state={
+        instant && channel.type === "voice"
+          ? {
+              openVoice: {
+                serverId,
+                channelId: channel.channelId,
+                expectedRoomId: channel.voiceRoom?.roomId,
+              },
+            }
+          : undefined
+      }
+      aria-description={
+        channel.type === "announcement"
+          ? "공지 채널"
+          : channel.type === "text"
+            ? "채팅 채널"
+            : "음성 채널"
+      }
       ref={link}
       aria-current={current ? "page" : undefined}
       onClick={onSelect}
     >
       <Icon className="ic" aria-hidden="true" />
-      <span className="t">{channel.name}</span>
+      <span className="t" title={channel.name}>
+        {channel.name}
+        {voice && !channel.voiceRoom && languages && (
+          <small className="channel-languages">{languages}</small>
+        )}
+      </span>
+      {channel.type === "text" && channel.name === "파티 모집" && (
+        <small className="channel-kind">채팅</small>
+      )}
+      {recruiting(channel) && <small className="party-open">모집 중</small>}
+      {voice && (
+        <span className="sy-num">
+          {channel.participants}
+          {channel.voiceRoom?.capacity
+            ? "/" + channel.voiceRoom.capacity
+            : "명"}
+        </span>
+      )}
     </Link>
   );
 }

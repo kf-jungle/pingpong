@@ -1,3 +1,4 @@
+import type { PartyDestination } from "../party/partyNavigation";
 import { playDeparture } from "./departure";
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
@@ -6,6 +7,7 @@ import {
   defaultRoomApi,
   issueCode,
   updateRoom,
+  updateRoomRecruitment,
   requireRoomConnection,
   leaveRoom,
   removeParticipant,
@@ -49,6 +51,7 @@ export type RoomSessionState = {
   removedByHost: boolean;
   left: boolean;
   leaving: boolean;
+  afterLeave: PartyDestination | null;
   removing: boolean;
   leaveError: string | null;
   syncErrorCode: string | null;
@@ -86,6 +89,7 @@ const initialSessionState: RoomSessionState = {
   removedByHost: false,
   left: false,
   leaving: false,
+  afterLeave: null,
   removing: false,
   leaveError: null,
   syncErrorCode: null,
@@ -148,6 +152,34 @@ function isCurrentHost(session: RoomSession, generation: number) {
     state.myParticipantId === session.participantId &&
     state.room?.hostParticipantId === session.participantId
   );
+}
+
+export async function changeRecruitment(
+  session: RoomSession,
+  title: string,
+  game?: string,
+) {
+  const generation = sessionGeneration;
+  const state = useRoomSession.getState();
+  const channel = state.room?.voiceChannel;
+  if (!channel || state.leaving || !isCurrentHost(session, generation))
+    throw new ApiError("ROOM_SESSION_CHANGED", 409);
+  try {
+    const updated = await updateRoomRecruitment(session, title, game);
+    if (!isCurrentHost(session, generation)) return;
+    if (
+      updated.voiceChannel?.channelId !== channel.channelId ||
+      updated.voiceChannel.recruitmentTitle !== (title || null)
+    )
+      throw new ApiError("INVALID_RESPONSE", 200);
+    if (useRoomSession.getState().room === state.room)
+      useRoomSession.setState((now) => withRoom(now, updated));
+    if (activeSync) await refreshRoomSession();
+  } catch (e) {
+    if (isCurrentHost(session, generation) && navigator.onLine !== false)
+      await refreshRoomSession();
+    throw e;
+  }
 }
 
 /** 게임을 바꾸면 서버가 앞 게임의 방 용어를 숨긴다. 어디에서 알게 되든 용어도 다시 읽게 한다. */
@@ -568,20 +600,26 @@ function applyRoomEvent(
 }
 
 function endSession(code: string, departure?: "left" | "removed") {
+  const { roomId, afterLeave } = useRoomSession.getState();
   cancelSync();
   refresh = null;
   activeSocket?.disconnect();
   useRoomSession.setState({
     ...initialSessionState,
-    roomId: useRoomSession.getState().roomId,
+    roomId,
     connectionState: "disconnected",
     removedByHost: departure === "removed",
     left: !!departure,
+    // 퇴장 응답과 내 퇴장 이벤트 중 먼저 확인된 한 번만 이동한다.
+    afterLeave: departure === "left" ? afterLeave : null,
     authErrorCode: code,
   });
 }
 
-export async function leaveRoomSession(session: RoomSession) {
+export async function leaveRoomSession(
+  session: RoomSession,
+  afterLeave: PartyDestination | null = null,
+) {
   const generation = sessionGeneration;
   function stillCurrent() {
     const current = useSession.getState().current;
@@ -594,7 +632,7 @@ export async function leaveRoomSession(session: RoomSession) {
     );
   }
   if (!stillCurrent() || useRoomSession.getState().leaving) return;
-  useRoomSession.setState({ leaving: true, leaveError: null });
+  useRoomSession.setState({ leaving: true, leaveError: null, afterLeave });
   try {
     await leaveRoom(session);
     // 내 퇴장 알림이 먼저 도착했거나 방을 옮겼다면 뒤늦은 응답은 무시한다.
@@ -633,7 +671,7 @@ export async function leaveRoomSession(session: RoomSession) {
         if (!stillCurrent()) return;
       }
     }
-    useRoomSession.setState({ leaving: false, leaveError });
+    useRoomSession.setState({ leaving: false, leaveError, afterLeave: null });
   }
 }
 
@@ -734,6 +772,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         useSession.setState({
           current: {
             ...current,
+            voiceOrigin: detail.room.voiceChannel ?? undefined,
             entry: { consent: detail.myConsents, session: current },
           },
         });

@@ -1,3 +1,5 @@
+import { channelPath } from "../channel/serverApi";
+import { useMember } from "../account/account";
 import { RoomTermsStatus } from "./RoomPreferences";
 import { ParticipantItem } from "./ParticipantItem";
 import { createPortal } from "react-dom";
@@ -23,6 +25,7 @@ import {
   Users,
   Languages,
   ChevronDown,
+  House,
   PanelLeft,
   RotateCw,
 } from "lucide-react";
@@ -369,7 +372,8 @@ function Count({
 }) {
   return (
     <>
-      {count} / {room.capacity}명
+      {count}
+      {room.capacity === null ? "" : " / " + room.capacity}명
     </>
   );
 }
@@ -643,18 +647,21 @@ type Panel =
   | "result"
   | "create"
   | "join";
-function RoomView({
+export function RoomView({
+  sidebar = false,
   room,
   home,
   session,
   preview: previewControls,
 }: {
   room: Room;
+  sidebar?: boolean;
   home: boolean;
   session?: RoomSession;
   preview?: { toggleRole: () => void; toggleHome: () => void };
 }) {
   const preview = import.meta.env.DEV ? previewControls : undefined;
+  const member = useMember();
   const online = useRoomSession((s) => s.connectionState === "connected");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
@@ -833,7 +840,7 @@ function RoomView({
       </RoomDialog>
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
-        {session && (
+        {session && !room.voiceChannel && (
           <section className="cr-feedback">
             <strong aria-live="polite">
               공개 범위 · {room.visibility === "public" ? "공개" : "비공개"}
@@ -982,6 +989,7 @@ function RoomView({
     ) : null;
   const dock = (
     <CallDock
+      sidebar={sidebar}
       room={room}
       call={call}
       change={change}
@@ -1000,6 +1008,16 @@ function RoomView({
   const findDock = useCallback(() => {
     setSlot(document.getElementById("temporary-room-dock"));
   }, []);
+  if (sidebar)
+    return (
+      <div className="cr-ui cr-server-dock">
+        {dock}
+        {modal}
+        {voiceError && <p role="alert">{voiceError}</p>}
+        {alerts}
+        <CallStatusRetry />
+      </div>
+    );
   if (home)
     return (
       <section
@@ -1174,6 +1192,16 @@ function RoomView({
             >
               {brand}
             </button>
+          ) : member ? (
+            <Link
+              className="cr-brand"
+              to="/screens/home"
+              aria-label="PingPong 홈"
+              title="홈으로 이동"
+            >
+              {brand}
+              <House size={16} aria-hidden="true" />
+            </Link>
           ) : (
             <div className="cr-brand">{brand}</div>
           )}
@@ -1189,6 +1217,17 @@ function RoomView({
         </header>
         <aside id="cr-details" aria-label="임시방 정보" hidden={!expanded}>
           <h2>음성 채널</h2>
+          {room.voiceChannel && (
+            <Link
+              className="cr-voice-back"
+              to={channelPath(room.voiceChannel.serverId, {
+                type: "voice",
+                channelId: room.voiceChannel.channelId,
+              })}
+            >
+              서버 음성방 · 파티 모집
+            </Link>
+          )}
           <div className="cr-channel-row" data-live={connected || !!preview}>
             {joinCall ? (
               <button
@@ -1259,7 +1298,9 @@ function RoomView({
                 className="cr-manage"
                 aria-label="참여자 관리"
                 aria-description={
-                  room.participants.length + " / " + room.capacity + "명"
+                  room.participants.length +
+                  (room.capacity === null ? "" : " / " + room.capacity) +
+                  "명"
                 }
                 aria-haspopup="dialog"
                 title="참여자 관리"
