@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { QueryClient } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -33,6 +34,8 @@ const detail = { ...contract("detail.response"), voice_rooms_enabled: false };
 /** 한 경로에 같은 답을 여러 번 줄 수 있게 요청마다 새 응답을 만든다. */
 let answers: Record<string, () => Response>;
 const calls: [string, unknown][] = [];
+/** App 안의 조회 캐시는 밖에서 꺼낼 수 없어, 화면을 그릴 때 쓴 캐시를 기억해 둔다. */
+let caches: QueryClient[];
 
 const member: accountApi.Member = {
   userId: "u_1",
@@ -52,6 +55,8 @@ function setup(path: string) {
 }
 
 beforeEach(() => {
+  caches = vi.spyOn(QueryClient.prototype, "mount").mock
+    .contexts as QueryClient[];
   vi.stubEnv("DEV", false);
   vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
   answers = {
@@ -73,6 +78,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // 앞 시험이 받은 서버 정보가 남으면 다음 시험이 그 채널을 먼저 연다.
+  caches.forEach((cache) => cache.clear());
   calls.length = 0;
   useInvitation.setState(useInvitation.getInitialState(), true);
   useSession.setState({ current: null });
