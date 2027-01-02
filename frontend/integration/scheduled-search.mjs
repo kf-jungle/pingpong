@@ -8,6 +8,7 @@ const dir = "../backend/build/pp113";
 await mkdir(dir, { recursive: true });
 async function open(cookie, timezoneId, baseline) {
   const ctx = await browser.newContext({
+    locale: "ko-KR",
     timezoneId,
     viewport: { width: 1360, height: 850 },
   });

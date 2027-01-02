@@ -26,8 +26,8 @@ class MessageService {
             ChannelAccess access,
             MessageRepository messages,
             ApplicationEventPublisher events) {
-        this.attachments = attachments;
         this.moderation = moderation;
+        this.attachments = attachments;
         this.access = access;
         this.messages = messages;
         this.events = events;

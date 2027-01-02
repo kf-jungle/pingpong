@@ -27,6 +27,9 @@ export const message = z
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
+    message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
+    room_invite: roomInvite.nullish(),
+    author: z.object({ user_id: memberPathId, nickname: z.string() }),
     files: z
       .array(
         z
@@ -34,9 +37,6 @@ export const message = z
           .transform((f) => ({ id: f.file_id, name: f.file_name })),
       )
       .optional(),
-    message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
-    room_invite: roomInvite.nullish(),
-    author: z.object({ user_id: memberPathId, nickname: z.string() }),
     edited_at: z.iso.datetime({ offset: true }).nullish(),
     created_at: z.iso.datetime({ offset: true }),
   })

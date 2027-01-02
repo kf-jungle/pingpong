@@ -12,6 +12,7 @@ const errors = [];
 
 async function open(cookie, path = "/screens/friends") {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
   });
   await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
