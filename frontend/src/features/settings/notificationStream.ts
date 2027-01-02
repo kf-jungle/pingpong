@@ -2,6 +2,10 @@ import {
   emitMessages,
   parseCreated,
   recover,
+  parseChange,
+  emitChange,
+  mergeMessages,
+  type ChatChange,
   type ChatMessage,
 } from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
@@ -93,7 +97,7 @@ function viewing(channel: string) {
   );
 }
 
-function directPopup(m: ChatMessage, count = 1): Popup {
+function directPopup(m: ChatMessage, key: string, count = 1): Popup {
   return {
     title: compact(m.nickname, 32) + " · 개인 메시지",
     body:
@@ -103,6 +107,8 @@ function directPopup(m: ChatMessage, count = 1): Popup {
           ? compact(m.roomInvite.roomName, 80) + " 파티에 초대했어요."
           : compact(m.text.replace(/<@[^<>\s]+>/g, "@멤버"), 100),
     directChannel: m.channelId,
+    // 여러 글을 묶은 팝업에는 본문이 없어 한 글이 수정·삭제돼도 그대로 둔다.
+    ...(count > 1 ? {} : { key }),
   };
 }
 
@@ -112,7 +118,12 @@ export type Live = {
   // 처리한 이벤트면 true를 돌려준다.
   received: (value: unknown) => boolean;
 };
-export type Popup = { title?: string; body: string; directChannel?: string };
+export type Popup = {
+  key?: string;
+  title?: string;
+  body: string;
+  directChannel?: string;
+};
 export function listen(
   user: string,
   read: (purpose: "chat" | "popup") => Preferences | undefined,
@@ -120,7 +131,7 @@ export function listen(
   toast: (popup: Popup) => void,
   nameFor: (server: string, id: string) => string | undefined,
   openDirect: (channel: string) => void,
-  refreshDirect: () => void,
+  clearPreview?: (key: string) => void,
   live?: Live,
 ) {
   let stopped = false;
@@ -130,10 +141,8 @@ export function listen(
   let attempt = 0;
   let controller: AbortController | undefined;
   const positions = new Map<string, string>();
-  const summaries = new Map<
-    string,
-    { total: number; mentions: number; last?: ChatMessage }
-  >();
+  // 알리기로 선점한 글의 ID. 복구가 중단되면 다시 읽은 기록에 남아 있는 글만 센다.
+  const summaries = new Map<string, Set<string>>();
   let settingsReady = false;
   const current = (purpose: "chat" | "popup" = "chat") => {
     if (purpose === "popup" && !settingsReady) return;
@@ -161,7 +170,26 @@ export function listen(
     dmsKnown = !!p.dms;
   }
 
-  function show({ body, title, directChannel }: Popup) {
+  // 삭제·수정이 생성보다 먼저 도착하거나 알림 선점 도중 발생할 수 있다.
+  // 수정이면 새 글을, 삭제면 undefined를 둔다.
+  const changes = new Map<string, ChatMessage | undefined>();
+  const messageKey = (channelId: string, id: string) =>
+    JSON.stringify([user, channelId, id]);
+  function changed({ channelId, id, updated }: ChatChange) {
+    const key = messageKey(channelId, id);
+    const prior = changes.get(key);
+    // 삭제 뒤에 늦게 온 수정으로 글을 되살리지 않는다.
+    changes.set(
+      key,
+      changes.has(key)
+        ? prior && updated && mergeMessages([prior], [updated])[0]
+        : updated,
+    );
+    if (changes.size > 4000) changes.delete(changes.keys().next().value!);
+    clearPreview?.(key);
+  }
+  function show({ body, title, directChannel, key }: Popup, latest = false) {
+    if (!latest && key && changes.has(key)) return;
     if (!current("popup")) return;
     if (desktopAvailable(user)) {
       try {
@@ -178,7 +206,7 @@ export function listen(
         /* 시스템 알림 실패 시 앱에서 안내한다. */
       }
     }
-    if (focused()) toast({ title, body, directChannel });
+    if (focused()) toast({ title, body, directChannel, key });
   }
   // 중단된 페이지를 다시 조회해도 이미 선점한 글은 요약에 두 번 더하지 않는다.
   async function restore(
@@ -215,9 +243,10 @@ export function listen(
     through: string,
     signal: AbortSignal,
   ) {
-    const counts: { total: number; mentions: number; last?: ChatMessage } =
-      summaries.get(channel) ?? { total: 0, mentions: 0 };
-    summaries.set(channel, counts);
+    const chosen = summaries.get(channel) ?? new Set<string>();
+    summaries.set(channel, chosen);
+    const counts = { total: 0, mentions: 0 };
+    let last: ChatMessage | undefined;
     await recover(channel, start, through, signal, async (items) => {
       const p = current();
       if (!p) return;
@@ -229,13 +258,16 @@ export function listen(
         if (!current("popup")) await refreshForRecovery(signal);
         const latest = current("popup");
         if (!latest) throw new Error("NOTIFICATION_SETTINGS_UNAVAILABLE");
-        if (!canDisplay()) continue;
         const n = recoveredNotice(latest, item);
-        if (n && (await claim(n.key)) && n.allowed && !viewing(channel)) {
-          counts.total++;
-          counts.last = item;
-          if (n.mention) counts.mentions++;
+        if (!n) continue;
+        if (!chosen.has(item.id)) {
+          if (!canDisplay()) continue;
+          if (!(await claim(n.key)) || !n.allowed || viewing(channel)) continue;
+          chosen.add(item.id);
         }
+        counts.total++;
+        last = item;
+        if (n.mention) counts.mentions++;
       }
     });
     signal.throwIfAborted();
@@ -245,9 +277,14 @@ export function listen(
     if (!p) throw new Error("NOTIFICATION_SETTINGS_UNAVAILABLE");
     advance(channel, through);
     summaries.delete(channel);
-    if (!counts.last || viewing(channel)) return;
+    if (!last || viewing(channel)) return;
     if (allowsDirect(p, channel)) {
-      show(directPopup(counts.last, counts.total));
+      // 기록을 읽은 뒤 삭제됐으면 알리지 않고, 수정됐으면 새 본문으로 알린다.
+      const key = messageKey(channel, last.id);
+      const updated = changes.get(key);
+      if (updated) last = mergeMessages([last], [updated])[0];
+      else if (changes.has(key) && counts.total === 1) return;
+      show(directPopup(last, key, counts.total), true);
       return;
     }
     const target = p.targets.find((t) => t.channelId === channel);
@@ -275,6 +312,12 @@ export function listen(
   function receive({ value, chatDelivered }: Pending, rechecked = false) {
     const p = current();
     if (!p) return;
+    const change = parseChange(value);
+    if (change) {
+      changed(change);
+      emitChange(user, change);
+      return;
+    }
     const m = parseCreated(value);
     const channel = m?.channelId ?? noticeChannel(value);
     if (!channel) return;
@@ -323,7 +366,7 @@ export function listen(
           viewing(m.channelId)
         )
           return;
-        show(directPopup(m));
+        show(directPopup(m, messageKey(m.channelId, m.id)));
       });
       return;
     }
@@ -337,7 +380,10 @@ export function listen(
       if (latest !== p && !notice(value, latest)?.allowed) return;
       const target = latest.targets.find((t) => t.channelId === n.channelId);
       if (!target) return;
-      show(preview(n, target, (id) => nameFor(target.serverId, id)));
+      show({
+        ...preview(n, target, (id) => nameFor(target.serverId, id)),
+        key: n.key,
+      });
     });
   }
 
@@ -384,8 +430,10 @@ export function listen(
             summaries.delete(id);
           }
         trackDms(p);
-        // 열어 둔 DM 화면과 목록은 순번을 쓰지 않아 재연결되면 다시 읽는다.
-        if (!ready && attempt > 0) refreshDirect();
+        // 이전 글의 수정·삭제는 새 글 순번에 나타나지 않아 열린 채널과 DM을 다시 읽는다.
+        if (!ready && attempt > 0) {
+          emitChange(user);
+        }
         ready = true;
         attempt = 0;
         // 조회 중 도착한 새 채널은 이번 응답에 빠질 수 있어 한 번 더 확인한다.
@@ -454,12 +502,17 @@ export function listen(
       // 재접속 후 최신 설정과 채널 접근 권한으로 다시 판정하며 이미 전달한 채팅은 반복하지 않는다.
       // DM은 보류를 비우고 순번을 그 글 앞으로 되돌린다. 재접속 후 목록에 있는 대화만 놓친 글로 다시 읽는다.
       for (let i = waiting.length - 1; i >= 0; i--) {
+        // 수정·삭제는 다음 연결의 최신 이력으로 복구한다. 이전 연결의 변경은
+        // 채팅에 다시 전달하지 않되 보류된 알림의 옛 본문은 계속 숨긴다.
+        const change = parseChange(waiting[i].value);
+        if (change) changed(change);
         const m = parseCreated(waiting[i].value);
-        if (!m?.direct) continue;
-        const prev = positions.get(m.channelId);
-        if (prev !== undefined && BigInt(prev) >= BigInt(m.seq))
-          positions.set(m.channelId, String(BigInt(m.seq) - 1n));
-        waiting.splice(i, 1);
+        if (m?.direct) {
+          const prev = positions.get(m.channelId);
+          if (prev !== undefined && BigInt(prev) >= BigInt(m.seq))
+            positions.set(m.channelId, String(BigInt(m.seq) - 1n));
+        }
+        if (change || m?.direct) waiting.splice(i, 1);
       }
       sync = () => {};
       window.clearTimeout(retry);

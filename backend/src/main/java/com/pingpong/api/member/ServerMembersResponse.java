@@ -15,6 +15,7 @@ record ServerMembersResponse(
             @NotNull String nickname,
             @NotNull String tag,
             @NotNull @Schema(allowableValues = {"owner", "admin", "member"}) String role,
+            @Schema(description = "읽을 수 있는 서버 채널에서 해당 작성자의 텍스트 삭제 가능") boolean canDeleteMessages,
             @NotNull @Schema(description = "우선순위 순 사용자 정의 역할 ID") List<String> roleIds,
             @NotNull
                     @Schema(

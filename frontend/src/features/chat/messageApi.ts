@@ -30,6 +30,7 @@ const message = z
     message_type: z.enum(["TEXT", "ROOM_INVITE"]).optional(),
     room_invite: roomInvite.nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
+    edited_at: z.iso.datetime({ offset: true }).nullish(),
     created_at: z.iso.datetime({ offset: true }),
   })
   .refine((v) => (v.message_type === "ROOM_INVITE") === !!v.room_invite)
@@ -42,6 +43,7 @@ const message = z
     authorId: v.author.user_id,
     nickname: v.author.nickname,
     createdAt: v.created_at,
+    ...(v.edited_at ? { editedAt: v.edited_at } : {}),
   }));
 export type ChatMessage = z.infer<typeof message>;
 const created = z.object({
@@ -136,7 +138,15 @@ export async function recover(
 
 export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
   const unique = new Map(previous.map((m) => [m.id, m]));
-  for (const m of next) unique.set(m.id, m);
+  for (const m of next) {
+    const prior = unique.get(m.id);
+    if (
+      prior?.editedAt &&
+      (!m.editedAt || revision(prior.editedAt) > revision(m.editedAt))
+    )
+      continue;
+    unique.set(m.id, m);
+  }
   return [...unique.values()].sort(
     (a, b) => a.seq.length - b.seq.length || a.seq.localeCompare(b.seq),
   );
@@ -157,4 +167,67 @@ export function emitMessages(
   items: ChatMessage[],
 ) {
   for (const listener of subscribers) listener(user, channel, items);
+}
+
+// PostgreSQL의 마이크로초까지 비교해 같은 밀리초의 역순 도착도 구분한다.
+function revision(iso: string) {
+  const micros =
+    iso
+      .match(/\.(\d+)/)?.[1]
+      .padEnd(6, "0")
+      .slice(3, 6) ?? "0";
+  return BigInt(Date.parse(iso)) * 1000n + BigInt(micros);
+}
+
+const changes = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.updated"),
+    data: z.object({ message: message.refine((m) => !!m.editedAt) }),
+  }),
+  z.object({
+    type: z.literal("message.deleted"),
+    data: z.object({ channel_id: memberPathId, message_id: memberPathId }),
+  }),
+]);
+export type ChatChange = {
+  channelId: string;
+  id: string;
+  updated?: ChatMessage;
+};
+export function parseChange(value: unknown): ChatChange | undefined {
+  const event = changes.safeParse(value).data;
+  if (!event) return;
+  if (event.type === "message.deleted")
+    return { channelId: event.data.channel_id, id: event.data.message_id };
+  const updated = event.data.message;
+  return { channelId: updated.channelId, id: updated.id, updated };
+}
+type ChangeListener = (user: string, change?: ChatChange) => void;
+const listeners = new Set<ChangeListener>();
+export function onChange(listener: ChangeListener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export function emitChange(user: string, change?: ChatChange) {
+  for (const listener of listeners) listener(user, change);
+}
+export async function changeMessage(
+  user: string,
+  m: ChatMessage,
+  text?: string,
+) {
+  const params = { channel_id: m.channelId, message_id: m.id };
+  if (text === undefined) {
+    await api("R082", z.undefined(), { params }).catch(authError);
+    emitChange(user, { channelId: m.channelId, id: m.id });
+  } else {
+    const updated = await api(
+      "R081",
+      message.refine((x) => x.channelId === m.channelId && x.id === m.id),
+      { params, body: { text } },
+    ).catch(authError);
+    emitChange(user, { channelId: m.channelId, id: m.id, updated });
+  }
 }

@@ -105,9 +105,9 @@
 | X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
 | X | R068 | P1 | `PUT /servers/{server_id}/onboarding` | `server-options` | 이용 규칙·환영 문구 설정 | — |
-| X | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | — |
-| X | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | — |
-| X | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | — |
+| O | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 공개와 비공개 전환, 이름 변경이 메뉴에 반영. 일반 멤버 403, `official`을 보내면 422 |
+| O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 |
+| O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 |
 | X | R129 | P1 | `POST /agent/messages` | `set-agent` | AI 입력·슬래시 명령 전송 및 결과 확인 | — |
 | X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
 | X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
@@ -125,8 +125,8 @@
 | X | R037 | P0 | `DELETE /voice-samples/{voice_sample_id}` | `set-myvoice` | 녹음·특징값 삭제 | — |
 | X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | 12/31 채널 50개씩 조회, 누락 105개 중 복구 두 번째 요청 실패 후 재시도 성공. DM·스레드 대기 |
 | X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
-| X | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | — |
-| X | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | — |
+| O | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | 1/2 로컬 Chromium 작성자 수정·거절·요청 중단 후 재시도 (DM 접근 대역) |
+| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, 역할 화면에서 위임 부여 후 삭제, 확인 중 회수 후 403 (DM 접근 대역) |
 | X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
 | X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
 | X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
@@ -175,9 +175,9 @@
 | O | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 조회 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 문자·공지 조회, 비소유자 403과 기본 비활성 501 확인. 운영 비활성 |
 | O | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 개인 쓰기 거절·복구, 두 창의 409 재조회와 비공개 초기화 확인. 운영 비활성 |
 | O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
-| O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도 |
-| O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403 |
-| O | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순서·이름 수정 200·권한 변경 후 403 |
+| O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도. 1/2 메시지 관리 위임은 소유자에게만 표시 |
+| O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403. 1/2 메시지 관리 기본 해제·명시적 부여 확인 |
+| O | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순서·이름 수정 200·권한 변경 후 403. 1/2 Chromium에서 메시지 관리 부여·회수 및 타 위임 보존 검사(서버) |
 | O | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 삭제 204·403·404 재조회 |
 | O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
 | O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |
@@ -212,8 +212,8 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W10 | P2 | 상철 | 방 | S→C `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | — |
 | X | W11 | P2 | 상철 | 방 | S→C `transcript.updated` | 대화 기록 시작·중지 | — |
 | O | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | 12/31 두 계정 실제 채널 전송, 응답 유실 시 중복 제거, 재접속 후 누락 조회. 탈퇴 후 발송 차단 |
-| X | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | — |
-| X | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | — |
+| O | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | 1/2 로컬 Chromium 두 세션 수정 반영·재접속, P1 제외 (DM 접근 대역) |
+| O | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | 1/2 로컬 Chromium 두 세션 삭제 반영·재접속 (DM 접근 대역) |
 | X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
 | X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |
 | O | W17 | P0 | 소희 | 개인 | S→C `mention.created` | 나를 멘션 | 12/31 개인 멘션 시 두 탭에서 W12·W17 수신, 알림 요청 합계 1회. 무음 예외 복구 확인 |

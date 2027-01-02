@@ -126,8 +126,7 @@ export function NotificationCenter() {
         return roster?.members.find((m) => m.userId === id)?.nickname;
       },
       (channel) => openDirect(channel),
-      () =>
-        void client.invalidateQueries({ queryKey: ["direct-messages", user] }),
+      (key) => setToast((old) => (old?.key === key ? null : old)),
       {
         opened: () => refreshPresence(client, user),
         received: (value) => receivePresence(client, user, value),

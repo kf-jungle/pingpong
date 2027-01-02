@@ -48,6 +48,7 @@ class MessageTests {
     @Autowired SessionRepository<?> sessions;
     @Autowired JsonMapper json;
     @Autowired MessageService service;
+    @Autowired MessageRepository messages;
     @Autowired RoomInviteMessages invites;
     @MockitoSpyBean DirectMessageAccess dm;
     @MockitoSpyBean PersonalSocket socket;
@@ -620,8 +621,23 @@ class MessageTests {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "PP41_BROWSER", matches = "1")
-    @DisplayName("실제 서버와 브라우저 두 계정에서 전송·알림·복구를 확인한다")
+    @DisplayName("실제 서버와 브라우저 세 계정에서 전송·알림·복구와 위임 삭제를 확인한다")
     void browser() throws Exception {
+        db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_out')").update();
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_41','mod','운영','#123456',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_out','mod')").update();
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',false)")
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,allowed,administrator)
+                        VALUES ('s_41','c_41','read',null,true,false), ('s_41','c_41','write',null,true,false),
+                               ('s_41','c_41','write','u_out',false,false)
+                        """)
+                .update();
         permit("dm_41");
         when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.WRITE))
                 .thenReturn(Optional.of("u_a"));
@@ -635,6 +651,7 @@ class MessageTests {
         pb.environment().put("TEST_PORT", "" + port);
         pb.environment().put("TEST_A", a);
         pb.environment().put("TEST_B", b);
+        pb.environment().put("TEST_MOD", out);
         var proc = pb.start();
         try {
             assertThat(proc.waitFor(110, TimeUnit.SECONDS)).isTrue();
@@ -646,6 +663,230 @@ class MessageTests {
                     .isZero();
         } finally {
             proc.destroyForcibly();
+        }
+    }
+
+    private String change(String cookie, String channel, String id, String text, int expected)
+            throws Exception {
+        var uri = request(cookie, channel, null).uri() + "/" + id;
+        var builder =
+                HttpRequest.newBuilder(URI.create(uri))
+                        .header("Cookie", "SESSION=" + cookie)
+                        .timeout(Duration.ofSeconds(10));
+        if (text == null) builder.DELETE();
+        else
+            builder.header("Content-Type", "application/json")
+                    .method(
+                            "PATCH",
+                            HttpRequest.BodyPublishers.ofString(
+                                    json.writeValueAsString(Map.of("text", text))));
+        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(expected);
+        return response.body();
+    }
+
+    private boolean deleteMenu(String target) throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/servers/s_41/members");
+        var request = HttpRequest.newBuilder(uri).header("Cookie", "SESSION=" + b).GET().build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        for (var member : json.readTree(response.body()).get("members")) {
+            if (member.get("user_id").asString().equals(target))
+                return member.get("can_delete_messages").asBoolean();
+        }
+        throw new AssertionError(target);
+    }
+
+    @Test
+    @DisplayName("기존 소켓에서 읽기를 회수하면 새 글·멘션·편집·삭제를 받지 않고 재허용 후 다시 받는다")
+    void revokedSubscriber() throws Exception {
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            db.sql(
+                            "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',true)")
+                    .update();
+            var saved = call(a, "c_41", input("hidden", "비공개 <@u_b>"), 201);
+            String id = saved.get("message_id").asString();
+            change(a, "c_41", id, "수정", 200);
+            change(a, "c_41", id, null, 204);
+            assertThat(received.poll(600, TimeUnit.MILLISECONDS)).isNull();
+            db.sql("DELETE FROM channel_permission_settings WHERE channel_id='c_41'").update();
+            var visible = call(a, "c_41", input("visible", "안녕 <@u_b>"), 201);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).at("/data/message"))
+                    .isEqualTo(visible);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/mention.created", visible));
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("위임과 최고 역할에 따라 동급·하위만 삭제하며 읽기·위임 회수 직후 거절한다")
+    void delegatedDelete() throws Exception {
+        db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_out')").update();
+        db.sql(
+                        """
+                        INSERT INTO server_custom_roles(server_id,role_id,name,color,position,manage_channels)
+                        VALUES ('s_41','high','상위','#123456',1,false), ('s_41','mod','운영','#123456',2,true)
+                        """)
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_b','mod')").update();
+        String owner = call(a, "c_41", input("owner", "보호"), 201).get("message_id").asString();
+        String id = call(out, "c_41", input("peer", "동급"), 201).get("message_id").asString();
+        String lower = call(out, "c_41", input("lower", "일반"), 201).get("message_id").asString();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_server')")
+                .update();
+        assertThat(deleteMenu("u_out")).isFalse();
+        change(b, "c_41", id, null, 403);
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
+                .update();
+        assertThat(deleteMenu("u_a")).isFalse();
+        change(b, "c_41", owner, null, 403);
+        change(b, "c_41", id, "남의 글", 403);
+        assertThat(deleteMenu("u_out")).isTrue();
+        change(b, "c_41", lower, null, 204);
+        db.sql(
+                        "INSERT INTO server_custom_role_assignments VALUES ('s_41','u_out','high'), ('s_41','u_out','mod')")
+                .update();
+        assertThat(deleteMenu("u_out")).isFalse();
+        change(b, "c_41", id, null, 403);
+        db.sql(
+                        "DELETE FROM server_custom_role_assignments WHERE server_id='s_41' AND role_id='high'")
+                .update();
+        assertThat(deleteMenu("u_out")).isTrue();
+        db.sql(
+                        "DELETE FROM server_role_delegations WHERE server_id='s_41' AND action='manage_messages'")
+                .update();
+        change(b, "c_41", id, null, 403);
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
+                .update();
+        db.sql(
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',true)")
+                .update();
+        change(b, "c_41", id, null, 403);
+        db.sql("DELETE FROM channel_permission_settings WHERE channel_id='c_41'").update();
+        change(b, "c_41", id, null, 204);
+        assertThat(
+                        db.sql(
+                                        "SELECT count(*) FROM pending_message_deletions WHERE actor_user_id='u_b' AND target_user_id='u_out'")
+                                .query(Integer.class)
+                                .single())
+                .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("편집과 삭제는 권한을 다시 확인하고 변경을 한 번만 알리며 원문은 만료 시 정리한다")
+    void mutations() throws Exception {
+        var saved = call(a, "c_41", input("edit", "처음"), 201);
+        String id = saved.get("message_id").asString();
+        change(b, "c_41", id, "타인", 403);
+        change(b, "c_41", id, null, 403);
+        change(out, "c_41", id, null, 403);
+        change(a, "c_42", id, null, 404);
+        change(a, "c_41", id, "  ", 422);
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            var updated = json.readTree(change(a, "c_41", id, "수정 <@u_b>", 200));
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(event.at("/data/message")).isEqualTo(updated);
+            assertThat(event)
+                    .isEqualTo(
+                            json.readTree(
+                                    contract("websocket/message.updated", saved)
+                                            .toString()
+                                            .replace(
+                                                    "2027-01-02T00:00:00Z",
+                                                    updated.get("edited_at").asString())));
+            assertThat(call(b, "c_41", null, 200).at("/items/0")).isEqualTo(updated);
+            assertThat(change(a, "c_41", id, null, 204)).isEmpty();
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)))
+                    .isEqualTo(contract("websocket/message.deleted", saved));
+            change(a, "c_41", id, null, 404);
+            change(a, "c_41", id, "복원", 404);
+            call(a, "c_41", input("edit", "처음"), 404);
+            assertThat(call(b, "c_41", null, 200).get("items").size()).isZero();
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM messages m JOIN deleted_message_contents d USING(message_id) JOIN pending_message_deletions p USING(message_id) WHERE message_id=? AND m.body IS NULL AND d.body=? AND d.expires_at=m.deleted_at+interval '720 hours' AND p.actor_user_id=p.target_user_id")
+                                    .params(id, "수정 <@u_b>")
+                                    .query(Integer.class)
+                                    .single())
+                    .isOne();
+            db.sql("UPDATE deleted_message_contents SET expires_at=now() WHERE message_id=?")
+                    .param(id)
+                    .update();
+            messages.purgeExpired();
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM deleted_message_contents WHERE message_id=?")
+                                    .param(id)
+                                    .query(Integer.class)
+                                    .single())
+                    .isZero();
+        } finally {
+            ws.abort();
+        }
+        var target = call(b, "c_41", input("other", "삭제 대상"), 201);
+        change(a, "c_41", target.get("message_id").asString(), null, 204);
+    }
+
+    @Test
+    @DisplayName("차단된 DM은 편집을 거절하지만 본인 삭제를 상대에게 반영하고 감사 대상에서 제외한다")
+    void blockedDelete() throws Exception {
+        permit("dm_41");
+        var saved = call(a, "dm_41", input("dm", "이전"), 201);
+        String id = saved.get("message_id").asString();
+        when(dm.peerIfAllowed("u_a", "dm_41", ChannelPermission.WRITE))
+                .thenReturn(Optional.empty());
+        change(a, "dm_41", id, "변경", 403);
+        change(b, "dm_41", id, null, 403);
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            change(a, "dm_41", id, null, 204);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).get("type").asString())
+                    .isEqualTo("message.deleted");
+            assertThat(
+                            db.sql(
+                                            "SELECT count(*) FROM pending_message_deletions WHERE message_id=?")
+                                    .param(id)
+                                    .query(Integer.class)
+                                    .single())
+                    .isZero();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("삭제 트랜잭션을 되돌리면 원문만 남고 보관본과 감사 전달 대기 및 소켓 이벤트는 남지 않는다")
+    void deleteRollback() throws Exception {
+        var saved = call(b, "c_41", input("rollback", "유지"), 201);
+        var id = saved.get("message_id").asString();
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(a, received);
+        try {
+            tx.executeWithoutResult(status -> {
+                service.delete("u_a", "c_41", id);
+                status.setRollbackOnly();
+            });
+            assertThat(call(a, "c_41", null, 200).at("/items/0")).isEqualTo(saved);
+            assertThat(
+                            db.sql(
+                                            "SELECT message_id FROM deleted_message_contents WHERE message_id=? UNION ALL SELECT message_id FROM pending_message_deletions WHERE message_id=?")
+                                    .params(id, id)
+                                    .query(String.class)
+                                    .list())
+                    .isEmpty();
+            assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+            change(a, "c_41", id, null, 204);
+            assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).get("type").asString())
+                    .isEqualTo("message.deleted");
+        } finally {
+            ws.abort();
         }
     }
 }

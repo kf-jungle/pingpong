@@ -15,14 +15,22 @@ class ServerMemberService {
     private final ServerAccess access;
     private final Presence presence;
 
-    ServerMemberService(JdbcClient jdbc, ServerAccess access, Presence presence) {
+    private final MessageModeration moderation;
+
+    ServerMemberService(
+            JdbcClient jdbc, ServerAccess access, Presence presence, MessageModeration moderation) {
+        this.moderation = moderation;
         this.access = access;
         this.presence = presence;
         this.jdbc = jdbc;
     }
 
-    // 조회 도중 멤버가 떠나거나 권한이 바뀌어도 응답 전체가 같은 시점을 보도록 한 번에 읽는다.
+    // 위임과 멤버 목록을 동일한 시점에서 읽는다.
+    @Transactional(
+            readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     ServerMembersResponse list(String actor, String serverId) {
+        var targets = moderation.delegatedTargets(actor, serverId, null);
         record Row(String name, boolean owner, ServerMembersResponse.Member member) {}
         var rows =
                 jdbc.sql(
@@ -50,6 +58,10 @@ class ServerMemberService {
                                                 rs.getString("nickname"),
                                                 rs.getString("tag"),
                                                 rs.getString("role"),
+                                                rs.getBoolean("owner")
+                                                        || actor.equals(rs.getString("user_id"))
+                                                        || targets.contains(
+                                                                rs.getString("user_id")),
                                                 List.of(
                                                         (String[])
                                                                 rs.getArray("role_ids").getArray()),
