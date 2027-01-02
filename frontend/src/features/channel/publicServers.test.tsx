@@ -118,11 +118,19 @@ test("공개 서버의 공식 표시, 언어, 인원을 보여 주고 이미 들
   expect(within(mine).queryByRole("button")).toBeNull();
 });
 
-test("내 서버 목록을 받지 못해도 공개 서버를 보여 준다", async () => {
+test("내 서버 목록을 받지 못하면 공개 서버를 모두 보여 주고 다시 받는다", async () => {
+  const listed = answers["GET /servers"];
   answers["GET /servers"] = fail("INTERNAL_ERROR", 500);
   setup(explore);
   expect(await cards()).toHaveLength(2);
   expect(screen.queryByRole("region", { name: "참여 중" })).toBeNull();
+  const notice = screen.getByText(/이미 들어간 서버를 구분하지 못했어요/);
+  answers["GET /servers"] = listed;
+  fireEvent.click(
+    within(notice.parentElement!).getByRole("button", { name: /다시/ }),
+  );
+  expect(await cards("참여 중")).toHaveLength(1);
+  expect(screen.queryByText(/구분하지 못했어요/)).toBeNull();
 });
 
 test("이름, 게임, 공식 여부를 함께 보내 찾는다", async () => {

@@ -47,7 +47,6 @@ function Search({ userId }: { userId: string }) {
     retry: false,
     gcTime: 0,
   });
-  // 내 서버 목록을 받지 못해도 참여하기를 누르면 이미 들어간 서버가 열린다.
   const mine = useServers();
   const join = useServerJoin(joinPublicServer);
   const busy = join.isPending || join.isSuccess;
@@ -131,7 +130,13 @@ function Search({ userId }: { userId: string }) {
         </p>
       ) : (
         <>
-          <Cards title="참여 중" servers={open}>
+          {!mine.data && (
+            <Retry
+              text="이미 들어간 서버를 구분하지 못했어요. 참여하기를 눌러도 그대로 열려요."
+              retry={() => void mine.refetch()}
+            />
+          )}
+          <Cards title="참여 중" servers={open} busy={found.isFetching}>
             {(server) => (
               <Link
                 className="btn blk"
@@ -143,7 +148,7 @@ function Search({ userId }: { userId: string }) {
               </Link>
             )}
           </Cards>
-          <Cards title="공개 서버" servers={others}>
+          <Cards title="공개 서버" servers={others} busy={found.isFetching}>
             {(server) => (
               <button
                 type="button"
@@ -170,10 +175,12 @@ function Search({ userId }: { userId: string }) {
 function Cards({
   title,
   servers,
+  busy,
   children,
 }: {
   title: string;
   servers: PublicServer[];
+  busy: boolean;
   children: (server: PublicServer) => ReactNode;
 }) {
   if (servers.length === 0) return null;
@@ -182,7 +189,7 @@ function Cards({
       <h2>
         {title} {servers.length}
       </h2>
-      <ul className="dsc">
+      <ul className="dsc" aria-busy={busy}>
         {servers.map((server) => (
           <li key={server.serverId}>
             <GameCover game={server.game} />
