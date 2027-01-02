@@ -30,7 +30,7 @@ flowchart TB
 
 ## B2 · 다른 화자의 말까지 취소하지 않으려면
 
-아래 그림은 기존 코드에 취소 신호를 직접 넣은 경우입니다. [새 분담안](../architecture/interpretation/01-roles.md#directive)에서는 상철이 확정 원문을, 지호가 직전 발화 후보를 제공하고 영민이 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 현재 [STT](../../ai-worker/interpretation/stages/stt.py)는 실제·모의 결과에서 두 플래그를 false로 생성합니다. 신호 생성부터 검증해야 합니다.
+[분담안](../architecture/interpretation/01-roles.md#directive)대로 상철이 확정 원문을, 지호의 [워커](../../ai-worker/interpretation/worker.py)가 직전 발화 후보를 제공하고, 영민의 [판별 함수](../../ai-worker/interpretation/directive.py)가 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 판별 규칙은 한국어와 영어만 지원하고, 다른 언어는 모두 일반 번역으로 돌려줍니다. [설계와 확인 결과](../features/PP-43.md).
 
 ```mermaid
 sequenceDiagram
@@ -41,14 +41,17 @@ sequenceDiagram
  W->>P: 번역 완료 후 u1 제출
  S->>W: B의 엄호 지시 u2
  W->>P: u2 제출
- S-->>W: A의 취소 u3 (is_cancel=true 가정)
- W->>W: A의 직전 발화 u1만 취소 표시
+ S->>W: A의 취소 u3
+ W->>W: 판별 함수가 u1을 취소 대상으로 돌려줌
+ W->>W: u1의 번역·합성 작업 중단
  W->>P: cancel(u1)
  P->>P: u1 대기 또는 재생 중단, u2 유지
- Note over W,P: 뒤늦게 완료된 u1 번역은 건너뜀
+ Note over W,P: u1의 순번을 바로 닫아 u2가 기다리지 않음
 ```
 
-**세 명이 합의할 사항**　긴급 발화가 번역 대기, 합성 대기, 현재 재생 중 어디까지 앞설지 정합니다. “취소하지 말고 계속 가자”는 취소 신호가 되면 안 됩니다.
+**정한 것**　재생 중인 말은 명시적인 취소이고 대상 ID가 직전 발화와 같을 때만 끊습니다(2027-01-02 지호·영민). “취소”라고 하지 않고 “아니야, 진입하지 마”처럼 고쳐 말한 경우도 끊습니다(2027-01-02 영민 동의).
+
+**합의할 사항**　긴급 발화가 번역 대기, 합성 대기, 현재 재생 중 어디까지 앞설지 정합니다. “취소하지 말고 계속 가자”는 취소 신호가 되면 안 됩니다.
 
 <a id="d1"></a>
 
