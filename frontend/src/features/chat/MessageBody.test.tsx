@@ -82,3 +82,20 @@ test("역할·전체 멘션과 채널 선택 후 굵게 단축키를 써도 ID�
   fireEvent.keyDown(box, { key: "Enter" });
   expect(send).toHaveBeenCalledWith("**<@&r_1>** @everyone <#c_1>");
 });
+
+test("흐리게 가린 스포일러는 키보드로 선택한 부분만 열고, 원문이 바뀌면 다시 가린다", () => {
+  const body = (text: string) => (
+    <Body text={text} names={new Map()} user="me" />
+  );
+  const { container, rerender } = render(body("||하나|| 그리고 ||둘\n셋||"));
+  const [first, second] = screen.getAllByRole("button", { name: "스포일러" });
+  expect(container.textContent).not.toMatch(/하나|둘|셋/);
+  expect(second.textContent).toContain("\n");
+  fireEvent.keyDown(second, { key: " " });
+  expect(container.textContent).toContain("둘\n셋");
+  expect(container.textContent).not.toContain("하나");
+  fireEvent.keyDown(first, { key: "Enter" });
+  expect(container.textContent).toContain("하나");
+  rerender(body("||변경||"));
+  expect(container.textContent).not.toContain("변경");
+});

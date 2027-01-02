@@ -853,6 +853,25 @@ function Timeline({
                 data-highlight={target === m.id || undefined}
                 data-local={local ? true : undefined}
               >
+                {"authorId" in m &&
+                  m.reply &&
+                  (m.quote ? (
+                    <button
+                      className="chat-quote"
+                      onClick={() => {
+                        setBack({ id: m.id, seq: m.seq });
+                        void jump(m.reply!, m.quote!.seq);
+                      }}
+                    >
+                      <b>{m.quote.nickname}</b>
+                      <span>{maskSpoilers(m.quote.text, t("스포일러"))}</span>
+                      {m.quote.edited && <small>{t("수정됨")}</small>}
+                    </button>
+                  ) : (
+                    <div className="chat-quote">
+                      {t("삭제된 메시지입니다.")}
+                    </div>
+                  ))}
                 <div aria-hidden="true" className="chat-avatar">
                   {Array.from(nickname)[0]}
                 </div>
@@ -860,26 +879,6 @@ function Timeline({
                   <strong>{nickname}</strong>
                   {mine && <small>{t("나")}</small>}
                   <MessageTime value={m.createdAt} />
-                  {"authorId" in m &&
-                    m.reply &&
-                    (m.quote ? (
-                      <button
-                        className="chat-quote"
-                        onClick={() => {
-                          setBack({ id: m.id, seq: m.seq });
-                          void jump(m.reply!, m.quote!.seq);
-                        }}
-                      >
-                        <Reply size={14} />
-                        <b>{m.quote.nickname}</b>
-                        <span>{maskSpoilers(m.quote.text, t("스포일러"))}</span>
-                        {m.quote.edited && <small>{t("수정됨")}</small>}
-                      </button>
-                    ) : (
-                      <div className="chat-quote">
-                        {t("삭제된 메시지입니다.")}
-                      </div>
-                    ))}
                   {"roomInvite" in m && m.roomInvite ? (
                     <RoomInviteCard
                       invite={m.roomInvite}
@@ -1017,16 +1016,6 @@ function Timeline({
         {report && (
           <ReportDialog target={report} close={() => setReport(null)} />
         )}
-        {writable && reply && (
-          <div className="thread-bar">
-            <Reply size={16} />
-            <b>{reply.nickname}</b>
-            <span>{maskSpoilers(reply.text, t("스포일러"))}</span>
-            <button aria-label={t("답장 취소")} onClick={() => setReply(null)}>
-              <X size={16} />
-            </button>
-          </div>
-        )}
         {writable && root && (
           <label className="thread-share">
             <input
@@ -1039,6 +1028,22 @@ function Timeline({
         )}
         {writable ? (
           <ChatComposer
+            replyPreview={
+              reply && (
+                <div className="thread-bar chat-reply-preview">
+                  <Reply size={16} />
+                  <b>{reply.nickname}</b>
+                  <span>{maskSpoilers(reply.text, t("스포일러"))}</span>
+                  <button
+                    type="button"
+                    aria-label={t("답장 취소")}
+                    onClick={() => setReply(null)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )
+            }
             channels={[...names]
               .filter(([id]) => id.startsWith("#"))
               .map(([userId, nickname]) => ({

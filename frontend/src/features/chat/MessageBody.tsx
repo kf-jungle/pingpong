@@ -25,15 +25,37 @@ function ChannelLink({ id }: { id: string }) {
     </Link>
   );
 }
-function Spoiler({ children }: { children: ReactNode }) {
+function Spoiler({
+  source,
+  children,
+}: {
+  source: string;
+  children: ReactNode;
+}) {
   const [open, set] = useState(false);
   const { t } = useDisplay();
-  return open ? (
-    <span>{children}</span>
-  ) : (
-    <button type="button" className="chat-spoiler" onClick={() => set(true)}>
-      {t("스포일러")}
-    </button>
+  if (open) return <span>{children}</span>;
+  // 원문은 공개할 때만 렌더링한다. 공백으로 글자 폭과 줄바꿈을 근사한다.
+  const mask = source.replace(/[^\n]/gu, (c) =>
+    /[\x20-\x7e]/.test(c) ? "\u2002" : "\u3000",
+  );
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={t("스포일러")}
+      title={t("스포일러")}
+      className="chat-spoiler"
+      onClick={() => set(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          set(true);
+        }
+      }}
+    >
+      <span aria-hidden="true">{mask}</span>
+    </span>
   );
 }
 const token =
@@ -68,7 +90,11 @@ export function Body({
         );
       else if (raw.startsWith("`")) node = <code>{raw.slice(1, -1)}</code>;
       else if (raw.startsWith("||"))
-        node = <Spoiler key={raw}>{inner()}</Spoiler>;
+        node = (
+          <Spoiler key={raw} source={raw.slice(2, -2)}>
+            {inner()}
+          </Spoiler>
+        );
       else if (raw.startsWith("<#")) node = <ChannelLink id={id} />;
       else if (raw.startsWith("<@"))
         node = (

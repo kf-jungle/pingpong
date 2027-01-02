@@ -1,5 +1,12 @@
 import { useDisplay } from "../../shared/display/language";
-import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  Fragment,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Bold,
   Italic,
@@ -26,6 +33,7 @@ import {
 type Member = { userId: string; nickname: string; tag: string };
 type Picker = { start: number; end: number; query: string };
 type Props = {
+  replyPreview?: ReactNode;
   members?: Member[];
   channels?: Member[];
   draft: Draft;
@@ -34,6 +42,7 @@ type Props = {
 };
 
 export function ChatComposer({
+  replyPreview,
   members,
   channels,
   draft,
@@ -195,6 +204,7 @@ export function ChatComposer({
           )}
         </div>
       )}
+      {replyPreview}
       <div className="chat-line">
         {members && (
           <button
