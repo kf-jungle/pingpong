@@ -19,5 +19,11 @@ record GlossarySetTermsResponse(@NotNull @Schema(description = "들어 있는 �
                             example = "체력이 거의 없음",
                             requiredMode = RequiredMode.REQUIRED)
                     String meaning,
-            @NotNull @Schema(description = "언어 코드별 번역 표현") Map<Lang, String> translations) {}
+            @NotNull @Schema(description = "언어 코드별 번역 표현") Map<Lang, String> translations,
+            @Nullable
+                    @Schema(
+                            description = "팀원을 부르는 별명이면 그 사람의 닉네임. 별명이 아니면 `null`",
+                            example = "Alex",
+                            requiredMode = RequiredMode.REQUIRED)
+                    String aliasOf) {}
 }

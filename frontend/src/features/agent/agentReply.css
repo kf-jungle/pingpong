@@ -6,6 +6,7 @@
   left: 16px;
   z-index: 50;
   display: grid;
+  gap: 8px;
   justify-items: center;
   /* 통화와 게임 화면을 가리지 않게 글 밖은 그대로 누를 수 있다. */
   pointer-events: none;
@@ -31,6 +32,76 @@
 }
 .agent-reply svg {
   flex: none;
+}
+.agent-confirm {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(392px, 100%);
+  /* 용어와 뜻이 길거나 글자를 키워도 질문의 첫 줄이 화면 위로 넘어가지 않게 한다. */
+  max-height: calc(100dvh - 240px);
+  overflow-y: auto;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #171f36;
+  color: #fff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.agent-confirm p,
+.agent-confirm dl,
+.agent-confirm dd {
+  margin: 0;
+}
+.agent-confirm > p:not(.agent-confirm-term),
+.agent-confirm dt {
+  color: #c3cadb;
+}
+.agent-confirm-term {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+}
+.agent-confirm dl {
+  display: grid;
+  gap: 4px;
+}
+.agent-confirm dl > div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+}
+.agent-confirm-actions {
+  position: sticky;
+  bottom: -14px;
+  margin: 0 -16px -14px;
+  padding: 0 16px 14px;
+  background: #171f36;
+  display: flex;
+  gap: 8px;
+}
+.agent-confirm button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: #2d3856;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.agent-confirm .agent-confirm-yes {
+  background: #6100ff;
+}
+.agent-confirm button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.agent-confirm button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .agent-read-aloud {
   display: flex;
