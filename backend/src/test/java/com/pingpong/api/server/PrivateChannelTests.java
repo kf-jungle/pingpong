@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -465,6 +466,68 @@ class PrivateChannelTests {
                         any(), eq(stays.required("participant_id").asString()), anyInt(), any());
     }
 
+    /** 지금 트랜잭션이 잡은 잠금을 다른 연결이 기다릴 때까지 기다린다. 관계없는 연결의 대기는 세지 않는다. */
+    private void awaitBlocked() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (count(
+                        "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))")
+                == 0) {
+            assertThat(System.nanoTime()).as("다른 요청이 잠금을 기다려야 한다").isLessThan(deadline);
+        }
+    }
+
+    @Test
+    @DisplayName("권한을 거두는 사이에 방장이 바뀌면 바뀐 방장이 마지막에 나간다")
+    void newHostLeavesLast() throws Exception {
+        run(
+                "INSERT INTO server_custom_role_assignments(server_id,user_id,role_id) VALUES ('s_105p','u_105_haneul','role_105_staff')");
+        var before = join(minjae, VOICE, 201);
+        var after = join(haneul, VOICE, 201);
+        var room = before.required("room_id").asString();
+        var revoked = new AtomicReference<CompletableFuture<Void>>();
+
+        tx.executeWithoutResult(status -> {
+            db.sql("SELECT 1 FROM rooms WHERE room_id=? FOR UPDATE")
+                    .param(room)
+                    .query(Integer.class)
+                    .single();
+            revoked.set(
+                    CompletableFuture.runAsync(() ->
+                            tx.executeWithoutResult(other -> {
+                                run(
+                                        "DELETE FROM server_custom_role_assignments WHERE role_id='role_105_staff'");
+                                calls.leaveHidden(SERVER);
+                            })));
+            awaitBlocked();
+            for (var entry : List.of(before, after)) {
+                db.sql("UPDATE participants SET is_host=? WHERE participant_id=?")
+                        .params(entry == after, entry.required("participant_id").asString())
+                        .update();
+            }
+        });
+        revoked.get().get(10, TimeUnit.SECONDS);
+
+        leftInOrder(ParticipantLeaveReason.ACCESS_LOST, before, after);
+    }
+
+    @Test
+    @DisplayName("서버 멤버가 아니게 된 사람은 누구나 볼 수 있는 채널의 통화에서도 나가고 다시 들어오지 못한다")
+    void leavesWithMembership() throws Exception {
+        var gone = join(neighbor, OPEN, 201);
+        var stays = join(haneul, OPEN, 201);
+
+        tx.executeWithoutResult(status -> {
+            run("DELETE FROM server_members WHERE server_id='s_105p' AND user_id='u_105_near'");
+            calls.leaveHidden(SERVER);
+        });
+
+        left(gone, ParticipantLeaveReason.ACCESS_LOST);
+        verify(events, never())
+                .publishParticipantLeft(
+                        any(), eq(stays.required("participant_id").asString()), anyInt(), any());
+        join(neighbor, OPEN, 403);
+    }
+
     @Test
     @DisplayName("방장과 다른 사람이 함께 권한을 잃으면 방장이 마지막에 나가고, 남은 사람이 바로 방장이 된다")
     void hostLeavesLast() throws Exception {
@@ -527,13 +590,7 @@ class PrivateChannelTests {
                                     read("voice-join.request")),
                             HttpResponse.BodyHandlers.ofString())
                     .thenAccept(waiting::complete);
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            // 다른 연결의 대기와 섞이지 않게 이 트랜잭션이 막은 것만 센다.
-            while (count(
-                            "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))")
-                    == 0) {
-                assertThat(System.nanoTime()).as("입장이 잠금을 기다려야 한다").isLessThan(deadline);
-            }
+            awaitBlocked();
             calls.leaveHidden(SERVER);
         });
         assertThat(waiting.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(403);

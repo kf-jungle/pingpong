@@ -937,11 +937,14 @@ test.each([
   "&channel_id=..",
   "&channel_id=c_4",
 ])("주소에 유효한 채널이 하나 없으면 조회하지 않는다 (%s)", async (query) => {
-  const get = vi.fn(() => Response.json(unconfigured));
-  answers["GET " + permissionApi] = get;
   setup("/screens/channel-settings?server_id=s_1" + query);
   await screen.findByText("서버에서 채널을 선택해 주세요.");
-  expect(get).not.toHaveBeenCalled();
+  // 어느 채널로든 권한을 묻지 않아야 한다.
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith("/permissions")),
+  ).toEqual([]);
 });
 
 test("음성 채널은 메뉴에서 권한 화면을 열고, 보기와 입장만 정해 저장한다", async () => {

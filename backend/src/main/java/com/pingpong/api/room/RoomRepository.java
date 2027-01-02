@@ -297,8 +297,18 @@ class RoomRepository {
 
     record VoiceCaller(ChannelAccess.Seat seat, RoomParticipant participant) {}
 
-    /** 이 서버의 음성 채널에서 통화 중인 사람. 여러 방을 잠글 때 순서가 엇갈리지 않게 방 ID순으로, 방 안에서는 방장을 마지막에 준다. */
-    List<VoiceCaller> voiceCallers(String serverId) {
+    /** 이 서버의 음성 통화방을 모두 잠그고 통화 중인 사람을 준다. 방 안에서는 방장이 마지막이다. */
+    List<VoiceCaller> lockVoiceCallers(String serverId) {
+        // 로그아웃처럼 여러 방을 잠그는 다른 요청과 순서가 엇갈리지 않게 방 ID순으로 잠근다.
+        db.sql(
+                        """
+                        SELECT r.room_id FROM rooms r JOIN channels c ON c.channel_id = r.voice_channel_id
+                        WHERE c.server_id = ? ORDER BY r.room_id FOR UPDATE OF r
+                        """)
+                .param(serverId)
+                .query(String.class)
+                .list();
+        // 기다리는 동안 방장이 나갔을 수 있어 잠근 뒤에 명단을 읽는다.
         return db.sql(
                         """
                         SELECT r.voice_channel_id, p.user_id, p.room_id, p.participant_id

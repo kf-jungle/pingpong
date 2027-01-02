@@ -38,7 +38,7 @@ public class ChannelCalls {
      * 다시 들어올 수 있다.
      */
     public void leaveHidden(String serverId) {
-        var callers = rooms.voiceCallers(serverId);
+        var callers = rooms.lockVoiceCallers(serverId);
         if (callers.isEmpty()) return;
         var readable = channels.readableSeats(callers.stream().map(VoiceCaller::seat).toList());
         for (var caller : callers) {
