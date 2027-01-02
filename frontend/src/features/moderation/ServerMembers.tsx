@@ -9,6 +9,7 @@ import { Link, Navigate } from "react-router";
 import { Search, RotateCw } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { changeAdmin, listMembers, memberPathId } from "./memberApi";
+import { trackPresence } from "../presence/presence";
 import { PresenceLabel } from "../presence/PresenceLabel";
 import "./serverMembers.css";
 import { ServerRoles } from "./ServerRoles";
@@ -73,7 +74,11 @@ function MemberList({ serverId }: { serverId: string }) {
   const queryKey = ["server-members", serverId];
   const roster = useQuery({
     queryKey,
-    queryFn: ({ signal }) => listMembers(serverId, signal),
+    queryFn: async ({ signal }) => {
+      const latest = trackPresence();
+      const found = await listMembers(serverId, signal);
+      return { ...found, members: latest(found.members) };
+    },
     networkMode: "always",
     retry: false,
     gcTime: 0,

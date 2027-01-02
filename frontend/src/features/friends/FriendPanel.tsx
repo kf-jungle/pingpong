@@ -12,6 +12,7 @@ import {
   friendDraft,
   rememberFriendRequest,
 } from "../account/returnPath";
+import { trackPresence } from "../presence/presence";
 import { PresenceLabel } from "../presence/PresenceLabel";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
@@ -218,8 +219,12 @@ function MemberPanel({
   }
   const query = useQuery({
     queryKey: ["friends", userId, requests],
-    queryFn: async ({ signal }) =>
-      (requests ? listRequests(signal) : listFriends(signal)).catch(loginError),
+    queryFn: async ({ signal }) => {
+      if (requests) return listRequests(signal).catch(loginError);
+      const latest = trackPresence();
+      const found = await listFriends(signal).catch(loginError);
+      return { ...found, items: latest(found.items) };
+    },
     gcTime: 0,
     retry: false,
     networkMode: "always",

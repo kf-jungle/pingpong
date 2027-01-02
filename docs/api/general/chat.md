@@ -79,7 +79,7 @@
 
 ## 09 사진을 프로필에 적용하기
 
-회원 웹 → 지호 R009 `PATCH /me` → 200 [사용자](#user). 영민의 [파일 발급](#p05) 결과가 `f_1`이면 교체 요청은 `{"avatar_file_id":"f_1"}`입니다. 사진 삭제는 `{"avatar_file_id":null}`, 사진 유지는 `{"nickname":"민수"}`처럼 사진 키를 뺍니다. 본인의 사용 가능한 이미지인지 다시 검사합니다. 사진과 활동 상태는 아직 지원하지 않아 보내면 422 `INVALID_REQUEST`입니다. 응답 형식은 [내 정보](../p0/README.md#myprofile)를 따릅니다.
+회원 웹 → 지호 R009 `PATCH /me` → 200 [사용자](#user). 영민의 [파일 발급](#p05) 결과가 `f_1`이면 교체 요청은 `{"avatar_file_id":"f_1"}`입니다. 사진 삭제는 `{"avatar_file_id":null}`, 사진 유지는 `{"nickname":"민수"}`처럼 사진 키를 뺍니다. 본인의 사용 가능한 이미지인지 다시 검사합니다. 사진은 아직 지원하지 않아 보내면 422 `INVALID_REQUEST`입니다. 응답 형식은 [내 정보](../p0/README.md#myprofile)를 따릅니다.
 
 <a id="profile"></a>
 
@@ -104,7 +104,7 @@
 | `nickname` | string | 필수 | 지호 | 현재 프로필 이름. 식별 키로 쓰지 않음 |
 | `tag` | string | 필수 | 지호 | 앞자리 0을 보존하는 숫자 네 자리 문자열 |
 | `avatar_url` | string 또는 null | 필수 | 지호 | 사진이 없으면 `null` |
-| `status` | string | 조건 | 지호 | 서버 멤버에 포함. 내 정보에는 아직 없음. DM 요약에서는 생략 가능 |
+| `status` | string | 조건 | 지호 | [활동 상태](../p0/README.md#user). 내 정보와 친구 목록에 포함. R054 멤버와 DM 요약에는 보내지 않음 |
 | `has_password` | boolean | 조건 | 지호 | 내 정보에만 포함. 다른 사람에게 전달 금지 |
 | `email` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 다른 사람에게 전달 금지 |
 | `speak_lang` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 마지막 발화 언어 |

@@ -219,7 +219,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 - `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
 - `friend.updated`의 `state`는 `added`, `removed`
 - `presence.updated`는 보이는 값이 바뀔 때만 보낸다. 마지막 `/ws/me` 연결이 끊기고 30초 안에 다시 연결되지 않으면 `offline`을 보낸다. 연결이 없던 동안의 변경은 다시 보내지 않으므로 연결할 때마다 목록을 다시 조회한다
-- 서버는 15초마다 핑을 보내고 45초 넘게 응답이 없는 `/ws/me` 연결을 닫는다. 브라우저는 핑에 자동으로 응답한다
+- 서버는 15초마다 핑을 보내고 세 번 연속 응답이 없는 `/ws/me` 연결을 닫는다. 브라우저는 핑에 자동으로 응답한다
 - `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
 
 **이벤트별 `data` 필드**
