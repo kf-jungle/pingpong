@@ -147,19 +147,7 @@ def deploy(service: str, version: str) -> None:
             check=True,
             timeout=960,
         )
-    except (OSError, subprocess.SubprocessError) as error:
-        if (
-            service == "worker"
-            and isinstance(error, subprocess.CalledProcessError)
-            and error.returncode == os.EX_TEMPFAIL
-        ):
-            # 성공으로 남기면 워커가 다시 바뀔 때까지 이 버전을 배포하지 않는다.
-            deployments(statuses, state="failure", description="통화 중이라 미룸")
-            print(
-                "::warning title=워커 배포 미룸::통화 중이라 이전 워커를 그대로 두었습니다. "
-                "다음 main 푸시나 수동 실행 때 다시 배포합니다."
-            )
-            return
+    except (OSError, subprocess.SubprocessError):
         deployments(statuses, state="failure")
         raise
     # 서버 기동이나 연결, 워커 등록, 웹 게시를 확인한 뒤에만 성공으로 남긴다.

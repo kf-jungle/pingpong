@@ -5,13 +5,6 @@ parameters:
     type: String
     interpolationType: ENV_VAR
     allowedPattern: '^[0-9a-f]{64}$'
-  # deploy.py가 환경변수 SSM_WorkerDuringCall로 읽는다.
-  WorkerDuringCall:
-    type: String
-    description: 통화 중에도 교체할지. 교체하는 동안 통역이 끊긴다
-    interpolationType: ENV_VAR
-    allowedValues: ['true', 'false']
-    default: 'false'
 mainSteps:
   - action: aws:runShellScript
     name: deployWorker

@@ -13,10 +13,6 @@ on:
         type: choice
         options: [worker, backend]
         default: worker
-      during_call:
-        description: 통화 중에도 워커 교체 (교체하는 동안 통역이 끊긴다)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -101,7 +97,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INSTANCE_ID: ${{ vars.DEV_WORKER_INSTANCE_ID }}
           WORKER_DIGEST: ${{ steps.worker.outputs.digest }}
-          DURING_CALL: ${{ inputs.during_call }}
         run: python3 infra/release.py worker --deploy "$WORKER_DIGEST"
 
   changes:
