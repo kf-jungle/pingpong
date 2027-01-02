@@ -25,9 +25,10 @@ CALL_SECONDS = 5
 ANSWER_SECONDS = 12
 # 말끝부터 이만큼 지나면 답인지 더 기다리지 않는다. 더 기다리면 통역할 시간이 모자란다.
 VERDICT_SECONDS = 1.5
-# 답은 이름, 번호, 취소뿐이라 짧다. 첫 문장의 낱말이 이만큼이면 판단을 못 받아도 대화로 본다.
+# 답은 이름, 번호, 승낙, 취소라 짧다. 첫 문장의 낱말이 이만큼이면 판단을 못 받아도 대화로 본다.
 TALK_WORDS = 3
-# API 서버는 AI를 5초, 화면의 결과를 3초까지 기다린다. 그보다 길게 둔다.
+# API 서버는 명령을 해석할 때 AI를 5초, 화면의 결과를 3초까지, 용어의 번역을 8초까지 기다린다.
+# 그보다 길게 둔다.
 RESPONSE_SECONDS = 10
 
 # "핑퐁 아니야"와 "핑퐁 치자"는 부르는 말이 아니다. 실제 녹음에서 나온 표기만 더한다.
@@ -39,8 +40,8 @@ _CALLS = {
 _CALL = {lang: re.compile(call, re.IGNORECASE) for lang, call in _CALLS.items()}
 # 부른 뒤의 쉼표나 마침표는 명령의 끝이 아니다. 거듭 부른 것도 한 번으로 본다.
 _CALLING = {lang: re.compile(rf"(?:{call}|\W)*", re.IGNORECASE) for lang, call in _CALLS.items()}
-# 말줄임표와 소수점에서는 문장이 끝나지 않는다.
-_SENTENCE_END = re.compile(r"[?!。？！]+|(?<!\.)\.(?![.\d])")
+# 말줄임표와 소수점, `D.Va`처럼 영문 이름에 든 점에서는 문장이 끝나지 않는다.
+_SENTENCE_END = re.compile(r"[?!。？！]+|(?<!\.)\.(?![.\d])(?!(?<=[a-z]\.)[a-z])", re.IGNORECASE)
 
 _NOT_FOUND = "COMMAND_NOT_FOUND"
 _RESULT_UNKNOWN = "RESULT_UNKNOWN"
@@ -254,12 +255,18 @@ class VoiceCommands:
             return True  # 그사이 나간 사람의 질문과 답은 버린다.
         if response.state in _WAITING_STATES:
             now = time.monotonic()
-            self._turns[speaker.participant_id] = Turn(
-                response.command_id, now, now + ANSWER_SECONDS
-            )
+            # 응답을 기다리는 사이 “핑퐁아”라고 다시 불렀으면 다음 말은 새 명령이다.
+            # API 서버는 `command_id`가 없어도 이 질문의 답인지 먼저 본다.
+            recalled = self.turn_at(speaker.participant_id, now)
+            if not recalled or recalled.command_id or recalled.opened_at < started:
+                self._turns[speaker.participant_id] = Turn(
+                    response.command_id, now, now + ANSWER_SECONDS
+                )
         # “핑퐁아”만 부르고 한 말을 늦어서 통역하지 못했으면 알아듣지 못했다고 알린다.
         if response.code == _NOT_FOUND and not speech.called and (asked or not is_late()):
             return False
+        if response.state in _WAITING_STATES and response.command_id in self._ended:
+            return True  # 끝났다는 알림이 먼저 왔다. 이제 답할 수 없는 질문이므로 읽지 않는다.
         reply = response.reply or _message(speaker, response.code)
         unjudged = asked and response.command_id is None
         talk = unjudged and _looks_like_talk(speech.command)
@@ -280,20 +287,20 @@ class VoiceCommands:
         return False
 
     async def _request(self, body: dict[str, str | None]) -> _Response:
-        code = _RESULT_UNKNOWN
+        connected = False
         try:
             async with asyncio.timeout(RESPONSE_SECONDS):
                 try:
                     return await self._post(body)
-                except aiohttp.ClientConnectionError:
+                except aiohttp.ClientConnectionError as error:
+                    connected = not isinstance(error, aiohttp.ClientConnectorError)
                     # API 서버가 `event_id`로 중복을 거르므로 두 번 실행되지 않는다.
                     return await self._post(body)
-        except aiohttp.ClientConnectorError as error:
-            code, reason = _FAILED, error  # 연결한 적이 없으므로 실행되지도 않았다.
         except Exception as error:  # noqa: BLE001 - 예외가 새면 워커가 방에서 나가 통역이 멈춘다.
-            reason = error
-        logger.warning("음성 명령의 결과를 받지 못했습니다: %s", type(reason).__name__)
-        return _Response(None, "failed", code, None)
+            logger.warning("음성 명령의 결과를 받지 못했습니다: %s", type(error).__name__)
+            # 한 번도 연결하지 못했을 때만 실행되지 않은 것이 확실하다.
+            unsent = not connected and isinstance(error, aiohttp.ClientConnectorError)
+            return _Response(None, "failed", _FAILED if unsent else _RESULT_UNKNOWN, None)
 
     async def _post(self, body: dict[str, str | None]) -> _Response:
         async with self._session.post(

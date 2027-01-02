@@ -46,6 +46,7 @@ class Call:
         self.sent: list[tuple[str | None, str]] = []
         self.translated: list[str] = []
         self.translation_fails = False
+        self.tts_fails = False
         self.recorded: list[str] = []
         # 팀원이 들은 말(말한 사람, 글)과 명령한 사람이 들은 답
         self.team: list[tuple[str, str]] = []
@@ -95,6 +96,8 @@ class Call:
     ) -> TtsResult:
         if request.participant_id == AGENT_ID:
             self.replies.append(request.text)
+        elif self.tts_fails:
+            raise ConnectionError
         else:
             self.team.append((request.participant_id, request.text))
         return await _voice(request, play, fetch_wav=None, timeout_ms=0)
@@ -222,13 +225,15 @@ def test_명령에_든_취소는_앞말의_통역을_취소하지_않는다() ->
     _run(check)
 
 
+@pytest.mark.parametrize("stage", ["translation", "tts"])
 @pytest.mark.parametrize("command", [False, True])
-def test_명령이_섞인_말은_번역에_실패해도_원음을_보내지_않는다(command: bool) -> None:
+def test_명령이_섞인_말은_통역에_실패해도_원음을_보내지_않는다(command: bool, stage: str) -> None:
     """일반 대화로는 원음이 나가는 것을 함께 확인해, 시험이 원음을 놓치지 않음을 보인다."""
 
     async def check(call: Call) -> None:
         call.answers = [_answer("done")]
-        call.translation_fails = True
+        call.translation_fails = stage == "translation"
+        call.tts_fails = stage == "tts"
         call.say("핑퐁아, 소희 낮춰. 아, 죽었다." if command else "아, 죽었다.")
         await call.finish()
         assert call.played("one", "speaker") == 0 if command else call.played("one", "speaker") > 0
@@ -380,6 +385,42 @@ def test_말이_끝나기_전에_준비한_번역에서도_명령과_답을_뺀�
     _run(check)
 
 
+def test_질문이_오기_전에_다시_부르면_다음_말을_새_명령으로_보낸다() -> None:
+    """앞 질문의 ID를 붙이면 답이 아니라는 응답을 받고 명령이 팀에 통역된다."""
+
+    async def check(call: Call) -> None:
+        call.held = asyncio.Event()
+        call.answers = [_answer("clarifying", reply=ASK), _answer("done")]
+        call.say("핑퐁아 소리 줄여 줘")
+        while not call.sent:  # noqa: ASYNC110 - 서버가 요청을 받을 때까지 기다린다.
+            await asyncio.sleep(0.01)
+        call.say("핑퐁아")
+        await asyncio.gather(*call.app._interpreting)
+        call.held.set()
+        await call.finish()
+        assert call.replies == [ASK]
+        call.say("민수 음소거해 줘")
+        await call.finish()
+        assert call.sent[1:] == [(None, "민수 음소거해 줘")]
+        assert not call.team
+
+    _run(check)
+
+
+def test_취소라고_답해도_앞말의_통역을_취소하지_않는다() -> None:
+    async def check(call: Call) -> None:
+        call.say("뒤에 적!")
+        await call.ask()
+        call.answers = [_answer("cancelled")]
+        with patch.object(call.app._player, "cancel") as cancel:
+            call.say("취소. 가자!")
+            await call.finish()
+            cancel.assert_not_called()
+        assert [text for _, text in call.team] == ["뒤에 적!", "가자!"]
+
+    _run(check)
+
+
 def test_인식하지_못한_답은_원음도_보내지_않고_다시_기다린다() -> None:
     async def check(call: Call) -> None:
         await call.ask()
@@ -475,6 +516,26 @@ def test_답을_합성하지_못하거나_트랙을_만들지_못해도_통역�
         _run(check)
     assert "음성 명령의 답을 들려주지 못했습니다" in caplog.text
     assert "줄였어요" not in caplog.text
+
+
+def test_답은_브라우저가_트랙을_받은_뒤에_재생한다() -> None:
+    """처음 부를 때 트랙을 만들므로 바로 재생하면 앞부분이 들리지 않는다."""
+
+    async def check(call: Call) -> None:
+        subscribed = asyncio.Event()
+        track = Mock(sid="track", wait_for_subscription=subscribed.wait)
+        call.app._room.local_participant.publish_track = AsyncMock(return_value=track)
+        call.answers = [_answer("done", reply="줄였어요.")]
+        call.say("핑퐁아, 소희 낮춰.")
+        while not call.replies:  # noqa: ASYNC110 - 답의 합성이 끝날 때까지 기다린다.
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        assert call.played("speaker", AGENT_ID) == 0
+        subscribed.set()
+        await call.finish()
+        assert call.played("speaker", AGENT_ID) == 1
+
+    _run(check)
 
 
 def test_답_두_개는_겹치지_않고_차례로_들린다() -> None:

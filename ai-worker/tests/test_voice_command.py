@@ -6,7 +6,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
 import pytest
@@ -126,6 +126,8 @@ def _run(check: Callable) -> None:
         ("Ping Pong아 원음 꺼 줘.", "ko", "", "원음 꺼 줘."),
         ("핑퐁아 소희 1.5배로 키워... 줘. 가자!", "ko", "가자!", "소희 1.5배로 키워... 줘."),
         ("핑퐁아 소희 낮춰. 가자! 핑퐁아 원음 꺼.", "ko", "가자!", "소희 낮춰. 원음 꺼."),
+        ("핑퐁아 D.Va 소리 줄여 줘. 가자!", "ko", "가자!", "D.Va 소리 줄여 줘."),
+        ("핑퐁아 소희 낮춰.가자!", "ko", "가자!", "소희 낮춰."),
         # 문장부호가 없으면 어디까지 명령인지 알 수 없어 뒤의 대화도 함께 뺀다.
         ("핑퐁아 소희 목소리 낮춰 아 죽었다", "ko", "", "소희 목소리 낮춰 아 죽었다"),
         ("Hey PingPong, mute Alex. Nice shot!", "en", "Nice shot!", "mute Alex."),
@@ -365,6 +367,32 @@ def test_서버에_연결하지_못하면_실행되지_않았다고_알린다() 
             )
             assert await _send(commands, Speech("", "원음 꺼 줘", called=True))
         assert [reply.text for reply in said] == [FAILED]
+
+    _run(check)
+
+
+def test_명령이_서버에_닿은_뒤_다시_연결하지_못하면_결과를_모른다고_알린다() -> None:
+    """실행됐을 수 있다. 실패했다고 하면 다시 말해 음량이 한 번 더 줄어든다."""
+
+    async def check() -> None:
+        async with _commands() as (commands, api):
+            refused = aiohttp.ClientConnectorError(Mock(), ConnectionRefusedError())
+            failures = [aiohttp.ServerDisconnectedError(), refused]
+            with patch.object(commands, "_post", AsyncMock(side_effect=failures)):
+                assert await _send(commands, Speech("", "원음 꺼 줘", called=True))
+            assert api.heard == [UNKNOWN]
+
+    _run(check)
+
+
+def test_끝났다는_알림이_먼저_온_질문은_읽지도_기다리지도_않는다() -> None:
+    async def check() -> None:
+        async with _commands() as (commands, api):
+            commands.pending_ended({"command_id": "cmd_1", "participant_id": "p_1", "reply": None})
+            api.replies = [QUESTION]
+            assert await _send(commands, Speech("", "소리 줄여 줘", called=True))
+            assert not api.said
+            assert commands.turn_at("p_1", time.monotonic()) is None
 
     _run(check)
 
