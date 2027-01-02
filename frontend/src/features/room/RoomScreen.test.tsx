@@ -652,6 +652,7 @@ function mockVoiceConnection() {
   const setMicrophone = vi.fn();
   const startSound = vi.fn();
   vi.spyOn(liveCall, "createLiveCall").mockImplementation((_, __, update) => ({
+    collectVoice: vi.fn(),
     join,
     setMicrophone,
     setInterpretationEnabled: vi.fn(),
@@ -2131,7 +2132,7 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
           ),
         );
         fireEvent.click(
-          screen.getByRole("link", { name: "목소리 등록 및 샘플 관리" }),
+          screen.getByRole("link", { name: "직접 녹음 및 샘플 관리" }),
         );
       }
       if (choice === "기본 목소리 선택") {
@@ -2154,7 +2155,9 @@ test.each(["적용", "저장 응답 유실", "미동의", "기본 목소리 선�
         fireEvent.click(apply);
       }
       await screen.findByRole("button", { name: "통화 연결" });
-      await screen.findByText("복제 켜짐");
+      await within(
+        await screen.findByRole("button", { name: "내 목소리" }),
+      ).findByText("내 목소리 사용 중");
       expect(changes).toEqual(
         Array(choice === "적용" ? 2 : 1).fill({
           voice_sample_id: "vs_test",

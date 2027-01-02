@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MemberAccounts {
     /** 가입 화면과 설정에서 보여 주는 약관과 AI 처리 안내의 버전. 문구가 바뀌면 함께 올린다. */
-    public static final String NOTICE_VERSION = "account-v3";
+    public static final String NOTICE_VERSION = "account-v4";
 
     private static final int TAG_ATTEMPTS = 32;
 
@@ -145,8 +145,9 @@ public class MemberAccounts {
             String nickname,
             Lang speakLang,
             Lang listenLang,
-            String termsVersion) {
-        return create(sub, null, email, nickname, speakLang, listenLang, termsVersion);
+            String termsVersion,
+            boolean autoVoice) {
+        return create(sub, null, email, nickname, speakLang, listenLang, termsVersion, autoVoice);
     }
 
     /** 이메일 주인인지와 약관·AI 처리 동의는 부르는 쪽이 확인한다. */
@@ -156,8 +157,17 @@ public class MemberAccounts {
             String nickname,
             Lang speakLang,
             Lang listenLang,
-            String termsVersion) {
-        return create(null, passwordHash, email, nickname, speakLang, listenLang, termsVersion);
+            String termsVersion,
+            boolean autoVoice) {
+        return create(
+                null,
+                passwordHash,
+                email,
+                nickname,
+                speakLang,
+                listenLang,
+                termsVersion,
+                autoVoice);
     }
 
     private String create(
@@ -167,7 +177,8 @@ public class MemberAccounts {
             String nickname,
             Lang speakLang,
             Lang listenLang,
-            String termsVersion) {
+            String termsVersion,
+            boolean autoVoice) {
         for (int i = 0; i < TAG_ATTEMPTS; i++) {
             var userId = "u_" + UUID.randomUUID();
             int created =
@@ -177,9 +188,9 @@ public class MemberAccounts {
                                         password_hash, email, speak_lang, listen_lang,
                                         terms_accepted_at, terms_version,
                                         ai_processing_consent, ai_processing_changed_at,
-                                        ai_processing_version)
+                                        ai_processing_version, auto_voice_consent_at)
                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, true,
-                                        clock_timestamp(), ?)
+                                        clock_timestamp(), ?, CASE WHEN ? THEN clock_timestamp() END)
                                     ON CONFLICT DO NOTHING
                                     """)
                             .params(
@@ -192,7 +203,8 @@ public class MemberAccounts {
                                     key(speakLang),
                                     key(listenLang),
                                     termsVersion,
-                                    NOTICE_VERSION)
+                                    NOTICE_VERSION,
+                                    autoVoice)
                             .update();
             if (created == 1) return userId;
             var existing = sub == null ? Optional.<String>empty() : findByGoogle(sub);
@@ -228,6 +240,8 @@ public class MemberAccounts {
                                 speak_lang = COALESCE(CAST(:speak AS text), speak_lang),
                                 listen_lang = COALESCE(CAST(:listen AS text), listen_lang),
                                 status = COALESCE(CAST(:status AS text), status),
+                                auto_voice_consent_at = CASE WHEN CAST(:ai AS boolean) IS FALSE
+                                    THEN NULL ELSE auto_voice_consent_at END,
                                 ai_processing_changed_at =
                                     CASE WHEN CAST(:ai AS boolean) IS NULL
                                            OR (CAST(:ai AS boolean) IS NOT DISTINCT FROM ai_processing_consent

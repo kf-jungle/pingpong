@@ -78,11 +78,7 @@ export function SpeakerTest({
         disabled={disabled || playing}
         onClick={test}
       >
-        {playing
-          ? "재생 중…"
-          : output
-            ? "스피커 시험음 재생"
-            : "기본 스피커 시험음 재생"}
+        {playing ? "재생 중…" : "스피커 테스트"}
       </button>
       {message && (
         <p className="mut sm" role="status">

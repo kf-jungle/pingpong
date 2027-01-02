@@ -21,7 +21,11 @@ record SignupRequest(
         @NotNull @Schema(description = "수신 언어") Lang listenLang,
         @NotNull @Schema(description = "이용약관 동의 (필수)") Boolean termsAccepted,
         @NotNull @Schema(description = "통화 중 음성 사용과 실시간 AI 통역 처리 동의 (필수)") Boolean aiProcessing,
-        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-email-v2")
+        @Schema(description = "통화 중 목소리 등록, 계정 보관과 이후 통화 사용 동의 (선택)")
+                @tools.jackson.databind.annotation.JsonDeserialize(
+                        using = com.pingpong.api.voice.VoiceInput.Flag.class)
+                Boolean autoVoice,
+        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-email-v3")
                 String noticeVersion)
         implements SignupForm {
     // 요청 객체가 로그에 찍혀도 비밀번호가 남지 않게 한다.

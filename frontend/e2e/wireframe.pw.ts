@@ -160,14 +160,21 @@ test("홈에서 만석인 파티를 조회하고 빈자리가 나면 프로필�
   await page.getByRole("button", { name: "빈자리 다시 확인" }).click();
   await expect(page.locator(".room-banner")).toContainText("1/2");
   await expect(page.getByLabel("닉네임")).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(4);
-  await expect(page.getByRole("checkbox", { name: /전체 동의/ })).toHaveCount(
-    1,
-  );
+  await expect(page.getByRole("checkbox")).toHaveCount(5);
+  const all = page.getByRole("checkbox", { name: "전체 동의", exact: true });
+  await expect(all).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: /^필수/ })).toHaveCount(2);
   await expect(
     page.getByRole("checkbox", { name: /^선택.*대화 기록 저장/ }),
   ).toHaveCount(1);
+  const voice = page.getByRole("checkbox", {
+    name: /^선택 내 목소리로 통역하기.*3초 녹음.*퇴장 시 삭제/,
+  });
+  await expect(voice).not.toBeChecked();
+  await all.check();
+  await expect(voice).toBeChecked();
+  await voice.uncheck();
+  await expect(all).not.toBeChecked();
 });
 test("서버 예시와 게스트 기기 점검은 파티 코드와 별개로 동작한다", async ({
   page,
@@ -594,7 +601,7 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   );
   await page.locator(".guest-history summary").click();
   await expect(page.locator(".guest-history")).toContainText(
-    "동의문 버전 room-entry-v3",
+    "동의문 버전 room-entry-v4",
   );
   await expect(page.locator(".guest-history")).not.toContainText(
     notice.version,
@@ -614,7 +621,7 @@ test("초대 입장은 동의와 언어를 전송하고 성공 응답의 방 토
   expect(request.method()).toBe("POST");
   expect(request.postDataJSON()).toEqual({
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    notice_version: "room-entry-v3",
+    notice_version: "room-entry-v4",
     terms_accepted: true,
     nickname: "테스트",
     speak_lang: "ja",

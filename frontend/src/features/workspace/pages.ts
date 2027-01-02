@@ -318,7 +318,7 @@ export const panels = {
     submit: "저장",
     links: ["review", "bans"],
   },
-  report: { title: "신고", fields: ["신고 사유"], submit: "신고하기" },
+  report: { title: "신고" },
   review: {
     title: "신고 검토",
     empty: "접수된 신고가 없어요.",
