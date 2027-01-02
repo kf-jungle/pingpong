@@ -2,10 +2,13 @@ package com.pingpong.api.server;
 
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
+import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.game.Games;
 import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.RoomLimits;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -18,6 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** 서버와 그 안의 카테고리, 채널 구성. 볼 수 있는지와 소유자인지는 server_member_access 뷰로 판정한다. */
 @Service
 class ServerService {
+    /** 한 번에 보여 줄 공개 서버 수. 더 찾으려면 이름이나 게임으로 좁힌다. */
+    static final int MAX_DISCOVERED = 50;
+
+    // Visibility 이름으로 읽도록 공개 범위를 대문자로 바꾼다.
+    private static final String SERVER_COLUMNS =
+            " s.server_id, s.name, s.owner_user_id, s.game, upper(s.visibility) AS visibility ";
+
     private final JdbcClient jdbc;
 
     ServerService(JdbcClient jdbc) {
@@ -27,21 +37,17 @@ class ServerService {
     @Transactional
     ServerResponse create(String userId, CreateServerRequest request) {
         var name = validName(request.name());
-        var serverId =
+        var server =
                 jdbc.sql(
-                                """
-                                INSERT INTO servers (name, owner_user_id) VALUES (:name, :user)
-                                RETURNING server_id
-                                """)
+                                "INSERT INTO servers AS s (name, owner_user_id) VALUES (:name, :user) RETURNING"
+                                        + SERVER_COLUMNS)
                         .param("name", name)
                         .param("user", userId)
-                        .query(String.class)
+                        .query(ServerResponse.class)
                         .single();
+        var serverId = server.serverId();
         // 주인도 명단에 있어야 커밋된다.
-        jdbc.sql("INSERT INTO server_members (server_id, user_id) VALUES (:server, :user)")
-                .param("server", serverId)
-                .param("user", userId)
-                .update();
+        addMember(userId, serverId);
         if (request.template() != null) {
             for (var group : request.template().groups()) {
                 var categoryId =
@@ -53,17 +59,128 @@ class ServerService {
                 }
             }
         }
-        return new ServerResponse(serverId, name, userId);
+        return server;
+    }
+
+    /** 보낸 값만 바꾼다. 비공개로 바꿔도 이미 들어온 멤버는 남는다. */
+    @Transactional
+    ServerResponse update(String userId, String serverId, UpdateServerRequest request) {
+        requireOwner(userId, serverId);
+        var visibility = request.visibility();
+        return jdbc.sql(
+                        """
+                        UPDATE servers s SET
+                            name = coalesce(CAST(:name AS text), s.name),
+                            game = CASE WHEN :changesGame THEN CAST(:game AS text) ELSE s.game END,
+                            visibility = coalesce(CAST(:visibility AS text), s.visibility)
+                        WHERE s.server_id = :server
+                        RETURNING
+                        """
+                                + SERVER_COLUMNS)
+                .param("name", request.name())
+                .param("changesGame", request.changesGame())
+                .param("game", request.game())
+                .param(
+                        "visibility",
+                        visibility == null ? null : visibility.name().toLowerCase(Locale.ROOT))
+                .param("server", serverId)
+                .query(ServerResponse.class)
+                .single();
+    }
+
+    /** 공개 서버를 찾는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다. */
+    List<DiscoverServerResponse> discover(
+            @Nullable String q, @Nullable String game, @Nullable Boolean official) {
+        var name = q == null ? "" : Names.trim(q);
+        // PostgreSQL 문자열에는 NUL 을 넣을 수 없다.
+        if (name.indexOf('\0') >= 0 || (game != null && !Games.supports(game, null))) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        return jdbc.sql(
+                        """
+                        SELECT s.server_id, s.name, s.game, o.account_type = 'business' AS official,
+                               (SELECT count(*) FROM server_members m
+                                WHERE m.server_id = s.server_id) AS member_count,
+                               ARRAY(SELECT u.speak_lang
+                                     FROM server_members m JOIN users u USING (user_id)
+                                     WHERE m.server_id = s.server_id AND u.speak_lang IS NOT NULL
+                                     GROUP BY u.speak_lang
+                                     ORDER BY count(*) DESC, u.speak_lang) AS langs
+                        FROM servers s JOIN users o ON o.user_id = s.owner_user_id
+                        WHERE s.visibility = 'public'
+                          AND strpos(lower(s.name), lower(:name)) > 0
+                          AND (CAST(:game AS text) IS NULL OR s.game = :game)
+                          AND (CAST(:official AS boolean) IS NULL
+                               OR (o.account_type = 'business') = :official)
+                        ORDER BY official DESC, member_count DESC, s.created_at, s.server_id
+                        LIMIT :limit
+                        """)
+                .param("name", name)
+                .param("game", game)
+                .param("official", official)
+                .param("limit", MAX_DISCOVERED)
+                .query((row, index) ->
+                        new DiscoverServerResponse(
+                                row.getString("server_id"),
+                                row.getString("name"),
+                                row.getString("game"),
+                                Visibility.PUBLIC,
+                                row.getBoolean("official"),
+                                row.getInt("member_count"),
+                                Arrays.stream((String[]) row.getArray("langs").getArray())
+                                        .map(lang -> Lang.valueOf(lang.toUpperCase(Locale.ROOT)))
+                                        .toList()))
+                .list();
+    }
+
+    /** 초대 없이 공개 서버에 들어간다. 비공개 서버는 없는 서버와 똑같이 답해 있는지 알리지 않는다. */
+    @Transactional
+    Joined join(String userId, String serverId) {
+        // 비공개로 바꾸는 요청과 겹치면 그 요청이 끝난 뒤의 공개 범위로 판단한다.
+        jdbc.sql(
+                        """
+                        SELECT visibility = 'public' FROM servers WHERE server_id = :server FOR SHARE
+                        """)
+                .param("server", serverId)
+                .query(Boolean.class)
+                .optional()
+                .filter(open -> open)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        return admit(userId, serverId);
+    }
+
+    /** 초대 링크와 공개 서버 가입이 함께 쓴다. 들어올 수 있는지는 부르는 쪽이 같은 트랜잭션에서 먼저 확인한다. */
+    Joined admit(String userId, String serverId) {
+        boolean created = addMember(userId, serverId);
+        var server =
+                jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
+                        .param("server", serverId)
+                        .query(ServerResponse.class)
+                        .single();
+        return new Joined(server, created);
+    }
+
+    private boolean addMember(String userId, String serverId) {
+        return jdbc.sql(
+                                """
+                                INSERT INTO server_members (server_id, user_id)
+                                VALUES (:server, :user) ON CONFLICT DO NOTHING
+                                """)
+                        .param("server", serverId)
+                        .param("user", userId)
+                        .update()
+                == 1;
     }
 
     List<ServerResponse> list(String userId) {
         return jdbc.sql(
-                        """
-                        SELECT s.server_id, s.name, s.owner_user_id
-                        FROM servers s JOIN server_members m USING (server_id)
-                        WHERE m.user_id = :user
-                        ORDER BY m.joined_at, s.server_id
-                        """)
+                        "SELECT"
+                                + SERVER_COLUMNS
+                                + """
+                                FROM servers s JOIN server_members m USING (server_id)
+                                WHERE m.user_id = :user
+                                ORDER BY m.joined_at, s.server_id
+                                """)
                 .param("user", userId)
                 .query(ServerResponse.class)
                 .list();
@@ -74,11 +191,12 @@ class ServerService {
     ServerDetailResponse get(String userId, String serverId) {
         var server =
                 jdbc.sql(
-                                """
-                                SELECT s.server_id, s.name, s.owner_user_id
-                                FROM servers s JOIN server_member_access a USING (server_id)
-                                WHERE a.server_id = :server AND a.user_id = :user
-                                """)
+                                "SELECT"
+                                        + SERVER_COLUMNS
+                                        + """
+                                        FROM servers s JOIN server_member_access a USING (server_id)
+                                        WHERE a.server_id = :server AND a.user_id = :user
+                                        """)
                         .param("server", serverId)
                         .param("user", userId)
                         .query(ServerResponse.class)
@@ -291,4 +409,7 @@ class ServerService {
         }
         return Names.trim(value);
     }
+
+    /** 이미 멤버였으면 `created`가 false다. */
+    record Joined(ServerResponse server, boolean created) {}
 }
