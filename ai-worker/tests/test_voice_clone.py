@@ -1,6 +1,8 @@
 import asyncio
+import base64
 import io
 import json
+import struct
 import wave
 from collections.abc import Callable
 from dataclasses import replace
@@ -36,6 +38,9 @@ def wav_bytes(rate: int = 24000) -> bytes:
     "mode",
     [
         "success",
+        "account",
+        "invalid_vector",
+        "zero_vector",
         "profile",
         "invalid_profile",
         "ambiguous",
@@ -77,6 +82,10 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
                 return web.Response(status=403)
             if mode in ("failed", "left_during_default"):
                 return web.Response(status=409)
+            if mode in ("account", "invalid_vector", "zero_vector"):
+                value = {"account": 0.25, "invalid_vector": float("nan"), "zero_vector": 0}[mode]
+                raw = struct.pack("<f", value) * 2048
+                return web.json_response({"x_vector_f32le": base64.b64encode(raw).decode()})
             if mode == "profile":
                 return web.json_response(json.loads((ROOT / "profile.response.json").read_text()))
             if mode == "invalid_profile":
@@ -89,7 +98,11 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
 
         async def gpu(req: web.Request) -> web.Response:
             assert "Authorization" not in req.headers
-            if mode == "profile":
+            if mode == "account":
+                expected = {**SYNTH, "speaker_embedding": [0.25] * 2048}
+                del expected["ref_audio"]
+                assert await req.json() == expected
+            elif mode == "profile":
                 assert await req.json() == json.loads(
                     (ROOT / "synthesize.profile.request.json").read_text()
                 )
@@ -142,7 +155,7 @@ def test_계약과_재생_직전_철회_및_기본음_대체(mode: str, raise_fo
                 REQUEST, play.append, default=default, timeout_ms=20 if mode == "timeout" else 1000
             )
             assert original("p_2") is (mode not in ("inactive", "left_during_default"))
-            if mode in ("success", "profile"):
+            if mode in ("success", "profile", "account"):
                 assert play == [wav_bytes()[44:]]
                 assert len(calls) == 2 and result.sample_rate_hz == 24000 and result.is_urgent
                 default.assert_not_called()

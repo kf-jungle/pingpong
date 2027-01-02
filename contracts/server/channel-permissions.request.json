@@ -1,0 +1,25 @@
+{
+  "operation": "replace",
+  "version": "d72aea39763fe4756aaaff690da2dae6cfae530a32c3a0375b6dfde8839926dc",
+  "is_private": true,
+  "rules": [
+    {
+      "action": "read",
+      "audience": "admin",
+      "target_id": null,
+      "allowed": true
+    },
+    {
+      "action": "read",
+      "audience": "role",
+      "target_id": "role_104",
+      "allowed": true
+    },
+    {
+      "action": "write",
+      "audience": "user",
+      "target_id": "member_104",
+      "allowed": false
+    }
+  ]
+}

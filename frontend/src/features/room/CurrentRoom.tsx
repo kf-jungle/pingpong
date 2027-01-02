@@ -43,7 +43,12 @@ import {
   useRoomSession,
 } from "./roomSession";
 import { useRoom, type Room } from "./useRoom";
-import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
+import { enrollmentSeconds } from "../voice/speechSelection";
+import { useEnrollment } from "../voice/roomEnrollment";
+import {
+  RoomVoice as RoomVoiceSettings,
+  VoicePreference,
+} from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
@@ -54,6 +59,7 @@ import { RoomGame } from "./RoomGame";
 import { RoomReport } from "./RoomReport";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
+import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
@@ -768,11 +774,25 @@ export function RoomView({
   const cloneOn = useRoomSession(
     (s) => s.mySettings?.voiceCloneOn && s.voiceCloneStatus?.state !== "failed",
   );
-  const cloneLabel = consentEntry?.consent.voiceEnrollment
-    ? cloneOn
-      ? "복제 켜짐"
-      : "복제 꺼짐"
-    : undefined;
+  const enrollment = useEnrollment((s) => s.phase);
+  const enrollmentIssue = useEnrollment((s) => s.issue);
+  const collected = useEnrollment((s) => s.seconds);
+  const cloneLabel =
+    enrollment === "starting"
+      ? "등록 시작 중"
+      : enrollment === "collecting"
+        ? `${call.mic ? "목소리 수집 중" : "수집 일시정지"} ${collected.toFixed(1)}/${enrollmentSeconds}초`
+        : enrollment === "preparing"
+          ? "복제 준비 중"
+          : enrollment === "stopping"
+            ? "등록 취소 중"
+            : enrollmentIssue
+              ? "등록 확인"
+              : consentEntry?.consent.voiceEnrollment
+                ? cloneOn
+                  ? "내 목소리 사용 중"
+                  : "복제 꺼짐"
+                : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
   const canInvite = host && !!room.invite && !!session;
 
@@ -905,6 +925,7 @@ export function RoomView({
             통역에 걸린 시간
           </button>
         )}
+        {session && <ReadAloudSwitch />}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
           조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.
@@ -926,7 +947,10 @@ export function RoomView({
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
-          <Link to="/screens/voice-enroll">목소리 등록 및 샘플 관리</Link>
+          {enrollment === "idle" && <VoicePreference />}
+          {enrollment === "idle" && (
+            <Link to="/screens/voice-enroll">직접 녹음 및 샘플 관리</Link>
+          )}
         </RoomDialog>
       )
     ) : panel === "consent" ? (
@@ -1407,6 +1431,9 @@ export function RoomView({
             {leave}
           </div>
         </header>
+        {(enrollment !== "idle" || cloneOn) && (
+          <small className="cr-voice-mobile">{cloneLabel}</small>
+        )}
         {!preview && <RoomStatusBanner />}
         {alerts}
         {members.length > 0 && (

@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class AuthController {
     // 이메일 가입은 받는 정보가 달라 안내 문구와 버전을 따로 둔다.
-    private static final String EMAIL_NOTICE_VERSION = "account-email-v2";
+    private static final String EMAIL_NOTICE_VERSION = "account-email-v3";
 
     private final GoogleLogin google;
     private final MemberAccounts accounts;
@@ -182,7 +182,8 @@ class AuthController {
                                     nickname,
                                     request.speakLang(),
                                     request.listenLang(),
-                                    MemberAccounts.NOTICE_VERSION);
+                                    MemberAccounts.NOTICE_VERSION,
+                                    Boolean.TRUE.equals(request.autoVoice()));
                     var profile = accounts.get(userId);
                     sessions.signIn(userId, http, response);
                     return profile;
@@ -297,7 +298,8 @@ class AuthController {
                                     nickname,
                                     request.speakLang(),
                                     request.listenLang(),
-                                    EMAIL_NOTICE_VERSION);
+                                    EMAIL_NOTICE_VERSION,
+                                    Boolean.TRUE.equals(request.autoVoice()));
                     emailLogin.forgetFailures(pending.email());
                     var profile = accounts.get(userId);
                     sessions.signIn(userId, http, response);

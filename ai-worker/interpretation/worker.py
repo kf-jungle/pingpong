@@ -197,6 +197,28 @@ class Interpreter:
     def _set_state(self, state: RoomState | None) -> None:
         self._state = state
         self._update_listeners()
+        if self._player and self._played_state:
+            participants = self._played_state.participants.copy()
+            revoked = self._remove_revoked_clones(participants)
+            if revoked:
+                self._played_state = replace(self._played_state, participants=participants)
+                self._player.revoke_clones(revoked)
+
+    def _clone_allowed(self, speaker: str, sample: str) -> bool:
+        person = self._state.participants.get(speaker) if self._state else None
+        return bool(person and person.voice_clone_on and person.voice_sample_id == sample)
+
+    def _remove_revoked_clones(self, participants: dict[str, Participant]) -> set[str]:
+        revoked = set()
+        for key, person in participants.items():
+            if (
+                person.voice_clone_on
+                and person.voice_sample_id
+                and not self._clone_allowed(key, person.voice_sample_id)
+            ):
+                participants[key] = replace(person, voice_clone_on=False, voice_sample_id=None)
+                revoked.add(key)
+        return revoked
 
     async def close(self) -> None:
         for task in self._tasks:
@@ -287,6 +309,8 @@ class Interpreter:
             await self._tracks.publish(keys)
             for listener_id in added:
                 self._timing.prepare(listener_id)
+            # 트랙을 기다리던 중 철회된 권한을 이전 방 상태로 되살리지 않는다.
+            self._remove_revoked_clones(participants)
             self._played_state = replace(state, participants=participants)
             self._start(self._send_langs())
             snapshot = _to_snapshot(self._room.name, self._played_state)
@@ -364,6 +388,12 @@ class Interpreter:
         request: TtsRequest,
         pcm: bytes | SpeechStream,
     ) -> None:
+        if (
+            outcome == "interpreted"
+            and request.voice_sample_id
+            and not self._clone_allowed(request.participant_id, request.voice_sample_id)
+        ):
+            return
         key = listener_id, request.participant_id
         source = self._tracks.sources.get(key)
         if not source:

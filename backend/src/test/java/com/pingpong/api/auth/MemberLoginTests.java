@@ -140,7 +140,7 @@ class MemberLoginTests {
         db.update(
                 "UPDATE users SET ai_processing_version = 'account-v2' WHERE user_id = ?", userId);
         assertThat(me().required("ai_processing").isNull()).isTrue();
-        assertThat(expect(agree("account-v3"), 200).required("ai_processing").asBoolean()).isTrue();
+        assertThat(expect(agree("account-v4"), 200).required("ai_processing").asBoolean()).isTrue();
     }
 
     @Test

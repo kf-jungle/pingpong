@@ -15,6 +15,7 @@ import {
   type RemoteTrack,
 } from "livekit-client";
 
+import { captureSpeech } from "../voice/captureSpeech";
 import {
   bindAudio,
   microphone,
@@ -398,6 +399,8 @@ export function createLiveCall(
         throw error;
       }
     },
+    collectVoice: (signal: AbortSignal, progress: (seconds: number) => void) =>
+      captureSpeech(room, signal, progress),
     /** 나중에 들어온 사람의 언어를 모르면 원음과 통역음이 함께 들리므로, 참여자가 바뀌면 다시 넣는다. */
     setParticipants(participants: Speaker[]) {
       people = participants;
