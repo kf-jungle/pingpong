@@ -54,6 +54,7 @@ public enum ErrorCode {
     FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "파일이 너무 큽니다."),
 
     // 신고
+    MODERATION_CONFLICT(HttpStatus.CONFLICT, "이미 처리했거나 대상의 상태가 바뀌었습니다. 목록을 다시 확인해 주세요."),
     REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수한 신고입니다."),
 
     // 에이전트

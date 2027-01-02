@@ -1,0 +1,6 @@
+{
+  "expected_user_id": "u_1",
+  "request_id": "00000000-0000-4000-8000-000000000122",
+  "duration_seconds": 600,
+  "reason": "채널 규칙 위반"
+}
