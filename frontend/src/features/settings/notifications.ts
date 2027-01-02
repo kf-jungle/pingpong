@@ -24,6 +24,8 @@ export const settingsSchema = z
         mode: mode.nullish(),
       }),
     ),
+    // 먼저 배포된 웹이 이전 서버의 응답을 받을 수 있다.
+    muted_dms: z.array(id).default([]),
   })
   .transform((v) => ({
     userId: v.user_id,
@@ -39,6 +41,7 @@ export const settingsSchema = z
       canWrite: t.can_write,
       mode: t.mode,
     })),
+    mutedDms: v.muted_dms,
   }));
 export type Preferences = z.infer<typeof settingsSchema>;
 export type Target = Preferences["targets"][number];
