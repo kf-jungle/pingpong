@@ -2,7 +2,7 @@
   "nickname": "손님",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "notice_version": "room-entry-v5",
+  "notice_version": "room-entry-v6",
   "terms_accepted": true,
   "consents": {
     "ai_processing": true,
