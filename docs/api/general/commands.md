@@ -294,7 +294,7 @@
 
 ## 19 개인 명령과 발화 경계
 
-지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말만 사용합니다. 이 말은 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
+지호의 워커 → 상철의 서버 A `POST /internal/voice-commands` → 200 [명령 응답](#answer). 내부 토큰은 `Authorization` 헤더에만 보냅니다. [요청·응답](../ai-interface.md#post-internalvoice-commands-p0)에는 명령으로 판단한 말만 사용합니다. 질문을 들은 뒤의 첫 문장은 답인지 몰라도 보내고, [답이 아니라는 응답](../ai-interface.md#voice-command-not-found)을 받으면 통역합니다(상철 확인 전). 명령과 답은 팀 통역음과 자막에 내보내지 않고, 원음은 [막지 않습니다](../ai-interface.md#voice-command-scope).
 
 <a id="internal"></a>
 
