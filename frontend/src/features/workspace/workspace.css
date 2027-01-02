@@ -100,6 +100,12 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.web .web-grid .web-content > [role="alert"] > button {
+  margin-left: 8px;
+  color: var(--st);
+  font-weight: 600;
+  text-decoration: underline;
+}
 .web .web-grid .web-empty {
   display: grid;
   gap: 16px;
