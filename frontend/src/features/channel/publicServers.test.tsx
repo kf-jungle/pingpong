@@ -258,6 +258,29 @@ test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌
   ]);
 });
 
+test("규칙을 읽던 서버가 목록에서 빠졌다 돌아와도 규칙 창이 저절로 다시 열리지 않는다", async () => {
+  const [server, other] = contract("discover.response").items;
+  const list = (items: unknown[]) => () => Response.json({ items });
+  answers["GET /discover/servers"] = list([server, other]);
+  answers["POST /servers/s_2/join"] = () => {
+    answers["GET /discover/servers"] = list([other]);
+    return fail("NOT_FOUND", 404)();
+  };
+  setup(explore);
+  const name = { name: server.name + " 참여하기" };
+  fireEvent.click(await screen.findByRole("button", name));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "서버에 들어가기" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await screen.findByText(/이제 공개하지 않는 서버예요/);
+
+  answers["GET /discover/servers"] = list([server, other]);
+  fireEvent.click(screen.getByRole("button", { name: "찾기" }));
+  await screen.findByRole("button", name);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
   setup(explore);
   expect(await cards()).toHaveLength(2);

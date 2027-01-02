@@ -55,6 +55,8 @@ function Search({ userId }: { userId: string }) {
   const [reading, setReading] = useState<string>();
   const read = found.data?.find((server) => server.serverId === reading);
   const rules = read?.rules;
+  // 목록에서 빠지거나 규칙이 없어지면 잊는다. 남겨 두면 나중에 창이 저절로 다시 열린다.
+  if (reading && found.data && !rules) setReading(undefined);
   function search(change: Partial<ServerFilters>) {
     join.reset();
     setFilters({ ...filters, name: name.trim(), ...change });
