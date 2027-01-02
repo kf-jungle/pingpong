@@ -157,10 +157,13 @@ class VoiceCommandTests {
                         call -> {
                             var event =
                                     json.readTree(((TextMessage) call.getArgument(0)).getPayload());
+                            // 받았다고 알린 뒤에는 시험이 답을 바꿀 수 있어, 답할지를 먼저 정한다.
+                            var result = screenResult;
                             received.add(event);
-                            if (screenResult != null
+                            if (result != null
                                     && event.path("type").asString().equals("client.command")) {
-                                answerScreen(session, event.at("/data/command_id").asString());
+                                answerScreen(
+                                        session, event.at("/data/command_id").asString(), result);
                             }
                             return null;
                         })
@@ -170,9 +173,10 @@ class VoiceCommandTests {
         return session;
     }
 
-    private void answerScreen(WebSocketSession session, String commandId) throws Exception {
+    private void answerScreen(WebSocketSession session, String commandId, String result)
+            throws Exception {
         socket.handleMessage(
-                session, new TextMessage(screenResult.replace("\"cmd_2\"", '"' + commandId + '"')));
+                session, new TextMessage(result.replace("\"cmd_2\"", '"' + commandId + '"')));
     }
 
     @AfterEach
@@ -605,8 +609,7 @@ class VoiceCommandTests {
         var response = CompletableFuture.supplyAsync(() -> uncheckedSay("알렉스 소리 줄여 줘"));
         var id = nextOnScreen("client.command").path("command_id").asString();
 
-        screenResult = result;
-        answerScreen(theirs, id);
+        answerScreen(theirs, id, result);
 
         assertOutcome(response.join(), "failed", "RESULT_UNKNOWN");
     }
