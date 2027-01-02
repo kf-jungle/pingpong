@@ -16,7 +16,10 @@ import {
   type RoomSession,
 } from "./roomApi";
 import { useSession } from "./session";
+import { useReadAloud } from "../agent/readAloud";
 import type {
+  AgentReply,
+  ClientCommand,
   InterpretationStatus,
   RoomDetail,
   RoomInfo,
@@ -76,6 +79,8 @@ export type RoomSessionState = {
   utteranceChecks: UtteranceCheck[];
   /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
   closedChecks: string[];
+  /** 음성 명령의 마지막 질문이나 결과. 나에게만 온다. */
+  agentReply: AgentReply | null;
 };
 
 const initialSessionState: RoomSessionState = {
@@ -109,6 +114,7 @@ const initialSessionState: RoomSessionState = {
   glossaryChanges: 0,
   utteranceChecks: [],
   closedChecks: [],
+  agentReply: null,
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -121,6 +127,8 @@ let syncRetry: ReturnType<typeof setTimeout> | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
+/** 이 방에서 실행한 음성 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
+const commandResults = new Map<string, object>();
 let refresh: (() => Promise<void>) | null = null;
 
 export function refreshRoomSession() {
@@ -573,6 +581,13 @@ function applyRoomEvent(
         state.utteranceChecks.some((check) => check.id === event.data.id)
         ? {}
         : { utteranceChecks: [...state.utteranceChecks, event.data] };
+    case "agent.reply":
+      // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
+      return event.data.text === null &&
+        event.data.commandId !== state.agentReply?.commandId
+        ? {}
+        : { agentReply: event.data };
+    case "client.command":
     case "glossary.updated":
     case "auth.ok":
     case "auth.error":
@@ -700,6 +715,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
   let denied = options.previousAccessError;
   const fetchDetail = options.fetchRoomDetail ?? defaultRoomApi.fetchRoomDetail;
 
+  commandResults.clear();
   useRoomSession.setState({
     ...initialSessionState,
     roomId: options.roomId,
@@ -868,6 +884,10 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         markGlossaryChanged();
         return;
       }
+      if (event.type === "client.command") {
+        activeSocket?.send("client.command_result", runCommand(event.data));
+        return;
+      }
       const before = useRoomSession.getState();
       // 연속 승계에서 앞선 방장의 알림이 늦으면 대기열에도 남기지 않는다.
       if (
@@ -973,6 +993,13 @@ export function setRoomParticipantMuted(participantId: string, muted: boolean) {
 export function scaleRoomParticipantVolume(
   participantId: string,
   percent: number,
+) {
+  return changeVolume(participantId, (before) => (before * percent) / 100);
+}
+
+function changeVolume(
+  participantId: string,
+  next: (before: number) => number,
 ): { before: number; after: number } | null {
   const { participants, participantVolumes, myParticipantId } =
     useRoomSession.getState();
@@ -982,12 +1009,27 @@ export function scaleRoomParticipantVolume(
   )
     return null;
   const before = participantVolumes[participantId] ?? 100;
-  const after = Math.min(
-    200,
-    Math.max(0, Math.round((before * percent) / 100)),
-  );
+  const after = Math.min(200, Math.max(0, Math.round(next(before))));
   setRoomParticipantVolume(participantId, after);
   return { before, after };
+}
+
+function runCommand({ commandId, participantId, mode, value }: ClientCommand) {
+  const earlier = commandResults.get(commandId);
+  if (earlier) return earlier;
+  const values =
+    mode === "scale"
+      ? scaleRoomParticipantVolume(participantId, value)
+      : changeVolume(participantId, () => value);
+  const result = {
+    command_id: commandId,
+    ok: values !== null,
+    values,
+    code: values ? null : "NOT_FOUND",
+    read_aloud: useReadAloud.getState().readAloud,
+  };
+  commandResults.set(commandId, result);
+  return result;
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {

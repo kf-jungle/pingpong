@@ -41,7 +41,7 @@ test('01 생성과 초대 입장은 선택 동의를 거절할 수 있고 별개
   checkFields('room.joined-event', fixture('websocket/participant.joined').data);
   for (const request of [create, join]) {
     assert.equal(Object.hasOwn(request, 'voice_sample_id'), false);
-    assert.equal(request.notice_version, 'room-entry-v3');
+    assert.equal(request.notice_version, 'room-entry-v4');
     assert.equal(request.terms_accepted, true);
     assert.deepEqual(request.consents, { ai_processing: true, voice_sample: false, transcript: false });
     assert.ok(request.speak_lang && request.listen_lang && request.request_id);

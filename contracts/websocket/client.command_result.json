@@ -1,0 +1,13 @@
+{
+  "type": "client.command_result",
+  "data": {
+    "command_id": "cmd_2",
+    "ok": true,
+    "values": {
+      "before": 80,
+      "after": 40
+    },
+    "code": null,
+    "read_aloud": true
+  }
+}

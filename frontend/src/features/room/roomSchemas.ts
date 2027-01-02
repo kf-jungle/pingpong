@@ -239,6 +239,46 @@ export const utteranceCheckSchema = z
 /** 누군가 통역 확인을 요청한 내 말 */
 export type UtteranceCheck = z.infer<typeof utteranceCheckSchema>;
 
+/** 음성 명령을 이 기기에서 실행하라는 요청 */
+export const clientCommandSchema = z
+  .object({
+    command_id: z.string().min(1),
+    name: z.literal("set_volume"),
+    args: z.object({
+      target_participant_id: roomIdSchema,
+      mode: z.enum(["scale", "set"]),
+      value: z.int().nonnegative(),
+    }),
+  })
+  .transform((v) => ({
+    commandId: v.command_id,
+    participantId: v.args.target_participant_id,
+    mode: v.args.mode,
+    value: v.args.value,
+  }));
+export type ClientCommand = z.infer<typeof clientCommandSchema>;
+
+/** 음성 명령의 결과나 되묻는 질문. 화면에는 `text`만 보여 준다. */
+export const agentReplySchema = z
+  .object({
+    command_id: z.string().min(1),
+    state: z.enum([
+      "done",
+      "clarifying",
+      "needs_confirm",
+      "rejected",
+      "cancelled",
+      "failed",
+    ]),
+    text: z.string().nullable(),
+  })
+  .transform((v) => ({
+    commandId: v.command_id,
+    state: v.state,
+    text: v.text,
+  }));
+export type AgentReply = z.infer<typeof agentReplySchema>;
+
 export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("auth.ok"),
@@ -311,6 +351,14 @@ export const roomWsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("utterance.reported"),
     data: utteranceCheckSchema,
+  }),
+  z.object({
+    type: z.literal("client.command"),
+    data: clientCommandSchema,
+  }),
+  z.object({
+    type: z.literal("agent.reply"),
+    data: agentReplySchema,
   }),
 ]);
 export type RoomWsEvent = z.infer<typeof roomWsEventSchema>;

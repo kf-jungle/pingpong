@@ -1,0 +1,143 @@
+package com.pingpong.api.agent;
+
+import com.pingpong.api.agent.VolumeChange.Mode;
+import com.pingpong.api.common.Lang;
+import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.RoomParticipantResponse;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+
+/** 명령한 사람에게 들려주고 보여 줄 말. 명령한 언어로 답한다. 게임 중에 들으므로 짧게 쓴다. */
+final class VoiceCommandTexts {
+
+    private VoiceCommandTexts() {}
+
+    static String askWho(Lang lang, VolumeChange change) {
+        if (change.mode() == Mode.SET) {
+            return switch (lang) {
+                case KO -> "누구 소리를 바꿀까요?";
+                case EN -> "Whose volume should I change?";
+                case JA -> "誰の音量を変えますか？";
+                case ZH -> "要调整谁的音量？";
+            };
+        }
+        boolean quieter = change.value() < 100;
+        return switch (lang) {
+            case KO -> quieter ? "누구 소리를 줄일까요?" : "누구 소리를 키울까요?";
+            case EN -> quieter ? "Who should I turn down?" : "Who should I turn up?";
+            case JA -> quieter ? "誰の音量を下げますか？" : "誰の音量を上げますか？";
+            case ZH -> quieter ? "要调低谁的音量？" : "要调高谁的音量？";
+        };
+    }
+
+    /** 이름으로는 고를 수 없을 때 번호를 알려 준다. */
+    static String askNumber(Lang lang, List<RoomParticipantResponse> people) {
+        return switch (lang) {
+            case KO -> "이름이 같은 사람이 있어요. 번호로 말해 주세요. " + list(people, "%d번 %s", ", ") + ".";
+            case EN ->
+                    "More than one player has that name. Please say the number. "
+                            + list(people, "Number %d, %s", "; ")
+                            + ".";
+            case JA -> "同じ名前の人がいます。番号で答えてください。" + list(people, "%d番、%s", "。") + "。";
+            case ZH -> "有同名的玩家，请说编号。" + list(people, "%d号，%s", "；") + "。";
+        };
+    }
+
+    private static String list(
+            List<RoomParticipantResponse> people, String format, String separator) {
+        return people.stream()
+                .map(it -> format.formatted(it.number(), it.nickname()))
+                .collect(Collectors.joining(separator));
+    }
+
+    static String volumeChanged(Lang lang, String nickname, int before, int after) {
+        if (before == after) {
+            var unchanged =
+                    switch (lang) {
+                        case KO -> "%s 소리는 이미 %d%%예요.";
+                        case EN -> "%s is already at %d%%.";
+                        case JA -> "%sさんの音量はすでに%d%%です。";
+                        case ZH -> "%s的音量已经是%d%%。";
+                    };
+            return unchanged.formatted(nickname, after);
+        }
+        boolean quieter = after < before;
+        var changed =
+                switch (lang) {
+                    case KO -> quieter ? "%s 소리를 줄였어요." : "%s 소리를 키웠어요.";
+                    case EN -> quieter ? "Turned %s down." : "Turned %s up.";
+                    case JA -> quieter ? "%sさんの音量を下げました。" : "%sさんの音量を上げました。";
+                    case ZH -> quieter ? "已调低%s的音量。" : "已调高%s的音量。";
+                };
+        return changed.formatted(nickname);
+    }
+
+    static String cancelled(Lang lang) {
+        return switch (lang) {
+            case KO -> "취소했어요.";
+            case EN -> "Cancelled.";
+            case JA -> "キャンセルしました。";
+            case ZH -> "已取消。";
+        };
+    }
+
+    static String noOneElse(Lang lang) {
+        return switch (lang) {
+            case KO -> "지금 방에 다른 사람이 없어요.";
+            case EN -> "No one else is in the room.";
+            case JA -> "今、部屋には他に誰もいません。";
+            case ZH -> "房间里现在没有其他人。";
+        };
+    }
+
+    /** 따로 할 말이 없는 코드는 비운다. 명령이 아니거나 질문이 끝났다는 말은 워커가 읽는다. */
+    static @Nullable String failed(Lang lang, ErrorCode code) {
+        return switch (code) {
+            case NOT_FOUND ->
+                    switch (lang) {
+                        case KO -> "그 사람을 방에서 찾지 못했어요.";
+                        case EN -> "I couldn't find that player in the room.";
+                        case JA -> "その人は部屋に見つかりませんでした。";
+                        case ZH -> "在房间里没有找到那个人。";
+                    };
+            case CLIENT_UNAVAILABLE ->
+                    switch (lang) {
+                        case KO -> "화면 연결이 끊겨서 바꾸지 못했어요.";
+                        case EN -> "Your screen is disconnected, so nothing changed.";
+                        case JA -> "画面の接続が切れているため、変更できませんでした。";
+                        case ZH -> "页面连接已断开，未能更改。";
+                    };
+            case RESULT_UNKNOWN ->
+                    switch (lang) {
+                        case KO -> "바뀌었는지 확인하지 못했어요. 화면을 봐 주세요.";
+                        case EN -> "I couldn't confirm the change. Please check your screen.";
+                        case JA -> "変更できたか確認できませんでした。画面を確認してください。";
+                        case ZH -> "无法确认是否已更改，请查看页面。";
+                    };
+            case CONSENT_REQUIRED ->
+                    switch (lang) {
+                        case KO -> "AI 처리 안내가 바뀌었어요. 방에서 나갔다가 다시 동의해 주세요.";
+                        case EN ->
+                                "The AI notice has changed. Please leave the room and agree again.";
+                        case JA -> "AI処理の案内が変わりました。部屋を出て、もう一度同意してください。";
+                        case ZH -> "AI处理说明已更新，请离开房间后重新同意。";
+                    };
+            case AI_LIMIT_REACHED ->
+                    switch (lang) {
+                        case KO -> "오늘 쓸 수 있는 AI 횟수를 다 썼어요.";
+                        case EN -> "You've used all of today's AI requests.";
+                        case JA -> "今日使えるAIの回数を使い切りました。";
+                        case ZH -> "今天的AI使用次数已用完。";
+                    };
+            case AI_FAILED ->
+                    switch (lang) {
+                        case KO -> "지금은 명령을 알아들을 수 없어요. 잠시 뒤에 다시 불러 주세요.";
+                        case EN -> "I can't read commands right now. Please try again shortly.";
+                        case JA -> "今はコマンドを処理できません。しばらくしてからもう一度呼んでください。";
+                        case ZH -> "现在无法处理指令，请稍后再叫我。";
+                    };
+            default -> null;
+        };
+    }
+}

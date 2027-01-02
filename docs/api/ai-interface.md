@@ -435,8 +435,11 @@ sequenceDiagram
 ```
 
 - `reply`는 요청자에게 읽어 줄 문장. 워커가 음성으로 합성해 요청자에게만 재생. 읽을 말이 없으면 `null`
-- 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 정해진 시간 안에 오지 않으면 `RESULT_UNKNOWN`
-- `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 사람의 다음 발화를 통역하지 않고 답으로 전송
+- 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 3초 안에 오지 않으면 `RESULT_UNKNOWN`
+- `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 사람의 다음 발화를 답일 수 있는 말로 보고 전송
+- 답이 아닌 말이면 `state`는 그대로 두고 `code`를 `COMMAND_NOT_FOUND`, `reply`를 `null`로 1초 안에 응답. 질문은 그대로 남고 워커는 그 말을 통역
+- 이미 끝난 질문에 답하면 `state`는 `cancelled`, `code`는 `CONFIRM_EXPIRED`
+- 명령이 실패해도 HTTP 200이며 `state`와 `code`로 구분
 - 화면에서 먼저 답했거나 시간이 지나면 `agent.pending_ended`를 받아 다시 통역
 - 같은 `event_id`는 한 번만 처리한다. 다시 받으면 앞의 응답을 돌려준다. 같은 발화를 재시도할 때는 같은 `event_id`를 사용하고, 새 명령과 확인 발화에는 새 `event_id`를 부여한다.
 
@@ -532,8 +535,8 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 명령 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `set_volume` | `target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
-| `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
-| `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+| `set_volume` | `mode` | string | O | `scale`(지금 음량에 대한 비율), `set`(정한 음량으로 맞춤) | 현재 구현 |
+| `set_volume` | `value` | integer | O | `scale`이면 비율(%). 50이면 절반. `set`이면 바꾼 뒤의 음량(%). “원래대로”는 100 | 현재 구현 |
 | `set_original_audio` | `lang` | string | O | 원음을 들을 언어 | 명세 |
 | `set_original_audio` | `on` | boolean | O | 원음 청취 여부 | 명세 |
 | `upsert_room_glossary` | `source_text` | string | O | 원래 표현 | 명세 |
@@ -542,10 +545,10 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 `get_invite_code`는 인자가 없다.
 
-- `set_volume`, `set_original_audio`는 말이 끝난 뒤 설정 반영까지 1초 이내가 목표 (PRD 3-7)
+- PRD 3-7의 목표는 말이 끝난 뒤 설정 반영까지 1초 이내다. AI로 해석하는 첫 명령은 1초를 넘을 수 있다(2027-01-02 상철). 되물은 뒤의 답은 AI를 부르지 않고 1초 안에 처리한다
 - `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
 - 권한 범위는 `GET /rooms/{room_id}`의 `permissions`와 같은 값을 쓰고 Spring Boot가 확인. 방장이 바꾸는 기능은 P1
-- `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다.
+- `set_volume`에서 크기를 말하지 않으면 되묻지 않고 바로 조절한다. 줄일 때는 지금 음량의 70%, 키울 때는 130%이며, 비율은 써 보고 조정한다. 대상이 분명하지 않을 때만 되묻는다. 다른 참여자가 한 명뿐인 방에서 이름을 말하지 않으면 되묻지 않고 그 사람에게 적용한다.
 
 **명령을 듣고 답하는 순서**
 
@@ -574,94 +577,42 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 입력창·슬래시 명령과 방 생성은 P1이다. 전체 명령 35개와 상세 확인 절차는 **AI 에이전트 상세 명세**를 참고한다.
 
-**해석 입력 예시**
+**되물은 뒤의 답**　“누구 소리를 줄일까요?”라고 물은 뒤에는 AI를 부르지 않고 규칙으로 답을 가려낸다. 말 전체가 번호, 이름, 취소일 때만 답이다.
 
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `command_id` | string | O | 명령 ID | 명세 |
-| `lang` | string | O | 발화 언어 | 명세 |
-| `text` | string | O | 글자로 바꾼 발화 | 명세 |
-| `context` | object | O | 명령을 해석할 때 참고하는 정보 | 명세 |
-| `context.room_id` | string | O | 방 ID | 명세 |
-| `context.server_id` | string 또는 null | O | 서버 ID. 서버 밖이면 `null` | 명세 |
-| `context.channel_id` | string 또는 null | O | 채널 ID. 채널 밖이면 `null` | 명세 |
-| `context.participants` | object 배열 | O | 방 참여자 목록 | 명세 |
-| `context.participants[].participant_id` | string | O | 참여자 ID | 명세 |
-| `context.participants[].number` | integer | O | 참여자 번호 | 명세 |
-| `context.participants[].nickname` | string | O | 닉네임 | 명세 |
-| `commands` | object 배열 | O | 사용할 수 있는 명령 목록 | 명세 |
-| `commands[].name` | string | O | 명령 이름 | 명세 |
-| `commands[].description` | string | O | 명령 설명 | 명세 |
-| `commands[].input_schema` | object | O | 인자의 JSON Schema | 명세 |
-| `pending` | object 또는 null | O | 되묻는 중인 명령. 첫 요청이면 `null` | 명세 |
-| `pending.name` | string | O | 명령 이름 | 명세 |
-| `pending.args` | object | O | 지금까지 파악한 인자 | 명세 |
-| `pending.question` | string | O | 사용자에게 한 질문 | 명세 |
-
-```json
-{
-  "command_id": "cmd_3",
-  "lang": "ko",
-  "text": "2번",
-  "context": {
-    "room_id": "r_1",
-    "server_id": null,
-    "channel_id": null,
-    "participants": [
-      {
-        "participant_id": "p_2",
-        "number": 2,
-        "nickname": "Jake"
-      }
-    ]
-  },
-  "commands": [
-    {
-      "name": "set_volume",
-      "description": "내 기기에서 팀원 한 명의 소리 크기를 바꾼다",
-      "input_schema": {
-        "type": "object"
-      }
-    }
-  ],
-  "pending": {
-    "name": "set_volume",
-    "args": {},
-    "question": "누구 소리를 줄일까요?"
-  }
-}
-```
-
-**해석 결과 예시**
-
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `result` | string | O | `command`, `clarify`, `cancel`, `none` | 명세 |
-| `name` | string 또는 null | O | 명령 이름. 파악하지 못했으면 `null` | 명세 |
-| `args` | object 또는 null | O | 명령별 인자. 파악하지 못했으면 `null` | 명세 |
-| `question` | string 또는 null | O | 되물을 질문. `clarify`가 아니면 `null` | 명세 |
-
-```json
-{
-  "result": "command",
-  "name": "set_volume",
-  "args": {
-    "target_participant_id": "p_2",
-    "mode": "scale",
-    "value": 70
-  },
-  "question": null
-}
-```
-
-| `result` | 의미 |
+| 말 | 처리 |
 |---|---|
-| `command` | 명령과 인자를 모두 파악 |
-| `clarify` | 추가 질문 필요 |
-| `cancel` | 사용자가 취소 |
-| `none` | 맞는 명령 없음 |
+| “2번”, “알렉스”, “소희 님이요” | 그 사람에게 실행 |
+| “취소”, “아니야” | `cancelled`. 아무것도 바꾸지 않음 |
+| “3번 뒤에 적!”, “소희야 뒤에 적!”, “1, 2!” | 답이 아님. `state`는 그대로 두고 `code`는 `COMMAND_NOT_FOUND`, `reply`는 `null` |
+| 방에 없는 번호 | 같은 질문을 다시 함 |
+| 이름이 같은 사람이 둘 이상 | 번호를 알려 주고 번호로 다시 물음 |
+| 10초 동안 답이 없음 | `agent.pending_ended`를 보내고 끝냄. 그 뒤의 답에는 `CONFIRM_EXPIRED` |
 
-`pending`은 되묻는 중일 때만 있고, 첫 요청이면 `null`. `input_schema`는 줄여 쓴 예시.
+닉네임이 `Alex`여도 받아쓴 글에는 “알렉스”로 적힌다. 그래서 AI가 첫 명령을 해석할 때 닉네임마다 말로 부르는 이름을 함께 만들고, 답은 닉네임과 그 이름에 비교한다.
+
+질문을 기다리는 중에 `command_id` 없이 온 말은 먼저 답인지 보고, 답이 아니면 앞의 질문을 끝내고 새 명령으로 처리한다.
+
+되물은 질문과 처리한 `event_id`는 서버 메모리에 둔다. 서버가 다시 켜지면 질문을 잊고 `CONFIRM_EXPIRED`로 답한다. 서버를 여러 대로 늘리면 다시 정한다.
+
+**OpenAI로 보내는 값**　명령의 글, 명령한 사람을 뺀 방 참여자의 번호와 닉네임만 보낸다. 지금 동의 안내에 동의하지 않은 사람은 닉네임 없이 번호만 보낸다. 참여자 ID, 방 이름, 음성, 답할 차례에 한 말은 보내지 않는다.
+
+```json
+{
+  "command": "알렉스 소리 반으로 줄여 줘",
+  "players": "2 Alex\n3 민수"
+}
+```
+
+**받는 값**　AI는 아래 값만 고르고, 서버가 번호와 범위를 다시 확인한 뒤 명령의 인자로 바꾼다.
+
+| 필드 | 값 |
+|---|---|
+| `action` | `SET_VOLUME`, `NONE`(맞는 명령 없음) |
+| `target` | `PLAYER`(한 사람), `UNSAID`(누구인지 말하지 않음), `UNKNOWN`(모르는 이름이거나 둘 이상) |
+| `number` | 대상의 참여자 번호 |
+| `change` | `QUIETER`, `LOUDER`, `EXACT` |
+| `percent` | 말한 크기(%). 말하지 않았으면 `null` |
+| `spoken_names` | 대상을 정하지 못했을 때만, 번호별로 말로 부르는 이름 |
 
 **처리 상태**
 
@@ -703,6 +654,6 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 - 워커 상태 확인(heartbeat) 방법. Redis는 Spring Boot만 쓰므로 워커가 HTTP로 알려야 함
 - 받아쓴 말이 명령인지 판단하는 위치와 방법, 명령인지 불확실하거나 명령과 대화의 경계가 불확실한 말을 통역할지, 판단이 끝나기 전에 중간 자막을 보낼지, QA에서 명령하는 원음이 거슬리면 막는 방법 (§7)
 - 호출어의 이름, 브라우저가 호출 시작과 끝을 워커에 알리는 방법 (LiveKit DataChannel 제안)
-- 되묻기와 확인을 기다리는 시간
-- 상용 API로 보내는 데이터의 범위 (음성, 발화, 명령, 참여자 닉네임)와 약관 표시
+- 용어 교정의 확인을 기다리는 시간. 되묻기는 10초 (§7)
+- 상용 API로 보내는 데이터의 범위(음성, 발화)와 약관 표시. 음성 명령과 참여자 닉네임은 정함 (§7)
 - 목소리 특징값의 저장 위치와 보관 기간, 업로드한 녹음의 길이·소음을 검사하는 위치

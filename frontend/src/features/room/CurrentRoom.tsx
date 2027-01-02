@@ -52,6 +52,7 @@ import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
+import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
@@ -892,6 +893,7 @@ export function RoomView({
         <button type="button" onClick={() => setPanel("glossary")}>
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
+        {session && <ReadAloudSwitch />}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
           조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.
