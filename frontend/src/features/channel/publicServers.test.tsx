@@ -277,6 +277,37 @@ test("골랐다가 되돌린 값은 다른 창에서 바꾼 공개 여부를 덮
   expect(calls).toEqual([["PATCH /servers/s_1", { name: "아침 스쿼드" }]]);
 });
 
+test("저장된 뒤 응답만 끊겨도 나중에 다른 창에서 바꾼 값을 덮어쓰지 않는다", async () => {
+  const before = { ...contract("update.response"), visibility: "private" };
+  const now = (server: object) => {
+    answers["GET /servers/s_1"] = () => Response.json({ ...detail, server });
+  };
+  now(before);
+  // 서버에는 저장됐지만 답을 받지 못했다.
+  answers["PATCH /servers/s_1"] = () => {
+    now({ ...before, name: "아침 스쿼드", visibility: "public" });
+    return fail("INTERNAL_ERROR", 500)();
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const choice = (name: string) =>
+    form.getByRole<HTMLInputElement>("radio", { name });
+  const field = form.getByLabelText<HTMLInputElement>("서버 이름");
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "저장" });
+  fireEvent.change(field, { target: { value: "아침 스쿼드 " } });
+  fireEvent.click(choice("공개"));
+  fireEvent.click(save);
+  await form.findByRole("alert");
+  await waitFor(() => expect(save.disabled).toBe(true));
+
+  // 다른 창에서 이름과 공개 여부를 바꾼 뒤 이 창으로 돌아온다.
+  now({ ...before, name: "저녁 스쿼드" });
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  await waitFor(() => expect(choice("비공개").checked).toBe(true));
+  expect(field.value).toBe("저녁 스쿼드");
+  expect(save.disabled).toBe(true);
+});
+
 test("저장한 뒤 목록을 다시 받지 못해도 메뉴에 새 이름이 보인다", async () => {
   const saved = { ...contract("update.response"), name: "아침 스쿼드" };
   answers["PATCH /servers/s_1"] = () => {

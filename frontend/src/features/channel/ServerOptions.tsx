@@ -46,6 +46,13 @@ export function ServerOptions() {
 function Options({ server }: { server: Server }) {
   // 고친 값만 보낸다. 다른 창에서 바꾼 값을 되돌리지 않는다.
   const [edit, setEdit] = useState<ServerChanges>({});
+  // 서버 값과 같아진 것은 바로 잊는다. 남겨 두면 다른 창에서 비공개로 바꾼 서버를
+  // 이 창에서 저장할 때 다시 공개한다.
+  const pending = Object.entries(edit).filter(
+    ([key, value]) => value !== server[key as keyof ServerChanges],
+  );
+  if (pending.length < Object.keys(edit).length)
+    setEdit(Object.fromEntries(pending));
   const save = useUpdateServer(server.serverId);
   const { name, game, visibility } = { ...server, ...edit };
   const changes: ServerChanges = {
@@ -55,14 +62,7 @@ function Options({ server }: { server: Server }) {
   };
   function change(value: ServerChanges) {
     save.reset();
-    // 되돌린 값을 남겨 두면 다른 창에서 비공개로 바꾼 서버를 저장할 때 다시 공개한다.
-    setEdit(
-      Object.fromEntries(
-        Object.entries({ ...edit, ...value }).filter(
-          ([key, next]) => next !== server[key as keyof ServerChanges],
-        ),
-      ),
-    );
+    setEdit({ ...edit, ...value });
   }
   return (
     <form
@@ -70,6 +70,7 @@ function Options({ server }: { server: Server }) {
       aria-label="서버 설정"
       onSubmit={(event) => {
         event.preventDefault();
+        setEdit(changes);
         save.mutate(changes, { onSuccess: () => setEdit({}) });
       }}
     >
