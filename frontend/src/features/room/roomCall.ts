@@ -444,24 +444,32 @@ export async function setRoomMicrophone(on: boolean) {
   }
 }
 
+// 지금 진행하는 공유. 고르거나 보내는 사이에 취소하면 비운다.
+let shareAttempt: symbol | undefined;
+
 /** 화면을 고르고 공유한다. 시작했으면 true다. 실패하거나 취소해도 통화는 그대로 둔다. */
 export async function startRoomShare(settings: ShareSettings) {
   const mine = active;
   const { call, sharePending } = useRoomCall.getState();
-  if (
-    !mine?.live ||
-    sharePending ||
-    call?.sharing ||
-    call?.connection !== "connected" ||
-    useRoomSession.getState().leaving
-  )
+  if (sharePending || call?.sharing || useRoomSession.getState().leaving)
     return false;
+  if (!mine?.live || call?.connection !== "connected") {
+    useRoomCall.setState({
+      shareNotice: "통화에 다시 연결된 뒤 공유해 주세요.",
+    });
+    return false;
+  }
+  const attempt = (shareAttempt = Symbol());
   useRoomCall.setState({ sharePending: true, shareNotice: "" });
   let capture: ScreenCapture | undefined;
   try {
     capture = await captureScreen(settings);
-    // 고르는 사이에 통화나 방에서 나갔으면 아무것도 보내지 않는다.
-    if (active !== mine || useRoomSession.getState().leaving) {
+    // 고르는 사이에 취소했거나 통화나 방에서 나갔으면 아무것도 보내지 않는다.
+    if (
+      active !== mine ||
+      shareAttempt !== attempt ||
+      useRoomSession.getState().leaving
+    ) {
       stopCapture(capture);
       return false;
     }
@@ -474,7 +482,7 @@ export async function startRoomShare(settings: ShareSettings) {
       });
     return true;
   } catch {
-    if (active === mine)
+    if (active === mine && shareAttempt === attempt)
       useRoomCall.setState({
         // 브라우저는 취소와 권한 거부를 같은 오류로 알린다.
         shareNotice: capture
@@ -487,7 +495,9 @@ export async function startRoomShare(settings: ShareSettings) {
   }
 }
 
+/** 공유를 끝낸다. 아직 고르거나 보내는 중이면 시작하지 않게 한다. */
 export function stopRoomShare() {
+  shareAttempt = undefined;
   void active?.live?.stopShare();
   useRoomCall.setState({ shareNotice: "" });
 }

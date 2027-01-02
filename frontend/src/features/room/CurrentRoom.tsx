@@ -844,7 +844,7 @@ export function RoomView({
         <RoomLanguageSettings room={room} />
       </RoomDialog>
     ) : panel === "share" ? (
-      voice && <ShareDialog close={close} />
+      <ShareDialog close={close} />
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
         {session && !room.voiceChannel && (

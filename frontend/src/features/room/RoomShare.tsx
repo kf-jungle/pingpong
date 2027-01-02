@@ -72,8 +72,12 @@ export function ShareDialog({ close }: { close: () => void }) {
     // 고르는 사이에 이 창을 닫고 다른 창을 열었으면 그 창을 닫지 않는다.
     if (started && open.current) close();
   }
+  function cancel() {
+    if (sharePending) stopRoomShare();
+    close();
+  }
   return (
-    <RoomDialog title="화면 공유" close={close}>
+    <RoomDialog title="화면 공유" close={cancel}>
       <p>다음 창에서 보여 줄 화면이나 앱 창을 골라 주세요.</p>
       <Choice
         label="화질"
@@ -118,7 +122,7 @@ export function ShareDialog({ close }: { close: () => void }) {
       </label>
       {shareNotice && <p role="status">{shareNotice}</p>}
       <footer className="cr-actions">
-        <button type="button" onClick={close}>
+        <button type="button" onClick={cancel}>
           취소
         </button>
         <button

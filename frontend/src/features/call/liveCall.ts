@@ -129,13 +129,29 @@ export function createLiveCall(
     const { video, audio } = target.capture;
     stopCapture(target.capture);
     update();
+    await withdraw(video);
+    if (audio) await withdraw(audio);
+  }
+
+  async function withdraw(track: MediaStreamTrack) {
     try {
-      for (const track of [video, audio])
-        if (track) await room.localParticipant.unpublishTrack(track, true);
+      await room.localParticipant.unpublishTrack(track, true);
     } catch {
       // 캡처는 이미 멈췄으므로 남은 정리는 통화가 끝날 때 SDK가 한다.
       console.warn("공유한 화면을 통화에서 거두지 못했습니다.");
     }
+  }
+
+  /** 보던 사람이 통화에서 나갔으면 시청도 끝낸다. */
+  function endWatchIfLeft() {
+    if (
+      !watching ||
+      room.state !== ConnectionState.Connected ||
+      room.remoteParticipants.has(watching)
+    )
+      return;
+    watching = undefined;
+    update();
   }
 
   // 사용자가 0%로 맞춰도 통역 대체 상태(volumes)까지 바뀌면 안 되므로 음량은 따로 곱한다.
@@ -179,15 +195,14 @@ export function createLiveCall(
     const previous = volumes;
     volumes = {};
     const shares: string[] = [];
-    // 다시 연결하는 동안에는 명단이 잠시 비므로 보던 화면을 끝난 것으로 보지 않는다.
-    if (
-      watching &&
-      room.state === ConnectionState.Connected &&
-      !room.remoteParticipants.get(watching)?.isScreenShareEnabled
-    ) {
+    if (watching && room.state === ConnectionState.Connected) {
       const person = room.remoteParticipants.get(watching);
-      watching = undefined;
-      if (person) syncShare(person);
+      // 완전히 다시 연결할 때 SDK는 명단을 비운 뒤에 상태를 바꾼다. 정말 나갔는지는 그 뒤에 확인한다.
+      if (!person) queueMicrotask(endWatchIfLeft);
+      else if (!person.isScreenShareEnabled) {
+        watching = undefined;
+        syncShare(person);
+      }
     }
     for (const participant of room.remoteParticipants.values()) {
       if (participant.isAgent) continue;
@@ -314,6 +329,13 @@ export function createLiveCall(
       if (share) stopCapture(share.capture);
       share = undefined;
     })
+    .on(RoomEvent.LocalTrackPublished, ({ source, track }) => {
+      // 다시 연결하면 SDK가 트랙을 내렸다 올린다. 그 사이에 끝낸 공유가 뒤늦게 올라가면 거둔다.
+      if (!track || !SHARE_SOURCES.some((shared) => shared === source)) return;
+      const { video, audio } = share?.capture ?? {};
+      if (![video, audio].includes(track.mediaStreamTrack))
+        void withdraw(track.mediaStreamTrack);
+    })
     .on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       // 공유한 화면과 소리는 보기를 누른 사람에게만 재생한다.
       if (SHARE_SOURCES.some((source) => source === publication.source)) {
@@ -424,7 +446,7 @@ export function createLiveCall(
         options: Parameters<typeof local.publishTrack>[1],
       ) => {
         await local.publishTrack(track, options);
-        if (share !== mine) await local.unpublishTrack(track, true);
+        if (share !== mine) await withdraw(track);
       };
       try {
         await publish(video, {
