@@ -92,7 +92,7 @@ N01~N14는 설계 기준이다. N15~N18에서 제안한 측정·시험 필드는
 | 앞말의 지시 여부 | 영민의 판별 함수 내부 판단안. 입력 필드 없음 | `pending=true`이고 앞말이 취소 대상 지시로 확인될 때만 그 ID를 반환한다. 재생 중단 범위는 [B2](../guide/speech.md#b2)에서 정한다. |
 | `rules` | `game: str 또는 None`, `source_lang: str`로 고른 규칙 묶음. 분류 함수에 필수 키워드 인수로 전달 | 판별 규칙의 내부 형식은 영민이 관리한다. 판별 실패 시 두 표시를 끄고 이전 지시는 유지한다. |
 | `action, is_urgent, is_cancel, cancel_target_id` | [V03](#v03)의 네 필드를 모두 반환한다. | 정정은 `translate`와 이전 ID, 취소만 요청하면 `cancel_only`로 이번 차례를 닫는다. `is_cancel=false` 또는 대상 불명이면 ID는 `None`이다. `cancel_only`는 취소 요청 자체가 분명할 때만 사용한다. 현재 ID와 다른 화자의 ID는 금지한다. 워커는 넘긴 앞말과 ID가 다르면 취소하지 않고 이번 말을 번역한다. 앞말을 이미 들은 사람이 있으면 `cancel_only`도 번역해 들려준다([PP-43](../features/PP-43.md)). |
-| `priority_key` | `is_urgent: bool, sequence: int, segment_seq: int = 0` → `tuple[int, int, int]` | 첫 값은 긴급 0·일반 1, 다음은 발화(1부터)·구간(0부터) 순번이다. 현재 번역은 즉시 요청한다. 긴급 요청의 지연을 확인한 뒤 대기열을 도입할 때만 오름차순으로 정렬한다. |
+| `priority_key` | `is_urgent: bool, sequence: int, segment_seq: int = 0` → `tuple[int, int, int]` | 첫 값은 긴급 0·일반 1, 다음은 발화(1부터)·구간(0부터) 순번이다. 재생기는 이 값이 작은 말부터 합성과 재생을 시작한다. 번역은 즉시 요청하며, 긴급 요청의 지연을 확인한 뒤 대기열을 도입할 때만 이 순서로 정렬한다. |
 
 <a id="plan"></a>
 

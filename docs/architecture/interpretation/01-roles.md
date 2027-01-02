@@ -91,7 +91,7 @@
 |---|---|---|---|---|
 | 지호 → 상철 | [transcribe](../../../ai-worker/interpretation/stages/stt.py) [V02](../../agreements/fields.md#v02) | `request, audio, *, config, session` | `SttResult` · 중간/최종 원문과 오류 코드 | 지호가 중간 결과로 지시를 확정하지 않는다. 최종 오류면 해당 발화만 생략한다. |
 | 지호 → 영민 | **호출 연결, 규칙은 영민** `decide_directive` [V03](../../agreements/fields.md#v03) | `current, previous, *, rules` · 게임·언어별 규칙 | `action, is_urgent, is_cancel, cancel_target_id` | 대상 불명은 영민이 ID를 비운다. 판별 실패 시 지호는 기존 지시를 유지하고 정상 번역 경로를 쓴다. |
-| 지호 → 영민 | **제안** `priority_key` [V04](../../agreements/fields.md#v04) | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
+| 영민 재생기 내부, 번역 대기열은 **제안** | `priority_key` [V04](../../agreements/fields.md#v04) | `is_urgent, sequence, segment_seq=0` | 대기 중 긴급 우선, 동순위는 발화·구간 순 | 순위를 못 받으면 지호와 영민이 기존 순서를 유지한다. 마감은 그대로 둔다. |
 | 지호 → 상철 | [translate](../../../ai-worker/interpretation/stages/translation.py) [V04](../../agreements/fields.md#v04) | `request, *, config, session` · 언어별 1건 | `TranslationResult` · 번역문과 두 표시 또는 오류 | 지호가 오류 난 언어만 [skip](../../api/tts-room-functions.md#43-skip)한다. |
 | 지호 → 영민 | [RoomPlayback.capture · update](../../../ai-worker/interpretation/playback.py) [V01](../../agreements/fields.md#v01)·[갱신](../../agreements/fields.md#queue) | 방 스냅샷. 갱신 시 다음 순번과 재접속자 | 시작 시 `UtteranceStart` 반환. 갱신 시 청자 상태 반영 | 지호가 이전 버전을 재조회하고 영민이 재접속자의 옛 대기분만 버린다. |
 | 지호 → 영민 | [RoomPlayback.submit · skip](../../../ai-worker/interpretation/playback.py) [V12](../../agreements/fields.md#v12) | 제출은 번역 결과·시작 상태·순번, 생략은 순번·언어. 허용된 원음은 시작 상태와 함께 전달 | 제출은 `TtsResult` 또는 `None`, 생략은 반환값 없이 차례 종료 | 영민이 중복·청자 없음·취소를 구분한다. 지호가 제출한 건을 다시 생략하거나 원음으로 보내지 않는다. |

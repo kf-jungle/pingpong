@@ -732,6 +732,10 @@ class Interpreter:
             if interpreting is utterance:
                 task.cancel()
         self._player.cancel(utterance.utterance_id)
+        # 합성까지 마치고 차례를 기다리던 말은 번역 작업이 이미 끝나 여기서만 남길 수 있다.
+        for sequence, language in list(self._latencies):
+            if sequence == utterance.sequence:
+                self._log_latency(sequence, language, "skipped")
 
     def _stop_speaking(self, utterance: Utterance) -> None:
         # 탭을 옮긴 뒤 이전 마이크가 늦게 정리되면 새 마이크의 말이 이미 시작됐을 수 있다.
