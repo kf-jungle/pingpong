@@ -1,0 +1,12 @@
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_2",
+    "name": "set_volume",
+    "args": {
+      "target_participant_id": "p_2",
+      "mode": "scale",
+      "value": 50
+    }
+  }
+}
