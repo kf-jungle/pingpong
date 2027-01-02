@@ -1,0 +1,337 @@
+.pin-area {
+  position: relative;
+  z-index: 4;
+  font-size: 14px;
+  min-width: 0;
+}
+.pin-row,
+.pin-list > div,
+.reaction-row,
+.reaction-choices,
+.reaction-dialog header,
+.reaction-tabs,
+.pin-notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pin-row {
+  background: color-mix(in srgb, var(--ac) 4%, var(--bg));
+  border-radius: 9px;
+  padding: 5px 7px 5px 15px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pin-row > svg {
+  color: var(--ac);
+  flex: none;
+  transform: rotate(35deg);
+}
+.pin-row .pin-text {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--tx);
+  font-weight: 550;
+}
+.pin-row .pin-toggle {
+  color: var(--ac);
+  font-weight: 600;
+  gap: 5px;
+}
+.pin-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.pin-row .pin-toggle[aria-expanded="true"],
+.channel-chat .pin-row button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ac) 7%, transparent);
+}
+.pin-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.pin-text span,
+.pin-meta strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .pin-toggle span {
+    display: none;
+  }
+  .pin-row button {
+    padding-inline: 5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin-text span {
+    animation: pp-slide 0.21s ease-out;
+  }
+  .pin-text .pin-back {
+    --offset: -18px;
+  }
+  @keyframes pp-slide {
+    from {
+      opacity: 0.1;
+      transform: translateX(var(--offset, 18px));
+    }
+  }
+}
+.pin-list,
+.reaction-preview,
+.reaction-dialog {
+  background: var(--bg, #fff);
+  color: var(--tx, #24262d);
+  border: 1px solid var(--ln, #dadde3);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px #181e3020;
+}
+.pin-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  box-sizing: border-box;
+  width: min(370px, 100%);
+  max-height: min(48vh, 380px);
+  overflow: auto;
+  padding: 0 6px 6px;
+  box-shadow:
+    0 6px 20px #181e3014,
+    0 2px 5px #181e3008;
+}
+.pin-list header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 12px 11px;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.pin-list small {
+  color: var(--mu);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pin-list > div {
+  padding: 3px 0;
+}
+.pin-list > div + div {
+  border-top: 1px solid var(--ln);
+}
+.pin-list button:first-child {
+  gap: 11px;
+  justify-content: flex-start;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  align-items: flex-start;
+}
+.pin-author {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  font-weight: 650;
+  color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 9%, var(--bg));
+}
+.pin-details {
+  min-width: 0;
+}
+.pin-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.pin-meta time {
+  flex: none;
+}
+.pin-list .pin-remove {
+  color: var(--mu);
+  margin-right: 4px;
+}
+.pin-list .pin-remove:hover:not(:disabled) {
+  color: var(--tx);
+}
+.pin-list time,
+.pin-notice {
+  font-size: 12px;
+  color: var(--mu);
+}
+.pin-notice,
+.system-chat .reaction-row {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.system-chat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 13px;
+  padding: 6px;
+}
+.system-chat .reaction-row {
+  margin: 0;
+}
+@media (hover: hover) {
+  .system-chat:not(:hover, :focus-within) .reaction-add[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+.channel-chat .pin-notice button,
+.channel-chat .reaction-preview button {
+  color: var(--ac);
+  padding: 4px 6px;
+}
+.chat-timeline [data-highlight] {
+  background: var(--hv);
+  box-shadow: inset 3px 0 var(--ac);
+  border-radius: 6px;
+}
+.reaction-row {
+  font-size: 13px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.channel-chat .reaction-row button {
+  padding: 4px 8px;
+  font-size: 13px;
+  min-height: 27px;
+}
+.channel-chat .reaction-chip > button {
+  border: 1px solid transparent;
+  background: var(--hv);
+  font-variant-numeric: tabular-nums;
+}
+.channel-chat .reaction-row button[aria-pressed="true"],
+.reaction-dialog button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ac) 9%, var(--bg));
+  color: var(--ac);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac) 45%, transparent);
+}
+.reaction-chip {
+  position: relative;
+  display: inline-flex;
+}
+.reaction-preview {
+  position: absolute;
+  display: grid;
+  justify-items: start;
+  z-index: 5;
+  bottom: 100%;
+  left: 0;
+  padding: 8px 12px;
+  min-width: 125px;
+  width: max-content;
+  max-width: min(230px, 48vw);
+  overflow-wrap: anywhere;
+}
+.chat-timeline article:first-of-type .reaction-preview {
+  bottom: auto;
+  top: 100%;
+}
+.channel-chat .reaction-add,
+.channel-chat .reaction-all {
+  color: var(--mu);
+}
+
+.chat-timeline article:has(.reaction-add) {
+  padding-right: 76px;
+}
+.chat-timeline article .reaction-add {
+  position: absolute;
+  right: 36px;
+  top: 1px;
+  height: 33px;
+}
+.chat-timeline
+  article
+  .reaction-row:not(:has(.reaction-chip, .reaction-choices)) {
+  margin: 0;
+}
+.chat-timeline article:has([data-editing]) .reaction-row {
+  display: none;
+}
+@media (hover: hover) {
+  .chat-timeline
+    article:not(:hover, :focus-within)
+    .reaction-add[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+.reaction-choices {
+  flex-wrap: wrap;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  padding: 3px;
+}
+.channel-chat .reaction-choices button {
+  font-size: 18px;
+}
+.reaction-dialog {
+  width: min(390px, 92vw);
+  padding: 0;
+  margin: auto;
+}
+.reaction-dialog section {
+  padding: 16px;
+}
+.reaction-dialog::backdrop {
+  background: #10152152;
+}
+.reaction-dialog header {
+  justify-content: space-between;
+  font-size: 16px;
+}
+.reaction-tabs {
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ln);
+}
+.reaction-dialog ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 44vh;
+  overflow: auto;
+}
+.reaction-dialog li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.reaction-dialog li span {
+  background: var(--hv);
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+.activity-error {
+  font-size: 13px;
+  color: var(--dg);
+}

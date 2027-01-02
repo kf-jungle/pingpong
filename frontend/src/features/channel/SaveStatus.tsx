@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Retry } from "./Retry";
 
 /** 서버 설정과 가입 안내의 저장 단추 아래에 보이는 결과. */
@@ -21,12 +22,15 @@ export function SaveStatus<T extends object>({
   refetch: () => void;
   describe: (error: unknown) => string;
 }) {
+  const { t } = useDisplay();
   // 저장이 끝나기 전에 다시 받으면 저장 전 값으로 잠금이 풀린다.
   if (save.isPending) return null;
   if (outdated)
     return (
       <Retry
-        text="지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요."
+        text={t(
+          "지금 설정을 확인하지 못했어요. 바꾼 값이 이미 저장됐을 수도 있으니 다시 불러와 주세요.",
+        )}
         retry={refetch}
       />
     );
@@ -35,5 +39,7 @@ export function SaveStatus<T extends object>({
   );
   if (save.error && missed) return <p role="alert">{describe(save.error)}</p>;
   // 응답이 끊겼어도 다시 받은 값이 보낸 값과 같으면 저장된 것이다.
-  return save.isSuccess || save.error ? <p role="status">저장했어요.</p> : null;
+  return save.isSuccess || save.error ? (
+    <p role="status">{t("저장했어요.")}</p>
+  ) : null;
 }

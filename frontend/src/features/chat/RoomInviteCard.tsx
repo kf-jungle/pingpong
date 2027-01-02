@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
@@ -23,6 +24,7 @@ export function RoomInviteCard({
   mine: boolean;
   owner: string;
 }) {
+  const { t } = useDisplay();
   const { inviteId, roomName } = invite;
   const titleId = useId();
   const client = useQueryClient();
@@ -94,12 +96,12 @@ export function RoomInviteCard({
   const retry = unavailable || state === "FULL";
   const actionable = !mine && !closed;
   const label = mine
-    ? "파티 초대를 보냈어요"
+    ? t("파티 초대를 보냈어요")
     : checking && !closed
-      ? "초대 확인 중…"
+      ? t("초대 확인 중…")
       : unavailable
-        ? "초대를 확인하지 못했어요"
-        : state && labels[state];
+        ? t("초대를 확인하지 못했어요")
+        : state && t(labels[state]);
 
   function activate() {
     if (checking) return;
@@ -122,7 +124,9 @@ export function RoomInviteCard({
         (actionable && !checking && !retry && state === "ACTIVE") || undefined
       }
     >
-      {actionable && <div className="invite-caption">파티에 초대받았어요</div>}
+      {actionable && (
+        <div className="invite-caption">{t("파티에 초대받았어요")}</div>
+      )}
       <div className="invite-content">
         <img src="/pingpong.svg" width={52} height={52} alt="" />
         <div className="invite-info">
@@ -140,7 +144,7 @@ export function RoomInviteCard({
             onClick={activate}
           >
             {retry && <RefreshCw size={14} aria-hidden="true" />}
-            {retry ? "다시 확인" : "참여"}
+            {retry ? t("다시 확인") : t("참여")}
           </button>
         )}
       </div>

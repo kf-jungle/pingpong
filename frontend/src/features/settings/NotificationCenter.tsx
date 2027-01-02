@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { useDisplay } from "../../shared/display/language";
 import { Link, useNavigate } from "react-router";
 import {
   useEffectEvent,
@@ -41,6 +43,7 @@ function permission() {
     : Notification.permission;
 }
 function Permission({ user }: { user: string }) {
+  const { t } = useDisplay();
   const [state, setState] = useState(permission);
   const [hidden, hide] = useState(() => {
     try {
@@ -59,8 +62,8 @@ function Permission({ user }: { user: string }) {
     }
   }
   return (
-    <aside className="pp-alert" aria-label="데스크톱 알림 권한">
-      게임 중에도 새 메시지 알림을 받으시겠어요?
+    <aside className="pp-alert" aria-label={t("데스크톱 알림 권한")}>
+      {t("게임 중에도 새 메시지 알림을 받으시겠어요?")}
       <button
         onClick={async () => {
           try {
@@ -70,14 +73,14 @@ function Permission({ user }: { user: string }) {
           }
         }}
       >
-        알림 허용
+        {t("알림 허용")}
       </button>
-      <button onClick={dismiss}>나중에</button>
+      <button onClick={dismiss}>{t("나중에")}</button>
     </aside>
   );
 }
 
-export function NotificationCenter() {
+export function NotificationCenter({ host }: { host?: HTMLDivElement | null }) {
   const navigate = useNavigate();
   const openDirect = useEffectEvent((id: string) => {
     void navigate(dmPath(id));
@@ -152,6 +155,7 @@ export function NotificationCenter() {
     }
   }, [toast]);
   if (!user) return null;
+  const prompt = <Permission key={user} user={user} />;
   return (
     <>
       {toast?.owner === user ? (
@@ -171,8 +175,10 @@ export function NotificationCenter() {
             )}
           </div>
         </div>
+      ) : host ? (
+        createPortal(prompt, host)
       ) : (
-        <Permission key={user} user={user} />
+        prompt
       )}
     </>
   );
@@ -199,6 +205,7 @@ function ModePicker({
   error,
   choose,
 }: PickerProps) {
+  const { t } = useDisplay();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -261,11 +268,11 @@ function ModePicker({
         type="button"
         ref={trigger}
         className={quick ? "chat-notifications" : "notify-select"}
-        aria-label={label}
-        aria-description={labels[mode]}
+        aria-label={t(label)}
+        aria-description={t(labels[mode])}
         aria-controls={id}
         aria-expanded={open}
-        title={quick ? label + " · " + labels[mode] : undefined}
+        title={quick ? t(label) + " · " + t(labels[mode]) : undefined}
         popoverTarget={id}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -275,7 +282,7 @@ function ModePicker({
         }}
       >
         {quick && <Icon size={17} aria-hidden="true" />}
-        <span>{labels[mode]}</span>
+        <span>{t(labels[mode])}</span>
         <ChevronDown size={quick ? 14 : 16} aria-hidden="true" />
       </button>
       <div
@@ -283,7 +290,7 @@ function ModePicker({
         id={id}
         className="notify-options"
         role="group"
-        aria-label={label}
+        aria-label={t(label)}
         popover="auto"
         onBeforeToggle={(e) => setOpen(e.newState === "open")}
         onToggle={(e) => {
@@ -322,7 +329,11 @@ function ModePicker({
           choices[next]?.focus();
         }}
       >
-        {quick && <strong># {channel} 알림</strong>}
+        {quick && (
+          <strong>
+            # {channel} {t("알림")}
+          </strong>
+        )}
         {(Object.keys(labels) as Mode[]).map((value) => (
           <button
             type="button"
@@ -331,7 +342,7 @@ function ModePicker({
             aria-disabled={saving}
             onClick={() => select(value)}
           >
-            {labels[value]}
+            {t(labels[value])}
             {mode === value && <Check size={16} aria-hidden="true" />}
           </button>
         ))}
@@ -342,16 +353,19 @@ function ModePicker({
             aria-disabled={saving}
             onClick={() => select("INHERIT")}
           >
-            기본값으로 복원
+            {t("기본값으로 복원")}
           </button>
         )}
-        {error && <p role="alert">저장하지 못했어요. 다시 선택해 주세요.</p>}
+        {error && (
+          <p role="alert">{t("저장하지 못했어요. 다시 선택해 주세요.")}</p>
+        )}
       </div>
     </>
   );
 }
 
 function Device({ user }: { user: string }) {
+  const { t } = useDisplay();
   const [on, setOn] = useState(() => desktopEnabled(user));
   const [state, setState] = useState(permission);
   const [failure, fail] = useState(false);
@@ -382,33 +396,34 @@ function Device({ user }: { user: string }) {
             }
           }}
         />{" "}
-        이 기기에서 데스크톱 알림 받기
+        {t("이 기기에서 데스크톱 알림 받기")}
       </label>
-      {failure && <p role="alert">기기 설정을 저장하지 못했어요.</p>}
+      {failure && <p role="alert">{t("기기 설정을 저장하지 못했어요.")}</p>}
       {on && state === "default" && (
         <button
           className="btn"
           onClick={async () => setState(await Notification.requestPermission())}
         >
-          알림 권한 요청
+          {t("알림 권한 요청")}
         </button>
       )}
       {on && state === "denied" && (
-        <p>브라우저 또는 기기 설정에서 알림을 허용해 주세요.</p>
+        <p>{t("브라우저 또는 기기 설정에서 알림을 허용해 주세요.")}</p>
       )}
       {on && state === "unsupported" && (
-        <p>이 기기에서는 시스템 알림을 사용할 수 없어요.</p>
+        <p>{t("이 기기에서는 시스템 알림을 사용할 수 없어요.")}</p>
       )}
     </>
   );
 }
 
 export function ChannelNotifications({ target }: { target: Target }) {
+  const { t } = useDisplay();
   const { p, save } = useSettingsEditor();
   if (!p || !target.channelId) return null;
   return (
     <ModePicker
-      label="이 채널 알림"
+      label={t("이 채널 알림")}
       channel={target.channelName ?? "채널"}
       mode={target.mode ?? inherited(p, target)}
       override={!!target.mode}
@@ -424,26 +439,27 @@ export function ChannelNotifications({ target }: { target: Target }) {
   );
 }
 export function NotificationSettings() {
+  const { t: tr } = useDisplay();
   const { member, query, p, save } = useSettingsEditor();
-  if (!member) return <p>로그인하면 알림을 설정할 수 있어요.</p>;
+  if (!member) return <p>{tr("로그인하면 알림을 설정할 수 있어요.")}</p>;
   if (!p)
     return query.isError ? (
       <div role="alert">
-        알림 설정을 불러오지 못했어요.{" "}
-        <button onClick={() => void query.refetch()}>다시 시도</button>
+        {tr("알림 설정을 불러오지 못했어요.")}{" "}
+        <button onClick={() => void query.refetch()}>{tr("다시 시도")}</button>
       </div>
     ) : (
-      <p role="status">알림 설정을 불러오는 중이에요.</p>
+      <p role="status">{tr("알림 설정을 불러오는 중이에요.")}</p>
     );
   return (
     <div className="pg-s web-content">
       <div className="web-settings pp-notify">
         <fieldset disabled={save.isPending}>
-          <legend>기본 알림</legend>
+          <legend>{tr("기본 알림")}</legend>
           <div className="notify-row">
-            <span>받을 알림</span>
+            <span>{tr("받을 알림")}</span>
             <ModePicker
-              label="받을 알림"
+              label={tr("받을 알림")}
               mode={p.mode}
               saving={save.isPending}
               choose={(mode, close) => {
@@ -459,7 +475,7 @@ export function NotificationSettings() {
               checked={p.mentions}
               onChange={(e) => save.mutate({ mentions: e.target.checked })}
             />{" "}
-            개인 멘션 알림
+            {tr("개인 멘션 알림")}
           </label>
           <label className="notify-exception">
             <input
@@ -470,32 +486,32 @@ export function NotificationSettings() {
                 save.mutate({ allowMentionsWhenMuted: e.target.checked })
               }
             />{" "}
-            무음 채널에서도 나를 멘션하면 알림 받기
+            {tr("무음 채널에서도 나를 멘션하면 알림 받기")}
           </label>
         </fieldset>
         {save.isError ? (
           <p role="alert">
-            변경 사항을 저장하지 못했어요.{" "}
+            {tr("변경 사항을 저장하지 못했어요.")}{" "}
             <button onClick={() => save.mutate(save.variables)}>
-              다시 시도
+              {tr("다시 시도")}
             </button>
           </p>
         ) : (
           <span role="status" className="notify-save">
             {save.isSuccess && <Check size={15} aria-hidden="true" />}
             {save.isPending
-              ? "저장 중…"
+              ? tr("저장 중…")
               : save.isSuccess
-                ? "저장했어요."
-                : "변경하면 자동으로 저장돼요."}
+                ? tr("저장했어요.")
+                : tr("변경하면 자동으로 저장돼요.")}
           </span>
         )}
         <fieldset className="notify-channels" disabled={save.isPending}>
-          <legend>서버와 채널</legend>
+          <legend>{tr("서버와 채널")}</legend>
           <p className="mut">
-            채널별 알림을 따로 정하면 서버 설정보다 우선해요.
+            {tr("채널별 알림을 따로 정하면 서버 설정보다 우선해요.")}
           </p>
-          {!p.targets.length && <p>가입한 서버가 없어요.</p>}
+          {!p.targets.length && <p>{tr("가입한 서버가 없어요.")}</p>}
           {p.targets.map((t) => (
             <div
               key={JSON.stringify([t.serverId, t.channelId])}
@@ -513,7 +529,7 @@ export function NotificationSettings() {
                 )}
               </span>
               <ModePicker
-                label={[t.serverName, t.channelName, "알림"]
+                label={[t.serverName, t.channelName, tr("알림")]
                   .filter(Boolean)
                   .join(" ")}
                 mode={t.mode ?? inherited(p, t)}

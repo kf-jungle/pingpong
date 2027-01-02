@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { leaveRoomFirst, useAccount } from "./account";
@@ -13,6 +14,7 @@ const messages: Record<string, string> = {
 
 /** 로그인에 실패한 이유나 비밀번호를 바꾼 결과를 한 번 보여 주고 주소에서는 지운다. */
 export function LoginNotice() {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
   const expired = useAccount((s) => s.status === "guest" && s.expired);
@@ -23,7 +25,9 @@ export function LoginNotice() {
   }, [reason, navigate, pathname, state]);
   if (state?.passwordChanged)
     return (
-      <p role="status">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</p>
+      <p role="status">
+        {t("비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.")}
+      </p>
     );
   const message =
     typeof code === "string"
@@ -35,7 +39,7 @@ export function LoginNotice() {
         : "";
   return message ? (
     <p className="entry-error" role="alert">
-      {message}
+      {t(message)}
     </p>
   ) : null;
 }

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId } from "react";
 import { useSignup } from "./signupDraft";
 
@@ -12,11 +13,12 @@ export function EmailField({
   value: string;
   onChange?: () => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="fld">
       <label className="lb" htmlFor={id}>
-        이메일
+        {t("이메일")}
       </label>
       <input
         id={id}
@@ -39,7 +41,7 @@ export function EmailField({
       />
       {error && (
         <p className="entry-error" role="alert" id={id + "-error"}>
-          {error}
+          {t(error)}
         </p>
       )}
     </div>

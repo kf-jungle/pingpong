@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -26,6 +27,7 @@ function entryError(reason: unknown) {
 }
 
 export function RoomHome() {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const member = useMember();
   const { state, key, pathname } = useLocation();
@@ -140,22 +142,24 @@ export function RoomHome() {
 
   return (
     <div className="web-entry">
-      {state?.leftMessage && <p role="status">{state.leftMessage}</p>}
+      {state?.leftMessage && <p role="status">{t(state.leftMessage)}</p>}
       {state?.roomAccessLost && (
         <p role="alert">
-          방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해 주세요.
+          {t(
+            "방이 종료됐거나 입장 권한이 만료됐어요. 새 초대 코드를 입력해 주세요.",
+          )}
         </p>
       )}
       <Link className="btn pri blk" to="/rooms/new" state={{ guest: true }}>
-        {member ? "임시방 만들기" : "게스트로 방 만들기"}
+        {member ? t("임시방 만들기") : t("게스트로 방 만들기")}
       </Link>
       {pathname !== "/rooms/new" && <AvailableRoom disabled={checking} />}
       <div className="fld">
         <div className="invite-label">
-          <label htmlFor="room-invite">초대 코드 또는 링크</label>
+          <label htmlFor="room-invite">{t("초대 코드 또는 링크")}</label>
           <button
             type="button"
-            aria-label="입장 도움말"
+            aria-label={t("입장 도움말")}
             aria-expanded={help}
             onClick={() => setHelp(!help)}
           >
@@ -164,7 +168,9 @@ export function RoomHome() {
         </div>
         {help && (
           <div className="invite-help">
-            숫자 6자리를 입력하거나 초대 링크를 붙여 넣으면 방 정보를 확인해요.
+            {t(
+              "숫자 6자리를 입력하거나 초대 링크를 붙여 넣으면 방 정보를 확인해요.",
+            )}
           </div>
         )}
         <div ref={pinRef} className="invite-pin" data-error={!!error}>
@@ -239,20 +245,22 @@ export function RoomHome() {
           </div>
         </div>
         <span id="invite-hint" className="sr-only">
-          숫자 6자리 또는 초대 링크를 입력하면 방 정보로 이동해요.
+          {t("숫자 6자리 또는 초대 링크를 입력하면 방 정보로 이동해요.")}
         </span>
-        {checking && <p role="status">초대를 확인하고 있어요.</p>}
+        {checking && <p role="status">{t("초대를 확인하고 있어요.")}</p>}
         {error && (
           <p id="invite-error" role="alert">
-            {error}
+            {t(error)}
             {retry && (
               <button type="button" onClick={() => void lookup(retry)}>
-                다시 확인
+                {t("다시 확인")}
               </button>
             )}
           </p>
         )}
-        {needsConfirmation("join") && <p role="status">{entryWarning.join}</p>}
+        {needsConfirmation("join") && (
+          <p role="status">{t(entryWarning.join)}</p>
+        )}
       </div>
     </div>
   );

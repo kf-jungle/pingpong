@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
@@ -33,6 +34,7 @@ export function ServerJoinScreen({ code }: { code: string }) {
 }
 
 function Join({ code, member }: { code: string; member: Member | null }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const server = useQuery({
     queryKey: ["server-invite", code],
@@ -57,8 +59,8 @@ function Join({ code, member }: { code: string; member: Member | null }) {
   const version = rules ? server.data?.rulesVersion : undefined;
   const checking = server.isPending || (!!rules && mine.isLoading);
   useEffect(() => {
-    document.title = title + " · PingPong";
-  }, []);
+    document.title = t(title) + " · PingPong";
+  }, [t]);
   // 가입에 실패한 뒤 링크가 끝났으면 앞의 오류보다 만료를 알린다.
   const error = inviteEnded(server.error)
     ? server.error
@@ -68,22 +70,25 @@ function Join({ code, member }: { code: string; member: Member | null }) {
   const path = serverInvitePath(code);
   return (
     <RoomDialog
-      title={title}
+      title={t(title)}
       close={() => void navigate(member ? "/screens/home" : "/")}
     >
       <div className="server-join">
         {server.data && !ended && (
           <p>
             <b>{server.data.name}</b>
-            멤버 {server.data.memberCount}명
+            {t("멤버")} {server.data.memberCount}
+            {t("명")}
           </p>
         )}
-        {checking && <p role="status">초대를 확인하고 있어요.</p>}
+        {checking && <p role="status">{t("초대를 확인하고 있어요.")}</p>}
         {error && (
           <p role="alert">
             {accountChanged(error)
-              ? "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 들어가 주세요."
-              : inviteError(error)}
+              ? t(
+                  "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 들어가 주세요.",
+                )
+              : t(inviteError(error))}
           </p>
         )}
         {server.isError && !ended && (
@@ -92,7 +97,7 @@ function Join({ code, member }: { code: string; member: Member | null }) {
             disabled={server.isFetching}
             onClick={() => void server.refetch()}
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         )}
         {!checking && !ended && rules && (
@@ -139,18 +144,22 @@ function Join({ code, member }: { code: string; member: Member | null }) {
                 )
               }
             >
-              {busy ? "들어가는 중…" : "서버에 들어가기"}
+              {busy ? t("들어가는 중…") : t("서버에 들어가기")}
             </button>
           ) : (
             <>
-              <p>로그인하면 이 화면으로 돌아와 서버에 들어갈 수 있어요.</p>
-              <GoogleLogin returnTo={path}>Google로 계속하기</GoogleLogin>
+              <p>
+                {t("로그인하면 이 화면으로 돌아와 서버에 들어갈 수 있어요.")}
+              </p>
+              <GoogleLogin returnTo={path}>
+                {t("Google로 계속하기")}
+              </GoogleLogin>
               <Link
                 className="btn big blk"
                 to="/screens/login"
                 onClick={() => rememberReturnPath(path)}
               >
-                이메일로 계속하기
+                {t("이메일로 계속하기")}
               </Link>
             </>
           ))}

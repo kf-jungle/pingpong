@@ -136,6 +136,8 @@ class PersonalHandshakeTests {
                             "1",
                             null,
                             null,
+                            null,
+                            0,
                             null);
             publisher.deliver("u_test", msg, "0002");
             assertThat(received.poll(3, TimeUnit.SECONDS))

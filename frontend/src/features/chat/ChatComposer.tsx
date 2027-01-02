@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import { MediaPicker, MediaImage } from "./MediaPicker";
 import { AtSign, Send, X } from "lucide-react";
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function ChatComposer({ members, draft, change, send }: Props) {
+  const { t } = useDisplay();
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
@@ -90,11 +92,11 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         <div className="chat-media-draft">
           <MediaImage key={draft.media.id} file={draft.media} />
           <span>
-            {draft.media.label} {draft.media.gif ? "GIF" : "스티커"}
+            {t(draft.media.label)} {draft.media.gif ? "GIF" : t("스티커")}
           </span>
           <button
             type="button"
-            aria-label="첨부 제거"
+            aria-label={t("첨부 제거")}
             onClick={() => {
               change({ ...draft, media: undefined });
               input.current?.focus();
@@ -109,13 +111,13 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           className="chat-people"
           id={popup}
           role="group"
-          aria-label="멘션할 멤버"
+          aria-label={t("멘션할 멤버")}
         >
           {matches.length === 0 ? (
             <span role="status">
               {members.length
-                ? "일치하는 멤버가 없어요."
-                : "멘션할 수 있는 멤버가 없어요."}
+                ? t("일치하는 멤버가 없어요.")
+                : t("멘션할 수 있는 멤버가 없어요.")}
             </span>
           ) : (
             matches.map((member, i) => (
@@ -139,7 +141,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         {members && (
           <button
             type="button"
-            aria-label="멤버 멘션"
+            aria-label={t("멤버 멘션")}
             aria-expanded={!!picker}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
@@ -176,8 +178,8 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             rows={1}
             maxLength={4000}
             ref={input}
-            aria-label="메시지 입력"
-            placeholder="메시지를 입력하세요"
+            aria-label={t("메시지 입력")}
+            placeholder={t("메시지를 입력하세요")}
             aria-controls={picker ? popup : undefined}
             aria-activedescendant={
               matches[active] ? popup + "-" + active : undefined
@@ -257,16 +259,20 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         <button
           type="submit"
           className="chat-send"
-          aria-label="보내기"
+          aria-label={t("보내기")}
           disabled={!valid}
         >
           <Send size={17} />
         </button>
       </div>
       {body.length > 4000 ? (
-        <small role="alert">멘션을 포함해 4,000자까지 보낼 수 있어요.</small>
+        <small role="alert">
+          {t("멘션을 포함해 4,000자까지 보낼 수 있어요.")}
+        </small>
       ) : (
-        <small className="chat-keys">Enter 전송 · Shift + Enter 줄바꿈</small>
+        <small className="chat-keys">
+          {t("Enter 전송 · Shift + Enter 줄바꿈")}
+        </small>
       )}
     </form>
   );

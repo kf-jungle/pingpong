@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState, type SyntheticEvent } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 import { publicJoinError, type PublicServer } from "./publicServerApi";
@@ -23,6 +24,7 @@ export function RulesDialog({
   change: () => void;
   join: () => void;
 }) {
+  const { t } = useDisplay();
   // 동의한 규칙의 번호. 그사이 규칙이 바뀌면 번호가 달라져 다시 동의해야 한다.
   const [agreed, setAgreed] = useState<number>();
   const ready = agreed === server.rulesVersion;
@@ -43,15 +45,15 @@ export function RulesDialog({
             setAgreed(checked ? server.rulesVersion : undefined);
           }}
         />
-        <p>나중에 멤버 관리에서 서버를 나갈 수 있어요.</p>
-        {error != null && <p role="alert">{publicJoinError(error)}</p>}
+        <p>{t("나중에 멤버 관리에서 서버를 나갈 수 있어요.")}</p>
+        {error != null && <p role="alert">{t(publicJoinError(error))}</p>}
         <button
           type="button"
           className="cr-primary"
           disabled={busy || !ready}
           onClick={join}
         >
-          {busy ? "들어가는 중…" : "서버에 들어가기"}
+          {busy ? t("들어가는 중…") : t("서버에 들어가기")}
         </button>
       </div>
     </RoomDialog>

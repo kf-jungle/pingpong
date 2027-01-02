@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Check, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { RoomAvatar } from "../room/RoomAvatar";
@@ -23,6 +24,7 @@ export function AliasOwner({
   disabled: boolean;
   onChange: (participantId: string) => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -77,7 +79,7 @@ export function AliasOwner({
   const error = tried && !owner;
   return (
     <div className="term-owner">
-      <label htmlFor={id}>누구의 별명</label>
+      <label htmlFor={id}>{t("누구의 별명")}</label>
       <div className="term-owner-box" ref={box}>
         {owner && !open ? (
           <RoomAvatar nickname={owner.nickname} />
@@ -99,7 +101,7 @@ export function AliasOwner({
           aria-invalid={error}
           aria-describedby={error ? id + "-error" : undefined}
           maxLength={100}
-          placeholder={owner ? nameOf(owner) : "닉네임으로 찾기"}
+          placeholder={owner ? nameOf(owner) : t("닉네임으로 찾기")}
           value={query ?? (owner ? nameOf(owner) : "")}
           readOnly={disabled}
           onClick={() => !open && search("")}
@@ -129,7 +131,7 @@ export function AliasOwner({
             ref={list}
             id={id + "-list"}
             role="listbox"
-            aria-label="누구의 별명"
+            aria-label={t("누구의 별명")}
             // 찾는 동안 목록이 줄어도 아래 버튼이 오르내리지 않게 처음 높이를 지킨다.
             style={{ "--people": Math.min(people.length, 5) } as CSSProperties}
             onMouseDown={(event) => event.preventDefault()}
@@ -150,17 +152,19 @@ export function AliasOwner({
             ))}
           </ul>
         )}
-        {open && !found.length && <p role="status">찾는 사람이 없어요.</p>}
+        {open && !found.length && (
+          <p role="status">{t("찾는 사람이 없어요.")}</p>
+        )}
       </div>
       {error ? (
         <p className="term-error" id={id + "-error"}>
-          누구인지 골라 주세요.
+          {t("누구인지 골라 주세요.")}
         </p>
       ) : (
         owner && (
           <p>
-            통역에서 쓰는 이름: {owner.nickname}. 음성 명령에서도 이 별명을
-            알아들어요.
+            {t("통역에서 쓰는 이름:")} {owner.nickname}
+            {t(". 음성 명령에서도 이 별명을 알아들어요.")}
           </p>
         )
       )}

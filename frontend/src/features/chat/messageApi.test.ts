@@ -166,6 +166,21 @@ test("카드가 먼저 와도 같은 버전의 원문이 덮어쓰지 않고, �
   expect(mergeMessages([card!], [created!])[0].linkPreview).toEqual(
     card?.linkPreview,
   );
+  const reacted = {
+    ...created!,
+    pinned: true,
+    version: 2,
+    reactions: [{ emoji: "👍" as const, count: 1, mine: true }],
+  };
+  for (const order of [
+    [reacted, { ...card!, pinned: true }],
+    [{ ...card!, pinned: true }, reacted],
+  ]) {
+    const [result] = mergeMessages([], order);
+    expect(result.linkPreview).toEqual(card?.linkPreview);
+    expect(result.reactions).toEqual(reacted.reactions);
+    expect(result.pinned).toBe(true);
+  }
   const changed = parseChange(edited)?.updated;
   expect(mergeMessages([changed!], [card!])[0]).toEqual(changed);
   expect(mergeMessages([card!], [changed!])[0]).toEqual(changed);
@@ -186,4 +201,35 @@ test("미리보기 오류와 미검사 자료는 원문 표시를 막지 않는�
   expect(parsed?.text).toBe(m.text);
   expect(parsed?.media).toBeUndefined();
   expect(parsed?.linkPreview).toBeUndefined();
+});
+
+test("본문 수정과 반응이 역순으로 와도 최신 본문과 내 반응을 함께 보존한다", () => {
+  const update = parseChange({
+    ...edited,
+    data: {
+      message: { ...edited.data.message, reaction_version: 3, reactions: [] },
+    },
+  })?.updated;
+  if (!update) throw new Error("수정 이벤트 누락");
+  const older = {
+    ...update,
+    text: "이전",
+    editedAt: undefined,
+    version: 2,
+    reactions: [{ emoji: "👍" as const, count: 1, mine: true }],
+  };
+  const later = {
+    ...older,
+    version: 3,
+    reactions: [{ ...older.reactions[0], count: 2 }],
+  };
+  for (const events of [
+    [later, update],
+    [update, later],
+  ]) {
+    const [m] = mergeMessages([older], events);
+    expect(m.text).toBe(update.text);
+    expect(m.reactions).toEqual(later.reactions);
+    expect(m.version).toBe(3);
+  }
 });

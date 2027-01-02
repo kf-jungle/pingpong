@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { Link } from "react-router";
 import { dmError } from "../dm/dmApi";
@@ -6,6 +7,7 @@ import { useBlocks, useSetBlocked } from "./blockApi";
 import "./friends.css";
 
 export function BlockList() {
+  const { t } = useDisplay();
   const blocks = useBlocks();
   const unblock = useSetBlocked(false);
   const [search, setSearch] = useState("");
@@ -15,48 +17,48 @@ export function BlockList() {
   );
   return (
     <div className="pg-s web-content friend-panel">
-      <nav className="fb" aria-label="관련 화면">
+      <nav className="fb" aria-label={t("관련 화면")}>
         <Link className="btn" to="/screens/friends">
-          친구 목록
+          {t("친구 목록")}
         </Link>
       </nav>
       <div className="fb">
         <input
           type="search"
           className="rev-input"
-          aria-label="차단한 사용자 검색"
-          placeholder="닉네임 또는 식별번호 검색"
+          aria-label={t("차단한 사용자 검색")}
+          placeholder={t("닉네임 또는 식별번호 검색")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
       {unblock.isError && (
         <p role="alert">
-          {dmError(unblock.error)}{" "}
+          {t(dmError(unblock.error))}{" "}
           <button
             className="btn"
             onClick={() => unblock.mutate(unblock.variables)}
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         </p>
       )}
-      {blocks.isPending && <p role="status">목록을 불러오고 있어요.</p>}
+      {blocks.isPending && <p role="status">{t("목록을 불러오고 있어요.")}</p>}
       {blocks.isError && (
         <p role="alert">
-          차단 목록을 불러오지 못했어요.{" "}
+          {t("차단 목록을 불러오지 못했어요.")}{" "}
           <button
             className="btn"
             disabled={blocks.isFetching}
             onClick={() => void blocks.refetch()}
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         </p>
       )}
       {people && !people.length && (
         <p className="web-empty">
-          {filter ? "검색 결과가 없어요." : "차단한 사용자가 없어요."}
+          {filter ? t("검색 결과가 없어요.") : t("차단한 사용자가 없어요.")}
         </p>
       )}
       <ul>
@@ -72,7 +74,7 @@ export function BlockList() {
               disabled={unblock.isPending}
               onClick={() => unblock.mutate(person.userId)}
             >
-              차단 해제
+              {t("차단 해제")}
             </button>
           </li>
         ))}

@@ -702,6 +702,12 @@ class MessageTests {
             var again = json.readTree(received.poll(5, TimeUnit.SECONDS));
             assertThat(again.at("/data/message/text").asString()).startsWith("<@u_b>");
             assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+            activity.react("u_b", "c_41", id, "👍", true);
+            assertThat(activity.people("u_b", "c_41", id, "👍", 0, 10).items()).hasSize(1);
+            assertThatThrownBy(() -> activity.pin("u_a", "c_41", id, true))
+                    .isInstanceOf(ApiException.class);
+            assertThat(activity.pins("u_a", "c_41").items()).isEmpty();
         } finally {
             ws.abort();
         }
@@ -841,6 +847,19 @@ class MessageTests {
             call(b, "group_41", null, 403);
             call(b, "group_41", input("left", "나간 사람"), 403);
 
+            String messageId = after.get("message_id").asString();
+            activity.react("u_a", "group_41", messageId, "👍", true);
+            for (var events : List.of(left, third))
+                assertThat(next(events).get("type").asString()).isEqualTo("reaction.updated");
+            activity.pin("u_out", "group_41", messageId, true);
+            for (var events : List.of(left, third))
+                assertThat(next(events).get("type").asString()).isEqualTo("pin.updated");
+            assertThat(activity.pins("u_a", "group_41").items()).hasSize(1);
+            assertThatThrownBy(() -> activity.pins("u_b", "group_41"))
+                    .isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> activity.react("u_b", "group_41", messageId, "👍", true))
+                    .isInstanceOf(ApiException.class);
+
             dm(a, "PATCH", "", "{\"name\":\"주말\"}");
             for (var events : List.of(left, third)) assertThat(next(events)).isEqualTo(updated);
             assertThat(right.poll(500, TimeUnit.MILLISECONDS)).isNull();
@@ -870,9 +889,7 @@ class MessageTests {
                                ('s_41','c_41','write','u_out',false,false)
                         """)
                 .update();
-        permit("dm_41");
-        when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.WRITE))
-                .thenReturn(Optional.of("u_a"));
+        createPair();
         invites.send(
                 new RoomInviteMessages.Command(
                         "dm_41", "u_a", UUID.randomUUID(), "inv_1", "r_1", "배그 스쿼드"));
@@ -1203,7 +1220,7 @@ class MessageTests {
                     .isEqualTo("게임 제목");
             assertThat(history.get(0).path("edited_at").isNull()).isTrue();
             assertThat(history.get(1).has("link_preview")).isFalse();
-            var original = json.readValue(sent.toString(), MessageResponse.class);
+            var original = tx.execute(s -> messages.lockText("c_41", id));
             db.sql("UPDATE messages SET created_at=now()-interval '8 days' WHERE message_id=?")
                     .param(id)
                     .update();
@@ -1222,5 +1239,162 @@ class MessageTests {
         } finally {
             ws.abort();
         }
+    }
+
+    @Test
+    @DisplayName("반응과 고정 뒤 도착한 미리보기를 고정 목록과 대화에서 함께 읽는다")
+    void pinnedPreview() throws Exception {
+        var target = new PreviewSource.Target("620", false);
+        doReturn(Optional.empty()).when(previews).fetch(target);
+        String id =
+                call(a, "c_41", input("pin-card", target.url()), 201).get("message_id").asString();
+        var original = tx.execute(s -> messages.lockText("c_41", id));
+        activity.react("u_b", "c_41", id, "👍", true);
+        activity.pin("u_a", "c_41", id, true);
+        var card = new MessageResponse.LinkPreview(target.url(), "Portal 2", "");
+        tx.executeWithoutResult(s -> messages.preview(original, card).orElseThrow());
+        assertThat(activity.pins("u_b", "c_41").items().getFirst().linkPreview()).isEqualTo(card);
+        var m =
+                service.list("u_b", "c_41", null, null, null, 20, null).items().stream()
+                        .filter(item -> item.messageId().equals(id))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(m.linkPreview()).isEqualTo(card);
+        assertThat(m.pinned()).isTrue();
+        assertThat(m.reactions()).hasSize(1);
+    }
+
+    @Autowired MessageActivity activity;
+
+    @Test
+    @DisplayName("반응 재시도와 취소는 사용자별로 분리하고 외부인은 참여자를 볼 수 없다")
+    void reactions() throws Exception {
+        String id = call(a, "c_41", input("r", "모여요"), 201).get("message_id").asString();
+        for (int i = 0; i < 2; i++) activity.react("u_a", "c_41", id, "👍", true);
+        activity.react("u_b", "c_41", id, "👍", true);
+        activity.react("u_b", "c_41", id, "❤", true);
+        assertThat(activity.people("u_b", "c_41", id, "👍", 0, 1).more()).isTrue();
+        assertThatThrownBy(() -> activity.people("u_out", "c_41", id, "👍", 0, 5))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> activity.react("u_a", "c_42", id, "👍", true))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> activity.react("u_a", "c_41", id, "🔥", true))
+                .isInstanceOf(ApiException.class);
+        activity.react("u_a", "c_41", id, "👍", false);
+        activity.react("u_a", "c_41", id, "👍", false);
+        assertThat(
+                        service.list("u_a", "c_41", null, null, null, 20, null)
+                                .items()
+                                .getFirst()
+                                .reactions())
+                .containsExactly(
+                        new MessageReaction("👍", 1, false), new MessageReaction("❤️", 1, false));
+        assertThat(
+                        service.list("u_b", "c_41", null, null, null, 20, null)
+                                .items()
+                                .getFirst()
+                                .reactions()
+                                .getFirst()
+                                .mine())
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("고정 권한, 중복, 해제 이력과 원문 삭제를 한 대화에서 확인한다")
+    void pinHistory() throws Exception {
+        String id = call(a, "c_41", input("p", "공지"), 201).get("message_id").asString();
+        assertThatThrownBy(() -> activity.pin("u_b", "c_41", id, true))
+                .isInstanceOf(ApiException.class);
+        activity.pin("u_a", "c_41", id, true);
+        activity.pin("u_a", "c_41", id, true);
+        var notice = service.list("u_b", "c_41", null, null, null, 20, null).items().getFirst();
+        assertThat(notice.pinNotice().targetId()).isEqualTo(id);
+        assertThatThrownBy(() -> activity.pin("u_a", "c_41", notice.messageId(), true))
+                .isInstanceOf(ApiException.class);
+        assertThat(activity.pins("u_b", "c_41").items()).hasSize(1);
+        activity.pin("u_a", "c_41", id, false);
+        assertThat(
+                        service.list("u_b", "c_41", null, null, null, 20, null)
+                                .items()
+                                .getFirst()
+                                .pinNotice()
+                                .released())
+                .isTrue();
+        activity.pin("u_a", "c_41", id, true);
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isEqualTo(3);
+        service.delete("u_a", "c_41", id);
+        assertThat(activity.pins("u_a", "c_41").items()).isEmpty();
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isZero();
+    }
+
+    @Test
+    @DisplayName("아홉 건에서 서로 다른 두 글을 동시에 고정해도 열 건을 넘지 않는다")
+    void pinLimit() throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            String id = call(a, "c_41", input("pin" + i, "공지"), 201).get("message_id").asString();
+            ids.add(id);
+            if (i < 9) activity.pin("u_a", "c_41", id, true);
+        }
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var results =
+                    ids.subList(9, 11).stream()
+                            .map(id ->
+                                    pool.submit(() -> {
+                                        try {
+                                            activity.pin("u_a", "c_41", id, true);
+                                            return true;
+                                        } catch (ApiException ex) {
+                                            return false;
+                                        }
+                                    }))
+                            .toList();
+            assertThat(results.getFirst().get()).isNotEqualTo(results.getLast().get());
+        }
+        assertThat(activity.pins("u_a", "c_41").items()).hasSize(10);
+    }
+
+    @Test
+    @DisplayName("차단된 DM에서 새 반응과 고정만 막고 이전 선택을 해제한다")
+    void blockedActivity() throws Exception {
+        createPair();
+        String id = call(a, "dm_41", input("block", "안녕"), 201).get("message_id").asString();
+        activity.react("u_b", "dm_41", id, "👍", true);
+        activity.pin("u_a", "dm_41", id, true);
+        setBlocked(true);
+        try {
+            for (String user : List.of("u_a", "u_b")) {
+                assertThatThrownBy(() -> activity.react(user, "dm_41", id, "✅", true))
+                        .isInstanceOf(ApiException.class);
+                assertThatThrownBy(() -> activity.pin(user, "dm_41", id, true))
+                        .isInstanceOf(ApiException.class);
+            }
+            activity.react("u_b", "dm_41", id, "👍", false);
+            activity.pin("u_b", "dm_41", id, false);
+            assertThat(activity.pins("u_a", "dm_41").items()).isEmpty();
+        } finally {
+            setBlocked(false);
+        }
+    }
+
+    @Test
+    @DisplayName("공지는 읽기만 가능한 회원도 반응하며 고정은 별도 위임을 회수하면 거절된다")
+    void delegatedPin() throws Exception {
+        String id = call(a, "c_42", input("announcement", "안내"), 201).get("message_id").asString();
+        activity.react("u_b", "c_42", id, "✅", true);
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_41','r_p','공지 담당','#121212',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_b','r_p')").update();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','r_p','manage_messages')")
+                .update();
+        assertThat(activity.pins("u_b", "c_42").canPin()).isFalse();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','r_p','pin_messages')").update();
+        activity.pin("u_b", "c_42", id, true);
+        db.sql(
+                        "DELETE FROM server_role_delegations WHERE server_id='s_41' AND action='pin_messages'")
+                .update();
+        assertThatThrownBy(() -> activity.pin("u_b", "c_42", id, false))
+                .isInstanceOf(ApiException.class);
     }
 }

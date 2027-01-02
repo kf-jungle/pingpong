@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { games } from "../room/roomApi";
 import { covers } from "./gameCovers";
 
@@ -11,8 +12,9 @@ export function GameTabs({
   disabled?: boolean;
   onChange: (game: string) => void;
 }) {
+  const { t } = useDisplay();
   return (
-    <div className="fb" role="group" aria-label="게임">
+    <div className="fb" role="group" aria-label={t("게임")}>
       {["", ...Object.keys(covers)].map((key) => (
         <button
           type="button"
@@ -22,7 +24,7 @@ export function GameTabs({
           disabled={disabled}
           onClick={() => onChange(key)}
         >
-          {key ? games[key as keyof typeof games] : "전체"}
+          {key ? t(games[key as keyof typeof games]) : t("전체")}
         </button>
       ))}
     </div>

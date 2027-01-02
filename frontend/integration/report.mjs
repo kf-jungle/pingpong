@@ -9,6 +9,7 @@ const browser = await chromium.launch({
 });
 try {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 860 },
   });
   await context.addCookies([

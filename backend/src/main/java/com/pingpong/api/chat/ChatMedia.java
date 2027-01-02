@@ -20,18 +20,18 @@ final class ChatMedia {
 
     private static final List<Item> ITEMS =
             List.of(
-                    new Item("gif_clap", "박수.gif", 194400, "clap 최고 응원 짝짝 굿"),
-                    new Item("gif_laugh", "웃음.gif", 1176505, "laugh ㅋㅋ ㅎㅎ 재밌 웃겨"),
-                    new Item("gif_party", "축하.gif", 395755, "party 폭죽 생일 승리"),
-                    new Item("gif_fire", "불꽃.gif", 475239, "fire 열정 화이팅"),
-                    new Item("gif_cry", "눈물.gif", 1243939, "cry 슬퍼 슬픔 ㅠㅠ 울음"),
-                    new Item("gif_shock", "깜짝.gif", 1521173, "shock 놀람 헉"),
-                    new Item("sticker_cat", "고양이.png", 37653, "cat 야옹"),
-                    new Item("sticker_ghost", "유령.png", 33215, "ghost 귀신"),
-                    new Item("sticker_trophy", "우승.png", 31910, "trophy 승리 최고"),
-                    new Item("sticker_dog", "강아지.png", 43188, "dog 멍멍"),
-                    new Item("sticker_party", "축하.png", 42512, "party 폭죽 생일"),
-                    new Item("sticker_pad", "게임.png", 31507, "game 패드 게임기"));
+                    new Item("gif_clap", "박수.gif", 194400, "clap 拍手 鼓掌 최고 응원 짝짝 굿"),
+                    new Item("gif_laugh", "웃음.gif", 1176505, "laugh 笑 大笑 ㅋㅋ ㅎㅎ 재밌 웃겨"),
+                    new Item("gif_party", "축하.gif", 395755, "party お祝い 庆祝 폭죽 생일 승리"),
+                    new Item("gif_fire", "불꽃.gif", 475239, "fire 炎 火焰 열정 화이팅"),
+                    new Item("gif_cry", "눈물.gif", 1243939, "cry 涙 哭泣 슬퍼 슬픔 ㅠㅠ 울음"),
+                    new Item("gif_shock", "깜짝.gif", 1521173, "shock びっくり 吃惊 놀람 헉"),
+                    new Item("sticker_cat", "고양이.png", 37653, "cat 猫 야옹"),
+                    new Item("sticker_ghost", "유령.png", 33215, "ghost おばけ 幽灵 귀신"),
+                    new Item("sticker_trophy", "우승.png", 31910, "trophy win 優勝 冠军 승리 최고"),
+                    new Item("sticker_dog", "강아지.png", 43188, "dog 犬 小狗 멍멍"),
+                    new Item("sticker_party", "축하.png", 42512, "party お祝い 庆祝 폭죽 생일"),
+                    new Item("sticker_pad", "게임.png", 31507, "game ゲーム 游戏 패드 게임기"));
 
     static List<FileResponse> search(String prefix, String q) {
         String term = q.strip().toLowerCase(Locale.ROOT);

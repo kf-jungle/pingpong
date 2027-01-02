@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSample, forgetSample, useVoiceOwner } from "../voice/sample";
@@ -9,6 +10,7 @@ export function VoiceDeleteDialog({
   close?: () => void;
   removed: (message?: string) => void;
 }) {
+  const { t: tr } = useDisplay();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = useSample();
@@ -53,14 +55,14 @@ export function VoiceDeleteDialog({
         className="dlg t-r pa-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={tr(title)}
       >
         <header className="dlg-h">
-          <h2 className="grow">{title}</h2>
+          <h2 className="grow">{tr(title)}</h2>
           <button
             type="button"
             className="ib"
-            aria-label="닫기"
+            aria-label={tr("닫기")}
             onClick={close}
             data-dismiss=""
           >
@@ -71,15 +73,17 @@ export function VoiceDeleteDialog({
           <div className="pa-fields">
             <p className="pp-note">
               {busy
-                ? "창을 닫아도 삭제 요청은 계속돼요."
+                ? tr("창을 닫아도 삭제 요청은 계속돼요.")
                 : id
                   ? owner
-                    ? "저장한 목소리 특징을 삭제하고 모든 방에서 복제를 중단해요. 다시 쓰려면 새로 등록해 주세요."
-                    : "올린 녹음을 삭제해요. 다시 녹음할 수 있어요."
-                  : "이 탭에 삭제할 임시 샘플이 없어요."}
+                    ? tr(
+                        "저장한 목소리 특징을 삭제하고 모든 방에서 복제를 중단해요. 다시 쓰려면 새로 등록해 주세요.",
+                      )
+                    : tr("올린 녹음을 삭제해요. 다시 녹음할 수 있어요.")
+                  : tr("이 탭에 삭제할 임시 샘플이 없어요.")}
             </p>
             <p className="sy-feedback" role="alert">
-              {error}
+              {tr(error)}
             </p>
           </div>
         </div>
@@ -90,7 +94,7 @@ export function VoiceDeleteDialog({
             onClick={close}
             data-dismiss=""
           >
-            {busy ? "닫기" : "취소"}
+            {busy ? tr("닫기") : tr("취소")}
           </button>
           <button
             type="button"
@@ -98,7 +102,7 @@ export function VoiceDeleteDialog({
             onClick={remove}
             disabled={busy || !id}
           >
-            {busy ? "삭제 중…" : "삭제하기"}
+            {busy ? tr("삭제 중…") : tr("삭제하기")}
           </button>
         </footer>
       </section>

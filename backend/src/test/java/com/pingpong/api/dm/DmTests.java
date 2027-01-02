@@ -4,6 +4,7 @@ import static com.pingpong.api.server.ChannelPermission.READ;
 import static com.pingpong.api.server.ChannelPermission.WRITE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -597,6 +598,39 @@ class DmTests {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("개인·그룹 DM 고정은 목록 순서와 숨김을 유지하고 새 글만 대화를 맨 위로 되돌린다")
+    void pinKeepsOrderAndHiddenState(boolean group) throws Exception {
+        String channel = group ? room(A, B, C) : room(A, B);
+        var original = send(B, channel, "고정할 글");
+        String newer = room(B, C);
+        send(B, newer, "더 최근 글");
+        hide(A, channel);
+        assertThat(rooms(A)).isEmpty();
+        assertThat(rooms(B)).containsExactly(newer, channel);
+
+        mvc.perform(
+                        put(
+                                        "/api/v1/channels/{channel}/messages/{message}/pin",
+                                        channel,
+                                        original.get("message_id").asString())
+                                .session(login(B)))
+                .andExpect(status().isNoContent());
+
+        var page = read(list(B, "").andExpect(status().isOk()));
+        assertAll(
+                () -> assertThat(rooms(A)).isEmpty(),
+                () -> assertThat(channelIds(page)).containsExactly(newer, channel),
+                () ->
+                        assertThat(page.at("/items/1/last_message/message_id"))
+                                .isEqualTo(original.get("message_id")));
+
+        send(B, channel, "숨긴 뒤의 새 글");
+        assertThat(rooms(A)).containsExactly(channel);
+        assertThat(rooms(B)).containsExactly(channel, newer);
     }
 
     @Test

@@ -98,6 +98,8 @@ class PersonalSocketTests {
                         "1",
                         null,
                         null,
+                        null,
+                        0,
                         null);
         socket.deliver("u2", msg, "0001");
         verify(ws, never()).sendMessage(any());

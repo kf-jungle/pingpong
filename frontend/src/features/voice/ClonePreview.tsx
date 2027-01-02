@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { AudioLines, LoaderCircle, RefreshCw } from "lucide-react";
 import { VoicePlayer } from "./VoicePlayer";
@@ -27,6 +28,7 @@ export function ClonePreview({
   auto: boolean;
   onReady: (id: string) => void;
 }) {
+  const { t } = useDisplay();
   const owner = useVoiceOwner();
   const ready = useReadySample() === id;
   const [attempt, setAttempt] = useState(auto ? 1 : 0);
@@ -85,12 +87,12 @@ export function ClonePreview({
     return (
       <div className="voice-wait" role="status">
         <LoaderCircle size={21} aria-hidden="true" />
-        녹음을 확인하고 복제음을 만들고 있어요…
+        {t("녹음을 확인하고 복제음을 만들고 있어요…")}
       </div>
     );
   return (
     <div className="voice-preview-action">
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {!blocked && (
         <button
           type="button"
@@ -106,10 +108,10 @@ export function ClonePreview({
             <AudioLines size={20} aria-hidden="true" />
           )}
           {error
-            ? "복제 다시 시도"
+            ? t("복제 다시 시도")
             : ready
-              ? "복제음 다시 듣기"
-              : "복제에 동의하고 미리 듣기"}
+              ? t("복제음 다시 듣기")
+              : t("복제에 동의하고 미리 듣기")}
         </button>
       )}
     </div>

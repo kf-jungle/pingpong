@@ -75,14 +75,15 @@ class ServerRoleDelegationsTests {
                                 OWNER,
                                 SERVER,
                                 new CreateServerRoleRequest(
-                                        "첫 역할", "#123456", false, false, false, false, false))
+                                        "첫 역할", "#123456", false, false, false, false, false,
+                                        false))
                         .roleId();
         second =
                 roles.create(
                                 OWNER,
                                 SERVER,
                                 new CreateServerRoleRequest(
-                                        "둘째 역할", "#654321", true, true, true, false, false))
+                                        "둘째 역할", "#654321", true, true, true, false, false, false))
                         .roleId();
         members.setRole(OWNER, SERVER, "op_admin", "admin", true);
         members.setRole(OWNER, SERVER, USER, first, true);

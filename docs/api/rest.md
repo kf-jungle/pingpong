@@ -24,14 +24,14 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 3 | 파티방 · 초대 | 16 | - | - | - | 16 |  |
 | 4 | 통화 · 통역 설정 | 5 | 1 | - | - | 6 |  |
 | 5 | 용어집 | 5 | 9 | - | - | 14 |  |
-| 6 | 서버 · 채널 | 11 | 9 | - | - | 20 |  |
+| 6 | 서버 · 채널 | 11 | 10 | - | - | 21 |  |
 | 7 | 멤버 · 역할 | - | 7 | - | - | 7 |  |
-| 8 | 채팅 · 파일 | 12 | 6 | 1 | - | 19 |  |
+| 8 | 채팅 · 파일 | 13 | 6 | 1 | - | 20 |  |
 | 9 | 친구 · DM | 15 | - | - | - | 15 |  |
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 14 | - | 14 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 81 | 43 | 23 | - | 147 |  |
+|  | **합계** | 82 | 44 | 23 | - | 149 |  |
 
 **인증 표기**
 
@@ -333,11 +333,12 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
 | `create_invites` | 불리언. 서버의 [`members_can_invite`](#public-servers)가 `false`여도 서버 초대 링크를 만들고 볼 수 있다. |
+| `pin_messages` | 불리언. 소유자에게만 반환한다. 열람 가능한 채널의 메시지를 고정·해제한다. 삭제 권한과 별개다. |
 | `manage_messages` | 불리언. 소유자에게만 반환한다. 읽을 수 있는 서버 채널에서 동급·하위 작성자의 글을 삭제할 수 있다. 소유자 글과 타인 글 수정은 제외한다. |
 | `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`와 `manage_messages`는 생략하면 각각 `false`다.
-- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. `manage_messages`를 생략하면 그대로 유지한다. 명시한 경우에도 사용자 제재·서버 설정 위임은 유지한다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`, `pin_messages`, `manage_messages`는 생략하면 각각 `false`다.
+- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. `manage_messages`와 `pin_messages`는 각각 생략하면 기존 값을 유지한다. 명시한 경우에도 사용자 제재·서버 설정 위임은 유지한다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
 
@@ -354,9 +355,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/channels/{channel_id}/translations` | 메시지 번역 (여러 건) | Channel |
 | P0 | PUT | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 추가 | Channel |
 | P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 취소 | 본인 |
+| P0 | GET | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 반응 참여자 조회 | Channel |
 | P0 | GET | `/channels/{channel_id}/pins` | 고정 메시지 목록 | Channel |
-| P0 | PUT | `/channels/{channel_id}/messages/{message_id}/pin` | 메시지 고정 | Owner / DM 참여자 |
-| P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/pin` | 고정 해제 | Owner / DM 참여자 |
+| P0 | PUT | `/channels/{channel_id}/messages/{message_id}/pin` | 메시지 고정 | Owner / 고정 권한 / DM 참여자 |
+| P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/pin` | 고정 해제 | Owner / 고정 권한 / DM 참여자 |
 | P0 | POST | `/files` | 파일 메타데이터 등록, S3 업로드 URL 발급 | User |
 | P0 | GET | `/files/{file_id}` | 접근 권한 확인 후 다운로드용 서명 URL 발급 | Channel |
 | P1 | GET | `/messages/search` | 메시지 검색 (`q`, `author`, `channel`, 기간) | User |
@@ -471,7 +473,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 타임아웃 중 강퇴되거나 스스로 나가도 같은 서버·회원의 기존 만료 시각은 유지된다. 다시 가입해도 만료 전에는 쓸 수 없다. 역할은 이전 가입에서 가져오지 않는다.
 
-**채널 접근**은 R072와 같은 활성 회원을 기준으로 한다. 타임아웃은 종료 시각 전까지 읽기는 유지하며 쓰기 허용보다 우선한다. 만료 시 기존 채널 설정과 역할로 다시 판정한다. 차단·강퇴 후에는 서버 채팅 내역과 신규 메시지·알림을 전달하지 않는다. 다른 서버와 DM은 영향을 받지 않는다. 메시지 수정도 쓰기 권한을 먼저 확인한다. 반응은 쓰기 거절만 검사하고 정상 처리는 별도 작업이다. 타임아웃 중 본인 글 삭제와 위임받은 삭제는 막지 않으며 제한 여부는 [미정](../features/server-moderation/design.md)이다. 답장·첨부는 전송 권한을 먼저 확인한다.
+**채널 접근**은 R072와 같은 활성 회원을 기준으로 한다. 타임아웃은 종료 시각 전까지 읽기는 유지하며 쓰기 허용보다 우선한다. 만료 시 기존 채널 설정과 역할로 다시 판정한다. 차단·강퇴 후에는 서버 채팅 내역과 신규 메시지·알림을 전달하지 않는다. 다른 서버와 DM은 영향을 받지 않는다. 메시지 수정도 쓰기 권한을 먼저 확인한다. 타임아웃 중인 멤버는 해당 서버에서 반응 추가·취소와 고정·해제를 할 수 없다. 읽기 전용 공지에서는 타임아웃이 없으면 반응할 수 있다. 타임아웃 중 본인 글 삭제와 위임받은 삭제는 막지 않으며 제한 여부는 [미정](../features/server-moderation/design.md)이다. 답장·첨부는 전송 권한을 먼저 확인한다.
 
 ## 12. AI 에이전트
 

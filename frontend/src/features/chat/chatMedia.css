@@ -190,8 +190,21 @@
   }
 }
 
-/* 최초 알림 안내가 입력창의 첨부·전송 버튼을 덮지 않게 한다. */
-body:has(.chat-media-picker) aside.pp-alert {
-  top: 80px;
-  bottom: auto;
+.chat-permission:empty {
+  display: none;
+}
+.chat-permission .pp-alert {
+  position: static;
+  max-width: 100%;
+  padding: 8px 12px;
+  gap: 6px;
+  box-shadow: none;
+  font-size: 14px;
+}
+.chat-permission .pp-alert button {
+  background: #ffffff20;
+  padding: 6px 10px;
+}
+.chat-permission .pp-alert button:hover {
+  background: #ffffff36;
 }

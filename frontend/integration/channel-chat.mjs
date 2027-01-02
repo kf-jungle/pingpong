@@ -8,7 +8,7 @@ const channel = "/api/v1/channels/c_41/messages";
 const pages = [];
 const settings = "**/api/v1/me/notification-settings";
 async function open(cookie, id, existing, failRead = false) {
-  const context = existing ?? (await browser.newContext());
+  const context = existing ?? (await browser.newContext({ locale: "ko-KR" }));
   if (!existing)
     await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
   const page = await context.newPage();
@@ -642,9 +642,54 @@ try {
   const changed = bubbles(first, "수정한 약속 시간");
   await expect(bubbles(dm, "수정한 약속 시간")).toContainText("수정됨");
   await expect(draft).toHaveValue("작성 중인 새 글");
+  // PP-61에서 같은 DM을 보는 두 계정의 반응과 고정 상태를 대조한다.
+  const other = bubbles(dm, "수정한 약속 시간");
+  await changed.hover();
+  await changed.getByRole("button", { name: "반응 추가" }).click();
+  await changed.getByRole("button", { name: "👍", exact: true }).click();
+  await expect(other.getByRole("button", { name: "👍 1" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await other.getByRole("button", { name: "👍 1" }).click();
+  await expect(changed.getByRole("button", { name: "👍 2" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await changed.getByRole("button", { name: "메시지 작업" }).click();
+  await changed.getByRole("button", { name: "고정", exact: true }).click();
+  await expect(dm.locator(".pin-text")).toHaveText("수정한 약속 시간");
+  await expect(first.locator(".pin-notice")).toHaveCount(1);
+  await first.getByRole("button", { name: "고정 메시지", exact: true }).click();
+  if (process.env.PP61_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP61_SCREENSHOTS + "/pins.png",
+    });
+  await first.locator(".pin-list button").first().click();
+  await expect(changed).toHaveAttribute("data-highlight", "true");
+  await changed.locator(".reaction-all").click();
+  await expect(first.locator(".reaction-dialog li")).toHaveCount(2);
+  if (process.env.PP61_SCREENSHOTS)
+    await first.screenshot({
+      path: process.env.PP61_SCREENSHOTS + "/people.png",
+    });
+  await first.keyboard.press("Escape");
+  await other.getByRole("button", { name: "👍 2" }).click();
+  await expect(changed.getByRole("button", { name: "👍 1" })).toBeVisible();
+  await changed.getByRole("button", { name: "메시지 작업" }).click();
+  await changed.getByRole("button", { name: "고정 해제", exact: true }).click();
+  await expect(dm.locator(".pin-text")).toHaveCount(0);
+  await expect(dm.locator(".pin-notice")).toContainText("고정 해제됨");
+  await changed.getByRole("button", { name: "메시지 작업" }).click();
+  await changed.getByRole("button", { name: "고정", exact: true }).click();
+  await expect(dm.locator(".pin-text")).toHaveText("수정한 약속 시간");
+  await expect(first.locator(".pin-notice")).toHaveCount(2);
   await changed.getByRole("button", { name: "메시지 작업" }).click();
   await changed.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(changed.getByText(/고정이 자동으로 해제/)).toBeVisible();
   await changed.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(dm.locator(".pin-text")).toHaveCount(0);
+  await expect(first.locator(".pin-notice")).toHaveCount(0);
   await expect(changed).toHaveCount(0);
   await expect(bubbles(dm, "수정한 약속 시간")).toHaveCount(0);
   await join.click();
@@ -662,6 +707,10 @@ try {
     "test-participation",
   );
 } catch (e) {
+  if (process.env.PP61_SCREENSHOTS)
+    await pages
+      .at(-1)
+      ?.screenshot({ path: process.env.PP61_SCREENSHOTS + "/failure.png" });
   for (const page of pages)
     console.log(
       "상태",

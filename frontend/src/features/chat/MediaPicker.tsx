@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, Play, Search, Smile, X } from "lucide-react";
@@ -12,6 +13,7 @@ export function MediaImage({
   file: Media;
   controls?: boolean;
 }) {
+  const { t } = useDisplay();
   const [paused, setPaused] = useState(
     () =>
       file.gif &&
@@ -19,8 +21,13 @@ export function MediaImage({
   );
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const alt = file.label + (file.gif ? " GIF" : " 스티커");
-  if (failed) return <span>{alt} · 이미지를 불러오지 못했어요.</span>;
+  const alt = t(file.label) + " " + (file.gif ? "GIF" : t("스티커"));
+  if (failed)
+    return (
+      <span>
+        {alt} · {t("이미지를 불러오지 못했어요.")}
+      </span>
+    );
   return (
     <span className="chat-media-image">
       <img
@@ -49,7 +56,7 @@ export function MediaImage({
       {controls && file.gif && (
         <button
           type="button"
-          aria-label={paused ? "GIF 재생" : "GIF 정지"}
+          aria-label={paused ? t("GIF 재생") : t("GIF 정지")}
           onClick={() => setPaused(!paused)}
         >
           {paused ? <Play size={14} /> : <Pause size={14} />}
@@ -87,6 +94,7 @@ export function MediaPicker({
   input: RefObject<HTMLTextAreaElement | null>;
   opening: () => void;
 }) {
+  const { t } = useDisplay();
   const [open, setOpen] = useState(false);
   const [gif, setGif] = useState(true);
   const [query, setQuery] = useState("");
@@ -144,7 +152,7 @@ export function MediaPicker({
       <button
         type="button"
         className="chat-media-open"
-        aria-label="GIF와 스티커"
+        aria-label={t("GIF와 스티커")}
         aria-expanded={open}
         onClick={() => {
           if (open) close();
@@ -158,7 +166,10 @@ export function MediaPicker({
         <Smile size={19} />
       </button>
       {open && (
-        <section aria-label="GIF와 스티커 선택" className="chat-media-panel">
+        <section
+          aria-label={t("GIF와 스티커 선택")}
+          className="chat-media-panel"
+        >
           <div className="chat-media-tabs">
             {[true, false].map((isGif) => (
               <button
@@ -171,10 +182,10 @@ export function MediaPicker({
                   search.current?.focus();
                 }}
               >
-                {isGif ? "GIF" : "스티커"}
+                {isGif ? "GIF" : t("스티커")}
               </button>
             ))}
-            <button type="button" aria-label="선택창 닫기" onClick={close}>
+            <button type="button" aria-label={t("선택창 닫기")} onClick={close}>
               <X size={17} />
             </button>
           </div>
@@ -184,8 +195,8 @@ export function MediaPicker({
               ref={search}
               value={query}
               maxLength={50}
-              placeholder={gif ? "GIF 검색" : "스티커 검색"}
-              aria-label={gif ? "GIF 검색" : "스티커 검색"}
+              placeholder={gif ? t("GIF 검색") : t("스티커 검색")}
+              aria-label={gif ? t("GIF 검색") : t("스티커 검색")}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.preventDefault();
@@ -193,30 +204,30 @@ export function MediaPicker({
             />
           </label>
           {query.trim() !== term || result.isPending ? (
-            <p role="status">불러오는 중…</p>
+            <p role="status">{t("불러오는 중…")}</p>
           ) : result.isError ? (
             <div role="alert">
-              목록을 불러오지 못했어요.
+              {t("목록을 불러오지 못했어요.")}
               <button type="button" onClick={() => void result.refetch()}>
-                다시 시도
+                {t("다시 시도")}
               </button>
             </div>
           ) : result.data.length === 0 ? (
-            <p role="status">검색 결과가 없어요.</p>
+            <p role="status">{t("검색 결과가 없어요.")}</p>
           ) : (
             <div className="chat-media-grid">
               {result.data.map((file) => (
                 <button
                   type="button"
                   key={file.id}
-                  aria-label={file.label + (gif ? " GIF" : " 스티커")}
+                  aria-label={t(file.label) + " " + (gif ? "GIF" : t("스티커"))}
                   onClick={() => {
                     select(file);
                     close();
                   }}
                 >
                   <MediaImage file={file} />
-                  {file.label}
+                  {t(file.label)}
                 </button>
               ))}
             </div>

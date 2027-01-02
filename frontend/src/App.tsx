@@ -1,5 +1,8 @@
+import { useDisplay } from "./shared/display/language";
+import { DisplayProvider } from "./shared/display/DisplayProvider";
 import { NotificationCenter } from "./features/settings/NotificationCenter";
-import { lazy, Suspense, useEffect } from "react";
+import { PermissionHost } from "./features/settings/permissionHost";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMember } from "./features/account/account";
@@ -108,6 +111,8 @@ function Routes() {
 }
 
 function Pages() {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const { t } = useDisplay();
   // 안내만 읽는 화면이다. 로그인 확인이나 방 연결을 시작하지 않는다.
   if (useLocation().pathname === "/privacy") return <PrivacyNotice />;
   return (
@@ -117,7 +122,7 @@ function Pages() {
         <Suspense
           fallback={
             <span className="sr-only" role="status">
-              화면을 여는 중
+              {t("화면을 여는 중")}
             </span>
           }
         >
@@ -126,8 +131,10 @@ function Pages() {
             <Routes />
           ) : (
             <AccountGate>
-              <NotificationCenter />
-              <Routes />
+              <NotificationCenter host={host} />
+              <PermissionHost.Provider value={setHost}>
+                <Routes />
+              </PermissionHost.Provider>
             </AccountGate>
           )}
           <RoomCallBar />
@@ -144,7 +151,9 @@ export function App() {
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter>
-        <Pages />
+        <DisplayProvider>
+          <Pages />
+        </DisplayProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

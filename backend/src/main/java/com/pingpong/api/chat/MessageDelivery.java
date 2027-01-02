@@ -4,7 +4,9 @@ import com.pingpong.api.notification.PersonalSocket;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import jakarta.annotation.PreDestroy;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +38,33 @@ class MessageDelivery {
         this.access = access;
         this.socket = socket;
         this.db = db;
+    }
+
+    record Activity(
+            String channel,
+            String type,
+            String actor,
+            Map<String, Object> data,
+            Map<String, Object> personal) {}
+
+    @TransactionalEventListener
+    public void changed(Activity event) {
+        enqueue(() -> {
+            var users =
+                    db.sql(
+                                    """
+                                    SELECT m.user_id FROM channels c JOIN server_members m USING(server_id) WHERE c.channel_id=:channel
+                                    UNION ALL SELECT d.user_id FROM dm_members d WHERE d.channel_id=:channel
+                                    """)
+                            .param("channel", event.channel())
+                            .query(String.class)
+                            .list();
+            for (String user : users) {
+                var data = new HashMap<>(event.data());
+                if (user.equals(event.actor())) data.putAll(event.personal());
+                socket.activity(user, event.channel(), event.type(), data);
+            }
+        });
     }
 
     record Committed(MessageRepository.Stored saved, @Nullable String recipient) {}

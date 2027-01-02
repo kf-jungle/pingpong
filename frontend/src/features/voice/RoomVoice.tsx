@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { enrollmentSeconds } from "./speechSelection";
 import { useState, useEffect, useRef } from "react";
 import type { z } from "zod";
@@ -21,6 +22,7 @@ import {
 } from "./sample";
 
 export function VoicePreference() {
+  const { t } = useDisplay();
   const owner = useVoiceOwner();
   const enabled = useAutoVoice();
   const [saving, setSaving] = useState<boolean | null>(null);
@@ -46,15 +48,16 @@ export function VoicePreference() {
             }
           }}
         />
-        다음 통화부터 내 목소리로 통역하기
+        {t("다음 통화부터 내 목소리로 통역하기")}
       </label>
       <small>
-        등록한 목소리가 없으면 통화 중 내 말소리 3초를 녹음해요. 원본은 삭제하고
-        목소리 특징만 계정에 저장해요. 꺼도 저장한 목소리는 남아요.
+        {t(
+          "등록한 목소리가 없으면 통화 중 내 말소리 3초를 녹음해요. 원본은 삭제하고 목소리 특징만 계정에 저장해요. 꺼도 저장한 목소리는 남아요.",
+        )}
       </small>
       {error && (
         <p role="alert">
-          설정을 저장하지 못했어요. AI 통역 동의와 연결을 확인해 주세요.
+          {t("설정을 저장하지 못했어요. AI 통역 동의와 연결을 확인해 주세요.")}
         </p>
       )}
     </div>
@@ -62,16 +65,17 @@ export function VoicePreference() {
 }
 
 export function RoomVoice({ onReturn }: { onReturn?: () => void }) {
+  const { t } = useDisplay();
   const sample = useSample();
   const ready = useReadySample();
   const entry = useRoomConsentEntry("room");
   if (!entry?.session)
     return onReturn ? (
       <button type="button" className="btn" onClick={onReturn}>
-        방으로 돌아가기
+        {t("방으로 돌아가기")}
       </button>
     ) : (
-      <p className="h2">기본 목소리 사용 중</p>
+      <p className="h2">{t("기본 목소리 사용 중")}</p>
     );
   return (
     <RoomControls
@@ -95,6 +99,7 @@ function RoomControls({
   ready: boolean;
   onReturn?: () => void;
 }) {
+  const { t } = useDisplay();
   const sample = useSample();
   const owner = useVoiceOwner();
   const { phase, seconds, issue, revision } = useEnrollment();
@@ -252,36 +257,40 @@ function RoomControls({
         {heading ||
           (!current || revoked
             ? error
-              ? "방 목소리 확인 실패"
-              : "방 목소리 확인 중"
+              ? t("방 목소리 확인 실패")
+              : t("방 목소리 확인 중")
             : current.enabled
-              ? "이 방에서 복제 목소리 사용 중"
-              : "기본 목소리 사용 중")}
+              ? t("이 방에서 복제 목소리 사용 중")
+              : t("기본 목소리 사용 중"))}
       </p>
-      {issue && <p role="alert">{issue}</p>}
+      {issue && <p role="alert">{t(issue)}</p>}
       {waiting && (
         <>
           <small>
             {sample
-              ? "마이크를 켜면 저장한 목소리를 사용해요."
-              : "마이크를 켜면 내 말소리 3초를 모아 자동으로 등록해요."}
+              ? t("마이크를 켜면 저장한 목소리를 사용해요.")
+              : t("마이크를 켜면 내 말소리 3초를 모아 자동으로 등록해요.")}
           </small>
           <button
             type="button"
             disabled={busy}
             onClick={() => void toggle(true)}
           >
-            이번 방은 기본 목소리로 통역하기
+            {t("이번 방은 기본 목소리로 통역하기")}
           </button>
         </>
       )}
       {offer && (
         <>
           <small id="auto-voice-notice">
-            {!mic && "마이크를 켜면 시작할 수 있어요. "}
+            {!mic && t("마이크를 켜면 시작할 수 있어요.") + " "}
             {owner
-              ? "최대 1분 동안 내 말소리 3초를 모아 통역에 쓸 목소리 특징만 계정에 저장하고 원본은 삭제해요. 방을 나가도 유지되며 설정에서 삭제할 수 있어요."
-              : "평소처럼 말씀해 주세요. 최대 1분 동안 말소리 3초를 모아 이 방에서만 목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."}
+              ? t(
+                  "최대 1분 동안 내 말소리 3초를 모아 통역에 쓸 목소리 특징만 계정에 저장하고 원본은 삭제해요. 방을 나가도 유지되며 설정에서 삭제할 수 있어요.",
+                )
+              : t(
+                  "평소처럼 말씀해 주세요. 최대 1분 동안 말소리 3초를 모아 이 방에서만 목소리를 복제해요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요.",
+                )}
           </small>
           <button
             type="button"
@@ -290,7 +299,7 @@ function RoomControls({
             aria-describedby="auto-voice-notice"
             onClick={() => void startEnrollment(session, owner)}
           >
-            {owner ? "동의하고 계정에 자동 등록" : "동의하고 자동 등록"}
+            {owner ? t("동의하고 계정에 자동 등록") : t("동의하고 자동 등록")}
           </button>
         </>
       )}
@@ -299,22 +308,31 @@ function RoomControls({
           {phase === "collecting" && (
             <div className="cr-voice-progress">
               <progress
-                aria-label="모은 목소리"
-                aria-valuetext={`${seconds.toFixed(1)}초 / ${enrollmentSeconds}초`}
+                aria-label={t("모은 목소리")}
+                aria-valuetext={t(
+                  "{0}초 / {1}초",
+                  seconds.toFixed(1),
+                  enrollmentSeconds,
+                )}
                 max={enrollmentSeconds}
                 value={seconds}
               />
               <small aria-hidden="true">
-                {seconds.toFixed(1)} / {enrollmentSeconds}초
+                {seconds.toFixed(1)} / {enrollmentSeconds}
+                {t("초")}
               </small>
             </div>
           )}
           <small>
             {active
-              ? "준비될 때까지 기본 목소리로 통역해요. 이 창은 닫아도 돼요."
+              ? t("준비될 때까지 기본 목소리로 통역해요. 이 창은 닫아도 돼요.")
               : current?.enabled
-                ? "이 방에서만 사용해요. 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요."
-                : "이 기기에서 모은 음성은 이어서 쓸 수 없어요. 취소한 뒤 다시 시작해 주세요."}
+                ? t(
+                    "이 방에서만 사용해요. 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요.",
+                  )
+                : t(
+                    "이 기기에서 모은 음성은 이어서 쓸 수 없어요. 취소한 뒤 다시 시작해 주세요.",
+                  )}
           </small>
           <button
             type="button"
@@ -323,12 +341,12 @@ function RoomControls({
             onClick={() => void stopEnrollment(session, current?.id)}
           >
             {current?.enabled && !active
-              ? "복제 끄고 임시 목소리 삭제"
-              : "자동 등록 취소"}
+              ? t("복제 끄고 임시 목소리 삭제")
+              : t("자동 등록 취소")}
           </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {!current && error && (
         <button
           type="button"
@@ -338,7 +356,7 @@ function RoomControls({
             setRetry((count) => count + 1);
           }}
         >
-          방 설정 다시 확인
+          {t("방 설정 다시 확인")}
         </button>
       )}
       {onReturn && (
@@ -349,8 +367,8 @@ function RoomControls({
           disabled={busy}
         >
           {current && !current.enabled
-            ? "기본 목소리로 돌아가기"
-            : "방으로 돌아가기"}
+            ? t("기본 목소리로 돌아가기")
+            : t("방으로 돌아가기")}
         </button>
       )}
       {current &&
@@ -367,9 +385,9 @@ function RoomControls({
             disabled={busy || (!current.enabled && !canEnable)}
           >
             {busy
-              ? "설정 저장 중…"
+              ? t("설정 저장 중…")
               : current.enabled
-                ? "이 방에서 복제 끄기"
+                ? t("이 방에서 복제 끄기")
                 : enableLabel}
           </button>
         )}

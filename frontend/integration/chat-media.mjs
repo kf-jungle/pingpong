@@ -5,7 +5,7 @@ const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
 async function open(cookie) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "ko-KR" });
   await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);

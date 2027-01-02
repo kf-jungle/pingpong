@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
@@ -22,6 +23,7 @@ export function VoiceEntry({
   target: VoiceTarget;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const member = useMember();
   const [openedBy] = useState(member?.userId);
   const client = useQueryClient();
@@ -57,14 +59,17 @@ export function VoiceEntry({
     started.current = true;
     start();
   }, []);
-  if (enter.isPending) return <p role="status">음성방에 연결하고 있어요…</p>;
+  if (enter.isPending)
+    return <p role="status">{t("음성방에 연결하고 있어요…")}</p>;
   if (member && member.userId !== openedBy)
     return (
-      <RoomDialog title="계정이 변경됐어요" close={close}>
-        <p role="alert">현재 계정을 확인하고 음성 채널을 다시 선택해 주세요.</p>
+      <RoomDialog title={t("계정이 변경됐어요")} close={close}>
+        <p role="alert">
+          {t("현재 계정을 확인하고 음성 채널을 다시 선택해 주세요.")}
+        </p>
         <footer className="cr-actions">
           <button type="button" onClick={close}>
-            확인
+            {t("확인")}
           </button>
         </footer>
       </RoomDialog>
@@ -75,29 +80,31 @@ export function VoiceEntry({
     enter.error.code === "ROOM_SESSION_CHANGED";
   return (
     <RoomDialog
-      title={consent ? "음성 사용 동의" : "음성방 입장 확인"}
+      title={consent ? t("음성 사용 동의") : t("음성방 입장 확인")}
       close={close}
     >
       {consent && (
         <>
-          <p>{roomEntryNotice.speech}</p>
-          <p>{roomEntryNotice.call_text}</p>
-          <p>{roomEntryNotice.voice_command}</p>
+          <p>{t(roomEntryNotice.speech)}</p>
+          <p>{t(roomEntryNotice.call_text)}</p>
+          <p>{t(roomEntryNotice.voice_command)}</p>
           <details className="voice-terms">
-            <summary>음성 및 통역 처리 안내</summary>
-            <p>{roomEntryNotice.translation}</p>
-            <p>{roomEntryNotice.additional_transfer}</p>
-            <p>{roomEntryNotice.ai_text}</p>
-            <p>{roomEntryNotice.history}</p>
+            <summary>{t("음성 및 통역 처리 안내")}</summary>
+            <p>{t(roomEntryNotice.translation)}</p>
+            <p>{t(roomEntryNotice.additional_transfer)}</p>
+            <p>{t(roomEntryNotice.ai_text)}</p>
+            <p>{t(roomEntryNotice.history)}</p>
           </details>
         </>
       )}
-      {uncertain && <p role="alert">{entryWarning.join}</p>}
+      {uncertain && <p role="alert">{t(entryWarning.join)}</p>}
       {enter.isError && (
         <p role="alert">
           {changed
-            ? "모집이 마감됐거나 음성방이 바뀌었어요. 목록을 다시 확인해 주세요."
-            : roomEntryError(enter.error)}
+            ? t(
+                "모집이 마감됐거나 음성방이 바뀌었어요. 목록을 다시 확인해 주세요.",
+              )
+            : t(roomEntryError(enter.error))}
         </p>
       )}
       {enter.error instanceof ApiError &&
@@ -106,7 +113,7 @@ export function VoiceEntry({
         )}
       <footer className="cr-actions">
         <button type="button" onClick={close}>
-          {changed ? "확인" : "취소"}
+          {changed ? t("확인") : t("취소")}
         </button>
         {inRoomElsewhere(enter.error) ? (
           <ElsewhereCheck onLeft={close} />
@@ -117,7 +124,7 @@ export function VoiceEntry({
               type="button"
               onClick={() => submit(true)}
             >
-              {consent ? "동의하고 입장" : "다시 입장하기"}
+              {consent ? t("동의하고 입장") : t("다시 입장하기")}
             </button>
           )
         )}

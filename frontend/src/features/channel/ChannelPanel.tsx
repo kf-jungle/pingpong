@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Link } from "react-router";
 import { VoiceChannel } from "./VoiceChannel";
 import { channelIcons } from "./channelIcons";
@@ -27,6 +28,7 @@ function status({
 }
 
 export function ChannelPanel(props: OpenServer) {
+  const { t } = useDisplay();
   if (!props.guest && props.channels && props.channel?.type === "voice")
     return (
       <VoiceChannel
@@ -41,7 +43,9 @@ export function ChannelPanel(props: OpenServer) {
       <div className="web-empty" role="status">
         {Icon && <Icon size={32} aria-hidden="true" />}
         {props.guest ? (
-          <Link to="/screens/login">로그인하면 채널을 볼 수 있어요.</Link>
+          <Link to="/screens/login">
+            {t("로그인하면 채널을 볼 수 있어요.")}
+          </Link>
         ) : (
           status(props)
         )}

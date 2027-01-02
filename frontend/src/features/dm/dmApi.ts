@@ -1,3 +1,4 @@
+import { translate, type Locale } from "../../shared/display/language";
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
@@ -135,28 +136,29 @@ export function dmPath(channelId: string) {
   return "/screens/dm?" + new URLSearchParams({ channel_id: channelId });
 }
 
-export function dmTitle(dm: Dm, userId: string) {
+export function dmTitle(dm: Dm, userId: string, locale: Locale = "ko") {
   const others = dm.members.filter((m) => m.userId !== userId);
   if (dm.type === "direct" && others[0])
     return others[0].nickname + " #" + others[0].tag;
   if (dm.name) return dm.name;
-  if (!others.length) return "나만 남은 대화";
+  if (!others.length) return translate(locale, "나만 남은 대화");
   const names = others.slice(0, 2).map((m) => m.nickname);
   return (
-    names.join(", ") + (others.length > 2 ? ` 외 ${others.length - 2}명` : "")
+    names.join(", ") +
+    (others.length > 2 ? translate(locale, " 외 {0}명", others.length - 2) : "")
   );
 }
 
-export function dmPreview({ lastMessage, type }: Dm) {
-  if (!lastMessage) return "아직 메시지가 없어요.";
-  if (lastMessage.roomInvite) return "파티 초대";
+export function dmPreview({ lastMessage, type }: Dm, locale: Locale = "ko") {
+  if (!lastMessage) return translate(locale, "아직 메시지가 없어요.");
+  if (lastMessage.roomInvite) return translate(locale, "파티 초대");
   const text =
-    lastMessage.text.replace(/<@[^<>\s]+>/g, "@멤버") ||
+    lastMessage.text.replace(/<@[^<>\s]+>/g, "@" + translate(locale, "멤버")) ||
     (lastMessage.media?.gif
       ? "GIF"
       : lastMessage.media
-        ? "스티커"
-        : "첨부 파일");
+        ? translate(locale, "스티커")
+        : translate(locale, "첨부 파일"));
   return type === "group" ? lastMessage.nickname + ": " + text : text;
 }
 

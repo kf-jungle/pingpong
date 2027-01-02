@@ -1,5 +1,11 @@
+import { PermissionHost } from "../settings/permissionHost";
+import { ReactionBar, PinBar, PinNotice } from "./MessageActivity";
+import { useActivity } from "./useActivity";
+import { problem } from "./activityApi";
+import { useDisplay } from "../../shared/display/language";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -52,19 +58,20 @@ export function ChatTools({
   mentionsOnly: boolean;
   toggle: () => void;
 }) {
+  const { t } = useDisplay();
   return (
     <div className="chat-toolbar">
       <button
         type="button"
         className="chat-mentions"
         aria-pressed={mentionsOnly}
-        aria-label="내 멘션"
-        title={
-          mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기"
-        }
+        aria-label={t("내 멘션")}
+        title={t(
+          mentionsOnly ? "모든 메시지 보기" : "불러온 대화에서 내 멘션만 보기",
+        )}
         onClick={toggle}
       >
-        <AtSign size={17} aria-hidden="true" /> <span>내 멘션</span>
+        <AtSign size={17} aria-hidden="true" /> <span>{t("내 멘션")}</span>
       </button>
       <ChannelNotifications target={selected} />
     </div>
@@ -82,14 +89,15 @@ export function ChannelChat({
   /** 내가 차단한 상대처럼 이유를 아는 DM은 입력창 대신 이 안내를 보인다. */
   closed?: ReactNode;
 }) {
+  const { t } = useDisplay();
   const member = useMember();
   const { query, channel: selected, channelId: id } = nav;
   const p = query.data;
   if (!member)
-    return <p className="pg-s">로그인하면 채널 대화를 볼 수 있어요.</p>;
+    return <p className="pg-s">{t("로그인하면 채널 대화를 볼 수 있어요.")}</p>;
   if (nav.direct && id)
     return (
-      <section className="channel-chat" aria-label="개인 대화">
+      <section className="channel-chat" aria-label={t("개인 대화")}>
         <Timeline
           key={JSON.stringify([member.userId, id])}
           user={member.userId}
@@ -106,24 +114,26 @@ export function ChannelChat({
       <div className="pg-s">
         {query.isError ? (
           <button className="btn" onClick={() => void query.refetch()}>
-            채널 다시 불러오기
+            {t("채널 다시 불러오기")}
           </button>
         ) : (
-          "채널을 불러오는 중이에요."
+          t("채널을 불러오는 중이에요.")
         )}
       </div>
     );
   if (!id || !selected)
     return (
       <div className="pg-s web-empty" role="status">
-        {id ? "이 채널을 볼 수 없어요." : "참여 중인 텍스트 채널이 없어요."}
+        {id
+          ? t("이 채널을 볼 수 없어요.")
+          : t("참여 중인 텍스트 채널이 없어요.")}
         <button className="btn" onClick={() => void query.refetch()}>
-          채널 다시 불러오기
+          {t("채널 다시 불러오기")}
         </button>
       </div>
     );
   return (
-    <section className="channel-chat" aria-label="채널 대화">
+    <section className="channel-chat" aria-label={t("채널 대화")}>
       <Timeline
         key={JSON.stringify([p.userId, id])}
         mentionsOnly={mentionsOnly}
@@ -148,17 +158,30 @@ type Props = {
   showAll: () => void;
   closed?: ReactNode;
 };
-const time = new Intl.DateTimeFormat("ko-KR", {
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-const todayTime = new Intl.DateTimeFormat("ko-KR", {
-  hour: "numeric",
-  minute: "2-digit",
-});
+const formats = new Map<string, ReturnType<typeof createFormats>>();
+function createFormats(locale: string) {
+  const time = new Intl.DateTimeFormat(locale, {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const todayTime = new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return { time, todayTime };
+}
+function messageFormats(locale: string) {
+  const cached = formats.get(locale);
+  if (cached) return cached;
+  const value = createFormats(locale);
+  formats.set(locale, value);
+  return value;
+}
 export function MessageTime({ value }: { value: string }) {
+  const { locale } = useDisplay();
+  const { time, todayTime } = messageFormats(locale);
   const date = new Date(value);
   const today = date.toDateString() === new Date().toDateString();
   return (
@@ -186,6 +209,8 @@ function Timeline({
   showAll,
   closed,
 }: Props) {
+  const permissionHost = useContext(PermissionHost);
+  const { t } = useDisplay();
   const history = useInfiniteQuery({
     queryKey: [server ? "messages" : "direct-messages", user, channel],
     gcTime: 0,
@@ -197,8 +222,13 @@ function Timeline({
       historyPage(channel, pageParam ? { before: pageParam } : {}, signal),
     getNextPageParam: (page) => page.before,
   });
-  const roster = useQuery({
+  const roster = useQuery<Awaited<ReturnType<typeof listMembers>>>({
     queryKey: ["chat-members", user, server],
+    // 읽기 전용 공지에서는 관리자가 일찍 해제해도 can_write가 바뀌지 않는다.
+    refetchInterval: ({ state }) =>
+      server && state.data?.members.find((m) => m.userId === user)?.timeoutUntil
+        ? 30_000
+        : false,
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
     gcTime: 0,
     retry: false,
@@ -321,9 +351,67 @@ function Timeline({
       mergeMessages(
         history.data?.pages.flatMap((p) => p.items) ?? [],
         live,
-      ).filter((m) => !deleted.has(m.id)),
+      ).filter(
+        (m) =>
+          !deleted.has(m.id) && (!m.notice || !deleted.has(m.notice.targetId)),
+      ),
     [history.data, live, deleted],
   );
+  const activity = useActivity(
+    user,
+    channel,
+    messages,
+    appendLive,
+    timeoutUntil,
+  );
+  const pins = activity.pins;
+  useEffect(() => {
+    // 읽기 전용 채널에서는 타임아웃이 시작돼도 작성 권한이 바뀌지 않는다.
+    if (server && pins?.canReact === false && !timeoutUntil)
+      void refreshRoster({ cancelRefetch: false });
+  }, [server, pins?.canReact, timeoutUntil, refreshRoster]);
+  const [target, setTarget] = useState("");
+  const navigation = useRef<AbortController | null>(null);
+  useEffect(() => () => navigation.current?.abort(), []);
+  async function jump(id: string, seq: string) {
+    navigation.current?.abort();
+    const c = new AbortController();
+    navigation.current = c;
+    if (mentionsOnly) showAll();
+    if (!messages.some((m) => m.id === id)) {
+      try {
+        const page = await historyPage(
+          channel,
+          {
+            after: String(BigInt(seq) > 11n ? BigInt(seq) - 11n : 0n),
+            limit: "21",
+          },
+          c.signal,
+        );
+        if (c.signal.aborted) return;
+        if (!page.items.some((m) => m.id === id)) {
+          activity.setError("메시지를 찾을 수 없어요.");
+          return;
+        }
+        appendLive(page.items);
+      } catch (e) {
+        if (!c.signal.aborted) activity.setError(problem(e));
+        return;
+      }
+    }
+    pinned.current = false;
+    setTarget(id);
+    setBelow(true);
+  }
+  useLayoutEffect(() => {
+    if (!target) return;
+    const row = Array.from(
+      list.current?.querySelectorAll<HTMLElement>("[data-message]") ?? [],
+    ).find((el) => el.dataset.message === target);
+    row?.scrollIntoView?.({ block: "center" });
+    const timer = setTimeout(() => setTarget(""), 2000);
+    return () => clearTimeout(timer);
+  }, [target]);
   // 서버는 차단 해제를 알리지 않는다. 쓸 수 없다고 읽은 뒤에 글이 왔으면 풀렸을 수 있어 쓰기 권한만 다시 읽는다.
   // 대화 전체를 다시 읽으면 불러온 지난 글이 밀려 읽던 자리가 바뀐다.
   const recheck = useQuery({
@@ -461,45 +549,66 @@ function Timeline({
     return (
       <p role="alert">
         {server
-          ? "더 이상 이 채널을 읽을 수 없어요."
-          : "이 대화를 볼 수 없어요."}
+          ? t("더 이상 이 채널을 읽을 수 없어요.")
+          : t("이 대화를 볼 수 없어요.")}
       </p>
     );
   if (!history.data && history.isError)
     return (
       <div role="alert">
-        대화를 불러오지 못했어요.{" "}
+        {t("대화를 불러오지 못했어요.")}{" "}
         <button className="btn" onClick={() => void reloadHistory()}>
-          다시 시도
+          {t("다시 시도")}
         </button>
       </div>
     );
   return (
     <>
+      <div className="chat-permission" ref={permissionHost} />
       {reloadFailed && (
         <div role="alert">
-          최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.{" "}
+          {t(
+            "최신 대화를 불러오지 못했어요. 마지막으로 확인한 대화를 표시합니다.",
+          )}{" "}
           <button className="btn" onClick={() => void reloadHistory()}>
-            다시 시도
+            {t("다시 시도")}
           </button>
+        </div>
+      )}
+      {pins && pins.items.length > 0 && (
+        <PinBar
+          key={pins.items[0].id}
+          pins={pins}
+          jump={jump}
+          unpin={(m) => void activity.pin(m, false)}
+        />
+      )}
+      {activity.error && (
+        <div className="activity-error" role="alert">
+          {t(activity.error)}
+          <button onClick={() => activity.setError("")}>{t("닫기")}</button>
         </div>
       )}
       {below && (
         <button
           className="chat-latest"
           onClick={() => {
+            navigation.current?.abort();
+            setTarget("");
+            setBelow(false);
+            pinned.current = true;
             if (list.current)
               list.current.scrollTop = list.current.scrollHeight;
           }}
         >
-          <ArrowDown size={14} /> 최신 글
+          <ArrowDown size={14} /> {t("최신 글")}
         </button>
       )}
       <div
         ref={list}
         className="chat-timeline"
         role="log"
-        aria-label="메시지 목록"
+        aria-label={t("메시지 목록")}
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -516,34 +625,24 @@ function Timeline({
             disabled={history.isFetching}
           >
             {history.isFetchNextPageError
-              ? "이전 메시지 다시 불러오기"
+              ? t("이전 메시지 다시 불러오기")
               : history.isFetchingNextPage
-                ? "불러오는 중…"
-                : "이전 메시지 보기"}
+                ? t("불러오는 중…")
+                : t("이전 메시지 보기")}
           </button>
         )}
         {!rows.length && (
           <p className="chat-empty">
             {history.isPending
-              ? "대화를 불러오는 중이에요."
+              ? t("대화를 불러오는 중이에요.")
               : mentionsOnly
-                ? "불러온 대화에 내 멘션이 없어요."
+                ? t("불러온 대화에 내 멘션이 없어요.")
                 : writable
-                  ? "첫 메시지를 남겨 보세요."
-                  : "아직 메시지가 없어요."}
+                  ? t("첫 메시지를 남겨 보세요.")
+                  : t("아직 메시지가 없어요.")}
           </p>
         )}
         {rows.map((m) => {
-          if ("joined" in m && m.joined)
-            return (
-              <article key={m.id} className="chat-joined">
-                <p>
-                  <strong>{m.nickname}</strong>님이 들어왔어요
-                  <MessageTime value={m.createdAt} />
-                </p>
-                {m.text && <Body text={m.text} names={names} user={user} />}
-              </article>
-            );
           const local = "draft" in m ? m : null;
           const media = "draft" in m ? m.draft.media : m.media;
           const nickname = "nickname" in m ? m.nickname : self;
@@ -559,10 +658,44 @@ function Timeline({
                 BigInt(other.seq) > BigInt(local.after),
             );
           if (possibleEcho && !local.error) return null;
+          const fixed = pins
+            ? pins.items.some((p) => p.id === m.id)
+            : "pinned" in m && m.pinned;
+          const pinAllowed = !!pins && (fixed ? pins.canUnpin : pins.canPin);
+          const actions = "authorId" in m && pins && (
+            <ReactionBar
+              m={m}
+              user={user}
+              canReact={pins.canReact}
+              canRemove={pins.canReact || !server}
+              toggle={(emoji) => void activity.react(m, emoji)}
+            />
+          );
+          if ("joined" in m && m.joined)
+            return (
+              <article key={m.id} className="chat-joined">
+                <p>
+                  <strong>{m.nickname}</strong>
+                  {t("님이 들어왔어요")}
+                  <MessageTime value={m.createdAt} />
+                </p>
+                {m.text && <Body text={m.text} names={names} user={user} />}
+                {actions}
+              </article>
+            );
+          if ("authorId" in m && m.notice)
+            return (
+              <div key={m.id} className="system-chat" data-message={m.id}>
+                <PinNotice m={m} jump={jump} />
+                {actions}
+              </div>
+            );
           return (
             <article
               key={m.id}
               className={mine ? "chat-mine" : ""}
+              data-message={m.id}
+              data-highlight={target === m.id || undefined}
               data-local={local ? true : undefined}
             >
               <div aria-hidden="true" className="chat-avatar">
@@ -570,7 +703,7 @@ function Timeline({
               </div>
               <div>
                 <strong>{nickname}</strong>
-                {mine && <small>나</small>}
+                {mine && <small>{t("나")}</small>}
                 <MessageTime value={m.createdAt} />
                 {"roomInvite" in m && m.roomInvite ? (
                   <RoomInviteCard
@@ -580,7 +713,9 @@ function Timeline({
                   />
                 ) : possibleEcho ? (
                   <details>
-                    <summary>같은 내용의 글이 있어요. 전송한 내용 보기</summary>
+                    <summary>
+                      {t("같은 내용의 글이 있어요. 전송한 내용 보기")}
+                    </summary>
                     <Body text={m.text} names={names} user={user} />
                   </details>
                 ) : (
@@ -590,12 +725,18 @@ function Timeline({
                 {"authorId" in m && m.linkPreview && (
                   <LinkCard card={m.linkPreview} />
                 )}
-                {"authorId" in m && m.editedAt && <small>수정됨</small>}
-                {"authorId" in m && (!mine || !m.roomInvite) && (
+                {"authorId" in m && m.editedAt && <small>{t("수정됨")}</small>}
+                {actions}
+                {"authorId" in m && (!mine || !m.roomInvite || pinAllowed) && (
                   <MessageActions
                     names={names}
                     user={user}
-                    message={m}
+                    message={{ ...m, pinned: fixed }}
+                    onPin={
+                      pinAllowed
+                        ? () => void activity.pin(m, !fixed)
+                        : undefined
+                    }
                     canEdit={mine && !!writable && !m.roomInvite}
                     canDelete={
                       !m.roomInvite &&
@@ -624,13 +765,13 @@ function Timeline({
                       <span role="alert">
                         <CircleAlert size={14} aria-hidden="true" />
                         {possibleEcho
-                          ? "전송을 확인하지 못했어요."
-                          : local.error}
+                          ? t("전송을 확인하지 못했어요.")
+                          : t(local.error)}
                       </span>
                       {writable && (
                         <button onClick={() => void deliver(local)}>
                           <RotateCw size={13} aria-hidden="true" />
-                          재전송
+                          {t("재전송")}
                         </button>
                       )}
                       {writable &&
@@ -646,18 +787,18 @@ function Timeline({
                                 ?.focus();
                             }}
                           >
-                            수정
+                            {t("수정")}
                           </button>
                         )}
                       <button
-                        title="내 화면에서 실패한 항목 삭제"
+                        title={t("내 화면에서 실패한 항목 삭제")}
                         onClick={() => discard(local.id)}
                       >
-                        삭제
+                        {t("삭제")}
                       </button>
                     </div>
                   ) : (
-                    <small role="status">보내는 중…</small>
+                    <small role="status">{t("보내는 중…")}</small>
                   ))}
               </div>
             </article>
@@ -682,8 +823,8 @@ function Timeline({
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />
           {server
-            ? "읽기 전용 채널입니다."
-            : "이 대화에 메시지를 보낼 수 없어요."}
+            ? t("읽기 전용 채널입니다.")
+            : t("이 대화에 메시지를 보낼 수 없어요.")}
         </p>
       ) : null}
     </>
@@ -699,6 +840,7 @@ function Body({
   names: Map<string, string>;
   user: string;
 }) {
+  const { t } = useDisplay();
   if (!text) return null;
   return (
     <p>
@@ -706,7 +848,7 @@ function Body({
         /^<@[^<>\s]+>$/.test(part) ? (
           <mark key={i} data-self={part.slice(2, -1) === user || undefined}>
             {"@"}
-            {names.get(part.slice(2, -1)) ?? "멤버"}
+            {names.get(part.slice(2, -1)) ?? t("멤버")}
           </mark>
         ) : /^https?:\/\//i.test(part) && URL.canParse(part) ? (
           <a

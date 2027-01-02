@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { Check, Mic, Trash2 } from "lucide-react";
 import { useRoomConsentEntry } from "../room/session";
 import { RoomVoice, VoicePreference } from "./RoomVoice";
@@ -14,6 +15,7 @@ export function VoiceSummary({
   onDelete?: () => void;
   enrollment?: boolean;
 } = {}) {
+  const { t } = useDisplay();
   const owner = useVoiceOwner();
   const sample = useSample();
   const ready = useReadySample();
@@ -29,24 +31,24 @@ export function VoiceSummary({
         <div>
           <Title aria-live="polite">
             {complete
-              ? "목소리 등록 완료"
+              ? t("목소리 등록 완료")
               : sample
-                ? "내 목소리 등록"
-                : "내 목소리로 통역하기"}
+                ? t("내 목소리 등록")
+                : t("내 목소리로 통역하기")}
           </Title>
           <p>
             {complete
               ? room?.session
-                ? "내 목소리로 통역한 예시를 들어 보세요."
-                : "통화방에서 쓸 내 목소리를 미리 들어 보세요."
+                ? t("내 목소리로 통역한 예시를 들어 보세요.")
+                : t("통화방에서 쓸 내 목소리를 미리 들어 보세요.")
               : sample
-                ? "등록이 끝나면 통역 예시를 들어 볼 수 있어요."
-                : "5초 정도 편하게 말하면 내 목소리로 통역할 수 있어요."}
+                ? t("등록이 끝나면 통역 예시를 들어 볼 수 있어요.")
+                : t("5초 정도 편하게 말하면 내 목소리로 통역할 수 있어요.")}
           </p>
         </div>
         {!sample && (
           <button type="button" className="btn pri" data-go="voice-enroll">
-            목소리 등록
+            {t("목소리 등록")}
           </button>
         )}
       </div>
@@ -62,9 +64,15 @@ export function VoiceSummary({
             <p>
               {owner
                 ? complete
-                  ? "원본 녹음은 삭제했어요. 목소리 특징은 삭제하거나 동의를 철회할 때까지 계정에 남아요."
-                  : "등록이 끝나면 원본을 삭제하고 목소리 특징만 계정에 저장해요."
-                : "이 녹음은 통화에 쓰지 않으면 1시간 뒤에 삭제돼요. 통화에 쓰면 모두가 방을 나갈 때까지 보관해요."}
+                  ? t(
+                      "원본 녹음은 삭제했어요. 목소리 특징은 삭제하거나 동의를 철회할 때까지 계정에 남아요.",
+                    )
+                  : t(
+                      "등록이 끝나면 원본을 삭제하고 목소리 특징만 계정에 저장해요.",
+                    )
+                : t(
+                    "이 녹음은 통화에 쓰지 않으면 1시간 뒤에 삭제돼요. 통화에 쓰면 모두가 방을 나갈 때까지 보관해요.",
+                  )}
             </p>
             <button
               type="button"
@@ -73,7 +81,7 @@ export function VoiceSummary({
               onClick={onDelete}
             >
               <Trash2 aria-hidden="true" size={16} />
-              {owner ? "목소리 삭제" : "샘플 삭제"}
+              {owner ? t("목소리 삭제") : t("샘플 삭제")}
             </button>
           </div>
         </>
