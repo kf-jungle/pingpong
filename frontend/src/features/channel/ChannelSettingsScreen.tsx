@@ -1,10 +1,29 @@
-import type { CSSProperties } from "react";
+import { ChannelPermissionEditor } from "./ChannelPermissionEditor";
+import type { PermissionSettings } from "./channelPermissionApi";
 import { Agent } from "../agent/Agent";
 import { CallCorner } from "../call/Controls";
 import { ChannelServerMenu, PartyAccountTools } from "../../shared/layouts";
-import { useDemo } from "../../app/store";
+import { read, update, useDemo } from "../../app/store";
+// 이 화면은 DevRoutes 전용이다. 시안 채널 이름은 서버 요청이나 회원 식별에 쓰지 않는다.
+const examples = new Map<string, PermissionSettings>();
+const initial: PermissionSettings = {
+  privateChannel: true,
+  configured: true,
+  rules: [
+    { target: "role:staff", action: "read", allowed: true },
+    { target: "role:staff", action: "write", allowed: true },
+  ],
+};
+const targets = [
+  { id: "admin", name: "관리자", kind: "기본 역할" },
+  { id: "role:staff", name: "운영진", kind: "역할" },
+  { id: "role:dev", name: "개발자", kind: "역할" },
+  { id: "everyone", name: "모두", kind: "서버 멤버" },
+  { id: "user:demo", name: "민재", kind: "개인" },
+];
 export function ChannelSettingsScreen() {
-  const channel = useDemo((s) => s.settingsChannel);
+  const channel = useDemo((s) => s.settingsChannel) || "운영진";
+  const menuOpen = useDemo((s) => s.menu);
   return (
     <>
       <div
@@ -32,7 +51,7 @@ export function ChannelSettingsScreen() {
                 <button
                   type="button"
                   data-ui="servers"
-                  aria-expanded="false"
+                  aria-expanded={menuOpen}
                   aria-label="서버 전환, 배틀그라운드"
                 >
                   <img className="sy-mark" src="/pingpong.svg" alt="PingPong" />
@@ -113,6 +132,10 @@ export function ChannelSettingsScreen() {
         </section>
         <section
           className="rg t-m sqr"
+          onClickCapture={() => {
+            // 편집기 버튼은 공통 시안 클릭 처리를 건너뛰므로 메뉴부터 닫는다.
+            if (read().menu) update({ menu: false });
+          }}
           data-k="pg.main"
           data-r="본문"
           style={{
@@ -137,7 +160,7 @@ export function ChannelSettingsScreen() {
                       <use href="/artwork.svg#g380a0dac06" />
                     </svg>
                   </button>
-                  <h1>{channel || "운영진"} 채널 권한</h1>
+                  <h1>{channel} 채널 권한</h1>
                   <span className="grow" />
                   <span className="esc">
                     <button
@@ -159,234 +182,19 @@ export function ChannelSettingsScreen() {
                   </span>
                   <PartyAccountTools />
                 </header>
-                <div className="se-b">
-                  <div className="set">
-                    <div className="grow">
-                      <p>비공개 채널</p>
-                      <p className="mut sm">
-                        아래에 없는 사람은 초대 링크가 있어도 들어올 수
-                        없습니다.
-                      </p>
-                    </div>
-                    <button
-                      className="sw"
-                      type="button"
-                      role="switch"
-                      aria-checked="true"
-                      aria-label="비공개 채널"
-                    />
-                  </div>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "240px 1fr",
-                      rowGap: "40px",
-                      columnGap: "40px",
-                    }}
-                  >
-                    <div>
-                      <div className="row" style={{ marginBottom: "8px" }}>
-                        <p className="h2 grow">역할과 멤버</p>
-                        <button className="ib" type="button" aria-label="추가">
-                          <svg
-                            className="ic"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <use href="/artwork.svg#gf1600a2ef8" />
-                          </svg>
-                        </button>
-                      </div>
-                      <ul>
-                        <li>
-                          <button className="ch on" type="button">
-                            <span
-                              className="dot"
-                              style={{ "--h": "var(--hue-1)" } as CSSProperties}
-                            />
-                            <span className="t">운영진</span>
-                          </button>
-                        </li>
-                        <li>
-                          <button className="ch" type="button">
-                            <span
-                              className="dot"
-                              style={{ "--h": "var(--hue-0)" } as CSSProperties}
-                            />
-                            <span className="t">개발자</span>
-                          </button>
-                        </li>
-                        <li>
-                          <button className="ch" type="button">
-                            <span
-                              className="dot"
-                              style={{ "--h": "var(--hue-5)" } as CSSProperties}
-                            />
-                            <span className="t">모두</span>
-                          </button>
-                        </li>
-                        <li>
-                          <button className="ch" type="button">
-                            <span className="av a20">
-                              <i
-                                style={
-                                  { "--h": "var(--hue-5)" } as CSSProperties
-                                }
-                              >
-                                <svg viewBox="0 0 40 40" aria-hidden="true">
-                                  <use href="/artwork.svg#g45b96cb08a" />
-                                </svg>
-                              </i>
-                            </span>
-                            <span className="t">민재</span>
-                          </button>
-                        </li>
-                      </ul>
-                    </div>
-                    <div>
-                      <p className="h2">운영진이 할 수 있는 일</p>
-                      <div className="set" style={{ minHeight: "52px" }}>
-                        <div className="grow">
-                          <p>채널 읽기</p>
-                        </div>
-                        <div className="seg">
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            막기
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            기본값
-                          </button>
-                          <button
-                            type="button"
-                            className="on"
-                            aria-pressed="true"
-                          >
-                            허용
-                          </button>
-                        </div>
-                      </div>
-                      <div className="set" style={{ minHeight: "52px" }}>
-                        <div className="grow">
-                          <p>메시지 쓰기</p>
-                        </div>
-                        <div className="seg">
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            막기
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            기본값
-                          </button>
-                          <button
-                            type="button"
-                            className="on"
-                            aria-pressed="true"
-                          >
-                            허용
-                          </button>
-                        </div>
-                      </div>
-                      <div className="set" style={{ minHeight: "52px" }}>
-                        <div className="grow">
-                          <p>음성 채널 접속</p>
-                        </div>
-                        <div className="seg">
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            막기
-                          </button>
-                          <button
-                            type="button"
-                            className="on"
-                            aria-pressed="true"
-                          >
-                            기본값
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            허용
-                          </button>
-                        </div>
-                      </div>
-                      <div className="set" style={{ minHeight: "52px" }}>
-                        <div className="grow">
-                          <p>발언</p>
-                        </div>
-                        <div className="seg">
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            막기
-                          </button>
-                          <button
-                            type="button"
-                            className="on"
-                            aria-pressed="true"
-                          >
-                            기본값
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            허용
-                          </button>
-                        </div>
-                      </div>
-                      <div className="set" style={{ minHeight: "52px" }}>
-                        <div className="grow">
-                          <p>메시지 관리</p>
-                        </div>
-                        <div className="seg">
-                          <button
-                            type="button"
-                            className="on"
-                            aria-pressed="true"
-                          >
-                            막기
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            기본값
-                          </button>
-                          <button
-                            type="button"
-                            className=""
-                            aria-pressed="false"
-                          >
-                            허용
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                <ChannelPermissionEditor
+                  key={channel}
+                  initial={examples.get(channel) ?? initial}
+                  targets={targets}
+                  owner={
+                    new URLSearchParams(window.location.search).get(
+                      "preview",
+                    ) !== "member"
+                  }
+                  save={async (settings) => {
+                    examples.set(channel, settings);
+                  }}
+                >
                   <div className="set far">
                     <div className="grow">
                       <p>채널 삭제</p>
@@ -410,16 +218,7 @@ export function ChannelSettingsScreen() {
                       채널 삭제
                     </button>
                   </div>
-                </div>
-                <div className="se-sv">
-                  <span className="grow t">저장하지 않은 변경이 있습니다.</span>
-                  <button className="btn qui" type="button">
-                    되돌리기
-                  </button>
-                  <button className="btn pri" type="button">
-                    변경 저장
-                  </button>
-                </div>
+                </ChannelPermissionEditor>
               </div>
             </div>
           </div>
