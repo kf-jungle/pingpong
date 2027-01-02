@@ -116,17 +116,19 @@ test("1대1 대화 메뉴는 요청한 때에만 화면 안에 열린다", async
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page).toHaveURL(/dm$/);
 });
-test("동의에서 목소리 등록을 선택하지 않으면 해당 단계를 건너뛴다", async ({
+test("가입 때 목소리 등록을 묻지 않고 세 번째 단계에서 홈으로 이동한다", async ({
   page,
 }) => {
   await page.goto("/screens/consent");
-  await expect(
-    page.getByRole("checkbox", { name: /목소리 등록/ }),
-  ).not.toBeChecked();
+  await expect(page.getByLabel("3단계 중 2단계")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /목소리 등록/ })).toHaveCount(
+    0,
+  );
   await page
     .getByRole("checkbox", { name: /음성 사용 및 AI 통역 처리/ })
     .click();
   await page.getByRole("button", { name: "다음" }).click();
+  await expect(page.getByLabel("3단계 중 3단계")).toBeVisible();
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () =>
       new MediaStream([

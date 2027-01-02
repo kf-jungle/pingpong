@@ -3,7 +3,7 @@
 API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준은 [`docs/api/`](../docs/api/README.md)의 API 명세다.
 
 - 파일 하나에 예시 하나를 둔다. 이벤트는 `participant.joined.json`처럼 `type`을 이름으로 쓴다.
-- 게임과 기본 용어 조회 응답 예시는 `glossary/`에 둔다.
+- 게임과 기본 용어 조회 응답, 저장한 용어집의 요청·응답 예시는 `glossary/`에 둔다.
 - 친구 요청·응답, 자동 수락과 파티 초대 요청, 차단 목록 예시는 [friend/](friend/)에 둔다.
 - 개인·그룹 DM을 만들고 조회하는 예시는 [dm/](dm/)에 둔다.
 - 방 초안과 초대 문구의 요청·응답 예시는 `agent/`에 둔다.
@@ -21,6 +21,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 [DM 파티 초대](websocket/room-invite.created.json)는 W12로 보내는 `ROOM_INVITE` 메시지다. [연동 기준](../docs/api/general/chat.md#room-invite)에 따라 초대 코드를 제외하고 저장 당시 상태만 담는다.
 
 [채널 메시지](websocket/message.created.json)와 [개인 멘션](websocket/mention.created.json)은 같은 글의 두 이벤트다. [알림 설정](account/notification-settings.response.json)에서 최신 순번을 얻어 [누락 조회](chat/recovery.response.json)와 비교한다. 테스트 전용 계정과 문장을 사용한다.
+
+[신고 접수 R116](../docs/api/rest.md#report-create)의 [계정](report/user.request.json) · [채팅 작성자](report/author.request.json) · [음성방 참여자](report/voice-participant.request.json) · [음성방 회원](report/voice.request.json) · [서버](report/server.request.json) · [메시지](report/message.request.json) 요청은 [201 응답](report/create.response.json) 형식을 쓴다. 신고 창을 연 회원 ID는 `expected_user_id`로 보낸다. 서버는 세션의 회원과 다르면 403으로 거절한다. 신고자 지정 필드(`reporter_id`), 메시지 원문과 작성자는 요청에 넣지 않는다. 중복이면 [409 응답](error.report_duplicate.json)을 보낸다.
 
 ## REST 공통 응답
 

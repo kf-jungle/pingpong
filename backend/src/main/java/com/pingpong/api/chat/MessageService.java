@@ -72,6 +72,8 @@ class MessageService {
     public Result send(String user, String channel, SendMessageRequest request) {
         String recipient = null;
         if (messages.lockDirect(channel)) {
+            // 비참여자에게는 없는 채널과 같은 오류를 돌려준다.
+            access.require(user, channel, ChannelPermission.READ);
             recipient =
                     access.deliveryPeer(user, channel)
                             .orElseThrow(() -> new ApiException(ErrorCode.CANNOT_MESSAGE));

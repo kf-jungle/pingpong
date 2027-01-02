@@ -45,6 +45,12 @@
   flex: 1;
   min-width: 0;
 }
+.server-members li .member-report {
+  flex: none;
+  width: 40px;
+  padding: 0;
+  color: var(--cr-muted);
+}
 .server-members .member-role {
   border-radius: 6px;
   padding: 4px 10px;

@@ -31,7 +31,7 @@ erDiagram
 - 새 서버의 처음 채널은 [ServerTemplate.java](../../backend/src/main/java/com/pingpong/api/server/ServerTemplate.java)가 정한다. 템플릿은 만들 때 한 번만 쓴다.
 - DM은 `server_id`를 비우고 `type`이 `direct`나 `group`인 `channels` 한 줄이다. 메시지는 채널과 DM을 가리지 않고 `channel_id`를 가리킨다.
 
-**접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 지금은 멤버가 읽고 쓰며 공지는 읽기만 한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. DM은 참여자만 읽고 쓴다. 1:1은 어느 한쪽이라도 차단하면 읽기만 되고 쓰기는 `CANNOT_MESSAGE`다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.
+**접근 확인**　[ChannelAccess.java](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java) 한 곳에서 읽기와 쓰기 권한을 확인한다. 역할 이름으로 확인하지 않는다. 서버 주인은 모든 권한을 항상 가지며 역할이나 채널별 설정으로 줄일 수 없다. 별도 설정이 없는 채널에서는 멤버가 읽고 쓰며 공지는 읽기만 한다. 설정이 있으면 [PP-104 채널 권한](permissions.md#pp-104)을 적용한다. 멤버가 아니거나 채널이 없으면 `FORBIDDEN`이다. DM은 참여자만 읽고 쓴다. 1:1은 어느 한쪽이라도 차단하면 읽기만 되고 쓰기는 `CANNOT_MESSAGE`다. 붙이는 예제는 [ChannelAccessTests.java](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)의 `messageExample`에 있다.
 
 **적용 순서**　이 테이블을 먼저 병합한다. 아래 세 작업은 서로 기다리지 않는다.
 

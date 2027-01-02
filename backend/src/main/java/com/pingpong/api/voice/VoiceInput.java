@@ -6,10 +6,10 @@ import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 
 // 동의와 녹음 길이는 JSON 타입이 정확히 일치해야 한다. 다른 API의 변환 규칙은 바꾸지 않는다.
-final class VoiceInput {
+public final class VoiceInput {
     private VoiceInput() {}
 
-    static final class Flag extends ValueDeserializer<Boolean> {
+    public static final class Flag extends ValueDeserializer<Boolean> {
         @Override
         public Boolean deserialize(JsonParser parser, DeserializationContext context) {
             return parser.getBooleanValue();

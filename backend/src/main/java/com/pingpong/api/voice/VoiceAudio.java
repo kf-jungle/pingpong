@@ -38,6 +38,34 @@ final class VoiceAudio {
             throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
     }
 
+    private static final int AUTOMATIC_SECONDS = 3;
+    static final long AUTOMATIC_BYTES = 44 + AUTOMATIC_SECONDS * 32000L;
+
+    static void validateAutomatic(byte[] wav) {
+        // 클라이언트의 선별 외에도 서버에서 3초 중 적어도 2초는 말소리 수준인지 확인한다.
+        if (wav.length != AUTOMATIC_BYTES) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+        var data = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
+        int audible = 0;
+        int frame = 320;
+        for (int pos = 44; pos < wav.length; pos += 2 * frame) {
+            long sum = 0;
+            long energy = 0;
+            int clips = 0;
+            for (int i = 0; i < frame; i++) {
+                int sample = data.getShort(pos + 2 * i);
+                sum += sample;
+                energy += sample * sample;
+                if (Math.abs(sample) >= 32440) clips++;
+            }
+            // 직류 오프셋이나 포화된 마이크를 말소리로 세지 않는다.
+            if (clips > 3) throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+            if (energy * frame - sum * sum >= 413L * 413 * frame * frame) audible++;
+        }
+        // 20ms 프레임 중 최소 2/3가 기준을 넘어야 한다.
+        if (audible * 3 < AUTOMATIC_SECONDS * 50 * 2)
+            throw new ApiException(ErrorCode.VOICE_SAMPLE_INVALID);
+    }
+
     // 20ms 단위로 -38 dBFS를 넘는 구간을 센다. 문구 일치나 화자 수를 판정하지 않는다.
     private static int firstSound(
             byte[] audio, int offset, int rate, int required, boolean consecutive) {

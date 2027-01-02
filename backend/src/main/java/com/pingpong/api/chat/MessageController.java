@@ -84,8 +84,8 @@ class MessageController {
             responseCode = "403",
             description =
                     """
-                    - `FORBIDDEN`: 공지 채널 등 쓰기 권한이 없음
-                    - `CANNOT_MESSAGE`: DM 상대에게 보낼 수 없음. 차단 여부는 알리지 않음\
+                    - `FORBIDDEN`: 없는 채널, DM 비참여자 또는 공지 채널 등 쓰기 권한이 없음
+                    - `CANNOT_MESSAGE`: DM 참여자가 상대에게 보낼 수 없음. 차단 방향은 알리지 않음\
                     """)
     @ApiResponse(responseCode = "413", description = "`FILE_TOO_LARGE`: 실제 업로드된 파일이 크기 한도 초과")
     @ApiResponse(

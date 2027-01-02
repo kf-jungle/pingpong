@@ -6,58 +6,12 @@
 .sc .gt.voice-enrollment > .gt-r {
   max-width: 100%;
 }
-.voice-lines {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.voice-lines li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--ln);
-}
-.voice-lines audio {
-  display: block;
-  max-width: 100%;
-  height: 32px;
-  margin-top: 8px;
-}
-.sc .gt.voice-enrollment label.row {
-  height: auto;
-  white-space: normal;
-  align-items: flex-start;
-}
-.sc .gt.voice-enrollment label.row > span,
-.sc .gt.voice-enrollment label.row > span .sm {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.voice-enrollment input[type="checkbox"] {
-  appearance: auto;
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
 @media (max-width: 700px) {
-  .sc .gt.voice-enrollment {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sc .gt.voice-enrollment > .gt-l {
     display: none;
   }
   .sc .gt.voice-enrollment > .gt-r {
     padding: 18px;
-  }
-  .voice-lines li,
-  .voice-enrollment .gt-f {
-    flex-wrap: wrap;
-  }
-  .voice-lines .grow {
-    flex-basis: 85%;
-    min-width: 0;
   }
 }
 
@@ -75,24 +29,13 @@
   min-height: 0;
   zoom: 1;
 }
-.voice-page .sc.v2 .gt-c.voice-enrollment {
+.sc.v2 .gt-c.wide.voice-enrollment {
   grid-template-columns: minmax(0, 784px);
   align-content: safe center;
 }
 .voice-page .sc.v2 .voice-enrollment > .gt-r {
   width: 100%;
   padding: clamp(16px, 4vw, 38px);
-}
-.voice-page .voice-enrollment .set {
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.voice-page .voice-enrollment .grow {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.voice-page .voice-enrollment .set > .grow {
-  flex-basis: 300px;
 }
 .voice-page .sc.v2 .pa-screen .pa-sheet {
   padding: clamp(16px, 4vw, 26px);
@@ -146,16 +89,6 @@
   white-space: normal;
   height: auto;
 }
-.voice-page .voice-enrollment .set .mut {
-  font-size: 14px;
-  font-weight: 400;
-  margin-bottom: 14px;
-}
-.voice-page .voice-enrollment .set audio {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-}
 @media (max-width: 700px) {
   .voice-page .voice-room-controls > * {
     flex-basis: 100%;
@@ -167,21 +100,19 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.voice-enrollment .voice-consent {
-  gap: 10px;
-  color: var(--st);
-  font-weight: 600;
-  line-height: 1.5;
-  cursor: pointer;
-}
-.voice-consent input {
-  accent-color: #7040de;
-  margin: 2px 0 0;
-}
-.sc .voice-enrollment .voice-retention {
-  margin: -10px 0 0 28px;
+.voice-enrollment .voice-retention {
+  display: flex;
+  align-items: center;
   text-align: left;
+  gap: 12px;
+}
+.sc .voice-enrollment .voice-retention p {
+  margin: 0;
+  font-size: 14px;
   line-height: 1.6;
+}
+.voice-retention .btn {
+  flex: none;
 }
 .voice-studio {
   padding: clamp(16px, 3vw, 24px);
@@ -190,49 +121,50 @@
   border: 1px solid color-mix(in srgb, #8757ff 23%, var(--bg));
   text-align: center;
 }
-.voice-guide {
-  font-size: 16px;
-  font-weight: 650;
-  color: var(--st);
-  margin-bottom: 4px;
+.voice-enrollment .voice-example {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
 }
-.voice-studio .voice-lines,
-.voice-script {
-  text-align: left;
-  margin: 16px auto;
-  padding: 0;
-  list-style: none;
-}
-.sc .voice-enrollment .voice-script {
-  margin: 18px auto 22px;
-  width: fit-content;
-}
-.voice-script li {
-  display: flex;
+.sc .voice-enrollment .voice-example-label,
+.sc .voice-enrollment .voice-suggest {
+  display: inline-flex;
   align-items: center;
-  gap: 14px;
-  padding: 5px 0;
-  color: var(--st);
-  font-size: clamp(16px, 3vw, 21px);
+  gap: 6px;
+  margin: 0;
+  color: #5830b3;
+  font-size: 14px;
+  line-height: 1.5;
   font-weight: 600;
 }
-.voice-number {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 700;
-  color: #6134ca;
-  background: #e9e1ff;
+.sc .voice-enrollment .voice-suggest {
+  background: transparent;
+  border: 0;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  cursor: pointer;
 }
-.voice-studio [aria-current="step"] .voice-number {
-  background: #6932df;
-  color: white;
+.sc .voice-enrollment .voice-suggest:enabled:hover {
+  background: #6932df12;
 }
-.voice-actions,
+.sc .voice-enrollment .voice-suggest:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.sc .voice-enrollment .voice-suggest:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.sc .voice-enrollment .voice-script {
+  margin: 0 auto;
+  color: var(--st);
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 600;
+  line-height: 1.55;
+  text-wrap: balance;
+}
 .voice-controls,
 .voice-monitor {
   display: flex;
@@ -241,19 +173,18 @@
   gap: 8px;
 }
 .voice-controls {
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 .voice-monitor {
-  width: min(100%, 330px);
+  width: min(100%, 290px);
   gap: 14px;
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.voice-wave,
-.voice-baseline {
+.voice-wave {
   flex: 1;
   height: 34px;
   display: flex;
@@ -266,12 +197,12 @@
   border-radius: 6px;
   background: currentColor;
 }
-.voice-baseline {
-  background: radial-gradient(circle, currentColor 1.4px, transparent 1.6px)
-    left center / 5px 4px repeat-x;
-}
 .sc .voice-enrollment .btn.voice-record {
-  min-width: 154px;
+  min-width: min(154px, 100%);
+  max-width: 100%;
+  padding: 10px 20px;
+  height: auto;
+  white-space: normal;
   min-height: 48px;
   border-radius: 24px;
   background: #6932df;
@@ -285,6 +216,9 @@
 }
 .sc .voice-enrollment .btn.voice-record[data-recording="true"] {
   background: #c52841;
+}
+.sc .voice-enrollment .btn.voice-record[data-recording="true"]:enabled:hover {
+  background: #a31e33;
 }
 .sc .voice-enrollment .btn.voice-record:disabled {
   opacity: 0.65;
@@ -301,19 +235,40 @@
   margin: 0;
   flex-wrap: wrap;
 }
-.voice-enrollment .gt-f > .col {
-  margin-right: auto;
-  align-items: flex-start;
-  max-width: 100%;
+@media (max-width: 480px) {
+  /* 예시가 한 줄과 두 줄 사이를 오갈 때 다음 문장 버튼을 같은 자리에 둔다. */
+  .voice-enrollment .voice-script {
+    display: grid;
+    align-items: center;
+    min-block-size: 2lh;
+  }
+}
+@media (max-height: 620px) and (max-width: 480px) {
+  .sc.v2 .gt-c.wide.voice-enrollment {
+    padding-block: 8px;
+  }
+  .sc.v2 .voice-enrollment .gt-in {
+    gap: 10px;
+  }
+  .voice-enrollment .voice-studio {
+    padding: 10px;
+  }
+  .voice-enrollment .voice-example {
+    margin-bottom: 6px;
+    gap: 2px;
+  }
+  .voice-studio [role="status"] {
+    margin-top: 6px;
+  }
+  .voice-page .voice-enrollment .gt-f {
+    justify-content: flex-end;
+  }
 }
 @media (max-width: 700px) {
   .voice-controls {
     gap: 10px;
   }
-  .voice-studio .voice-lines .grow {
-    flex: 1 1 calc(100% - 40px);
-  }
-  .voice-actions {
-    margin-left: auto;
+  .voice-enrollment .voice-retention {
+    flex-wrap: wrap;
   }
 }
