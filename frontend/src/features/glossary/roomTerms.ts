@@ -18,6 +18,8 @@ export type RoomTermInput = {
   allGames?: boolean;
   /** 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 서버가 저장하지 않는다. */
   game: string;
+  /** 팀원을 부르는 별명이면 그 사람. 번역은 서버가 닉네임으로 채운다. */
+  aliasParticipantId?: string;
 };
 
 export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
@@ -52,6 +54,7 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
       old_translations: term.oldTranslations,
       all_games: term.allGames,
       game: term.game,
+      alias_participant_id: term.aliasParticipantId,
     },
   });
 }
@@ -70,7 +73,10 @@ const defaultTermSchema = z
     translations: v.translations,
   }));
 /** 기본 용어. 방 용어도 이 값을 모두 갖는다. */
-export type GlossaryTerm = z.infer<typeof defaultTermSchema>;
+export type GlossaryTerm = z.infer<typeof defaultTermSchema> & {
+  /** 방 용어에만 있다. 팀원을 부르는 별명이면 그 사람의 닉네임 */
+  aliasOf?: string | null;
+};
 
 export const defaultTermsKey = (game: string, map: string | null) => [
   "default-terms",
@@ -195,6 +201,8 @@ export function saveErrorMessage(error: unknown): string {
       return "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임에서 쓸 용어가 맞으면 다시 저장해 주세요.";
     case "INVALID_REQUEST":
       return "용어와 번역을 다시 확인해 주세요.";
+    case "NOT_FOUND":
+      return "방금 방에서 나간 사람이에요. 다른 사람을 골라 주세요.";
     case "ROOM_TOKEN_INVALID":
       return roomEnded;
     case "INTERNAL_ERROR":

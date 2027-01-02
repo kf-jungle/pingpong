@@ -1,5 +1,6 @@
 package com.pingpong.api.websocket;
 
+import com.pingpong.api.agent.AgentConfirmRequest;
 import com.pingpong.api.agent.AgentReply;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.call.InterpretationStatus;
@@ -111,6 +112,14 @@ public class RoomEventPublisher {
         sendToSessions(
                 registry.sessionsForParticipant(roomId, participantId),
                 new WsMessage<>("agent.reply", reply));
+    }
+
+    /** 실행해도 되는지는 명령한 사람에게만 묻는다. */
+    public void publishAgentConfirmRequest(
+            String roomId, String participantId, AgentConfirmRequest request) {
+        sendToSessions(
+                registry.sessionsForParticipant(roomId, participantId),
+                new WsMessage<>("agent.confirm_request", request));
     }
 
     /** 명령한 사람의 화면에만 실행을 요청한다. 받은 화면이 없으면 거짓이다. */

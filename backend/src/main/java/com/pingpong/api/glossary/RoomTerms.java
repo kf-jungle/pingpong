@@ -67,9 +67,11 @@ class RoomTerms {
         return jdbc.sql(
                         """
                         INSERT INTO room_terms
-                            (room_id, created_by, game, source_text, source_lang, meaning, translations)
+                            (room_id, created_by, game, source_text, source_lang, meaning, translations,
+                             alias_nickname, alias_user_id)
                         VALUES (:room, :participant, :game, :text, :lang,
-                            nullif(CAST(:meaning AS text), ''), CAST(:translations AS jsonb))
+                            nullif(CAST(:meaning AS text), ''), CAST(:translations AS jsonb),
+                            :nickname, :user)
                         RETURNING *
                         """)
                 .param("room", roomId)
@@ -79,27 +81,33 @@ class RoomTerms {
                 .param("lang", term.sourceLang())
                 .param("meaning", term.meaning())
                 .param("translations", json.writeValueAsString(term.translations()))
+                .param("nickname", term.aliasOf() == null ? null : term.aliasOf().nickname())
+                .param("user", term.aliasOf() == null ? null : term.aliasOf().userId())
                 .query(this::toRoomTerm)
                 .single();
     }
 
-    /** 보낸 언어의 번역만 덮어쓴다. 뜻이 null 이면 전에 쓴 뜻을 남기고 빈 글자면 지운다. 등록자는 바꾸지 않는다. */
+    /** 번역과 별명의 주인은 보낸 것으로 바꾼다. 뜻이 null 이면 전에 쓴 뜻을 남기고 빈 글자면 지운다. 등록자는 바꾸지 않는다. */
     RoomTerm update(
             String termId,
             @Nullable String game,
             @Nullable String meaning,
-            Map<String, String> translations) {
+            Map<String, String> translations,
+            TermEntry.@Nullable AliasOwner aliasOf) {
         return jdbc.sql(
                         """
                         UPDATE room_terms SET game = :game,
                             meaning = nullif(coalesce(CAST(:meaning AS text), meaning), ''),
-                            translations = translations || CAST(:translations AS jsonb)
+                            translations = CAST(:translations AS jsonb),
+                            alias_nickname = :nickname, alias_user_id = :user
                         WHERE term_id = :term RETURNING *
                         """)
                 .param("term", termId)
                 .param("game", game)
                 .param("meaning", meaning)
                 .param("translations", json.writeValueAsString(translations))
+                .param("nickname", aliasOf == null ? null : aliasOf.nickname())
+                .param("user", aliasOf == null ? null : aliasOf.userId())
                 .query(this::toRoomTerm)
                 .single();
     }

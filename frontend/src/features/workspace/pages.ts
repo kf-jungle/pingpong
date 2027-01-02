@@ -276,8 +276,6 @@ export const panels = {
   },
   "server-options": {
     title: "서버 설정 및 규칙",
-    fields: ["서버 이름", "서버 소개", "서버 규칙"],
-    submit: "저장",
     links: [
       "server-invites",
       "glossary",

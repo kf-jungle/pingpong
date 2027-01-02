@@ -620,4 +620,30 @@ class GlossarySetTests {
         change("r_a/g_1", body).andExpect(status().isUnprocessableContent());
         assertThat(state("r_a").get("version").asInt()).isZero();
     }
+
+    @Test
+    @DisplayName("별명의 주인도 함께 저장하고, 불러온 방에 그 회원이 있으면 지금 닉네임으로 통역한다")
+    void keepsAliasOwner() throws Exception {
+        inRoom(
+                        "r_a/g_1",
+                        post(path("r_a/g_1", "/glossary"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"source_text\":\"찬영\",\"source_lang\":\"ko\",\"translations\":{},\"alias_participant_id\":\"p_r_a_g_2\"}"))
+                .andExpect(status().isCreated());
+        var set = saved(save("g_1", "r_a", "우리 별명", "gs_s"));
+        var words = read(send("g_1", get(SETS + "/" + set)));
+        assertThat(words.at("/items/0/alias_of").asString()).isEqualTo("플레이어");
+        assertThat(words.toString()).doesNotContain("g_2");
+
+        join("r_b", "g_2", false);
+        db.sql("UPDATE participants SET nickname = '새 이름' WHERE participant_id = 'p_r_b_g_2'")
+                .update();
+        load("r_b/g_3", set).andExpect(status().isOk());
+
+        var terms = read(inRoom("r_b/g_3", get(path("r_b/g_3", "/glossary"))));
+        assertThat(terms.at("/items/0/alias_of").asString()).isEqualTo("새 이름");
+        assertThat(terms.at("/items/0/translations/en").asString()).isEqualTo("새 이름");
+        assertThat(redis.opsForValue().get("room:r_b:glossary:v2")).contains("새 이름");
+    }
 }

@@ -7,6 +7,18 @@ type Word = { sourceLang: Language; sourceText: string };
 
 // 서버와 워커는 띄어쓰기와 대소문자만 다르면 같은 용어로 본다.
 const plain = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+// 받침과 다음 글자의 첫소리는 같은 자판이다. 차례대로 짝지었다.
+const finals = [..."악앆안앋알암압앗았앙앚앛앜앝앞앟"].map(
+  (syllable) => syllable.normalize("NFD")[2],
+);
+const starts = [..."가까나다라마바사싸아자차카타파하"].map(
+  (syllable) => syllable.normalize("NFD")[0],
+);
+/** 글자를 누른 순서대로 푼다. “하늘”을 치는 사이의 “ㅎ”과 “한”으로도 찾을 수 있다. */
+export const typed = (text: string) =>
+  [...plain(text).normalize("NFKD")]
+    .map((letter) => starts[finals.indexOf(letter)] ?? letter)
+    .join("");
 export const isSameWord = (a: string, b: string) => plain(a) === plain(b);
 export const wordKey = ({ sourceLang, sourceText }: Word) =>
   sourceLang + ":" + plain(sourceText);
@@ -51,6 +63,10 @@ export function openingTarget(
   return written ?? usual;
 }
 
+/** 지금 쓰는 번역. 별명의 번역은 그 사람의 닉네임이라, 별명을 용어로 바꿀 때 이어 쓰지 않는다. */
+export const writtenIn = (term: Draft["seen"], lang: Language) =>
+  (!term?.aliasOf && term?.translations[lang]) || "";
+
 export const languageNames = {
   ko: "한국어",
   en: "영어",
@@ -76,12 +92,14 @@ export type Draft = {
   targetLang: Language;
   translation: string;
   meaning: string;
+  /** 별명 태그를 골랐다. 누구인지 고르기 전이면 안이 비어 있다. */
+  alias?: { participantId?: string };
   /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
   allGames?: boolean;
   /** 처음 펼쳤을 때의 뜻. 사용자가 뜻을 바꿨는지 가린다. */
   openedMeaning: string;
   /** 화면에 보여 준 지금 값. 번역은 저장할 때 서버의 값과 비교한다. */
-  seen?: Pick<GlossaryTerm, "translations" | "meaning">;
+  seen?: Pick<GlossaryTerm, "translations" | "meaning" | "aliasOf">;
   /** AI가 만든 번역을 손대지 않은 상태 */
   fromAi?: boolean;
   /** 저장하려다 다른 사람이 바꾼 것을 알았다. 지금 값을 보여 준다. */
@@ -119,7 +137,8 @@ export function toRows(
         lead,
         side: translated
           ? term.sourceText
-          : (reader && term.translations[reader]) ||
+          : term.aliasOf ||
+            (reader && term.translations[reader]) ||
             Object.values(term.translations).join(" · "),
         letter: letterOf(lead),
       };

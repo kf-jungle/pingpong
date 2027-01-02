@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Bot } from "lucide-react";
-import { useRoomSession } from "../room/roomSession";
+import { languageNames } from "../glossary/termList";
+import { langSchema } from "../room/roomSchemas";
+import { answerAgentConfirm, useRoomSession } from "../room/roomSession";
 import "./agentReply.css";
 
 const SHOW_MS = 6000;
@@ -20,15 +22,85 @@ export function AgentReplyNotice() {
     return () => clearTimeout(timer);
   }, [reply]);
   const text = reply !== hidden && reply?.text;
-  // 화면 낭독기가 나중에 들어온 글을 읽도록 자리는 늘 둔다.
+
+  const asked = useRoomSession((s) => s.agentConfirm);
+  const [hiddenId, setHiddenId] = useState<string>();
+  const { commandId, answered } = asked ?? {};
+  useEffect(() => {
+    if (!commandId) return;
+    const timer = setTimeout(() => setHiddenId(commandId), ASK_MS);
+    return () => clearTimeout(timer);
+  }, [commandId, answered]);
+  const confirm = asked?.commandId === hiddenId ? null : asked;
   return (
-    <div className="agent-reply-area" role="status">
-      {text && (
-        <p className="agent-reply">
-          <Bot size={18} aria-hidden="true" />
-          {text}
-        </p>
-      )}
+    <div className="agent-reply-area">
+      {confirm && <TermConfirm confirm={confirm} />}
+      {/* 화면 낭독기가 나중에 들어온 글을 읽도록 자리는 늘 둔다. */}
+      <div role="status">
+        {text && (
+          <p className="agent-reply">
+            <Bot size={18} aria-hidden="true" />
+            {text}
+          </p>
+        )}
+        {confirm && !confirm.answered && (
+          <span className="sr-only">용어를 바꿀지 확인해 주세요.</span>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** 말로 바꾸려는 용어를 저장해도 되는지 묻는다. “응”이라고 말해도 된다. */
+function TermConfirm({
+  confirm,
+}: {
+  confirm: NonNullable<
+    ReturnType<typeof useRoomSession.getState>["agentConfirm"]
+  >;
+}) {
+  const { commandId, sourceText, oldMeaning, newMeaning, translations } =
+    confirm;
+  return (
+    <section className="agent-confirm" aria-label="용어 바꾸기 확인">
+      <p className="agent-confirm-term">
+        <b>{sourceText}</b>
+        <span aria-hidden="true">→</span>
+        <span className="sr-only">의 뜻을 </span>
+        <b>{newMeaning}</b>
+      </p>
+      {oldMeaning && <p>지금 뜻: {oldMeaning}</p>}
+      {translations ? (
+        <dl>
+          {langSchema.options
+            .filter((lang) => translations[lang])
+            .map((lang) => (
+              <div key={lang}>
+                <dt>{languageNames[lang]}</dt>
+                <dd lang={lang}>{translations[lang]}</dd>
+              </div>
+            ))}
+        </dl>
+      ) : (
+        <p>번역을 만들고 있어요.</p>
+      )}
+      <div className="agent-confirm-actions">
+        <button
+          type="button"
+          disabled={confirm.answered}
+          onClick={() => answerAgentConfirm(commandId, false)}
+        >
+          그대로 두기
+        </button>
+        <button
+          type="button"
+          className="agent-confirm-yes"
+          disabled={confirm.answered}
+          onClick={() => answerAgentConfirm(commandId, true)}
+        >
+          이 방에서 쓰기
+        </button>
+      </div>
+    </section>
   );
 }

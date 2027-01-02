@@ -110,4 +110,25 @@ class VoiceAnswerTests {
         assertThat(VoiceAnswer.read("취소", players)).isInstanceOf(VoiceAnswer.Cancelled.class);
         assertThat(VoiceAnswer.read("2번", players)).isEqualTo(new VoiceAnswer.Picked(List.of(2)));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"응", "응.", "네!", "그래", "맞아요", "바꿔 줘", "Yes.", "okay", "はい", "好的"})
+    @DisplayName("저장해도 되는지 물은 뒤의 승낙을 알아듣는다")
+    void readsYes(String text) {
+        assertThat(VoiceAnswer.readYesNo(text)).hasValue(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"아니", "아니야", "취소", "하지 마", "싫어", "No!", "いいえ", "不要"})
+    @DisplayName("저장해도 되는지 물은 뒤의 거절을 알아듣는다")
+    void readsNo(String text) {
+        assertThat(VoiceAnswer.readYesNo(text)).hasValue(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"어!", "응 뒤에 적!", "right", "네 번째 집", "아니 저기 적 있어", ""})
+    @DisplayName("급한 말이나 답이 섞인 대화는 저장하라는 답으로 보지 않는다")
+    void ignoresTalkAfterAskingToSave(String text) {
+        assertThat(VoiceAnswer.readYesNo(text)).isEmpty();
+    }
 }

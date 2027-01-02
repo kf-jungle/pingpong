@@ -180,32 +180,64 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
 | P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
 | P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
-| P1 | PATCH | `/servers/{server_id}` | 이름·대표 게임·공개 범위 수정 | Owner |
-| P1 | POST | `/servers/{server_id}/join` | 공개 서버 가입. 비공개이면 `NOT_FOUND` | User |
-| P1 | GET | `/discover/servers` | 공개 서버 검색. `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
+| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
+| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
+| P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
 채널에 별도 설정이 있으면 서버 멤버 기본값보다 [채널별 권한 규칙](../features/permissions.md#pp-104)을 우선한다([N11 합의](../agreements/README.md#history)). 서버 채널에서 메시지를 보내려면 읽기와 쓰기가 모두 허용되어야 한다. 두 권한은 각각 합산하므로 서로 다른 역할에서 받아도 된다.
 
 <a id="channel-permission-proposal"></a>
 
-**채널 권한 설정 (R065·R066, 백엔드 검증용)**
+**채널 권한 설정 (R065·R066, 화면 10.13)**
 
-`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 아래는 구현한 형식이며 웹 연동·운영 전환은 보류한다.
+`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 웹은 501을 받으면 편집을 열지 않는다. PP-105에서 채널 목록 숨김을 연결할 때까지 운영 활성화는 보류한다.
 
 - 서버는 채널에서 서버와 소유자를 확인한다. 회원 세션이 없으면 401 `LOGIN_REQUIRED`, 소유자가 아니거나 채널이 없으면 403 `FORBIDDEN`이다. 음성 채널·DM, 접속·발언 규칙이 섞인 채널도 403으로 거절하며 저장값을 건드리지 않는다.
 - GET은 200과 함께 `channel_id`(문자열), `configured`(설정 존재), `is_private`(비공개 여부), `rules`(배열), `version`(현재 설정을 나타내는 문자열)을 반환한다. 미설정은 두 불리언이 false이고 규칙은 빈 배열이다.
 - PUT은 직전 GET 또는 PUT의 `version`과 `operation`을 받는다. 성공하면 200과 함께 GET과 같은 형식으로 저장 결과를 돌려준다. 요청에 서버 ID나 소유자 ID는 보내지 않는다.
 - [replace](../../contracts/server/channel-permissions.request.json)는 `is_private`(boolean), `rules`도 필수다. 목록 전체를 교체한다. 소유자 외의 멤버는 동작마다 개인 → 역할·관리자 → 전체 멤버 순서로 검사한다. 생략한 대상은 다음 단계로 넘어가며, 일치하는 규칙이 끝까지 없으면 거절한다. 일반 채널도 설정이 있는 동안에는 서버 기본값을 적용하지 않는다. 빈 배열은 소유자만 허용한다. 비공개 해제만으로 전체 멤버에게 열리지 않는다.
-- 예를 들어 일반 채널에서 특정 멤버의 쓰기만 막으려면 전체 멤버의 읽기·쓰기 허용과 해당 개인의 쓰기 거부를 함께 저장한다. 개인의 쓰기 거부만 저장하면 다른 멤버의 읽기까지 막힌다.
+- 예를 들어 일반 채널에서 특정 멤버의 쓰기만 막으려면 전체 멤버의 읽기·쓰기 허용과 해당 개인의 쓰기 거부를 함께 저장한다. 개인의 쓰기 거부만 저장하면 다른 멤버의 읽기까지 막힌다. 화면은 처음 예외를 편집할 때 기존 전체 멤버 허용을 포함한다. 문자 채널은 읽기와 쓰기, 공지 채널은 읽기만 해당한다.
 - [reset](../../contracts/server/channel-permissions.reset.request.json)은 `operation`과 `version`만 받는다. 일반 채널은 미설정으로 돌아간다. 비공개 채널은 비공개 상태와 빈 규칙을 유지한다.
 - 각 규칙은 `action`(read/write), `audience`(everyone/admin/role/user), `target_id`(role·user는 해당 서버의 역할·회원 ID, everyone·admin은 명시적 null), `allowed`(boolean)를 모두 포함한다. [응답 예시](../../contracts/server/channel-permissions.response.json)의 규칙은 동작·대상 종류·ID 순으로 정렬한다.
 - 같은 대상·동작의 중복, 비공개 전체 허용, 소속이 다른 대상, 필드 누락·추가·타입 오류는 422 `INVALID_REQUEST`다. 저장 상태와 버전이 다르면 409 [`CHANNEL_PERMISSIONS_CHANGED`](../../contracts/error.channel_permissions_changed.json)다. GET으로 최신 설정과 차이를 확인한 뒤 다시 저장한다. 응답이 유실돼도 이전 요청을 자동으로 덮어쓰지 않는다.
 
-**공개·공식 서버 (P1)**
+<a id="public-servers"></a>
 
+### 공개·공식 서버 (P1)
+
+- 서버는 비공개로 시작하고 소유자만 공개로 바꿈. 공개 서버는 로그인한 회원 누구나 찾아 초대 없이 가입
 - 공식 표시(`official`)는 소유자의 `account_type`이 `business`이고 서버의 `visibility`가 `public`일 때 자동으로 붙음. 요청으로 바꿀 수 없음
-- `account_type`은 서비스 운영자만 변경
+- `account_type`은 서비스 운영자만 변경. 바꾸는 API는 없고 [DB에서 직접 바꿈](../architecture/server-channels.md#pp-106)
 - 파티의 `server_id`는 모집하는 장소를 뜻함. 파티는 서버에 속하지 않음
+
+**R069** 소유자가 [바꿀 값만](../../contracts/server/update.request.json) 보낸다. 200과 [바뀐 `Server`](../../contracts/server/update.response.json)를 받는다.
+
+| 필드 | 형식 | 의미 |
+|---|---|---|
+| `name` | 문자열 | 서버 이름. 만들 때와 같은 규칙 |
+| `game` | 문자열 또는 null | 대표 게임 키(`GET /games`). null이면 지운다 |
+| `visibility` | 문자열 | `public`, `private`. 비공개로 돌려도 이미 들어온 멤버는 남는다 |
+
+소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
+
+**R070** 가입 확인 창을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+
+**R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
+
+| 쿼리 | 의미 |
+|---|---|
+| `q` | 서버 이름에 들어 있는 글자. 대소문자를 가리지 않는다 |
+| `game` | 대표 게임 키. 없는 게임이면 422 `INVALID_REQUEST` |
+| `official` | `true`이면 공식 서버만, `false`이면 공식이 아닌 서버만 |
+
+| 응답 필드 | 형식과 의미 |
+|---|---|
+| `server_id`, `name` | 서버 ID와 이름 |
+| `game` | 대표 게임 키. 고르지 않았으면 null |
+| `visibility` | 항상 `public` |
+| `official` | 공식 표시 |
+| `member_count` | 소유자를 포함한 멤버 수 |
+| `langs` | 멤버가 계정에 정한 말하기 언어. 쓰는 사람이 많은 순서이며 정한 사람이 없으면 빈 배열 |
 
 ## 7. 멤버 · 역할
 
@@ -425,7 +457,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v4"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v5"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티
@@ -437,7 +469,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - **게스트를 내보내면** 초대 링크와 이미 발급한 6자리 코드를 모두 교체한다. 기존 초대를 받은 다른 사람도 새 초대가 필요하다. 새 초대를 받은 게스트는 다시 입장할 수 있다.
 - 내보낸 사람의 `room_token`을 무효로 하고 LiveKit 연결도 끊는다. 방에는 `participant.left`(`reason: removed`)로 알린다.
 - 정원 확인과 입장은 한 번에 처리해, 동시에 들어와도 정원을 넘지 않게 한다.
-- 공개 서버 검색과 가입은 P1이다. 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다.
+- 공개 파티에 입장해도 상시 서버에는 자동 가입되지 않는다. 서버는 [공개 서버 검색](#public-servers)으로 따로 가입한다.
 - P1에서 `POST /rooms`에 `server_id`(생략 가능)를, 목록 항목에 `server`(`server_id`, `name`, `official`)를 추가한다. 그 서버의 멤버만 지정할 수 있고 비공개 서버는 지정할 수 없다.
 - 이름 구분: `invite_code`는 방을 만들 때 발급하는 링크 코드, `room_code`는 6자리 코드다.
 
@@ -452,20 +484,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
   "capacity": 4,
   "langs": ["ko", "en"],
   "invite_code": "k7Qx2m"
-}
-```
-
-`GET /discover/servers` 응답의 항목 (P1)
-
-```json
-{
-  "server_id": "s_2",
-  "name": "배틀그라운드 공식",
-  "game": "pubg",
-  "visibility": "public",
-  "official": true,
-  "member_count": 312,
-  "langs": ["ko", "en", "ja"]
 }
 ```
 
@@ -682,7 +700,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 }
 ```
 
-`has_password`는 내 정보에만 포함. P1에서 `account_type`(`personal`, `business`) 추가.
+`has_password`는 내 정보에만 포함. `account_type`(`personal`, `business`)은 DB에만 있고, 쓰는 화면이 생기면 추가.
 
 ## 14. REST API가 없는 기능
 
@@ -774,7 +792,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - 서버 나가기·삭제가 기능 목록에 없음
 - P0 권한은 Owner와 Member 2단계로 시작 (역할은 P1)
-- 기업 회원 확인 절차. 처음에는 운영자가 DB에서 직접 변경 (제안)
+- 게임사 계정인지 확인하는 절차. 지금은 운영자가 확인하고 [DB에서 직접 변경](../architecture/server-channels.md#pp-106)
 
 **멤버 · 역할**
 
