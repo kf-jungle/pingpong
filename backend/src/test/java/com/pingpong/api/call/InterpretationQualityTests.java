@@ -104,7 +104,19 @@ class InterpretationQualityTests {
         assertThat(quality.summarize("r_1"))
                 .containsExactly(
                         new RoomMetricsResponse.Direction(
-                                Lang.KO, Lang.EN, 11, 12, 1, 0, 1, 1500, 3000));
+                                Lang.KO,
+                                Lang.EN,
+                                11,
+                                12,
+                                1,
+                                0,
+                                1,
+                                1500,
+                                3000,
+                                // 통역음을 내보냈는데 기기의 답이 없는 말은 모두 미보고다.
+                                new RoomMetricsResponse.Playback(
+                                        0, null, null, false, 0, null, null, false, 0, 12, 0, 0, 0,
+                                        0)));
 
         db.update("DELETE FROM rooms WHERE room_id = 'r_1'");
         assertThat(
