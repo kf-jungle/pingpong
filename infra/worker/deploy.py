@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NoReturn
 
 # 서버에서는 -I로 사용자 검색 경로를 끄고 관리자가 설치한 코드만 불러온다.
 if __name__ == "__main__":
@@ -143,6 +144,12 @@ def in_call() -> bool:
         connection.close()
 
 
+def defer() -> NoReturn:
+    print("통화 중이라 워커를 교체하지 않았습니다.", file=sys.stderr)
+    # 배포를 요청한 쪽은 출력을 읽지 않으므로 종료 코드로 구분한다.
+    sys.exit(os.EX_TEMPFAIL)
+
+
 def start() -> None:
     for unit in (CONFIG, WORKER):
         try:
@@ -209,6 +216,9 @@ def deploy(expected: str, *, during_call: bool = False) -> None:
     if previous.name.startswith(f"worker-{expected}-") and healthy():
         print("동일한 워커가 이미 실행 중입니다.")
         return
+    # 통화 중인 서버에서 설치하면 통역이 느려질 수 있어 내려받기 전에도 확인한다.
+    if not during_call and in_call():
+        defer()
     RELEASES.mkdir(exist_ok=True)
     candidate = Path(tempfile.mkdtemp(prefix=f"worker-{expected}-", dir=RELEASES))
     try:
@@ -223,12 +233,11 @@ def deploy(expected: str, *, during_call: bool = False) -> None:
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         shutil.rmtree(candidate)
         raise
-    # 통화가 끝나기를 기다리지 않는다. SSM 제한 시간 720초를 설치와 복구가 모두 쓸 수 있다.
+    # 설치하는 동안 통화가 시작됐을 수 있다. 통화가 끝나기를 기다리지 않는다. SSM 제한 시간
+    # 720초를 설치와 복구가 모두 쓸 수 있다.
     if not during_call and in_call():
         shutil.rmtree(candidate)
-        print("통화 중이라 워커를 교체하지 않았습니다.", file=sys.stderr)
-        # 배포를 요청한 쪽은 출력을 읽지 않으므로 종료 코드로 구분한다.
-        sys.exit(os.EX_TEMPFAIL)
+        defer()
     activate(candidate, previous)
     # 새 버전과 이전 버전만 유지한다. 최초 설치본은 별도 경로에 둔다.
     for old in RELEASES.glob("worker-*"):

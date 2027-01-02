@@ -3,8 +3,8 @@ Description=PingPong LiveKit interpretation worker
 Wants=network-online.target pingpong-worker-config.service
 After=network-online.target pingpong-worker-config.service
 ConditionPathExists=/opt/pingpong/worker-current/interpretation/worker.py
-StartLimitIntervalSec=300
-StartLimitBurst=10
+# 계속 실패해도 꺼진 채 남지 않고 아래 간격으로 다시 켠다.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -14,11 +14,11 @@ WorkingDirectory=/opt/pingpong/worker-current
 ExecCondition=/opt/pingpong/worker-current/.venv/bin/python -s -B -c "from redis.asyncio import Redis; from livekit.agents import AgentServer"
 ExecStart=/usr/bin/python3.12 -I -B /opt/pingpong/infra/parameters.py worker -- /opt/pingpong/worker-current/.venv/bin/python -s -B -m interpretation.worker start
 Restart=on-failure
-# 첫 번째는 2초 뒤에 켜고 실패할수록 4.7초, 11초, 25.6초, 60초로 늘린다. 계속 실패해도 5분에
-# 9번이라 위의 제한(10번)에 걸려 꺼진 채 남지 않는다. systemd 254 이상이 필요하다.
+# 첫 번째는 2초 뒤에 켜고 꺼질 때마다 3.6초, 6.3초, 11.2초, 20초로 늘린다. 이 횟수는 오래 정상으로
+# 돌아도 배포나 재부팅 전까지 쌓이므로 최댓값을 짧게 둔다. systemd 254 이상이 필요하다.
 RestartSec=2
 RestartSteps=4
-RestartMaxDelaySec=60
+RestartMaxDelaySec=20
 TimeoutStopSec=60
 KillMode=mixed
 LimitCORE=0
