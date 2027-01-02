@@ -1427,7 +1427,7 @@ test("영어로 말하는 참여자에게는 영어를 먼저, ABC순으로 보�
   expect(field("영어 번역").value).toBe("airdrop");
 });
 
-test("별명 태그를 켜면 사람만 고르고, 번역은 서버가 닉네임으로 채운다", async () => {
+test("별명 태그를 고르면 사람만 찾아 고르고, 번역은 서버가 닉네임으로 채운다", async () => {
   const person = (participantId: string, number: number, nickname: string) => ({
     participantId,
     number,
@@ -1457,22 +1457,41 @@ test("별명 태그를 켜면 사람만 고르고, 번역은 서버가 닉네임
     await startAdding();
     change("한국어 용어", "찬영");
     change("영어 번역", "Chan-young");
-    const tag = () => screen.getByRole("button", { name: "별명" });
-    fireEvent.click(tag());
-    expect(tag().getAttribute("aria-pressed")).toBe("true");
+    const tag = (name: string) =>
+      screen.getByRole<HTMLInputElement>("radio", { name });
+    const owner = () =>
+      screen.getByRole<HTMLInputElement>("combobox", { name: "누구의 별명" });
+    const found = () =>
+      screen.queryAllByRole("option").map((it) => it.textContent);
+    expect(tag("단어").checked).toBe(true);
+    fireEvent.click(tag("별명"));
     expect(screen.queryByLabelText("영어 번역")).toBeNull();
-    // 잘못 눌렀다가 꺼도 적던 번역은 남는다.
-    fireEvent.click(tag());
+    // 잘못 눌렀다가 돌아와도 적던 번역은 남는다.
+    fireEvent.click(tag("단어"));
     expect(field("영어 번역").value).toBe("Chan-young");
-    fireEvent.click(tag());
+    fireEvent.click(tag("별명"));
     submit();
     expect(screen.getByText("누구인지 골라 주세요.")).toBeTruthy();
     expect(saves()).toHaveLength(0);
 
-    // 닉네임이 같은 두 사람을 가려서 고를 수 있다.
-    expect(screen.getByRole("radio", { name: "3번 밤티" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "4번 밤티" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Alex" }));
+    // 검색칸을 누르면 방에 있는 사람이 모두 나온다. 닉네임이 같은 두 사람은 번호로 가린다.
+    expect(found()).toEqual([]);
+    fireEvent.click(owner());
+    expect(found()).toEqual(["나나", "AAlex", "밤3번 밤티", "밤4번 밤티"]);
+    // “밤티”를 치는 사이에도 목록이 비지 않는다.
+    for (const text of ["ㅂ", "바", "밤", "밤ㅌ", "밤티"]) {
+      fireEvent.change(owner(), { target: { value: text } });
+      expect(found()).toEqual(["밤3번 밤티", "밤4번 밤티"]);
+    }
+    fireEvent.change(owner(), { target: { value: "없는 사람" } });
+    expect(screen.getByText("찾는 사람이 없어요.")).toBeTruthy();
+    // 고르지 않고 엔터를 눌러도 저장하지 않는다.
+    fireEvent.keyDown(owner(), { key: "Enter" });
+    expect(owner().value).toBe("없는 사람");
+    fireEvent.change(owner(), { target: { value: "al" } });
+    fireEvent.keyDown(owner(), { key: "Enter" });
+    expect(owner().value).toBe("Alex");
+    expect(found()).toEqual([]);
     submit();
     await waitFor(() => expect(saves()).toHaveLength(1));
     expect(saves()[0]).toMatchObject(aliasRequest);
@@ -1482,14 +1501,12 @@ test("별명 태그를 켜면 사람만 고르고, 번역은 서버가 닉네임
     fireEvent.click(within(row).getByRole("button", { name: "찬영 고치기" }));
     // 지금 방의 Alex는 별명을 등록할 때의 Alex와 다른 사람일 수 있다.
     expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
-    expect(
-      screen.getByRole<HTMLInputElement>("radio", { name: "Alex" }).checked,
-    ).toBe(false);
+    expect(owner().value).toBe("");
     submit();
     expect(saves()).toHaveLength(1);
 
     // 별명을 용어로 바꿀 때 닉네임을 번역으로 이어 쓰지 않는다.
-    fireEvent.click(tag());
+    fireEvent.click(tag("단어"));
     expect(field("영어 번역").value).toBe("");
     expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
     change("뜻", "칭찬");

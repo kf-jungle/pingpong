@@ -7,6 +7,18 @@ type Word = { sourceLang: Language; sourceText: string };
 
 // 서버와 워커는 띄어쓰기와 대소문자만 다르면 같은 용어로 본다.
 const plain = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+// 받침과 다음 글자의 첫소리는 같은 자판이다. 차례대로 짝지었다.
+const finals = [..."악앆안앋알암압앗았앙앚앛앜앝앞앟"].map(
+  (syllable) => syllable.normalize("NFD")[2],
+);
+const starts = [..."가까나다라마바사싸아자차카타파하"].map(
+  (syllable) => syllable.normalize("NFD")[0],
+);
+/** 글자를 누른 순서대로 푼다. “하늘”을 치는 사이의 “ㅎ”과 “한”으로도 찾을 수 있다. */
+export const typed = (text: string) =>
+  [...plain(text).normalize("NFKD")]
+    .map((letter) => starts[finals.indexOf(letter)] ?? letter)
+    .join("");
 export const isSameWord = (a: string, b: string) => plain(a) === plain(b);
 export const wordKey = ({ sourceLang, sourceText }: Word) =>
   sourceLang + ":" + plain(sourceText);
@@ -80,7 +92,7 @@ export type Draft = {
   targetLang: Language;
   translation: string;
   meaning: string;
-  /** 별명 태그를 켰다. 누구인지 고르기 전이면 안이 비어 있다. */
+  /** 별명 태그를 골랐다. 누구인지 고르기 전이면 안이 비어 있다. */
   alias?: { participantId?: string };
   /** 쓰는 곳을 골랐으면 모든 게임에서 쓸지. 고르지 않았으면 비어 있다. */
   allGames?: boolean;

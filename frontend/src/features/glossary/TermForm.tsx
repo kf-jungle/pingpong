@@ -7,6 +7,7 @@ import {
 import { Choice, LanguageChoice } from "../room/formFields";
 import { gameName, isGameChosen } from "../room/roomApi";
 import { langSchema, type Lang, type Term } from "../room/roomSchemas";
+import { AliasOwner, type Person } from "./AliasOwner";
 import type { GlossaryTerm } from "./roomTerms";
 import {
   languageNames as languages,
@@ -99,7 +100,7 @@ export function TermForm({
     !!draft.sourceText.trim() && !!(alias ? owner : draft.translation.trim());
   const canPreview = !!draft.sourceText.trim() && !!draft.meaning.trim();
   // 고치는 칸에는 지금 값이 이미 들어 있다. 화면의 값과 달라질 수 있을 때만 따로 보여 준다.
-  // 별명 태그를 켜거나 끄면 지금 값이 들어 있던 칸이 사라진다.
+  // 태그를 바꾸면 지금 값이 들어 있던 칸이 사라진다.
   const showNow =
     adding ||
     draft.conflicted ||
@@ -164,16 +165,23 @@ export function TermForm({
             />
           </>
         )}
-        <div className="term-tags" role="group" aria-label="태그">
-          <b>태그</b>
-          <button
-            type="button"
-            aria-pressed={!!alias}
+        <div className="term-tags">
+          <span>태그</span>
+          <Choice
+            label="태그"
+            name="term_tag"
+            options={[
+              { value: "word", text: "단어" },
+              { value: "alias", text: "별명" },
+            ]}
+            value={alias ? "alias" : "word"}
             disabled={locked}
-            onClick={() => onChange({ alias: alias ? undefined : {} })}
-          >
-            별명
-          </button>
+            onChange={(tag) =>
+              // 이미 고른 태그를 눌렀을 때 고른 사람을 지우지 않는다.
+              (tag === "alias") !== !!alias &&
+              onChange({ alias: tag === "alias" ? {} : undefined })
+            }
+          />
         </div>
         {alias ? (
           <AliasOwner
@@ -333,57 +341,6 @@ export function TermForm({
           </button>
         </div>
       </form>
-    </div>
-  );
-}
-
-type Person = { participantId: string; number: number; nickname: string };
-
-/** 별명을 누구에게 붙일지 지금 방에 있는 사람 중에서 고른다. */
-function AliasOwner({
-  people,
-  owner,
-  tried,
-  disabled,
-  onChange,
-}: {
-  people: readonly Person[];
-  owner?: Person;
-  tried: boolean;
-  disabled: boolean;
-  onChange: (participantId: string) => void;
-}) {
-  return (
-    <div className="term-owner">
-      <b>누구의 별명</b>
-      <Choice
-        label="누구의 별명"
-        name="alias_owner"
-        options={people.map((it) => ({
-          value: it.participantId,
-          // 닉네임이 같은 사람이 있으면 방 번호로 가린다.
-          text: people.some(
-            (other) => other !== it && other.nickname === it.nickname,
-          )
-            ? `${it.number}번 ${it.nickname}`
-            : it.nickname,
-        }))}
-        value={owner?.participantId ?? ""}
-        disabled={disabled}
-        onChange={onChange}
-      />
-      {owner ? (
-        <p>
-          통역에서 쓰는 이름: {owner.nickname}. 음성 명령에서도 이 별명을
-          알아들어요.
-        </p>
-      ) : (
-        tried && (
-          <p className="term-error" role="alert">
-            누구인지 골라 주세요.
-          </p>
-        )
-      )}
     </div>
   );
 }
