@@ -55,16 +55,21 @@ class MessageTranslatorTests {
     @Test
     @DisplayName("멘션, 초대 주소, 입장 코드는 AI에 보내지 않고 번역문의 제자리에 그대로 되돌린다")
     void keepsPrivatePartsOut() {
-        answer(part(1, " [[3]] is the code, [[1]] join at [[2]]! "));
-        var text = "<@u_2> https://example.test/s/abc-1에서 봐, 코드는 012345";
+        answer(part(1, " [[3]] is the code, or [[4]]. [[1]] join at [[2]]! "));
+        var text = "<@u_2> https://example.test/s/abc-1에서 봐, 코드는 012345, 아니면 /i/AbCd_1";
 
         assertThat(translate(line("u_1", text)))
                 .isEqualTo(
                         Map.of(
                                 text,
                                 Optional.of(
-                                        "012345 is the code, <@u_2> join at https://example.test/s/abc-1!")));
-        sent(Map.of("message_1", "[[1]] [[2]]에서 봐, 코드는 [[3]]", "writer_language", "Korean"));
+                                        "012345 is the code, or /i/AbCd_1. <@u_2> join at https://example.test/s/abc-1!")));
+        sent(
+                Map.of(
+                        "message_1",
+                        "[[1]] [[2]]에서 봐, 코드는 [[3]], 아니면 [[4]]",
+                        "writer_language",
+                        "Korean"));
     }
 
     @Test
@@ -140,12 +145,24 @@ class MessageTranslatorTests {
     }
 
     @Test
-    @DisplayName("용어와 게임은 따로 적어 보낸다")
+    @DisplayName("원문에 주소처럼 생긴 글자가 있어도 지어낸 주소는 버린다")
+    void rejectsInventedLinkNextToFragment() {
+        answer(part(1, "why https://evil.test"));
+        assertThat(translate(line("u_1", "왜 ://"))).isEmpty();
+
+        answer(part(1, "why ://"));
+        assertThat(translate(line("u_1", "왜 ://"))).isEqualTo(Map.of("왜 ://", Optional.of("why ://")));
+    }
+
+    @Test
+    @DisplayName("용어와 게임은 따로 적어 보내고, 주소나 코드가 든 용어는 뺀다")
     void sendsGlossary() {
         answer(part(1, "Won it!"));
         var terms = new LinkedHashMap<String, String>();
         terms.put("치킨", "chicken dinner");
         terms.put("보급", "airdrop");
+        terms.put("우리 방", "https://example.test/s/abc");
+        terms.put("012345", "our room");
 
         translator.translate(List.of(line("u_1", "치킨!")), ALONE, terms, "pubg", Lang.EN);
 
@@ -167,7 +184,7 @@ class MessageTranslatorTests {
         answer(part(1, "Going"));
         var before =
                 List.of(
-                        line("u_2", "<@u_1> 어디야?\nhttps://example.test/s/abc 123456"),
+                        line("u_2", "<@u_1> 어디야?\nhttps://example.test/s/abc /s/abc"),
                         line("u_1", "집"),
                         line("u_3", "길".repeat(ChatFlow.CONTEXT_LENGTH + 1)));
 

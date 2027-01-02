@@ -26,10 +26,13 @@ import org.springframework.stereotype.Component;
 @Component
 class MessageTranslator {
 
-    /** 주소. {@code https://} 가 없어도 {@code example.com/초대} 처럼 경로가 있으면 주소로 본다. */
-    private static final String LINK =
-            "(?<![A-Za-z0-9+.-])(?:[A-Za-z][A-Za-z0-9+.-]*://"
-                    + "|[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+/)[!-;=?-~]+";
+    /**
+     * 멘션과 주소. {@code https://} 가 없어도 {@code example.com/초대} 처럼 경로가 있으면 주소로 본다. 입장 창은 {@code /i/코드} 만 붙여
+     * 넣어도 받으므로 초대 경로도 가린다.
+     */
+    private static final String PERSON_OR_LINK =
+            "<@[^<>\\s]+>|(?<![A-Za-z0-9+.-])(?:[A-Za-z][A-Za-z0-9+.-]*://"
+                    + "|[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+/|/[is]/)[!-;=?-~]+";
 
     /**
      * 번역하지 않고 그대로 둘 부분. 멘션, 주소, 여섯 자리 입장 코드와, 아래 표시와 똑같이 생긴 글자다.
@@ -37,12 +40,12 @@ class MessageTranslator {
      * <p>초대 주소와 회원 ID 를 AI 에 보내지 않으려고 표시로 바꿔 보낸다.
      */
     private static final Pattern KEPT =
-            Pattern.compile("<@[^<>\\s]+>|" + LINK + "|(?<!\\d)\\d{6}(?!\\d)|\\[\\[\\d+]]");
+            Pattern.compile(PERSON_OR_LINK + "|(?<!\\d)\\d{6}(?!\\d)|\\[\\[\\d+]]");
 
     private static final Pattern MARKER = Pattern.compile("\\[\\[\\d+]]");
 
-    /** 원문에 없으면 번역문에도 없어야 한다. */
-    private static final Pattern INVENTED = Pattern.compile("<@|://|" + LINK);
+    /** 원문의 멘션과 주소는 모두 표시로 바꿔 보낸다. 답에 그대로 있으면 AI 가 지어낸 것이다. */
+    private static final Pattern INVENTED = Pattern.compile(PERSON_OR_LINK);
 
     /** 모델이 채울 응답 형식 */
     record Answer(List<Part> messages) {}
@@ -79,13 +82,13 @@ class MessageTranslator {
         var writer = burst.getFirst();
         data.put("writer_language", writer.writerLang().englishName());
         if (game != null) data.put("game", game);
-        if (!terms.isEmpty()) {
-            data.put(
-                    "glossary",
-                    terms.entrySet().stream()
-                            .map(it -> it.getKey() + " = " + it.getValue())
-                            .collect(Collectors.joining("\n")));
-        }
+        // 서버 용어는 사용자가 적는다. 멘션이나 주소나 코드가 든 용어는 보내지 않는다.
+        var glossary =
+                terms.entrySet().stream()
+                        .map(it -> it.getKey() + " = " + it.getValue())
+                        .filter(it -> !KEPT.matcher(it).find())
+                        .collect(Collectors.joining("\n"));
+        if (!glossary.isEmpty()) data.put("glossary", glossary);
         var speakers = new HashMap<String, String>();
         speakers.put(writer.authorId(), "Writer");
         if (!context.before().isEmpty()) {
@@ -168,14 +171,15 @@ class MessageTranslator {
                     var speaker =
                             speakers.computeIfAbsent(
                                     line.authorId(), id -> "Player " + speakers.size());
-                    var text =
-                            KEPT.matcher(line.text())
-                                    .replaceAll("…")
-                                    .strip()
-                                    .replaceAll("\\s+", " ");
+                    var text = hidePrivate(line.text()).strip().replaceAll("\\s+", " ");
                     return speaker + ": " + clip(text);
                 })
                 .collect(Collectors.joining("\n"));
+    }
+
+    /** 멘션, 주소, 입장 코드를 지운다. 되돌릴 필요가 없는 곳에 쓴다. */
+    static String hidePrivate(String text) {
+        return KEPT.matcher(text).replaceAll("…");
     }
 
     private static String clip(String text) {
@@ -193,9 +197,7 @@ class MessageTranslator {
         if (!markers.equals(message.kept().keySet().stream().sorted().toList())) {
             return Optional.empty();
         }
-        if (INVENTED.matcher(translation).find() && !INVENTED.matcher(message.text()).find()) {
-            return Optional.empty();
-        }
+        if (INVENTED.matcher(translation).find()) return Optional.empty();
         return Optional.of(
                 MARKER.matcher(translation.strip())
                         .replaceAll(marker ->

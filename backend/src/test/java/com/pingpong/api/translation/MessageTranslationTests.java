@@ -589,6 +589,108 @@ class MessageTranslationTests {
         assertThat(used("u_62_yeoreum")).isEqualTo(3);
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE users SET ai_processing_consent=false WHERE user_id='u_62_haru'",
+                "UPDATE messages SET body=NULL, deleted_at=now() WHERE author_id='u_62_haru'",
+                "DELETE FROM server_members WHERE server_id='s_62' AND user_id='u_62_yeoreum'"
+            })
+    @DisplayName("묶어 물은 답을 기다리는 사이 동의를 끄거나, 글을 지우거나, 읽는 사람이 나가면 하나씩 다시 보내지 않는다")
+    void checksAgainBeforeEveryCall(String change) {
+        var first = write(haru, CHANNEL, "하나");
+        var second = write(haru, CHANNEL, "둘");
+        ai.replies.put("하나", () -> null);
+        ai.replies.put(
+                "둘",
+                () -> {
+                    run(change);
+                    return null;
+                });
+
+        translating(yeoreum, CHANNEL, "en", first, second).join();
+
+        assertThat(ai.sent).hasSize(1);
+        assertThat(stored()).isZero();
+    }
+
+    @Test
+    @DisplayName("하나씩 다시 물을 때 한 글에서 AI가 실패해도 나머지 글은 번역한다")
+    void keepsGoingAfterOneFailure() {
+        var ids = List.of("하나", "둘").stream().map(it -> write(haru, CHANNEL, it)).toList();
+        var asked = new AtomicInteger();
+        ai.replies.put(
+                "하나",
+                () -> {
+                    if (asked.getAndIncrement() == 0) return null;
+                    throw aiFailed();
+                });
+        var others = new AtomicInteger();
+        ai.replies.put("둘", () -> others.getAndIncrement() == 0 ? null : Optional.of("two"));
+
+        assertThat(results(translating(yeoreum, CHANNEL, "en", ids.toArray(String[]::new))))
+                .containsExactly("failed", "ok:two");
+    }
+
+    @Test
+    @DisplayName("하나씩 다시 묻다가 횟수를 다 쓰면 묻지 못한 글만 한도로 답한다")
+    void limitsOnlyUnaskedLines() {
+        var ids = List.of("하나", "둘", "셋").stream().map(it -> write(haru, CHANNEL, it)).toList();
+        for (var text : List.of("하나", "둘", "셋")) ai.replies.put(text, () -> null);
+        for (int i = 2; i < AiQuota.DAILY_TRANSLATIONS; i++) quota.useTranslation("u_62_yeoreum");
+
+        assertThat(results(translating(yeoreum, CHANNEL, "en", ids.toArray(String[]::new))))
+                .containsExactly("failed", "limited", "limited");
+
+        assertThat(ai.sent).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("횟수를 다 쓴 사람의 요청을 함께 기다린 사람은 자기 횟수로 번역을 받는다")
+    void translatesWithOwnQuotaAfterWaiting() {
+        var id = write(haru, CHANNEL, "먼저 연 사람은 한도");
+        for (int i = 0; i < AiQuota.DAILY_TRANSLATIONS; i++) quota.useTranslation("u_62_yeoreum");
+
+        // 용어집을 잠가 앞 작업을 횟수를 세기 직전에 세워 둔다.
+        var responses =
+                tx.execute(status -> {
+                    run("LOCK TABLE glossary_sets IN ACCESS EXCLUSIVE MODE");
+                    var first = translating(yeoreum, CHANNEL, "en", id);
+                    pause();
+                    var second = translating(noah, CHANNEL, "en", id);
+                    pause();
+                    return List.of(first, second);
+                });
+
+        assertThat(results(responses.get(0))).containsExactly("limited");
+        assertThat(results(responses.get(1))).containsExactly("ok:EN 먼저 연 사람은 한도");
+        assertThat(ai.sent).hasSize(1);
+        assertThat(used("u_62_noah")).isEqualTo(1);
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    @Test
+    @DisplayName("내가 쓴 글은 직접 요청해도 번역하지 않고, 다른 글의 참고로만 쓴다")
+    void skipsOwnMessages() {
+        var mine = write(yeoreum, CHANNEL, "내가 쓴 글");
+        var other = write(haru, CHANNEL, "남이 쓴 글");
+
+        assertThat(results(translating(yeoreum, CHANNEL, "en", mine, other)))
+                .containsExactly("skipped", "ok:EN 남이 쓴 글");
+
+        assertThat(ai.sent)
+                .singleElement()
+                .extracting(Sent::texts, Sent::before)
+                .containsExactly(List.of("남이 쓴 글"), List.of("내가 쓴 글"));
+    }
+
     @Test
     @DisplayName("번역한 뒤에 한 줄을 더 쓰면 그 줄만 번역하고, 앞의 줄은 참고로 보내며, 보이던 번역은 그대로다")
     void translatesOnlyAddedLine() {
@@ -675,10 +777,11 @@ class MessageTranslationTests {
                     (glossary_set_id,game,source_text,source_lang,translations,alias_nickname) VALUES
                     ('gs_62',null,'민초단 집합','ko','{"en":"mint squad up"}',null),
                     ('gs_62',null,'안 나온 말','ko','{"en":"unused"}',null),
-                    ('gs_62',null,'대장','ko','{"en":"하루"}','하루')
+                    ('gs_62',null,'대장','ko','{"en":"하루"}','하루'),
+                    ('gs_62',null,'012345','ko','{"en":"our room"}',null)
                 """);
 
-        results(translating(yeoreum, CHANNEL, "en", write(haru, CHANNEL, "대장 민초단집합 포친키에서")));
+        results(translating(yeoreum, CHANNEL, "en", write(haru, CHANNEL, "대장 민초단집합 포친키에서 012345")));
         results(translating(yeoreum, "dm_62", "en", write(haru, "dm_62", "포친키 가자")));
 
         assertThat(ai.sent)
