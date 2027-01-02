@@ -110,6 +110,7 @@ const detail = z
     channels: v.channels,
   }));
 
+type ServerDetail = z.infer<typeof detail>;
 export type Server = z.infer<typeof server>;
 /** 바꿀 값만 담는다. 대표 게임은 null이면 지운다. */
 export type ServerChanges = Partial<
@@ -229,17 +230,42 @@ export function recruiting(channel: Channel) {
       (channel.participants ?? 0) < channel.voiceRoom.capacity)
   );
 }
+const listed = ({ channels }: ServerDetail) =>
+  JSON.stringify(channels.map((c) => [c.channelId, c.name]));
+
+/** 지운 채널을 목록에서 바로 뺀다. 목록을 다시 받을 때까지 두면 서버의 첫 채널로 지운 채널을 또 연다. */
+export function useForgetChannel(serverId: string) {
+  const client = useQueryClient();
+  const key = useServerKey();
+  return (channelId: string) =>
+    client.setQueryData<ServerDetail | null>(
+      [...key, "detail", serverId],
+      (old) =>
+        old && {
+          ...old,
+          channels: old.channels.filter((c) => c.channelId !== channelId),
+        },
+    );
+}
+
 export function useServer(serverId: string | null, watch = false) {
   const key = useServerKey();
   const { data, error, isError, isPending, isFetchedAfterMount, refetch } =
-    useQuery<z.infer<typeof detail> | null>({
+    useQuery<ServerDetail | null>({
       ...options,
       queryKey: [...key, "detail", serverId],
       refetchInterval: (query) =>
         watch && query.state.data?.voiceRoomsEnabled ? 5000 : false,
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal, client, queryKey }) => {
         try {
-          return await readServer(serverId ?? "", signal);
+          const next = await readServer(serverId ?? "", signal);
+          const before = client.getQueryData<ServerDetail | null>(queryKey);
+          // 알림 설정도 채널 이름을 따로 갖고 있다. 다른 사람이 바꾸거나 지우면 함께 다시 받는다.
+          if (before && listed(before) !== listed(next))
+            void client.invalidateQueries({
+              queryKey: ["notification-settings"],
+            });
+          return next;
         } catch (error) {
           // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
           if (

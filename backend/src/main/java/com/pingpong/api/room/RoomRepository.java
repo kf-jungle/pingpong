@@ -273,10 +273,10 @@ class RoomRepository {
                 .list();
     }
 
-    record ChannelEntry(String name, String nickname) {}
+    record ChannelEntry(String name, String nickname, String type) {}
 
     // 빈 채널에 동시에 두 명이 들어와도 한 통화방만 만든다. 채널을 잠근 뒤 별도 쿼리에서 최신 방을 읽는다.
-    ChannelEntry lockVoiceChannel(String channelId, String userId) {
+    ChannelEntry lockChannel(String channelId, String userId) {
         return db.sql(
                         """
                         SELECT c.name, u.nickname, c.type
@@ -286,18 +286,18 @@ class RoomRepository {
                         FOR UPDATE OF c FOR KEY SHARE OF m
                         """)
                 .params(channelId, userId)
-                .query((row, n) -> {
-                    if (!"voice".equals(row.getString("type")))
-                        throw new ApiException(ErrorCode.INVALID_REQUEST);
-                    return new ChannelEntry(row.getString("name"), row.getString("nickname"));
-                })
+                .query((row, n) ->
+                        new ChannelEntry(
+                                row.getString("name"),
+                                row.getString("nickname"),
+                                row.getString("type")))
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }
 
     record VoiceCaller(ChannelAccess.Seat seat, RoomParticipant participant) {}
 
-    /** 이 서버의 음성 채널에서 통화 중인 사람. 여러 방을 잠글 때 순서가 엇갈리지 않게 방 ID순으로 준다. */
+    /** 이 서버의 음성 채널에서 통화 중인 사람. 여러 방을 잠글 때 순서가 엇갈리지 않게 방 ID순으로, 방 안에서는 방장을 마지막에 준다. */
     List<VoiceCaller> voiceCallers(String serverId) {
         return db.sql(
                         """
@@ -305,7 +305,7 @@ class RoomRepository {
                         FROM channels c JOIN rooms r ON r.voice_channel_id = c.channel_id
                         JOIN participants p ON p.room_id = r.room_id
                         WHERE c.server_id = ? AND p.left_at IS NULL
-                        ORDER BY p.room_id, p.number
+                        ORDER BY p.room_id, p.is_host, p.number
                         """)
                 .param(serverId)
                 .query((rs, n) ->

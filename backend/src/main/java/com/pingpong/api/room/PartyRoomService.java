@@ -243,8 +243,10 @@ class PartyRoomService {
         var previous = rooms.previousEntry(key);
         // 권한 변경이 아직 저장되지 않은 이 입장을 못 보고 지나치지 않게, 서버와 채널을 잠근 뒤에 권한을 본다.
         servers.holdChannelPermissions(channelId);
-        var channel = rooms.lockVoiceChannel(channelId, user.userId());
+        var channel = rooms.lockChannel(channelId, user.userId());
         channels.require(user.userId(), channelId, ChannelPermission.READ);
+        // 종류를 먼저 보면 가려진 글 채널이 없는 채널과 다르게 답해 있다는 것이 드러난다.
+        if (!"voice".equals(channel.type())) throw new ApiException(ErrorCode.INVALID_REQUEST);
         var nickname = request.nickname() == null ? channel.nickname() : request.nickname();
         var entry =
                 new JoinRoomRequest(

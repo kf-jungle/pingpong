@@ -45,7 +45,7 @@ async function shot(page, name) {
   if (capture) await page.screenshot({ path: `${capture}/${name}.png` });
 }
 
-/** 음성방에 들어가 통화 서버 연결까지 기다리고, 그 연결이 닫히는지 볼 수 있게 돌려준다. */
+/** 음성방에 들어가 통화 서버 연결까지 기다리고, 그 연결이 닫힌 시각을 돌려준다. */
 async function enter(page, name) {
   const connected = page.waitForEvent("websocket", (socket) =>
     socket.url().startsWith("ws://localhost:7880"),
@@ -53,10 +53,13 @@ async function enter(page, name) {
   await link(page, name).click();
   await page.getByRole("button", { name: "동의하고 입장" }).click();
   const socket = await connected;
+  const closed = new Promise((done) =>
+    socket.on("close", () => done(Date.now())),
+  );
   await expect(
     page.getByRole("button", { name: "마이크", exact: true }).first(),
   ).toBeVisible();
-  return socket;
+  return { closed };
 }
 
 try {
@@ -111,6 +114,13 @@ try {
   await shot(manager, "3-menu");
   await rename.click();
   const names = manager.getByRole("dialog", { name: "채널 이름 바꾸기" });
+  // 창을 닫으면 키보드 초점이 여는 버튼으로 돌아온다. jsdom은 창 밖의 초점을 막지 않아 여기서 본다.
+  const opener = row.getByRole("button", { name: "모두의 음성 채널 메뉴" });
+  await manager.keyboard.press("Escape");
+  await expect(names).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await rename.click();
   await names.getByLabel("채널 이름").fill("새벽 배그");
   await shot(manager, "4-rename");
   await names.getByRole("button", { name: "저장" }).click();
@@ -139,25 +149,34 @@ try {
     ),
   ).toBeLessThanOrEqual(0);
   await narrow.getByRole("button", { name: "취소" }).click();
+  await expect(
+    row.getByRole("button", { name: "운영진 채널 메뉴" }),
+  ).toBeFocused();
   await manager.setViewportSize({ width: 1280, height: 800 });
 
-  // 통화 중인 채널을 지우면 알림과 함께 통화 서버 연결까지 끊긴다.
-  await expect(link(manager, "운영진")).toContainText("1명");
+  // 통화 중인 채널을 지우면 모두에게 이유를 알리고 통화 서버 연결까지 끊는다. 먼저 들어온 민재가 방장이다.
+  const second = await open(owner, "channel-text", "c_105_text");
+  const secondCall = await enter(second, "운영진");
+  await expect(link(manager, "운영진")).toContainText("2명");
   await row.getByRole("button", { name: "운영진 채널 메뉴" }).click();
   await row.getByRole("button", { name: "채널 삭제" }).click();
   const remove = manager.getByRole("dialog");
-  await expect(remove).toContainText("지금 1명이 통화 중이에요.");
+  await expect(remove).toContainText("지금 2명이 통화 중이에요.");
   const submit = remove.getByRole("button", { name: "채널 삭제" });
   await expect(submit).toBeDisabled();
   await remove.getByRole("textbox").fill("운영진");
   await shot(manager, "5-delete");
-  const started = Date.now();
+  // 누르는 데 걸린 시간은 빼고 요청이 나간 때부터 잰다.
+  const sent = manager
+    .waitForRequest((request) => request.method() === "DELETE")
+    .then(() => Date.now());
   await submit.click();
-  await expect(
-    member.getByText("채널이 지워져서 통화가 끝났어요."),
-  ).toBeVisible();
-  await expect.poll(() => call.isClosed()).toBe(true);
-  console.log("통화가 끝날 때까지", Date.now() - started, "ms");
+  for (const page of [member, second])
+    await expect(
+      page.getByText("채널이 지워져서 통화가 끝났어요."),
+    ).toBeVisible();
+  for (const { closed } of [call, secondCall])
+    console.log("통화가 끝날 때까지", (await closed) - (await sent), "ms");
   for (const page of [member, manager])
     await expect(link(page, "운영진")).toHaveCount(0);
   await expect(link(member, "새벽 배그")).toBeVisible();

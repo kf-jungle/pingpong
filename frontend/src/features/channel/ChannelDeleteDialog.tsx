@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { RequiredField } from "../room/formFields";
-import { entryOutcomeUnknown } from "../room/roomApi";
-import { RoomDialog } from "../room/RoomDialog";
+import { NameDialog } from "./NameDialog";
 import {
   deleteChannel,
-  serverError,
   serverPath,
+  useForgetChannel,
   type Channel,
 } from "./serverApi";
 
@@ -29,42 +26,30 @@ export function ChannelDeleteDialog({
 }) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [typed, setTyped] = useState("");
-  // 지우는 동안 다른 화면으로 갔으면 그대로 둔다.
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = true;
+  const forget = useForgetChannel(serverId);
+  async function remove() {
+    await deleteChannel(channel.channelId);
+    void client.invalidateQueries({ queryKey: ["servers"] });
+    void client.invalidateQueries({ queryKey: ["notification-settings"] });
     return () => {
-      shown.current = false;
-    };
-  }, []);
-  const remove = useMutation({
-    mutationFn: () => deleteChannel(channel.channelId),
-    networkMode: "always",
-    onSuccess: () => {
-      if (!shown.current) return;
+      forget(channel.channelId);
       if (current) void navigate(serverPath(serverId), { replace: true });
       close();
-    },
-    // 지워진 뒤 응답만 끊겼을 수 있어 결과와 상관없이 목록을 다시 받는다.
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["servers"] });
-      void client.invalidateQueries({ queryKey: ["notification-settings"] });
-    },
-  });
+    };
+  }
   const calling = channel.type === "voice" ? (channel.participants ?? 0) : 0;
-  const ready = same(typed, channel.name);
   return (
-    <RoomDialog title={`'${channel.name}' 채널을 지울까요?`} close={close}>
-      <div className="room-page room-create">
-        <form
-          className="room-card channel-delete"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (ready && !remove.isPending) remove.mutate();
-          }}
-        >
+    <NameDialog
+      title={`'${channel.name}' 채널을 지울까요?`}
+      label="확인을 위해 채널 이름을 써 주세요"
+      submitText="채널 삭제"
+      busyText="지우는 중…"
+      unknownText="지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요."
+      accept={(name) => same(name, channel.name)}
+      close={close}
+      submit={remove}
+      before={
+        <>
           <p>
             {channel.type === "voice"
               ? "지운 채널은 되돌릴 수 없어요."
@@ -76,31 +61,8 @@ export function ChannelDeleteDialog({
               바로 끊겨요.
             </p>
           )}
-          <fieldset className="room-fields" disabled={remove.isPending}>
-            <RequiredField
-              label="확인을 위해 채널 이름을 써 주세요"
-              autoComplete="off"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-            />
-          </fieldset>
-          {remove.isError && (
-            <p role="alert">
-              {entryOutcomeUnknown(remove.error)
-                ? "지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요."
-                : serverError(remove.error)}
-            </p>
-          )}
-          <div className="room-actions">
-            <button type="button" onClick={close}>
-              취소
-            </button>
-            <button type="submit" disabled={!ready || remove.isPending}>
-              {remove.isPending ? "지우는 중…" : "채널 삭제"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </RoomDialog>
+        </>
+      }
+    />
   );
 }

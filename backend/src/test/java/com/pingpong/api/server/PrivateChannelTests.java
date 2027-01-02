@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -258,6 +259,21 @@ class PrivateChannelTests {
                         eq(reason));
     }
 
+    /** 먼저 나간 사람의 알림에 뒤에 나갈 사람이 방장이 됐다는 내용이 섞이지 않는지도 본다. */
+    private void leftInOrder(ParticipantLeaveReason reason, JsonNode first, JsonNode last) {
+        left(first, reason);
+        left(last, reason);
+        var order = inOrder(events);
+        for (var entry : List.of(first, last)) {
+            order.verify(events)
+                    .publishParticipantLeft(
+                            any(),
+                            eq(entry.required("participant_id").asString()),
+                            anyInt(),
+                            eq(reason));
+        }
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "PP105_BROWSER", matches = "1")
     @DisplayName("운영 웹 빌드와 실제 통화 서버로 세 계정의 목록, 이름 변경, 통화 중 삭제를 확인한다")
@@ -314,8 +330,13 @@ class PrivateChannelTests {
     @DisplayName("비공개 음성 채널에는 볼 수 있는 사람만 들어간다")
     void onlyReadersJoin() throws Exception {
         for (var hidden : List.of(haneul, neighbor)) {
-            assertThat(join(hidden, VOICE, 403).required("code").asString()).isEqualTo("FORBIDDEN");
+            var refused = join(hidden, VOICE, 403);
+            assertThat(refused.required("code").asString()).isEqualTo("FORBIDDEN");
+            // 가려진 글 채널도 없는 채널과 똑같이 답한다.
+            assertThat(join(hidden, TEXT, 403)).isEqualTo(refused);
+            assertThat(join(hidden, "c_105_absent", 403)).isEqualTo(refused);
         }
+        join(minjae, TEXT, 422);
         assertThat(count("SELECT count(*) FROM rooms WHERE voice_channel_id='c_105_voice'"))
                 .isZero();
         join(minjae, VOICE, 201);
@@ -370,6 +391,30 @@ class PrivateChannelTests {
     }
 
     @Test
+    @DisplayName("방장과 다른 사람이 함께 권한을 잃으면 방장이 마지막에 나가고, 남은 사람이 바로 방장이 된다")
+    void hostLeavesLast() throws Exception {
+        run(
+                "INSERT INTO server_custom_role_assignments(server_id,user_id,role_id) VALUES ('s_105p','u_105_haneul','role_105_staff')");
+        var host = join(minjae, VOICE, 201);
+        var guest = join(haneul, VOICE, 201);
+        var stays = join(owner, VOICE, 201);
+
+        tx.executeWithoutResult(status -> {
+            run("DELETE FROM server_custom_role_assignments WHERE role_id='role_105_staff'");
+            calls.leaveHidden(SERVER);
+        });
+
+        leftInOrder(ParticipantLeaveReason.ACCESS_LOST, guest, host);
+        assertThat(
+                        db.sql(
+                                        "SELECT participant_id FROM participants WHERE room_id=? AND left_at IS NULL AND is_host")
+                                .param(host.required("room_id").asString())
+                                .query(String.class)
+                                .single())
+                .isEqualTo(stays.required("participant_id").asString());
+    }
+
+    @Test
     @DisplayName("권한 변경을 저장하지 못하면 통화에서도 내보내지 않는다")
     void keepsCallOnRollback() throws Exception {
         var entry = join(minjae, VOICE, 201);
@@ -408,7 +453,10 @@ class PrivateChannelTests {
                             HttpResponse.BodyHandlers.ofString())
                     .thenAccept(waiting::complete);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (count("SELECT count(*) FROM pg_locks WHERE NOT granted") == 0) {
+            // 다른 연결의 대기와 섞이지 않게 이 트랜잭션이 막은 것만 센다.
+            while (count(
+                            "SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))")
+                    == 0) {
                 assertThat(System.nanoTime()).as("입장이 잠금을 기다려야 한다").isLessThan(deadline);
             }
             calls.leaveHidden(SERVER);
@@ -482,7 +530,7 @@ class PrivateChannelTests {
     }
 
     @Test
-    @DisplayName("글 채널을 지우면 글과 읽은 위치, 권한 설정이 함께 지워지고 다른 채널은 남는다")
+    @DisplayName("글 채널을 지우면 글과 알림 설정, 권한 설정이 함께 지워지고 다른 채널은 남는다")
     void deletesText() throws Exception {
         var message = "{\"client_message_id\":\"%s\",\"text\":\"연습\"}".formatted(UUID.randomUUID());
         run(
@@ -491,12 +539,24 @@ class PrivateChannelTests {
                 VALUES ('s_105p','c_105_text','write','role_105_staff',false,true)
                 """);
         call(minjae, "POST", "/channels/" + TEXT + "/messages", message, 201);
-        assertThat(count("SELECT count(*) FROM messages WHERE channel_id='c_105_text'")).isOne();
+        run(
+                "INSERT INTO notification_overrides(user_id,server_id,channel_id,mode) VALUES ('u_105_minjae','s_105p','c_105_text','MUTE')");
+        var tables =
+                List.of(
+                        "messages",
+                        "channel_message_heads",
+                        "notification_overrides",
+                        "channel_permission_settings",
+                        "channel_permission_grants");
+        for (var table : tables) {
+            assertThat(count("SELECT count(*) FROM " + table + " WHERE channel_id='c_105_text'"))
+                    .as(table)
+                    .isPositive();
+        }
 
         call(owner, "DELETE", "/channels/" + TEXT, null, 204);
 
-        for (var table :
-                List.of("messages", "channel_permission_settings", "channel_permission_grants")) {
+        for (var table : tables) {
             assertThat(count("SELECT count(*) FROM " + table + " WHERE channel_id='c_105_text'"))
                     .as(table)
                     .isZero();
@@ -515,8 +575,7 @@ class PrivateChannelTests {
 
         call(owner, "DELETE", "/channels/" + VOICE, null, 204);
 
-        left(host, ParticipantLeaveReason.CHANNEL_DELETED);
-        left(guest, ParticipantLeaveReason.CHANNEL_DELETED);
+        leftInOrder(ParticipantLeaveReason.CHANNEL_DELETED, guest, host);
         verify(events, never())
                 .publishParticipantLeft(
                         any(), eq(other.required("participant_id").asString()), anyInt(), any());

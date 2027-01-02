@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -11,7 +11,7 @@ import { entryOutcomeUnknown } from "../room/roomApi";
 import { RoomDialog } from "../room/RoomDialog";
 import { maxNameLength, serverError } from "./serverApi";
 
-/** 이름 하나를 받아 서버나 채널을 만들거나 이름을 바꾸는 창. 임시방 만들기 창과 같은 모양을 쓴다. */
+/** 이름 하나를 받아 서버나 채널을 만들고, 이름을 바꾸고, 지우는 창. 임시방 만들기 창과 같은 모양을 쓴다. */
 export function NameDialog({
   title,
   label,
@@ -20,6 +20,7 @@ export function NameDialog({
   initial = "",
   busyText = "만드는 중…",
   unknownText = "만들어졌는지 확인하지 못했어요. 다시 만들기 전에 창을 닫고 목록을 확인해 주세요.",
+  accept,
   close,
   submit,
   before,
@@ -33,6 +34,8 @@ export function NameDialog({
   busyText?: string;
   /** 저장된 뒤 응답만 끊겼을 수 있을 때 보여 준다. */
   unknownText?: string;
+  /** 지울 때만 쓴다. 이 이름을 쓰기 전에는 보낼 수 없다. */
+  accept?: (name: string) => boolean;
   close: () => void;
   /** 저장한 뒤, 창이 아직 열려 있을 때 할 일을 돌려준다. */
   submit: (name: string) => Promise<() => void>;
@@ -44,9 +47,9 @@ export function NameDialog({
   const [missing, setMissing] = useState(false);
   // isPending은 다음 렌더링에야 바뀐다. 그 전에 두 번 누르면 두 개가 만들어지므로 누르는 순간 막는다.
   const sent = useRef(false);
-  // 저장하는 동안 뒤로 가면 보고 있던 화면에 그대로 둔다.
+  // 저장하는 동안 뒤로 가면 보고 있던 화면에 그대로 둔다. useEffect는 화면이 바뀐 뒤 늦게 정리돼 그사이 온 응답이 화면을 옮긴다.
   const shown = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     shown.current = true;
     return () => {
       shown.current = false;
@@ -77,11 +80,11 @@ export function NameDialog({
     <RoomDialog title={title} close={leave}>
       <div className="room-page room-create">
         <form
-          className="room-card"
+          className={accept ? "room-card channel-delete" : "room-card"}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (sent.current) return;
+            if (sent.current || (accept && !accept(name))) return;
             const value = name.trim();
             setMissing(!value);
             if (value) {
@@ -120,7 +123,7 @@ export function NameDialog({
             <button type="button" disabled={busy} onClick={leave}>
               취소
             </button>
-            <button type="submit" disabled={busy}>
+            <button type="submit" disabled={busy || (accept && !accept(name))}>
               {busy ? busyText : submitText}
             </button>
           </div>

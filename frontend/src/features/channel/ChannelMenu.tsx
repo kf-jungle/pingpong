@@ -35,12 +35,11 @@ export function ChannelMenu({
   }, [open, menu]);
   function show(next: "rename" | "delete") {
     setOpen(false);
+    // 창은 닫힐 때 열기 전의 초점으로 돌아간다. 메뉴 항목은 사라지므로 여는 버튼에 두고 연다.
+    button.current?.focus();
     setDialog(next);
   }
-  function close() {
-    setDialog(null);
-    button.current?.focus();
-  }
+  const close = () => setDialog(null);
   async function rename(name: string) {
     await renameChannel(channel.channelId, { name });
     void client.invalidateQueries({ queryKey: ["notification-settings"] });

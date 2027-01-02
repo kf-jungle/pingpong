@@ -370,7 +370,7 @@ class ServerService {
         return new UpdateChannelResponse(channelId, name);
     }
 
-    /** 통화 중이면 모두 내보내고 지운다. 글, 읽은 위치, 알림과 권한 설정은 외래 키가 함께 지운다. */
+    /** 통화 중이면 모두 내보내고 지운다. 글, 알림과 권한 설정은 외래 키가 함께 지운다. */
     @Transactional
     void deleteChannel(String userId, String channelId) {
         lockManagedChannel(userId, channelId);

@@ -10,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { focusManager } from "@tanstack/react-query";
 import { App } from "../../App";
 import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
@@ -31,7 +32,7 @@ const listed = contract("list.response");
 const detail = { ...contract("detail.response"), voice_rooms_enabled: false };
 
 /** 한 경로에 같은 답을 여러 번 줄 수 있게 요청마다 새 응답을 만든다. */
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 const calls: [string, unknown][] = [];
 
 const member: accountApi.Member = {
@@ -71,8 +72,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 앱의 조회 저장소는 시험끼리 함께 쓴다. 화면이 사라진 뒤 비워질 때까지 기다려야 앞 시험의 채널이 다음 시험에 나오지 않는다.
+  await new Promise((done) => setTimeout(done));
   calls.length = 0;
   useInvitation.setState(useInvitation.getInitialState(), true);
   useSession.setState({ current: null });
@@ -1297,6 +1300,96 @@ test("채널 이름을 그대로 써야 지울 수 있고, 보고 있던 채널�
     expect(menu.queryByRole("link", { name: "공지" })).toBeNull(),
   );
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("서버의 첫 글 채널을 지워도 새 목록을 기다리지 않고 남은 채널을 연다", async () => {
+  const without = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.filter(
+        (c: { channel_id: string }) => c.channel_id !== "c_1",
+      ),
+    });
+  let list: (answer: Response) => void = () => {};
+  let removed: (answer: Response) => void = () => {};
+  let requests = 0;
+  answers["DELETE /channels/c_1"] = () => {
+    requests++;
+    answers["GET /servers/s_1"] = () => new Promise((done) => (list = done));
+    return new Promise((done) => (removed = done));
+  };
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  const menu = within(await channels());
+  fireEvent.click(menu.getByRole("button", { name: "모집 채널 메뉴" }));
+  fireEvent.click(menu.getByRole("button", { name: "채널 삭제" }));
+  const box = screen.getByRole("dialog");
+  const dialog = within(box);
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "모집" } });
+  const form = box.querySelector("form")!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+
+  // 지우는 동안 닫으면 같은 창을 다시 열어 또 지울 수 있다.
+  await dialog.findByRole("button", { name: "지우는 중…" });
+  expect(
+    dialog.getByRole<HTMLButtonElement>("button", { name: "취소" }).disabled,
+  ).toBe(true);
+  expect(fireEvent(box, new Event("cancel", { cancelable: true }))).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
+  expect(screen.getByRole("dialog")).toBe(box);
+  expect(requests).toBe(1);
+
+  removed(new Response(null, { status: 204 }));
+  await screen.findByRole("heading", { name: "음성 1" });
+  expect(location.search).toBe("?server_id=s_1&channel_id=c_2");
+  expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
+  await act(async () => list(without()));
+  expect(screen.getByRole("heading", { name: "음성 1" })).toBeTruthy();
+  expect(screen.queryByText("채널을 찾을 수 없어요.")).toBeNull();
+});
+
+test("다른 사람이 채널 이름을 바꾸면 알림 설정도 다시 받는다", async () => {
+  let settings = 0;
+  // 실패로 두면 저절로 다시 부르는 것과 구분되지 않는다.
+  const saved = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "../contracts/account/notification-settings.response.json",
+      ),
+      "utf8",
+    ),
+  );
+  answers["GET /me/notification-settings"] = () => {
+    settings++;
+    return Response.json(saved);
+  };
+  const look = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      await new Promise((done) => setTimeout(done, 50));
+    });
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  await look();
+  // 처음 연결할 때 받는 것은 세지 않는다.
+  await look();
+  settings = 0;
+  await look();
+  expect(settings).toBe(0);
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.map((c: { channel_id: string }) =>
+        c.channel_id === "c_1" ? { ...c, name: "새 모집" } : c,
+      ),
+    });
+  await look();
+  await within(await channels()).findByRole("link", { name: "새 모집" });
+  await waitFor(() => expect(settings).toBe(1));
+  focusManager.setFocused(undefined);
 });
 
 test("통화 중인 음성 채널은 몇 명이 끊기는지 알리고, 지우지 못하면 창을 그대로 둔다", async () => {

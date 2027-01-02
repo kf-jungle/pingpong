@@ -1,9 +1,11 @@
 package com.pingpong.api.room;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.room.RoomRepository.Member;
 import com.pingpong.api.room.RoomRepository.VoiceCaller;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
+import java.util.Comparator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 채널의 권한, 이름, 채널 자체가 바뀔 때 그 채널의 통화를 맞춘다.
  *
  * <p>바꾸는 쪽과 같은 트랜잭션에서 부른다. 권한은 회수됐는데 통화에는 남거나, 저장에 실패했는데 통화에서만 나가는 일이 없다.
+ *
+ * <p>여러 명을 내보낼 때는 방장이 마지막이다. 먼저 나가면 곧 나갈 사람이 방장이 되고, 그 사람의 화면은 방을 다시 조회하다 나간 이유 대신 입장 만료를 보여 줄 수
+ * 있다.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -47,7 +52,8 @@ public class ChannelCalls {
     public void end(String channelId) {
         rooms.activeChannelRoom(channelId)
                 .ifPresent(roomId ->
-                        rooms.activeMembers(roomId)
+                        rooms.activeMembers(roomId).stream()
+                                .sorted(Comparator.comparing(Member::host))
                                 .forEach(member ->
                                         party.leaveWithoutToken(
                                                 new RoomParticipant(
