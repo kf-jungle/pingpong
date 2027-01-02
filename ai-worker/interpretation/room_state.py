@@ -1,6 +1,7 @@
 """Redis의 방 상태와 용어집을 읽는다. 쓰기는 API 서버만 한다."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
@@ -74,10 +75,30 @@ def _participant(item: dict[str, Any]) -> Participant:
     )
 
 
+def _read_pending_ended(message: object) -> dict[str, Any] | None:
+    """방 상태에 남지 않는 알림은 이것뿐이다. 나머지 알림은 내용을 보지 않고 상태를 다시 읽는다."""
+    if not isinstance(message, dict) or message.get("type") != "message":
+        return None
+    try:
+        notice = json.loads(message["data"])
+    except ValueError:
+        return None
+    if not isinstance(notice, dict) or notice.get("type") != "agent.pending_ended":
+        return None
+    data = notice.get("data")
+    return data if isinstance(data, dict) else None
+
+
 async def watch_room_state(
-    redis: Redis, room_id: str, on_change: Callable[[RoomState | None], None]
+    redis: Redis,
+    room_id: str,
+    on_change: Callable[[RoomState | None], None],
+    on_pending_ended: Callable[[dict[str, Any]], None] = lambda _: None,
 ) -> None:
-    """방 상태가 바뀔 때마다 알린다. 처음 상태는 `None`으로 본다. 취소할 때까지 끝나지 않는다."""
+    """방 상태가 바뀔 때마다 알린다. 처음 상태는 `None`으로 본다. 취소할 때까지 끝나지 않는다.
+
+    `on_pending_ended`에는 음성 명령의 질문이 끝났다는 알림의 `data`를 넘긴다.
+    """
     state: RoomState | None = None
     terms: tuple[Term, ...] = ()
 
@@ -94,7 +115,9 @@ async def watch_room_state(
                 await pubsub.subscribe(f"room:{room_id}")
                 while True:
                     # 못 읽은 용어집은 나중에 생겨도 알림이 오지 않으므로 알림이 없어도 다시 읽는다.
-                    await pubsub.get_message(timeout=RETRY_SECONDS)
+                    message = await pubsub.get_message(timeout=RETRY_SECONDS)
+                    if ended := _read_pending_ended(message):
+                        on_pending_ended(ended)
                     # 용어집 응답이 늦어도 복제 끔은 바로 반영하도록 참여자를 먼저 바꾼다.
                     latest = await read_room_state(redis, room_id, terms, set_participants)
                     if latest == state:

@@ -1,0 +1,295 @@
+"""음성 명령을 대화와 나누고 API 서버로 보낸다. 명령의 해석과 실행은 API 서버가 한다.
+
+나누는 규칙과 그 이유는 `docs/features/PP-36.md`에 있다.
+"""
+
+import asyncio
+import logging
+import re
+import time
+import uuid
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+import aiohttp
+
+from interpretation.latency import ms_since
+from interpretation.room_state import Participant
+
+logger = logging.getLogger(__name__)
+
+# 시간은 모두 임시값이다. 실제 명령을 연결해 잰 뒤 정한다.
+# 호출어만 부른 뒤 이 시간 안에 시작한 말을 명령으로 본다.
+CALL_SECONDS = 5
+# API 서버는 10초 동안 답이 없으면 질문을 끝내고 알린다. 그 알림을 잃어도 이때부터는 대화로 본다.
+ANSWER_SECONDS = 12
+# 말끝부터 이만큼 지나도 답인지 알 수 없으면 답으로 본다. 더 기다리면 통역할 시간이 모자란다.
+VERDICT_SECONDS = 1.5
+# API 서버가 명령을 해석하는 제한 시간(8초)보다 길게 둔다.
+RESPONSE_SECONDS = 10
+
+# "핑퐁 아니야"와 "핑퐁 치자"는 부르는 말이 아니다. 실제 녹음에서 나온 표기만 더한다.
+# 일본어와 중국어는 인식 결과를 본 적이 없어 아직 부를 수 없다.
+_CALLS = {
+    "ko": r"(?<!\w)(?:핑\s*퐁|ping\s*pong)\s*아(?!\w)",
+    "en": r"(?<!\w)hey[\s,]*ping[\s-]*pong(?!\w)",
+}
+_CALL = {lang: re.compile(call, re.IGNORECASE) for lang, call in _CALLS.items()}
+# 부른 뒤의 쉼표나 마침표는 명령의 끝이 아니다. 거듭 부른 것도 한 번으로 본다.
+_CALLING = {lang: re.compile(rf"(?:{call}|\W)*", re.IGNORECASE) for lang, call in _CALLS.items()}
+# 말줄임표와 소수점에서는 문장이 끝나지 않는다.
+_SENTENCE_END = re.compile(r"[?!。？！]+|(?<!\.)\.(?![.\d])")
+
+_NOT_FOUND = "COMMAND_NOT_FOUND"
+_RESULT_UNKNOWN = "RESULT_UNKNOWN"
+_FAILED = "FAILED"  # 워커 안에서만 쓴다.
+_WAITING_STATES = frozenset({"clarifying", "needs_confirm"})
+_STATES = _WAITING_STATES | {"done", "rejected", "cancelled", "failed"}
+
+# API 서버가 읽을 말을 주지 않았거나 답하지 못했을 때 읽는다.
+_MESSAGES = {
+    _NOT_FOUND: {
+        "ko": "명령을 알아듣지 못했어요. 다시 말해 주세요.",
+        "en": "I didn't catch that command. Please try again.",
+        "ja": "コマンドを聞き取れませんでした。もう一度お願いします。",
+        "zh": "没有听懂指令，请再说一遍。",
+    },
+    "CONFIRM_EXPIRED": {
+        "ko": "확인 시간이 지났어요. 다시 불러 주세요.",
+        "en": "That question has expired. Please call me again.",
+        "ja": "確認の時間が過ぎました。もう一度呼んでください。",
+        "zh": "确认时间已过，请重新呼叫。",
+    },
+    _RESULT_UNKNOWN: {
+        "ko": "결과를 확인하지 못했어요. 설정을 확인해 주세요.",
+        "en": "I couldn't confirm the result. Please check your settings.",
+        "ja": "結果を確認できませんでした。設定を確認してください。",
+        "zh": "无法确认结果，请检查设置。",
+    },
+    _FAILED: {
+        "ko": "명령을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
+        "en": "I couldn't process that command. Please try again later.",
+        "ja": "コマンドを処理できませんでした。しばらくしてからもう一度お試しください。",
+        "zh": "无法处理该指令，请稍后再试。",
+    },
+}
+
+
+@dataclass(frozen=True)
+class Speech:
+    """인식한 글을 나눈 것."""
+
+    # 팀에 통역할 대화
+    talk: str
+    # API 서버로 보낼 글. 명령이 없으면 `None`이고, 부르기만 했으면 빈 글이다.
+    command: str | None = None
+    # 호출어가 있었는지. 없으면 답이 아닌 대화일 수 있다.
+    called: bool = False
+
+
+def split_call(text: str, lang: str) -> Speech | None:
+    """호출어부터 그 문장의 끝까지를 명령으로, 앞뒤를 대화로 나눈다. 호출어가 없으면 `None`이다."""
+    pattern = _CALL.get(lang)
+    if not pattern or not (call := pattern.search(text)):
+        return None
+    talk, commands = [], []
+    position = 0
+    while call:
+        talk.append(text[position : call.start()])
+        start = _CALLING[lang].match(text, call.start()).end()
+        position = _sentence_end(text, start)
+        commands.append(pattern.sub(" ", text[start:position]))
+        call = pattern.search(text, position)
+    talk.append(text[position:])
+    return Speech(_join(talk), _join(commands), called=True)
+
+
+def split_answer(text: str) -> Speech:
+    """답할 차례에는 호출어가 없어도 첫 문장이 답일 수 있다."""
+    end = _sentence_end(text, 0)
+    return Speech(_join([text[end:]]), text[:end].strip())
+
+
+def _sentence_end(text: str, start: int) -> int:
+    end = _SENTENCE_END.search(text, start)
+    return end.end() if end else len(text)
+
+
+def _join(parts: Iterable[str]) -> str:
+    """부호만 남은 조각은 버린다."""
+    return " ".join(part.strip() for part in parts if re.search(r"\w", part))
+
+
+@dataclass(frozen=True)
+class Turn:
+    """이 사람이 이때 시작한 말은 명령이나 답일 수 있다."""
+
+    # 답을 기다리는 명령. 부르기만 했으면 `None`이다.
+    command_id: str | None
+    # `time.monotonic()` 기준
+    opened_at: float
+    until: float
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    lang: str
+
+
+@dataclass(frozen=True)
+class _Response:
+    command_id: str | None
+    state: str
+    code: str | None
+    reply: Reply | None
+
+
+class VoiceCommands:
+    """한 방의 명령을 맡는다. 오류를 밖으로 던지지 않는다. 던지면 워커가 방에서 나간다."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        api_base_url: str,
+        token: str,
+        say: Callable[[str, Reply], None],
+    ) -> None:
+        self._session = session
+        self._url = api_base_url.rstrip("/") + "/internal/voice-commands"
+        self._token = token
+        # 요청한 참여자에게만 들려준다.
+        self._say = say
+        self._turns: dict[str, Turn] = {}
+        # 끝났다는 알림이 질문보다 먼저 올 수 있어 지우지 않고 적어 둔다.
+        self._ended: set[str] = set()
+
+    def turn_at(self, participant_id: str, at: float) -> Turn | None:
+        turn = self._turns.get(participant_id)
+        if not turn or turn.command_id in self._ended or not turn.opened_at <= at < turn.until:
+            return None
+        return turn
+
+    def take(self, participant_id: str, turn: Turn | None) -> None:
+        """답으로 볼 말이 나왔으므로 그 뒤의 말은 대화로 본다."""
+        if turn and self._turns.get(participant_id) is turn:
+            del self._turns[participant_id]
+
+    def put_back(self, participant_id: str, turn: Turn) -> None:
+        """아무 말도 알아듣지 못했으면 계속 기다린다."""
+        self._turns.setdefault(participant_id, turn)
+
+    def called(self, participant_id: str, ended_at: float, turn: Turn | None) -> None:
+        """부르기만 했다. 이어서 할 말을 기다리고, 질문이 있었으면 그 답으로 본다."""
+        until = ended_at + CALL_SECONDS
+        if turn and turn.command_id not in self._ended:
+            self._turns[participant_id] = Turn(turn.command_id, ended_at, max(turn.until, until))
+        else:
+            self._turns[participant_id] = Turn(None, ended_at, until)
+
+    def forget(self, participant_id: str) -> None:
+        self._turns.pop(participant_id, None)
+
+    def pending_ended(self, data: dict[str, object]) -> None:
+        """화면에서 먼저 답했거나 시간이 지나 API 서버가 질문을 끝냈다."""
+        try:
+            command_id, participant_id = data["command_id"], data["participant_id"]
+            if not isinstance(command_id, str) or not isinstance(participant_id, str):
+                raise TypeError
+            self._ended.add(command_id)
+            if reply := _read_reply(data["reply"]):
+                self._say(participant_id, reply)
+        except (KeyError, TypeError, ValueError) as error:
+            logger.warning("agent.pending_ended를 읽지 못했습니다: %s", type(error).__name__)
+
+    async def send(
+        self,
+        room_id: str,
+        utterance_id: str,
+        speaker: Participant,
+        speech: Speech,
+        turn: Turn | None,
+        is_here: Callable[[], bool],
+    ) -> bool:
+        """명령을 보내고 답을 들려준다. 명령도 답도 아니어서 팀에 통역할 말이면 거짓이다."""
+        started = time.monotonic()
+        response = await self._request(
+            {
+                "event_id": f"e_{uuid.uuid4().hex}",
+                "command_id": turn.command_id if turn else None,
+                "room_id": room_id,
+                "participant_id": speaker.participant_id,
+                "lang": speaker.speak_lang,
+                "text": speech.command,
+            }
+        )
+        # 명령의 글과 읽어 줄 말은 남기지 않는다.
+        logger.info(
+            "음성 명령: utterance_id=%s state=%s code=%s duration_ms=%d",
+            utterance_id,
+            response.state,
+            response.code,
+            ms_since(started),
+        )
+        if not is_here():
+            return True  # 그사이 나간 사람의 질문과 답은 버린다.
+        if response.state in _WAITING_STATES:
+            now = time.monotonic()
+            self._turns[speaker.participant_id] = Turn(
+                response.command_id, now, now + ANSWER_SECONDS
+            )
+        if response.code == _NOT_FOUND and not speech.called:
+            return False
+        reply = response.reply
+        if not reply and (messages := _MESSAGES.get(response.code)):
+            lang = speaker.listen_lang if speaker.listen_lang in messages else "en"
+            reply = Reply(messages[lang], lang)
+        if reply:
+            self._say(speaker.participant_id, reply)
+        return True
+
+    async def _request(self, body: dict[str, str | None]) -> _Response:
+        code = _RESULT_UNKNOWN
+        try:
+            async with asyncio.timeout(RESPONSE_SECONDS):
+                try:
+                    return await self._post(body)
+                except aiohttp.ClientConnectionError:
+                    # API 서버가 `event_id`로 중복을 거르므로 두 번 실행되지 않는다.
+                    return await self._post(body)
+        except aiohttp.ClientConnectorError as error:
+            code, reason = _FAILED, error  # 연결한 적이 없으므로 실행되지도 않았다.
+        except Exception as error:  # noqa: BLE001 - 예외가 새면 워커가 방에서 나가 통역이 멈춘다.
+            reason = error
+        logger.warning("음성 명령의 결과를 받지 못했습니다: %s", type(reason).__name__)
+        return _Response(None, "failed", code, None)
+
+    async def _post(self, body: dict[str, str | None]) -> _Response:
+        async with self._session.post(
+            self._url,
+            json=body,
+            headers={"Authorization": "Bearer " + self._token},
+            allow_redirects=False,
+        ) as response:
+            if response.status != 200:
+                logger.warning("음성 명령을 처리하지 못했습니다: status=%d", response.status)
+                return _Response(None, "failed", _FAILED, None)
+            return _read_response(await response.json())
+
+
+def _read_response(body: dict[str, object]) -> _Response:
+    command_id, state, code = body["command_id"], body["state"], body["code"]
+    if not isinstance(command_id, str) or state not in _STATES or not isinstance(code, str | None):
+        raise ValueError("음성 명령의 응답 형식이 다릅니다.")
+    return _Response(command_id, state, code, _read_reply(body["reply"]))
+
+
+def _read_reply(value: object) -> Reply | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("읽어 줄 말의 형식이 다릅니다.")
+    text, lang = value["text"], value["lang"]
+    if not isinstance(text, str) or lang not in _MESSAGES[_FAILED]:
+        raise ValueError("읽어 줄 말의 형식이 다릅니다.")
+    return Reply(text, lang) if text.strip() else None
