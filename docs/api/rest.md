@@ -323,7 +323,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P2 | POST | `/reports` | 신고 (계정, 발언, 메시지, 서버) | User |
+| P2 | POST | `/reports` | [신고 접수](#report-create) · 계정(음성 발언 포함), 메시지, 서버 | User |
 | P2 | GET | `/servers/{server_id}/reports` | 신고 목록 조회 | 권한 |
 | P2 | PATCH | `/reports/{report_id}` | 신고 처리 상태 변경 | 권한 |
 | P2 | GET | `/servers/{server_id}/automod` | 자동 관리 규칙 조회 | 권한 |
@@ -336,6 +336,38 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P2 | PUT | `/servers/{server_id}/bans/{user_id}` | 서버 차단 | 권한 |
 | P2 | DELETE | `/servers/{server_id}/bans/{user_id}` | 서버 차단 해제 | 권한 |
 | P2 | GET | `/servers/{server_id}/audit-logs` | 감사 로그 조회 | 권한 |
+
+<a id="report-create"></a>
+
+### R116 회원 신고 접수 · PP-119
+
+`POST /api/v1/reports`는 로그인 세션의 회원이 보낸 신고만 받는다. 통역 확인 요청(R046)과 별개다. [계정](../../contracts/report/user.request.json) · [채팅 작성자](../../contracts/report/author.request.json) · [음성방 참여자](../../contracts/report/voice-participant.request.json) · [음성방 회원](../../contracts/report/voice.request.json) · [서버](../../contracts/report/server.request.json) · [메시지](../../contracts/report/message.request.json)
+
+| 필드 | 조건 |
+|---|---|
+| `expected_user_id` | 필수. 신고 창을 연 회원 ID를 문자열로 보낸다. 누락·null·공백·문자열이 아닌 값은 422다. 로그인 세션과 대조할 때만 사용한다. |
+| `target_type` | 필수. `USER`는 본인 외의 회원, `SERVER`는 소속 서버, `MESSAGE`는 읽을 수 있는 채팅·DM 한 건이다. |
+| `target_id` | 해당 회원, 서버 또는 메시지 ID. 음성방 참여자 ID를 보낼 때만 생략한다. |
+| `target_participant_id` | `USER`의 `PARTY_VOICE` 또는 `SERVER_VOICE`에서만 `target_id` 대신 보낼 수 있다. 둘 다 보내거나 둘 다 빠지면 422다. 서버가 해당 방의 그 참여 이력과 신고자의 동석을 확인하고 회원 ID를 찾는다. 게스트·다른 방·동석하지 않은 참여자는 404, 본인은 422다. |
+| `reason_code` | 아래 대상별 코드 한 개를 보낸다. |
+| `description` | 선택 문자열. 유니코드 코드 포인트 500개까지 허용한다. `OTHER`이면 공백 외의 글자가 필요하다. |
+| `context_type` | 계정의 기본값은 `PROFILE`이다. 서버 자체는 생략하거나 `SERVER`를 보낸다. 메시지에는 경로와 방·채널 ID를 보내지 않는다. |
+| `context_room_id` | 계정 신고 중 `PARTY_VOICE`와 `SERVER_VOICE`일 때만 필수다. 두 회원의 방 참여 시간이 겹쳐야 한다. 서버 음성 채널은 방에서 채널과 서버를 찾고 읽기 권한도 확인한다. |
+| `context_channel_id` | 계정 신고 중 `SERVER_CHAT`과 `DM`일 때만 필수다. 두 회원 모두 읽을 수 있는 해당 유형의 채널이어야 한다. |
+
+| 대상 | 허용하는 사유 |
+|---|---|
+| USER | `ABUSIVE_LANGUAGE`, `HARASSMENT`, `HATE_SPEECH`, `SEXUAL_HARASSMENT`, `THREAT`, `IMPERSONATION`, `DISRUPTIVE_BEHAVIOR`, `OTHER` |
+| SERVER | `ILLEGAL_ACTIVITY`, `HATE_SPEECH`, `SEXUAL_CONTENT`, `SCAM`, `INAPPROPRIATE_CONTENT`, `OTHER` |
+| MESSAGE | `ABUSIVE_LANGUAGE`, `HATE_SPEECH`, `SEXUAL_CONTENT`, `SPAM`, `SCAM`, `PRIVACY_VIOLATION`, `THREAT`, `OTHER` |
+
+- [201 응답](../../contracts/report/create.response.json)은 `report_id`와 접수 시각 `created_at`(UTC)만 반환한다. 신고자와 접수·만료 시각은 서버에서 정한다. 음성·자막은 수집하지 않는다.
+- [공통 오류](overview.md#5-에러-코드) 중 미로그인·게스트는 401 `LOGIN_REQUIRED`, 정의되지 않은 필드, 잘못된 입력과 본인 계정 신고는 422 `INVALID_REQUEST`다. 없는 대상, 삭제된 글, 읽지 못하는 글, 확인할 수 없는 참여 관계는 404 `NOT_FOUND`로 통일한다.
+- `expected_user_id`와 요청 시점의 세션 회원이 다르면 대상을 조회하거나 신고를 저장하지 않고 403 `FORBIDDEN`을 반환한다. 웹은 계정 변경을 알리고 이전 신고의 재전송을 막는다. 현재 계정에서 대상을 다시 선택해야 한다.
+- 음성 신고는 참여자 번호로 보낸 경우에도 확인된 회원 번호로 집계한다. 같은 회원이 같은 계정 또는 서버를 같은 사유로 10분 안에 다시 신고하면 409 `REPORT_DUPLICATE`다. 같은 글은 사유를 바꿔도 기존 신고가 만료될 때까지 신고자당 한 번만 접수한다(중복 409). 다른 회원의 신고는 별도로 처리한다. 중복이 아닌 요청도 최근 60분에 이미 10건을 접수했다면 429 `TOO_MANY_REQUESTS`다. 정확히 10분·60분 전의 행은 각 계산에서 빠진다. 실패 요청은 횟수에 넣지 않는다.
+- 메시지 신고는 원문, 작성자 ID, 채널과 서버, 발생 경로를 서버에서 확인한다. 클라이언트는 이 값을 지정할 수 없다. 삭제가 먼저 반영된 메시지는 404다. 신고가 먼저 접수되면 원본 메시지나 채널이 삭제돼도 해당 글 한 건의 원문과 작성자 ID를 신고 내역에 별도로 보관한다. 응답에는 이 정보를 싣지 않는다.
+- 접수 후 90일(2,160시간)에 만료되고 매일 오전 3시(한국 시간)에 만료된 내역을 삭제한다. 같은 회원이 같은 글을 다시 신고하면 다음 정리 전이라도 이미 만료된 해당 신고를 지우고 새로 접수할 수 있다. 이때도 원본과 접근 권한을 다시 확인한다.
+- [설계와 한계](../features/reports/design.md) · 운영자 조회와 처리 상태 변경(R117·R118)은 여전히 501이다.
 
 ## 12. AI 에이전트
 
@@ -773,7 +805,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **신고 · 제재**
 
-- 음성 발언 신고 시 근거 보관 범위 (원음·전문 미저장 원칙과 충돌)
+- [계정 신고](#report-create)에 음성 발언의 발생 경로를 기록한다. 음성과 인식 결과를 수집하지 않는다. 메시지 신고의 [원문 보관 기준](#report-create)과 별개로 운영자 검토 절차는 미정이다.
 - 모든 제재는 감사 로그에 기록
 
 **AI 에이전트**

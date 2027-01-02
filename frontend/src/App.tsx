@@ -7,6 +7,7 @@ import { bindVoiceOwner, restoreAccountVoice } from "./features/voice/sample";
 import { AccountGate } from "./features/account/AccountGate";
 import { PrivacyNotice } from "./features/account/PrivacyNotice";
 import { RoomRealtime } from "./features/room/RoomRealtime";
+import { VoiceReportProvider } from "./features/room/ParticipantItem";
 import "./shared/styles/theme.css";
 import "./shared/styles/design.css";
 import "./shared/styles/app.css";
@@ -102,25 +103,27 @@ function Pages() {
   return (
     <>
       <RoomRealtime />
-      <Suspense
-        fallback={
-          <span className="sr-only" role="status">
-            화면을 여는 중
-          </span>
-        }
-      >
-        {/* 개발 서버의 시안은 예시 회원을 쓰므로 실제 로그인을 확인하지 않는다. */}
-        {import.meta.env.DEV ? (
-          <Routes />
-        ) : (
-          <AccountGate>
-            <NotificationCenter />
+      <VoiceReportProvider>
+        <Suspense
+          fallback={
+            <span className="sr-only" role="status">
+              화면을 여는 중
+            </span>
+          }
+        >
+          {/* 개발 서버의 시안은 예시 회원을 쓰므로 실제 로그인을 확인하지 않는다. */}
+          {import.meta.env.DEV ? (
             <Routes />
-          </AccountGate>
-        )}
-        <RoomCallBar />
-        <UtteranceCheckCard />
-      </Suspense>
+          ) : (
+            <AccountGate>
+              <NotificationCenter />
+              <Routes />
+            </AccountGate>
+          )}
+          <RoomCallBar />
+          <UtteranceCheckCard />
+        </Suspense>
+      </VoiceReportProvider>
     </>
   );
 }
