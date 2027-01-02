@@ -230,12 +230,24 @@ export function useUpdateServer(serverId: string) {
       );
     },
     // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
-    onSettled: () => void client.invalidateQueries({ queryKey: key }),
+    // 실패했으면 지금 값을 알 때까지 저장 중으로 두어 옛 값을 보고 고치지 못하게 한다.
+    onSettled: (_saved, error) => {
+      const again = client.invalidateQueries({ queryKey: key });
+      return error ? again : undefined;
+    },
   });
 }
 
 export function readServer(serverId: string, signal: AbortSignal) {
-  return request("R054", detail, { params: { server_id: serverId }, signal });
+  return request(
+    "R054",
+    detail.refine(
+      (d) =>
+        d.server.serverId === serverId &&
+        new Set(d.channels.map((c) => c.channelId)).size === d.channels.length,
+    ),
+    { params: { server_id: serverId }, signal },
+  );
 }
 export function recruiting(channel: Channel) {
   return (
@@ -246,23 +258,27 @@ export function recruiting(channel: Channel) {
 }
 export function useServer(serverId: string | null, watch = false) {
   const key = useServerKey();
-  const { data, isError, isPending, refetch } = useQuery<ServerDetail | null>({
-    ...options,
-    queryKey: [...key, "detail", serverId],
-    refetchInterval: (query) =>
-      watch && query.state.data?.voiceRoomsEnabled ? 5000 : false,
-    queryFn: async ({ signal }) => {
-      try {
-        return await readServer(serverId ?? "", signal);
-      } catch (error) {
-        // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
-        if (error instanceof ApiError && error.code === "FORBIDDEN")
-          return null;
-        throw error;
-      }
-    },
-    enabled: key[1] !== null && serverId !== null,
-  });
+  const { data, error, isError, isPending, isFetchedAfterMount, refetch } =
+    useQuery<ServerDetail | null>({
+      ...options,
+      queryKey: [...key, "detail", serverId],
+      refetchInterval: (query) =>
+        watch && query.state.data?.voiceRoomsEnabled ? 5000 : false,
+      queryFn: async ({ signal }) => {
+        try {
+          return await readServer(serverId ?? "", signal);
+        } catch (error) {
+          // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
+          if (
+            error instanceof ApiError &&
+            (error.code === "FORBIDDEN" || error.status === 403)
+          )
+            return null;
+          throw error;
+        }
+      },
+      enabled: key[1] !== null && serverId !== null,
+    });
   // 내 방은 다음 서버 목록 갱신을 기다리지 않고 방 소켓에서 받은 인원과 모집 상태를 쓴다.
   const current = useSession((s) => s.current?.roomId);
   const channel = useRoomSession((s) =>
@@ -307,7 +323,12 @@ export function useServer(serverId: string | null, watch = false) {
     data: data && channels ? { ...data, channels } : (data ?? undefined),
     denied,
     failed: isError && !denied,
+    transient:
+      error instanceof ApiError
+        ? error.status >= 500 || error.status === 408 || error.status === 429
+        : error instanceof TypeError || error instanceof DOMException,
     isPending,
+    isFetchedAfterMount,
     refetch,
   };
 }
@@ -315,6 +336,9 @@ export function useServer(serverId: string | null, watch = false) {
 export type OpenServer = {
   serverId: string;
   guest: boolean;
+  owner?: boolean;
+  denied?: boolean;
+  retry?: () => void;
   pending: boolean;
   failed: boolean;
   /** 채널이 하나도 없는 서버를 열었다. 사라진 채널의 주소와 구분한다. */
@@ -328,9 +352,17 @@ export type OpenServer = {
 };
 
 /** 주소에 서버가 적혀 있을 때만 값이 있다. 새로고침하거나 주소를 다시 열어도 같은 서버와 채널을 고른다. */
-export function useOpenServer(): OpenServer | null {
+export function useOpenServer(requireChannel = false): OpenServer | null {
   const [query] = useSearchParams();
-  const serverId = query.get("server_id");
+  // 설정 화면에서는 누락된 주소를 첫 번째 채널로 대체하면 다른 채널을 수정할 수 있다.
+  const valid =
+    !requireChannel ||
+    ["server_id", "channel_id"].every(
+      (key) =>
+        query.getAll(key).length === 1 &&
+        memberPathId.safeParse(query.get(key)).success,
+    );
+  const serverId = valid ? query.get("server_id") : null;
   const channelId = query.get("channel_id");
   const member = useMember();
   const server = useServer(serverId, true);
@@ -339,7 +371,14 @@ export function useOpenServer(): OpenServer | null {
   return {
     serverId,
     guest: !member,
-    pending: server.isPending,
+    owner:
+      !!member &&
+      member.userId === server.data?.server.ownerUserId &&
+      (!server.failed || server.transient),
+    retry: () => void server.refetch(),
+    pending:
+      server.isPending || (requireChannel && !server.isFetchedAfterMount),
+    denied: server.denied,
     failed: server.failed,
     empty: channelId === null && channels?.length === 0,
     canCreateChannel: !!server.data?.canCreateChannel,

@@ -169,7 +169,7 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   answers["GET /servers/s_2"] = () =>
     Response.json({ ...detail, server: joined });
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  setup(explore);
+  setup(explore, "u_5");
   const join = await screen.findByRole("button", {
     name: "배틀그라운드 공식 참여하기",
   });
@@ -181,7 +181,40 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   confirm.mockReturnValue(true);
   fireEvent.click(join);
   await waitFor(() => expect(location.search).toContain("server_id=s_2"));
-  expect(calls).toEqual([["POST /servers/s_2/join", null]]);
+  // 확인 창을 본 회원을 함께 보낸다.
+  expect(calls).toEqual([["POST /servers/s_2/join", contract("join.request")]]);
+});
+
+test("다른 탭에서 계정이 바뀌어 거절되면 이유를 알린다", async () => {
+  answers["POST /servers/s_2/join"] = fail("FORBIDDEN", 403);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
+  );
+  await screen.findByText(/로그인한 계정이 바뀌었어요/);
+  expect(location.pathname).toBe(explore);
+});
+
+test("가입한 뒤 응답만 끊기면 내 서버와 알림 설정을 다시 받아 바로 열 수 있게 한다", async () => {
+  const settings = vi.fn(answers["GET /me/notification-settings"]);
+  answers["GET /me/notification-settings"] = settings;
+  answers["POST /servers/s_2/join"] = () => {
+    const { items } = contract("list.response");
+    answers["GET /servers"] = () =>
+      Response.json({ items: [...items, { ...items[0], server_id: "s_2" }] });
+    settings.mockClear();
+    throw new TypeError("Failed to fetch");
+  };
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
+  );
+  await screen.findByRole("link", { name: "배틀그라운드 공식 열기" });
+  await screen.findByText(/서버에 들어갔어요/);
+  expect(screen.queryByText(/서버에 연결할 수 없어요/)).toBeNull();
+  expect(settings).toHaveBeenCalled();
 });
 
 test("가입하는 동안 찾는 조건을 바꿀 수 없고 끝나면 새 서버로 간다", async () => {
@@ -601,4 +634,38 @@ test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다"
   expect(screen.queryByRole("region", { name: "서버 복사" })).toBeNull();
   // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.
   expect(screen.getByRole("navigation", { name: "관련 화면" })).toBeTruthy();
+});
+
+test("공개한 뒤 응답과 다시 받기가 모두 실패하면 지금 값을 확인할 때까지 바꾸지 못하게 한다", async () => {
+  const saved = { ...contract("update.response"), visibility: "public" };
+  // 서버에는 저장됐지만 답도, 다시 받은 값도 오지 않는다.
+  answers["PATCH /servers/s_1"] = () => {
+    answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+    return fail("INTERNAL_ERROR", 500)();
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "서버 설정" }));
+  const choice = (name: string) =>
+    form.getByRole<HTMLInputElement>("radio", { name });
+  const save = form.getByRole<HTMLButtonElement>("button", { name: "저장" });
+  fireEvent.click(choice("공개"));
+  fireEvent.click(save);
+  await form.findByText(/지금 설정을 확인하지 못했어요/);
+  expect(choice("비공개").disabled).toBe(true);
+  expect(save.disabled).toBe(true);
+
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, server: saved });
+  fireEvent.click(form.getByRole("button", { name: "다시 시도" }));
+  await waitFor(() => expect(choice("비공개").disabled).toBe(false));
+  expect(choice("공개").checked).toBe(true);
+  expect(form.queryByRole("alert")).toBeNull();
+
+  calls.length = 0;
+  answers["PATCH /servers/s_1"] = () =>
+    Response.json({ ...saved, visibility: "private" });
+  fireEvent.click(choice("비공개"));
+  fireEvent.click(save);
+  await form.findByText("저장했어요.");
+  expect(calls).toEqual([["PATCH /servers/s_1", { visibility: "private" }]]);
 });

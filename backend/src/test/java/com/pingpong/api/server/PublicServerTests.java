@@ -122,7 +122,15 @@ class PublicServerTests {
     }
 
     private ResultActions join(@Nullable String user, String server) throws Exception {
-        return send(user, post("/api/v1/servers/" + server + "/join"));
+        return join(user, server, "{\"expected_user_id\":\"%s\"}".formatted(user));
+    }
+
+    private ResultActions join(@Nullable String user, String server, String body) throws Exception {
+        return send(
+                user,
+                post("/api/v1/servers/" + server + "/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body));
     }
 
     /** 하루가 찾은 서버 ID. 조건은 name=value를 차례로 적는다. */
@@ -300,11 +308,24 @@ class PublicServerTests {
     void joinsPublicServer() throws Exception {
         update("u_1", "s_1", contract("update.request")).andExpect(status().isOk());
         for (int expected : List.of(201, 200)) {
-            var joined = join("u_5", "s_1").andExpect(status().is(expected));
+            var joined =
+                    join("u_5", "s_1", contract("join.request")).andExpect(status().is(expected));
             assertThat(read(joined)).isEqualTo(json.readTree(contract("join.response")));
         }
         assertThat(server("u_5", "s_1").get("name").asString()).isEqualTo("새벽 스쿼드");
         join(null, "s_1").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("가입 확인 창을 연 회원과 로그인한 회원이 다르거나 누구인지 보내지 않으면 가입시키지 않는다")
+    void refusesChangedAccount() throws Exception {
+        open("s_1", "u_1");
+        join("u_4", "s_1", contract("join.request"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        for (var body : List.of("", "{}", "{\"expected_user_id\":null}"))
+            join("u_4", "s_1", body).andExpect(status().isUnprocessableContent());
+        send("u_4", get("/api/v1/servers/s_1")).andExpect(status().isForbidden());
     }
 
     @Test

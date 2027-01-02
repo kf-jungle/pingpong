@@ -1,6 +1,9 @@
 .server-options .pp-choice {
   max-width: 300px;
 }
+.server-options .pp-choice input:disabled + span {
+  opacity: 0.56;
+}
 .web .web-grid .server-options p {
   justify-self: start;
   margin: 0;
