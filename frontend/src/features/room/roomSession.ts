@@ -6,13 +6,14 @@ import {
   currentRoomSession,
   defaultRoomApi,
   issueCode,
-  updateRoomVisibility,
+  updateRoom,
   updateRoomRecruitment,
   requireRoomConnection,
   leaveRoom,
   removeParticipant,
   roomError,
   type FetchRoomDetail,
+  type RoomChange,
   type RoomSession,
 } from "./roomApi";
 import { useSession } from "./session";
@@ -56,8 +57,9 @@ export type RoomSessionState = {
   syncErrorCode: string | null;
   room: RoomInfo | null;
   invite: RoomInvite | null;
-  changingVisibility: boolean;
-  visibilityError: string | null;
+  /** 서버에 보내고 기다리는 방 정보 변경 */
+  changingRoom: RoomChange | null;
+  roomChangeError: { change: RoomChange; message: string } | null;
   issuingCode: boolean;
   issueError: string | null;
   codeBeforeIssue: string | null;
@@ -93,8 +95,8 @@ const initialSessionState: RoomSessionState = {
   syncErrorCode: null,
   room: null,
   invite: null,
-  changingVisibility: false,
-  visibilityError: null,
+  changingRoom: null,
+  roomChangeError: null,
   issuingCode: false,
   issueError: null,
   codeBeforeIssue: null,
@@ -171,7 +173,7 @@ export async function changeRecruitment(
     )
       throw new ApiError("INVALID_RESPONSE", 200);
     if (useRoomSession.getState().room === state.room)
-      useRoomSession.setState({ room: updated });
+      useRoomSession.setState((now) => withRoom(now, updated));
     if (activeSync) await refreshRoomSession();
   } catch (e) {
     if (isCurrentHost(session, generation) && navigator.onLine !== false)
@@ -179,33 +181,48 @@ export async function changeRecruitment(
     throw e;
   }
 }
-export async function changeRoomVisibility(
-  session: RoomSession,
-  visibility: RoomInfo["visibility"],
-) {
+
+/** 게임을 바꾸면 서버가 앞 게임의 방 용어를 숨긴다. 어디에서 알게 되든 용어도 다시 읽게 한다. */
+const withRoom = (
+  { room: before, glossaryChanges }: RoomSessionState,
+  room: RoomInfo,
+) => ({
+  room,
+  glossaryChanges:
+    before && before.game !== room.game ? glossaryChanges + 1 : glossaryChanges,
+});
+
+const isApplied = (room: RoomInfo | null, change: RoomChange) =>
+  !!room &&
+  Object.entries(change).every(
+    ([key, value]) => room[key as "visibility" | "game" | "map"] === value,
+  );
+
+/** 방장이 공개 범위나 게임, 맵을 바꾼다. */
+export async function changeRoom(session: RoomSession, change: RoomChange) {
   const generation = sessionGeneration;
   const state = useRoomSession.getState();
   if (
     !isCurrentHost(session, generation) ||
-    state.changingVisibility ||
+    state.changingRoom ||
     state.leaving ||
-    state.room?.visibility === visibility
+    isApplied(state.room, change)
   )
     return;
-  useRoomSession.setState({ changingVisibility: true, visibilityError: null });
+  useRoomSession.setState({ changingRoom: change, roomChangeError: null });
   try {
-    const updated = await updateRoomVisibility(session, visibility);
+    const updated = await updateRoom(session, change);
     if (!isCurrentHost(session, generation)) return;
     if (
       updated.hostParticipantId !== session.participantId ||
-      updated.visibility !== visibility
+      !isApplied(updated, change)
     ) {
       throw new ApiError("INVALID_RESPONSE", 200);
     }
-    // 더 늦게 온 HTTP 응답으로 승계나 공개 범위 변경 알림을 덮어쓰지 않는다.
+    // 더 늦게 온 HTTP 응답으로 승계나 방 정보 변경 알림을 덮어쓰지 않는다.
     if (useRoomSession.getState().room === state.room)
-      useRoomSession.setState({ room: updated });
-    if (activeSync || useRoomSession.getState().room?.visibility !== visibility)
+      useRoomSession.setState((now) => withRoom(now, updated));
+    if (activeSync || !isApplied(useRoomSession.getState().room, change))
       await refreshRoomSession();
   } catch (error) {
     if (!isCurrentHost(session, generation)) return;
@@ -213,12 +230,14 @@ export async function changeRoomVisibility(
       endSession("ROOM_TOKEN_INVALID");
       return;
     }
-    useRoomSession.setState({ visibilityError: roomError(error) });
+    useRoomSession.setState({
+      roomChangeError: { change, message: roomError(error) },
+    });
     // 권한이 바뀌거나 변경 결과만 유실됐을 수 있어 최신 상태를 확인한다.
     if (navigator.onLine !== false) await refreshRoomSession();
   } finally {
     if (generation === sessionGeneration)
-      useRoomSession.setState({ changingVisibility: false });
+      useRoomSession.setState({ changingRoom: null });
   }
 }
 
@@ -488,7 +507,7 @@ function applyRoomDetail(
         ? state.sessionVersion
         : Math.max(detail.mySessionVersion, state.sessionVersion ?? 0),
     myParticipantId: baseState.myParticipantId,
-    room: baseState.room,
+    ...withRoom(state, detail.room),
     invite: baseState.invite,
     // 발급 전과 같은 코드라면 실제 재발급 실패 안내를 유지한다.
     ...(!detail.invite ||
@@ -559,7 +578,7 @@ function applyRoomEvent(
       if (!Object.hasOwn(state.participants, event.data.room.hostParticipantId))
         return {};
       return {
-        room: event.data.room,
+        ...withRoom(state, event.data.room),
         ...(event.data.room.hostParticipantId !== state.myParticipantId
           ? { invite: null, issueError: null, codeBeforeIssue: null }
           : {}),

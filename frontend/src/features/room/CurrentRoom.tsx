@@ -23,7 +23,6 @@ import {
   AudioLines,
   UserPlus,
   Users,
-  Gamepad2,
   Languages,
   ChevronDown,
   House,
@@ -31,13 +30,13 @@ import {
   RotateCw,
   Timer,
 } from "lucide-react";
-import { gameName, languages, type RoomSession } from "./roomApi";
+import { gameName, languages, mapName, type RoomSession } from "./roomApi";
 import { LanguageChoice } from "./formFields";
 import "./currentRoom.css";
 
 import {
   connectRoomSession,
-  changeRoomVisibility,
+  changeRoom,
   leaveRoomSession,
   refreshRoomSession,
   issueRoomCode,
@@ -51,6 +50,7 @@ import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomGame } from "./RoomGame";
 import { RoomReport } from "./RoomReport";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
@@ -759,8 +759,9 @@ export function RoomView({
   }
   const leaving = useRoomSession((s) => s.leaving);
   const leaveError = useRoomSession((s) => s.leaveError);
-  const changingVisibility = useRoomSession((s) => s.changingVisibility);
-  const visibilityError = useRoomSession((s) => s.visibilityError);
+  const changingRoom = useRoomSession((s) => s.changingRoom);
+  const changingVisibility = !!changingRoom && "visibility" in changingRoom;
+  const roomChangeError = useRoomSession((s) => s.roomChangeError);
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
@@ -856,12 +857,12 @@ export function RoomView({
                 </small>
                 <button
                   type="button"
-                  disabled={leaving || changingVisibility}
+                  disabled={leaving || !!changingRoom}
                   onClick={() =>
-                    void changeRoomVisibility(
-                      session,
-                      room.visibility === "public" ? "private" : "public",
-                    )
+                    void changeRoom(session, {
+                      visibility:
+                        room.visibility === "public" ? "private" : "public",
+                    })
                   }
                 >
                   {changingVisibility
@@ -870,7 +871,9 @@ export function RoomView({
                       ? "비공개로 변경"
                       : "공개로 변경"}
                 </button>
-                {visibilityError && <p role="alert">{visibilityError}</p>}
+                {roomChangeError && "visibility" in roomChangeError.change && (
+                  <p role="alert">{roomChangeError.message}</p>
+                )}
               </>
             )}
           </section>
@@ -915,6 +918,7 @@ export function RoomView({
             speakLang={room.speakLang}
             game={room.game}
             map={room.map}
+            host={host}
           />
         </RoomDialog>
       )
@@ -1290,7 +1294,7 @@ export function RoomView({
           {members.length > 0 && (
             <Members room={room} participants={members} compact call={call} />
           )}
-          {room.map && <p>{room.map}</p>}
+          {room.map && <p>{mapName(room.game, room.map)}</p>}
           {session && !import.meta.env.DEV && (
             <Link to="/screens/friend-requests" className="cr-friend-request">
               <UserPlus size={17} aria-hidden="true" />
@@ -1328,10 +1332,7 @@ export function RoomView({
                 <Count room={room} />
               </small>
             )}
-            <small className="cr-game">
-              <Gamepad2 size={18} aria-hidden="true" />
-              {gameName(room.game)}
-            </small>
+            <RoomGame session={session} room={room} />
           </div>
           {canInvite && (
             <HostInvite

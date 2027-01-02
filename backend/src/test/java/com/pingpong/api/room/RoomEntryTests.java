@@ -1081,7 +1081,10 @@ class RoomEntryTests {
                     "INVALID_REQUEST");
         }
         transactions.executeWithoutResult(status -> {
-            rooms.updateVisibility(owner, room.token(), Visibility.PUBLIC);
+            rooms.update(
+                    owner,
+                    room.token(),
+                    new UpdateRoomRequest(Visibility.PUBLIC, null, null, false, null, null));
             status.setRollbackOnly();
         });
         var unchanged = expect(patchRoom(room, room.token(), "{}"), 200);
@@ -1097,6 +1100,35 @@ class RoomEntryTests {
         verify(events, times(2)).publishRoomUpdated(eq(room.id()), any());
         expect(send(guest, room.invite(), null, null), 200);
         expect(send(guest, "/invites/" + code, null, null), 200);
+    }
+
+    @Test
+    @DisplayName("방장만 게임을 바꾸며, 저장한 뒤에 한 번 알리고 워커가 읽는 게임과 용어집도 함께 바꾼다")
+    void changesGame() throws Exception {
+        var room = create();
+        var other = success(send(guest, room.invite() + "/join", example("invite-join"), null));
+        String valorant = "{\"game\":\"valorant\"}";
+        error(patchRoom(room, other.required("room_token").asString(), valorant), 403, "FORBIDDEN");
+        verify(events, never()).publishRoomUpdated(anyString(), any());
+
+        var changed = expect(patchRoom(room, room.token(), valorant), 200);
+        assertThat(changed.required("game").asString()).isEqualTo("valorant");
+        assertThat(changed.required("map").isNull()).isTrue();
+        assertThat(expect(patchRoom(room, room.token(), valorant), 200)).isEqualTo(changed);
+        verify(events).publishRoomUpdated(eq(room.id()), argThat(r -> r.game().equals("valorant")));
+
+        var key = "room:" + room.id() + ":state";
+        var state = json.readTree(redis.opsForValue().get(key));
+        assertThat(state.required("game").asString()).isEqualTo("valorant");
+        assertThat(state.required("glossary_version").asInt()).isEqualTo(2);
+        assertThat(state.required("participants").size()).as("통화 중인 사람은 그대로다").isEqualTo(2);
+
+        // 워커가 읽는 값을 바꾸지 못하면 방도 바꾸지 않는다.
+        redis.delete(key);
+        error(patchRoom(room, room.token(), "{\"game\":\"lol\"}"), 500, "INTERNAL_ERROR");
+        redis.opsForValue().set(key, json.writeValueAsString(state));
+        assertThat(expect(patchRoom(room, room.token(), "{}"), 200)).isEqualTo(changed);
+        verify(events).publishRoomUpdated(anyString(), any());
     }
 
     @Test
@@ -2081,6 +2113,14 @@ class RoomEntryTests {
         assertThat(detail.at("/room/game").asString()).isEqualTo("voice");
         error(send(host, room.path() + "/invite-code", "", room.token()), 403, "FORBIDDEN");
         error(patchRoom(room, room.token(), "{\"visibility\":\"public\"}"), 403, "FORBIDDEN");
+        // 통화에서 쓰는 게임은 모집과 따로 바꾼다. 바꿔도 서버 음성방으로 남는다.
+        var changed = expect(patchRoom(room, room.token(), "{\"game\":\"valorant\"}"), 200);
+        assertThat(changed.required("game").asString()).isEqualTo("valorant");
+        assertThat(changed.at("/voice_channel/channel_id").asString()).isEqualTo(id);
+        error(
+                patchRoom(room, room.token(), "{\"recruitment_title\":\"듀오\",\"game\":\"pubg\"}"),
+                422,
+                "INVALID_REQUEST");
         String recruit = example("recruitment");
         String close = "{\"recruitment_title\":\"\"}";
         expect(patchRoom(room, room.token(), recruit), 200);
