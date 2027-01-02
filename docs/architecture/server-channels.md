@@ -6,7 +6,8 @@ Read this before writing code that touches servers, channels, channel messages, 
 - Schema: [`V20261229_1710__create_server_channels.sql`](../../backend/src/main/resources/db/migration/V20261229_1710__create_server_channels.sql)
 - Access check: [`ChannelAccess`](../../backend/src/main/java/com/pingpong/api/server/ChannelAccess.java)
 - Create and read servers, categories and channels (PP-57): [`ServerService`](../../backend/src/main/java/com/pingpong/api/server/ServerService.java), tests in [`ServerServiceTests`](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java)
-- Invite links (PP-59): [`ServerInviteService`](../../backend/src/main/java/com/pingpong/api/server/ServerInviteService.java), tests in [`ServerInviteTests`](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java). The only way into someone else's server
+- Invite links (PP-59): [`ServerInviteService`](../../backend/src/main/java/com/pingpong/api/server/ServerInviteService.java), tests in [`ServerInviteTests`](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java)
+- Public servers (PP-106): `ServerService.discover` and `ServerService.join`, tests in [`PublicServerTests`](../../backend/src/test/java/com/pingpong/api/server/PublicServerTests.java). An invite link and a public server are the only two ways into someone else's server, and both end in `ServerService.admit`
 - Web menu: [`ServerSwitch`](../../frontend/src/features/channel/ServerSwitch.tsx) switches servers, [`ServerChannels`](../../frontend/src/features/channel/ServerChannels.tsx) lists the channels. The address (`server_id`, `channel_id`) alone decides what is open
 - Working example and tests: [`ChannelAccessTests`](../../backend/src/test/java/com/pingpong/api/server/ChannelAccessTests.java)
 
@@ -14,7 +15,7 @@ Read this before writing code that touches servers, channels, channel messages, 
 
 | Table | One row is | Notes |
 |---|---|---|
-| `servers` | a server | `owner_user_id` is the only place that says who owns it |
+| `servers` | a server | `owner_user_id` is the only place that says who owns it. `visibility` starts as `private`, `game` is the optional main game ([PP-106](#pp-106)) |
 | `server_members` | one member of one server | includes the owner. No channel column |
 | `server_invites` | one invite link | [PP-59](#pp-59). Ended links stay, so a deleted link answers 410 and an unknown one 404 |
 | `server_member_roles` | one assigned role for one server member | [PP-102](#pp-102) supports only `admin`. Ownership stays in `servers` |
@@ -87,7 +88,7 @@ The earlier proposal for a built-in moderator role was superseded by [PP-103](#p
 ## Not decided
 
 - `server.updated` after creating a category or a channel, or after someone joins. Nothing sends it yet, because only room sockets exist. 소희 owns the socket.
-- Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerInviteService.join` must refuse a banned user. Removing a membership clears its role assignments and individual channel grants.
+- Leaving or deleting a server. No leave API exists. The APIs that remove or ban a member still answer 501, so deleting a link does not remove the people who already joined. When bans work, `ServerService.admit` must refuse a banned user; invite links and public servers both pass through it. Removing a membership clears its role assignments and individual channel grants.
 
 ## Check
 
@@ -254,6 +255,72 @@ PP-32의 서버 명단에는 소유자와 일반 멤버만 구분된다. 문자 
 ### 7. 검증 결과 및 남은 한계
 
 2026-12-31 [서버 시험](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java)에서 권한, 역할의 초대하기 켜고 끄기, 기간, 동시에 만들기, 권한 회수와 겹친 가입, 반복 가입, 삭제, 만든 사람의 권한 회수를 실제 PostgreSQL로 확인했다. 로컬 Chromium·Spring·PostgreSQL·Redis에서는 두 회원으로 역할에 초대하기 켜기, 링크 만들기, 로그인 뒤 돌아오기, 가입, 다시 가입, 지운 링크의 만료 안내를 확인했다. 배포 서버와 실제 Google 로그인은 확인하지 않았다.
+
+<a id="pp-106"></a>
+
+## PP-106 공개 서버와 공식 표시
+
+### 1. 설계 배경 및 목적
+
+서버에는 초대 링크로만 들어갈 수 있었다. 소유자가 서버를 공개하면 로그인한 회원이 이름과 게임으로 찾아 초대 없이 가입하게 한다. 게임사가 운영하는 서버는 공식 표시로 구분한다. 서버 나가기와 내보내기, 가입 규칙과 환영 문구(PP-107), 운영자용 관리 화면은 이번에 제외한다.
+
+### 2. 기존 구조와 문제점
+
+수정, 검색, 가입 API는 501이었다. 서버에는 이름과 소유자만 저장했고 기업 회원을 구분할 값이 없었다. `게임별 서버 찾기`는 홈과 같은 게임 카드를 보여 주었고 `서버 설정 및 규칙`은 저장되지 않는 입력칸이었다.
+
+### 3. 검토한 대안 및 장단점
+
+| 항목 | 대안 | 장점 | 단점 | 결과 |
+|---|---|---|---|---|
+| 서버 나가기 | 함께 만들기 | 잘못 들어간 사람이 바로 나간다 | 통화와 알림 정리를 PP-120의 내보내기와 두 번 만든다 | 제외 |
+| 서버 나가기 | PP-120에서 내보내기와 함께 만들기 | 같은 정리를 한 번에 만든다 | 그때까지 나가거나 내보낼 수 없다 | 선택. 공개할 때와 가입할 때 알린다 |
+| 보여 줄 언어 | 소유자가 고르기 | 운영 의도를 담는다 | 실제 멤버와 어긋날 수 있다 | 제외 |
+| 보여 줄 언어 | 멤버의 말하기 언어를 많은 순서로 | 따로 관리하지 않는다 | 언어를 정하지 않은 멤버는 빠진다 | 선택. 기획서와 같다 |
+| 공식 표시 | 서버마다 값을 저장 | 조회가 단순하다 | 계정 종류나 공개 범위가 바뀔 때 따로 고쳐야 한다 | 제외 |
+| 공식 표시 | 조회할 때 소유자의 계정 종류로 계산 | 어긋날 값이 없고 요청으로 바꿀 길이 없다 | 검색할 때 `users`를 함께 읽는다 | 선택 |
+
+### 4. 최종 결정과 선택 이유
+
+- 초대 링크와 공개 서버 가입은 `ServerService.admit`으로 멤버를 넣는다. 들어올 수 있는지는 각자 먼저 확인한다.
+- 가입은 서버 행을 잠그고 공개 범위를 읽는다. 비공개로 바꾸는 중에 온 가입은 기다렸다가 거절된다.
+- 비공개 서버는 없는 서버와 똑같이 404로 답한다. 서버가 있는지 알리지 않기 위해서다.
+- 공개 범위를 바꿔도 멤버는 그대로다. 공개 서버의 멤버는 초대로 들어온 멤버와 같은 권한을 가지며 지난 대화도 읽는다.
+- 수정 요청에 `official`이나 `account_type`이 있으면 무시하지 않고 거절한다.
+- 가입 요청에는 확인 창을 연 회원의 ID(`expected_user_id`)를 넣는다. 다른 탭에서 계정이 바뀌면 서버가 403으로 거절한다.
+- 응답만 끊기면 저장이나 가입이 됐는지 알 수 없다. 설정 화면은 지금 값을 다시 받을 때까지 고치지 못하게 한다. 이미 공개된 서버를 비공개로 보여 주면 되돌리는 요청도 보내지 못하기 때문이다. 다시 받은 뒤에는 지금의 공개 여부를 보여 주고 바꾸려면 다시 고르게 한다. 고른 값을 남겨 두면 그사이 다른 창에서 비공개로 되돌린 서버를 이름만 저장해도 다시 공개한다. 가입은 내 서버와 알림 설정을 다시 받는다.
+- 게임사 계정인지 확인한 운영자가 DB에서 직접 바꾼다. 되돌릴 때는 `personal`로 바꾼다. 다음 검색부터 바로 반영된다.
+
+```sql
+UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 이메일';
+```
+
+- 배포를 되돌리면 이전 버전은 새 열을 읽지 않아 모든 서버가 초대로만 열린다. 이미 가입한 멤버는 남는다.
+
+### 5. 의사결정 변경 이력
+
+| 날짜 | 변경 | 이유 | 결정 주체 |
+|---|---|---|---|
+| 2027-01-02 | 서버 나가기는 PP-120으로 미룬다 | 내보내기와 뒷정리가 같다 | 상철 |
+| 2027-01-02 | 공개 서버를 목록 대신 시안의 카드와 게임별 탭으로 보여 준다 | 서버를 고르기에 더 알맞고 공개 파티 찾기와 구분된다 | 소희 제안, 상철 확인 |
+| 2027-01-02 | 시안과 달리 참여 중인 서버를 따로 모으지 않고 버튼만 `열기`로 바꾼다 | 새 서버를 찾는 화면이고, 내 서버는 서버 전환 메뉴에 모두 나온다 | 상철 |
+| 2027-01-02 | 가입 요청을 본문 없음에서 `expected_user_id` 필수로 바꾼다 | 다른 탭에서 바뀐 계정으로 가입할 수 있었다 | 영민 리뷰 |
+
+### 6. 미결정 사항 및 보류 사유·재검토 조건
+
+| 상태 | 항목 | 보류한 이유 | 다시 볼 때 |
+|---|---|---|---|
+| 보류 | 서버 나가기와 내보내기 | 통화와 알림 정리를 함께 정해야 한다 | PP-120 |
+| 보류 | 서버를 만들 때 바로 공개하기 | 만든 뒤 설정에서 바꿀 수 있다 | 사용자가 요청할 때 |
+| 보류 | 카드의 접속 인원과 음성방 수 | 검색 API에 없어 멤버 수를 보여 준다 | 접속 상태(PP-52)가 병합될 때 |
+| 보류 | 50개를 넘는 검색 결과의 다음 쪽 | 이름과 게임으로 좁힐 수 있다 | 공개 서버가 50개에 가까워질 때 |
+
+### 7. 검증 결과 및 남은 한계
+
+2027-01-02 [서버 시험](../../backend/src/test/java/com/pingpong/api/server/PublicServerTests.java)에서 소유자만 수정, 받지 않는 값 거절, 비공개 서버의 검색 제외와 가입 거절, 공식 표시의 조건과 순서, 50개 제한, 비공개 전환과 겹친 가입을 실제 PostgreSQL로 확인했다. 가입할 때 서버 행을 잠그지 않으면 겹친 가입 시험만 실패한다.
+
+로컬 Chromium·Spring·PostgreSQL·Redis에서는 시험용 회원 세 명으로 공개 전환, 이름·게임·공식 여부로 찾기, 가입 뒤 지난 대화 보기, 목록을 보는 사이 비공개가 된 서버의 가입 거절, 소유자가 아닌 멤버의 설정 화면, 너비 375px을 확인했다. 공식 표시는 DB에서 계정을 `business`로 바꾼 뒤에만 나왔다.
+
+[화면 시험](../../frontend/src/features/channel/publicServers.test.tsx)은 다른 창에서 비공개로 바꾼 서버를 이 창에서 저장할 때 다시 공개하지 않는 것을 확인한다. 골랐다가 되돌린 경우와 저장된 뒤 응답만 끊긴 경우를 모두 재현한 뒤 고쳤다. 응답과 다시 받기가 모두 실패한 경우, 저장하는 동안 다시 받기가 실패한 경우, 가입한 뒤 응답만 끊긴 경우, 다른 탭에서 계정이 바뀐 경우도 확인한다. 배포 서버와 실제 Google 로그인은 확인하지 않았다.
 
 <a id="pp-103"></a>
 

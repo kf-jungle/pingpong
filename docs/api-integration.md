@@ -105,9 +105,9 @@
 | X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
 | X | R067 | P1 | `POST /servers/{server_id}/clone` | `server-create` | 카테고리·채널 구성을 복사해 새 서버 생성 | — |
 | X | R068 | P1 | `PUT /servers/{server_id}/onboarding` | `server-options` | 이용 규칙·환영 문구 설정 | — |
-| X | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | — |
-| X | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | — |
-| X | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | — |
+| O | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위 수정 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 공개와 비공개 전환, 이름 변경이 메뉴에 반영. 일반 멤버 403, `official`을 보내면 422 |
+| O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 |
+| O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 |
 | X | R129 | P1 | `POST /agent/messages` | `set-agent` | AI 입력·슬래시 명령 전송 및 결과 확인 | — |
 | X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
 | X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
