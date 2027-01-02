@@ -327,9 +327,12 @@ class RoomRepository {
         if (count != 1) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
-    void updateVisibility(String roomId, Visibility visibility) {
-        db.sql("UPDATE rooms SET visibility = ? WHERE room_id = ?")
-                .params(visibility.name().toLowerCase(Locale.ROOT), roomId)
+    void update(String roomId, Room room) {
+        db.sql("UPDATE rooms SET visibility = ?, game = ?, map = ? WHERE room_id = ?")
+                .param(room.visibility().name().toLowerCase(Locale.ROOT))
+                .param(room.game())
+                .param(room.map())
+                .param(roomId)
                 .update();
     }
 
