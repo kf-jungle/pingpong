@@ -19,13 +19,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,9 +47,6 @@ class VoiceCommandService {
 
     /** 워커는 응답을 10초까지 기다리고 연결이 끊기면 한 번 다시 보낸다. 그보다 넉넉히 기억한다. */
     private static final Duration KEEP_EVENTS = Duration.ofMinutes(1);
-
-    /** 답인지는 1초 안에 알려야 한다. 이름이 그때까지 준비되지 않으면 닉네임과 번호로만 가린다. */
-    private static final Duration NAMES_WAIT = Duration.ofMillis(500);
 
     /**
      * 처리 중인 명령. 대상을 되물으면 답이 올 때까지 사람마다 하나씩 둔다.
@@ -280,13 +275,18 @@ class VoiceCommandService {
                 : VoiceCommandInterpreter.candidates(others, List.of());
     }
 
+    /**
+     * 부르는 이름이 아직 없으면 기다리지 않고 닉네임과 번호로만 가린다.
+     *
+     * <p>질문을 다 듣기 전에 외친 말은 급한 말일 수 있다. 기다리는 만큼 통역이 늦고, 워커는 판단이 너무 늦으면 그 말을 통역하지 않는다.
+     */
     private static List<VoiceAnswer.Candidate> candidates(Question question) {
-        try {
-            return question.candidates().get(NAMES_WAIT.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-        } catch (TimeoutException | ExecutionException ex) {
-            log.warn("음성 명령의 답에 쓸 이름이 아직 없습니다: {}", ex.getClass().getSimpleName());
+        var named = question.candidates();
+        if (named.state() == Future.State.SUCCESS) return named.resultNow();
+        if (named.state() == Future.State.FAILED) {
+            log.warn(
+                    "음성 명령의 답에 쓸 이름을 만들지 못했습니다: {}",
+                    named.exceptionNow().getClass().getSimpleName());
         }
         return VoiceCommandInterpreter.candidates(question.others(), List.of());
     }

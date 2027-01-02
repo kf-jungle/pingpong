@@ -27,6 +27,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -238,6 +239,17 @@ class VoiceCommandTests {
         return send("e_" + events.incrementAndGet(), text, commandId);
     }
 
+    /** 부르는 이름으로 답한다. 이름은 질문한 뒤에 만들므로 준비될 때까지 다시 말한다. */
+    private JsonNode answerByName(String name, String commandId) throws Exception {
+        var until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        var response = say(name, commandId);
+        while (response.path("code").asString("").equals("COMMAND_NOT_FOUND")
+                && System.nanoTime() < until) {
+            response = say(name, commandId);
+        }
+        return response;
+    }
+
     private JsonNode send(String eventId, String text, String commandId) throws Exception {
         return send("p_1", eventId, text, commandId);
     }
@@ -337,7 +349,7 @@ class VoiceCommandTests {
         assertThat(reply(question)).isEqualTo("누구 소리를 다시 켤까요?");
         assertThat(nextOnScreen("agent.reply").path("name").asString()).isEqualTo("set_muted");
 
-        var done = say("알렉스", question.path("command_id").asString());
+        var done = answerByName("알렉스", question.path("command_id").asString());
         assertOutcome(done, "done", null);
         assertThat(reply(done)).isEqualTo("Alex 소리를 다시 켰어요.");
         assertThat(nextOnScreen("client.command").at("/args/muted").asBoolean(true)).isFalse();
@@ -393,7 +405,7 @@ class VoiceCommandTests {
         assertThat(reply(question)).isEqualTo("누구 원음을 함께 들려드릴까요?");
         nextOnScreen("agent.reply");
 
-        var done = say("소희", question.path("command_id").asString());
+        var done = answerByName("소희", question.path("command_id").asString());
         assertThat(reply(done)).isEqualTo("일본어 원음도 함께 들려드릴게요.");
         assertThat(nextOnScreen("client.command").at("/args/lang").asString()).isEqualTo("ja");
     }
@@ -409,12 +421,12 @@ class VoiceCommandTests {
         nextOnScreen("agent.reply");
 
         speaks("p_2", "zh");
-        say("알렉스", id);
+        answerByName("알렉스", id);
         assertThat(nextOnScreen("client.command").at("/args/lang").asString()).isEqualTo("zh");
 
         id = say("원음도 들려줘").path("command_id").asString();
         db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_2'");
-        assertOutcome(say("알렉스", id), "failed", "NOT_FOUND");
+        assertOutcome(answerByName("알렉스", id), "failed", "NOT_FOUND");
     }
 
     @Test
@@ -477,7 +489,7 @@ class VoiceCommandTests {
         assertThat(talk.path("reply").isNull()).isTrue();
         assertThat(screen).isEmpty();
 
-        var done = say("알렉스요.", id);
+        var done = answerByName("알렉스요.", id);
         assertOutcome(done, "done", null);
         assertThat(done.path("command_id").asString()).isEqualTo(id);
         assertThat(nextOnScreen("client.command").at("/args/target_participant_id").asString())
@@ -771,7 +783,7 @@ class VoiceCommandTests {
     }
 
     @Test
-    @DisplayName("부르는 이름을 아직 못 만들었으면 1초 안에 닉네임과 번호로만 답을 가린다")
+    @DisplayName("부르는 이름을 아직 못 만들었으면 기다리지 않고 닉네임과 번호로만 답을 가린다")
     void answersWithoutWaitingForNames() throws Exception {
         understands(aimedAt(null));
         var ready = new CountDownLatch(1);
@@ -781,17 +793,22 @@ class VoiceCommandTests {
                     return List.of();
                 });
         try {
-            var id = say("소리 줄여 줘").path("command_id").asString();
+            // 시험하는 컴퓨터가 바쁘면 한 번은 늦을 수 있다. 이름을 기다리면 세 번 모두 늦는다.
+            var fastest = Duration.ofMinutes(1);
+            String id = null;
+            for (var i = 0; i < 3; i++) {
+                id = say("소리 줄여 줘").path("command_id").asString();
+                var started = System.nanoTime();
+                assertOutcome(say("야야야 뒤에 적 있어!", id), "clarifying", "COMMAND_NOT_FOUND");
+                var took = Duration.ofNanos(System.nanoTime() - started);
+                if (took.compareTo(fastest) < 0) fastest = took;
+            }
+            assertThat(fastest).isLessThan(Duration.ofMillis(300));
 
-            var started = System.nanoTime();
             assertOutcome(say("알렉스", id), "clarifying", "COMMAND_NOT_FOUND");
-            assertThat(System.nanoTime() - started).isLessThan(TimeUnit.SECONDS.toNanos(1));
+            assertOutcome(say("2번", id), "done", null);
         } finally {
             ready.countDown();
         }
-
-        namedBy("Alex");
-        var next = say("소리 줄여 줘").path("command_id").asString();
-        assertOutcome(say("2번", next), "done", null);
     }
 }
