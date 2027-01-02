@@ -1191,6 +1191,25 @@ class VoiceSampleTests {
         }
 
         @Test
+        @DisplayName("마이크를 켜기 전에 계정 목소리를 삭제하면 현재 방에서 직접 등록할 수 있다")
+        void deleteAccountVoiceClearsPendingEntry() {
+            var user = asMember();
+            String id = reserveMember(user);
+            samples.preview(user, id);
+            samples.setAutoVoice(user.userId(), true);
+            db.update("UPDATE participants SET auto_voice_pending=true WHERE participant_id='p_1'");
+            assertThat(samples.status(me).autoVoicePending()).isTrue();
+
+            samples.delete(user, id);
+
+            assertThat(samples.autoVoice(user.userId())).isFalse();
+            assertThat(samples.status(me).autoVoicePending()).isFalse();
+            assertThatThrownBy(() -> automatic.begin(me, token, user.userId(), true))
+                    .hasMessage("CONSENT_REQUIRED");
+            assertThat(automatic.begin(me, token, user.userId()).voiceSampleId()).isNotBlank();
+        }
+
+        @Test
         void memberEntryUsesAccountVoiceAndHonorsWithdrawal() {
             var user = asMember();
             samples.setAutoVoice(user.userId(), true);
