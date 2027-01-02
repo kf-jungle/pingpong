@@ -1,13 +1,17 @@
 package com.pingpong.api.room;
 
 import com.pingpong.api.auth.RoomParticipant;
+import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.Consents;
 import com.pingpong.api.profile.MemberAccounts;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -35,6 +39,36 @@ public class RoomParticipation {
                 .single();
     }
 
+    /** 지금 참여 중인 사람들. 번호 순서다. */
+    public List<RoomParticipantResponse> findParticipants(String roomId) {
+        return jdbc.sql(
+                        """
+                        SELECT participant_id, number, nickname, speak_lang FROM participants
+                        WHERE room_id = ? AND left_at IS NULL ORDER BY number
+                        """)
+                .param(roomId)
+                .query((rs, row) ->
+                        new RoomParticipantResponse(
+                                rs.getString("participant_id"),
+                                rs.getInt("number"),
+                                rs.getString("nickname"),
+                                Lang.valueOf(rs.getString("speak_lang").toUpperCase(Locale.ROOT))))
+                .list();
+    }
+
+    /** 지금 참여 중인 사람이 통역을 듣는 언어 */
+    public Optional<Lang> findListenLang(String roomId, String participantId) {
+        return jdbc.sql(
+                        """
+                        SELECT listen_lang FROM participants
+                        WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
+                        """)
+                .params(roomId, participantId)
+                .query(String.class)
+                .optional()
+                .map(it -> Lang.valueOf(it.toUpperCase(Locale.ROOT)));
+    }
+
     /** 지금 참여 중인 사람의 회원 ID 또는 게스트 ID. 방을 옮겨도 같다. */
     public Optional<String> findPersonId(String roomId, String participantId) {
         return jdbc.sql(
@@ -55,29 +89,31 @@ public class RoomParticipation {
      * 뒤에 지워지므로 그보다 긴 통화에서는 보관을 멈춘다.
      */
     public boolean allowsKeepingSpeech(RoomParticipant participant, Instant at) {
+        return findAgreed(participant.roomId(), at).contains(participant.participantId());
+    }
+
+    /** 지금 참여 중이고, 그 시각까지 지금 안내에 동의한 사람들의 참여자 ID */
+    public Set<String> findAgreed(String roomId, Instant at) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS (
-                            SELECT 1 FROM participants p LEFT JOIN users u ON u.user_id = p.user_id
-                            WHERE p.room_id = :room AND p.participant_id = :participant
-                              AND p.left_at IS NULL AND p.ai_processing_consent
-                              AND CASE WHEN p.user_id IS NOT NULL THEN
-                                  u.ai_processing_consent AND u.ai_processing_version = :account
-                                  AND u.ai_processing_changed_at <= :at
-                                  ELSE EXISTS (
-                                      SELECT 1 FROM consent_history h
-                                      WHERE h.actor_id = p.participant_id AND h.room_id = p.room_id
-                                        AND h.notice_version = :entry AND h.recorded_at <= :at)
-                                  END
-                        )
+                        SELECT p.participant_id
+                        FROM participants p LEFT JOIN users u ON u.user_id = p.user_id
+                        WHERE p.room_id = :room AND p.left_at IS NULL AND p.ai_processing_consent
+                          AND CASE WHEN p.user_id IS NOT NULL THEN
+                              u.ai_processing_consent AND u.ai_processing_version = :account
+                              AND u.ai_processing_changed_at <= :at
+                              ELSE EXISTS (
+                                  SELECT 1 FROM consent_history h
+                                  WHERE h.actor_id = p.participant_id AND h.room_id = p.room_id
+                                    AND h.notice_version = :entry AND h.recorded_at <= :at)
+                              END
                         """)
-                .param("room", participant.roomId())
-                .param("participant", participant.participantId())
+                .param("room", roomId)
                 .param("account", MemberAccounts.NOTICE_VERSION)
                 .param("entry", PartyRoomService.NOTICE_VERSION)
                 .param("at", at.atOffset(ZoneOffset.UTC))
-                .query(Boolean.class)
-                .single();
+                .query(String.class)
+                .set();
     }
 
     /** 방에서 하는 게임. 방이 끝났으면 {@code NOT_FOUND} 로 알린다. */

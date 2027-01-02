@@ -25,7 +25,7 @@ record SignupRequest(
                 @tools.jackson.databind.annotation.JsonDeserialize(
                         using = com.pingpong.api.voice.VoiceInput.Flag.class)
                 Boolean autoVoice,
-        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-email-v2")
+        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-email-v3")
                 String noticeVersion)
         implements SignupForm {
     // 요청 객체가 로그에 찍혀도 비밀번호가 남지 않게 한다.

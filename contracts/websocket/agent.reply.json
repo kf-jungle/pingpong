@@ -1,0 +1,14 @@
+{
+  "type": "agent.reply",
+  "data": {
+    "command_id": "cmd_2",
+    "state": "done",
+    "name": "set_volume",
+    "values": {
+      "before": 80,
+      "after": 40
+    },
+    "code": null,
+    "text": "Jake 소리를 줄였어요."
+  }
+}
