@@ -90,7 +90,8 @@
 | `nickname` | string | 선택 | 사용자 | 생략하면 기존 닉네임 유지 |
 | `avatar_file_id` | string 또는 null | 선택 | 영민 | 웹이 파일 ID를 전달. 생략은 유지, `null`은 삭제 |
 | `status` | string | 선택 | 사용자 | 생략하면 기존 활동 상태 유지 |
-| `bio`, `status_message` | string | 선택 | 사용자 | 생략하면 유지, 빈 문자열이면 삭제 |
+| `bio` | string | 선택 | 사용자 | 생략하면 유지, 빈 문자열이면 삭제 |
+| `status_message` | string | 선택 | 사용자 | 생략하면 유지, 빈 문자열이면 삭제 |
 | `speak_lang` | string | 선택 | 사용자 | 마지막 발화 언어. 생략하면 유지 |
 | `listen_lang` | string | 선택 | 사용자 | 마지막 수신 언어. 생략하면 유지 |
 | `ai_processing` | boolean | 선택 | 사용자 | 계정의 AI 처리 동의. `false`면 참여 중인 방에서 퇴장 |
@@ -112,7 +113,8 @@
 | `speak_lang` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 마지막 발화 언어 |
 | `listen_lang` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 마지막 수신 언어 |
 | `ai_processing` | boolean 또는 null | 조건 | 지호 | 내 정보에만 포함. 계정에서 동의를 받은 적이 없으면 `null` |
-| `bio`, `status_message` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 다른 사람의 값은 [프로필 조회](../p0/auth-profile-call.md#get-usersuser_id)로만 읽는다 |
+| `bio` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 다른 사람의 값은 [프로필 조회](../p0/auth-profile-call.md#get-usersuser_id)로만 읽는다 |
+| `status_message` | string 또는 null | 조건 | 지호 | 내 정보에만 포함. 다른 사람의 값은 [프로필 조회](../p0/auth-profile-call.md#get-usersuser_id)로만 읽는다 |
 
 <a id="p04"></a>
 

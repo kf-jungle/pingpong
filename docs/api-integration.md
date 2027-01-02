@@ -61,9 +61,9 @@
 | X | R111 | P0 | `POST /dms/{channel_id}/call` | `dm-call` | 1:1 음성 통화 발신 | — |
 | X | R112 | P0 | `POST /calls/{room_id}/accept` | `dm-call` | 통화 수락 | — |
 | X | R113 | P0 | `POST /calls/{room_id}/decline` | `dm-call` | 통화 거절 | — |
-| X | R011 | P1 | `GET /users/{user_id}` | `profile-card` | 다른 사용자 프로필 조회 | — |
-| X | R150 | P1 | `GET /servers/{server_id}/members/me` | `set-server-profile` | 내 서버별 프로필 조회 | — |
-| X | R012 | P1 | `PATCH /servers/{server_id}/members/me` | `set-server-profile` | 서버별 닉네임·프로필 수정 | — |
+| O | R011 | P1 | `GET /users/{user_id}` | `profile-card` | 다른 사용자 프로필 조회 | [01/02 로컬](features/PP-109.md#check) 여러 계정의 실제 화면에서 서버별·기본 카드, 관계없는 회원과 게스트·비멤버 거절, 차단한 사이의 소개 숨김 |
+| O | R150 | P1 | `GET /servers/{server_id}/members/me` | `set-server-profile` | 내 서버별 프로필 조회 | [01/02 로컬](features/PP-109.md#check) 저장한 값을 설정 화면에서 다시 표시, 비멤버 거절 |
+| O | R012 | P1 | `PATCH /servers/{server_id}/members/me` | `set-server-profile` | 서버별 닉네임·프로필 수정 | [01/02 로컬](features/PP-109.md#check) 저장한 이름이 상대의 채팅·멘션·멤버 목록·알림·음성 채널에 표시, 동시 저장, 잘못된 값과 바뀐 계정 거절 |
 | X | R013 | P1 | `GET /me/privacy` | `set-privacy` | 개인정보·수신 범위 조회 | — |
 | X | R014 | P1 | `PATCH /me/privacy` | `set-privacy` | DM·친구 요청 수신 범위 수정 | — |
 | X | R015 | P1 | `GET /me/sessions` | `set-account` | 로그인 기기·세션 목록 | — |
