@@ -173,6 +173,7 @@ function showBoard() {
             empty: false,
             channel: undefined,
             canCreateChannel: false,
+            rulesUnread: false,
           }}
         />
       </MemoryRouter>
@@ -268,7 +269,22 @@ test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화�
     },
   } satisfies Channel;
   vi.spyOn(serverApi, "readServer").mockResolvedValue({
-    server: { serverId: "s_voice", name: "서버" },
+    onboarding: {
+      rules: null,
+      rulesVersion: 0,
+      rulesUnread: false,
+      canEdit: false,
+      welcomeChannelId: null,
+      welcomeText: null,
+    },
+    server: {
+      serverId: "s_voice",
+      name: "서버",
+      ownerUserId: "u_owner",
+      game: null,
+      visibility: "private",
+      membersCanInvite: true,
+    },
     canCreateChannel: false,
     voiceRoomsEnabled: true,
     categories: [],

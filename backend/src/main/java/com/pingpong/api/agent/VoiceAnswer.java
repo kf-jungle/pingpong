@@ -4,13 +4,15 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.regex.Pattern;
 
 /**
- * "누구 소리를 줄일까요?"에 대한 답인지 AI 없이 가려낸다.
+ * "누구 소리를 줄일까요?"나 "눕혔다를 기절로 통역할까요?"에 대한 답인지 AI 없이 가려낸다.
  *
- * <p>질문을 듣는 동안에도 팀에 하는 말이 이어진다. 말 전체가 번호, 이름, 취소일 때만 답으로 본다. "3번 뒤에 적!"까지 답으로 보면 급한 말이 통역에서 사라진다.
+ * <p>질문을 듣는 동안에도 팀에 하는 말이 이어진다. 말 전체가 번호, 이름, 승낙, 취소일 때만 답으로 본다. "3번 뒤에 적!"까지 답으로 보면 급한 말이 통역에서
+ * 사라진다.
  */
 sealed interface VoiceAnswer {
 
@@ -78,6 +80,17 @@ sealed interface VoiceAnswer {
                             + "|キャンセル(?:して)?|取り消し(?:て)?|いいえ|やめて"
                             + "|取消|算了|不用了?|不是");
 
+    /** 급할 때 내는 "어!"나 방향을 말하는 "right"는 넣지 않는다. */
+    Pattern YES =
+            Pattern.compile(
+                    "응+|네+|넵|예|그래요?|맞아요?|좋아요?|오케이|(?:바꿔|저장해|통역해|해)(?:줘|주세요)?요?"
+                            + "|yes|yeah|yep|yup|sure|ok|okay|doit|goahead|yesplease"
+                            + "|はい|うん|ええ|お願い(?:します)?|オッケー|オーケー|いいよ|いいです"
+                            + "|是的?|对|好的?|可以|行|嗯");
+
+    /** 취소한다는 말이 아니어도 저장하지 말라는 뜻이다. */
+    Pattern NO = Pattern.compile("아니아니|아뇨|싫어요?|(?:바꾸지|하지)마요?|nope|dont|だめ|いや|不要|不行|不|别");
+
     /** "1, 2!"나 "3:0"은 한 사람의 번호가 아니다. 부호를 지우면 12번이나 30번이 된다. */
     Pattern SPLIT_NUMBERS = Pattern.compile("[0-9][^\\p{L}0-9]+[0-9]");
 
@@ -98,6 +111,15 @@ sealed interface VoiceAnswer {
                         .map(Candidate::number)
                         .toList();
         return matched.isEmpty() && number.isEmpty() ? new NotAnswer() : new Picked(matched);
+    }
+
+    /** 저장해도 되면 참, 아니면 거짓. 답이 아니면 비어 있다. */
+    static Optional<Boolean> readYesNo(String text) {
+        var said = simplify(text);
+        if (YES.matcher(said).matches()) return Optional.of(true);
+        return CANCEL.matcher(said).matches() || NO.matcher(said).matches()
+                ? Optional.of(false)
+                : Optional.empty();
     }
 
     private static OptionalInt number(String said) {

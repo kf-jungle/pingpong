@@ -125,6 +125,7 @@
         "en": "one shot",
         "zh": "残血"
       },
+      "alias_of": null,
       "all_games": false,
       "created_by": "p_1"
     }
@@ -189,11 +190,13 @@
 
 서버는 기본 15초마다 빈 WebSocket Ping을 보낸다. 세션 수명은 연장하지 않는다. 같은 로그인의 일일 세션 ID 변경은 기존 연결에 반영하고, 로그아웃·다른 기기에서의 비밀번호 변경 등으로 세션이 무효가 되면 다음 본문을 보내기 전에 연결을 닫는다.
 
-[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
+[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. [그룹 DM 글](../../contracts/websocket/group-message.created.json)은 `group`이며 발송 직전의 참여자에게 보낸다. 그룹에서는 멘션 이벤트를 보내지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
 
 1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
 
-[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json)
+누가 서버에 들어오면 고른 채널의 [환영 글](../../contracts/websocket/member-joined.created.json)도 `message.created`로 보낸다. 멘션 이벤트는 보내지 않는다. [`MEMBER_JOINED` 기준](general/chat.md#member-joined)을 따른다.
+
+[메시지 예시](../../contracts/websocket/message.created.json) · [개인 멘션 예시](../../contracts/websocket/mention.created.json) · [수정 예시](../../contracts/websocket/message.updated.json) · [삭제 예시](../../contracts/websocket/message.deleted.json)
 
 PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세션과 채널 READ 권한을 재확인한다. PP-41 메시지 저장이 커밋되면 [PersonalSocket.deliver](../../backend/src/main/java/com/pingpong/api/notification/PersonalSocket.java)에 수신자 ID, 저장한 메시지, 작성자 태그를 전달한다. 현재 단일 API 프로세스에 연결된 클라이언트만 지원한다. 클라이언트는 먼저 온 이벤트로 알림을 결정하고 계정·채널·메시지 ID로 중복을 제거한다. PP-41의 새 메시지 커밋에서만 발송한다. 재전송된 동일 요청은 새 이벤트를 만들지 않는다. W12의 data.message.channel_seq가 끊기면 [R079](general/chat.md#query)로 누락을 복원한다. W17의 text에는 W12와 같은 저장 본문을 실어 첫 이벤트만으로 발신자와 내용을 미리 보여 준다. 이전 서버가 text를 보내지 않으면 발신자와 위치만으로 알린다. W17만으로는 채팅 복구 위치를 변경하지 않는다.
 
@@ -207,6 +210,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
 | 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
+| DM | `dm.updated` | 그룹 이름·참여자 변경 | `channel_id` | 그룹 참여자와 방금 나간 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
 | 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
 | 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
@@ -214,11 +218,14 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
 | 서버 | `server.updated` | 채널·카테고리·멤버 변경 | `server_id` | 서버 멤버 |
 | 서버 | `voice.updated` | 음성 채널 인원·언어 변경 | `channel_id`, `participants`, `langs` | 서버 멤버 |
-| 상태 | `presence.updated` | 활동 상태 변경 | `user_id`, `status` | 친구, 같은 서버 멤버 |
+| 상태 | `presence.updated` | 보이는 활동 상태 변경 | `user_id`, `status` | 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기. 차단한 사이는 제외 |
 
 - `message`는 REST의 메시지 응답과 같은 형식
 - `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
+- `dm.updated`는 바뀐 내용을 싣지 않는다. 받으면 `GET /dms/{channel_id}`와 목록을 다시 조회한다. 나간 사람은 403을 받는다. [예시](../../contracts/websocket/dm.updated.json)
 - `friend.updated`의 `state`는 `added`, `removed`
+- `presence.updated`는 보이는 값이 바뀔 때만 보낸다. 마지막 `/ws/me` 연결이 끊기고 30초 안에 다시 연결되지 않으면 `offline`을 보낸다. 연결이 없던 동안의 변경은 다시 보내지 않으므로 연결할 때마다 목록을 다시 조회한다. 이미 조회하는 중이면 취소하고 새로 조회한다
+- 서버는 15초마다 핑을 보내고 세 번 연속 응답이 없는 `/ws/me` 연결을 닫는다. 브라우저는 핑에 자동으로 응답한다
 - `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
 
 **이벤트별 `data` 필드**
@@ -226,7 +233,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
-| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 서버 채널이면 생략 | 명세 |
+| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 그룹 DM이면 `group`, 서버 채널이면 생략 | 명세 |
 | `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
 | `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |
@@ -241,6 +248,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
 | `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
 | `mention.created` | `text` | string | X | 채널 READ 권한을 확인한 뒤 전달하는 메시지 본문. 구버전 생략 가능 | 제안 |
+| `dm.updated` | `channel_id` | string | O | 이름이나 참여자가 바뀐 그룹 DM ID | 제안 |
 | `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
 | `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
 | `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
@@ -255,7 +263,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `voice.updated` | `participants` | integer | O | 현재 인원수 | 명세 |
 | `voice.updated` | `langs` | string 배열 | O | 참여자들의 언어 | 명세 |
 | `presence.updated` | `user_id` | string | O | 사용자 ID | 명세 |
-| `presence.updated` | `status` | string | O | 활동 상태. `online` 외의 값은 미정 | 명세 |
+| `presence.updated` | `status` | string | O | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). 모르는 값은 표시하지 않음. [예시](../../contracts/websocket/presence.updated.json) | 현재 구현 |
 
 `from_user`와 `user`의 필드
 
@@ -343,7 +351,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `values.source_text` | string | O | 원래 표현 | 명세 |
 | `values.old_meaning` | string 또는 null | O | 지금 적용 중인 뜻. 없으면 `null` | 명세 |
 | `values.new_meaning` | string | O | 새 뜻 | 명세 |
-| `values.translations` | object(언어 코드별 string) | O | 언어별 번역 표현 | 명세 |
+| `values.translations` | object(언어 코드별 string) 또는 null | O | 언어별 번역 표현. 만드는 중이면 `null` | 명세 |
 
 `agent.reply`의 `values`
 
@@ -351,6 +359,11 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 |---|---|---|---|---|
 | `values.source_text` | string | O | 원래 표현 | 명세 |
 | `values.new_meaning` | string | O | 저장된 뜻 | 명세 |
+
+- 뜻을 먼저 묻고 번역은 묻는 동안 만든다. 번역이 준비되면 같은 `command_id`로 `agent.confirm_request`를 한 번 더 보내며, 화면은 앞의 내용을 바꿔 보여 준다. 이미 끝난 질문의 번역이면 버린다.
+- 말로 “응”이라고 하거나 화면에서 답할 수 있다. 먼저 온 답만 쓴다. 끝나면 같은 `command_id`의 `agent.reply`가 오므로 확인 창을 닫는다.
+- 10초 안에 답이 없거나 번역을 만들지 못하면 저장하지 않는다. 시간이 지났으면 `cancelled`, `CONFIRM_EXPIRED`이고 `text`는 `null`이다.
+- 예시: [확인 요청](../../contracts/websocket/agent.confirm_request.json), [답](../../contracts/websocket/agent.confirm.json), [결과](../../contracts/websocket/agent.reply.term.json)
 
 ```json
 [
@@ -499,6 +512,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `values.room_code` | string 또는 null | O | 6자리 코드. 앞자리 0을 유지하는 문자열. 발급 전이면 `null` | 명세 |
+
+[예시](../../contracts/websocket/agent.reply.room_code.json). 방장이 아니면 `rejected`, `FORBIDDEN`이고 코드는 보내지 않는다.
 
 - 확인 요청은 화면과 음성 두 가지로 전달. 음성으로 읽어 주는 답은 워커가 요청자에게만 재생 (**AI 인터페이스 명세서** 5·7장)
 - 방 코드 조회의 답은 `agent.reply`의 `values.room_code`로 요청자에게만 전송

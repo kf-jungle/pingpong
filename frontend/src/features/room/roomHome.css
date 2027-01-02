@@ -30,7 +30,8 @@
   font-size: 14px;
   line-height: 1.55;
 }
-.web .sc.v2 :disabled {
+/* 글자 위에 투명하게 겹쳐 둔 라디오가 잠길 때 드러나지 않게 한다. */
+.web .sc.v2 :disabled:not(.pp-choice input) {
   cursor: not-allowed;
   opacity: 0.76;
 }

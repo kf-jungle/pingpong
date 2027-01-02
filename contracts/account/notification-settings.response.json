@@ -31,5 +31,7 @@
       "latest_seq": "0",
       "can_write": false
     }
-  ]
+  ],
+  "muted_dms": [],
+  "dms": []
 }

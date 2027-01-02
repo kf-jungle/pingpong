@@ -239,6 +239,7 @@ P0 API 19개다.
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
 | `items` | `Term` 배열 | O | 이 방에서 등록·교정한 용어 중 지금 게임에서 쓰는 것. `all_games`가 `true`면 모든 게임에서 쓴다. 다른 게임에서 등록한 용어는 그 게임으로 돌아오면 다시 나온다 | 제안 |
+| `items[].alias_of` | string 또는 null | O | 팀원을 부르는 별명이면 그 사람의 닉네임. 이때 `translations`도 모두 이 닉네임이다. 별명이 아니면 `null` | 현재 구현 |
 
 ```json
 {
@@ -252,6 +253,7 @@ P0 API 19개다.
         "en": "one shot",
         "zh": "残血"
       },
+      "alias_of": null,
       "all_games": false,
       "created_by": "p_1"
     }
@@ -275,10 +277,11 @@ P0 API 19개다.
 | `source_text` | string | O | 최대 100자. 공백을 뺀 내용 필수 | 현재 구현 |
 | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `meaning` | string | X | [등록 요청](../../../backend/src/main/java/com/pingpong/api/glossary/RegisterTermRequest.java) 기준 200자 이하. [웹은 유지할 때 생략](../general/commands.md#p18)하고 삭제할 때 빈 문자열을 보낸다. 서버 내부의 `null`은 기존 뜻 유지 | 현재 구현 |
-| `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지 | 현재 구현 |
+| `translations` | object(언어 코드별 string) | O | [저장 검사](../../../backend/src/main/java/com/pingpong/api/glossary/RoomTermService.java) 기준 원문 언어를 제외하고 1개 이상. 번역은 각각 100자 이하, 빈 값 금지. 별명이면 서버가 닉네임으로 채우므로 빈 객체 | 현재 구현 |
 | `old_translations` | object(언어 코드별 string) | X | 화면에서 보고 있던 기존 번역. 그사이 다른 사람이 바꿨는지 확인하는 데 사용 | 명세 |
 | `all_games` | boolean | X | 모든 게임에서 쓰면 `true`, 방의 지금 게임에서만 쓰면 `false`. 생략하면 새 용어는 `false`, 있던 용어는 그대로. 게임을 고르지 않은 서버 음성방(`game`이 `voice`)에서는 보낸 값과 상관없이 `true`로 저장 | 명세 |
 | `game` | string | X | 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 저장하지 않는다. 생략하면 확인하지 않음 | 명세 |
+| `alias_participant_id` | string | X | 팀원을 부르는 별명이면 그 사람의 참여자 ID. 지금 방에 있는 사람만 고를 수 있다. 보내지 않으면 별명이 아닌 용어로 저장한다 | 현재 구현 |
 
 ```json
 {
@@ -309,6 +312,7 @@ P0 API 19개다.
     "en": "one shot",
     "zh": "残血"
   },
+  "alias_of": null,
   "all_games": false,
   "created_by": "p_1"
 }
@@ -320,7 +324,8 @@ P0 API 19개다.
 |---|---|---|
 | 409 | `ROOM_GAME_CHANGED` | `game`이 방의 지금 게임과 다름. 사용자가 쓰는 곳을 다시 확인하고 저장하게 한다 |
 | 409 | `TERM_CONFLICT` | `old_translations`에 넣은 번역이 지금과 다르거나, 거기에 없는 언어를 그사이 다른 사람이 방에서 등록함 |
-| 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄 |
+| 422 | `INVALID_REQUEST` | 원래 표현이나 번역이 비었거나 100자를 넘음, 뜻이 200자를 넘음, 원래 언어의 번역을 보냄, 별명에 번역을 함께 보냄 |
+| 404 | `NOT_FOUND` | `alias_participant_id`가 지금 방에 없는 사람임 |
 | 403 | `FORBIDDEN` | 기존 용어를 수정할 `glossary_edit` 권한이 없음 |
 
 **참고**
@@ -328,6 +333,9 @@ P0 API 19개다.
 - 이미 등록된 용어면 보낸 언어의 번역 표현만 덮어쓴다. `source_lang`이 같고 띄어쓰기와 대소문자를 무시한 `source_text`가 같으면 같은 용어다.
 - 지금 게임에서만 쓰던 용어를 `all_games: true`로 바꿀 때 모든 게임용으로 등록한 같은 말이 있으면 하나로 합친다. 보내지 않은 언어의 번역과 뜻은 지금 게임의 것을 먼저 쓰고, 없으면 합쳐지는 용어의 것을 남긴다.
 - `old_translations`를 보내지 않으면 비교하지 않고 덮어쓴다. 화면이 본 번역이 없으면 빈 객체를 보내며, 그 언어의 번역이 이미 방에 있으면 거절한다. 용어집 목록은 방에서 넣은 번역만 주므로, 거기에 없는 기본 번역이 있어도 거절하지 않는다.
+- **별명**　[요청 예시](../../../contracts/glossary/alias.register.request.json). “찬영”처럼 팀원을 부르는 말이다. 모든 언어의 번역이 그 사람의 닉네임이 되고, `all_games`와 상관없이 모든 게임에서 쓴다. 서버는 그 사람의 회원 ID를 함께 저장해 음성 명령의 대상을 찾는 데 쓰며, 응답에는 넣지 않는다. 게스트는 닉네임으로만 찾는다.
+  - 용어집을 저장하고 불러올 때 별명의 주인도 함께 옮긴다. 그 회원이 지금 방에 있으면 저장할 때의 닉네임 대신 지금 닉네임을 쓴다. 나중에 들어온 사람의 닉네임은 용어집이 다음에 바뀔 때 반영한다.
+  - 별명을 `alias_participant_id` 없이 다시 저장하면 별명이 아닌 용어가 되고, 보내지 않은 언어에 있던 닉네임은 지운다.
 - 방 전체에 WebSocket `glossary.updated`를 보낸다. 다음 발화부터 적용한다.
 
 ### DELETE /rooms/{room_id}/glossary/{term_id}
@@ -383,6 +391,7 @@ P0 API 19개다.
 | `items[].source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `items[].meaning` | string 또는 null | O | 뜻. 적지 않았으면 `null` | 명세 |
 | `items[].translations` | object(언어 코드별 string) | O | 번역 표현 | 명세 |
+| `items[].alias_of` | string 또는 null | O | 팀원을 부르는 별명이면 저장할 때의 닉네임. 별명이 아니면 `null` | 현재 구현 |
 
 - `404 NOT_FOUND` 없거나 볼 수 없는 용어집
 
@@ -543,7 +552,10 @@ P0 API 19개다.
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 
@@ -573,7 +585,10 @@ P0 API 19개다.
     {
       "server_id": "s_1",
       "name": "새벽 스쿼드",
-      "owner_user_id": "u_1"
+      "owner_user_id": "u_1",
+      "game": null,
+      "visibility": "private",
+      "members_can_invite": true
     }
   ]
 }
@@ -596,14 +611,18 @@ P0 API 19개다.
 | `can_create_channel` | boolean | O | 내가 카테고리와 채널을 만들 수 있는지. 지금은 소유자만 `true` | 현재 구현 |
 | `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
-| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
+| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 보내지 않는다. 활동 상태는 [멤버 목록](../rest.md#member-admin)에서 받는다 | 현재 구현 |
+| `onboarding` | `Onboarding` | O | [가입 규칙과 환영 글](../rest.md#server-onboarding) | 현재 구현 |
 
 ```json
 {
   "server": {
     "server_id": "s_1",
     "name": "새벽 스쿼드",
-    "owner_user_id": "u_1"
+    "owner_user_id": "u_1",
+    "game": null,
+    "visibility": "private",
+    "members_can_invite": true
   },
   "can_create_channel": true,
   "voice_rooms_enabled": true,
@@ -652,7 +671,15 @@ P0 API 19개다.
       "tag": "1183",
       "avatar_url": null
     }
-  ]
+  ],
+  "onboarding": {
+    "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+    "rules_version": 2,
+    "rules_unread": false,
+    "can_edit": true,
+    "welcome_channel_id": "c_1",
+    "welcome_text": "편하게 인사하고 파티를 찾아 보세요!"
+  }
 }
 ```
 
@@ -880,7 +907,7 @@ P0 API 19개다.
 **참고**
 
 - 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
-- 초대 권한은 소유자, 관리자, [역할](../rest.md#custom-roles)의 `create_invites`가 켜진 멤버에게 있다.
+- 모든 멤버가 만든다. 서버의 [`members_can_invite`](../rest.md#public-servers)가 `false`이면 소유자, 관리자, [역할](../rest.md#custom-roles)의 `create_invites`가 켜진 멤버만 만든다.
 - 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.
 
 ### GET /servers/{server_id}/invites
@@ -947,12 +974,16 @@ P0 API 19개다.
 | `server_id` | string | O | 서버 ID | 제안 |
 | `name` | string | O | 서버 이름 | 제안 |
 | `member_count` | integer | O | 멤버 수 | 제안 |
+| `rules` | string 또는 null | O | 이용 규칙. 없으면 null | 현재 구현 |
+| `rules_version` | integer | O | 규칙의 번호. 가입할 때 동의한 번호로 보낸다 | 현재 구현 |
 
 ```json
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "member_count": 12
+  "member_count": 12,
+  "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+  "rules_version": 2
 }
 ```
 
@@ -965,7 +996,7 @@ P0 API 19개다.
 
 **참고**
 
-- 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 P1 공개 서버 목록과 맞췄다.
+- 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 [공개 서버 목록](../rest.md#public-servers)과 맞췄다.
 
 ### POST /server-invites/{code}/join
 
@@ -976,6 +1007,15 @@ P0 API 19개다.
 - `201` 서버 가입
 - `200` 이미 가입한 서버 반환
 
+**요청**
+
+이전 웹은 본문 없이 보낸다. 규칙이 없는 서버만 그대로 가입한다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `expected_user_id` | string | O | 초대 화면을 연 회원. 로그인한 회원과 다르면 거절한다 | 현재 구현 |
+| `rules_version` | integer | X | 읽고 동의한 규칙의 번호. 규칙이 있으면 필수 | 현재 구현 |
+
 **응답**
 
 `Server` 객체를 반환한다.
@@ -984,7 +1024,10 @@ P0 API 19개다.
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 
@@ -993,11 +1036,15 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+| 403 | `FORBIDDEN` | 초대 화면을 연 회원과 로그인한 회원이 다름 |
+| 403 | `SERVER_BANNED` | 이 서버에서 차단됨 |
+| 409 | `SERVER_RULES_NOT_AGREED` | 규칙에 동의하지 않았거나 그사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | 410 | `INVITE_EXPIRED` | 만료된 코드 |
+| 422 | `INVALID_REQUEST` | 본문을 보냈지만 `expected_user_id`가 없음 |
 
 **참고**
 
-- 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.
+- 여러 번 보내도 한 번만 가입한다. 이미 멤버이면 규칙을 확인하지 않는다.
 - 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ## 메시지 번역

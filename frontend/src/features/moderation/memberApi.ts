@@ -13,15 +13,18 @@ const member = z
     user_id: memberPathId,
     nickname: z.string().regex(/\S/),
     tag: z.string().regex(/^\d{4}$/),
+    can_delete_messages: z.boolean().optional(),
     role_ids: z
       .array(customId)
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
     role: z.enum(["owner", "admin", "member"]),
+    status: z.string().optional(),
   })
-  .transform(({ user_id, role_ids, ...rest }) => ({
+  .transform(({ user_id, role_ids, can_delete_messages, ...rest }) => ({
     userId: user_id,
     roleIds: role_ids,
+    canDeleteMessages: can_delete_messages,
     ...rest,
   }));
 
@@ -89,6 +92,7 @@ const role = z
     manage_channels: z.boolean(),
     create_invites: z.boolean(),
     manage_glossary: z.boolean(),
+    manage_messages: z.boolean().optional(),
   })
   .transform(
     ({
@@ -100,6 +104,7 @@ const role = z
       manage_channels,
       create_invites,
       manage_glossary,
+      manage_messages,
     }) => ({
       roleId: role_id,
       name,
@@ -109,6 +114,7 @@ const role = z
       manageChannels: manage_channels,
       createInvites: create_invites,
       manageGlossary: manage_glossary,
+      manageMessages: manage_messages ?? false,
     }),
   );
 export type Role = z.output<typeof role>;
@@ -148,6 +154,7 @@ export function saveRole(
           manage_channels: details.manageChannels,
           create_invites: details.createInvites,
           manage_glossary: details.manageGlossary,
+          manage_messages: details.manageMessages,
         };
   return request(
     roleId ? "R075" : "R074",

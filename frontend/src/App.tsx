@@ -75,6 +75,15 @@ function Routes() {
       );
     }
   }
+  if (import.meta.env.DEV && pathname === "/screens/channel-settings") {
+    const params = new URLSearchParams(search);
+    if (params.has("server_id") || params.has("channel_id"))
+      return (
+        <AccountGate>
+          <WebScreen />
+        </AccountGate>
+      );
+  }
   if (import.meta.env.DEV && DevRoutes) return <DevRoutes />;
   if (
     [

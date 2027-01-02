@@ -49,6 +49,7 @@
 | `categories` | [category](#category)[] | 필수 | 상철 | 카테고리가 없으면 `[]` |
 | `channels` | [channel](#channel)[] | 필수 | 상철 | 볼 수 있는 채널만 포함. 없으면 `[]` |
 | `members` | [user](chat.md#user)[] | 필수 | 영민 | 서버 멤버의 공개 정보. `status`는 아직 없음. 비밀번호 설정 여부 제외 |
+| `onboarding` | [onboarding](#onboarding) | 필수 | 상철 | 가입 규칙과 환영 글 설정 |
 
 <a id="server"></a>
 
@@ -58,7 +59,25 @@
 |---|---|---|---|---|
 | `server_id` | string | 필수 | 상철 | 서버별 고유 ID |
 | `name` | string | 필수 | 상철 | 서버 이름 |
-| `owner_user_id` | string | 필수 | 지호 | 소유자의 회원 ID를 상철이 연결 |
+| `owner_user_id` | string | 필수 | 지호 | 소유자의 회원 ID를 상철이 연결. 10.13 진입은 로그인 회원 ID와 비교하고 R065·R066에서 다시 확인 |
+| `game` | string 또는 null | 필수 | 상철 | 대표 게임 키. 고르지 않았으면 `null` |
+| `visibility` | string | 필수 | 상철 | `public`, `private` |
+| `members_can_invite` | boolean | 필수 | 상철 | `true`이면 멤버 누구나 서버 초대 링크를 만든다 |
+
+<a id="onboarding"></a>
+
+### 가입 안내
+
+[저장과 가입 기준](../rest.md#server-onboarding)
+
+| 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
+|---|---|---|---|---|
+| `rules` | string 또는 null | 필수 | 상철 | 이용 규칙. 없으면 `null` |
+| `rules_version` | integer | 필수 | 상철 | 규칙의 번호. 읽었다고 저장할 때와 가입할 때 되돌려 보낸다 |
+| `rules_unread` | boolean | 필수 | 상철 | `true`이면 서버 이름 옆에 빨간 점을 표시 |
+| `can_edit` | boolean | 필수 | 상철 | `true`일 때만 고치는 칸을 표시. 서버가 요청마다 다시 확인 |
+| `welcome_channel_id` | string 또는 null | 필수 | 상철 | 환영 글을 올릴 채널. `can_edit`이 `false`이면 `null` |
+| `welcome_text` | string 또는 null | 필수 | 상철 | 환영 문구. `can_edit`이 `false`이면 `null` |
 
 <a id="category"></a>
 

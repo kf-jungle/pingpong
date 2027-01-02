@@ -1539,6 +1539,8 @@ test.each(["숫자 코드", "링크", "만석 재조회"])(
           allow_mentions_when_muted: false,
           targets: [],
         });
+      if (path === "/api/v1/dms")
+        return Response.json({ items: [], next_before: null });
       requests.push(init.method + " " + path);
       if (route === "만석 재조회" && requests.length === 1)
         return Response.json({ ...preview, participants: preview.capacity });

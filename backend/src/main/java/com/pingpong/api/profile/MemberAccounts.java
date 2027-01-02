@@ -17,14 +17,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MemberAccounts {
     /** 가입 화면과 설정에서 보여 주는 약관과 AI 처리 안내의 버전. 문구가 바뀌면 함께 올린다. */
-    public static final String NOTICE_VERSION = "account-v4";
+    public static final String NOTICE_VERSION = "account-v5";
 
     private static final int TAG_ATTEMPTS = 32;
 
     // 예전 안내에 한 동의는 아직 묻지 않은 것(null)으로 알려 다시 묻게 한다.
     private static final String PROFILE =
             """
-            user_id, nickname, tag, email, speak_lang, listen_lang,
+            user_id, nickname, tag, email, speak_lang, listen_lang, status,
             password_hash IS NOT NULL AS has_password,
             CASE WHEN ai_processing_consent AND ai_processing_version IS DISTINCT FROM '%s' THEN NULL
                  ELSE ai_processing_consent END AS ai_processing
@@ -230,7 +230,8 @@ public class MemberAccounts {
             @Nullable String nickname,
             @Nullable Lang speakLang,
             @Nullable Lang listenLang,
-            @Nullable Boolean aiProcessing) {
+            @Nullable Boolean aiProcessing,
+            @Nullable String status) {
         try {
             return db.sql(
                             """
@@ -238,6 +239,7 @@ public class MemberAccounts {
                                 nickname = COALESCE(CAST(:nickname AS text), nickname),
                                 speak_lang = COALESCE(CAST(:speak AS text), speak_lang),
                                 listen_lang = COALESCE(CAST(:listen AS text), listen_lang),
+                                status = COALESCE(CAST(:status AS text), status),
                                 auto_voice_consent_at = CASE WHEN CAST(:ai AS boolean) IS FALSE
                                     THEN NULL ELSE auto_voice_consent_at END,
                                 ai_processing_changed_at =
@@ -258,6 +260,7 @@ public class MemberAccounts {
                     .param("speak", speakLang == null ? null : key(speakLang))
                     .param("listen", listenLang == null ? null : key(listenLang))
                     .param("ai", aiProcessing)
+                    .param("status", status)
                     .param("version", NOTICE_VERSION)
                     .param("id", userId)
                     .query(MemberAccounts::profile)
@@ -317,7 +320,8 @@ public class MemberAccounts {
                 rs.getString("email"),
                 lang(rs.getString("speak_lang")),
                 lang(rs.getString("listen_lang")),
-                (Boolean) rs.getObject("ai_processing"));
+                (Boolean) rs.getObject("ai_processing"),
+                rs.getString("status"));
     }
 
     private static String key(Lang lang) {
