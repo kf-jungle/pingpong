@@ -15,6 +15,8 @@ import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
 import * as roomApi from "../room/roomApi";
 import { ApiError } from "../../shared/api/client";
+import { useInvitation } from "../onboarding/invitation";
+import { useSession } from "../room/session";
 import { useCategoryFolds } from "./categoryFolds";
 
 const contract = (name: string) =>
@@ -25,7 +27,8 @@ const contract = (name: string) =>
     ),
   );
 const listed = contract("list.response");
-const detail = contract("detail.response");
+// 기존 서버의 공개 파티 목록과 준비 중인 음성 채널도 계속 지원한다.
+const detail = { ...contract("detail.response"), voice_rooms_enabled: false };
 
 /** 한 경로에 같은 답을 여러 번 줄 수 있게 요청마다 새 응답을 만든다. */
 let answers: Record<string, () => Response>;
@@ -71,6 +74,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   calls.length = 0;
+  useInvitation.setState(useInvitation.getInitialState(), true);
+  useSession.setState({ current: null });
   useCategoryFolds.setState({ folded: [] });
   setGuest();
   useAccount.setState({ status: "checking" }, true);
@@ -217,6 +222,18 @@ test("소유자는 카테고리 옆에서 그 카테고리에 채널을 추가�
     await menu.findByRole("button", { name: "배틀그라운드에 채널 추가" }),
   );
   const dialog = within(screen.getByRole("dialog", { name: "채널 추가" }));
+  const combo = dialog.getByRole("combobox", { name: "카테고리" });
+  expect(combo.tagName).toBe("BUTTON");
+  fireEvent.click(combo);
+  fireEvent.keyDown(combo, { key: "Escape" });
+  expect(dialog.queryByRole("listbox")).toBeNull();
+  fireEvent.click(combo);
+  fireEvent.keyDown(combo, { key: "Home" });
+  fireEvent.keyDown(combo, { key: "Enter" });
+  expect(combo.textContent).toBe("없음");
+  fireEvent.click(combo);
+  fireEvent.click(dialog.getByRole("option", { name: "배틀그라운드" }));
+  expect(combo.textContent).toBe("배틀그라운드");
   fireEvent.change(dialog.getByLabelText("채널 이름"), {
     target: { value: contract("channel.request").name },
   });
@@ -444,3 +461,440 @@ test("게스트에게는 서버 전환 메뉴를 보이지 않고 서버를 만�
   expect(screen.queryByRole("button", { name: "홈" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+test("서버 채널은 공개 파티 조회에 실패해도 열리고 재시도 후 파티 입장을 확인한다", async () => {
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+  setup(serverPage);
+  fireEvent.click(await screen.findByRole("link", { name: /^파티 모집/ }));
+  const section = within(
+    await screen.findByRole("region", { name: "전체 공개 파티" }),
+  );
+  const retry = await section.findByRole("button", { name: "다시 시도" });
+  expect(
+    within(await channels()).getByRole("link", { name: "모집" }),
+  ).toBeTruthy();
+  const item = {
+    name: "스쿼드",
+    game: "pubg",
+    map: null,
+    langs: ["ko"],
+    participants: 2,
+    capacity: 4,
+  };
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({
+      items: [{ ...item, invite_code: "preview-link" }],
+      next_before: null,
+    });
+  answers["GET /invites/preview-link"] = () => Response.json(item);
+  fireEvent.click(retry);
+  const party = await section.findByRole("button", { name: /스쿼드/ });
+  expect(section.getByText("빈자리 2명")).toBeTruthy();
+  expect(section.getByRole("button", { name: "파티 만들기" })).toBeTruthy();
+  fireEvent.click(party);
+  await screen.findByLabelText("닉네임");
+  expect(location.pathname).toBe("/rooms/join");
+  expect(JSON.stringify(history.state)).not.toContain("preview-link");
+  expect(location.href).not.toContain("preview-link");
+  expect(calls).toEqual([]);
+});
+
+test("서버 음성 채널에는 서버가 준 인원과 언어만 표시하고 서버 멤버를 임의로 배치하지 않는다", async () => {
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({ items: [], next_before: null });
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.map((c: { type: string }) =>
+        c.type === "voice"
+          ? { ...c, participants: 3, langs: ["en", "ko", "en"] }
+          : c,
+      ),
+    });
+  setup(serverPage);
+  await screen.findByRole("link", { name: /^파티 모집/ });
+  const menu = within(await channels());
+  const link = menu.getByRole("link", { name: /음성 1/ });
+  expect(link.textContent).toContain("3명");
+  expect(link.textContent).toContain("EN · KO");
+  expect(menu.queryByText("Emma")).toBeNull();
+  expect(screen.queryByRole("list", { name: "음성 참여자" })).toBeNull();
+});
+
+test("사이드바에서 팀 수만 요청하고 중앙에서 전체 모집을 본 뒤 이전 채널로 돌아간다", async () => {
+  const search = vi.spyOn(roomApi, "searchPublicParties");
+  answers["GET /rooms?sidebar=true&summary=true"] = () =>
+    Response.json(
+      JSON.parse(
+        readFileSync(
+          resolve(
+            process.cwd(),
+            "../contracts/room/public-rooms-summary.response.json",
+          ),
+          "utf8",
+        ),
+      ),
+    );
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({ items: [], next_before: null });
+  setup(serverPage);
+  const link = await screen.findByRole("link", { name: /파티 모집.*1팀/ });
+  expect(search).not.toHaveBeenCalled();
+  fireEvent.click(link);
+  await screen.findByText("모집 중인 공개 파티가 없어요.");
+  expect(location.pathname).toBe("/screens/party-board");
+  expect(
+    within(await channels())
+      .getAllByRole("link")
+      .every((a) => !a.hasAttribute("aria-current")),
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("link", { name: "이전 채널로 돌아가기" }));
+  await waitFor(() => expect(location.pathname).toBe("/screens/channel-text"));
+  expect(new URLSearchParams(location.search).get("server_id")).toBe("s_1");
+});
+
+test("파티 만들기는 공개 범위를 직접 확인하고 설정 화면에서 목록으로 돌아갈 수 있다", async () => {
+  setup("/screens/party-board?server_id=s_1");
+  fireEvent.click(await screen.findByRole("button", { name: "파티 만들기" }));
+  expect(
+    ((await screen.findByLabelText("공개 범위")) as HTMLSelectElement).value,
+  ).toBe("public");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "취소" }),
+  );
+  await screen.findByRole("region", { name: "전체 공개 파티" });
+  expect(location.search).toContain("server_id=s_1");
+});
+
+test("입장 전에도 방마다 음성에 연결된 사람만 보이며 새로고침하면 종료한 사람이 사라진다", async () => {
+  const {
+    items: [party],
+  } = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "../contracts/room/public-rooms-sidebar.response.json",
+      ),
+      "utf8",
+    ),
+  );
+  const other = {
+    ...party,
+    name: "다른 스쿼드",
+    invite_code: "another-party",
+    voice_participants: [{ number: 1, nickname: "여름", speak_lang: "ja" }],
+  };
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({ items: [party, other], next_before: null });
+  setup("/screens/party-board?server_id=s_1");
+  const voices = within(
+    await screen.findByRole("list", { name: "에란겔 스쿼드 음성 참여자" }),
+  );
+  expect(voices.getAllByRole("listitem")).toHaveLength(2);
+  expect(voices.getByText("Alex")).toBeTruthy();
+  expect(voices.getByText("EN")).toBeTruthy();
+  expect(voices.queryByRole("button")).toBeNull();
+  expect(voices.queryByRole("img", { name: "말하는 중" })).toBeNull();
+  const peers = within(
+    screen.getByRole("list", { name: "다른 스쿼드 음성 참여자" }),
+  );
+  expect(peers.getByText("여름")).toBeTruthy();
+  expect(peers.getByText("JA")).toBeTruthy();
+  expect(peers.queryByText("Alex")).toBeNull();
+  answers["GET /rooms?sidebar=true&limit=20"] = () =>
+    Response.json({
+      items: [{ ...party, voice_participants: [] }],
+      next_before: null,
+    });
+  fireEvent.click(screen.getByRole("button", { name: "공개 파티 새로고침" }));
+  await waitFor(() => expect(screen.queryByText("Alex")).toBeNull());
+  expect(screen.queryByText("여름")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /에란겔 스쿼드/ }).closest("li")
+      ?.textContent,
+  ).toContain("3/4");
+});
+
+test("방 인원보다 음성 명단이 길거나 방 안의 번호가 중복되면 노출하지 않는다", async () => {
+  const {
+    items: [party],
+  } = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "../contracts/room/public-rooms-sidebar.response.json",
+      ),
+      "utf8",
+    ),
+  );
+  for (const item of [
+    { ...party, participants: 1 },
+    {
+      ...party,
+      voice_participants: [
+        party.voice_participants[0],
+        party.voice_participants[0],
+      ],
+    },
+  ]) {
+    answers["GET /rooms?sidebar=true&limit=20"] = () =>
+      Response.json({ items: [item], next_before: null });
+    await expect(
+      roomApi.searchPublicParties(
+        "",
+        "",
+        null,
+        new AbortController().signal,
+        true,
+      ),
+    ).rejects.toThrow();
+  }
+});
+
+test("서버 모집은 같은 음성방으로 연결하고 마감된 방은 명단만 보여 준다", async () => {
+  const active = contract("voice-active.response");
+  const full = {
+    ...active,
+    channel_id: "c_full",
+    name: "듀오",
+    participants: 2,
+    voice_room: {
+      ...active.voice_room,
+      room_id: "r_full",
+      capacity: 2,
+      recruitment_title: "정원이 찬 모집",
+    },
+  };
+  const closed = {
+    ...active,
+    channel_id: "c_closed",
+    name: "로비",
+    voice_room: {
+      ...active.voice_room,
+      room_id: "r_closed",
+      recruitment_title: null,
+    },
+  };
+  answers["GET /servers/s_voice"] = () =>
+    Response.json({
+      ...contract("detail.response"),
+      server: { ...detail.server, server_id: "s_voice" },
+      channels: [
+        { ...detail.channels[0], name: active.name, category_id: null },
+        active,
+        full,
+        closed,
+      ],
+    });
+  const list = vi.spyOn(roomApi, "countPublicParties");
+  setup("/screens/party-board?server_id=s_voice");
+  const board = within(
+    await screen.findByRole("region", { name: "서버 파티 모집" }),
+  );
+  expect(board.getByText("랭크 듀오")).toBeTruthy();
+  expect(board.queryByText("정원이 찬 모집")).toBeNull();
+  expect(within(await channels()).getAllByText("모집 중")).toHaveLength(1);
+  expect(screen.getByLabelText("로비 음성 참여자")).toBeTruthy();
+  expect(list).not.toHaveBeenCalled();
+  const links = within(await channels()).getAllByRole("link");
+  expect(
+    links.slice(0, 2).map((el) => el.getAttribute("aria-description")),
+  ).toEqual(["채팅 채널", "음성 채널"]);
+  fireEvent.click(board.getByRole("button", { name: "랭크 듀오 참여하기" }));
+  const dialog = await screen.findByRole("dialog", { name: "음성 사용 동의" });
+  expect(dialog.textContent).toContain("최대 30분");
+  expect(dialog.textContent).toContain("그 말의 글과 번역문을 OpenAI로");
+  expect(location.search).toBe("?server_id=s_voice&channel_id=c_2");
+  expect(
+    dialog.querySelector("[name=capacity],[name=game],[name=nickname]"),
+  ).toBeNull();
+  expect(calls).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("동의한 회원이 음성 채널을 누르면 저장된 프로필로 한 번만 입장하고 선택 동의는 끈다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  const key = "POST /channels/c_2/join";
+  answers[key] = () =>
+    Response.json({ code: "ROOM_SESSION_CHANGED" }, { status: 409 });
+  setup(serverPage);
+  const menu = within(await channels());
+  const voice = await menu.findByRole("link", { name: "음성 1" });
+  const profile = {
+    ...member,
+    aiProcessing: true,
+    speakLang: "en",
+    listenLang: "ja",
+  } as const;
+  vi.mocked(accountApi.fetchMe).mockResolvedValue(profile);
+  act(() => setMember(profile));
+  expect(calls).toEqual([]);
+  fireEvent.click(voice);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0][0]).toBe(key);
+  expect(calls[0][1]).toMatchObject({
+    nickname: member.nickname,
+    speak_lang: "en",
+    listen_lang: "ja",
+    from_recruitment: false,
+    consents: { ai_processing: true, voice_sample: false, transcript: false },
+  });
+  expect(calls[0][1]).not.toHaveProperty("capacity");
+  expect(calls[0][1]).not.toHaveProperty("game");
+  expect(screen.queryByRole("dialog", { name: "음성 사용 동의" })).toBeNull();
+});
+
+test("다른 기기에서 동의를 철회하면 다시 동의를 받기 전에는 음성 채널에 입장하지 않는다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  setup(serverPage);
+  const menu = within(await channels());
+  const voice = await menu.findByRole("link", { name: "음성 1" });
+  act(() => setMember({ ...member, aiProcessing: true }));
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    aiProcessing: false,
+  });
+  fireEvent.click(voice);
+  const consent = within(
+    await screen.findByRole("dialog", { name: "음성 사용 동의" }),
+  );
+  fireEvent.click(consent.getByRole("button", { name: "취소" }));
+  expect(calls).toEqual([]);
+});
+
+test("음성방 입장 요청은 먼저 조회한 최신 계정의 언어와 닉네임을 사용한다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  answers["POST /channels/c_2/join"] = () =>
+    Response.json({ code: "ROOM_SESSION_CHANGED" }, { status: 409 });
+  setup(serverPage);
+  const voice = await within(await channels()).findByRole("link", {
+    name: "음성 1",
+  });
+  act(() =>
+    setMember({
+      ...member,
+      aiProcessing: true,
+      speakLang: "ko",
+      listenLang: "en",
+    }),
+  );
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    nickname: "새 별명",
+    aiProcessing: true,
+    speakLang: "ja",
+    listenLang: "zh",
+  });
+  fireEvent.click(voice);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0][1]).toMatchObject({
+    nickname: "새 별명",
+    speak_lang: "ja",
+    listen_lang: "zh",
+  });
+});
+
+test("음성방 화면에서 이전 참여 상태를 확인하여 새 입장 없이 복귀한다", async () => {
+  const active = contract("voice-active.response");
+  // 복귀용 채널 목록이 다음 테스트의 서버 상세 캐시에 남지 않도록 서버를 분리한다.
+  answers["GET /servers/s_resume"] = () =>
+    Response.json({
+      ...contract("detail.response"),
+      server: { ...detail.server, server_id: "s_resume" },
+      channels: [active],
+    });
+  vi.mocked(roomApi.currentRoomSession).mockResolvedValue({
+    state: "ready",
+    roomId: active.voice_room.room_id,
+    participantId: "p_1",
+    sessionVersion: 7,
+    reconnectDeadlineAt: null,
+  });
+  const resume = vi.spyOn(roomApi, "resumeRoom").mockResolvedValue({
+    roomId: active.voice_room.room_id,
+    participantId: "p_1",
+    roomToken: "room-test",
+    livekitToken: "call-test",
+    resumeTarget: "call",
+    sessionVersion: 8,
+  });
+  setup("/screens/channel-voice?server_id=s_resume&channel_id=c_2");
+  const button = await screen.findByRole("button", {
+    name: "기존 방으로 돌아가기",
+  });
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(useSession.getState().current?.roomId).toBe(
+      active.voice_room.room_id,
+    ),
+  );
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(
+    calls.filter(([key]) => key === "POST /channels/c_2/join"),
+  ).toHaveLength(0);
+});
+
+test("동의 확인 도중 다른 계정이 조회되면 동의 저장과 음성방 입장을 모두 중단한다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  setup(serverPage);
+  const voice = await within(await channels()).findByRole("link", {
+    name: "음성 1",
+  });
+  fireEvent.click(voice);
+  const confirm = await screen.findByRole("button", { name: "동의하고 입장" });
+  const patch = vi.spyOn(accountApi, "patchMe");
+  vi.mocked(accountApi.fetchMe).mockResolvedValue({
+    ...member,
+    userId: "u_2",
+    aiProcessing: false,
+  });
+  fireEvent.click(confirm);
+  await waitFor(() =>
+    expect(useAccount.getState()).toMatchObject({ member: { userId: "u_2" } }),
+  );
+  expect(patch).not.toHaveBeenCalled();
+  expect(calls).toEqual([]);
+});
+
+test.each(["성공", "인증 만료"])(
+  "동의 저장 중 계정이 바뀌면 이전 계정의 %s 응답을 무시하고 입장하지 않는다",
+  async (result) => {
+    answers["GET /servers/s_1"] = () =>
+      Response.json(contract("detail.response"));
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const patch = vi
+      .spyOn(accountApi, "patchMe")
+      .mockImplementation(async () => {
+        await pending;
+        if (result === "인증 만료") throw new ApiError("LOGIN_REQUIRED", 401);
+        return { ...member, aiProcessing: true };
+      });
+    const enter = vi.spyOn(roomApi, "enterRoom");
+    setup(serverPage);
+    fireEvent.click(
+      await within(await channels()).findByRole("link", { name: "음성 1" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "동의하고 입장" }),
+    );
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    const next = { ...member, userId: "u_2", aiProcessing: false };
+    act(() => setMember(next));
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(useAccount.getState()).toEqual({ status: "member", member: next });
+    expect(enter).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  },
+);

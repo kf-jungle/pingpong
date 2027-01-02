@@ -41,7 +41,7 @@ test('01 생성과 초대 입장은 선택 동의를 거절할 수 있고 별개
   checkFields('room.joined-event', fixture('websocket/participant.joined').data);
   for (const request of [create, join]) {
     assert.equal(Object.hasOwn(request, 'voice_sample_id'), false);
-    assert.equal(request.notice_version, 'room-entry-v2');
+    assert.equal(request.notice_version, 'room-entry-v4');
     assert.equal(request.terms_accepted, true);
     assert.deepEqual(request.consents, { ai_processing: true, voice_sample: false, transcript: false });
     assert.ok(request.speak_lang && request.listen_lang && request.request_id);
@@ -292,9 +292,12 @@ test('14 승인과 실행의 요청·결과 ID가 맞고 방 알림에는 개인
   checkFields('commands.reply', event('agent.reply'));
   checkFields('commands.meaning', event('agent.reply').values);
   const volume = event('client.command', 'set_volume');
+  const mute = event('client.command', 'set_muted');
   const original = event('client.command', 'set_original_audio');
   checkFields('commands.command', volume);
   checkFields('commands.volume', volume.args);
+  checkFields('commands.command', mute);
+  checkFields('commands.mute', mute.args);
   checkFields('commands.command', original);
   checkFields('commands.original', original.args);
   checkFields('commands.result', event('client.command_result'));

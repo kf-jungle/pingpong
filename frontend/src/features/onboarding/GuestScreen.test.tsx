@@ -66,7 +66,7 @@ test("실제 초대 입장은 실제 안내를 보여 주고 시연 영수증 �
   ).toBeTruthy();
   expect(screen.getByText(/용어집에 등록한 관련 용어와 뜻/)).toBeTruthy();
   expect(screen.getByText(/직접 적은 글과 .* OpenAI로 보내/)).toBeTruthy();
-  expect(screen.getByText("동의문 버전 room-entry-v2")).toBeTruthy();
+  expect(screen.getByText("동의문 버전 room-entry-v4")).toBeTruthy();
   expect(
     screen.queryByText(
       /이 동의는 실제 AI 처리나 목소리 등록·복제에 사용하지 않습니다/,

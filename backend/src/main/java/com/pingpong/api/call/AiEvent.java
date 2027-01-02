@@ -16,16 +16,23 @@ import java.time.Instant;
             @DiscriminatorMapping(
                     value = "voice_clone.status",
                     schema = VoiceCloneStatusEvent.class),
-            @DiscriminatorMapping(value = "quality.recorded", schema = QualityRecordedEvent.class)
+            @DiscriminatorMapping(value = "quality.recorded", schema = QualityRecordedEvent.class),
+            @DiscriminatorMapping(
+                    value = "utterance.finalized",
+                    schema = UtteranceFinalizedEvent.class)
         })
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = InterpretationStatusEvent.class, name = "interpretation.status"),
     @JsonSubTypes.Type(value = VoiceCloneStatusEvent.class, name = "voice_clone.status"),
-    @JsonSubTypes.Type(value = QualityRecordedEvent.class, name = "quality.recorded")
+    @JsonSubTypes.Type(value = QualityRecordedEvent.class, name = "quality.recorded"),
+    @JsonSubTypes.Type(value = UtteranceFinalizedEvent.class, name = "utterance.finalized")
 })
 sealed interface AiEvent
-        permits InterpretationStatusEvent, VoiceCloneStatusEvent, QualityRecordedEvent {
+        permits InterpretationStatusEvent,
+                VoiceCloneStatusEvent,
+                QualityRecordedEvent,
+                UtteranceFinalizedEvent {
     String eventId();
 
     String roomId();

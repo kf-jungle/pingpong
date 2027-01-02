@@ -1,6 +1,8 @@
+import { partyListPath } from "../party/partyNavigation";
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
 import { GoogleLogin } from "../account/GoogleLogin";
+import { restoreAccountVoice, useVoiceOwner } from "../voice/sample";
 import { rememberReturnPath } from "../account/returnPath";
 import { Capacity, RequiredField } from "./formFields";
 import { RoomLanguages } from "./RoomLanguages";
@@ -116,7 +118,7 @@ function RoomSettings({
         <input type="hidden" name="map" value={draft.map} />
       )}
       <Capacity value={capacity} onChange={setCapacity} />
-      {temporary && !draft ? (
+      {temporary && !draft && !state?.recruit ? (
         <input type="hidden" name="visibility" value="private" />
       ) : (
         <>
@@ -124,7 +126,9 @@ function RoomSettings({
             공개 범위
             <select
               name="visibility"
-              defaultValue={draft?.visibility ?? "private"}
+              defaultValue={
+                draft?.visibility ?? (state?.recruit ? "public" : "private")
+              }
             >
               <option value="private">비공개 · 초대만</option>
               <option value="public">공개</option>
@@ -153,7 +157,18 @@ const consentNotices = [
       roomEntryNotice.translation,
       roomEntryNotice.additional_transfer,
       roomEntryNotice.ai_text,
+      roomEntryNotice.call_text,
+      roomEntryNotice.voice_command,
       roomEntryNotice.history,
+    ],
+  },
+  {
+    name: "voice_sample",
+    title: "내 목소리로 통역하기",
+    required: false,
+    paragraphs: [
+      "마이크를 켜면 최대 1분 동안 내 말소리 3초를 녹음해 이번 방에서만 통역에 사용해요.",
+      "내 목소리에서 등록을 취소할 수 있어요. 복제를 끄거나 방을 나가면 녹음과 목소리 특징을 삭제해요.",
     ],
   },
   {
@@ -189,17 +204,24 @@ function RoomNickname({
 }
 
 function Profile({
+  includeVoice,
   consents,
   setConsents,
   openNotice,
   errors,
   clearError,
 }: {
+  includeVoice: boolean;
   consents: Consents;
   setConsents: (consents: Consents) => void;
   openNotice: (item: ConsentNotice) => void;
 } & FieldState) {
   const member = useMember();
+  // 개발용 화면에서는 계정 게이트를 건너뛰므로 실제 로그인 여부를 확인한다.
+  useEffect(() => {
+    if (import.meta.env.DEV && !member)
+      void restoreAccountVoice().catch(() => {});
+  }, [member]);
   const [saved] = useState(() => {
     const local = savedLanguages();
     return {
@@ -224,6 +246,7 @@ function Profile({
       <fieldset className="room-consents">
         <legend className="sr-only">통역 및 기록 동의</legend>
         {consentNotices.map((item) => {
+          if (item.name === "voice_sample" && !includeVoice) return null;
           // 회원은 계정에 이미 동의한 항목을 다시 묻지 않고 요청에만 넣는다.
           if (
             member &&
@@ -255,7 +278,14 @@ function Profile({
                   aria-describedby={invalid ? errorId : undefined}
                 />
                 {item.required ? <strong>필수</strong> : <span>선택</span>}
-                {item.title}
+                {item.name === "voice_sample" ? (
+                  <span className="room-voice-choice">
+                    {item.title}
+                    <small>통화 중 3초 녹음 · 퇴장 시 삭제</small>
+                  </span>
+                ) : (
+                  item.title
+                )}
               </label>
               <button
                 type="button"
@@ -279,15 +309,22 @@ function Profile({
 }
 
 function AllConsents({
+  includeVoice,
   consents,
   disabled,
   onChange,
 }: {
+  includeVoice: boolean;
   consents: Consents;
   disabled?: boolean;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const selected = Object.values(consents);
+  const selected = [
+    consents.terms_accepted,
+    consents.ai_processing,
+    consents.transcript,
+  ];
+  if (includeVoice) selected.push(consents.voice_sample);
   const all = selected.every(Boolean);
   return (
     <label className="room-consent-all">
@@ -300,7 +337,7 @@ function AllConsents({
         disabled={disabled}
         onChange={onChange}
       />
-      전체 동의(선택 포함)
+      전체 동의
     </label>
   );
 }
@@ -340,6 +377,8 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const member = useMember();
+  const voiceOwner = useVoiceOwner();
+  const includeVoice = !member && !voiceOwner;
   const serverDemo = import.meta.env.DEV && !invite && state?.guest !== true;
   const formRef = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState<ConsentNotice | null>(null);
@@ -347,6 +386,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const [consents, setConsents] = useState<Consents>({
     terms_accepted: false,
     ai_processing: false,
+    voice_sample: false,
     transcript: false,
   });
   // AI 창에서 이미 확인한 방 설정은 채워 두고, 남은 프로필과 동의부터 받는다.
@@ -393,9 +433,17 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const hideProfile =
     (!invite && !profile) || full || invalid || uncertain || !!confirmation;
   const close = () =>
-    void navigate(serverDemo || member ? "/screens/home" : "/screens/login", {
-      replace: true,
-    });
+    void navigate(
+      serverDemo || member
+        ? partyListPath(state?.partySearch)
+        : "/screens/login",
+      {
+        replace: true,
+        state: state?.partySearch
+          ? { partySearch: state.partySearch }
+          : undefined,
+      },
+    );
   const stage = settings ? 1 : 2;
   useEffect(() => {
     if (invite || serverParty || confirmation || uncertain) return;
@@ -426,7 +474,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   )
     return (
       <Navigate
-        to="/screens/home"
+        to={partyListPath(state.partySearch)}
         replace
         state={{
           partySearch: state.partySearch,
@@ -623,6 +671,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         disabled={busy || hideProfile}
       >
         <Profile
+          includeVoice={includeVoice}
           consents={consents}
           setConsents={setConsents}
           openNotice={setNotice}
@@ -707,12 +756,14 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
             <div className="room-actions">
               {(invite || profile) && !member && (
                 <AllConsents
+                  includeVoice={includeVoice}
                   consents={consents}
                   disabled={busy}
                   onChange={({ currentTarget: { checked } }) => {
                     setConsents({
                       terms_accepted: checked,
                       ai_processing: checked,
+                      voice_sample: includeVoice && checked,
                       transcript: checked,
                     });
                     fields.clearError("terms_accepted", "ai_processing");
@@ -766,7 +817,9 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         </>
       ) : (
         <RoomDialog
-          title={serverParty ? "파티 만들기" : "임시방 만들기"}
+          title={
+            serverParty || state?.recruit ? "파티 만들기" : "임시방 만들기"
+          }
           close={close}
         >
           <div className="room-page room-create">{form}</div>

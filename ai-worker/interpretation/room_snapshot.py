@@ -19,18 +19,28 @@ class RoomSnapshot:
     terms: tuple[Term, ...]
     # 용어집을 읽지 못했거나 일부 용어를 뺐으면 그 이유
     glossary_error: str | None = None
+    map: str | None = None
+
+
+@dataclass(frozen=True)
+class LastTerms:
+    """같은 방에서 마지막으로 쓴 용어와 그때의 게임, 맵."""
+
+    game: str
+    map: str | None
+    terms: tuple[Term, ...]
 
 
 async def read_room_snapshot(
     room_id: str,
     get: Callable[[str], Awaitable[str | bytes | None]],
-    last_terms: tuple[Term, ...] = (),
-    on_participants: Callable[[dict[str, dict]], None] | None = None,
+    last: LastTerms | None = None,
+    on_settings: Callable[[dict[str, dict], str, str | None], None] | None = None,
 ) -> RoomSnapshot:
-    """방 상태를 읽지 못하면 예외를 내고, 용어집만 읽지 못하면 `last_terms`를 쓴다.
+    """방 상태를 읽지 못하면 예외를 내고, 용어집만 읽지 못하면 `last`의 용어를 쓴다.
 
-    `last_terms`에는 같은 방에서 마지막으로 정상 조회한 용어를 넣는다. `on_participants`를 넣으면
-    용어집을 읽기 전에 참여자를 먼저 알린다.
+    그사이 게임이나 맵이 바뀌었으면 앞 게임의 용어로 통역하지 않도록 용어 없이 돌려준다.
+    `on_settings`를 넣으면 용어집을 읽기 전에 참여자, 게임, 맵을 먼저 알린다.
     """
     raw_state = await get(f"room:{room_id}:state")
     if raw_state is None:
@@ -49,10 +59,11 @@ async def read_room_snapshot(
             raise ValueError("방 상태에 참여자 ID가 중복되었습니다.")
         participants[participant_id] = participant
     # 필수 값이 빠진 상태는 참여자를 알리기 전에 거른다.
-    state_version, game = state["version"], state["game"]
-    if on_participants:
-        on_participants(participants)
+    state_version, game, game_map = state["version"], state["game"], state.get("map")
+    if on_settings:
+        on_settings(participants, game, game_map)
 
+    last_terms = last.terms if last and (last.game, last.map) == (game, game_map) else ()
     try:
         terms, glossary_error = await _read_terms(room_id, version, get)
     except ValueError as error:
@@ -69,6 +80,7 @@ async def read_room_snapshot(
         participants=participants,
         terms=terms,
         glossary_error=glossary_error,
+        map=game_map,
     )
 
 

@@ -8,12 +8,12 @@ import com.pingpong.api.call.CallConnectionService;
 import com.pingpong.api.call.InterpretationStatuses;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.Names;
-import com.pingpong.api.common.PageResponse;
 import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.game.Games;
+import com.pingpong.api.glossary.RoomTermService;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomRepository.Member;
 import com.pingpong.api.voice.VoiceNotifications;
@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class PartyRoomService {
     private static final Logger log = LoggerFactory.getLogger(PartyRoomService.class);
 
-    static final String NOTICE_VERSION = "room-entry-v2";
+    static final String NOTICE_VERSION = "room-entry-v4";
     static final int DEFAULT_PAGE_SIZE = 20;
     static final int MAX_PAGE_SIZE = 100;
     private static final int CODE_ATTEMPTS = 16;
@@ -56,6 +56,7 @@ class PartyRoomService {
     private final RoomPresence presence;
     private final RoomCleanupJobs cleanup;
     private final MemberAccounts accounts;
+    private final RoomTermService terms;
 
     PartyRoomService(
             RoomRepository rooms,
@@ -69,8 +70,10 @@ class PartyRoomService {
             CallConnectionService calls,
             RoomPresence presence,
             RoomCleanupJobs cleanup,
-            MemberAccounts accounts) {
+            MemberAccounts accounts,
+            RoomTermService terms) {
         this.accounts = accounts;
+        this.terms = terms;
         this.cleanup = cleanup;
         this.presence = presence;
         this.calls = calls;
@@ -136,21 +139,29 @@ class PartyRoomService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<PublicRoomResponse> publicRooms(
+    public PublicRoomPage publicRooms(
             @Nullable String game,
             @Nullable Lang lang,
             @Nullable String before,
-            @Nullable Integer limit) {
+            @Nullable Integer limit,
+            @Nullable String sidebarViewer,
+            boolean summary) {
         int size = limit == null ? DEFAULT_PAGE_SIZE : limit;
         if (size < 1
+                || (summary && (sidebarViewer == null || before != null || limit != null))
                 || size > MAX_PAGE_SIZE
                 || (game != null && !Games.supports(game, null))
                 || (before != null && !before.matches("[A-Za-z0-9_-]{1,128}"))) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        var page = rooms.publicRooms(game, lang, before, size + 1);
+        if (summary && sidebarViewer != null) {
+            return new PublicRoomPage(
+                    List.of(), null, rooms.countPublicRooms(game, lang, sidebarViewer));
+        }
+        var page = rooms.publicRooms(game, lang, before, size + 1, sidebarViewer);
         var items = page.stream().limit(size).map(RoomRepository.PublicRoom::item).toList();
-        return new PageResponse<>(items, page.size() > size ? page.get(size - 1).roomId() : null);
+        return new PublicRoomPage(
+                items, page.size() > size ? page.get(size - 1).roomId() : null, null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -159,6 +170,8 @@ class PartyRoomService {
         var room =
                 rooms.room(roomId, false)
                         .orElseThrow(() -> new ApiException(ErrorCode.INVITE_EXPIRED));
+        if (room.voiceChannel() != null || room.capacity() == null)
+            throw new ApiException(ErrorCode.INVITE_EXPIRED);
         if (user != null) checkReentry(roomId, user);
         var members = activeMembers(roomId);
         return new RoomSummaryResponse(
@@ -193,9 +206,91 @@ class PartyRoomService {
         rooms.resolveInvite(code);
         var members = activeMembers(roomId);
         // 만석이면 새 게스트 세션을 만들지 않는다. 내보낸 회원은 재시도와 만석보다 먼저 거절한다.
+        if (room.voiceChannel() != null || room.capacity() == null)
+            throw new ApiException(ErrorCode.INVITE_EXPIRED);
         boolean full = members.size() >= room.capacity();
         var user = identify.apply(!full || previous.isPresent());
         if (user == null) throw new ApiException(ErrorCode.ROOM_FULL);
+        return joinActive(
+                roomId,
+                room,
+                members,
+                user,
+                () -> identify.apply(true),
+                request.nickname(),
+                entry,
+                notice,
+                key,
+                previous);
+    }
+
+    @Transactional
+    public JoinRoomResponse joinVoice(
+            String channelId, VoiceEntryRequest request, Supplier<CurrentUser> identify) {
+        var user = identify.get();
+        if (user.type() != CurrentUser.Type.MEMBER)
+            throw new ApiException(ErrorCode.LOGIN_REQUIRED);
+        var key = EntryRequest.of(request.requestId(), "channel/" + channelId, request);
+        var previous = rooms.previousEntry(key);
+        var channel = rooms.lockVoiceChannel(channelId, user.userId());
+        var nickname = request.nickname() == null ? channel.nickname() : request.nickname();
+        var entry =
+                new JoinRoomRequest(
+                        request.speakLang(),
+                        request.listenLang(),
+                        request.consents(),
+                        request.voiceSampleId());
+        validateEntry(nickname, entry);
+        var active = rooms.activeChannelRoom(channelId);
+        // 모집 글이나 이전 방을 보고 선택한 사람을 같은 채널의 다음 통화로 보내지 않는다.
+        if (request.expectedRoomId() != null
+                && !request.expectedRoomId().equals(active.orElse(null)))
+            throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
+        if (Boolean.TRUE.equals(request.fromRecruitment()) && request.expectedRoomId() == null)
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        if (active.isPresent()) {
+            var roomId = active.get();
+            var room =
+                    rooms.room(roomId, true)
+                            .orElseThrow(() -> new ApiException(ErrorCode.ROOM_SESSION_CHANGED));
+            if (Boolean.TRUE.equals(request.fromRecruitment())
+                    && previous.isEmpty()
+                    && room.voiceChannel().recruitmentTitle() == null)
+                throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
+            return joinActive(
+                    roomId,
+                    room,
+                    activeMembers(roomId),
+                    user,
+                    identify,
+                    nickname,
+                    entry,
+                    null,
+                    key,
+                    previous);
+        }
+        if (previous.isPresent()) throw new ApiException(ErrorCode.ROOM_SESSION_CHANGED);
+        // 모집 게임은 나중에 정한다. 통화의 기본 용어집은 게임에 종속되지 않는다.
+        String game = Games.NOT_CHOSEN;
+        requireNoActiveRoom(user, identify);
+        saveMemberEntry(user, entry);
+        String id = "r_" + UUID.randomUUID();
+        rooms.createChannelRoom(id, channelId, channel.name(), game);
+        state.onRoomCreated(id, game, null);
+        return enter(id, user, nickname, entry, null, 1, 1, true, key);
+    }
+
+    private JoinRoomResponse joinActive(
+            String roomId,
+            RoomRepository.Room room,
+            List<Member> members,
+            CurrentUser user,
+            Supplier<CurrentUser> identify,
+            String nickname,
+            JoinRoomRequest entry,
+            @Nullable EntryNotice notice,
+            @Nullable EntryRequest key,
+            java.util.Optional<RoomParticipant> previous) {
         checkReentry(roomId, user);
         if (previous.isPresent()) {
             var participant = previous.get();
@@ -206,8 +301,9 @@ class PartyRoomService {
             return new JoinRoomResponse(
                     roomId, participant.participantId(), issued.roomToken(), issued.livekitToken());
         }
-        if (full) throw new ApiException(ErrorCode.ROOM_FULL);
-        requireNoActiveRoom(user, () -> identify.apply(true));
+        if (room.capacity() != null && members.size() >= room.capacity())
+            throw new ApiException(ErrorCode.ROOM_FULL);
+        requireNoActiveRoom(user, identify);
         saveMemberEntry(user, entry);
         // 참여자는 번호순이다. 중간에 비어 있는 가장 작은 번호부터 다시 쓴다.
         int number = 1;
@@ -215,16 +311,7 @@ class PartyRoomService {
             if (member.profile().number() != number) break;
             number++;
         }
-        return enter(
-                roomId,
-                user,
-                request.nickname(),
-                entry,
-                notice,
-                number,
-                members.size() + 1,
-                false,
-                key);
+        return enter(roomId, user, nickname, entry, notice, number, members.size() + 1, false, key);
     }
 
     private void checkReentry(String roomId, CurrentUser user) {
@@ -308,7 +395,7 @@ class PartyRoomService {
             CurrentUser user,
             String nickname,
             JoinRoomRequest entry,
-            EntryNotice notice,
+            @Nullable EntryNotice notice,
             int number,
             int count,
             boolean host,
@@ -321,8 +408,8 @@ class PartyRoomService {
                 new RoomParticipant(roomId, participantId),
                 entry.consents(),
                 guest,
-                guest ? notice.version() : null,
-                guest ? notice.termsAccepted() : null);
+                guest ? Objects.requireNonNull(notice).version() : null,
+                guest ? Objects.requireNonNull(notice).termsAccepted() : null);
         rooms.saveEntry(key, participantId);
         state.onParticipantJoined(roomId, participantId);
         // 토큰이 Redis에 기록된 뒤 LiveKit 서명 또는 DB 커밋에 실패할 수 있다.
@@ -369,16 +456,46 @@ class PartyRoomService {
     }
 
     @Transactional
-    public RoomResponse updateVisibility(
-            RoomParticipant caller, String token, @Nullable Visibility visibility) {
+    public RoomResponse update(RoomParticipant caller, String token, UpdateRoomRequest request) {
         var room = lockHostRoom(caller, token);
-        if (visibility == null || room.visibility() == visibility) {
-            return roomResponse(room, caller.participantId());
+        if (room.voiceChannel() != null && request.visibility() == Visibility.PUBLIC)
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        var game = request.game() == null ? room.game() : request.game();
+        boolean otherGame = !game.equals(room.game());
+        // 맵은 게임마다 다르다. 게임만 바꾸면 앞 게임의 맵을 남기지 않는다.
+        var map = request.hasMap() ? request.map() : otherGame ? null : room.map();
+        boolean otherTerms = otherGame || !Objects.equals(map, room.map());
+        if (otherTerms && !Games.supports(game, map)) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        rooms.updateVisibility(caller.roomId(), visibility);
         var changed =
                 new RoomRepository.Room(
-                        room.name(), room.game(), room.map(), room.capacity(), visibility);
+                        room.name(),
+                        game,
+                        map,
+                        room.capacity(),
+                        request.visibility() == null ? room.visibility() : request.visibility(),
+                        room.voiceChannel());
+        if (changed.equals(room)) return roomResponse(room, caller.participantId());
+        rooms.update(caller.roomId(), changed);
+        if (otherTerms) terms.onGameChanged(caller.roomId(), game, map);
+        return announceChange(caller, changed);
+    }
+
+    @Transactional
+    public RoomResponse updateRecruitment(
+            RoomParticipant caller, String token, String title, @Nullable String game) {
+        var room = lockHostRoom(caller, token);
+        if (room.voiceChannel() == null
+                || (!title.isEmpty() && Names.invalid(title, RoomLimits.MAX_NAME_LENGTH)))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        if (game != null && (title.isEmpty() || !Games.supports(game, null)))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        rooms.recruit(caller, title.isEmpty() ? null : Names.trim(title), game);
+        return announceChange(caller, rooms.room(caller.roomId(), false).orElseThrow());
+    }
+
+    private RoomResponse announceChange(RoomParticipant caller, RoomRepository.Room changed) {
         var response = roomResponse(changed, caller.participantId());
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
@@ -393,7 +510,8 @@ class PartyRoomService {
     @Transactional
     public IssueInviteCodeResponse issueCode(RoomParticipant caller, String token) {
         String roomId = caller.roomId();
-        lockHostRoom(caller, token);
+        if (lockHostRoom(caller, token).voiceChannel() != null)
+            throw new ApiException(ErrorCode.FORBIDDEN);
         rooms.revokeInvite(roomId, false);
         return issueNumber(roomId);
     }
@@ -429,7 +547,7 @@ class PartyRoomService {
                         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         var response = roomResponse(room, hostId);
         RoomInvite invite =
-                me.host()
+                me.host() && room.voiceChannel() == null
                         ? new RoomInvite(
                                 inviteBase + rooms.activeCode(roomId, true).orElseThrow(),
                                 rooms.activeCode(roomId, false).orElse(null))
@@ -454,7 +572,8 @@ class PartyRoomService {
                 room.capacity(),
                 room.visibility(),
                 new RoomPermissions(PermissionScope.HOST, PermissionScope.ALL),
-                hostId);
+                hostId,
+                room.voiceChannel());
     }
 
     @Transactional

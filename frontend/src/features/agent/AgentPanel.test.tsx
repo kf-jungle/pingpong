@@ -407,7 +407,11 @@ test("동의를 끈 회원의 문장은 동의한 뒤에만 보내고, 취소하
   });
   await ask("칼바람 할 사람");
   const dialog = within(await consentDialog());
-  expect(dialog.getByText("적은 글, 방 이름, 게임 정보")).toBeTruthy();
+  expect(
+    dialog.getByText(
+      "적은 글, 방 이름, 게임 정보, 통역 확인을 요청한 말, 음성 명령과 방 참여자의 닉네임",
+    ),
+  ).toBeTruthy();
   expect(dialog.getByText("음성 사용 및 AI 통역 처리")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "취소" }));
   expect(screen.queryByRole("dialog")).toBeNull();

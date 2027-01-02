@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.room.RoomParticipation;
+import com.pingpong.api.translation.RecentUtterances;
 import com.pingpong.api.websocket.RoomEventPublisher;
 import java.time.Instant;
 import java.util.List;
@@ -18,7 +19,9 @@ class InterpretationStatusesTests {
         var members = mock(RoomParticipation.class);
         var publisher = mock(RoomEventPublisher.class);
         var statuses = new InterpretationStatuses(members, publisher);
-        var controller = new AiEventController(statuses, mock(InterpretationQuality.class));
+        var controller =
+                new AiEventController(
+                        statuses, mock(InterpretationQuality.class), mock(RecentUtterances.class));
         var listener = new RoomParticipant("room", "me");
         when(members.isActive("room", "me")).thenReturn(true);
         var failure =

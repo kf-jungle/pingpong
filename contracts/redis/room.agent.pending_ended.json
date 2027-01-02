@@ -1,0 +1,9 @@
+{
+  "type": "agent.pending_ended",
+  "version": 7,
+  "data": {
+    "command_id": "cmd_1",
+    "participant_id": "p_1",
+    "reply": null
+  }
+}

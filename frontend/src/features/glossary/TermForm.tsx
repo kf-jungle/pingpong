@@ -4,18 +4,17 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { LanguageChoice } from "../room/formFields";
-import type { Term } from "../room/roomSchemas";
+import { Choice, LanguageChoice } from "../room/formFields";
+import { gameName, isGameChosen } from "../room/roomApi";
+import { langSchema, type Lang, type Term } from "../room/roomSchemas";
 import type { GlossaryTerm } from "./roomTerms";
-import { targetOf, type Draft } from "./termList";
+import { languageNames as languages, targetOf, type Draft } from "./termList";
 
-const languages = { ko: "한국어", en: "영어", ja: "일본어", zh: "중국어" };
-// MVP 통역은 한국어와 영어만 오가므로 두 언어의 용어만 새로 적는다.
-const newTermLanguages = ["ko", "en"] as const;
 const examples: Record<string, string> = {
   ko: "예: 노란집",
   en: "예: yellow house",
 };
+
 /** 목록의 줄 아래에 펼쳐 용어를 고치거나 새로 적는다. */
 export function TermForm({
   draft,
@@ -24,11 +23,15 @@ export function TermForm({
   inRoom,
   byDefault,
   shown,
+  game,
+  allGames,
+  roomLangs,
   tried,
   busy,
   loaded,
   previewFailed,
   error,
+  movedTo,
   onChange,
   onChangeSource,
   onPreview,
@@ -45,6 +48,12 @@ export function TermForm({
   byDefault?: GlossaryTerm;
   /** 지금 쓰는 번역과 뜻 */
   shown?: Draft["seen"];
+  /** 방에서 하는 게임 */
+  game: string;
+  /** 모든 게임에서 쓰는지 */
+  allGames: boolean;
+  /** 이 방에서 쓰는 언어 */
+  roomLangs: readonly Lang[];
   /** 빈칸으로 저장을 눌렀다. */
   tried: boolean;
   busy?: "saving" | "removing" | "previewing";
@@ -52,6 +61,8 @@ export function TermForm({
   loaded: boolean;
   previewFailed: boolean;
   error?: string;
+  /** 적는 사이 바뀐 방의 게임 */
+  movedTo?: string;
   onChange: (change: Partial<Draft>) => void;
   /** 용어, 뜻, 언어를 바꾼다. AI가 만든 번역은 더는 맞지 않는다. */
   onChangeSource: (change: Partial<Draft>) => void;
@@ -61,7 +72,15 @@ export function TermForm({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const source = draft.sourceLang;
-  const target = targetOf(source);
+  const target = draft.targetLang;
+  // 나간 사람의 언어라도 이미 적힌 번역은 고칠 수 있다.
+  const targets = langSchema.options.filter(
+    (lang) =>
+      lang !== source &&
+      (roomLangs.includes(lang) ||
+        lang === target ||
+        shown?.translations[lang]),
+  );
   const current = shown?.translations[target];
   const locked = busy === "saving" || busy === "removing";
   const blank = (text: string, name: string) =>
@@ -69,7 +88,7 @@ export function TermForm({
   const filled = !!draft.sourceText.trim() && !!draft.translation.trim();
   const canPreview = !!draft.sourceText.trim() && !!draft.meaning.trim();
   // 고치는 칸에는 지금 값이 이미 들어 있다. 화면의 값과 달라질 수 있을 때만 따로 보여 준다.
-  const showNow = adding || draft.conflicted || draft.fromAi;
+  const showNow = adding || draft.conflicted || draft.moved || draft.fromAi;
   // 뜻을 바꿔도 번역은 저절로 바뀌지 않는다. AI가 새 뜻으로 만든 번역이 전과 같을 때는 알리지 않는다.
   const meaning = draft.meaning.trim();
   const onlyMeaningChanged =
@@ -93,13 +112,18 @@ export function TermForm({
               <LanguageChoice
                 label="용어 언어"
                 name="term_lang"
-                langs={newTermLanguages}
+                langs={roomLangs}
                 value={source}
                 disabled={locked}
                 onChange={(sourceLang) => {
                   // 이미 고른 언어를 눌렀을 때 AI가 만든 번역을 지우지 않는다.
                   if (sourceLang !== source)
-                    onChangeSource({ sourceLang, seen: undefined });
+                    onChangeSource({
+                      sourceLang,
+                      targetLang:
+                        sourceLang === target ? targetOf(sourceLang) : target,
+                      seen: undefined,
+                    });
                 }}
               />
             </div>
@@ -130,6 +154,26 @@ export function TermForm({
           readOnly={locked}
           onChange={(event) => onChangeSource({ meaning: event.target.value })}
         />
+        {targets.length > 1 && (
+          <div className="term-form-title term-target">
+            <b>번역할 언어</b>
+            <LanguageChoice
+              label="번역할 언어"
+              name="target_lang"
+              langs={targets}
+              value={target}
+              disabled={locked}
+              onChange={(targetLang) => {
+                if (targetLang === target) return;
+                onChange({
+                  targetLang,
+                  translation: shown?.translations[targetLang] ?? "",
+                  fromAi: false,
+                });
+              }}
+            />
+          </div>
+        )}
         <Field
           label={languages[target] + " 번역"}
           name="translation"
@@ -171,6 +215,22 @@ export function TermForm({
                 : "번역 만들기"}
           </button>
         </Field>
+        {isGameChosen(game) && (
+          <div className="term-scope">
+            <span>쓰는 곳</span>
+            <Choice
+              label="쓰는 곳"
+              name="term_scope"
+              options={[
+                { value: "all", text: "모두" },
+                { value: "game", text: gameName(game) },
+              ]}
+              value={allGames ? "all" : "game"}
+              disabled={locked}
+              onChange={(scope) => onChange({ allGames: scope === "all" })}
+            />
+          </div>
+        )}
         {showNow && current && <p>지금 번역: {current}</p>}
         {showNow && shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
         {onlyMeaningChanged && (
@@ -180,6 +240,11 @@ export function TermForm({
           </p>
         )}
         {error && <p role="alert">{error}</p>}
+        {movedTo && (
+          <p role="alert">
+            {`방의 게임이 ${gameName(movedTo)}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.`}
+          </p>
+        )}
         <div className="term-form-actions">
           {defaultTranslation && (
             <span title={defaultTranslation}>
