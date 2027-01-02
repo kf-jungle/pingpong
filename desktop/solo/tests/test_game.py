@@ -1,3 +1,5 @@
+import struct
+import subprocess
 import sys
 from concurrent.futures import Future
 from pathlib import Path
@@ -11,6 +13,8 @@ from assets import ROOT
 from game_audio import STEP, N, Sound
 from game_mix import QUIET, GameMix, Split
 from game_tts import normalize
+from interpret import Skip
+from receive_queue import ReceiveQueue
 
 
 def test_devices_and_consent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -212,9 +216,9 @@ def test_mix_without_blocking_translation_and_late_discard() -> None:
     mix.segments.push.return_value = []
     mix.emit = Mock()
     mix.active = Future()
-    mix.started = 0
+    mix.queue = ReceiveQueue(3)
+    mix.queue.reserve((0, source))
     mix.since = game.monotonic()
-    mix.waiting = None
     mix.queued = False
     mix.tts = np.empty(0, "f")
     mix.push(source, lambda: 0.3)
@@ -225,10 +229,108 @@ def test_mix_without_blocking_translation_and_late_discard() -> None:
     mix.emit.assert_called_with(dict(kind="caption", text="테스트", lag=500))
     mix.tts = np.empty(0, "f")
     mix.active = Future()
+    mix.queue.reserve((0, source))
     mix.active.set_result(("늦은 지시", np.ones(STEP)))
     mix.push(source, lambda: 2.1)
     assert not len(mix.tts)
     mix.emit.assert_called_with(dict(kind="skip", code="LATE"))
+
+
+@pytest.fixture
+def queued_mix(monkeypatch: pytest.MonkeyPatch) -> GameMix:
+    """발화 경계와 추론 완료 시점만 직접 제어한다."""
+    monkeypatch.setattr("game_mix.Interpreter", Mock())
+    monkeypatch.setattr("game_mix.Segments", Mock())
+    monkeypatch.setattr("game_mix.ThreadPoolExecutor", Mock())
+    mix = GameMix(ROOT, "discord", "en", Mock())
+    mix.pool.submit.side_effect = lambda *_: Future()
+    return mix
+
+
+@pytest.mark.parametrize(("count", "expected"), [(3, [1, 2, 3]), (4, [1, 3, 4])])
+def test_burst_preserves_active_and_two_latest(
+    queued_mix: GameMix, count: int, expected: list[int]
+) -> None:
+    """한 번에 여러 발화가 와도 첫 추론을 보존하고 초과한 대기 건만 버린다."""
+    mix = queued_mix
+    mix.segments.push.return_value = [(0.1, np.array([i])) for i in range(1, count + 1)]
+    mix.push(QUIET, lambda: 0.3)
+    assert mix.busy
+    assert mix.emit.call_count == count - 3
+    if count > 3:
+        mix.emit.assert_called_once_with(dict(kind="skip", code="LATE"))
+    for i in expected:
+        assert mix.pool.submit.call_args.args[1].item() == i
+        mix.active.set_result((str(i), np.empty(0, "f")))
+        mix.poll(0.5)
+        mix.emit.assert_called_with(dict(kind="caption", text=str(i), lag=400))
+    mix.poll(0.6)
+    assert not mix.busy and mix.emit.call_count == count
+
+
+def test_skip_and_expired_waiting_do_not_block_next(queued_mix: GameMix) -> None:
+    """번역이 실패하고 다음 발화도 2초가 지났으면 마지막 차례를 바로 처리한다."""
+    mix = queued_mix
+    mix.segments.push.return_value = [(end, np.ones(STEP)) for end in (0, 0.5, 1)]
+    mix.push(QUIET, lambda: 1.1)
+    mix.active.set_exception(Skip("TRANSLATION"))
+    mix.poll(2.5)
+    assert [call.args[0]["code"] for call in mix.emit.call_args_list] == ["TRANSLATION", "LATE"]
+    mix.active.set_result(("다음", np.ones(STEP)))
+    mix.poll(2.6)
+    mix.emit.assert_called_with(dict(kind="caption", text="다음", lag=1600))
+    assert len(mix.tts) == STEP
+
+
+def test_close_discards_pending_and_undelivered_audio(queued_mix: GameMix) -> None:
+    """출력 중 새 결과가 와도 겹치지 않고 중지하면 대기와 남은 소리를 폐기한다."""
+    mix = queued_mix
+    mix.segments.push.return_value = [(0, np.ones(STEP))] * 3
+    mix.push(QUIET, lambda: 0.2)
+    mix.active.set_result(("첫째", np.ones(STEP)))
+    mix.poll(0.3)
+    mix.active.set_result(("둘째", np.ones(STEP)))
+    mix.poll(0.4)
+    assert mix.emit.call_count == 1
+    mix.tts = np.empty(0, "f")
+    mix.queued = True
+    mix.poll(0.5)
+    assert mix.emit.call_count == 1
+    mix.queued = False
+    mix.poll(0.6)
+    assert mix.emit.call_count == 2 and len(mix.tts)
+    late = mix.active
+    mix.segments.push.return_value = [(0.6, np.ones(STEP))] * 2
+    mix.push(QUIET, lambda: 0.7)
+    assert len(mix.queue) == 3
+    mix.close()
+    late.set_result(("셋째", np.ones(STEP)))
+    mix.poll(0.8)
+    assert not mix.busy and mix.emit.call_count == 2
+    mix.pool.shutdown.assert_called_once_with(wait=False, cancel_futures=True)
+
+
+def test_mac_voice_returns_one_buffer_per_line() -> None:
+    """기기 음성을 재생하지 않고 준비 문장과 다음 문장의 합성 완료를 확인한다."""
+    helper = ROOT.parent / "build" / "game-speech"
+    if sys.platform != "darwin" or not helper.is_file():
+        pytest.skip("Mac에서 node solo/voice-build.cjs를 실행한 뒤 검사합니다.")
+    result = subprocess.run(
+        [helper],
+        input="확인\n다음 문장입니다.\n".encode(),
+        stdout=subprocess.PIPE,
+        timeout=8,
+        check=True,
+    )
+    offset = 0
+    for _ in range(2):
+        rate, size = struct.unpack_from("<II", result.stdout, offset)
+        offset += 8
+        assert 0 < size < 9_000_000 and size % 4 == 0
+        samples = np.frombuffer(result.stdout, dtype="<f4", count=size // 4, offset=offset)
+        assert len(normalize(rate, samples)) > 0
+        offset += size
+    assert offset == len(result.stdout)
 
 
 def test_voice_normalization() -> None:

@@ -10,7 +10,7 @@
 
 **기능 내부 합의 이력**　[방 입장](entry.md#history) · [통화](call.md#history) · [인식·번역](speech.md#history) · [목소리·합성·재생](voice.md#history) · [채팅](chat.md#history) · [명령·권한](permissions.md#history) · [화면·소켓](client.md#history) · [측정·배포](operations.md#history)
 
-**설계와 결정 이력**　[신고 접수 PP-119](reports/design.md) · [Google 로그인 PP-33](login/design.md) · [이메일 로그인 PP-34](login/email.md) · [방 안의 언어·듣기 설정 PP-35](PP-35.md) · [용어집 저장과 게임 전환 PP-94](PP-94.md)
+**설계와 결정 이력**　[신고 접수 PP-119](reports/design.md) · [Google 로그인 PP-33](login/design.md) · [이메일 로그인 PP-34](login/email.md) · [방 안의 언어·듣기 설정 PP-35](PP-35.md) · [용어집 저장과 게임 전환 PP-94](PP-94.md) · [외부 통역음 수신 순서 PP-165](solo-receive/design.md)
 
 기능 사이에서 주고받는 값이나 처리 순서는 [공유 이력](../agreements/README.md#history)에 남긴다.
 

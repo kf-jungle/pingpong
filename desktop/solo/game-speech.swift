@@ -21,7 +21,10 @@ func nextLine() {
     speaker.write(phrase) { buffer in
         guard !audio.finished else { return }
         guard let pcm = buffer as? AVAudioPCMBuffer else { exit(4) }
-        if pcm.frameLength == 0 {
+        // Yuna는 마지막에 빈 버퍼 대신 무음 한 프레임을 보내기도 한다.
+        let silentEnd = pcm.frameLength == 1 && pcm.format.channelCount == 1
+            && pcm.floatChannelData?[0][0] == 0
+        if pcm.frameLength == 0 || silentEnd {
             guard !audio.samples.isEmpty else { return }
             audio.finished = true
             withUnsafeBytes(of: audio.rate.littleEndian) { output.write(Data($0)) }

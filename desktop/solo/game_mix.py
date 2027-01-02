@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from queue import Full
 from time import monotonic
 
 import numpy as np
@@ -12,6 +13,7 @@ from scipy.signal import resample_poly
 from game_audio import STEP
 from game_tts import Voice
 from interpret import FRAME, RATE, Interpreter, Skip, detector
+from receive_queue import ReceiveQueue
 from separate import SAMPLE_RATE, StreamingBandit, StreamingDPDF
 
 QUIET = np.zeros((STEP, 2), "f")
@@ -99,20 +101,23 @@ class GameMix:
         self.model.warmup()
         self.voice = Voice(root) if spoken else None
         self.pool = ThreadPoolExecutor(1)
+        self.active: Future | None = None
+        # 단일 추론 한 건과 시작 전 대기 두 건을 한 곳에 둔다.
+        self.queue = ReceiveQueue[tuple[float, np.ndarray], tuple[str, np.ndarray]](3)
+        self.tts = np.empty(0, "f")
+        self.queued = False
+        self.since = 0.0
         try:
             if self.voice:
                 self.pool.submit(self.voice, "확인").result(timeout=8)
         except Exception as exc:  # 모든 OS 합성 오류를 고정 코드로 변환한다.
             self.close()
             raise RuntimeError("VOICE") from exc
-        self.active: Future | None = None
-        self.waiting: tuple[float, np.ndarray] | None = None
-        self.tts = np.empty(0, "f")
-        self.queued = False
-        self.started = 0.0
-        self.since = 0.0
 
     def close(self) -> None:
+        self.queue.close()
+        self.active = None
+        self.tts = np.empty(0, "f")
         if self.voice:
             self.voice.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
@@ -123,39 +128,52 @@ class GameMix:
 
     @property
     def busy(self) -> bool:
-        return bool(self.active or self.waiting or len(self.tts))
+        return bool(self.queue or len(self.tts))
 
     def poll(self, now: float) -> None:
         if self.active and not self.active.done() and monotonic() - self.since > 5:
             raise RuntimeError("STALLED")
         if self.active and self.active.done() and not len(self.tts) and not self.queued:
+            ticket = self.queue.first()
+            lag = now - ticket.job[0]
             try:
                 text, audio = self.active.result()
-                lag = now - self.started
                 if lag >= 2 or len(audio) > SAMPLE_RATE * 8:
                     raise Skip("LATE")
-                self.tts = audio
-                self.emit(dict(kind="caption", text=text, lag=round(lag * 1000)))
+                self.queue.complete(ticket, (text, audio))
             except Skip as exc:
+                self.queue.fail(ticket)
                 self.emit(dict(kind="skip", code=str(exc)))
             except Exception as exc:
                 raise RuntimeError("VOICE") from exc
             self.active = None
-        if self.active is None and self.waiting:
-            end, audio = self.waiting
-            self.waiting = None
+            result = self.queue.pop_ready()
+            if result is not None:
+                text, self.tts = result
+                self.emit(dict(kind="caption", text=text, lag=round(lag * 1000)))
+        self._start_next(now)
+
+    def _start_next(self, now: float) -> None:
+        while self.active is None and self.queue:
+            ticket = self.queue.first()
+            end, audio = ticket.job
             if now - end >= 2:
+                self.queue.fail(ticket)
                 self.emit(dict(kind="skip", code="LATE"))
             else:
                 self.since = monotonic()
-                self.started = end
                 self.active = self.pool.submit(self.translate, audio)
 
     def push(self, data: np.ndarray, now: Callable[[], float]) -> None:
         frames = self.split.push(data) if self.split else [(data, data.mean(axis=1))]
         for original, voice in frames:
             for job in self.segments.push(original, voice):
-                if self.waiting:
+                # 완료된 발화가 있다면 새 발화를 위해 기존 대기를 버리기 전에 먼저 전달한다.
+                self.poll(now())
+                try:
+                    self.queue.reserve(job)
+                except Full:
+                    self.queue.drop_oldest_waiting()
                     self.emit(dict(kind="skip", code="LATE"))
-                self.waiting = job
+                    self.queue.reserve(job)
         self.poll(now())
