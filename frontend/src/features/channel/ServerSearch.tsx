@@ -121,7 +121,7 @@ function Search({ userId }: { userId: string }) {
       {join.error &&
         (joined(join.variables) ? (
           // 응답만 끊기고 가입은 됐다. 그사이 비공개가 되면 카드가 사라지므로 여기서도 연다.
-          <p ref={reveal} role="status">
+          <p key="joined" ref={reveal} role="status">
             서버에 들어갔어요.{" "}
             <Link to={serverPath(join.variables)} state={{ openMenu: true }}>
               서버 열기

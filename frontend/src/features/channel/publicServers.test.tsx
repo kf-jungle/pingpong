@@ -213,10 +213,20 @@ test("가입한 뒤 응답만 끊기면 내 서버와 알림 설정을 다시 �
 });
 
 test("가입한 서버가 목록에서 사라져도 안내에서 바로 연다", async () => {
+  const shown: string[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this.textContent);
+  };
+  let confirm!: () => void;
+  const failed = new Promise<void>((resolve) => (confirm = resolve));
   answers["POST /servers/s_2/join"] = () => {
     const { items } = contract("list.response");
-    answers["GET /servers"] = () =>
-      Response.json({ items: [...items, { ...items[0], server_id: "s_2" }] });
+    answers["GET /servers"] = async () => {
+      await failed;
+      return Response.json({
+        items: [...items, { ...items[0], server_id: "s_2" }],
+      });
+    };
     answers["GET /discover/servers"] = () => Response.json({ items: [] });
     throw new TypeError("Failed to fetch");
   };
@@ -226,7 +236,12 @@ test("가입한 서버가 목록에서 사라져도 안내에서 바로 연다",
     await screen.findByRole("button", { name: "배틀그라운드 공식 참여하기" }),
   );
   await screen.findByText("아직 공개 서버가 없어요.");
-  fireEvent.click(await screen.findByRole("link", { name: "서버 열기" }));
+  await screen.findByText(/서버에 연결할 수 없어요/);
+  confirm();
+  const link = await screen.findByRole("link", { name: "서버 열기" });
+  // 실패로 알렸다가 가입을 확인한 안내로 바뀌어도 다시 보이게 한다.
+  expect(shown.at(-1)).toContain("서버에 들어갔어요");
+  fireEvent.click(link);
   expect(location.search).toContain("server_id=s_2");
 });
 
