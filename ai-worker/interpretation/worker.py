@@ -1086,23 +1086,6 @@ def _to_playback_rate(audio: bytes) -> bytes:
     return b"".join(bytes(frame.data) for frame in frames)
 
 
-# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
-# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
-STALL_SECONDS = 3
-STALL_CHECK_SECONDS = 0.5
-
-
-async def _exit_when_stalled() -> None:
-    """취소할 때까지 종료 예약을 뒤로 미룬다. 이벤트 루프가 멈추면 미루지 못해 프로세스가 끝난다."""
-    try:
-        while True:
-            # 기록에는 파일, 함수 이름, 줄 번호만 남고 변수 값은 남지 않는다.
-            faulthandler.dump_traceback_later(STALL_SECONDS + STALL_CHECK_SECONDS, exit=True)
-            await asyncio.sleep(STALL_CHECK_SECONDS)
-    finally:
-        faulthandler.cancel_dump_traceback_later()
-
-
 @server.rtc_session()
 async def interpret_room(ctx: JobContext) -> None:
     settings = load_settings()
@@ -1127,6 +1110,23 @@ async def interpret_room(ctx: JobContext) -> None:
 
 
 _background: set[asyncio.Task[None]] = set()
+
+
+# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
+# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
+STALL_SECONDS = 3
+STALL_CHECK_SECONDS = 0.5
+
+
+async def _exit_when_stalled() -> None:
+    """취소할 때까지 종료 예약을 뒤로 미룬다. 이벤트 루프가 멈추면 미루지 못해 프로세스가 끝난다."""
+    try:
+        while True:
+            # 기록에는 파일, 함수 이름, 줄 번호만 남고 변수 값은 남지 않는다.
+            faulthandler.dump_traceback_later(STALL_SECONDS + STALL_CHECK_SECONDS, exit=True)
+            await asyncio.sleep(STALL_CHECK_SECONDS)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def _running_identities() -> set[str]:
