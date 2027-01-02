@@ -237,6 +237,8 @@ def test_명령이_섞인_말은_통역에_실패해도_원음을_보내지_않�
         call.say("핑퐁아, 소희 낮춰. 아, 죽었다." if command else "아, 죽었다.")
         await call.finish()
         assert call.played("one", "speaker") == 0 if command else call.played("one", "speaker") > 0
+        # 원음이 없어도 실패한 통역의 기록을 남긴다. 남긴 뒤에는 여기서 사라진다.
+        assert not call.app._latencies
 
     _run(check)
 
