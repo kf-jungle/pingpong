@@ -471,7 +471,7 @@ export function NotificationSettings() {
               checked={p.mentions}
               onChange={(e) => save.mutate({ mentions: e.target.checked })}
             />{" "}
-            {tr("개인 멘션 알림")}
+            {tr("멘션 알림")}
           </label>
           <label className="notify-exception">
             <input
@@ -482,7 +482,7 @@ export function NotificationSettings() {
                 save.mutate({ allowMentionsWhenMuted: e.target.checked })
               }
             />{" "}
-            {tr("무음 채널에서도 나를 멘션하면 알림 받기")}
+            {tr("무음 채널에서도 선택한 멘션 알림 받기")}
           </label>
         </fieldset>
         {save.isError ? (
@@ -521,7 +521,32 @@ export function NotificationSettings() {
                 {t.channelId ? (
                   "# " + t.channelName
                 ) : (
-                  <strong>{t.serverName}</strong>
+                  <>
+                    <strong>{t.serverName}</strong>
+                    {t.mentionMask != null && (
+                      <span className="server-mentions">
+                        {[tr("개인 멘션"), tr("역할 멘션"), "@everyone"].map(
+                          (label, i) => (
+                            <label key={label}>
+                              <input
+                                type="checkbox"
+                                disabled={!p.mentions}
+                                checked={!!((t.mentionMask ?? 7) & (1 << i))}
+                                onChange={() =>
+                                  save.mutate({
+                                    serverId: t.serverId,
+                                    mentionMask:
+                                      (t.mentionMask ?? 7) ^ (1 << i),
+                                  })
+                                }
+                              />
+                              {label}
+                            </label>
+                          ),
+                        )}
+                      </span>
+                    )}
+                  </>
                 )}
               </span>
               <ModePicker

@@ -36,7 +36,7 @@ export function updateDraft(draft: Draft, text: string, caret: number): Draft {
 }
 
 export function triggerAt(draft: Draft, caret: number) {
-  const match = /@([^\s@<>]*)$/.exec(draft.text.slice(0, caret));
+  const match = /[@#]([^\s@#<>]*)$/.exec(draft.text.slice(0, caret));
   if (!match || draft.mentions.some((m) => m.start === match.index))
     return null;
   return { start: match.index, end: caret, query: match[1] };
@@ -54,7 +54,7 @@ export function addMention(
     end === draft.text.length || !/^[\s.,!?…)\]}]/.test(draft.text.slice(end))
       ? " "
       : "";
-  const label = "@" + member.nickname;
+  const label = (member.userId.startsWith("#") ? "#" : "@") + member.nickname;
   const value = before + label + after;
   const next = editDraft(draft, start, end, value);
   const offset = start + before.length;
@@ -72,7 +72,12 @@ export function messageBody(draft: Draft) {
   let value = "";
   for (const mention of draft.mentions) {
     value +=
-      draft.text.slice(from, mention.start) + "<@" + mention.userId + ">";
+      draft.text.slice(from, mention.start) +
+      (mention.userId === "@everyone"
+        ? "@everyone"
+        : mention.userId.startsWith("#")
+          ? "<" + mention.userId + ">"
+          : "<@" + mention.userId + ">");
     from = mention.end;
   }
   return (value + draft.text.slice(from)).trim();
@@ -86,11 +91,12 @@ export function draftFromMessage(
   const mentions: Mention[] = [];
   let text = "",
     from = 0;
-  for (const match of body.matchAll(/<@([^<>\s]+)>/g)) {
-    const userId = match[1];
+  for (const match of body.matchAll(/<([@#])([^<>\s]+)>/g)) {
+    const userId = (match[1] === "#" ? "#" : "") + match[2];
     text += body.slice(from, match.index);
     const start = text.length;
-    text += "@" + (names.get(userId) ?? "멤버");
+    text +=
+      match[1] + (names.get(userId) ?? (match[1] === "#" ? "채널" : "멤버"));
     mentions.push({ start, end: text.length, userId });
     from = match.index + match[0].length;
   }

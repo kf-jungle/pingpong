@@ -8,6 +8,7 @@ import {
   type ChatChange,
   type ChatMessage,
 } from "../chat/messageApi";
+import { maskSpoilers } from "../chat/messageText";
 import { dispatchActivity, refreshActivity } from "../chat/activityApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
@@ -108,7 +109,7 @@ function directPopup(m: ChatMessage, key: string, count = 1): Popup {
         ? "새 메시지 " + count + "개"
         : m.roomInvite
           ? compact(m.roomInvite.roomName, 80) + " 파티에 초대했어요."
-          : compact(m.text.replace(/<@[^<>\s]+>/g, "@멤버"), 100),
+          : compact(maskSpoilers(m.text).replace(/<@[^<>\s]+>/g, "@멤버"), 100),
     directChannel: m.channelId,
     // 여러 글을 묶은 팝업에는 본문이 없어 한 글이 수정·삭제돼도 그대로 둔다.
     ...(count > 1 ? {} : { key }),

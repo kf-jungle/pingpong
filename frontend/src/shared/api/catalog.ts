@@ -720,6 +720,15 @@ export const endpoints = {
     screen: "channel-text",
     auth: "Channel",
   },
+  R150: {
+    method: "PUT",
+    path: "/channels/{channel_id}/messages/{message_id}/share",
+    priority: "P0",
+    owner: "소희",
+    detail: "스레드 답글 채널 공유",
+    screen: "channel-text",
+    auth: "작성자",
+  },
   R080: {
     method: "POST",
     path: "/channels/{channel_id}/messages",
@@ -1614,6 +1623,15 @@ export const events = [
     event: "client.command_result",
     info: "실행 결과",
     channel: "agent",
+  },
+  {
+    id: "W33",
+    owner: "소희",
+    priority: "P0",
+    dir: "S→C",
+    event: "thread.shared",
+    info: "스레드 답글 사후 공유",
+    channel: "me",
   },
   {
     id: "W32",

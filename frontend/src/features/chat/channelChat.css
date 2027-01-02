@@ -708,3 +708,138 @@
     font-size: 16px;
   }
 }
+
+.channel-chat .thread-bar,
+.thread-share,
+.channel-chat .chat-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.thread-bar {
+  border-bottom: 1px solid var(--ln);
+  padding-bottom: 6px;
+}
+.thread-bar > span,
+.chat-quote span,
+.thread-bar b,
+.chat-quote b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.thread-bar b,
+.chat-quote b {
+  max-width: 35%;
+}
+.thread-bar > span {
+  flex: 1;
+  color: var(--mu);
+}
+.thread-bar button,
+.thread-bar svg,
+.chat-quote svg {
+  flex: none;
+}
+.thread-share {
+  cursor: pointer;
+  color: var(--mu);
+}
+.thread-share input {
+  accent-color: #6544cc;
+  width: 16px;
+  height: 16px;
+}
+.channel-chat .chat-quote,
+.chat-cite {
+  display: flex;
+  max-width: 100%;
+  border-left: 3px solid #ad98ef;
+  background: var(--hv);
+  border-radius: 0 6px 6px 0;
+  margin: 5px 0;
+  padding: 4px 9px;
+  font-size: 13px;
+  color: var(--mu);
+  justify-content: flex-start;
+}
+.chat-cite {
+  display: inline;
+  padding-block: 1px;
+  font-size: inherit;
+}
+.channel-chat .thread-link,
+.thread-deleted button,
+.channel-chat .chat-back {
+  width: fit-content;
+  color: #6442bf;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 6px;
+  margin-top: 3px;
+}
+.thread-deleted {
+  color: var(--mu);
+  font-size: 14px;
+  padding: 10px 0 10px 48px;
+}
+.channel-chat .chat-spoiler {
+  background: var(--tx);
+  color: var(--bg);
+  border-radius: 5px;
+  padding: 1px 7px;
+  font-size: 13px;
+}
+.channel-chat .chat-spoiler:hover:not(:disabled) {
+  background: #5741a6;
+  color: white;
+}
+.chat-heading {
+  font-size: 1.22em;
+  line-height: 1.65;
+}
+.chat-timeline code {
+  font-size: 0.92em;
+  border-radius: 5px;
+  background: var(--hv);
+  padding: 1px 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-timeline code.chat-block {
+  display: block;
+  padding: 10px 14px;
+  margin: 4px 0;
+  border: 1px solid var(--ln);
+}
+.channel-chat .channel-ref {
+  font: inherit;
+  color: #6442bf;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--hv);
+}
+.chat-format {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  margin-bottom: 6px;
+  max-width: 100%;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px #17132b14;
+}
+.chat-format button {
+  padding: 8px;
+  border-radius: 6px;
+}
+.chat-choices {
+  width: 184px;
+  max-height: min(300px, 45dvh);
+  overflow: auto;
+}

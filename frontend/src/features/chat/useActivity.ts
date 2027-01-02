@@ -45,7 +45,12 @@ export function useActivity(
       try {
         const page = await historyPage(
           channel,
-          { after: String(BigInt(m.seq) - 1n), through: m.seq, limit: "1" },
+          {
+            include_threads: "true",
+            after: String(BigInt(m.seq) - 1n),
+            through: m.seq,
+            limit: "1",
+          },
           c.signal,
         );
         if (!c.signal.aborted)
@@ -67,6 +72,11 @@ export function useActivity(
           return;
         }
         if (event.data.channel_id !== channel) return;
+        if (event.type === "thread.shared") {
+          if (event.data.message.channelId === channel)
+            append([event.data.message]);
+          return;
+        }
         if (event.type === "pin.updated") {
           append([event.data.notice]);
           void refetch();

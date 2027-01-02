@@ -5,6 +5,7 @@ import { createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
 import { noteLoginRequired } from "../account/account";
 
+import { mentionBits, maskSpoilers } from "../chat/messageText";
 const id = memberPathId;
 const mode = z.enum(["ALL", "MENTIONS", "MUTE"]);
 export const settingsSchema = z
@@ -16,6 +17,8 @@ export const settingsSchema = z
     targets: z.array(
       z.object({
         server_id: id,
+        mention_mask: z.number().int().min(0).max(7).nullish(),
+        allow_everyone: z.boolean().nullish(),
         server_name: z.string().min(1),
         channel_id: id.nullish(),
         channel_name: z.string().min(1).nullish(),
@@ -44,6 +47,8 @@ export const settingsSchema = z
     targets: v.targets.map((t) => ({
       serverId: t.server_id,
       serverName: t.server_name,
+      ...(t.mention_mask != null ? { mentionMask: t.mention_mask } : {}),
+      ...(t.allow_everyone != null ? { allowEveryone: t.allow_everyone } : {}),
       channelId: t.channel_id,
       channelName: t.channel_name,
       latestSeq: t.latest_seq,
@@ -62,6 +67,8 @@ export type Target = Preferences["targets"][number];
 export type Change = {
   mode?: string;
   mentions?: boolean;
+  mentionMask?: number;
+  allowEveryone?: boolean;
   allowMentionsWhenMuted?: boolean;
   serverId?: string;
   channelId?: string;
@@ -73,6 +80,8 @@ export async function preferences(change?: Change, signal?: AbortSignal) {
       signal,
       body: change && {
         mode: change.mode,
+        mention_mask: change.mentionMask,
+        allow_everyone: change.allowEveryone,
         mentions: change.mentions,
         allow_mentions_when_muted: change.allowMentionsWhenMuted,
         server_id: change.serverId,
@@ -99,6 +108,7 @@ const message = z.object({
   author,
   text: z.string(),
   message_type: z.string().optional(),
+  role_mention: z.boolean().optional(),
 });
 const event = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message.created"), data: z.object({ message }) }),
@@ -136,7 +146,7 @@ export function notice(raw: unknown, p: Preferences) {
       m.channel_id,
       m.message_id,
       m.author.user_id,
-      m.text.includes("<@" + p.userId + ">"),
+      mentionBits(m.text, p.userId, m.role_mention),
       m.author.nickname,
       m.text,
     );
@@ -146,7 +156,7 @@ export function notice(raw: unknown, p: Preferences) {
     data.channel_id,
     data.message_id,
     data.from_user.user_id,
-    true,
+    1,
     data.from_user.nickname,
     data.text,
   );
@@ -160,7 +170,7 @@ export function allowsDirect(p: Preferences, channel: string) {
   );
 }
 export function recoveredNotice(p: Preferences, m: ChatMessage) {
-  if (m.joined) return;
+  if (m.joined || m.deleted || m.sharedLater) return;
   if (p.dms?.some((d) => d.channelId === m.channelId))
     return m.authorId === p.userId
       ? undefined
@@ -174,7 +184,7 @@ export function recoveredNotice(p: Preferences, m: ChatMessage) {
     m.channelId,
     m.id,
     m.authorId,
-    !m.editedAt && m.text.includes("<@" + p.userId + ">"),
+    m.editedAt ? 0 : mentionBits(m.text, p.userId, m.roleMention),
     m.nickname,
     m.text,
   );
@@ -184,18 +194,22 @@ function decision(
   channelId: string,
   messageId: string,
   authorId: string,
-  mention: boolean,
+  bits: number,
   nickname?: string,
   text?: string,
 ) {
   const target = p.targets.find((t) => t.channelId === channelId);
   if (!target || authorId === p.userId) return;
+  const mask =
+    p.targets.find((t) => t.serverId === target.serverId && !t.channelId)
+      ?.mentionMask ?? 7;
+  const mention = bits !== 0;
   return {
     key: JSON.stringify([p.userId, channelId, messageId]),
     channelId,
     nickname,
     text,
-    allowed: allows(p, target, mention),
+    allowed: (!mention || !!(mask & bits)) && allows(p, target, mention),
     mention,
   };
 }
@@ -217,7 +231,7 @@ export function preview(
   const sender = compact(n.nickname ?? "", 32) || "멤버";
   const server = compact(target.serverName, 32);
   const channel = compact(target.channelName ?? "", 32);
-  const text = (n.text ?? "").replace(
+  const text = maskSpoilers(n.text ?? "").replace(
     /<@([^<>\s]+)>/g,
     (_, id: string) => "@" + (nameFor(id) || "멤버"),
   );

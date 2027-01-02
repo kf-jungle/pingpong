@@ -1,3 +1,4 @@
+import { watchActivity } from "../chat/activityApi";
 import { useNavigate } from "react-router";
 import {
   useInfiniteQuery,
@@ -169,11 +170,20 @@ export function watchDms(client: QueryClient, user: string) {
   const stopMessages = subscribeMessages((owner, _, items) => {
     if (owner !== user) return;
     for (const item of items) {
-      if (!item.direct) continue;
+      if (!item.direct || item.deleted || (item.root && !item.shared)) continue;
       // 수정·삭제가 먼저 왔으면 이 글의 내용은 이미 옛것이다.
       if (changed.has(item.id)) void reread(client, queryKey);
       else receiveDm(client, user, item);
     }
+  });
+  const stopShare = watchActivity((owner, event) => {
+    if (owner !== user || event?.type !== "thread.shared") return;
+    const listed = client
+      .getQueryData<Pages>(queryKey)
+      ?.pages.some((page) =>
+        page.items.some((dm) => dm.channelId === event.data.channel_id),
+      );
+    if (listed) void reread(client, queryKey);
   });
   const stopChanges = onChange((owner, change) => {
     if (owner !== user) return;
@@ -193,6 +203,7 @@ export function watchDms(client: QueryClient, user: string) {
       void reread(client, queryKey);
   });
   return () => {
+    stopShare();
     stopMessages();
     stopChanges();
   };

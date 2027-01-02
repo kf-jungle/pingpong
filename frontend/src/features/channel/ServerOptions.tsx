@@ -1,4 +1,5 @@
 import { useDisplay } from "../../shared/display/language";
+import { useSettingsEditor } from "../settings/usePreferences";
 import { Fragment } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
@@ -70,6 +71,7 @@ export function ServerOptions() {
         channels={data.channels}
         {...latest}
       />
+      {owner && <EveryoneSetting serverId={serverId} />}
       {owner && <ServerCopy serverId={serverId} />}
     </Fragment>
   );
@@ -215,5 +217,37 @@ function Options({
         }
       />
     </form>
+  );
+}
+
+function EveryoneSetting({ serverId }: { serverId: string }) {
+  const { t } = useDisplay();
+  const { p, save } = useSettingsEditor();
+  const target = p?.targets.find(
+    (v) => v.serverId === serverId && !v.channelId,
+  );
+  if (target?.allowEveryone == null) return null;
+  return (
+    <div className="fld">
+      <label>
+        <input
+          type="checkbox"
+          checked={target.allowEveryone}
+          disabled={save.isPending}
+          onChange={(e) =>
+            save.mutate({ serverId, allowEveryone: e.target.checked })
+          }
+        />{" "}
+        {t("멤버의 @everyone 사용 허용")}
+      </label>
+      <p className="mut">
+        {t(
+          "끄면 소유자만 @everyone을 쓸 수 있어요. 역할 멘션은 계속 사용할 수 있어요.",
+        )}
+      </p>
+      {save.isError && (
+        <span role="alert">{t("설정을 저장하지 못했어요.")}</span>
+      )}
+    </div>
   );
 }
