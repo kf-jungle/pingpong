@@ -380,9 +380,9 @@ UPDATE users SET account_type = 'business' WHERE email = '확인한 계정의 �
 
 ### 7. 검증 결과 및 남은 한계
 
-2027-01-02 서버 시험([규칙과 환영 글](../../backend/src/test/java/com/pingpong/api/server/ServerOnboardingTests.java), [복사](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java), [초대](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java), [실시간 전달](../../backend/src/test/java/com/pingpong/api/chat/MessageTests.java))에서 비공개 채널이 허용 대상 없이 비공개로 복사되는 것, 두 가입 길의 동의 검사, 관리자에서 내려오는 중에 온 저장의 거절, 처음 가입할 때만 환영 글 저장, 초대를 끄고 켤 때 링크의 상태를 실제 PostgreSQL로 확인했다.
+2027-01-02 서버 시험([규칙과 환영 글](../../backend/src/test/java/com/pingpong/api/server/ServerOnboardingTests.java), [복사](../../backend/src/test/java/com/pingpong/api/server/ServerServiceTests.java), [초대](../../backend/src/test/java/com/pingpong/api/server/ServerInviteTests.java), [실시간 전달](../../backend/src/test/java/com/pingpong/api/chat/MessageTests.java))에서 비공개 채널이 허용 대상 없이 비공개로 복사되는 것, 두 가입 길의 동의 검사와 명단에서 빠진 사람의 거절, 관리자에서 내려오는 중에 온 저장의 거절, 처음 가입할 때만 환영 글 저장, 초대를 끄고 켤 때 링크의 상태를 실제 PostgreSQL로 확인했다.
 
-로컬 Edge·Spring·PostgreSQL·Redis에서는 시험용 회원으로 복사한 서버의 구성, 동의하지 않으면 눌리지 않는 가입 단추, 읽는 사이 바뀐 규칙, 빨간 점이 생기고 사라지는 것, 채팅을 보던 멤버에게 환영 글이 바로 뜨는 것, 초대를 끈 뒤 만료 안내, 너비 375px을 확인했다. 브라우저에서는 비공개 채널의 복사를 확인하지 않았다. 배포 서버와 실제 Google 로그인도 확인하지 않았다.
+로컬 Edge·Spring·PostgreSQL·Redis에서는 시험용 회원으로 복사한 서버의 구성, 동의하지 않으면 눌리지 않는 가입 단추, 읽는 사이 바뀐 규칙, 빨간 점이 생기고 사라지는 것, 채팅을 보던 멤버에게 환영 글이 바로 뜨는 것, 초대를 끈 뒤 만료 안내, 복사한 비공개 채널을 새 멤버가 읽지 못하는 것(403), 너비 375px을 확인했다. 차단을 저장하는 곳이 없어 `server_member_access`에서 한 사람을 빼는 것으로 흉내 냈다. 실제 차단과 배포 서버, 실제 Google 로그인은 확인하지 않았다.
 
 <a id="pp-103"></a>
 
