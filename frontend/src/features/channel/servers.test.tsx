@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App";
 import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
+import { accountNotice } from "../account/accountNotice";
 import * as roomApi from "../room/roomApi";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
@@ -714,6 +715,8 @@ test("서버 모집은 같은 음성방으로 연결하고 마감된 방은 명�
   const dialog = await screen.findByRole("dialog", { name: "음성 사용 동의" });
   expect(dialog.textContent).toContain("최대 30분");
   expect(dialog.textContent).toContain("그 말의 글과 번역문을 OpenAI로");
+  // 여기서 동의하면 계정의 동의가 켜진다.
+  expect(dialog.textContent).toContain(accountNotice.chat_translation);
   expect(location.search).toBe("?server_id=s_voice&channel_id=c_2");
   expect(
     dialog.querySelector("[name=capacity],[name=game],[name=nickname]"),

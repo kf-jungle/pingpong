@@ -30,6 +30,7 @@ import type { Room } from "livekit-client";
 import * as liveCall from "../call/liveCall";
 import { useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
+import { accountNotice } from "../account/accountNotice";
 import { ApiError } from "../../shared/api/client";
 import { useInvitation } from "../onboarding/invitation";
 import { RoomRealtime } from "./RoomRealtime";
@@ -1229,6 +1230,25 @@ function prepareMember() {
   vi.spyOn(roomApi, "currentRoomSession").mockResolvedValue({ state: "none" });
   return member;
 }
+
+test("회원이 입장하면서 다시 동의할 때는 채팅 번역까지 적은 계정 안내를 보인다", () => {
+  const member = prepareMember();
+  useAccount.setState(
+    { status: "member", member: { ...member, aiProcessing: null } },
+    true,
+  );
+  openRoom("/rooms/join");
+
+  fireEvent.click(
+    screen.getByRole("button", { name: /실시간 AI 통역 처리 보기/ }),
+  );
+
+  const text = screen.getByRole("dialog", {
+    name: "음성 사용 및 실시간 AI 통역 처리",
+  }).textContent;
+  expect(text).toContain(accountNotice.chat_translation);
+  expect(text).toContain("동의문 버전 " + accountNotice.version);
+});
 
 test("태그와 이메일이 같아도 계정이 바뀌면 입력하던 방 별명을 지운다", () => {
   const member = prepareMember();

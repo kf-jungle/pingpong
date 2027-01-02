@@ -1,6 +1,7 @@
 import { partyListPath } from "../party/partyNavigation";
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
+import { accountNotice } from "../account/accountNotice";
 import { GoogleLogin } from "../account/GoogleLogin";
 import { restoreAccountVoice, useVoiceOwner } from "../voice/sample";
 import { rememberReturnPath } from "../account/returnPath";
@@ -182,8 +183,20 @@ const consentNotices = [
   },
 ] as const;
 
-type ConsentNotice = (typeof consentNotices)[number];
-type Consents = Record<ConsentNotice["name"], boolean>;
+/** 창으로 여는 안내. `version`이 없으면 방 입장 안내다. */
+type OpenedNotice = {
+  title: string;
+  paragraphs: readonly string[];
+  version?: string;
+};
+type Consents = Record<(typeof consentNotices)[number]["name"], boolean>;
+
+/** 회원이 여기서 동의하면 계정의 동의가 켜진다. 계정 안내를 보여 준다. */
+const memberAiNotice: OpenedNotice = {
+  title: "음성 사용 및 실시간 AI 통역 처리",
+  paragraphs: [...accountNotice.ai, roomEntryNotice.history],
+  version: accountNotice.version,
+};
 
 function RoomNickname({
   initialNickname,
@@ -214,7 +227,7 @@ function Profile({
   includeVoice: boolean;
   consents: Consents;
   setConsents: (consents: Consents) => void;
-  openNotice: (item: ConsentNotice) => void;
+  openNotice: (item: OpenedNotice) => void;
 } & FieldState) {
   const member = useMember();
   // 개발용 화면에서는 계정 게이트를 건너뛰므로 실제 로그인 여부를 확인한다.
@@ -291,7 +304,13 @@ function Profile({
                 type="button"
                 aria-label={item.title + " 보기"}
                 aria-haspopup="dialog"
-                onClick={() => openNotice(item)}
+                onClick={() =>
+                  openNotice(
+                    member && item.name === "ai_processing"
+                      ? memberAiNotice
+                      : item,
+                  )
+                }
               >
                 <ChevronRight size={18} aria-hidden="true" />
               </button>
@@ -381,7 +400,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const includeVoice = !member && !voiceOwner;
   const serverDemo = import.meta.env.DEV && !invite && state?.guest !== true;
   const formRef = useRef<HTMLFormElement>(null);
-  const [notice, setNotice] = useState<ConsentNotice | null>(null);
+  const [notice, setNotice] = useState<OpenedNotice | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [consents, setConsents] = useState<Consents>({
     terms_accepted: false,
@@ -833,7 +852,9 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               <p key={text}>{text}</p>
             ))}
             <PrivacyLink />
-            <small>동의문 버전 {roomEntryNotice.version}</small>
+            <small>
+              동의문 버전 {notice.version ?? roomEntryNotice.version}
+            </small>
           </div>
           <button
             type="button"

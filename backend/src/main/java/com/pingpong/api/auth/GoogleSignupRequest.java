@@ -19,5 +19,5 @@ record GoogleSignupRequest(
                 @tools.jackson.databind.annotation.JsonDeserialize(
                         using = com.pingpong.api.voice.VoiceInput.Flag.class)
                 Boolean autoVoice,
-        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-v6") String noticeVersion)
+        @NotNull @Schema(description = "사용자가 본 안내 버전", example = "account-v7") String noticeVersion)
         implements SignupForm {}

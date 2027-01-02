@@ -21,8 +21,8 @@ export function AiConsentDialog({
       <dl className="ai-consent">
         <dt>OpenAI로 전송</dt>
         <dd>
-          적은 글, 방 이름, 게임 정보, 통역 확인을 요청한 말, 음성 명령과 방
-          참여자의 닉네임과 별명
+          적은 글, 방 이름, 게임 정보, 다른 언어를 쓰는 사람이 연 채팅과 그 앞뒤
+          글, 통역 확인을 요청한 말, 음성 명령과 방 참여자의 닉네임과 별명
         </dd>
         <dt>함께 켜지는 동의</dt>
         <dd>음성 사용 및 AI 통역 처리</dd>

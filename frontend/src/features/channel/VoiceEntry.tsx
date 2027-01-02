@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
 import { useMember } from "../account/account";
+import { accountNotice } from "../account/accountNotice";
 import { roomEntryNotice } from "../onboarding/roomEntryNotice";
 import { RoomDialog } from "../room/RoomDialog";
 import { AvailableRoom, ElsewhereCheck } from "../room/RoomRecovery";
@@ -83,6 +84,8 @@ export function VoiceEntry({
           <p>{roomEntryNotice.speech}</p>
           <p>{roomEntryNotice.call_text}</p>
           <p>{roomEntryNotice.voice_command}</p>
+          {/* 여기서 동의하면 계정의 동의가 켜진다. 계정 안내에만 있는 내용도 보여 준다. */}
+          <p>{accountNotice.chat_translation}</p>
           <details className="voice-terms">
             <summary>음성 및 통역 처리 안내</summary>
             <p>{roomEntryNotice.translation}</p>
