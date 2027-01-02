@@ -27,11 +27,38 @@
   border-top: 1px solid var(--ln);
 }
 /* 방에 있는 회원은 닉네임과 번호가 잘리지 않도록 돌아가기 링크를 윗줄에 둔다. */
-.web .web-account:has(.web-return) {
+.web .web-account:has(.web-return, .server-call-slot) {
   flex-wrap: wrap;
 }
+.web .web-account .server-call-slot,
 .web .web-account .web-return {
   flex-basis: 100%;
+}
+.web .server-call-slot .cr-callbar {
+  position: static;
+  translate: none;
+  max-width: none;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 14px;
+}
+.web .server-call-slot .cr-callbar a {
+  margin-right: auto;
+  gap: 0;
+  color: var(--cr-accent);
+}
+.web .server-call-slot .cr-callbar a:hover {
+  text-decoration: underline;
+}
+.web .server-call-slot .cr-callbar button {
+  background: var(--cr-soft);
+}
+.web .server-call-slot .cr-callbar .cr-danger {
+  color: #c52842;
 }
 .web .web-account .grow {
   flex: 1 1 0;

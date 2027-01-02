@@ -1,3 +1,5 @@
+import { channelPath } from "../channel/serverApi";
+import { openPartyEntry } from "../party/partyNavigation";
 import { useEffect } from "react";
 import {
   connectRoomSession,
@@ -46,7 +48,9 @@ export function RoomRealtime() {
     };
   }, [entrySession, aiConsent, readyForCall, micReady]);
   const room = useRoom(
-    currentSession?.freshHost || currentSession?.resumeTarget === "call"
+    currentSession?.freshHost ||
+      currentSession?.freshVoice ||
+      currentSession?.resumeTarget === "call"
       ? currentSession
       : null,
   );
@@ -64,6 +68,7 @@ export function RoomRealtime() {
       current: {
         ...currentSession,
         freshHost: undefined,
+        freshVoice: undefined,
         resumeTarget: undefined,
       },
     });
@@ -72,6 +77,9 @@ export function RoomRealtime() {
       if (room.invite && !room.invite.code)
         void issueRoomCode(currentSession, null);
       // 초대 발급 실패와 통화 실패는 각자 재시도한다. 복귀 토큰은 실제 복귀에만 쓴다.
+      if (!useRoomCall.getState().callAttempted)
+        void joinRoomCall(currentSession, room);
+    } else if (currentSession.freshVoice) {
       if (!useRoomCall.getState().callAttempted)
         void joinRoomCall(currentSession, room);
     } else {
@@ -112,6 +120,16 @@ export function RoomRealtime() {
       current.roomId !== state.roomId
     )
       return;
+    if (!left && current.voiceOrigin) {
+      const { serverId, channelId } = current.voiceOrigin;
+      useSession.setState({ current: null });
+      if (!isClosingRoom())
+        void navigate(channelPath(serverId, { type: "voice", channelId }), {
+          replace: true,
+          state: { expiredVoice: channelId },
+        });
+      return;
+    }
     const call = import.meta.env.DEV ? read().invitedCall : null;
     const invited =
       call?.roomId === current.roomId &&
@@ -124,6 +142,10 @@ export function RoomRealtime() {
     if (isClosingRoom()) return;
     // 다른 기기에서 비밀번호를 바꿨다면 로그인도 끝났다. 회원 화면에 남지 않게 다시 확인한다.
     if (left && currentMember()) void checkAccount();
+    if (left && !state.removedByHost && state.afterLeave && currentMember()) {
+      openPartyEntry(navigate, state.afterLeave);
+      return;
+    }
     const leftMessage = left
       ? state.removedByHost
         ? "방장이 회원님을 내보냈어요."

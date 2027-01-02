@@ -1,0 +1,16 @@
+{
+  "channel_id": "c_2",
+  "category_id": null,
+  "name": "스쿼드 1",
+  "type": "voice",
+  "participants": 1,
+  "langs": ["ko"],
+  "voice_room": {
+    "room_id": "r_1",
+    "game": "pubg",
+    "capacity": null,
+    "recruitment_title": "랭크 듀오",
+    "reentry_denied": false,
+    "voice_participants": [{ "number": 1, "nickname": "여름", "speak_lang": "ko" }]
+  }
+}

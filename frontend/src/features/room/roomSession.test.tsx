@@ -7,6 +7,7 @@ import { CallHeader, Participants } from "../call/Controls";
 import { CurrentRoom } from "./CurrentRoom";
 import { useRoom } from "./useRoom";
 import { RoomRealtime } from "./RoomRealtime";
+import * as roomCall from "./roomCall";
 import { useSession } from "./session";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -116,6 +117,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "room.updated.json",
     "participant.updated.json",
     "glossary.updated.json",
+    "glossary.updated.reload.json",
     "interpretation.status.json",
     "voice_clone.status.json",
     "utterance.reported.json",
@@ -869,7 +871,13 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RoomRealtime />
-        <RoomGlossary session={session} speakLang="ko" game="pubg" map={null} />
+        <RoomGlossary
+          session={session}
+          speakLang="ko"
+          game="pubg"
+          map={null}
+          host
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -888,6 +896,14 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
   });
   expect(reads()).toBe(2);
 
+  // 용어집을 통째로 불러왔을 때도 다시 읽는다.
+  await act(async () => {
+    sockets[0].emitMessage(
+      loadContract("websocket/glossary.updated.reload.json"),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(3);
   await act(async () => {
     sockets[0].emitClose(1006);
     await vi.advanceTimersByTimeAsync(1000);
@@ -895,7 +911,28 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     sockets[1].emitMessage(auth);
     await vi.advanceTimersByTimeAsync(5);
   });
-  expect(reads()).toBe(3);
+  expect(reads()).toBe(4);
+
+  // 게임이 바뀌면 숨거나 다시 보이는 용어가 있다.
+  const { room } = useRoomSession.getState();
+  await act(async () => {
+    sockets[1].emitMessage(
+      JSON.stringify({
+        type: "room.updated",
+        data: {
+          room: {
+            ...JSON.parse(loadContract("room/detail.response.json")).room,
+            name: room!.name,
+            game: "valorant",
+            map: null,
+          },
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(useRoomSession.getState().room?.game).toBe("valorant");
+  expect(reads()).toBe(5);
 });
 
 test("통역 확인 요청을 한 번만 쌓고, 방이 끝나면 대화 내용을 지운다", async () => {
@@ -940,7 +977,7 @@ function startEntry(
   return { sockets, fetchRoomDetail };
 }
 
-async function startLeave() {
+async function startLeave(target?: Parameters<typeof leaveRoomSession>[1]) {
   const session = {
     roomId: "r_7",
     participantId: "p_1",
@@ -960,7 +997,7 @@ async function startLeave() {
     }),
   );
   vi.stubGlobal("fetch", request);
-  const pending = leaveRoomSession(session);
+  const pending = leaveRoomSession(session, target);
   return { session, socket, finish, request, pending };
 }
 
@@ -993,6 +1030,37 @@ test.each(["퇴장 알림", "204 응답"])(
       invite: null,
       participants: {},
     });
+  },
+);
+
+const destination = {
+  originKey: "board",
+  code: "public-link",
+  partySearch: { game: "pubg", lang: "ko", serverId: "s_1" },
+};
+
+test.each(["left", "removed", "response", "failed"])(
+  "파티 전환은 본인 퇴장이 확인될 때만 다음 입장 정보를 유지한다 (%s)",
+  async (reason) => {
+    const { socket, finish, pending } = await startLeave(destination);
+    if (reason === "left" || reason === "removed") {
+      const event = JSON.parse(loadContract("websocket/participant.left.json"));
+      socket.emitMessage(
+        JSON.stringify({
+          ...event,
+          data: { ...event.data, participant_id: "p_1", reason },
+        }),
+      );
+    }
+    finish(
+      reason === "failed"
+        ? Response.json({ code: "INTERNAL_ERROR" }, { status: 500 })
+        : new Response(null, { status: 204 }),
+    );
+    await pending;
+    expect(useRoomSession.getState().afterLeave).toEqual(
+      reason === "response" || reason === "left" ? destination : null,
+    );
   },
 );
 
@@ -1566,3 +1634,60 @@ test.each(["none", "no_session", "ready"])(
     }
   },
 );
+
+test("음성 채널 첫 입장에는 복귀 토큰을 넘기지 않고 자동 연결을 한 번만 시작한다", async () => {
+  vi.useRealTimers();
+  const sockets: FakeWebSocket[] = [];
+  vi.stubGlobal(
+    "WebSocket",
+    class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        sockets.push(this);
+      }
+    },
+  );
+  const response = JSON.parse(loadContract("room/detail.response.json"));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(response)));
+  const join = vi.spyOn(roomCall, "joinRoomCall").mockResolvedValue();
+  roomCall.useRoomCall.setState({ callAttempted: false });
+  const session = {
+    roomId: "r_7",
+    participantId: "p_1",
+    roomToken: "test-token",
+    livekitToken: "entry-token",
+  };
+  useSession.setState({
+    current: {
+      ...session,
+      freshVoice: true,
+      entry: {
+        consent: {
+          aiProcessing: true,
+          voiceEnrollment: false,
+          transcript: false,
+        },
+        session,
+      },
+    },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <RoomRealtime />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+  });
+  await vi.waitFor(() => expect(join).toHaveBeenCalledTimes(1));
+  expect(join.mock.calls[0]).toHaveLength(2);
+  expect(useSession.getState().current?.freshVoice).toBeUndefined();
+  await act(async () =>
+    useSession.setState({ current: { ...useSession.getState().current! } }),
+  );
+  expect(join).toHaveBeenCalledTimes(1);
+});

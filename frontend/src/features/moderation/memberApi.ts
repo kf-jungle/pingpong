@@ -88,6 +88,7 @@ const role = z
     manage_members: z.boolean(),
     manage_channels: z.boolean(),
     create_invites: z.boolean(),
+    manage_glossary: z.boolean(),
   })
   .transform(
     ({
@@ -98,6 +99,7 @@ const role = z
       manage_members,
       manage_channels,
       create_invites,
+      manage_glossary,
     }) => ({
       roleId: role_id,
       name,
@@ -106,6 +108,7 @@ const role = z
       manageMembers: manage_members,
       manageChannels: manage_channels,
       createInvites: create_invites,
+      manageGlossary: manage_glossary,
     }),
   );
 export type Role = z.output<typeof role>;
@@ -144,6 +147,7 @@ export function saveRole(
           manage_members: details.manageMembers,
           manage_channels: details.manageChannels,
           create_invites: details.createInvites,
+          manage_glossary: details.manageGlossary,
         };
   return request(
     roleId ? "R075" : "R074",

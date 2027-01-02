@@ -5,6 +5,8 @@ import { ApiError, createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
 import { noteLoginRequired, useMember } from "../account/account";
 import { memberPathId } from "../moderation/memberApi";
+import { useRoomSession } from "../room/roomSession";
+import { useSession } from "../room/session";
 import { langSchema } from "../room/roomSchemas";
 
 /** 서버, 카테고리, 채널 이름은 방 이름과 같은 길이까지 받는다. */
@@ -18,6 +20,35 @@ const category = z
   .object({ category_id: memberPathId, name })
   .transform((v) => ({ categoryId: v.category_id, name: v.name }));
 const channelType = z.enum(["text", "voice", "announcement"]);
+const voiceRoom = z
+  .object({
+    room_id: memberPathId,
+    game: name,
+    capacity: z.int().min(2).max(10).nullable(),
+    recruitment_title: name.nullable(),
+    reentry_denied: z.boolean().optional(),
+    voice_participants: z.array(
+      z
+        .object({
+          number: z.int().positive(),
+          nickname: name,
+          speak_lang: langSchema,
+        })
+        .transform((p) => ({
+          number: p.number,
+          nickname: p.nickname,
+          speakLang: p.speak_lang,
+        })),
+    ),
+  })
+  .transform((v) => ({
+    roomId: v.room_id,
+    game: v.game,
+    capacity: v.capacity,
+    recruitmentTitle: v.recruitment_title,
+    reentryDenied: v.reentry_denied,
+    voiceParticipants: v.voice_participants,
+  }));
 const channel = z
   .object({
     channel_id: memberPathId,
@@ -26,23 +57,39 @@ const channel = z
     type: channelType,
     participants: z.number().int().nonnegative().nullable(),
     langs: z.array(langSchema).nullable(),
+    voice_room: voiceRoom.optional(),
   })
+  .refine(
+    ({ type, participants, voice_room: r }) =>
+      !r ||
+      (type === "voice" &&
+        participants !== null &&
+        (r.capacity === null || participants <= r.capacity) &&
+        participants >= r.voiceParticipants.length &&
+        new Set(r.voiceParticipants.map((p) => p.number)).size ===
+          r.voiceParticipants.length),
+  )
   .transform((v) => ({
     channelId: v.channel_id,
     categoryId: v.category_id,
     name: v.name,
     type: v.type,
+    participants: v.participants,
+    langs: v.langs,
+    ...(v.voice_room && { voiceRoom: v.voice_room }),
   }));
 const detail = z
   .object({
     server,
     can_create_channel: z.boolean(),
+    voice_rooms_enabled: z.boolean().optional(),
     categories: z.array(category),
     channels: z.array(channel),
   })
   .transform((v) => ({
     server: v.server,
     canCreateChannel: v.can_create_channel,
+    voiceRoomsEnabled: v.voice_rooms_enabled,
     categories: v.categories,
     channels: v.channels,
   }));
@@ -97,17 +144,28 @@ export function useServers() {
   });
 }
 
-export function useServer(serverId: string | null) {
+export function readServer(serverId: string, signal: AbortSignal) {
+  return request("R054", detail, { params: { server_id: serverId }, signal });
+}
+export function recruiting(channel: Channel) {
+  return (
+    !!channel.voiceRoom?.recruitmentTitle &&
+    (channel.voiceRoom.capacity === null ||
+      (channel.participants ?? 0) < channel.voiceRoom.capacity)
+  );
+}
+export function useServer(serverId: string | null, watch = false) {
   const key = useServerKey();
-  const { data, isError, isPending, refetch } = useQuery({
+  const { data, isError, isPending, refetch } = useQuery<z.infer<
+    typeof detail
+  > | null>({
     ...options,
     queryKey: [...key, "detail", serverId],
+    refetchInterval: (query) =>
+      watch && query.state.data?.voiceRoomsEnabled ? 5000 : false,
     queryFn: async ({ signal }) => {
       try {
-        return await request("R054", detail, {
-          params: { server_id: serverId ?? "" },
-          signal,
-        });
+        return await readServer(serverId ?? "", signal);
       } catch (error) {
         // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
         if (error instanceof ApiError && error.code === "FORBIDDEN")
@@ -117,9 +175,48 @@ export function useServer(serverId: string | null) {
     },
     enabled: key[1] !== null && serverId !== null,
   });
+  // 내 방은 다음 서버 목록 갱신을 기다리지 않고 방 소켓에서 받은 인원과 모집 상태를 쓴다.
+  const current = useSession((s) => s.current?.roomId);
+  const channel = useRoomSession((s) =>
+    s.roomId === current &&
+    s.connectionState === "connected" &&
+    !s.left &&
+    !s.authErrorCode &&
+    !s.syncErrorCode
+      ? s.room?.voiceChannel
+      : undefined,
+  );
+  const participants = useRoomSession((s) =>
+    channel?.serverId === serverId ? s.participants : null,
+  );
+  const channels =
+    channel &&
+    participants &&
+    data?.channels.map((c) => {
+      if (
+        !c.voiceRoom ||
+        c.channelId !== channel.channelId ||
+        c.voiceRoom.roomId !== current
+      )
+        return c;
+      const members = Object.values(participants);
+      return {
+        ...c,
+        participants: members.length,
+        langs: [...new Set(members.map((m) => m.speakLang))],
+        voiceRoom: {
+          ...c.voiceRoom,
+          recruitmentTitle: channel.recruitmentTitle,
+          game: channel.recruitmentGame ?? c.voiceRoom.game,
+          voiceParticipants: c.voiceRoom.voiceParticipants.filter((p) =>
+            members.some((m) => m.number === p.number),
+          ),
+        },
+      };
+    });
   const denied = data === null;
   return {
-    data: data ?? undefined,
+    data: data && channels ? { ...data, channels } : (data ?? undefined),
     denied,
     failed: isError && !denied,
     isPending,
@@ -137,6 +234,7 @@ export type OpenServer = {
   canCreateChannel: boolean;
   name: string | undefined;
   channel: Channel | undefined;
+  channels?: Channel[];
 };
 
 /** 주소에 서버가 적혀 있을 때만 값이 있다. 새로고침하거나 주소를 다시 열어도 같은 서버와 채널을 고른다. */
@@ -145,7 +243,7 @@ export function useOpenServer(): OpenServer | null {
   const serverId = query.get("server_id");
   const channelId = query.get("channel_id");
   const member = useMember();
-  const server = useServer(serverId);
+  const server = useServer(serverId, true);
   if (serverId === null) return null;
   const channels = server.data?.channels;
   return {
@@ -156,6 +254,7 @@ export function useOpenServer(): OpenServer | null {
     empty: channelId === null && channels?.length === 0,
     canCreateChannel: !!server.data?.canCreateChannel,
     name: server.data?.server.name,
+    channels: server.data?.voiceRoomsEnabled ? channels : undefined,
     // 서버만 고르면 첫 글 채널을 연다.
     channel:
       channelId === null
@@ -176,8 +275,10 @@ const pathOf = (type: ChannelType, query: Record<string, string>) =>
 export const serverPath = (serverId: string) =>
   pathOf("text", { server_id: serverId });
 
-export const channelPath = (serverId: string, { channelId, type }: Channel) =>
-  pathOf(type, { server_id: serverId, channel_id: channelId });
+export const channelPath = (
+  serverId: string,
+  { channelId, type }: Pick<Channel, "channelId" | "type">,
+) => pathOf(type, { server_id: serverId, channel_id: channelId });
 
 export function serverError(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {
