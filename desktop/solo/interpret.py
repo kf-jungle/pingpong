@@ -1,5 +1,7 @@
 """로컬 16 kHz 음성을 번역한다. 음성, 인식문, 토큰은 이 프로세스 밖으로 나가지 않는다."""
 
+import re
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -13,6 +15,9 @@ from commands import LANGUAGES, clean, conflicts, consistent, korean_callout, si
 
 RATE = 16000
 FRAME = 512
+# SenseVoice가 알려 주는 언어 중 반대 지시를 거르는 규칙이 있는 것만 통역한다.
+HEARD = {"<|en|>": "en", "<|zh|>": "zh", "<|ko|>": "ko"}
+HELLO = {"en": "Hello", "zh": "你好", "ko": "안녕하세요"}
 
 
 @dataclass(frozen=True)
@@ -39,7 +44,7 @@ def detector(root: Path) -> sherpa.VoiceActivityDetector:
 
 class Interpreter:
     def __init__(self, root: Path, source: str, target: str) -> None:
-        if source not in LANGUAGES or target not in LANGUAGES or source == target:
+        if source not in (*LANGUAGES, "auto") or target not in LANGUAGES or source == target:
             raise ValueError("LANGUAGE")
         self.source = source
         self.target = target
@@ -59,9 +64,31 @@ class Interpreter:
 
     def warmup(self) -> None:
         self.recognize(np.zeros(RATE, dtype=np.float32))
-        self.model_translate({"en": "Hello", "zh": "你好", "ko": "안녕하세요"}[self.source])
+        for source in ("en", "zh") if self.source == "auto" else (self.source,):
+            self.using(source).model_translate(HELLO[source])
+
+    def using(self, source: str) -> "Interpreter":
+        """모델은 함께 쓰고 검사 규칙과 번역 방향만 이 언어로 바꾼다."""
+        engine = copy(self)
+        engine.source = source
+        return engine
+
+    def pick(self, audio: np.ndarray) -> tuple["Interpreter", str]:
+        """발화마다 언어를 판별한다. 여러 팀원이 서로 다른 언어를 쓸 수 있다."""
+        text, language = self.listen(audio)
+        if not text:
+            raise Skip("UNCLEAR")
+        if language is None:
+            raise Skip("LANGUAGE")
+        # 영어나 중국어로 판별했는데 한글이나 가나가 섞이면 잘못 판별한 것이다.
+        if language != "ko" and re.search(r"[가-힣ぁ-ヿ]", text):
+            raise Skip("UNCERTAIN")
+        return self.using(language), text
 
     def recognize(self, audio: np.ndarray, *, alternate: bool = False) -> str:
+        return self.listen(audio, alternate=alternate)[0]
+
+    def listen(self, audio: np.ndarray, *, alternate: bool = False) -> tuple[str, str | None]:
         stream = self.asr.create_stream()
         # VAD 프레임 경계마다 달라지는 무음 길이가 짧은 명령의 인식을 흔든다.
         # 음량이 작은 첫 자음과 끝 자음을 보존하면서 무음만 정규화한다.
@@ -69,13 +96,13 @@ class Interpreter:
             edges = np.flatnonzero(np.abs(audio) > 0.004)
             if edges.size:
                 audio = audio[edges[0] : edges[-1] + 1]
-        leading = 480 if self.source == "en" and not alternate else 1600
+        leading = 480 if self.source in ("en", "auto") and not alternate else 1600
         stream.accept_waveform(RATE, np.pad(audio, (leading, 2400 if alternate else 3200)))
         self.asr.decode_stream(stream)
         result = stream.result
         if result.event not in ("", "<|Speech|>"):
-            return ""
-        return clean(result.text)
+            return "", None
+        return clean(result.text), HEARD.get(result.lang)
 
     def model_translate(self, text: str) -> str:
         pieces = self.tokenizer.encode(text, out_type=str)
@@ -131,23 +158,29 @@ class Interpreter:
         ):
             raise Skip("UNCLEAR")
         start = perf_counter()
+        engine = self
         try:
-            source = self.recognize(audio)
+            if self.source == "auto":
+                engine, source = self.pick(audio)
+            else:
+                source = self.recognize(audio)
             # 짧은 지시는 원래 VAD 구간으로도 읽는다. 반대 지시가 나왔을 때
             # 번역기가 어느 한쪽을 임의로 전달하지 않게 한다.
             if len(audio) < RATE * 4:
-                source = self.read_short(audio, source)
+                source = engine.read_short(audio, source)
         except (ValueError, RuntimeError) as exc:
             raise Skip("ASR") from exc
         recognized = perf_counter()
-        if not usable(source, self.source):
+        if not usable(source, engine.source):
             raise Skip("UNCLEAR")
+        if engine.source == self.target:
+            return Translation(source, round((recognized - start) * 1000), 0)
         try:
-            result = korean_callout(source, self.source) if self.target == "ko" else None
-            result = result or self.model_translate(source)
+            result = korean_callout(source, engine.source) if self.target == "ko" else None
+            result = result or engine.model_translate(source)
         except (ValueError, RuntimeError) as exc:
             raise Skip("TRANSLATION") from exc
-        if not consistent(source, result, self.source, self.target):
+        if not consistent(source, result, engine.source, self.target):
             raise Skip("UNCERTAIN")
         return Translation(
             result, round((recognized - start) * 1000), round((perf_counter() - recognized) * 1000)

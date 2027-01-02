@@ -89,7 +89,7 @@ class GameMix:
         self, root: Path, preset: str, source: str, emit: Event, spoken: bool = False
     ) -> None:
         self.root, self.emit = root, emit
-        if preset not in ("dpdf", "bandit80", "discord") or source not in ("zh", "en"):
+        if preset not in ("dpdf", "bandit80", "discord") or source not in ("auto", "zh", "en"):
             raise ValueError("CONFIG")
         self.split = None
         if preset != "discord":

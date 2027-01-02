@@ -176,7 +176,7 @@ function openGame() {
     if (
       config?.kind !== "start" ||
       consent !== true ||
-      !["zh", "en"].includes(source) ||
+      !["auto", "zh", "en"].includes(source) ||
       !(mode === "discord"
         ? preset === "discord"
         : ["dpdf", "bandit80"].includes(preset)) ||

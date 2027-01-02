@@ -6,6 +6,7 @@ let mode = "live",
   checking = false,
   started = false,
   skipped = 0,
+  unknown = 0,
   initial = true;
 const errors = {
   DEVICE: "장치 연결과 48 kHz 스테레오 설정을 확인한 뒤 다시 찾아 주세요.",
@@ -162,9 +163,17 @@ window.game.subscribe((m) => {
   } else if (started && m.kind === "caption") {
     el("caption").textContent = m.text;
     el("lag").textContent = "감지한 말끝부터 통역 준비까지 " + m.lag + "ms";
-  } else if (started && m.kind === "skip")
-    el("skips").textContent =
-      "불확실하거나 늦은 발화 " + ++skipped + "건을 건너뛰었습니다.";
+  } else if (started && m.kind === "skip") {
+    if (m.code === "LANGUAGE") unknown++;
+    else skipped++;
+    el("skips").textContent = [
+      skipped && "불확실하거나 늦은 발화 " + skipped + "건",
+      unknown && "영어·중국어가 아닌 발화 " + unknown + "건",
+    ]
+      .filter(Boolean)
+      .join(", ")
+      .concat("을 건너뛰었습니다.");
+  }
 });
 el("discord").onclick = () => switchMode("discord");
 el("live").onclick = () => switchMode("live");
@@ -183,7 +192,7 @@ el("stop").onclick = () => request({ kind: "stop" });
 el("start").onclick = () => {
   if (el("start").disabled) return;
   started = true;
-  skipped = 0;
+  skipped = unknown = 0;
   el("notice").hidden = el("setup").hidden = el("start").hidden = true;
   el("stop").hidden = el("playing").hidden = false;
   el("stop").textContent = "중지";
