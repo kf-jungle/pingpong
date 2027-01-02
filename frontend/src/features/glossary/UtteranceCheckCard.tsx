@@ -12,6 +12,7 @@ import { useSession } from "../room/session";
 import {
   previewErrorMessage,
   previewRoomTerm,
+  roomGameChanged,
   saveErrorMessage,
   saveRoomTerm,
   type RoomTermSession,
@@ -23,6 +24,7 @@ import "./utteranceCheck.css";
 export function UtteranceCheckCard() {
   const session = useSession((s) => s.current);
   const checks = useRoomSession((s) => s.utteranceChecks);
+  const game = useRoomSession((s) => s.room?.game);
   const [fixing, setFixing] = useState<string>();
   const check = checks[0];
   // 동의받은 30분이 지나면 화면에서도 지운다. 고치던 중이어도 원문을 남기지 않는다.
@@ -35,12 +37,13 @@ export function UtteranceCheckCard() {
     );
     return () => clearTimeout(timer);
   }, [expiresAt]);
-  if (!session || !check) return null;
+  if (!session || !check || !game) return null;
   const close = () => closeUtteranceCheck(check.id);
   if (fixing === check.id)
     return (
       <UtteranceFix
         session={session}
+        game={game}
         check={check}
         cancel={() => setFixing(undefined)}
         finish={close}
@@ -96,11 +99,14 @@ const title = "통역 바로잡기";
 
 function UtteranceFix({
   session,
+  game,
   check,
   cancel,
   finish,
 }: {
   session: RoomTermSession;
+  /** 지금 방에서 하는 게임 */
+  game: string;
   check: UtteranceCheck;
   /** 고치지 않고 닫으면 알림으로 돌아간다. */
   cancel: () => void;
@@ -111,6 +117,8 @@ function UtteranceFix({
   const [typedTerm, setTypedTerm] = useState("");
   const [meaning, setMeaning] = useState(terms[0]?.meanings[0] ?? other);
   const [typedMeaning, setTypedMeaning] = useState("");
+  // 창을 연 뒤 방장이 게임을 바꾸면 한 번 거절된다. 알린 뒤에는 지금 게임의 용어로 저장한다.
+  const [seenGame, setSeenGame] = useState(game);
   const meanings =
     terms.find((term) => term.sourceText === picked)?.meanings ?? [];
   const word = (picked || typedTerm).trim();
@@ -129,10 +137,16 @@ function UtteranceFix({
         sourceLang,
         translations: made.translations,
         oldTranslations: made.old.translations,
+        game: seenGame,
       }).catch((error: unknown) => {
         throw new SaveError("저장 실패", { cause: error });
       });
       return { ...term, translation: made.translations[lang] };
+    },
+    // 다른 이유로 실패했으면 바뀐 게임을 아직 알리지 않았다. 다음 저장도 한 번 거절돼야 한다.
+    onError: (error) => {
+      if (error instanceof SaveError && roomGameChanged(error.cause))
+        setSeenGame(game);
     },
   });
 

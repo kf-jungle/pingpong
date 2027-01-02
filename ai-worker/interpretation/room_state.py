@@ -10,7 +10,7 @@ from typing import Any
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from interpretation.room_snapshot import read_room_snapshot
+from interpretation.room_snapshot import LastTerms, read_room_snapshot
 from interpretation.stages.glossary import Term
 
 logger = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ class RoomState:
     version: int
     glossary_version: int
     game: str
+    map: str | None
     participants: dict[str, Participant]
     terms: tuple[Term, ...]
     glossary_error: str | None
@@ -42,18 +43,22 @@ class RoomState:
 async def read_room_state(
     redis: Redis,
     room_id: str,
-    last_terms: tuple[Term, ...],
-    on_participants: Callable[[dict[str, Participant]], None],
+    last: LastTerms | None,
+    on_settings: Callable[[dict[str, Participant], str, str | None], None],
 ) -> RoomState | None:
     if not await redis.exists(f"room:{room_id}:state"):
         return None  # 아직 아무도 들어오지 않았거나 끝난 방이다.
     snapshot = await read_room_snapshot(
-        room_id, redis.get, last_terms, lambda items: on_participants(_participants(items))
+        room_id,
+        redis.get,
+        last,
+        lambda items, game, game_map: on_settings(_participants(items), game, game_map),
     )
     return RoomState(
         version=snapshot.version,
         glossary_version=snapshot.glossary_version,
         game=snapshot.game,
+        map=snapshot.map,
         participants=_participants(snapshot.participants),
         terms=snapshot.terms,
         glossary_error=snapshot.glossary_error,
@@ -100,12 +105,17 @@ async def watch_room_state(
     `on_pending_ended`에는 음성 명령의 질문이 끝났다는 알림의 `data`를 넘긴다.
     """
     state: RoomState | None = None
-    terms: tuple[Term, ...] = ()
+    last: LastTerms | None = None
 
-    def set_participants(participants: dict[str, Participant]) -> None:
+    def set_settings(participants: dict[str, Participant], game: str, game_map: str | None) -> None:
         nonlocal state
-        if state and participants != state.participants:
-            state = replace(state, participants=participants)
+        if not state:
+            return
+        latest = replace(state, participants=participants)
+        if (game, game_map) != (state.game, state.map):
+            latest = replace(latest, game=game, map=game_map, terms=())
+        if latest != state:
+            state = latest
             on_change(state)
 
     while True:
@@ -118,13 +128,14 @@ async def watch_room_state(
                     message = await pubsub.get_message(timeout=RETRY_SECONDS)
                     if ended := _read_pending_ended(message):
                         on_pending_ended(ended)
-                    # 용어집 응답이 늦어도 복제 끔은 바로 반영하도록 참여자를 먼저 바꾼다.
-                    latest = await read_room_state(redis, room_id, terms, set_participants)
+                    # 용어집 응답이 늦어도 복제 끔을 바로 반영하고 앞 게임의 용어를 쓰지 않도록
+                    # 참여자와 게임을 먼저 바꾼다.
+                    latest = await read_room_state(redis, room_id, last, set_settings)
                     if latest == state:
                         continue
                     state = latest
                     if state:
-                        terms = state.terms
+                        last = LastTerms(state.game, state.map, state.terms)
                         if state.glossary_error:
                             logger.warning("용어집에 문제가 있습니다: %s", state.glossary_error)
                     on_change(state)
@@ -138,10 +149,12 @@ async def watch_room_state(
         # 못 읽는 동안 복제 동의가 철회됐을 수 있어 다시 읽을 때까지 기본 음성을 쓴다.
         # `state`를 바꿔 두어야 다시 읽었을 때 달라진 것으로 보고 원래 설정을 알린다.
         if state:
-            set_participants(
+            set_settings(
                 {
                     participant_id: replace(participant, voice_clone_on=False)
                     for participant_id, participant in state.participants.items()
-                }
+                },
+                state.game,
+                state.map,
             )
         await asyncio.sleep(RETRY_SECONDS)

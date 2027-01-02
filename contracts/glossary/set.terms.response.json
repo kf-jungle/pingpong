@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "source_text": "개피",
+      "source_lang": "ko",
+      "meaning": "체력이 거의 없음",
+      "translations": {
+        "en": "one shot"
+      }
+    },
+    {
+      "source_text": "뒷집",
+      "source_lang": "ko",
+      "meaning": null,
+      "translations": {
+        "en": "back house"
+      }
+    }
+  ]
+}

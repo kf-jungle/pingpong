@@ -9,7 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ServerRoleService {
     private static final String COLUMNS =
-            "role_id, name, color, position, manage_members, manage_channels, create_invites";
+            "role_id, name, color, position, manage_members, manage_channels, create_invites,"
+                    + " manage_glossary";
     private final JdbcClient jdbc;
     private final ServerAccess access;
 
@@ -46,8 +47,10 @@ class ServerRoleService {
         return jdbc.sql(
                         """
                         INSERT INTO server_custom_roles (server_id, name, color, position,
-                                                         manage_members, manage_channels, create_invites)
-                        SELECT :server, :name, :color, COUNT(*) + 1, :members, :channels, :invites
+                                                         manage_members, manage_channels, create_invites,
+                                                         manage_glossary)
+                        SELECT :server, :name, :color, COUNT(*) + 1, :members, :channels, :invites,
+                               :glossary
                         FROM server_custom_roles WHERE server_id = :server
                         RETURNING %s
                         """
@@ -58,6 +61,7 @@ class ServerRoleService {
                 .param("members", input.manageMembers())
                 .param("channels", input.manageChannels())
                 .param("invites", input.createInvites())
+                .param("glossary", input.manageGlossary())
                 .query(ServerRoleResponse.class)
                 .single();
     }
@@ -75,7 +79,8 @@ class ServerRoleService {
                         SET name = COALESCE(:name, name), color = COALESCE(:color, color),
                             manage_members = COALESCE(:members, manage_members),
                             manage_channels = COALESCE(:channels, manage_channels),
-                            create_invites = COALESCE(:invites, create_invites)
+                            create_invites = COALESCE(:invites, create_invites),
+                            manage_glossary = COALESCE(:glossary, manage_glossary)
                         WHERE server_id = :server AND role_id = :role
                         RETURNING %s
                         """
@@ -87,6 +92,7 @@ class ServerRoleService {
                 .param("members", input.manageMembers())
                 .param("channels", input.manageChannels())
                 .param("invites", input.createInvites())
+                .param("glossary", input.manageGlossary())
                 .query(ServerRoleResponse.class)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
