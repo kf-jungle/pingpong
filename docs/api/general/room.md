@@ -64,7 +64,7 @@ R025가 [`403 ROOM_REENTRY_DENIED`](../../../contracts/error.room_reentry_denied
 |---|---|---|---|---|
 | `nickname` | string | 필수 | 사용자 | 방에서 쓸 이름. ID로 사용하지 않음 |
 | `request_id` | string 또는 null | 선택 | 소희 웹 | UUID v4. 생략·`null`이면 요청 복구 불가. 같은 요청 재시도 시 유지 |
-| `notice_version` | string | 필수 | 영민 | 안내 버전 `room-entry-v6`를 웹에서 확인 후 전달 |
+| `notice_version` | string | 필수 | 영민 | 안내 버전 `room-entry-v7`를 웹에서 확인 후 전달 |
 | `terms_accepted` | boolean | 필수 | 사용자 | `true`만 입장. 거절은 422 `CONSENT_REQUIRED` |
 
 <a id="create"></a>

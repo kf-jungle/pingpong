@@ -1,0 +1,14 @@
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_5",
+    "name": "create_room",
+    "args": {
+      "name": "배그 듀오",
+      "game": "pubg",
+      "map": null,
+      "capacity": 2,
+      "visibility": null
+    }
+  }
+}

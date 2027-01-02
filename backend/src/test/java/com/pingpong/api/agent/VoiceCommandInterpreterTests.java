@@ -11,8 +11,11 @@ import static org.mockito.Mockito.when;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Action;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Change;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
+import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.InviteFriendCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Language;
+import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Reading;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenName;
@@ -64,7 +67,8 @@ class VoiceCommandInterpreterTests {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.ofNullable(word),
-                Optional.ofNullable(meaning));
+                Optional.ofNullable(meaning),
+                Optional.empty());
     }
 
     private static Reading volume(Target target, Integer number, Change change, Integer percent) {
@@ -74,6 +78,7 @@ class VoiceCommandInterpreterTests {
                 Optional.ofNullable(number),
                 Optional.ofNullable(change),
                 Optional.ofNullable(percent),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
@@ -146,6 +151,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         var command = interpret(reading).orElseThrow();
@@ -166,6 +172,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.of(Language.ENGLISH),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret(reading).orElseThrow().number()).hasValue(3);
@@ -185,6 +192,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.of(language),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty());
 
@@ -257,6 +265,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret(none)).isEmpty();
@@ -287,8 +296,42 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret("방 코드 알려 줘", reading)).hasValue(new InviteCodeCommand());
+    }
+
+    private static Reading reading(Action action, Language language, String friend) {
+        return new Reading(
+                action,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.ofNullable(language),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.ofNullable(friend));
+    }
+
+    @Test
+    @DisplayName("방 만들기는 말한 문장을 그대로 초안에 넘기고, 들을 언어는 고른 언어를 읽는다")
+    void readsRoomAndLanguage() {
+        assertThat(interpret("배그 듀오 방 만들어 줘", reading(Action.CREATE_ROOM, null, null)))
+                .hasValue(new CreateRoomCommand("배그 듀오 방 만들어 줘"));
+        assertThat(interpret("영어로 들을래", reading(Action.LISTEN_LANGUAGE, Language.ENGLISH, null)))
+                .hasValue(new ListenCommand(Optional.of(Lang.EN)));
+        assertThat(interpret("다른 말로 들을래", reading(Action.LISTEN_LANGUAGE, null, null)))
+                .hasValue(new ListenCommand(Optional.empty()));
+    }
+
+    @Test
+    @DisplayName("부를 친구의 이름은 말에 그대로 있을 때만 쓴다")
+    void readsFriendOnlyWhenSaid() {
+        assertThat(interpret("민재 님 초대해 줘", reading(Action.INVITE_FRIEND, null, "민재")))
+                .hasValue(new InviteFriendCommand(Optional.of("민재")));
+        assertThat(interpret("민재 님 초대해 줘", reading(Action.INVITE_FRIEND, null, "미나")))
+                .hasValue(new InviteFriendCommand(Optional.empty()));
     }
 }

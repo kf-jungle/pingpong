@@ -113,7 +113,9 @@
 | O | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위·초대 범위 수정 | [2027-01-02 로컬](architecture/server-channels.md#pp-107) 초대를 막으면 멤버의 링크가 만료되고 다시 열면 동작. [2027-01-02 로컬](architecture/server-channels.md#pp-106) 공개와 비공개 전환, 이름 변경이 메뉴에 반영. 일반 멤버 403, `official`을 보내면 422 |
 | O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 |
 | O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 |
-| X | R129 | P1 | `POST /agent/messages` | `set-agent` | AI 입력·슬래시 명령 전송 및 결과 확인 | — |
+| O | R129 | P1 | `POST /agent/messages` | `set-agent` | 방 밖에서 AI 입력·슬래시 명령 전송 및 결과 확인 | — |
+| O | R150 | P1 | `POST /rooms/{room_id}/agent/messages` | `set-agent` | 방 안에서 AI 입력·슬래시 명령 전송 및 결과 확인 | — |
+| O | R151 | P1 | `GET /agent/commands` | `set-agent` | `/` 목록 | — |
 | X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
 | X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
 | X | R132 | P2 | `POST /bots` | 봇 연동 | 봇 등록, 토큰 발급 | — |

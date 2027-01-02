@@ -551,7 +551,7 @@ class RoomEntryTests {
                         participant);
         assertThat(row)
                 .containsEntry("action", "SPEAK")
-                .containsEntry("notice_version", guest ? "room-entry-v6" : null)
+                .containsEntry("notice_version", guest ? "room-entry-v7" : null)
                 .containsEntry("terms_accepted", guest ? true : null)
                 .containsEntry("terms_checked", null)
                 .containsEntry("ai_checked", null)
@@ -616,7 +616,7 @@ class RoomEntryTests {
                                 """,
                                 joined.required("room_id").asString(),
                                 participant))
-                .containsEntry("notice_version", "room-entry-v6")
+                .containsEntry("notice_version", "room-entry-v7")
                 .containsEntry("terms_accepted", true)
                 .containsEntry("voice_sample", true)
                 .containsEntry("transcript", true);

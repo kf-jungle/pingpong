@@ -11,6 +11,7 @@ import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.game.Games;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomLimits;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -83,11 +84,28 @@ class RoomDraftService {
         this.quota = quota;
     }
 
-    /** 방 만들기가 받지 않는 값은 찾지 못한 것으로 알린다. 화면이 기본값을 채우고 사용자가 확인한다. */
     DraftRoomResponse draft(String userId, String text) {
         accounts.requireAiConsent(userId);
         quota.use(userId);
-        var draft = ai.ask(Draft.class, DRAFT_INSTRUCTIONS, Map.of("sentence", text.strip()));
+        return read(text);
+    }
+
+    /** 동의와 하루 횟수는 부르는 쪽이 먼저 확인한다. */
+    DraftRoomResponse read(String text) {
+        return response(ai.ask(Draft.class, DRAFT_INSTRUCTIONS, sentence(text)), text);
+    }
+
+    /** 명령을 해석한 뒤에 이어 부를 때처럼 더 짧게 기다려야 하면 시간을 정한다. */
+    DraftRoomResponse read(String text, Duration timeout) {
+        return response(ai.ask(Draft.class, DRAFT_INSTRUCTIONS, sentence(text), timeout), text);
+    }
+
+    private static Map<String, String> sentence(String text) {
+        return Map.of("sentence", text.strip());
+    }
+
+    /** 방 만들기가 받지 않는 값은 찾지 못한 것으로 알린다. 화면이 기본값을 채우고 사용자가 확인한다. */
+    private static DraftRoomResponse response(Draft draft, String text) {
         var game = draft.game().filter(it -> Games.supports(it, null)).orElse(null);
         var map = draft.map().filter(it -> game != null && Games.supports(game, it)).orElse(null);
         var capacity =

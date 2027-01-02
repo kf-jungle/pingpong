@@ -1,0 +1,15 @@
+{
+  "type": "agent.confirm_request",
+  "data": {
+    "command_id": "cmd_5",
+    "name": "create_room",
+    "values": {
+      "name": "배그 듀오",
+      "game": "pubg",
+      "map": null,
+      "capacity": 2,
+      "visibility": null
+    },
+    "text": "지금 방에서 나가고 ‘배그 듀오’ 방을 새로 만들까요?"
+  }
+}

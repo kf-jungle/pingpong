@@ -1,0 +1,12 @@
+{
+  "type": "agent.confirm_request",
+  "data": {
+    "command_id": "cmd_6",
+    "name": "invite_friend",
+    "values": {
+      "nickname": "Mina",
+      "tag": "0427"
+    },
+    "text": "Mina 님에게 이 방 초대를 보낼까요?"
+  }
+}

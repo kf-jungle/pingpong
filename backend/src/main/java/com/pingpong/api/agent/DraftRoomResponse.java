@@ -30,4 +30,10 @@ record DraftRoomResponse(
                 @Schema(
                         description = "공개 범위. 문장에서 찾지 못하면 `null`",
                         requiredMode = RequiredMode.REQUIRED)
-                Visibility visibility) {}
+                Visibility visibility) {
+
+    /** 문장에 없던 게임을 되물어 정했다. */
+    DraftRoomResponse playing(String game) {
+        return new DraftRoomResponse(name, game, null, capacity, visibility);
+    }
+}

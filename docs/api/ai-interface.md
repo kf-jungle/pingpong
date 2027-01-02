@@ -539,6 +539,9 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `set_original_audio` | "일본어 원음도 같이 들려줘" | `lang`, `on` | 브라우저 | Participant | - |
 | `get_invite_code` | "우리 방 코드 알려줘" | 없음 | Spring Boot | `room_code_view` (기본 방장) | - |
 | `upsert_room_glossary` | "눕혔다는 처치가 아니라 기절이야" | `source_text`, `source_lang`, `meaning` | Spring Boot | 등록은 Participant, 수정은 `glossary_edit` (기본 참여자 모두) | O |
+| `create_room` | "배그 듀오 방 만들어 줘" | `name`, `game`, `map`, `capacity`, `visibility` | 브라우저 | Participant, 방 밖에서는 User | O |
+| `set_listen_lang` | "영어로 들을래" | `listen_lang` | 브라우저 | Participant | - |
+| `invite_friend` | "미나 초대해 줘" | 친구 | Spring Boot | 회원인 Participant | O |
 
 **명령별 인자**
 
@@ -554,8 +557,10 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `upsert_room_glossary` | `source_text` | string | O | 원래 표현 | 명세 |
 | `upsert_room_glossary` | `source_lang` | string | O | 원래 표현의 언어 | 명세 |
 | `upsert_room_glossary` | `meaning` | string | O | 모국어로 말한 새 뜻 | 명세 |
+| `create_room` | `name`, `game`, `map`, `capacity`, `visibility` | `POST /rooms/draft`의 응답과 같음 | O | 말하지 않은 값은 `null`. 방 안에서는 게임을 되물으므로 `game`이 늘 있다 | 현재 구현 |
+| `set_listen_lang` | `listen_lang` | string | O | 들을 언어 | 현재 구현 |
 
-`get_invite_code`는 인자가 없다.
+`get_invite_code`는 인자가 없다. 친구 초대는 서버가 바로 실행하므로 브라우저로 보내는 인자가 없다.
 
 - PRD 3-7의 목표는 말이 끝난 뒤 설정 반영까지 1초 이내다. AI로 해석하는 첫 명령은 1초를 넘을 수 있다(2027-01-02 상철). 되물은 뒤의 답은 AI를 부르지 않고 1초 안에 처리한다
 - `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
@@ -598,7 +603,70 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 **구현**　워커가 받아쓴 뒤 번역을 시작하기 전에 명령인지 판단한다. 판단이 끝나기 전에는 중간 자막을 보내지 않는다. 되묻는 질문에 대한 답도 명령으로 다룬다. 번역할 사람이 없는 방에서도 명령을 들을 수 있게 받아쓰기는 계속한다. 통역에 실패해 워커가 원음을 다시 보낼 때 명령이 든 말은 이어진 대화까지 보내지 않는다. 소리에서 명령만 잘라낼 수 없기 때문이다.
 
-입력창·슬래시 명령과 방 생성은 P1이다. 전체 명령 35개와 상세 확인 절차는 **AI 에이전트 상세 명세**를 참고한다.
+전체 명령 35개와 상세 확인 절차는 **AI 에이전트 상세 명세**를 참고한다.
+
+<a id="typed-command"></a>
+
+**입력창과 슬래시 명령**　글로 쓴 명령도 음성 명령과 같은 코드가 처리한다. 같은 요청이면 결과도 같다. [설계와 한계](../features/PP-96.md)
+
+| 적는 곳 | `/`로 시작한 글 | 그 밖의 글 |
+|---|---|---|
+| AI 창 | 명령 | 방 안에서는 명령, 방 밖에서는 방 초안을 만들 문장 |
+| 채팅 입력창 | 명령. 채팅에 올리지 않고 결과는 나만 본다 | 늘 채팅. 명령으로 해석하지 않는다 |
+
+| 어디서 | 경로 | 인증 | 쓸 수 있는 명령 |
+|---|---|---|---|
+| 방 안 | `POST /api/v1/rooms/{room_id}/agent/messages` | `room_token` | 모두. 게스트도 쓴다 |
+| 방 밖 | `POST /api/v1/agent/messages` | 로그인 세션 | `create_room`. 나머지는 `rejected`, `INVALID_REQUEST`와 함께 방에 들어간 뒤 쓸 수 있다고 알린다 |
+
+| 요청 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `event_id` | string | O | 요청 ID. 1~64자. 다시 보낼 때는 같은 값을 쓴다. 방 안에서는 같은 값을 한 번만 처리하고 앞의 응답을 돌려준다. 방 밖의 요청은 초안만 만들므로 다시 만든다 |
+| `command_id` | string 또는 null | O | 그 질문에 대한 답이면 명령 ID. 새 명령이면 `null` |
+| `text` | string | O | 적은 글. 1~200자 |
+
+응답은 [`agent.reply`](websocket.md)의 `data`와 같고, 명령이 실패해도 200이다. `state`와 `code`로 구분한다. 요청 형식이 틀렸을 때만 422다. 방 안에서는 같은 결과가 WebSocket으로도 가므로 화면은 `command_id`로 겹친 것을 거른다. 예시: [요청](../../contracts/agent/message.request.json), [응답](../../contracts/agent/message.response.json), [방 만들기 확인](../../contracts/agent/message.create_room.response.json)
+
+- `/`로 시작하면 규칙으로 읽는다. 해석에 AI를 부르지 않고 하루 횟수도 세지 않으며, AI 동의가 없어도 된다. `/방`의 초안(1회)과 `/용어`의 번역(3회)만 AI를 쓰므로 동의와 횟수를 확인한다.
+- 그 밖의 글은 음성 명령과 같은 AI로 해석하고 하루 횟수를 센다. 방 안에서는 음성 명령처럼 지금 안내에 동의한 사람의 글만 보낸다. 방 밖에서는 계정의 AI 처리 동의를 본다.
+- 모르는 명령이면 `COMMAND_NOT_FOUND`, 꼴이 틀리면 `INVALID_REQUEST`이고 `text`에 까닭이나 쓰는 법을 담는다. 채팅 입력창은 이 두 경우에 글을 입력창에 남긴다.
+- 글로 낸 명령의 질문은 60초 동안 답을 기다린다. 말로 낸 명령은 전처럼 10초다. 답이 아닌 글을 적으면 앞의 질문을 끝내고 새 명령으로 처리한다. 말로 낸 명령의 질문을 글로 끝내면 워커에도 `agent.pending_ended`로 알린다.
+- 글로 낸 명령의 결과는 소리로 읽지 않는다.
+
+**명령 목록**　`GET /api/v1/agent/commands`(로그인 없이)는 지금 쓸 수 있는 슬래시 명령을 네 언어의 이름과 함께 준다. 이름표는 서버에 하나만 두고 화면의 `/` 목록도 이것으로 그린다. 어느 언어의 이름을 써도 같은 명령이다. [예시](../../contracts/agent/commands.response.json)
+
+| 응답 필드 | 타입 | 설명 |
+|---|---|---|
+| `commands[].command` | string | 명령 이름 |
+| `commands[].names` | object(언어 코드별 string) | `/` 뒤에 적는 이름 |
+| `commands[].usage` | object(언어 코드별 string) 또는 null | 이름 뒤에 적는 값의 예. 없으면 `null` |
+| `commands[].in_room_only` | boolean | 방 안에서만 쓸 수 있는지 |
+
+| 한국어 | 영어 | 일본어 | 중국어 | 같은 명령 |
+|---|---|---|---|---|
+| `/음량 이름 0~200` | `/volume` | `/音量` | `/音量` | `set_volume` |
+| `/음소거 이름` | `/mute` | `/ミュート` | `/静音` | `set_muted` |
+| `/음소거해제 이름` | `/unmute` | `/ミュート解除` | `/取消静音` | `set_muted` |
+| `/원음 이름이나 언어` | `/original` | `/原音` | `/原声` | `set_original_audio` |
+| `/원음끄기 이름이나 언어` | `/original-off` | `/原音オフ` | `/关闭原声` | `set_original_audio` |
+| `/코드` | `/code` | `/コード` | `/代码` | `get_invite_code` |
+| `/용어 말 = 뜻` | `/term` | `/用語` | `/用语` | `upsert_room_glossary` |
+| `/언어 영어` | `/language` | `/言語` | `/语言` | `set_listen_lang` |
+| `/방 배그 듀오` | `/room` | `/部屋` | `/房间` | `create_room` |
+| `/초대 친구 이름` | `/invite` | `/招待` | `/邀请` | `invite_friend` |
+
+<a id="shared-command"></a>
+
+**다른 사람에게 영향을 주는 명령**　실행할 내용을 먼저 보여 주고 확인을 받는다. 먼저 온 답 하나로 끝나므로 승인을 두 번 보내도 한 번만 실행한다. 취소하거나 시간이 지나면 아무것도 바꾸지 않는다.
+
+| 명령 | 되묻는 때 | 확인한 뒤 |
+|---|---|---|
+| `create_room` | 방 안에서 게임을 말하지 않았을 때 | 방 안이면 지금 방에서 나간다고 함께 묻고, 승인하면 브라우저가 나간 뒤 새 방을 만든다. 방 밖이면 서버는 기다리지 않는다. 화면이 초안을 보여 주고 사용자가 `POST /rooms`로 만든다 |
+| `invite_friend` | 이름이 없거나, 맞는 친구가 없거나 둘 이상일 때. 번호를 붙여 다섯 명까지 보여 준다 | 친구에게 초대 카드를 보낸다(R104와 같음). 요청 ID를 명령 ID로 정하므로 두 번 보내지 않는다 |
+
+- 받은 초대 카드로 방에 들어가는 API(R139·R140)가 아직 없다. 생길 때까지 `pingpong.friend-invite-command.enabled`를 꺼 두며, 그동안 목록에 나오지 않고 부르면 `rejected`, `INVALID_REQUEST`와 함께 아직 준비 중이라고 알린다.
+- 친구의 이름은 OpenAI로 보내지 않는다. 말한 이름과 닉네임을 서버에서 견주고, 글자가 다르면(“미나”와 `Mina`) 번호로 되묻는다.
+- 이미 이 방에 있는 친구면 초대하지 않고 그렇게 알린다.
 
 **되물은 뒤의 답**　“누구 소리를 줄일까요?”라고 물은 뒤에는 AI를 부르지 않고 규칙으로 답을 가려낸다. 말 전체가 번호, 이름, 취소일 때만 답이다.
 
@@ -632,14 +700,17 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 | 필드 | 값 |
 |---|---|
-| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `ORIGINAL_ON`, `ORIGINAL_OFF`, `INVITE_CODE`, `SET_TERM`, `NONE`(맞는 명령 없음) |
+| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `ORIGINAL_ON`, `ORIGINAL_OFF`, `INVITE_CODE`, `SET_TERM`, `CREATE_ROOM`, `LISTEN_LANGUAGE`, `INVITE_FRIEND`, `NONE`(맞는 명령 없음) |
 | `target` | `PLAYER`(한 사람), `UNSAID`(누구인지 말하지 않음. 언어만 말한 때도), `UNKNOWN`(모르는 이름이거나 둘 이상) |
 | `number` | 대상의 참여자 번호 |
 | `change` | `QUIETER`, `LOUDER`, `EXACT`. `SET_VOLUME`이 아니면 `null` |
 | `percent` | 말한 크기(%). 말하지 않았거나 `SET_VOLUME`이 아니면 `null` |
-| `language` | “일본어 원음”처럼 언어로 말했을 때 `KOREAN`, `ENGLISH`, `JAPANESE`, `CHINESE`. 나머지는 `null` |
+| `language` | “일본어 원음”처럼 언어로 말했을 때나 `LISTEN_LANGUAGE`에서 고른 언어. `KOREAN`, `ENGLISH`, `JAPANESE`, `CHINESE`. 나머지는 `null` |
 | `word` | `SET_TERM`에서 뜻을 말한 낱말. 명령에 그대로 있는 글자가 아니면 서버가 쓰지 않는다 |
 | `meaning` | `SET_TERM`에서 말한 뜻. 뜻을 말하지 않았으면 `null`이고 명령으로 보지 않는다 |
+| `friend` | `INVITE_FRIEND`에서 부를 친구의 이름. `word`처럼 명령에 그대로 있는 글자만 쓴다 |
+
+`CREATE_ROOM`이면 같은 문장으로 방 초안을 한 번 더 만든다. 하루 횟수도 한 번 더 센다. 워커가 기다리는 10초를 넘기지 않게 4초까지만 기다린다.
 
 되물을 때는 참여자 목록(`players`)만 다시 보내고, 번호마다 말로 부르는 이름을 받는다. 답할 차례에 한 말은 보내지 않는다. 첫 해석을 기다리는 사이에 동의를 거둔 사람이 있을 수 있어, 보내기 바로 전에 동의를 다시 확인한다.
 

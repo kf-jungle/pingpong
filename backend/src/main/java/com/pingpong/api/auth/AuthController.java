@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class AuthController {
     // 이메일 가입은 받는 정보가 달라 안내 문구와 버전을 따로 둔다.
-    private static final String EMAIL_NOTICE_VERSION = "account-email-v5";
+    private static final String EMAIL_NOTICE_VERSION = "account-email-v6";
 
     private final GoogleLogin google;
     private final MemberAccounts accounts;

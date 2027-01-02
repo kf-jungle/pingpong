@@ -113,6 +113,15 @@ sealed interface VoiceAnswer {
         return matched.isEmpty() && number.isEmpty() ? new NotAnswer() : new Picked(matched);
     }
 
+    /** 이름이 맞는 보기의 번호. "3"이라는 닉네임을 3번째로 읽지 않게 번호로는 찾지 않는다. */
+    static List<Integer> named(String text, List<Candidate> candidates) {
+        var said = simplify(text);
+        return candidates.stream()
+                .filter(it -> it.names().stream().anyMatch(name -> isName(said, name)))
+                .map(Candidate::number)
+                .toList();
+    }
+
     /** 저장해도 되면 참, 아니면 거짓. 답이 아니면 비어 있다. */
     static Optional<Boolean> readYesNo(String text) {
         var said = simplify(text);

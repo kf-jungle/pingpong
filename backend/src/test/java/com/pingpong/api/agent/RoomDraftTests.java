@@ -54,6 +54,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -101,7 +102,7 @@ class RoomDraftTests {
             db.update(
                     """
                     INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version)
-                    VALUES ('u_56', '플레이어', '0056', ?, 'account-v6')
+                    VALUES ('u_56', '플레이어', '0056', ?, 'account-v7')
                     ON CONFLICT (user_id) DO UPDATE SET ai_processing_consent = EXCLUDED.ai_processing_consent
                     """,
                     value);
@@ -256,6 +257,63 @@ class RoomDraftTests {
 
             verifyNoInteractions(ai);
         }
+
+        private ResultActions type(String text) throws Exception {
+            var body = json.createObjectNode().put("event_id", "e_1").put("text", text);
+            return mvc.perform(
+                            post("/api/v1/agent/messages")
+                                    .session(member())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body.toString()))
+                    .andExpect(status().isOk());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"배그 듀오", "/방 배그 듀오", "/room  배그 듀오 "})
+        @DisplayName("방 밖의 입력창은 문장이든 /방이든 초안을 만들어 확인을 기다린다")
+        void draftsFromHomeInput(String text) throws Exception {
+            answer("pubg", null, 2, null, "배그 듀오");
+
+            var response = type(text).andReturn().getResponse().getContentAsByteArray();
+
+            var shown = (ObjectNode) json.readTree(response);
+            var example = (ObjectNode) json.readTree(contract("message.create_room.response.json"));
+            assertThat(shown.without("command_id")).isEqualTo(example.without("command_id"));
+            verify(ai).ask(any(), anyString(), eq(Map.of("sentence", "배그 듀오")));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "/음량 민재 40, INVALID_REQUEST, 방에 들어간 뒤에 쓸 수 있어요.",
+            "/음량, INVALID_REQUEST, 방에 들어간 뒤에 쓸 수 있어요.",
+            "/방, INVALID_REQUEST, 이렇게 적어 주세요: /방 배그 듀오",
+            "/춤추기, COMMAND_NOT_FOUND, 그런 명령은 없어요.",
+        })
+        @DisplayName("방 밖에서 할 수 없는 슬래시 명령은 AI 를 부르지 않고 까닭을 알린다")
+        void explainsRoomOnlyCommands(String text, String code, String reason) throws Exception {
+            type(text)
+                    .andExpect(jsonPath("$.state").value("rejected"))
+                    .andExpect(jsonPath("$.code").value(code))
+                    .andExpect(jsonPath("$.text").value(reason));
+
+            verifyNoInteractions(ai);
+        }
+
+        @Test
+        @DisplayName("방 밖의 입력창에서도 동의와 AI 실패를 코드로 알린다")
+        void reportsHomeInputFailure() throws Exception {
+            when(ai.ask(any(), anyString(), anyMap()))
+                    .thenThrow(new ApiException(ErrorCode.AI_FAILED));
+            type("한 판")
+                    .andExpect(jsonPath("$.state").value("failed"))
+                    .andExpect(jsonPath("$.code").value("AI_FAILED"));
+
+            consent(false);
+            type("한 판")
+                    .andExpect(jsonPath("$.state").value("rejected"))
+                    .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"))
+                    .andExpect(jsonPath("$.text").value((Object) null));
+        }
     }
 
     @Nested
@@ -338,7 +396,7 @@ class RoomDraftTests {
         @DisplayName("회원의 방 초안과 초대 문구를 합쳐 세고, 하루 횟수를 다 쓰면 AI 를 부르지 않는다")
         void sharesDailyLimitWithDraft() throws Exception {
             db.update(
-                    "INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version) VALUES ('u_56', '플레이어', '0056', true, 'account-v6')");
+                    "INSERT INTO users (user_id, nickname, tag, ai_processing_consent, ai_processing_version) VALUES ('u_56', '플레이어', '0056', true, 'account-v7')");
             try {
                 db.update(
                         "UPDATE participants SET user_id = 'u_56', guest_id = NULL WHERE participant_id = 'p_56'");

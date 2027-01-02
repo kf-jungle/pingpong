@@ -30,8 +30,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 9 | 친구 · DM | 15 | - | - | - | 15 |  |
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 13 | - | 13 |  |
-| 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 80 | 41 | 22 | - | 143 |  |
+| 12 | AI 에이전트 | - | 3 | 6 | - | 9 |  |
+|  | **합계** | 80 | 43 | 22 | - | 145 |  |
 
 **인증 표기**
 
@@ -450,11 +450,13 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ## 12. AI 에이전트
 
-1/6 필수 음성 명령은 팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정이다. 호출과 확인은 내부 HTTP 및 WebSocket을 사용한다. 아래 표는 브라우저 REST 경로만 센다. 음성 명령의 처리는 §14와 AI 인터페이스 §5·7을 따른다.
+1/6 필수 음성 명령은 팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정이다. 호출과 확인은 내부 HTTP 및 WebSocket을 사용한다. 아래 표는 브라우저 REST 경로만 센다. 음성 명령의 처리는 §14와 AI 인터페이스 §5·7을, 입력창 명령은 [AI 인터페이스 §7](ai-interface.md#typed-command)을 따른다.
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P1 | POST | `/agent/messages` | 입력창·슬래시 명령 요청. 방 밖에서도 가능. 결과는 `agent.reply` | User / Participant |
+| P1 | POST | `/rooms/{room_id}/agent/messages` | 방 안의 입력창·슬래시 명령. 게스트도 가능. 응답은 `agent.reply`의 `data`와 같음 | Participant |
+| P1 | POST | `/agent/messages` | 방 밖의 입력창·슬래시 명령(방 만들기). 응답은 위와 같음 | User |
+| P1 | GET | `/agent/commands` | 지금 쓸 수 있는 슬래시 명령의 목록과 네 언어의 이름 | Public |
 | P2 | POST | `/rooms/{room_id}/transcripts` | 대화 기록 시작 (전원 동의 필요) | Host |
 | P2 | DELETE | `/rooms/{room_id}/transcripts/current` | 기록 중지·삭제 | Participant |
 | P2 | POST | `/bots` | 봇 등록, 토큰 발급 | User |
@@ -504,7 +506,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v6"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v7"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티

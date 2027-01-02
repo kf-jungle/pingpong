@@ -304,13 +304,13 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 
 ## 4. 에이전트 이벤트
 
-**P0 · 1/6**　팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정에 필요한 확인·응답·제어 이벤트만 우선 적용한다. 명령과 응답은 요청자에게만 전달한다. 호출부터 확인·종료까지 팀 통역음과 자막에 내보내지 않는다. 명령하는 원음은 [막지 않는다](ai-interface.md#voice-command-scope). 다른 명령의 구현 시기는 별도로 관리한다.
+**P0 · 1/6**　팀원별 음량 조절, 원음 청취 전환, 방 코드 조회, 방 전용 용어 교정에 필요한 확인·응답·제어 이벤트를 먼저 적용했다. 방 만들기, 듣는 언어, 친구 초대도 같은 이벤트를 쓴다. 명령과 응답은 요청자에게만 전달한다. 호출부터 확인·종료까지 팀 통역음과 자막에 내보내지 않는다. 명령하는 원음은 [막지 않는다](ai-interface.md#voice-command-scope). 다른 명령의 구현 시기는 별도로 관리한다.
 
-방 안에서 요청하면 `/ws/rooms/{room_id}`, 그 밖에서는 `/ws/me` 사용. 요청한 사람에게만 전송.
+방 안에서 요청하면 `/ws/rooms/{room_id}` 사용. 요청한 사람에게만 전송. 방 밖에서는 [입력창 요청](ai-interface.md#typed-command)의 응답으로만 알린다.
 
 | 방향 | 이벤트 | 용도 | `data` |
 |---|---|---|---|
-| S→C | `agent.confirm_request` | 실행해도 되는지 확인 요청 | `command_id`, `name`, `values` |
+| S→C | `agent.confirm_request` | 실행해도 되는지 확인 요청 | `command_id`, `name`, `values`, `text` |
 | C→S | `agent.confirm` | 확인 응답 (`yes` / `no`) | `command_id`, `answer` |
 | S→C | `agent.reply` | 처리 결과, 되묻기 | `command_id`, `state`, `name`, `values`, `code`, `text` |
 | S→C | `client.command` | 브라우저가 실행할 명령 | `command_id`, `name`, `args` |
@@ -323,6 +323,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `agent.confirm_request` | `command_id` | string | O | 명령 ID | 명세 |
 | `agent.confirm_request` | `name` | string | O | 명령 이름 | 명세 |
 | `agent.confirm_request` | `values` | object | O | 확인 화면에 표시할 값. 명령마다 다름 | 명세 |
+| `agent.confirm_request` | `text` | string | O | 확인하는 질문. 음성으로 들려주는 말과 같음 | 현재 구현 |
 | `agent.confirm` | `command_id` | string | O | 명령 ID | 명세 |
 | `agent.confirm` | `answer` | string | O | `yes`, `no` | 명세 |
 | `agent.reply` | `command_id` | string | O | 명령 ID | 명세 |
@@ -379,7 +380,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
         "translations": {
           "en": "knocked"
         }
-      }
+      },
+      "text": "눕혔다를 기절시켰다로 통역할까요?"
     }
   },
   {
@@ -515,10 +517,37 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 
 [예시](../../contracts/websocket/agent.reply.room_code.json). 방장이 아니면 `rejected`, `FORBIDDEN`이고 코드는 보내지 않는다.
 
+**듣는 언어**: "영어로 들을래"
+
+`client.command`의 `args.listen_lang`(string)에 바꿀 언어를 보낸다. 브라우저는 통역 설정 버튼과 같은 `PATCH /rooms/{room_id}/settings/interpretation`으로 저장하고 결과를 보낸다. 언어를 말하지 않았으면 `clarifying`으로 되묻는다. [예시](../../contracts/websocket/client.command.set_listen_lang.json)
+
+`client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
+**방 만들기**: "배그 듀오 방 만들어 줘"
+
+`agent.confirm_request`의 `values`와 `client.command`의 `args`가 같다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `name` | string | O | 방 이름 | 현재 구현 |
+| `game` | string | O | 게임 키. 말하지 않았으면 먼저 되묻는다 | 현재 구현 |
+| `map` | string 또는 null | O | 맵 키 | 현재 구현 |
+| `capacity` | integer 또는 null | O | 정원 | 현재 구현 |
+| `visibility` | string 또는 null | O | `public`, `private` | 현재 구현 |
+
+- 말하지 않은 값은 `null`이고 화면이 방 만들기와 같은 기본값을 채워 확인 창에 보여 준다.
+- 승인하면 `client.command`가 온다. 브라우저는 받았다고 먼저 알리고, 지금 방에서 나간 뒤 `POST /rooms`로 만든다. `request_id`는 `command_id`에서 만들어 여러 탭이 함께 실행해도 방은 하나다.
+- 방을 만들지 못하면 채운 값을 방 만들기 화면에 그대로 옮긴다.
+- 예시: [확인 요청](../../contracts/websocket/agent.confirm_request.create_room.json), [실행](../../contracts/websocket/client.command.create_room.json)
+
+**친구 초대**: "미나 초대해 줘"
+
+서버가 실행하므로 `client.command`가 없다. `agent.confirm_request`와 `agent.reply`의 `values`는 친구의 `nickname`(string)과 `tag`(string)다. [예시](../../contracts/websocket/agent.confirm_request.invite_friend.json). 지금은 [꺼 둔 명령](ai-interface.md#shared-command)이다.
+
 - 확인 요청은 화면과 음성 두 가지로 전달. 음성으로 읽어 주는 답은 워커가 요청자에게만 재생 (**AI 인터페이스 명세서** 5·7장)
 - 방 코드 조회의 답은 `agent.reply`의 `values.room_code`로 요청자에게만 전송
 - 브라우저는 같은 `command_id`를 한 번만 실행. 다시 받으면 앞의 결과를 재전송
-- 여러 탭에서 확인 요청이 보이면 먼저 도착한 응답만 처리
+- 여러 탭에서 확인 요청이 보이면 먼저 도착한 응답만 처리. 답이 늦었으면 `cancelled`, `CONFIRM_EXPIRED`
 - `client.command_result`가 오지 않으면 완료로 표시하지 않음 (`RESULT_UNKNOWN`)
 - `state`는 `done`, `clarifying`, `needs_confirm`, `rejected`, `cancelled`, `failed`. 의미는 **AI 인터페이스 명세서** 참고
 

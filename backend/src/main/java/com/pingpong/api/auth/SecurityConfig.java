@@ -201,7 +201,8 @@ class SecurityConfig {
                                         "/api/v1/invites/{code}",
                                         "/api/v1/server-invites/{code}",
                                         "/api/v1/games",
-                                        "/api/v1/glossary")
+                                        "/api/v1/glossary",
+                                        "/api/v1/agent/commands")
                                 .permitAll()
                                 .requestMatchers(
                                         HttpMethod.POST,

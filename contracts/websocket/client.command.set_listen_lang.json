@@ -1,0 +1,10 @@
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_8",
+    "name": "set_listen_lang",
+    "args": {
+      "listen_lang": "en"
+    }
+  }
+}

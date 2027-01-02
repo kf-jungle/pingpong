@@ -140,8 +140,9 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `command_id` | string | 필수 | 상철 | W28·W29와 연결 |
-| `name` | string | 필수 | 상철 | 용어 변경은 `upsert_room_glossary` |
-| `values` | [proposal](#proposal) | 필수 | 상철 | 사용자가 확인할 변경 전후 값 |
+| `name` | string | 필수 | 상철 | 용어 변경은 `upsert_room_glossary`. 방 만들기와 친구 초대는 [이벤트 명세](../websocket.md) 참고 |
+| `values` | object | 필수 | 상철 | 사용자가 확인할 값. 용어 변경은 [proposal](#proposal) |
+| `text` | string | 필수 | 상철 | 확인하는 질문 |
 
 <a id="proposal"></a>
 
@@ -192,8 +193,8 @@
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `command_id` | string | 필수 | 상철 | W31과 연결 |
-| `name` | string | 필수 | 상철 | `set_volume`, `set_muted`, `set_original_audio` 중 하나 |
-| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume), [음소거](#mute), [원음](#original) 사용 |
+| `name` | string | 필수 | 상철 | `set_volume`, `set_muted`, `set_original_audio`, `set_listen_lang`, `create_room` 중 하나 |
+| `args` | object | 필수 | 상철 | 이름에 따라 [음량](#volume), [음소거](#mute), [원음](#original) 사용. 듣는 언어와 방 만들기는 [이벤트 명세](../websocket.md) 참고 |
 
 <a id="volume"></a>
 

@@ -89,7 +89,7 @@ class UtteranceCheckTests {
                 """
                 INSERT INTO users (user_id, nickname, tag, ai_processing_consent,
                     ai_processing_changed_at, ai_processing_version)
-                VALUES ('u_39', '화자', '0039', true, now() - interval '1 hour', 'account-v6')
+                VALUES ('u_39', '화자', '0039', true, now() - interval '1 hour', 'account-v7')
                 """);
         join("p_39", "u_39", null, 1, "ko");
         join("p_40", null, "g_40", 2, "zh");
@@ -245,7 +245,7 @@ class UtteranceCheckTests {
 
         // 다시 동의한 뒤에 도착했어도 동의하기 전에 한 말이다.
         db.update(
-                "UPDATE users SET ai_processing_version = 'account-v6', ai_processing_changed_at = now() - interval '10 minutes' WHERE user_id = 'u_39'");
+                "UPDATE users SET ai_processing_version = 'account-v7', ai_processing_changed_at = now() - interval '10 minutes' WHERE user_id = 'u_39'");
         keep(Instant.now().minus(Duration.ofMinutes(20)));
         assertThat(redis.hasKey(KEY)).isFalse();
         keep(Instant.now());
@@ -286,7 +286,7 @@ class UtteranceCheckTests {
                 Instant.now());
         assertThat(redis.hasKey(KEY)).isFalse();
 
-        agree("p_40", "room-entry-v6");
+        agree("p_40", "room-entry-v7");
         utterances.keep(
                 guest,
                 "u_9",

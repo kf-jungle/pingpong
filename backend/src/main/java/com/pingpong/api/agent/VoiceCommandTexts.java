@@ -5,7 +5,9 @@ import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.room.RoomParticipantResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** 명령한 사람에게 들려주고 보여 줄 말. 명령한 언어로 답한다. 게임 중에 들으므로 짧게 쓴다. */
@@ -65,6 +67,19 @@ final class VoiceCommandTexts {
             case JA -> "同じ名前の人がいます。番号で答えてください。" + list(people, "%d番、%s", "。") + "。";
             case ZH -> "有同名的玩家，请说编号。" + list(people, "%d号，%s", "；") + "。";
         };
+    }
+
+    /** 글로 물을 때는 누구를 고를 수 있는지 함께 보여 준다. 말로 물을 때는 길어서 읽지 않는다. */
+    static String askWithList(Lang lang, String question, List<RoomParticipantResponse> people) {
+        return question
+                + " "
+                + SharedCommandTexts.numbered(
+                        lang,
+                        people.stream()
+                                .map(it ->
+                                        new SharedCommandTexts.Numbered<>(
+                                                it.number(), it.nickname()))
+                                .toList());
     }
 
     private static String list(
@@ -149,7 +164,21 @@ final class VoiceCommandTexts {
         };
     }
 
-    private static String languageName(Lang lang, Lang spoken) {
+    /** 네 언어로 부르는 이름과 언어 코드 가운데 하나를 적었으면 그 언어 */
+    static Optional<Lang> findLanguage(String written) {
+        return Stream.of(Lang.values())
+                .filter(it -> languageNames(it).stream().anyMatch(written::equalsIgnoreCase))
+                .findFirst();
+    }
+
+    static List<String> languageNames(Lang spoken) {
+        return Stream.concat(
+                        Stream.of(Lang.values()).map(it -> languageName(it, spoken)),
+                        Stream.of(spoken.name()))
+                .toList();
+    }
+
+    static String languageName(Lang lang, Lang spoken) {
         return switch (lang) {
             case KO ->
                     switch (spoken) {
