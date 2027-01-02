@@ -129,3 +129,16 @@ def test_japanese_vehicle() -> None:
     assert korean_callout("車に乗ってください。", "ja") == "차에 타세요"
     assert korean_callout("車から降りるな", "ja") == "차에서 내리지 마세요"
     assert korean_callout("車に乗ってください？", "ja") is None
+
+
+def test_japanese_condition() -> None:
+    """조건을 금지로 오인하거나 실제 금지 지시를 긍정으로 전달하지 않는다."""
+    assert consistent("車に乗るなら急いで", "차에 탈 거면 서둘러", "ja", "ko")
+    assert not consistent("車に乗るなら急いで", "차에 타지 마세요", "ja", "ko")
+    assert consistent("車に乗るな！", "차에 타지 마세요", "ja", "ko")
+
+
+def test_japanese_prohibition() -> None:
+    """도주 금지 명령의 부정이 사라지면 거절한다."""
+    assert not consistent("逃げるな", "도망쳐", "ja", "ko")
+    assert consistent("逃げるな！", "도망치지 마", "ja", "ko")

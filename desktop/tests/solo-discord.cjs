@@ -10,6 +10,17 @@ async function check() {
   });
   const web = win.webContents;
   const run = (js) => web.executeJavaScript(js);
+  async function waitFor(condition) {
+    await run(`new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("화면 갱신 시간 초과")), 2000);
+      function check() {
+        if (!(${condition})) return setTimeout(check, 10);
+        clearTimeout(timeout);
+        resolve(true);
+      }
+      check();
+    })`);
+  }
   const requests = [];
   ipcMain.on("game:request", (_, request) => requests.push(request));
   await win.loadFile(join(folder, "game.html"));
@@ -43,6 +54,15 @@ async function check() {
   assert.equal(cfg.volume, 0);
   assert.ok(cfg.spoken && cfg.voice_gain > 0);
   web.send("game:update", { kind: "running" });
+  for (const code of ["TRANSLATION", "LANGUAGE", "UNCERTAIN", "LATE"]) {
+    web.send("game:update", { kind: "caption", text: "뒤에 적", lag: 100 });
+    await waitFor('el("caption").textContent === "뒤에 적"');
+    web.send("game:update", { kind: "skip", code });
+    await waitFor('el("skips").textContent.includes("건")');
+    await waitFor('!el("caption").textContent && !el("lag").textContent');
+  }
+  web.send("game:update", { kind: "caption", text: "왼쪽", lag: 200 });
+  await waitFor('el("caption").textContent === "왼쪽"');
   await run('el("stop").click()');
   assert.equal(requests.shift().kind, "stop");
   web.send("game:update", { kind: "stopped" });

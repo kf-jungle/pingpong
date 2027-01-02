@@ -12,13 +12,14 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
     powerMonitor = new EventEmitter();
   const win = new EventEmitter(),
     web = new EventEmitter(),
+    updates = [],
     jobs = [];
   const folder = join(__dirname, "solo");
   Object.assign(web, {
     mainFrame: {},
     getURL: () => pathToFileURL(join(folder, "game.html")).href,
     isDestroyed: () => false,
-    send: () => {},
+    send: (_, data) => updates.push(data.kind),
   });
   Object.assign(win, {
     webContents: web,
@@ -79,6 +80,7 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
       inputs: [{ index: 0, name: "BlackHole 2ch" }],
       outputs: [{ index: 1, name: "Headset" }],
     });
+    jobs[0].emit("close");
     const base = {
       kind: "start",
       mode: "live",
@@ -125,6 +127,14 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
     assert.equal(listen.stdin.read(), null);
     powerMonitor.emit("lock-screen");
     assert.equal(listen.killed, true);
+    send(base);
+    assert.equal(jobs.length, 2);
+    assert.equal(updates.at(-1), "running");
+    emit({ kind: "caption", text: "늦은 자막" });
+    listen.emit("exit");
+    assert.equal(updates.at(-1), "running");
+    listen.emit("close");
+    assert.equal(updates.at(-1), "stopped");
     send({
       ...base,
       mode: "discord",
@@ -140,8 +150,42 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
       volume: 0,
     });
     assert.equal(jobs.length, 3);
-    send({ kind: "stop" });
+    win.emit("unresponsive");
     assert.equal(jobs.at(-1).killed, true);
+    jobs.at(-1).emit("close");
+    assert.equal(updates.at(-1), "stopped");
+    send(base);
+    assert.equal(jobs.length, 3);
+    win.emit("responsive");
+    send(base);
+    assert.equal(jobs.length, 4);
+    send({ kind: "stop" });
+    send({ kind: "stop" });
+    send(base);
+    assert.equal(jobs.length, 4);
+    assert.equal(jobs.at(-1).killed, true);
+    jobs.at(-1).emit("close");
+    send(base);
+    emit({ kind: "error", code: "ENGINE" });
+    send(base);
+    assert.equal(jobs.length, 5);
+    jobs.at(-1).emit("close");
+    assert.equal(updates.at(-1), "error");
+    send(base);
+    emit({ kind: "finished" });
+    send(base);
+    assert.equal(jobs.length, 6);
+    jobs.at(-1).emit("close");
+    assert.equal(updates.at(-1), "finished");
+    send(base);
+    web.emit("did-start-loading");
+    send({ kind: "devices" });
+    assert.equal(jobs.length, 7);
+    jobs.at(-1).emit("close");
+    assert.equal(jobs.length, 8);
+    assert.equal(JSON.parse(jobs.at(-1).stdin.read().toString()).kind, "devices");
+    jobs.at(-1).emit("close");
+    assert.equal(updates.at(-1), "error");
   } finally {
     host.close();
   }

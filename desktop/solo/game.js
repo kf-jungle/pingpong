@@ -144,7 +144,7 @@ window.game.subscribe((m) => {
     el("stop").textContent = "다시 듣기 설정";
     el("state").textContent = "재생 완료";
     document.body.dataset.phase = "";
-    if (!el("lag").textContent)
+    if (!el("lag").textContent && !skipped && !unknown)
       el("caption").textContent = "통역할 말을 찾지 못했습니다.";
   } else if (started && m.kind === "running") {
     document.body.dataset.phase = "live";
@@ -164,6 +164,7 @@ window.game.subscribe((m) => {
     el("caption").textContent = m.text;
     el("lag").textContent = "감지한 말끝부터 통역 준비까지 " + m.lag + "ms";
   } else if (started && m.kind === "skip") {
+    el("caption").textContent = el("lag").textContent = "";
     if (m.code === "LANGUAGE") unknown++;
     else skipped++;
     el("skips").textContent = [

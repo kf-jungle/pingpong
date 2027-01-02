@@ -33,6 +33,8 @@ function openGame() {
   const web = win.webContents;
   limit(web, () => false);
   let child = null,
+    closing = null,
+    responsive = true,
     timer,
     devices = null,
     file = null,
@@ -55,32 +57,37 @@ function openGame() {
       original = null;
     }
   }
-  function close() {
+  function close(result = null) {
     compact(false);
     clearTimeout(timer);
-    if (!child) return;
-    const old = child;
-    child = null;
-    old.stdin.destroy();
-    old.kill("SIGKILL");
+    if (!child) {
+      if (result) send(result);
+      return;
+    }
+    // 종료 요청 이후에도 close 전까지는 장치와 표준 입출력을 사용 중일 수 있다.
+    if (closing) {
+      closing.rescan = false;
+      closing.result = result;
+      return;
+    }
+    closing = { result };
+    child.stdin.destroy();
+    child.kill("SIGKILL");
   }
   function stop() {
-    close();
-    send({ kind: "stopped" });
+    close({ kind: "stopped" });
   }
   function fail(code = "ENGINE") {
-    close();
-    send({ kind: "error", code });
+    close({ kind: "error", code });
   }
   function run(config) {
-    close();
     const { file: bin, args } = paths(app.isPackaged, process.resourcesPath);
     if (!app.isPackaged) args[1] = join(__dirname, "entry.py");
     args.splice(-1, 0, "--game");
     const job = spawn(bin, args, options());
     child = job;
     function error() {
-      if (child === job) fail();
+      if (child === job && !closing) fail();
     }
     function arm(ms) {
       clearTimeout(timer);
@@ -89,24 +96,38 @@ function openGame() {
     arm(120000);
     for (const stream of [job, job.stdin, job.stdout])
       stream.on("error", error);
-    job.once("close", error);
+    job.once("close", () => {
+      clearTimeout(timer);
+      child = null;
+      const result = closing
+        ? closing.result
+        : { kind: "error", code: "ENGINE" };
+      const rescan = closing?.rescan;
+      closing = null;
+      if (rescan && responsive && !web.isDestroyed()) {
+        devices = null;
+        return run({ kind: "devices" });
+      }
+      if (result?.kind === "devices") devices = result;
+      if (result) send(result);
+      compact(false);
+    });
     let buffer = "";
     job.stdout.setEncoding("utf8");
     job.stdout.on("data", (chunk) => {
-      if (child !== job) return;
+      if (child !== job || closing) return;
       buffer += chunk;
       const lines = buffer.split("\n");
       buffer = lines.pop();
       if (buffer.length > 32768) return error();
       for (const line of lines) {
-        if (child !== job) return;
+        if (child !== job || closing) return;
         try {
           const data = JSON.parse(line);
           if (data.kind === "devices" && config.kind === "devices") {
-            devices = data;
-            close();
+            return close(data);
           } else if (data.kind === "error" || data.kind === "finished") {
-            close();
+            return close(data);
           } else if (
             ["running", "level", "caption", "skip"].includes(data.kind) &&
             config.kind === "start"
@@ -145,6 +166,12 @@ function openGame() {
     )
       return;
     if (config?.kind === "stop") return stop();
+    if (!responsive) return;
+    if (closing) {
+      // 새로고침한 문서의 장치 조회만 미룬다. 수신 시작 요청은 재사용하지 않는다.
+      if (!closing.result && config?.kind === "devices") closing.rescan = true;
+      return;
+    }
     if (config?.kind === "compact" && child) return compact(config.on === true);
     if (child || choosing) return;
     if (config?.kind === "devices") {
@@ -209,7 +236,14 @@ function openGame() {
   }
   ipcMain.on("game:request", request);
   for (const name of ["suspend", "lock-screen"]) powerMonitor.on(name, stop);
-  web.on("did-start-loading", close);
+  win.on("unresponsive", () => {
+    responsive = false;
+    stop();
+  });
+  win.on("responsive", () => {
+    responsive = true;
+  });
+  web.on("did-start-loading", () => close());
   web.once("did-finish-load", () => {
     if (app.isPackaged) {
       const base =
