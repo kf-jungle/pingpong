@@ -275,7 +275,10 @@ def test_skip_and_expired_waiting_do_not_block_next(queued_mix: GameMix) -> None
     mix.push(QUIET, lambda: 1.1)
     mix.active.set_exception(Skip("TRANSLATION"))
     mix.poll(2.5)
-    assert [call.args[0]["code"] for call in mix.emit.call_args_list] == ["TRANSLATION", "LATE"]
+    assert [call.args[0] for call in mix.emit.call_args_list] == [
+        dict(kind="skip", code="TRANSLATION"),
+        dict(kind="skip", code="LATE"),
+    ]
     mix.active.set_result(("다음", np.ones(STEP)))
     mix.poll(2.6)
     mix.emit.assert_called_with(dict(kind="caption", text="다음", lag=1600))
@@ -339,3 +342,24 @@ def test_voice_normalization() -> None:
             normalize(24000, invalid)
     audio = normalize(24000, np.sin(np.arange(24000) / 8))
     assert audio.dtype == np.float32 and len(audio) > 47000 and abs(audio).max() < 0.6
+
+
+@pytest.mark.parametrize("device_only", [False, True])
+def test_waiting_skip_keeps_playing_caption(queued_mix: GameMix, device_only: bool) -> None:
+    mix = queued_mix
+    # 첫 합성음이 처리기나 장치에 남아 있을 때 대기 한도를 넘긴다.
+    mix.segments.push.return_value = [(end, np.ones(STEP)) for end in (0, 0.1, 0.2)]
+    mix.push(QUIET, lambda: 0.3)
+    mix.active.set_result(("첫째", np.ones(STEP)))
+    mix.poll(0.4)
+    if device_only:
+        mix.tts = np.empty(0, "f")
+        mix.queued = True
+    mix.segments.push.return_value = [(0.5, np.ones(STEP))] * 2
+    mix.push(QUIET, lambda: 0.6)
+    mix.emit.assert_called_with(dict(kind="skip", code="LATE", keepCaption=True))
+    mix.tts = np.empty(0, "f")
+    mix.queued = False
+    mix.active.set_exception(Skip("TRANSLATION"))
+    mix.poll(0.7)
+    mix.emit.assert_called_with(dict(kind="skip", code="TRANSLATION"))

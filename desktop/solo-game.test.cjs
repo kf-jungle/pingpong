@@ -190,3 +190,46 @@ test("동의한 게임 입력과 헤드셋만 엔진에 넘기고 화면 잠금 
     host.close();
   }
 });
+
+test("대기 발화를 버려도 재생 중인 자막과 지연은 유지하고 다음 실패는 지운다", () => {
+  const fields = new Map();
+  function field(id) {
+    if (!fields.has(id))
+      fields.set(id, {
+        textContent: "",
+        selectedOptions: [{ text: "" }],
+        replaceChildren() {},
+        setAttribute() {},
+        querySelector: () => ({}),
+        focus() {},
+      });
+    return fields.get(id);
+  }
+  let emit;
+  vm.runInNewContext(readFileSync(join(__dirname, "solo/game.js"), "utf8"), {
+    document: {
+      getElementById: field,
+      addEventListener() {},
+      body: { dataset: {}, classList: { remove() {} } },
+    },
+    window: { game: { request() {}, subscribe: (fn) => (emit = fn) } },
+  });
+  field("start").disabled = false;
+  field("start").onclick();
+  emit({ kind: "running" });
+  emit({ kind: "caption", text: "첫째", lag: 250 });
+  emit({ kind: "skip", code: "LATE", keepCaption: true });
+  assert.equal(field("caption").textContent, "첫째");
+  assert.match(field("lag").textContent, /250ms/);
+  assert.match(field("skips").textContent, /1건/);
+  emit({ kind: "skip", code: "TRANSLATION" });
+  assert.equal(field("caption").textContent, "");
+  assert.equal(field("lag").textContent, "");
+  assert.match(field("skips").textContent, /2건/);
+  emit({ kind: "caption", text: "다음", lag: 400 });
+  assert.equal(field("caption").textContent, "다음");
+  assert.match(field("lag").textContent, /400ms/);
+  emit({ kind: "stopped" });
+  assert.equal(field("caption").textContent, "");
+  assert.equal(field("lag").textContent, "");
+});

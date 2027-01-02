@@ -174,6 +174,10 @@ class GameMix:
                     self.queue.reserve(job)
                 except Full:
                     self.queue.drop_oldest_waiting()
-                    self.emit(dict(kind="skip", code="LATE"))
+                    # 대기열 초과는 이미 출력 중인 합성음과 무관하다.
+                    event: dict[str, str | bool] = dict(kind="skip", code="LATE")
+                    if len(self.tts) or self.queued:
+                        event["keepCaption"] = True
+                    self.emit(event)
                     self.queue.reserve(job)
         self.poll(now())

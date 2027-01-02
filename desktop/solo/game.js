@@ -114,7 +114,7 @@ function finish(message, code) {
   el("state").textContent = message;
   el("notice").hidden = !code;
   el("notice").textContent = code ? errors[code] || errors.ENGINE : "";
-  el("caption").textContent = "";
+  el("caption").textContent = el("lag").textContent = "";
   update();
   if (code) el("notice").scrollIntoView({ block: "nearest" });
 }
@@ -164,7 +164,8 @@ window.game.subscribe((m) => {
     el("caption").textContent = m.text;
     el("lag").textContent = "감지한 말끝부터 통역 준비까지 " + m.lag + "ms";
   } else if (started && m.kind === "skip") {
-    el("caption").textContent = el("lag").textContent = "";
+    if (m.keepCaption !== true)
+      el("caption").textContent = el("lag").textContent = "";
     if (m.code === "LANGUAGE") unknown++;
     else skipped++;
     el("skips").textContent = [
