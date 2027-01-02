@@ -23,7 +23,7 @@ class ScheduledDelivery {
         this.messages = messages;
     }
 
-    record Due(UUID id, int revision) {}
+    record Due(UUID id, int revision, String author) {}
 
     private final AtomicBoolean running = new AtomicBoolean();
 
@@ -46,10 +46,11 @@ class ScheduledDelivery {
         var batch =
                 db.sql(
                                 """
-                                SELECT scheduled_id,revision FROM scheduled_messages WHERE state='pending' AND send_at<=now()
+                                SELECT scheduled_id,revision,author_id FROM scheduled_messages WHERE state='pending' AND send_at<=now()
                                 ORDER BY send_at,scheduled_id LIMIT 32
                                 """)
-                        .query((rs, i) -> new Due(rs.getObject(1, UUID.class), rs.getInt(2)))
+                        .query((rs, i) ->
+                                new Due(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3)))
                         .list();
         for (var due : batch) {
             try {
@@ -64,6 +65,7 @@ class ScheduledDelivery {
     void deliver(Due due) {
         try {
             tx.executeWithoutResult(status -> {
+                ScheduledMessages.lockGroupBeforeReservation(db, due.id(), due.author());
                 var locked =
                         db.sql(
                                         """

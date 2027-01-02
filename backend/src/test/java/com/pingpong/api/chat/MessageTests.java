@@ -416,20 +416,23 @@ class MessageTests {
                                     "INSERT INTO server_moderation(server_id,user_id,banned_at) VALUES ('s_41','u_b',now())")
                             .update();
                     var response = http.sendAsync(send, HttpResponse.BodyHandlers.discarding());
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                    while (!db.sql(
-                                    "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
-                            .query(Boolean.class)
-                            .single()) {
-                        assertThat(response.isDone()).isFalse();
-                        assertThat(System.nanoTime()).isLessThan(deadline);
-                        java.util.concurrent.locks.LockSupport.parkNanos(
-                                TimeUnit.MILLISECONDS.toNanos(20));
-                    }
+                    awaitBlocked(response);
                     return response;
                 });
         assertThat(pending.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(403);
         assertThat(call(a, "c_41", null, 200).get("items").size()).isZero();
+    }
+
+    private void awaitBlocked(Future<?> response) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!db.sql(
+                        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))")
+                .query(Boolean.class)
+                .single()) {
+            assertThat(response.isDone()).isFalse();
+            assertThat(System.nanoTime()).isLessThan(deadline);
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
     }
 
     private JsonNode chatApi(String cookie, String method, String path, Object body, int expected)
@@ -647,6 +650,62 @@ class MessageTests {
         assertThat(rest.toString()).doesNotContain(cursor);
         assertThat(search(b, "server=s_41&q=match&until=2027-01-02T15:00:00Z").size()).isZero();
         chatApi(b, "GET", "messages/search?server=s_41&channel=c_42&q=match", null, 403);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("그룹 마지막 참여자의 퇴장 중 발송·수정은 예약을 잠그지 않고 기다린다")
+    void lastMemberLeavesDuringSchedule(boolean edit) throws Exception {
+        db.sql("INSERT INTO channels(channel_id,type) VALUES ('group_41','group')").update();
+        db.sql("INSERT INTO dm_members(channel_id,user_id) VALUES ('group_41','u_a')").update();
+        var id = reserve(a, "group_41", reservation("later"));
+        var changes = new HashMap<>(reservation("changed"));
+        changes.put("revision", 1);
+        if (!edit) dueNow();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending =
+                    tx.execute(status -> {
+                        // DmRepository.lock과 동일한 잠금을 잡고 마지막 참여자가 나가는 과정을 재현한다.
+                        db.sql(
+                                        """
+                                        SELECT 1 FROM channels c JOIN dm_members m USING(channel_id)
+                                        WHERE c.channel_id='group_41' AND m.user_id='u_a' FOR UPDATE OF c,m
+                                        """)
+                                .query(Integer.class)
+                                .single();
+                        db.sql("DELETE FROM dm_members WHERE channel_id='group_41'").update();
+                        var task =
+                                executor.submit(() -> {
+                                    if (edit)
+                                        chatApi(
+                                                a,
+                                                "PATCH",
+                                                "me/scheduled-messages/" + id,
+                                                changes,
+                                                404);
+                                    else delivery.tick();
+                                    return null;
+                                });
+                        awaitBlocked(task);
+                        // 대화방 삭제의 CASCADE가 예약을 즉시 잠글 수 있어야 한다.
+                        db.sql(
+                                        "SELECT 1 FROM scheduled_messages WHERE channel_id='group_41' FOR UPDATE NOWAIT")
+                                .query(Integer.class)
+                                .single();
+                        assertThat(
+                                        db.sql("DELETE FROM channels WHERE channel_id='group_41'")
+                                                .update())
+                                .isOne();
+                        return task;
+                    });
+            pending.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(
+                        db.sql(
+                                        "SELECT count(*) FROM scheduled_messages WHERE channel_id='group_41'")
+                                .query(Integer.class)
+                                .single())
+                .isZero();
     }
 
     @ParameterizedTest

@@ -166,9 +166,24 @@ class ScheduledMessages {
                 .list();
     }
 
+    // 마지막 참여자가 나가면 대화방을 잠근 뒤 예약까지 삭제한다. 수정·발송도 같은 순서를 지킨다.
+    // 서버 채널과 1:1 대화는 기존 권한 검사의 잠금 순서를 유지한다.
+    static void lockGroupBeforeReservation(JdbcClient db, UUID id, String author) {
+        db.sql(
+                        """
+                        SELECT 1 FROM channels c JOIN scheduled_messages r USING (channel_id)
+                        WHERE r.scheduled_id=? AND r.author_id=? AND c.type='group'
+                        FOR KEY SHARE OF c
+                        """)
+                .params(id, author)
+                .query(Integer.class)
+                .optional();
+    }
+
     @Transactional
     public Reservation edit(String user, UUID id, Draft d) {
         lockAuthor(user);
+        lockGroupBeforeReservation(db, id, user);
         var item =
                 db.sql(
                                 """
