@@ -23,7 +23,10 @@ export function Panel({
     return (
       <div className="pg-s web-content">
         <div className="web-empty">
-          <p>신고할 메시지나 회원 옆의 깃발 버튼을 눌러 주세요.</p>
+          <p>
+            메시지 옆의 더보기(···)에서 ‘신고’를 선택하거나 회원 옆의 깃발
+            버튼을 눌러 주세요.
+          </p>
           <p>
             서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
             신고’를 선택할 수 있어요.

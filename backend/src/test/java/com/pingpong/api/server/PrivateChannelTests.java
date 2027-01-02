@@ -671,12 +671,23 @@ class PrivateChannelTests {
                 VALUES ('s_105p','c_105_text','write','role_105_staff',false,true)
                 """);
         call(minjae, "POST", "/channels/" + TEXT + "/messages", message, 201);
+        var second =
+                "{\"client_message_id\":\"%s\",\"text\":\"지울 글\"}".formatted(UUID.randomUUID());
+        var erased =
+                call(minjae, "POST", "/channels/" + TEXT + "/messages", second, 201)
+                        .required("message_id")
+                        .asString();
+        call(minjae, "DELETE", "/channels/" + TEXT + "/messages/" + erased, null, 204);
+        var original =
+                "SELECT count(*) FROM deleted_message_contents WHERE message_id='" + erased + "'";
+        assertThat(count(original)).isPositive();
         run(
                 "INSERT INTO notification_overrides(user_id,server_id,channel_id,mode) VALUES ('u_105_minjae','s_105p','c_105_text','MUTE')");
         var tables =
                 List.of(
                         "messages",
                         "channel_message_heads",
+                        "pending_message_deletions",
                         "notification_overrides",
                         "channel_permission_settings",
                         "channel_permission_grants");
@@ -693,6 +704,7 @@ class PrivateChannelTests {
                     .as(table)
                     .isZero();
         }
+        assertThat(count(original)).isZero();
         assertThat(names(detail(owner), "channels")).containsExactlyInAnyOrder("운영진", "모두의 음성");
         call(owner, "DELETE", "/channels/" + TEXT, null, 403);
         call(minjae, "GET", "/channels/" + TEXT + "/messages", null, 403);
