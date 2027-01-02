@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable, Set
 from dataclasses import dataclass, field, replace
 from math import isfinite
@@ -28,6 +29,11 @@ _HEAVY_BACKLOG_SECONDS = 3.0
 # 받은 소리를 다 들려주고도 이 시간 동안 뒷부분이 오지 않으면 합성이 끊긴 것으로 본다.
 # 합성 서버는 2초 분량씩 묶어 보내므로 조각 사이의 간격으로 판단하지 않는다.
 _STALL_SECONDS = 2.0
+
+
+def priority_key(is_urgent: bool, sequence: int, segment_seq: int = 0) -> tuple[int, int, int]:
+    """같은 화자의 앞말을 보호한 뒤, 남은 후보를 긴급도·발화·구간 순으로 비교한다."""
+    return (0 if is_urgent else 1, sequence, segment_seq)
 
 
 class Synthesizer(Protocol):
@@ -118,6 +124,9 @@ class _Listener:
         self.failed = False
         self.changed = asyncio.Event()
         self.playing: dict[str, tuple[_Clip, asyncio.Task[None]]] = {}
+        # playing에 등록된 뒤에도 배속 변환 중이면 아직 송출 전이다.
+        self.started: set[int] = set()
+        self._skip_fallback: set[int] = set()
         self.task: asyncio.Task[None] | None = None
 
     def set_language(self, sequence: int, language: str | None) -> None:
@@ -189,13 +198,18 @@ class _Listener:
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._run())
 
-    def cancel(self, matches: Callable[[_Clip], bool]) -> None:
+    def cancel(self, matches: Callable[[_Clip], bool], *, pending_only: bool = False) -> None:
         for number, clip in list(self.pending.items()):
             if matches(clip):
                 del self.pending[number]
                 self.put(number, None)
         for clip, task in self.playing.values():
-            if matches(clip):
+            if not matches(clip):
+                continue
+            if pending_only and clip.request.sequence in self.started:
+                # 진행 중인 통역은 유지하되 이후 실패해도 원음을 다시 시작하지 않는다.
+                self._skip_fallback.add(clip.request.sequence)
+            else:
                 task.cancel()
 
     def stop(self) -> None:
@@ -210,6 +224,7 @@ class _Listener:
         # 같은 화자의 앞말이 합성·재생 중이면 그 화자만 기다린다. 아직 화자를
         # 모르는 번호는 순서를 뒤집지 않도록 기존 누락 번호 대기 규칙을 따른다.
         busy = set(self.playing)
+        best: tuple[int, int, int] | None = None
         number = self.next_sequence
         while True:
             if number in self.reserved:
@@ -220,9 +235,15 @@ class _Listener:
                 if clip.original and any(item.original for item, _ in self.playing.values()):
                     busy.add(speaker)
                 if speaker not in busy:
-                    return number
+                    # 앞의 일반 발화를 보류해도 같은 화자의 뒤 긴급 발화는 앞지르지 않는다.
+                    busy.add(speaker)
+                    rank = priority_key(clip.request.is_urgent and clip.original is None, number)
+                    if best is None or rank < best:
+                        best = rank
+                    if rank[0] == 0:
+                        return number
             elif number not in self.skipped:
-                return None
+                return best[1] if best is not None else None
             number += 1
 
     async def _send(self, clip: _Clip) -> None:
@@ -236,7 +257,11 @@ class _Listener:
             queue_depth=len(self.pending),
         ) as trace:
             trace.mark("dequeued_at_ms")
-            await self._send_clip(clip)
+            try:
+                await self._send_clip(clip)
+            finally:
+                self.started.discard(clip.request.sequence)
+                self._skip_fallback.discard(clip.request.sequence)
             trace.fields.setdefault(
                 "outcome",
                 "accepted" if "first_frame_accepted_at_ms" in trace.fields else "unconfirmed",
@@ -246,6 +271,7 @@ class _Listener:
         request = clip.request
         if clip.original is not None:
             if clip.original.permits(self.listener_id, request):
+                self.started.add(request.sequence)
                 await clip.original.sink(self.listener_id, request, clip.pcm)
             return
         # 밀린 말은 버리지 않고 음높이를 유지한 채 따라잡는다.
@@ -267,20 +293,23 @@ class _Listener:
                 pcm = await asyncio.to_thread(speed_up_speech, pcm, 1.35)
             elif queued and waited >= _CATCH_UP_SECONDS:
                 pcm = await asyncio.to_thread(speed_up_speech, pcm, 1.15)
+        self.started.add(request.sequence)
         await self.sink(self.listener_id, request, pcm)
 
     async def _send_stream(self, clip: _Clip, speech: SpeechStream) -> None:
         original = clip.fallback
         # 차례가 왔을 때 이미 합성에 실패했으면 잘린 통역음을 들려주지 않고 원음만 보낸다.
         if not speech.failed:
+            self.started.add(clip.request.sequence)
             await self.sink(self.listener_id, clip.request, speech)
-            if not speech.failed:
+            if not speech.failed or clip.request.sequence in self._skip_fallback:
                 return
             # 앞부분만 들은 문장은 원음으로 처음부터 다시 들려준다. 방금까지 듣던 말이므로
             # 오래된 원음을 막는 마감은 적용하지 않는다.
             if original:
                 original = replace(original, play_before=float(monotonic() + 1))
         if original and original.permits(self.listener_id, clip.request):
+            self.started.add(clip.request.sequence)
             await original.sink(self.listener_id, clip.request, original.pcm)
 
     def _finished(self, task: asyncio.Task[None]) -> None:
@@ -412,6 +441,7 @@ class RoomPlayback:
         self._replacements: set[asyncio.Task[TtsResult | None]] = set()
         self._listeners: dict[str, _Listener] = {}
         self._jobs: dict[tuple[int, str], _Job] = {}
+        self._ready_to_render: list[tuple[TtsRequest, asyncio.Future[None]]] = []
         self._closed = False
         self._output_failed = False
         self._add_listeners(snapshot, next_sequence)
@@ -561,6 +591,49 @@ class RoomPlayback:
 
     def cancel(self, utterance_id: str) -> None:
         self._cancel(lambda request: request.utterance_id == utterance_id)
+
+    def is_pending(self, utterance_id: str) -> bool:
+        """등록한 합성부터 마지막 청자의 송출 종료까지 조회한다. 기기 재생 확인은 제외한다."""
+        if not isinstance(utterance_id, str) or not utterance_id.strip():
+            return False
+        if any(
+            job.listeners and job.request.utterance_id == utterance_id and not job.announced
+            for job in self._jobs.values()
+        ):
+            return True
+        for listener in self._listeners.values():
+            if any(clip.request.utterance_id == utterance_id for clip in listener.pending.values()):
+                return True
+            if any(
+                clip.request.utterance_id == utterance_id
+                and not task.done()
+                and not task.cancelling()
+                for clip, task in listener.playing.values()
+            ):
+                return True
+        return False
+
+    def cancel_pending(self, utterance_id: str) -> None:
+        """등록된 대상 중 송출 전인 청자만 건너뛴다. 번역 중인 대상은 워커가 처리한다."""
+        if not isinstance(utterance_id, str) or not utterance_id.strip():
+            return
+        for listener in self._listeners.values():
+            listener.cancel(lambda c: c.request.utterance_id == utterance_id, pending_only=True)
+        for job in self._jobs.values():
+            if not job.listeners or job.request.utterance_id != utterance_id:
+                continue
+            sequence = job.request.sequence
+            # 청자들이 공유하는 합성이므로 한 명이라도 송출 중이면 합성기를 멈추지 않는다.
+            sending = []
+            for listener in job.listeners:
+                if sequence in listener.started:
+                    sending.append(listener)
+                else:
+                    listener.put(sequence, None)
+            job.listeners = sending
+            if not sending:
+                job.ready = None
+                self._retire(job)
 
     def cancel_speaker(self, participant_id: str) -> None:
         """화자의 연결이나 마이크가 끊기면 재생 중이거나 기다리던 그 사람의 말을 모두 버린다."""
@@ -811,6 +884,22 @@ class RoomPlayback:
                 return replace(request, voice_sample_id=None)
         return replace(request, voice_sample_id=None)
 
+    def _dispatch_ready(self) -> None:
+        # 같은 루프 차례에 준비된 요청만 정렬한다. 응답을 기다리거나 병렬 수를 줄이지 않는다.
+        queues: dict[str, deque[tuple[TtsRequest, asyncio.Future[None]]]] = {}
+        for request, ready in sorted(self._ready_to_render, key=lambda pair: pair[0].sequence):
+            if not ready.done():
+                queues.setdefault(request.participant_id, deque()).append((request, ready))
+        self._ready_to_render.clear()
+        while queues:
+            queue = min(
+                queues.values(), key=lambda q: priority_key(q[0][0].is_urgent, q[0][0].sequence)
+            )
+            request, ready = queue.popleft()
+            ready.set_result(None)
+            if not queue:
+                del queues[request.participant_id]
+
     async def _render(
         self, request: TtsRequest, start: float
     ) -> tuple[TtsRequest, TtsResult, bytes]:
@@ -872,6 +961,11 @@ class RoomPlayback:
                 raise TimeoutError
             async with asyncio.timeout(budget) as limit:
                 request = await self._select_voice(request)
+                ready = loop.create_future()
+                if not self._ready_to_render:
+                    loop.call_soon(self._dispatch_ready)
+                self._ready_to_render.append((request, ready))
+                await ready
                 # 조회기가 취소 신호를 무시한 경우에도 복제나 기본음 합성을 시작하지 않는다.
                 job = self._jobs.get((request.sequence, request.target_lang))
                 if not job or job.task is not task or not job.listeners or task.cancelling():
