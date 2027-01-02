@@ -30,7 +30,7 @@ flowchart TB
 
 ## B2 · 다른 화자의 말까지 취소하지 않으려면
 
-[분담안](../architecture/interpretation/01-roles.md#directive)대로 상철이 확정 원문을, 지호의 [워커](../../ai-worker/interpretation/worker.py)가 직전 발화 후보를 제공하고, 영민의 [판별 함수](../../ai-worker/interpretation/directive.py)가 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 워커 연결은 끝났고 판별 규칙은 영민이 만들고 있습니다. 규칙이 들어오기 전에는 기본 함수가 모든 말을 일반 번역으로 돌려줍니다. [설계와 확인 결과](../features/PP-43.md).
+[분담안](../architecture/interpretation/01-roles.md#directive)대로 상철이 확정 원문을, 지호의 [워커](../../ai-worker/interpretation/worker.py)가 직전 발화 후보를 제공하고, 영민의 [판별 함수](../../ai-worker/interpretation/directive.py)가 번역 전에 긴급·취소 여부와 대상 ID를 정합니다. 판별 규칙은 한국어와 영어만 지원하고, 다른 언어는 모두 일반 번역으로 돌려줍니다. [설계와 확인 결과](../features/PP-43.md).
 
 ```mermaid
 sequenceDiagram
@@ -49,7 +49,9 @@ sequenceDiagram
  Note over W,P: u1의 순번을 바로 닫아 u2가 기다리지 않음
 ```
 
-**세 명이 합의할 사항**　재생 중인 말은 취소라고 판별됐고 대상 ID가 직전 발화와 같을 때만 끊습니다(영민 확인 전). 긴급 발화가 번역 대기, 합성 대기, 현재 재생 중 어디까지 앞설지 정합니다. “취소하지 말고 계속 가자”는 취소 신호가 되면 안 됩니다.
+**정한 것**　재생 중인 말은 명시적인 취소이고 대상 ID가 직전 발화와 같을 때만 끊습니다(2027-01-02 지호·영민).
+
+**합의할 사항**　“취소”라고 하지 않고 “아니야, 진입하지 마”처럼 고쳐 말한 경우에도 재생 중인 앞말을 끊을지 정합니다. 지금은 끊습니다. 긴급 발화가 번역 대기, 합성 대기, 현재 재생 중 어디까지 앞설지 정합니다. “취소하지 말고 계속 가자”는 취소 신호가 되면 안 됩니다.
 
 <a id="d1"></a>
 
