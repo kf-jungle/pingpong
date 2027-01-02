@@ -56,7 +56,7 @@ export function TermForm({
   /** 이 방에서 쓰는 언어 */
   roomLangs: readonly Lang[];
   /** 지금 방에 있는 사람. 나도 들어 있다. */
-  people: readonly { participantId: string; nickname: string }[];
+  people: readonly Person[];
   /** 빈칸으로 저장을 눌렀다. */
   tried: boolean;
   busy?: "saving" | "removing" | "previewing";
@@ -329,6 +329,8 @@ export function TermForm({
   );
 }
 
+type Person = { participantId: string; number: number; nickname: string };
+
 /** 별명을 누구에게 붙일지 지금 방에 있는 사람 중에서 고른다. */
 function AliasOwner({
   people,
@@ -338,8 +340,8 @@ function AliasOwner({
   disabled,
   onChange,
 }: {
-  people: readonly { participantId: string; nickname: string }[];
-  owner?: { participantId: string; nickname: string };
+  people: readonly Person[];
+  owner?: Person;
   /** 고치기 전에 이 별명으로 부르던 사람의 닉네임 */
   current?: string;
   tried: boolean;
@@ -354,7 +356,12 @@ function AliasOwner({
         name="alias_owner"
         options={people.map((it) => ({
           value: it.participantId,
-          text: it.nickname,
+          // 닉네임이 같은 사람이 있으면 방 번호로 가린다.
+          text: people.some(
+            (other) => other !== it && other.nickname === it.nickname,
+          )
+            ? `${it.number}번 ${it.nickname}`
+            : it.nickname,
         }))}
         value={owner?.participantId ?? ""}
         disabled={disabled}

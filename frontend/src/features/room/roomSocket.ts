@@ -255,7 +255,9 @@ export function createRoomSocket(options: RoomSocketOptions): RoomSocketHandle {
     },
     send(type, data) {
       // 인증을 마치기 전에 보내면 서버가 첫 메시지로 읽고 연결을 거절한다.
-      if (!socket || socket !== authenticated) return false;
+      // 닫히는 중인 연결은 보낸 것을 알리지 않고 버린다.
+      if (!socket || socket !== authenticated || socket.readyState !== 1)
+        return false;
       socket.send(JSON.stringify({ type, data }));
       return true;
     },

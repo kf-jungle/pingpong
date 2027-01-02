@@ -1093,7 +1093,7 @@ class VoiceCommandTests {
         understandsTerm("눕혔다", "기절");
         translates(() -> {});
         // 해석에 한 번 쓰고 나면 번역 세 개 가운데 둘만 만들 수 있다.
-        for (var i = 0; i < 97; i++) quota.use("u_44");
+        quota.use("u_44", 97);
 
         var response = say("눕혔다는 기절이야");
 
@@ -1101,6 +1101,29 @@ class VoiceCommandTests {
         assertThat(screen.stream().map(it -> it.path("type").asString()))
                 .doesNotContain("agent.confirm_request");
         verify(ai, times(0)).ask(any(), any(), any());
+        // 만들지 못한 번역은 세지 않아, 한 번이면 되는 명령은 아직 쓸 수 있다.
+        quota.use("u_44", 2);
+    }
+
+    @Test
+    @DisplayName("해석하는 동안 동의를 거뒀으면 용어를 번역하려고 보내지 않는다")
+    void doesNotTranslateAfterConsentIsWithdrawn() throws Exception {
+        openGlossary();
+        translates(() -> {});
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    db.update(
+                            "UPDATE users SET ai_processing_consent = false WHERE user_id = 'u_44'");
+                    return Optional.of(new TermCommand("눕혔다", "기절"));
+                });
+
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+
+        var notice = notices.poll(5, TimeUnit.SECONDS);
+        assertThat(notice.at("/data/command_id").asString()).isEqualTo(id);
+        verify(ai, times(0)).ask(any(), any(), any());
+        assertOutcome(say("응", id), "cancelled", "CONFIRM_EXPIRED");
+        assertThat(savedTerms()).isEmpty();
     }
 
     @Test

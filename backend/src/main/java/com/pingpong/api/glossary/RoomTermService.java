@@ -35,16 +35,14 @@ public class RoomTermService {
      * 어떤 말에 지금 쓰는 번역과 뜻
      *
      * @param translations 기본 용어까지 합친 번역
-     * @param inRoom 방에서 등록한 용어. 없으면 null 이다.
+     * @param meaning 방에서 쓴 뜻. 별명이면 그 사람의 닉네임이다.
+     * @param stored 방에 저장한 그대로의 용어. 없으면 null 이다.
      */
-    record Current(String game, Map<Lang, String> translations, @Nullable RoomTerm inRoom) {
-
-        /** 방에서 쓴 뜻. 별명이면 그 사람의 닉네임이다. */
-        @Nullable String meaning() {
-            if (inRoom == null) return null;
-            return inRoom.aliasOf() == null ? inRoom.meaning() : inRoom.aliasOf().nickname();
-        }
-    }
+    record Current(
+            String game,
+            Map<Lang, String> translations,
+            @Nullable String meaning,
+            @Nullable RoomTerm stored) {}
 
     /**
      * 같은 용어인지 가르는 기준. 워커({@code terms_between})처럼 띄어쓰기와 대소문자를 무시한다.
@@ -172,9 +170,20 @@ public class RoomTermService {
         var room = findRoom(roomId);
         var registered = visible(roomId, room.game());
         var applied = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
-        var inRoom = find(registered, key).orElse(null);
+        var meaning =
+                find(registered, key)
+                        .map(it -> it.aliasOf() == null ? it.meaning() : it.aliasOf().nickname())
+                        .orElse(null);
         return new Current(
-                room.game(), applied == null ? Map.of() : toLangs(applied.translations()), inRoom);
+                room.game(),
+                applied == null ? Map.of() : toLangs(applied.translations()),
+                meaning,
+                findStored(roomId, room.game(), key).orElse(null));
+    }
+
+    /** 별명을 주인의 지금 닉네임으로 바꾸지 않는다. 주인이 들어오거나 나가도 용어가 바뀐 것은 아니다. */
+    private Optional<RoomTerm> findStored(String roomId, String game, Key key) {
+        return find(ofGame(roomTerms.findAll(roomId), game), key);
     }
 
     private static Optional<RoomTerm> find(List<RoomTerm> terms, Key key) {
@@ -241,8 +250,7 @@ public class RoomTermService {
         var room = lockRoom(me);
         requireSameGame(request.game(), room.game());
         var key = Key.of(code(request.sourceLang()), request.sourceText());
-        var now = find(visible(me.roomId(), room.game()), key);
-        if (!now.equals(Optional.ofNullable(seen))) {
+        if (!findStored(me.roomId(), room.game(), key).equals(Optional.ofNullable(seen))) {
             throw new ApiException(ErrorCode.TERM_CONFLICT);
         }
         return save(me, request, room);
@@ -304,10 +312,14 @@ public class RoomTermService {
         } else {
             var old = existing.get();
             // 이 게임의 용어를 모두 쓰게 바꾸면, 그동안 이 용어에 가려져 있던 모든 게임용 용어를 대신한다.
+            // 별명을 용어로 바꾸면, 별명에 가려져 있던 이 게임의 용어를 대신한다. 남겨 두면 방금 저장한 것이 거꾸로 가려진다.
+            var uncovers = old.aliasOf() != null && aliasOf == null;
             var replaced =
                     all.stream()
                             .filter(term -> !term.termId().equals(old.termId()))
-                            .filter(term -> Objects.equals(term.game(), game))
+                            .filter(term ->
+                                    Objects.equals(term.game(), game)
+                                            || uncovers && room.game().equals(term.game()))
                             .filter(term -> Key.of(term.entry()).equals(key))
                             .toList();
             // 지우는 용어에만 있던 번역과 뜻은 옮겨 담는다. 화면에 나오지 않던 것이라 사용자는 사라진 줄 모른다.

@@ -1438,6 +1438,8 @@ test("팀원 별명은 사람만 고르고, 번역은 서버가 닉네임으로 
     participants: {
       p_1: person("p_1", 1, "나"),
       p_2: person("p_2", 2, "Alex"),
+      p_3: person("p_3", 3, "밤티"),
+      p_4: person("p_4", 4, "밤티"),
     },
   });
   try {
@@ -1460,6 +1462,9 @@ test("팀원 별명은 사람만 고르고, 번역은 서버가 닉네임으로 
     expect(screen.getByText("누구인지 골라 주세요.")).toBeTruthy();
     expect(saves()).toHaveLength(0);
 
+    // 닉네임이 같은 두 사람을 가려서 고를 수 있다.
+    expect(screen.getByRole("radio", { name: "3번 밤티" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "4번 밤티" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Alex" }));
     submit();
     await waitFor(() => expect(saves()).toHaveLength(1));

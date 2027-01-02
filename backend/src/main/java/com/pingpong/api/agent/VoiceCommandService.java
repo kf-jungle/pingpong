@@ -329,6 +329,13 @@ class VoiceCommandService {
 
     private void translate(PendingCommands.Held held, Confirmation confirmation) {
         try {
+            // 해석을 기다리는 동안 동의를 거두거나 나갔을 수 있어 보내기 바로 전에 다시 확인한다.
+            var me = confirmation.me();
+            if (!participation
+                    .findAgreed(me.roomId(), Instant.now())
+                    .contains(me.participantId())) {
+                throw new ApiException(ErrorCode.CONSENT_REQUIRED);
+            }
             var translations = terms.translate(confirmation.draft());
             confirmation.translations().complete(translations);
             if (pending.isWaiting(held)) showDraft(confirmation, translations);

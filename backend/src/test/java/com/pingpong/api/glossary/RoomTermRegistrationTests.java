@@ -860,6 +860,61 @@ class RoomTermRegistrationTests {
         assertThat(service.visibleEntries(ROOM, null))
                 .singleElement()
                 .satisfies(it -> assertThat(it.aliasOf()).isNotNull());
+
+        // 별명을 용어로 바꾸면 가려져 있던 이 게임의 용어가 방금 저장한 것을 가리지 않는다.
+        var changed =
+                send(
+                        "POST",
+                        """
+                        {"source_text": "찬영", "source_lang": "ko", "translations": {"en": "compliment"}}
+                        """);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(service.visibleEntries(ROOM, null))
+                .singleElement()
+                .satisfies(it -> assertThat(it.translations()).containsEntry("en", "compliment"));
+    }
+
+    @Test
+    @DisplayName("말로 고치는 사이 별명의 주인이 닉네임을 바꿔 들어와도 거절하지 않는다")
+    void ignoresOwnerRenameWhileAsking() throws Exception {
+        db.update("INSERT INTO users (user_id, nickname, tag) VALUES ('u_alias', '친구', '2301')");
+        try {
+            db.update(
+                    """
+                    INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations,
+                        alias_nickname, alias_user_id)
+                    SELECT ?, participant_id, NULL, '찬영', 'ko', '{"en": "옛 닉네임"}', '옛 닉네임', 'u_alias'
+                    FROM participants WHERE room_id = ? LIMIT 1
+                    """,
+                    ROOM,
+                    ROOM);
+            joinAsGuest("p_friend");
+            var me = new RoomParticipant(ROOM, "p_friend");
+            var seen = service.findCurrent(ROOM, "찬영", Lang.KO);
+            assertThat(seen.meaning()).isEqualTo("옛 닉네임");
+            db.update(
+                    "UPDATE participants SET user_id = 'u_alias', guest_id = NULL WHERE participant_id = 'p_friend'");
+
+            var saved =
+                    service.registerSpoken(
+                            me,
+                            new RegisterTermRequest(
+                                    "찬영",
+                                    Lang.KO,
+                                    "칭찬",
+                                    Map.of(Lang.EN, "praise"),
+                                    null,
+                                    null,
+                                    seen.game(),
+                                    null),
+                            seen.stored());
+
+            assertThat(saved.term().meaning()).isEqualTo("칭찬");
+        } finally {
+            db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
+            db.update("DELETE FROM participants WHERE participant_id = 'p_friend'");
+            db.update("DELETE FROM users WHERE user_id = 'u_alias'");
+        }
     }
 
     @Test

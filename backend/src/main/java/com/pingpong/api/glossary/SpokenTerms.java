@@ -24,16 +24,14 @@ public class SpokenTerms {
      * 저장해도 되는지 물을 내용
      *
      * @param oldMeaning 지금 방에서 쓰는 뜻. 없으면 null 이다.
-     * @param oldTranslations 물을 때의 번역
-     * @param inRoom 물을 때 방에 있던 용어. 답을 기다리는 사이 다른 사람이 뜻이나 쓰는 곳만 바꿨어도 덮어쓰지 않게 통째로 비교한다.
+     * @param stored 물을 때 방에 있던 용어. 답을 기다리는 사이 다른 사람이 뜻이나 쓰는 곳만 바꿨어도 덮어쓰지 않게 통째로 비교한다.
      */
     public record Draft(
             String sourceText,
             Lang sourceLang,
             String meaning,
             @Nullable String oldMeaning,
-            Map<Lang, String> oldTranslations,
-            @Nullable RoomTerm inRoom,
+            @Nullable RoomTerm stored,
             String game) {}
 
     private static final int MAX_TEXT = 100;
@@ -67,17 +65,14 @@ public class SpokenTerms {
                 participation
                         .findPersonId(me.roomId(), me.participantId())
                         .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
-        for (var to : Lang.values()) {
-            if (to != sourceLang) quota.use(personId);
-        }
+        quota.use(personId, Lang.values().length - 1);
         var current = terms.findCurrent(me.roomId(), sourceText, sourceLang);
         return new Draft(
                 sourceText,
                 sourceLang,
                 meaning,
                 current.meaning(),
-                current.translations(),
-                current.inRoom(),
+                current.stored(),
                 current.game());
     }
 
@@ -119,11 +114,11 @@ public class SpokenTerms {
                                 draft.sourceLang(),
                                 draft.meaning(),
                                 translations,
-                                draft.oldTranslations(),
+                                null,
                                 null,
                                 draft.game(),
                                 null),
-                        draft.inRoom());
+                        draft.stored());
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.UPSERT, saved.term());
     }
 }
