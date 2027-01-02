@@ -51,6 +51,7 @@ test.each([
       identity: speaker.participantId,
       isAgent: false,
       isSpeaking: false,
+      getTrackPublication: () => undefined,
       setVolume: original,
     } as unknown as RemoteParticipant);
 
@@ -225,6 +226,7 @@ test("마이크 테스트 동안 원음과 통역음을 끄고 종료하면 현�
     identity: speaker.participantId,
     isAgent: false,
     isSpeaking: false,
+    getTrackPublication: () => undefined,
     setVolume: original,
   } as unknown as RemoteParticipant);
   const translation = vi.fn();
@@ -286,6 +288,7 @@ function groupCall(others = [speaker, ja, zh]) {
       get isSpeaking() {
         return speaking.has(id);
       },
+      getTrackPublication: () => undefined,
       setVolume: originals[id],
     } as unknown as RemoteParticipant);
   }

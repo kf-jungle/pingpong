@@ -199,17 +199,13 @@ export function createLiveCall(
       const person = room.remoteParticipants.get(watching);
       // 완전히 다시 연결할 때 SDK는 명단을 비운 뒤에 상태를 바꾼다. 정말 나갔는지는 그 뒤에 확인한다.
       if (!person) queueMicrotask(endWatchIfLeft);
-      else if (!person.isScreenShareEnabled) {
-        watching = undefined;
-        syncShare(person);
-      }
+      else if (!person.isScreenShareEnabled) watching = undefined;
     }
     for (const participant of room.remoteParticipants.values()) {
       if (participant.isAgent) continue;
-      if (participant.isScreenShareEnabled) {
-        shares.push(participant.identity);
-        syncShare(participant);
-      }
+      if (participant.isScreenShareEnabled) shares.push(participant.identity);
+      // 영상 없이 공유 소리만 올라와 있어도 보지 않으면 받지 않는다.
+      syncShare(participant);
       const speakLang = speakLangs.get(participant.identity);
       // 언어를 모르는 사람은 통역되는지 알 수 없으므로 원음을 들려준다.
       const translate =
