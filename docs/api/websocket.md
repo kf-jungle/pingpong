@@ -467,7 +467,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 }
 ```
 
-**원음 청취 전환**: "일본어 원음도 같이 들려줘"
+**원음 청취 전환**: "알렉스 원음도 같이 들려줘"
 
 `client.command`의 `args`
 
@@ -476,6 +476,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `args.lang` | string | O | 원음을 들을 언어 | 명세 |
 | `args.on` | boolean | O | 원음 청취 여부 | 명세 |
 
+사람을 말한 명령도 서버가 그 사람의 언어로 바꿔 보낸다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
 ```json
 {
   "type": "client.command",
@@ -483,7 +485,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
     "command_id": "cmd_4",
     "name": "set_original_audio",
     "args": {
-      "lang": "ja",
+      "lang": "en",
       "on": true
     }
   }

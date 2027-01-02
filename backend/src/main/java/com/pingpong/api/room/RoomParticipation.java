@@ -56,6 +56,19 @@ public class RoomParticipation {
                 .list();
     }
 
+    /** 지금 참여 중인 사람이 통역을 듣는 언어 */
+    public Optional<Lang> findListenLang(String roomId, String participantId) {
+        return jdbc.sql(
+                        """
+                        SELECT listen_lang FROM participants
+                        WHERE room_id = ? AND participant_id = ? AND left_at IS NULL
+                        """)
+                .params(roomId, participantId)
+                .query(String.class)
+                .optional()
+                .map(it -> Lang.valueOf(it.toUpperCase(Locale.ROOT)));
+    }
+
     /** 지금 참여 중인 사람의 회원 ID 또는 게스트 ID. 방을 옮겨도 같다. */
     public Optional<String> findPersonId(String roomId, String participantId) {
         return jdbc.sql(

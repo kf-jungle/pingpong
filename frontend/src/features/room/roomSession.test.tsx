@@ -125,6 +125,7 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "utterance.reported.json",
     "client.command.json",
     "client.command.mute.json",
+    "client.command.original.json",
     "agent.reply.json",
   ]) {
     expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
@@ -1049,6 +1050,45 @@ test("음성 명령으로 음소거하고, 해제하면 원래 음량으로 돌�
     { data: { command_id: "cmd_4", ok: true, values: null, code: null } },
     { data: { command_id: "cmd_5", ok: false, code: "NOT_FOUND" } },
   ]);
+});
+
+test("음성 명령으로 통역해서 듣는 언어의 원음을 함께 듣고 끈다", async () => {
+  const { socket, results } = await startCommands();
+  const play = loadContract("websocket/client.command.original.json");
+  const volumes = () => roomCall.useRoomCall.getState().originalVolumes;
+
+  act(() => socket.emitMessage(play));
+  expect(volumes()).toEqual({ en: 30 });
+
+  act(() =>
+    socket.emitMessage(play.replace("cmd_4", "cmd_5").replace("true", "false")),
+  );
+  expect(volumes()).toEqual({ en: 0 });
+  expect(results()).toMatchObject([
+    { data: { command_id: "cmd_4", ok: true, values: null, code: null } },
+    { data: { command_id: "cmd_5", ok: true, values: null, code: null } },
+  ]);
+});
+
+test("원음만 듣는 중이면 원음 명령을 실행하지 않고 그렇다고 알린다", async () => {
+  const { socket, results } = await startCommands();
+  const { useRoomCall } = roomCall;
+  useRoomCall.setState({ originalOnly: true, originalVolumes: { en: 40 } });
+
+  act(() =>
+    socket.emitMessage(
+      loadContract("websocket/client.command.original.json").replace(
+        "true",
+        "false",
+      ),
+    ),
+  );
+
+  expect(useRoomCall.getState().originalVolumes).toEqual({ en: 40 });
+  expect(results()).toMatchObject([
+    { data: { ok: false, values: null, code: "INVALID_REQUEST" } },
+  ]);
+  useRoomCall.setState({ originalOnly: false, originalVolumes: {} });
 });
 
 test("결과를 소리로 듣지 않기로 하면 서버에 함께 알린다", async () => {

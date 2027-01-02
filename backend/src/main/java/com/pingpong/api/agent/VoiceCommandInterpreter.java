@@ -32,7 +32,22 @@ class VoiceCommandInterpreter {
         SET_VOLUME,
         MUTE,
         UNMUTE,
+        ORIGINAL_ON,
+        ORIGINAL_OFF,
         NONE
+    }
+
+    enum Language {
+        KOREAN(Lang.KO),
+        ENGLISH(Lang.EN),
+        JAPANESE(Lang.JA),
+        CHINESE(Lang.ZH);
+
+        private final Lang lang;
+
+        Language(Lang lang) {
+            this.lang = lang;
+        }
     }
 
     enum Target {
@@ -56,7 +71,8 @@ class VoiceCommandInterpreter {
             Optional<Target> target,
             Optional<Integer> number,
             Optional<Change> change,
-            Optional<Integer> percent) {}
+            Optional<Integer> percent,
+            Optional<Language> language) {}
 
     /** 모델이 채울, 말로 부르는 이름 */
     record SpokenNames(List<SpokenName> players) {}
@@ -83,19 +99,26 @@ class VoiceCommandInterpreter {
             them. During a call, "turn it down" or "too loud" without saying whose sound is about \
             a player too. MUTE when they want to stop hearing one player completely, such as \
             "mute" or "turn off the sound", even for a moment. UNMUTE when they want to hear that \
-            player again, such as "unmute" or "turn the sound back on". NONE for everything else: \
-            talk to teammates, questions, all players at once, the gamer's own microphone, or a \
-            sound the command names that is not a player, such as the game or the music.
-            target: PLAYER when the command gives the number of one listed player, or a name that \
-            sounds like the nickname of exactly one of them. UNSAID when it does not say who. \
-            UNKNOWN when it says a name that does not sound like any nickname on the list, or fits \
-            more than one. Never choose the closest player for a name that sounds different.
-            number: the number of that player. Only for PLAYER.
+            player again, such as "unmute" or "turn the sound back on". Players who speak another \
+            language are heard through an interpreted voice. ORIGINAL_ON when the gamer wants to \
+            hear the real, original voice together with it, ORIGINAL_OFF when they no longer want \
+            the original voice. NONE for everything else: talk to teammates, questions, all \
+            players at once, the gamer's own microphone, turning the interpretation itself off or \
+            on, hearing only the original instead of the interpretation, or a sound the command names that is not a player, such as the game or the music.
+            target: whose sound or voice the command is about, for every action except NONE. \
+            PLAYER when the command gives the number of one listed player, or a name that sounds \
+            like the nickname of exactly one of them. UNSAID when it names nobody, also when it \
+            names only a language. UNKNOWN only when it says a name that does not sound like any \
+            nickname on the list, or fits more than one. Never choose the closest player for a \
+            name that sounds different.
+            number: the number of that player from the list. Always fill it for PLAYER, otherwise null.
             change: only for SET_VOLUME. QUIETER or LOUDER. EXACT when the command gives the final level, such as "set \
             it to 50" or "back to normal", which is 100.
             percent: only for SET_VOLUME. For QUIETER and LOUDER, the new level compared with the current one, and only \
             when the command says how much: "half" is 50, "twice as loud" is 200, "down by 20 \
-            percent" is 80. For EXACT, the final level from 0 to 200. null when it does not say.\
+            percent" is 80. For EXACT, the final level from 0 to 200. null when it does not say.
+            language: only for ORIGINAL_ON and ORIGINAL_OFF, when the command names a language, such \
+            as "the Japanese original", instead of a player.\
             """;
 
     private static final String NAME_INSTRUCTIONS =
@@ -130,18 +153,38 @@ class VoiceCommandInterpreter {
                         INSTRUCTIONS.formatted(lang.englishName()),
                         Map.of("command", text, "players", players(others, agreed)),
                         TIMEOUT);
-        var target = reading.target().orElse(Target.UNKNOWN);
         return change(reading)
                 .map(change ->
                         new PlayerCommand(
-                                change,
-                                reading.number()
-                                        .filter(it ->
-                                                target == Target.PLAYER
-                                                        && others.stream()
-                                                                .anyMatch(p ->
-                                                                        p.number().equals(it))),
-                                target == Target.UNSAID));
+                                change, number(reading, others), leavesPlayerUnsaid(reading)));
+    }
+
+    private static Optional<Integer> number(Reading reading, List<RoomParticipantResponse> others) {
+        var language = language(reading);
+        if (language.isPresent()) {
+            // 원음은 언어마다 켜므로 그 언어를 쓰는 사람 아무나 대상으로 삼으면 된다.
+            var spoken = language.get().lang;
+            return others.stream()
+                    .filter(it -> it.speakLang() == spoken)
+                    .map(RoomParticipantResponse::number)
+                    .findFirst();
+        }
+        return reading.number()
+                .filter(it ->
+                        reading.target().equals(Optional.of(Target.PLAYER))
+                                && others.stream().anyMatch(p -> p.number().equals(it)));
+    }
+
+    private static boolean leavesPlayerUnsaid(Reading reading) {
+        return language(reading).isEmpty() && reading.target().equals(Optional.of(Target.UNSAID));
+    }
+
+    /** 원음 명령이 아닌데 채운 언어를 믿으면 엉뚱한 사람을 고른다. */
+    private static Optional<Language> language(Reading reading) {
+        return switch (reading.action()) {
+            case ORIGINAL_ON, ORIGINAL_OFF -> reading.language();
+            default -> Optional.empty();
+        };
     }
 
     /**
@@ -178,6 +221,8 @@ class VoiceCommandInterpreter {
             case SET_VOLUME -> volume(reading).map(it -> it);
             case MUTE -> Optional.of(new MuteChange(true));
             case UNMUTE -> Optional.of(new MuteChange(false));
+            case ORIGINAL_ON -> Optional.of(new OriginalChange(true));
+            case ORIGINAL_OFF -> Optional.of(new OriginalChange(false));
             case NONE -> Optional.empty();
         };
     }

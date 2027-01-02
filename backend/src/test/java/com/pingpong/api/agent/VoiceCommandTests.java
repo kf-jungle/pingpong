@@ -71,6 +71,7 @@ class VoiceCommandTests {
     private static final VolumeChange QUIETER = new VolumeChange(VolumeChange.Mode.SCALE, 50);
     private static final MuteChange MUTE = new MuteChange(true);
     private static final MuteChange UNMUTE = new MuteChange(false);
+    private static final OriginalChange ORIGINAL = new OriginalChange(true);
 
     @Autowired JdbcTemplate db;
     @Autowired StringRedisTemplate redis;
@@ -206,6 +207,17 @@ class VoiceCommandTests {
                                 new VoiceAnswer.Candidate(3, List.of("소희"))));
     }
 
+    private void withoutValues() {
+        screenResult = screenResult.replaceFirst("(?s)\"values\": \\{.*?\\}", "\"values\": null");
+    }
+
+    private void speaks(String participantId, String lang) {
+        db.update(
+                "UPDATE participants SET speak_lang = ? WHERE participant_id = ?",
+                lang,
+                participantId);
+    }
+
     private static PlayerCommand aimedAt(Integer number) {
         return aimedAt(number, QUIETER);
     }
@@ -294,7 +306,7 @@ class VoiceCommandTests {
     @DisplayName("명령한 사람의 화면에서만 팀원을 음소거한다")
     void mutesOnlyOnRequestersScreen() throws Exception {
         understands(aimedAt(2, MUTE));
-        screenResult = screenResult.replaceFirst("(?s)\"values\": \\{.*?\\}", "\"values\": null");
+        withoutValues();
 
         var response = say("2번 잠깐 뮤트해 줘");
 
@@ -334,6 +346,101 @@ class VoiceCommandTests {
         screenResult = screenResult.replace("\"muted\": false", "\"muted\": true");
 
         assertThat(reply(say("알렉스 소리 줄여 줘"))).isEqualTo("Alex 소리를 줄였어요. 지금은 음소거 중이에요.");
+    }
+
+    @Test
+    @DisplayName("사람을 말하면 그 사람이 쓰는 언어의 원음을 켠다")
+    void playsOriginalByLanguageOfPlayer() throws Exception {
+        speaks("p_2", "en");
+        understands(aimedAt(2, ORIGINAL));
+        withoutValues();
+
+        var response = say("알렉스 원음도 들려줘");
+
+        assertOutcome(response, "done", null);
+        assertThat(reply(response)).isEqualTo("영어 원음도 함께 들려드릴게요.");
+        var command = nextOnScreen("client.command");
+        var example = json.readTree(contract("websocket/client.command.original.json"));
+        assertThat(command.path("name")).isEqualTo(example.at("/data/name"));
+        assertThat(command.path("args")).isEqualTo(example.at("/data/args"));
+        assertThat(nextOnScreen("agent.reply").path("name").asString())
+                .isEqualTo("set_original_audio");
+        assertThat(teammate).isEmpty();
+
+        understands(aimedAt(2, new OriginalChange(false)));
+        assertThat(reply(say("알렉스 원음 꺼 줘"))).isEqualTo("영어 원음을 껐어요.");
+        assertThat(nextOnScreen("client.command").at("/args/on").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    @DisplayName("통역해서 듣는 언어가 하나면 바로 켜고, 둘이면 되묻는다")
+    void asksWhoseOriginalOnlyWhenLanguagesDiffer() throws Exception {
+        speaks("p_2", "en");
+        understands(aimedAt(null, ORIGINAL));
+        withoutValues();
+
+        assertOutcome(say("원음도 들려줘"), "done", null);
+        assertThat(nextOnScreen("client.command").at("/args/lang").asString()).isEqualTo("en");
+        nextOnScreen("agent.reply");
+
+        speaks("p_3", "ja");
+        var question = say("원음도 들려줘");
+        assertOutcome(question, "clarifying", null);
+        assertThat(reply(question)).isEqualTo("누구 원음을 함께 들려드릴까요?");
+        nextOnScreen("agent.reply");
+
+        var done = say("소희", question.path("command_id").asString());
+        assertThat(reply(done)).isEqualTo("일본어 원음도 함께 들려드릴게요.");
+        assertThat(nextOnScreen("client.command").at("/args/lang").asString()).isEqualTo("ja");
+    }
+
+    @Test
+    @DisplayName("되묻는 사이에 말하는 언어를 바꾸면 바꾼 언어로 켜고, 나갔으면 켜지 않는다")
+    void followsLanguageChangedWhileAsking() throws Exception {
+        speaks("p_2", "en");
+        speaks("p_3", "ja");
+        understands(aimedAt(null, ORIGINAL));
+        withoutValues();
+        var id = say("원음도 들려줘").path("command_id").asString();
+        nextOnScreen("agent.reply");
+
+        speaks("p_2", "zh");
+        say("알렉스", id);
+        assertThat(nextOnScreen("client.command").at("/args/lang").asString()).isEqualTo("zh");
+
+        id = say("원음도 들려줘").path("command_id").asString();
+        db.update("UPDATE participants SET left_at = now() WHERE participant_id = 'p_2'");
+        assertOutcome(say("알렉스", id), "failed", "NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("통역을 끄고 듣는 중이면 원음을 껐다고 하지 않는다")
+    void doesNotClaimToTurnOffOriginalHeardAlone() throws Exception {
+        speaks("p_2", "en");
+        understands(aimedAt(2, new OriginalChange(false)));
+        withoutValues();
+        screenResult =
+                screenResult
+                        .replace("\"ok\": true", "\"ok\": false")
+                        .replace("\"code\": null", "\"code\": \"INVALID_REQUEST\"");
+
+        var response = say("알렉스 원음 꺼 줘");
+
+        assertOutcome(response, "rejected", "INVALID_REQUEST");
+        assertThat(reply(response)).isEqualTo("지금은 통역을 끄고 원음만 듣고 있어요.");
+    }
+
+    @Test
+    @DisplayName("통역하지 않는 언어는 이미 원음으로 듣고 있다고 알리고 아무것도 바꾸지 않는다")
+    void keepsLanguageThatIsNotInterpreted() throws Exception {
+        speaks("p_2", "en");
+        understands(aimedAt(3, ORIGINAL));
+
+        var response = say("소희 원음도 들려줘");
+
+        assertOutcome(response, "rejected", "INVALID_REQUEST");
+        assertThat(reply(response)).isEqualTo("한국어는 통역 없이 원음으로 듣고 있어요.");
+        assertThat(screen).extracting(it -> it.path("type").asString()).containsOnly("agent.reply");
     }
 
     @Test
@@ -610,6 +717,16 @@ class VoiceCommandTests {
             assertOutcome(say("알렉스 소리 줄여 줘"), "done", null);
 
             verify(interpreter).interpret(any(), any(), any(), eq(Set.of("p_1", "p_2")));
+
+            // 첫 해석을 기다리는 사이에 동의를 거두면 부르는 이름을 만들 때는 보내지 않는다.
+            when(interpreter.interpret(any(), any(), any(), any()))
+                    .thenAnswer(call -> {
+                        db.update(
+                                "UPDATE participants SET ai_processing_consent = false WHERE participant_id = 'p_2'");
+                        return Optional.of(aimedAt(null));
+                    });
+            say("소리 줄여 줘");
+            verify(interpreter, timeout(3000)).candidates(any(), any(), eq(Set.of("p_1")));
         } finally {
             db.update("DELETE FROM consent_history WHERE room_id = ?", ROOM);
         }

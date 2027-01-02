@@ -23,6 +23,16 @@ final class VoiceCommandTexts {
                         case JA -> muted ? "誰をミュートしますか？" : "誰のミュートを解除しますか？";
                         case ZH -> muted ? "要将谁静音？" : "要取消谁的静音？";
                     };
+            case OriginalChange(var on) ->
+                    switch (lang) {
+                        case KO -> on ? "누구 원음을 함께 들려드릴까요?" : "누구 원음을 끌까요?";
+                        case EN ->
+                                on
+                                        ? "Whose original voice should I play?"
+                                        : "Whose original voice should I turn off?";
+                        case JA -> on ? "誰の原音を流しますか？" : "誰の原音をオフにしますか？";
+                        case ZH -> on ? "要播放谁的原声？" : "要关闭谁的原声？";
+                    };
         };
     }
 
@@ -104,6 +114,71 @@ final class VoiceCommandTexts {
             case EN -> " They are still muted.";
             case JA -> "今はミュート中です。";
             case ZH -> "目前仍为静音。";
+        };
+    }
+
+    /** 같은 언어를 쓰는 사람이 모두 바뀌므로 사람이 아니라 언어로 알린다. */
+    static String originalChanged(Lang lang, Lang spoken, boolean on) {
+        var changed =
+                switch (lang) {
+                    case KO -> on ? "%s 원음도 함께 들려드릴게요." : "%s 원음을 껐어요.";
+                    case EN -> on ? "Playing the original %s too." : "Turned off the original %s.";
+                    case JA -> on ? "%sの原音も一緒に流します。" : "%sの原音をオフにしました。";
+                    case ZH -> on ? "也会播放%s原声。" : "已关闭%s原声。";
+                };
+        return changed.formatted(languageName(lang, spoken));
+    }
+
+    static String notInterpreted(Lang lang, Lang spoken) {
+        var text =
+                switch (lang) {
+                    case KO -> "%s는 통역 없이 원음으로 듣고 있어요.";
+                    case EN -> "You already hear %s without interpretation.";
+                    case JA -> "%sは通訳なしの原音で聞こえています。";
+                    case ZH -> "%s没有经过翻译，听到的就是原声。";
+                };
+        return text.formatted(languageName(lang, spoken));
+    }
+
+    static String originalOnly(Lang lang) {
+        return switch (lang) {
+            case KO -> "지금은 통역을 끄고 원음만 듣고 있어요.";
+            case EN -> "Interpretation is off, so you only hear the original voices.";
+            case JA -> "今は通訳をオフにして、原音だけを聞いています。";
+            case ZH -> "现在已关闭翻译，只播放原声。";
+        };
+    }
+
+    private static String languageName(Lang lang, Lang spoken) {
+        return switch (lang) {
+            case KO ->
+                    switch (spoken) {
+                        case KO -> "한국어";
+                        case EN -> "영어";
+                        case JA -> "일본어";
+                        case ZH -> "중국어";
+                    };
+            case EN ->
+                    switch (spoken) {
+                        case KO -> "Korean";
+                        case EN -> "English";
+                        case JA -> "Japanese";
+                        case ZH -> "Chinese";
+                    };
+            case JA ->
+                    switch (spoken) {
+                        case KO -> "韓国語";
+                        case EN -> "英語";
+                        case JA -> "日本語";
+                        case ZH -> "中国語";
+                    };
+            case ZH ->
+                    switch (spoken) {
+                        case KO -> "韩语";
+                        case EN -> "英语";
+                        case JA -> "日语";
+                        case ZH -> "中文";
+                    };
         };
     }
 

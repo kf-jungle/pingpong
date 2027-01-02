@@ -242,9 +242,9 @@ export const utteranceCheckSchema = z
 export type UtteranceCheck = z.infer<typeof utteranceCheckSchema>;
 
 /** 음성 명령을 이 기기에서 실행하라는 요청 */
-export const clientCommandSchema = z
-  .discriminatedUnion("name", [
-    z.object({
+export const clientCommandSchema = z.discriminatedUnion("name", [
+  z
+    .object({
       command_id: z.string().min(1),
       name: z.literal("set_volume"),
       args: z.object({
@@ -252,22 +252,41 @@ export const clientCommandSchema = z
         mode: z.enum(["scale", "set"]),
         value: z.int().nonnegative(),
       }),
-    }),
-    z.object({
+    })
+    .transform(({ command_id, name, args }) => ({
+      commandId: command_id,
+      name,
+      participantId: args.target_participant_id,
+      mode: args.mode,
+      value: args.value,
+    })),
+  z
+    .object({
       command_id: z.string().min(1),
       name: z.literal("set_muted"),
       args: z.object({
         target_participant_id: roomIdSchema,
         muted: z.boolean(),
       }),
-    }),
-  ])
-  .transform(
-    ({
-      command_id: commandId,
-      args: { target_participant_id: participantId, ...change },
-    }) => ({ commandId, participantId, change }),
-  );
+    })
+    .transform(({ command_id, name, args }) => ({
+      commandId: command_id,
+      name,
+      participantId: args.target_participant_id,
+      muted: args.muted,
+    })),
+  z
+    .object({
+      command_id: z.string().min(1),
+      name: z.literal("set_original_audio"),
+      args: z.object({ lang: langSchema, on: z.boolean() }),
+    })
+    .transform(({ command_id, name, args }) => ({
+      commandId: command_id,
+      name,
+      ...args,
+    })),
+]);
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
 /** 음성 명령의 결과나 되묻는 질문. 화면에는 `text`만 보여 준다. */

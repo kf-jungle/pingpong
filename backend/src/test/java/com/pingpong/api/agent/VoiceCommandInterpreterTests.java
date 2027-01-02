@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.pingpong.api.agent.VoiceCommandInterpreter.Action;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Change;
+import com.pingpong.api.agent.VoiceCommandInterpreter.Language;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Reading;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenName;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenNames;
@@ -51,7 +52,8 @@ class VoiceCommandInterpreterTests {
                 Optional.of(target),
                 Optional.ofNullable(number),
                 Optional.ofNullable(change),
-                Optional.ofNullable(percent));
+                Optional.ofNullable(percent),
+                Optional.empty());
     }
 
     @Test
@@ -112,12 +114,50 @@ class VoiceCommandInterpreterTests {
                         Optional.of(Target.PLAYER),
                         Optional.of(3),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         var command = interpret(reading).orElseThrow();
 
         assertThat(command.change()).isEqualTo(new MuteChange(muted));
         assertThat(command.number()).hasValue(3);
+    }
+
+    @Test
+    @DisplayName("음소거 명령에 언어가 함께 와도 말한 번호의 사람만 고른다")
+    void ignoresLanguageOutsideOriginal() {
+        var reading =
+                new Reading(
+                        Action.MUTE,
+                        Optional.of(Target.PLAYER),
+                        Optional.of(3),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(Language.ENGLISH));
+
+        assertThat(interpret(reading).orElseThrow().number()).hasValue(3);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "null",
+            value = {"ORIGINAL_ON, ENGLISH, true, 2", "ORIGINAL_OFF, JAPANESE, false, null"})
+    @DisplayName("언어로 말한 원음 명령은 그 언어를 쓰는 사람을 찾고, 없으면 모르는 대상으로 본다")
+    void readsOriginalByLanguage(Action action, Language language, boolean on, Integer number) {
+        var reading =
+                new Reading(
+                        action,
+                        Optional.of(Target.UNSAID),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(language));
+
+        var command = interpret(reading).orElseThrow();
+
+        assertThat(command.change()).isEqualTo(new OriginalChange(on));
+        assertThat(command.number()).isEqualTo(Optional.ofNullable(number));
+        assertThat(command.unsaid()).isFalse();
     }
 
     @Test
@@ -171,6 +211,7 @@ class VoiceCommandInterpreterTests {
         var none =
                 new Reading(
                         Action.NONE,
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),

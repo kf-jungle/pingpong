@@ -22,6 +22,7 @@ import type {
   AgentReply,
   ClientCommand,
   InterpretationStatus,
+  Lang,
   RoomDetail,
   RoomInfo,
   RoomInvite,
@@ -1036,32 +1037,51 @@ function isTeammate(participantId: string) {
   );
 }
 
-function applyChange(
-  participantId: string,
-  change: ClientCommand["change"],
-): object | null {
-  if ("muted" in change) {
-    setRoomParticipantMuted(participantId, change.muted);
-    return null;
+// 원음 비율은 통화 쪽에 있고 통화가 이 파일을 불러 쓴다. 서로 부르지 않도록 함수를 넘겨받는다.
+let setOriginal: ((lang: Lang, on: boolean) => boolean) | null = null;
+export function onOriginalCommand(set: typeof setOriginal) {
+  setOriginal = set;
+}
+
+function execute(command: ClientCommand): {
+  values: object | null;
+  code: string | null;
+} {
+  const done = { values: null, code: null };
+  if (command.name === "set_original_audio") {
+    if (!setOriginal) return { values: null, code: "CLIENT_UNAVAILABLE" };
+    return setOriginal(command.lang, command.on)
+      ? done
+      : { values: null, code: "INVALID_REQUEST" };
   }
-  const { mode, value } = change;
+  const { participantId } = command;
+  if (!isTeammate(participantId)) return { values: null, code: "NOT_FOUND" };
+  if (command.name === "set_muted") {
+    setRoomParticipantMuted(participantId, command.muted);
+    return done;
+  }
+  const { mode, value } = command;
   const levels =
     mode === "scale"
       ? scaleRoomParticipantVolume(participantId, value)
       : changeVolume(participantId, () => value);
   const { mutedParticipants } = useRoomSession.getState();
-  return { ...levels, muted: mutedParticipants.includes(participantId) };
+  return {
+    values: { ...levels, muted: mutedParticipants.includes(participantId) },
+    code: null,
+  };
 }
 
-function runCommand({ commandId, participantId, change }: ClientCommand) {
+function runCommand(command: ClientCommand) {
+  const { commandId } = command;
   const earlier = commandResults.get(commandId);
   if (earlier) return earlier;
-  const ok = isTeammate(participantId);
+  const { values, code } = execute(command);
   const result = {
     command_id: commandId,
-    ok,
-    values: ok ? applyChange(participantId, change) : null,
-    code: ok ? null : "NOT_FOUND",
+    ok: code === null,
+    values,
+    code,
     read_aloud: useReadAloud.getState().readAloud,
   };
   commandResults.set(commandId, result);

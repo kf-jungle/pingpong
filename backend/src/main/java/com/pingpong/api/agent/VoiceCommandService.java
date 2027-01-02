@@ -76,6 +76,8 @@ class VoiceCommandService {
 
     private record MuteArgs(String targetParticipantId, boolean muted) {}
 
+    private record OriginalArgs(Lang lang, boolean on) {}
+
     private record Levels(int before, int after) {}
 
     private final VoiceCommandInterpreter interpreter;
@@ -211,13 +213,12 @@ class VoiceCommandService {
                     VoiceCommandTexts.noOneElse(lang));
         }
         var command = understood.get();
-        // 둘만 있으면 이름을 말하지 않아도 누구인지 분명하다.
-        var number =
-                command.unsaid() && others.size() == 1
-                        ? Optional.of(others.getFirst().number())
-                        : command.number();
-        if (number.isPresent()) {
-            return change(commandId, me, lang, command.change(), find(others, number.get()));
+        var target =
+                command.unsaid()
+                        ? onlyChoice(me, command.change(), others)
+                        : command.number().map(it -> find(others, it));
+        if (target.isPresent()) {
+            return run(commandId, me, lang, command.change(), target.get());
         }
         var question =
                 new Question(
@@ -226,9 +227,26 @@ class VoiceCommandService {
                         lang,
                         command.change(),
                         others,
-                        names.submit(() -> interpreter.candidates(lang, others, agreed)),
+                        names.submit(() -> candidates(me, lang, others)),
                         0);
         return ask(question, VoiceCommandTexts.askWho(lang, command.change()));
+    }
+
+    /** 누구인지 말하지 않아도 분명하면 그 사람. 되물어야 하면 비운다. */
+    private Optional<RoomParticipantResponse> onlyChoice(
+            RoomParticipant me, PlayerChange change, List<RoomParticipantResponse> others) {
+        if (others.size() == 1) return Optional.of(others.getFirst());
+        if (!(change instanceof OriginalChange)) return Optional.empty();
+        // 원음은 언어마다 켠다. 통역해서 듣는 언어가 하나뿐이면 누구를 골라도 같다.
+        var listenLang = participation.findListenLang(me.roomId(), me.participantId());
+        var interpreted =
+                others.stream()
+                        .filter(it -> !listenLang.equals(Optional.of(it.speakLang())))
+                        .toList();
+        if (interpreted.isEmpty()) return Optional.of(others.getFirst());
+        return interpreted.stream().map(RoomParticipantResponse::speakLang).distinct().count() == 1
+                ? Optional.of(interpreted.getFirst())
+                : Optional.empty();
     }
 
     /** 답이 아니면 비운다. 질문은 그대로 남는다. */
@@ -253,6 +271,15 @@ class VoiceCommandService {
                 });
     }
 
+    /** 첫 해석을 기다리는 동안 동의를 거둘 수 있어 보내기 바로 전에 다시 확인한다. */
+    private List<VoiceAnswer.Candidate> candidates(
+            RoomParticipant me, Lang lang, List<RoomParticipantResponse> others) {
+        var agreed = participation.findAgreed(me.roomId(), Instant.now());
+        return agreed.contains(me.participantId())
+                ? interpreter.candidates(lang, others, agreed)
+                : VoiceCommandInterpreter.candidates(others, List.of());
+    }
+
     private static List<VoiceAnswer.Candidate> candidates(Question question) {
         try {
             return question.candidates().get(NAMES_WAIT.toMillis(), TimeUnit.MILLISECONDS);
@@ -269,7 +296,7 @@ class VoiceCommandService {
         return switch (people.size()) {
             case 0 -> ask(question, VoiceCommandTexts.askWho(question.lang(), question.change()));
             case 1 ->
-                    change(
+                    run(
                             question.commandId(),
                             question.me(),
                             question.lang(),
@@ -323,6 +350,34 @@ class VoiceCommandService {
                 new VoiceCommandReply(text, question.lang()));
     }
 
+    private VoiceCommandResponse run(
+            String commandId,
+            RoomParticipant me,
+            Lang lang,
+            PlayerChange change,
+            RoomParticipantResponse target) {
+        if (!(change instanceof OriginalChange)) return change(commandId, me, lang, change, target);
+        // 되묻고 답을 듣는 사이에 말하는 언어를 바꾸거나 나갈 수 있다.
+        var now =
+                participation.findParticipants(me.roomId()).stream()
+                        .filter(it -> it.participantId().equals(target.participantId()))
+                        .findFirst();
+        if (now.isEmpty()) return fail(commandId, me, lang, ErrorCode.NOT_FOUND);
+        var spoken = now.get().speakLang();
+        if (participation
+                .findListenLang(me.roomId(), me.participantId())
+                .equals(Optional.of(spoken))) {
+            return finish(
+                    commandId,
+                    me,
+                    lang,
+                    VoiceCommandState.REJECTED,
+                    ErrorCode.INVALID_REQUEST,
+                    VoiceCommandTexts.notInterpreted(lang, spoken));
+        }
+        return change(commandId, me, lang, change, now.get());
+    }
+
     private VoiceCommandResponse change(
             String commandId,
             RoomParticipant me,
@@ -334,6 +389,7 @@ class VoiceCommandService {
                     case VolumeChange(var mode, var value) ->
                             new VolumeArgs(target.participantId(), mode, value);
                     case MuteChange(var muted) -> new MuteArgs(target.participantId(), muted);
+                    case OriginalChange(var on) -> new OriginalArgs(target.speakLang(), on);
                 };
         ClientCommands.Result result;
         long started = System.nanoTime();
@@ -345,7 +401,16 @@ class VoiceCommandService {
             log.info("음성 명령 실행 command_id={} duration_ms={}", commandId, millisSince(started));
         }
         if (!result.ok()) {
-            // 화면이 바꾸지 못하는 이유는 대상이 나간 것뿐이다.
+            if (ErrorCode.INVALID_REQUEST.name().equals(result.code())) {
+                return finish(
+                        commandId,
+                        me,
+                        lang,
+                        VoiceCommandState.REJECTED,
+                        ErrorCode.INVALID_REQUEST,
+                        VoiceCommandTexts.originalOnly(lang));
+            }
+            // 그 밖에 화면이 바꾸지 못하는 이유는 대상이 나간 것뿐이다.
             var code =
                     ErrorCode.NOT_FOUND.name().equals(result.code())
                             ? ErrorCode.NOT_FOUND
@@ -374,6 +439,8 @@ class VoiceCommandService {
             }
             case MuteChange(var muted) ->
                     text = VoiceCommandTexts.muteChanged(lang, target.nickname(), muted);
+            case OriginalChange(var on) ->
+                    text = VoiceCommandTexts.originalChanged(lang, target.speakLang(), on);
         }
         show(commandId, me, change, VoiceCommandState.DONE, levels, null, text);
         return new VoiceCommandResponse(
