@@ -78,10 +78,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ### 알림 설정 (PP-114)
 
-`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
+`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`, 알림을 끈 DM의 ID 배열 `muted_dms`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
 
 - targets는 가입 서버와 그 안의 문자·공지 채널 목록이다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
 - PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
+- channel_id에 DM을 보내면 `MUTE`(그 대화만 끄기)와 `INHERIT`(다시 켜기)만 받는다. DM은 targets가 아니라 muted_dms에 나온다. 그룹에서 나가면 설정도 지워진다.
 - 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
 ## 3. 파티방 · 초대
@@ -285,6 +286,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
 | P0 | GET | `/dms` | 최근 DM 목록 | User |
 | P0 | POST | `/dms/{channel_id}/hide` | DM 목록에서 숨기기 | DM 참여자 |
+| P0 | GET | `/dms/{channel_id}` | DM 한 건 조회 | DM 참여자 |
+| P0 | PATCH | `/dms/{channel_id}` | 그룹 이름 변경 | DM 참여자 |
+| P0 | POST | `/dms/{channel_id}/members` | 그룹 참여자 추가 | DM 참여자 |
+| P0 | DELETE | `/dms/{channel_id}/members/me` | 그룹에서 나가기 | DM 참여자 |
 | P0 | GET | `/blocks` | 차단 목록 | User |
 | P0 | PUT | `/blocks/{user_id}` | 차단 | User |
 | P0 | DELETE | `/blocks/{user_id}` | 차단 해제 | User |
@@ -744,7 +749,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - 차단 사실을 상대에게 노출하지 않는 응답 설계
 - 친구가 아닌 사용자의 DM 허용 범위
-- 그룹 DM 나가기가 기능 목록에 없음
 
 **개인 통화 · 화면 공유**
 

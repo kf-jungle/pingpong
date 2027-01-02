@@ -437,13 +437,15 @@ DM.
 |---|---|---|---|---|
 | `channel_id` | string | O | DM ID. 메시지 API의 `channel_id`로 사용 | 명세 |
 | `type` | string | O | `direct`(1:1), `group`(그룹) | 제안 |
-| `members` | `User` 배열 | O | 나를 포함한 참여자 | 제안 |
+| `name` | string 또는 null | O | 그룹 이름. 1:1이거나 정하지 않았으면 `null` | 제안 |
+| `members` | `User` 배열 | O | 나를 포함한 참여자. 내가 맨 앞 | 제안 |
 | `last_message` | `Message` 또는 null | O | 마지막 메시지. 없으면 `null` | 제안 |
 
 ```json
 {
   "channel_id": "c_9",
   "type": "direct",
+  "name": null,
   "members": [
     {
       "user_id": "u_1",

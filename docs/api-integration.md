@@ -11,11 +11,11 @@
 
 | 담당 | P0 | P1 | P2 | 합계 |
 |---|---:|---:|---:|---:|
-| [지호](#지호) | 23 | 8 | 3 | 34 |
+| [지호](#지호) | 27 | 8 | 3 | 38 |
 | [상철](#상철) | 19 | 15 | 6 | 40 |
 | [소희](#소희) | 12 | 8 | 3 | 23 |
 | [영민](#영민) | 23 | 10 | 10 | 43 |
-| REST 전체 | 77 | 41 | 22 | 140 |
+| REST 전체 | 81 | 41 | 22 | 144 |
 
 ## 함께 확인할 흐름
 
@@ -51,6 +51,10 @@
 | X | R105 | P0 | `POST /dms` | `dm-group` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R106 | P0 | `GET /dms` | `dm` | 최근 DM 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R107 | P0 | `POST /dms/{channel_id}/hide` | `dm` | DM 목록에서 숨기기 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
+| X | R143 | P0 | `GET /dms/{channel_id}` | `dm` | DM 한 건 조회 | — |
+| X | R144 | P0 | `PATCH /dms/{channel_id}` | `dm` | 그룹 이름 변경 | — |
+| X | R145 | P0 | `POST /dms/{channel_id}/members` | `dm` | 그룹 참여자 추가 | — |
+| X | R146 | P0 | `DELETE /dms/{channel_id}/members/me` | `dm` | 그룹에서 나가기 | — |
 | X | R108 | P0 | `GET /blocks` | `set-privacy` | 차단 목록 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R109 | P0 | `PUT /blocks/{user_id}` | `profile-card` | 차단 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
 | X | R110 | P0 | `DELETE /blocks/{user_id}` | `set-privacy` | 차단 해제 | 서버만 확인. [01/01 로컬](features/dm/design.md#check) 세 계정으로 생성·차단·해제·숨김 응답 확인. 화면 연결 전 |
@@ -194,7 +198,7 @@
 
 친구 초대는 W12의 `ROOM_INVITE` 한 건으로 전달한다. 이전 W20 번호는 재사용하지 않는다.
 
-S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 30개에 포함하지 않는다.
+S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인은 `/ws/me`에 연결한다. 명령은 요청 위치에 따라 두 경로 중 하나를 사용하고 요청자에게만 응답한다. `playback.started`는 별도 제안이며 아래 31개에 포함하지 않는다.
 
 | 연동 | ID | 우선 | 담당 | 연결 | 방향 및 이벤트 | 확인할 결과 | 근거 |
 |---|---|---|---|---|---|---|---|
@@ -228,6 +232,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W29 | P0 | 상철 | 명령 | S→C `agent.reply` | 처리 결과, 되묻기 | — |
 | X | W30 | P0 | 상철 | 명령 | S→C `client.command` | 브라우저가 실행할 명령 | — |
 | X | W31 | P0 | 상철 | 명령 | C→S `client.command_result` | 실행 결과 | — |
+| X | W32 | P0 | 지호 | 개인 | S→C `dm.updated` | 그룹 이름·참여자 변경 | — |
 
 ## 서비스 간 연결
 

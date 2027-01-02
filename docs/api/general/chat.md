@@ -117,7 +117,7 @@
 
 회원 웹 → 지호 R105 `POST /dms` → 새 대화 201, 기존 1:1은 200 [DM](#dm). `{"user_ids":["u_2"]}`에 받은 `channel_id`가 `c_9`면 소희의 [메시지 API](#p12)는 `/channels/c_9/messages`를 씁니다. 지호는 DM 참여·연락 가능 여부를, 소희는 개별 메시지의 작성자 및 동작별 권한을 확인합니다. 보낼 수 없으면 403 `CANNOT_MESSAGE`로만 답합니다.
 
-R107 `POST /dms/{channel_id}/hide`는 본문 없이 호출합니다. 204 후 내 목록에서만 숨깁니다.
+R107 `POST /dms/{channel_id}/hide`는 본문 없이 호출합니다. 204 후 내 목록에서만 숨기고, 새 글이 오면 다시 보입니다. 한 건 조회, 그룹 이름·참여자 변경과 나가기는 [DM API](../p0/room-friend-dm-file.md#dm과-차단)에 있습니다.
 
 <a id="room-invite"></a>
 
@@ -160,6 +160,7 @@ PP-50은 `DirectMessageAccess.peerIfAllowed(String userId, String channelId, Cha
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `user_ids` | string[] | 필수 | 지호 | 웹에서 고른 본인 외 회원 ID. 한 명이면 1:1, 둘 이상이면 그룹 |
+| `name` | string 또는 null | 선택 | 사용자 | 그룹 이름 1~26자. 1:1에는 보내지 않음 |
 
 <a id="dm"></a>
 
@@ -169,6 +170,7 @@ PP-50은 `DirectMessageAccess.peerIfAllowed(String userId, String channelId, Cha
 |---|---|---|---|---|
 | `channel_id` | string | 필수 | 지호 | 대화의 고유 채널 ID. 재개 시 같은 값 사용 |
 | `type` | string | 필수 | 지호 | `direct` 또는 `group` |
+| `name` | string 또는 null | 필수 | 지호 | 그룹 이름. `null`이면 참여자 닉네임으로 표시 |
 | `members` | [user](#user)[] | 필수 | 지호 | 본인을 포함한 참여자. 사용자 정보는 프로필에서 읽음 |
 | `last_message` | [message](#message) 또는 null | 필수 | 소희 | 마지막 메시지가 없으면 `null` |
 
@@ -205,7 +207,9 @@ PP-50은 `DirectMessageAccess.peerIfAllowed(String userId, String channelId, Cha
 
 W12·W13의 `message` 키는 필수입니다. 읽기 권한이 있는 연결만 받습니다. 같은 전송은 응답과 이벤트 중 무엇이 먼저 와도 `message_id`로 한 건만 표시합니다. 같은 문장을 새로 보낼 때에는 새 `client_message_id`를 만듭니다.
 
-1:1 DM의 일반 글도 R079·R080을 사용한다. R079는 읽기 권한을 검사하고 R080은 PP-50에서 발신자의 쓰기와 상대방의 읽기가 같은 두 사람을 가리키는지 다시 검사한다. 보낼 수 없으면 403 `CANNOT_MESSAGE`로 응답한다. DM 권한 검사가 연결되기 전에는 조회와 발송 모두 차단한다. 그룹 DM은 수신자 형식 합의 전까지 지원하지 않는다.
+1:1 DM의 일반 글도 R079·R080을 사용한다. R079는 읽기 권한을 검사하고 R080은 PP-50에서 발신자의 쓰기와 상대방의 읽기가 같은 두 사람을 가리키는지 다시 검사한다. 보낼 수 없으면 403 `CANNOT_MESSAGE`로 응답한다. DM 권한 검사가 연결되기 전에는 조회와 발송 모두 차단한다.
+
+그룹 DM도 R079·R080을 사용한다. 읽거나 쓰는 동안 참여자 명단을 잠가, 나가기와 겹치면 먼저 처리된 쪽을 따른다. 참여자는 차단과 관계없이 읽고 쓰며 `direct_can_write`는 항상 `true`다. 참여자가 아니거나 없는 그룹이면 403 `FORBIDDEN`이다. 저장한 뒤 그때의 참여자를 조회하고 한 사람씩 읽기 권한을 확인해 [그룹 DM 이벤트](../../../contracts/websocket/group-message.created.json)를 보낸다.
 
 [일반 DM 이벤트](../../../contracts/websocket/direct-message.created.json)는 저장을 마친 뒤 두 사람의 권한과 상대를 재확인해 전달한다. DM 초대와 일반 글은 요청 키를 공유하므로 같은 키를 다른 종류에 재사용하면 422로 거절한다.
 
