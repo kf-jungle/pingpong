@@ -898,3 +898,283 @@ test.each(["성공", "인증 만료"])(
     expect(calls).toEqual([]);
   },
 );
+
+const permissionPath = "/screens/channel-settings?server_id=s_1&channel_id=c_1";
+const permissionApi = "/channels/c_1/permissions";
+const unconfigured = {
+  channel_id: "c_1",
+  configured: false,
+  is_private: false,
+  rules: [],
+  version: "a".repeat(64),
+};
+
+function permissionRoster() {
+  for (const [path, file] of [
+    ["members", "list"],
+    ["roles", "roles"],
+  ])
+    answers["GET /servers/s_1/" + path] = () =>
+      Response.json(contract("../member/" + file + ".response"));
+}
+
+test("채널 소유자만 설정을 열며 비활성 응답을 빈 설정으로 간주하지 않는다", async () => {
+  answers["GET " + permissionApi] = () => new Response(null, { status: 501 });
+  setup(serverPage);
+  fireEvent.click(await screen.findByRole("link", { name: "모집 권한 설정" }));
+  await screen.findByText("채널 권한 설정이 아직 활성화되지 않았습니다.");
+  expect(location.pathname + location.search).toBe(permissionPath);
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+test.each([
+  "",
+  "&channel_id=c_2",
+  "&channel_id=c_1&channel_id=c_3",
+  "&channel_id=..",
+  "&channel_id=c_4",
+])(
+  "주소에 유효한 문자·공지 채널이 하나 없으면 조회하지 않는다 (%s)",
+  async (query) => {
+    const get = vi.fn(() => Response.json(unconfigured));
+    answers["GET " + permissionApi] = get;
+    setup("/screens/channel-settings?server_id=s_1" + query);
+    await screen.findByText("서버에서 문자 또는 공지 채널을 선택해 주세요.");
+    expect(get).not.toHaveBeenCalled();
+  },
+);
+
+test("채널 생성이 가능해도 소유자가 아니면 설정을 요청하지 않는다", async () => {
+  const get = vi.fn(() => Response.json(unconfigured));
+  answers["GET " + permissionApi] = get;
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      server: { ...detail.server, owner_user_id: "u_2" },
+    });
+  setup(permissionPath);
+  await screen.findByText("서버 소유자만 채널 권한을 설정할 수 있습니다.");
+  expect(get).not.toHaveBeenCalled();
+});
+
+test("첫 편집은 문자 기본값을 유지하고 응답 유실 뒤 자동 재전송 없이 최신 버전으로 초기화한다", async () => {
+  permissionRoster();
+  const rules = [
+    { action: "read", audience: "everyone", target_id: null, allowed: true },
+    { action: "write", audience: "everyone", target_id: null, allowed: true },
+    { action: "write", audience: "user", target_id: "u_3", allowed: false },
+  ];
+  const newer = {
+    ...unconfigured,
+    configured: true,
+    rules,
+    version: "b".repeat(64),
+  };
+  answers["GET " + permissionApi] = () => Response.json(unconfigured);
+  answers["PUT " + permissionApi] = () => {
+    throw new TypeError("offline");
+  };
+  setup(permissionPath);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "구름#0003 개인" }),
+  );
+  const write = () =>
+    within(screen.getByRole("group", { name: "메시지 쓰기" })).getByRole(
+      "button",
+      { name: "거부" },
+    );
+  fireEvent.click(write());
+  const save = () =>
+    fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+  save();
+  await screen.findByText(/저장 결과를 확인할 수 없습니다/);
+  expect(calls).toEqual([
+    [
+      "PUT " + permissionApi,
+      {
+        operation: "replace",
+        version: unconfigured.version,
+        is_private: false,
+        rules,
+      },
+    ],
+  ]);
+  expect(screen.queryByRole("button", { name: "변경 저장" })).toBeNull();
+  answers["GET " + permissionApi] = () => Response.json(newer);
+  answers["PUT " + permissionApi] = () => Response.json(unconfigured);
+  fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+  await screen.findByText("변경 사항이 없습니다.");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "구름#0003 개인" }),
+  );
+  await waitFor(() =>
+    expect(write().getAttribute("aria-pressed")).toBe("true"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "초기화" }));
+  save();
+  await screen.findByText("채널 권한을 저장했습니다.");
+  expect(calls[1]).toEqual([
+    "PUT " + permissionApi,
+    { operation: "reset", version: newer.version },
+  ]);
+  expect(calls).toHaveLength(2);
+});
+
+async function editPrivacy() {
+  permissionRoster();
+  answers["GET " + permissionApi] = () => Response.json(unconfigured);
+  answers["GET /servers/s_1"] = () =>
+    Response.json(contract("detail.response"));
+  setup(permissionPath);
+  fireEvent.click(await screen.findByRole("switch", { name: "비공개 채널" }));
+}
+
+test.each(["편집", "저장"])(
+  "%s 중 서버 상세를 다시 불러오지 못해도 초안과 저장 결과를 유지한다",
+  async (stage) => {
+    await editPrivacy();
+    let finish = () => {};
+    const waiting = new Promise<void>((resolve) => (finish = resolve));
+    const reply = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") await waiting;
+      return reply(url, init);
+    });
+    const rules = [
+      { action: "read", audience: "everyone", target_id: null, allowed: false },
+    ];
+    answers["PUT " + permissionApi] = () =>
+      Response.json({
+        ...unconfigured,
+        is_private: true,
+        configured: true,
+        rules,
+        version: "b".repeat(64),
+      });
+    const save = () =>
+      fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+    if (stage === "저장") save();
+    answers["GET /servers/s_1"] = () =>
+      Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
+    fireEvent(window, new Event("visibilitychange"));
+    const retry = await screen.findByRole("button", { name: "서버 다시 확인" });
+    const privacy = () =>
+      screen
+        .getByRole("switch", { name: "비공개 채널" })
+        .getAttribute("aria-checked");
+    expect(privacy()).toBe("true");
+    finish();
+    const notice = "채널 권한을 저장했습니다.";
+    if (stage === "저장") await screen.findByText(notice);
+    answers["GET /servers/s_1"] = () =>
+      Response.json(contract("detail.response"));
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry.isConnected).toBe(false));
+    expect(privacy()).toBe("true");
+    if (stage === "편집") save();
+    await screen.findByText(notice);
+    expect(calls).toEqual([
+      [
+        "PUT " + permissionApi,
+        {
+          operation: "replace",
+          version: unconfigured.version,
+          is_private: true,
+          rules,
+        },
+      ],
+    ]);
+  },
+);
+
+test.each(["계정 전환", "서버 접근 거부"])(
+  "%s 시 이전 소유자의 편집 중인 권한과 대상 목록을 지운다",
+  async (reason) => {
+    await editPrivacy();
+    if (reason === "계정 전환")
+      act(() => setMember({ ...member, userId: "u_2" }));
+    else {
+      answers["GET /servers/s_1"] = () =>
+        Response.json({ code: "FORBIDDEN" }, { status: 403 });
+      fireEvent(window, new Event("visibilitychange"));
+      await screen.findByText("이 서버에 접근할 수 없습니다.");
+    }
+    await waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
+    expect(screen.queryByText("구름#0003")).toBeNull();
+    expect(screen.queryByRole("button", { name: "변경 저장" })).toBeNull();
+    expect(calls).toEqual([]);
+  },
+);
+
+test.each([
+  [401, "LOGIN_REQUIRED", /로그인하면 채널 권한/],
+  [403, "FORBIDDEN", /이 채널의 권한을 변경할 수 없습니다/],
+] as const)(
+  "저장 중 %i 응답을 받으면 명단과 저장 버튼을 숨긴다",
+  async (status, code, notice) => {
+    await editPrivacy();
+    answers["PUT " + permissionApi] = () => Response.json({ code }, { status });
+    fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+    await screen.findByText(notice);
+    expect(screen.queryByText("구름#0003")).toBeNull();
+    expect(screen.queryByRole("button", { name: "변경 저장" })).toBeNull();
+  },
+);
+
+test.each([
+  [422, { code: "INVALID_REQUEST" }, /대상이나 권한이 유효하지 않습니다/],
+  [200, unconfigured, /저장 결과를 확인할 수 없습니다/],
+] as const)(
+  "저장 요청과 다른 결과(%i)는 다시 조회한 뒤 편집한다",
+  async (status, body, notice) => {
+    await editPrivacy();
+    answers["PUT " + permissionApi] = () => Response.json(body, { status });
+    fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+    await screen.findByText(notice);
+    expect(screen.queryByRole("button", { name: "변경 저장" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
+    await screen.findByText("변경 사항이 없습니다.");
+    expect(
+      screen
+        .getByRole("switch", { name: "비공개 채널" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(calls).toHaveLength(1);
+  },
+);
+
+test.each([
+  { channel_id: "c_3" },
+  { version: "unknown" },
+  {
+    rules: [
+      { action: "read", audience: "admin", target_id: null, allowed: true },
+    ],
+  },
+  {
+    configured: true,
+    rules: [
+      { action: "read", audience: "user", target_id: "other", allowed: true },
+    ],
+  },
+  {
+    configured: true,
+    rules: Array(2).fill({
+      action: "read",
+      audience: "role",
+      target_id: "r_11111111111111111111111111111111",
+      allowed: true,
+    }),
+  },
+])(
+  "저장하면 규칙이 손실될 수 있는 잘못된 응답을 거절한다 %#",
+  async (overrides) => {
+    permissionRoster();
+    answers["GET " + permissionApi] = () =>
+      Response.json({ ...unconfigured, ...overrides });
+    setup(permissionPath);
+    await screen.findByText("권한 또는 대상 목록을 확인할 수 없습니다.");
+    expect(screen.queryByRole("switch")).toBeNull();
+  },
+);

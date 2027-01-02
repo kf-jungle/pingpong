@@ -1,0 +1,127 @@
+.sc .channel-permissions {
+  display: grid;
+  grid-template-columns: minmax(150px, 28%) minmax(0, 1fr);
+  gap: 32px;
+}
+.sc .channel-permissions .ch {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  gap: 8px;
+  border-radius: var(--br);
+}
+.sc .channel-permissions .ch:hover {
+  background: var(--hv);
+}
+.sc .channel-permissions .ch.on {
+  background: var(--ab);
+  color: var(--st);
+}
+.sc .channel-permissions .set {
+  min-height: 54px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sc .channel-permissions h2 {
+  margin-bottom: 12px;
+}
+.sc .channel-permissions p.sm {
+  margin-top: 12px;
+  line-height: 1.6;
+}
+.sc .channel-permissions [role="status"] {
+  margin-top: 14px;
+  font-weight: 600;
+}
+.sc .channel-permissions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@container (max-width: 640px) {
+  .sc .channel-permissions {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .sc .channel-permissions ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+/* 고정된 AI 버튼이 저장을 가리지 않도록 자리를 남긴다. */
+.sc.v2.sy-ui .se-one > .se-m > .channel-permissions-save {
+  margin-right: 88px;
+}
+.web .web-grid .permission-panel {
+  max-width: 1000px;
+  width: 100%;
+  min-width: 0;
+  align-self: center;
+  padding: 24px;
+}
+.web .permission-panel .se-b {
+  gap: 22px;
+}
+.sc .channel-permissions ul {
+  max-height: 42vh;
+  overflow-y: auto;
+}
+.sc .channel-permissions .ch .t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.sc .channel-permissions h2 {
+  overflow-wrap: anywhere;
+}
+.sc .channel-permissions-save button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (max-width: 640px) {
+  .web .web-grid .permission-panel {
+    padding: 12px;
+  }
+  .web .permission-panel .se-sv .grow {
+    flex-basis: 100%;
+  }
+}
+
+/* 좁은 화면에서는 접힌 사이드바의 너비가 바뀌어도 설정과 저장 버튼을 밀지 않는다. */
+@media (max-width: 760px) {
+  .web
+    .sc.v2[data-screen="channel-settings"]
+    .web-grid:has(> .rg > .in > .sy-side) {
+    transition: none;
+  }
+  .web .sc[data-screen="channel-settings"] .pg > .sy-page-head {
+    flex-wrap: nowrap;
+  }
+  .web .sc[data-screen="channel-settings"] .pg > .sy-page-head .ph-x {
+    flex: none;
+  }
+  .web .sc[data-screen="channel-settings"] .pg > .permission-panel {
+    margin: 0;
+    gap: 10px;
+    padding-block: 6px 12px;
+  }
+  .web .permission-panel .se-b {
+    gap: 12px;
+  }
+  .web .permission-panel .channel-permissions-save {
+    margin-bottom: 0;
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 375px) {
+  .web
+    .sc[data-screen="channel-settings"]
+    .pg
+    > .sy-page-head
+    .ph-x
+    .ib[aria-label="친구"] {
+    display: none;
+  }
+}

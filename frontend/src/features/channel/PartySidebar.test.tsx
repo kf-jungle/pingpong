@@ -268,7 +268,7 @@ test("강퇴된 음성방 이동을 확인해도 기존 방의 퇴장과 통화�
     },
   } satisfies Channel;
   vi.spyOn(serverApi, "readServer").mockResolvedValue({
-    server: { serverId: "s_voice", name: "서버" },
+    server: { serverId: "s_voice", name: "서버", ownerUserId: "u_owner" },
     canCreateChannel: false,
     voiceRoomsEnabled: true,
     categories: [],
