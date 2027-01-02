@@ -18,7 +18,9 @@ import volumeReply from "../../../../contracts/agent/message.response.json";
 import detail from "../../../../contracts/room/detail.response.json";
 import authOk from "../../../../contracts/websocket/auth.ok.json";
 import roomConfirm from "../../../../contracts/websocket/agent.confirm_request.create_room.json";
+import gameConfirm from "../../../../contracts/websocket/agent.confirm_request.change_game.json";
 import inviteConfirm from "../../../../contracts/websocket/agent.confirm_request.invite_friend.json";
+import kickConfirm from "../../../../contracts/websocket/agent.confirm_request.remove_participant.json";
 import termConfirm from "../../../../contracts/websocket/agent.confirm_request.json";
 import termDone from "../../../../contracts/websocket/agent.reply.term.json";
 import volumeDone from "../../../../contracts/websocket/agent.reply.json";
@@ -62,6 +64,8 @@ type Sent = { method: string; path: string; body?: Record<string, unknown> };
 let sent: Sent[] = [];
 let socketSent: { type: string; data: Record<string, unknown> }[] = [];
 let receive: (event: object) => void;
+/** 방 소켓의 상태. 1이 아니면 닫히는 중이라 보낸 것이 버려진다. */
+let ready = 1;
 let answers: Record<string, () => Response | Promise<Response>> = {};
 
 /** 명령이 실패해도 200이고 code로 구분한다. */
@@ -90,6 +94,7 @@ const question = {
 beforeEach(() => {
   sent = [];
   socketSent = [];
+  ready = 1;
   answers = {
     "GET /api/v1/agent/commands": () => Response.json({ commands: listed }),
     "GET /api/v1/servers": () => Response.json({ items: [] }),
@@ -119,7 +124,9 @@ beforeEach(() => {
   vi.stubGlobal(
     "WebSocket",
     class {
-      readyState = 1;
+      get readyState() {
+        return ready;
+      }
       onmessage?: (event: MessageEvent) => void;
       onopen?: () => void;
       constructor() {
@@ -223,6 +230,7 @@ test.each([
   ["앞을 띄운 명령", "  \n/음량 Jake 40"],
   ["모르는 명령", "/아무거나"],
   ["빗금만", "/"],
+  ["전각 빗금으로 적은 명령", "／音量 Jake 40"],
 ])("채팅 입력창의 %s은 채팅으로 올라가지 않는다", async (_, text) => {
   await openChat();
   await emit(question);
@@ -526,6 +534,67 @@ test("AI 창에서 보내지 못한 글은 같은 요청으로 다시 보낸다"
   expect(second.body).toEqual(first.body);
 });
 
+test("응답이 끊겨도 결과가 이미 왔으면 보내지 못했다고 하지 않는다", async () => {
+  answers[`POST ${messages.room}`] = () => {
+    act(() => receive(volumeDone));
+    throw new TypeError("network");
+  };
+  await openApp("/rooms/current");
+  await openWindow();
+  say("Jake 소리 반으로 줄여 줘");
+  expect(await panel().findByText(volumeDone.data.text)).toBeTruthy();
+  await waitFor(() => expect(field().disabled).toBe(false));
+  expect(panel().queryByText("보내지 못했어요.")).toBeNull();
+});
+
+test("AI 창에서 읽은 결과는 창을 닫아도 다시 뜨지 않고, 답하지 않은 질문은 남는다", async () => {
+  await openApp("/rooms/current");
+  await openWindow();
+  await emit(volumeDone);
+  fireEvent.click(button("PingPong AI 닫기"));
+  expect(screen.queryByText(volumeDone.data.text)).toBeNull();
+  await openWindow();
+  await emit(question);
+  fireEvent.click(button("PingPong AI 닫기"));
+  expect(screen.getByText(question.data.text)).toBeTruthy();
+});
+
+test("조합 중에 누른 Esc는 AI 창을 닫지 않는다", async () => {
+  await openApp("/rooms/current");
+  await openWindow();
+  const input = field();
+  fireEvent.change(input, { target: { value: "영어로" } });
+  fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+  expect(field().value).toBe("영어로");
+});
+
+test("목록을 고르는 사이 방장이 바뀌어도 남은 명령을 고른다", async () => {
+  await openApp("/rooms/current");
+  await openWindow();
+  const input = field();
+  fireEvent.change(input, { target: { value: "/" } });
+  await panel().findByRole("group", { name: "쓸 수 있는 명령" });
+  fireEvent.keyDown(input, { key: "ArrowUp" });
+  act(() =>
+    useRoomSession.setState(({ room }) => ({
+      room: room && { ...room, hostParticipantId: "p_9" },
+    })),
+  );
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input.value).toBe("/방 ");
+});
+
+test("확인으로 넘어간 명령은 늦게 온 앞 질문으로 되돌아가지 않는다", async () => {
+  await openApp("/rooms/current");
+  const { command_id } = roomConfirm.data;
+  await emit(roomConfirm, {
+    ...question,
+    data: { ...question.data, command_id, name: "create_room" },
+  });
+  expect(screen.getByRole("region", { name: "방 만들기 확인" })).toBeTruthy();
+  expect(screen.queryByText(question.data.text)).toBeNull();
+});
+
 const confirms = () =>
   socketSent.filter(({ type }) => type === "agent.confirm");
 test("방 만들기 확인은 채워질 값까지 보여 주고, 두 번 눌러도 답을 한 번만 보낸다", async () => {
@@ -565,6 +634,45 @@ test("초대를 취소하면 아니요만 보내고 아무것도 바꾸지 않�
   ]);
   expect(sent).toHaveLength(before);
   expect(useSession.getState().current).toBe(session);
+});
+
+test("내보내기 확인은 정한 사람과 바뀌는 초대를 알리고, 두 번 눌러도 한 번만 답한다", async () => {
+  await openApp("/rooms/current");
+  await emit(kickConfirm);
+  const card = within(screen.getByRole("region", { name: "내보내기 확인" }));
+  expect(card.getByText("Alex 님을 내보낼까요?")).toBeTruthy();
+  expect(card.getByText(/초대 링크와 방 코드도 바뀌어요/)).toBeTruthy();
+  expect(confirms()).toEqual([]);
+  const yes = card.getByRole("button", { name: "내보내기" });
+  fireEvent.click(yes);
+  fireEvent.click(yes);
+  expect(confirms()).toEqual([
+    { type: "agent.confirm", data: { command_id: "cmd_9", answer: "yes" } },
+  ]);
+});
+
+test("회원을 내보낼 때는 초대가 바뀐다고 하지 않는다", async () => {
+  await openApp("/rooms/current");
+  const { data } = kickConfirm;
+  await emit({
+    ...kickConfirm,
+    data: { ...data, values: { ...data.values, changes_invite: false } },
+  });
+  const card = within(screen.getByRole("region", { name: "내보내기 확인" }));
+  expect(card.queryByText(/초대 링크/)).toBeNull();
+});
+
+test("게임 바꾸기 확인은 지금 게임과 바꿀 게임을 함께 보여 준다", async () => {
+  await openApp("/rooms/current");
+  await emit(gameConfirm);
+  const region = screen.getByRole("region", { name: "게임 바꾸기 확인" });
+  expect(
+    [...region.querySelectorAll("dl > div")].map((row) => row.textContent),
+  ).toEqual(["지금 게임배틀그라운드", "바꿀 게임발로란트"]);
+  fireEvent.click(within(region).getByRole("button", { name: "취소" }));
+  expect(confirms()).toEqual([
+    { type: "agent.confirm", data: { command_id: "cmd_10", answer: "no" } },
+  ]);
 });
 
 const moving = {
@@ -638,6 +746,15 @@ test.each(["게스트", "만들기 실패"])(
     });
   },
 );
+
+test("연결이 닫히는 중이라 서버에 알리지 못하면 방에서 나가지 않는다", async () => {
+  await openApp("/rooms/current");
+  ready = 2;
+  await emit(moving);
+  expect(results()).toEqual([]);
+  expect(moves()).toEqual([]);
+  expect(useSession.getState().current).toBe(session);
+});
 
 test("지금 방에서 나가지 못하면 그대로 머물고 새 방을 만들지 않는다", async () => {
   answers[`DELETE ${leavePath}`] = () =>

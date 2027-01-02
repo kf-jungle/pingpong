@@ -4,19 +4,29 @@
       "command": "set_volume",
       "names": { "ko": "음량", "en": "volume", "ja": "音量", "zh": "音量" },
       "usage": { "ko": "이름 0~200", "en": "name 0-200", "ja": "名前 0~200", "zh": "名字 0~200" },
-      "in_room_only": true
+      "in_room_only": true,
+      "host_only": false
     },
     {
       "command": "create_room",
       "names": { "ko": "방", "en": "room", "ja": "部屋", "zh": "房间" },
       "usage": { "ko": "배그 듀오", "en": "PUBG duo", "ja": "PUBG デュオ", "zh": "PUBG 双排" },
-      "in_room_only": false
+      "in_room_only": false,
+      "host_only": false
     },
     {
       "command": "get_invite_code",
       "names": { "ko": "코드", "en": "code", "ja": "コード", "zh": "代码" },
       "usage": null,
-      "in_room_only": true
+      "in_room_only": true,
+      "host_only": true
+    },
+    {
+      "command": "remove_participant",
+      "names": { "ko": "내보내기", "en": "kick", "ja": "キック", "zh": "踢出" },
+      "usage": { "ko": "이름", "en": "name", "ja": "名前", "zh": "名字" },
+      "in_room_only": true,
+      "host_only": true
     }
   ]
 }

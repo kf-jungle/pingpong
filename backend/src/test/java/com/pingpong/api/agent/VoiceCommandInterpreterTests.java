@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.pingpong.api.agent.VoiceCommandInterpreter.Action;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Change;
+import com.pingpong.api.agent.VoiceCommandInterpreter.ChangeGameCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
@@ -18,6 +19,7 @@ import com.pingpong.api.agent.VoiceCommandInterpreter.Language;
 import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Reading;
+import com.pingpong.api.agent.VoiceCommandInterpreter.RemoveCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenName;
 import com.pingpong.api.agent.VoiceCommandInterpreter.SpokenNames;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Target;
@@ -68,6 +70,7 @@ class VoiceCommandInterpreterTests {
                 Optional.empty(),
                 Optional.ofNullable(word),
                 Optional.ofNullable(meaning),
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -78,6 +81,7 @@ class VoiceCommandInterpreterTests {
                 Optional.ofNullable(number),
                 Optional.ofNullable(change),
                 Optional.ofNullable(percent),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -152,6 +156,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         var command = interpret(reading).orElseThrow();
@@ -173,6 +178,7 @@ class VoiceCommandInterpreterTests {
                         Optional.of(Language.ENGLISH),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret(reading).orElseThrow().number()).hasValue(3);
@@ -192,6 +198,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.of(language),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty());
@@ -266,6 +273,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret(none)).isEmpty();
@@ -297,6 +305,7 @@ class VoiceCommandInterpreterTests {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
+                        Optional.empty(),
                         Optional.empty());
 
         assertThat(interpret("방 코드 알려 줘", reading)).hasValue(new InviteCodeCommand());
@@ -312,7 +321,8 @@ class VoiceCommandInterpreterTests {
                 Optional.ofNullable(language),
                 Optional.empty(),
                 Optional.empty(),
-                Optional.ofNullable(friend));
+                Optional.ofNullable(friend),
+                Optional.empty());
     }
 
     @Test
@@ -333,5 +343,65 @@ class VoiceCommandInterpreterTests {
                 .hasValue(new InviteFriendCommand(Optional.of("민재")));
         assertThat(interpret("민재 님 초대해 줘", reading(Action.INVITE_FRIEND, null, "미나")))
                 .hasValue(new InviteFriendCommand(Optional.empty()));
+    }
+
+    private static Reading hostReading(Action action, Integer number, String game) {
+        return new Reading(
+                action,
+                Optional.of(number == null ? Target.UNSAID : Target.PLAYER),
+                Optional.ofNullable(number),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.ofNullable(game));
+    }
+
+    @Test
+    @DisplayName("내보낼 사람을 한 명으로 정했을 때만 그 번호를 쓴다")
+    void readsWhoToRemove() {
+        assertThat(interpret("알렉스 내보내 줘", hostReading(Action.REMOVE_PLAYER, 3, null)))
+                .hasValue(new RemoveCommand(Optional.of(3), false));
+        assertThat(interpret("내보내 줘", hostReading(Action.REMOVE_PLAYER, null, null)))
+                .hasValue(new RemoveCommand(Optional.empty(), true));
+        // 방에 없는 번호
+        assertThat(interpret("9번 내보내 줘", hostReading(Action.REMOVE_PLAYER, 9, null)))
+                .hasValue(new RemoveCommand(Optional.empty(), false));
+    }
+
+    @Test
+    @DisplayName("지원하는 게임만 바꿀 게임으로 읽는다")
+    void readsOnlySupportedGame() {
+        assertThat(interpret("발로로 바꿔 줘", hostReading(Action.CHANGE_GAME, null, "valorant")))
+                .hasValue(new ChangeGameCommand(Optional.of("valorant")));
+        assertThat(interpret("스타로 바꿔 줘", hostReading(Action.CHANGE_GAME, null, "starcraft")))
+                .hasValue(new ChangeGameCommand(Optional.empty()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Alex2 내보내 줘,",
+        "alex 2 내보내 줘,",
+        "알렉스투 내보내 줘,",
+        "2번 내보내 줘, 2",
+        "Alex2 말고 2번 내보내 줘, 2",
+        "kick 2, 2",
+        "12번 내보내 줘,",
+    })
+    @DisplayName("이름이 같은 사람이 있으면 AI 가 하나를 골라도 번호로 말했을 때만 그 사람으로 정한다")
+    void doesNotTrustChoiceBetweenSameNames(String text, Integer number) {
+        when(ai.ask(any(), any(), any(), any()))
+                .thenReturn(hostReading(Action.REMOVE_PLAYER, 2, null));
+        var twins =
+                List.of(
+                        new RoomParticipantResponse("p_2", 2, "Alex2", Lang.EN),
+                        new RoomParticipantResponse("p_3", 3, "alex 2", Lang.KO));
+
+        assertThat(
+                        new VoiceCommandInterpreter(ai)
+                                .interpret(text, Lang.KO, twins, AGREED, Map.of()))
+                .hasValue(new RemoveCommand(Optional.ofNullable(number), false));
     }
 }

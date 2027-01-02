@@ -13,7 +13,7 @@ import { openAgentWindow, useAgentWindow } from "./agentWindow";
 
 // 서버가 이름을 견줄 때와 같게 맞춘다.
 const plain = (name: string) => name.normalize("NFKC").toLowerCase();
-const typedName = (text: string) => /^\s*\/(\S*)$/.exec(text)?.[1];
+const typedName = (text: string) => /^\s*[/／](\S*)$/.exec(text)?.[1];
 
 /** 이름을 적는 동안 고를 수 있는 명령. 어느 언어의 이름으로 찾아도 된다. */
 export function matchSlash(
@@ -52,7 +52,11 @@ export function useSlashList(
   const [moved, setMoved] = useState({ text, index: 0 });
   const items =
     data && closed !== text ? matchSlash(data, text, { inRoom, isHost }) : [];
-  const active = moved.text === text ? moved.index : 0;
+  // 고르는 사이 방장이 바뀌면 목록이 짧아진다.
+  const active =
+    moved.text === text
+      ? Math.min(moved.index, Math.max(items.length - 1, 0))
+      : 0;
   const choose = (item: SlashCommand) => fill(`/${item.names[lang]} `);
 
   /** 목록이 쓴 키이면 true. 입력창은 그 키로 다른 일을 하지 않는다. */
@@ -117,9 +121,10 @@ export function useChatCommand(text: string, clear: () => void) {
     setSending(true);
     stay("");
     useAgentWindow.setState({ chatCommand: "sending" });
+    const session = useSession.getState().current;
+    const { turn } = useAgentWindow.getState();
     let chatCommand = null;
     try {
-      const inRoom = !!useSession.getState().current;
       const reply = await sendCommand(sentence, { eventId });
       if (
         reply.code === "COMMAND_NOT_FOUND" ||
@@ -130,7 +135,12 @@ export function useChatCommand(text: string, clear: () => void) {
       } else {
         if (latest.current === text) clear();
         // 방 안의 결과는 화면 아래 알림에 나온다. 방 밖에서는 방 초안을 AI 창에서 이어서 확인한다.
-        if (!inRoom)
+        // 기다리는 사이 방에 들어갔거나 AI 창에서 다른 글을 보냈으면 그 자리를 빼앗지 않는다.
+        if (
+          !session &&
+          !useSession.getState().current &&
+          useAgentWindow.getState().turn === turn
+        )
           openAgentWindow({
             text: sentence,
             eventId,

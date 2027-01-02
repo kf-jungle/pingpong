@@ -17,7 +17,8 @@ record SlashCommandResponse(
                         description = "이름 뒤에 적는 값의 예. 없으면 `null`",
                         requiredMode = RequiredMode.REQUIRED)
                 Map<Lang, String> usage,
-        @NotNull @Schema(description = "방 안에서만 쓸 수 있는지") Boolean inRoomOnly) {
+        @NotNull @Schema(description = "방 안에서만 쓸 수 있는지") Boolean inRoomOnly,
+        @NotNull @Schema(description = "방장만 쓸 수 있는지") Boolean hostOnly) {
 
     @Schema(description = "지금 쓸 수 있는 슬래시 명령.")
     record All(@NotNull List<SlashCommandResponse> commands) {}

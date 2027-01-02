@@ -542,6 +542,8 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `create_room` | "배그 듀오 방 만들어 줘" | `name`, `game`, `map`, `capacity`, `visibility` | 브라우저 | Participant, 방 밖에서는 User | O |
 | `set_listen_lang` | "영어로 들을래" | `listen_lang` | 브라우저 | Participant | - |
 | `invite_friend` | "미나 초대해 줘" | 친구 | Spring Boot | 회원인 Participant | O |
+| `remove_participant` | "민재 내보내 줘" | 참여자 | Spring Boot | 방장 | O |
+| `change_game` | "게임 발로란트로 바꿔 줘" | 게임 | Spring Boot | 방장 | O |
 
 **명령별 인자**
 
@@ -560,7 +562,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `create_room` | `name`, `game`, `map`, `capacity`, `visibility` | `POST /rooms/draft`의 응답과 같음 | O | 말하지 않은 값은 `null`. 방 안에서는 게임을 되물으므로 `game`이 늘 있다 | 현재 구현 |
 | `set_listen_lang` | `listen_lang` | string | O | 들을 언어 | 현재 구현 |
 
-`get_invite_code`는 인자가 없다. 친구 초대는 서버가 바로 실행하므로 브라우저로 보내는 인자가 없다.
+`get_invite_code`는 인자가 없다. 친구 초대, 내보내기, 게임 바꾸기는 서버가 바로 실행하므로 브라우저로 보내는 인자가 없다.
 
 - PRD 3-7의 목표는 말이 끝난 뒤 설정 반영까지 1초 이내다. AI로 해석하는 첫 명령은 1초를 넘을 수 있다(2027-01-02 상철). 되물은 뒤의 답은 AI를 부르지 않고 1초 안에 처리한다
 - `upsert_room_glossary`는 모국어 뜻을 받아 언어별 표현으로 바꾼 뒤(6장의 용어 뜻 변환) 확인을 받고 저장
@@ -627,7 +629,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 응답은 [`agent.reply`](websocket.md)의 `data`와 같고, 명령이 실패해도 200이다. `state`와 `code`로 구분한다. 요청 형식이 틀렸을 때만 422다. 방 안에서는 같은 결과가 WebSocket으로도 가므로 화면은 `command_id`로 겹친 것을 거른다. 예시: [요청](../../contracts/agent/message.request.json), [응답](../../contracts/agent/message.response.json), [방 만들기 확인](../../contracts/agent/message.create_room.response.json)
 
-- `/`로 시작하면 규칙으로 읽는다. 해석에 AI를 부르지 않고 하루 횟수도 세지 않으며, AI 동의가 없어도 된다. `/방`의 초안(1회)과 `/용어`의 번역(3회)만 AI를 쓰므로 동의와 횟수를 확인한다.
+- `/`(일본어 자판의 `／`도 같다)로 시작하면 규칙으로 읽는다. 해석에 AI를 부르지 않고 하루 횟수도 세지 않으며, AI 동의가 없어도 된다. `/방`의 초안(1회)과 `/용어`의 번역(3회)만 AI를 쓰므로 동의와 횟수를 확인한다.
 - 그 밖의 글은 음성 명령과 같은 AI로 해석하고 하루 횟수를 센다. 방 안에서는 음성 명령처럼 지금 안내에 동의한 사람의 글만 보낸다. 방 밖에서는 계정의 AI 처리 동의를 본다.
 - 모르는 명령이면 `COMMAND_NOT_FOUND`, 꼴이 틀리면 `INVALID_REQUEST`이고 `text`에 까닭이나 쓰는 법을 담는다. 채팅 입력창은 이 두 경우에 글을 입력창에 남긴다.
 - 글로 낸 명령의 질문은 60초 동안 답을 기다린다. 말로 낸 명령은 전처럼 10초다. 답이 아닌 글을 적으면 앞의 질문을 끝내고 새 명령으로 처리한다. 말로 낸 명령의 질문을 글로 끝내면 워커에도 `agent.pending_ended`로 알린다.
@@ -641,6 +643,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `commands[].names` | object(언어 코드별 string) | `/` 뒤에 적는 이름 |
 | `commands[].usage` | object(언어 코드별 string) 또는 null | 이름 뒤에 적는 값의 예. 없으면 `null` |
 | `commands[].in_room_only` | boolean | 방 안에서만 쓸 수 있는지 |
+| `commands[].host_only` | boolean | 방장만 쓸 수 있는지. 화면은 방장이 아닌 사람의 목록에서 감춘다 |
 
 | 한국어 | 영어 | 일본어 | 중국어 | 같은 명령 |
 |---|---|---|---|---|
@@ -654,6 +657,8 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `/언어 영어` | `/language` | `/言語` | `/语言` | `set_listen_lang` |
 | `/방 배그 듀오` | `/room` | `/部屋` | `/房间` | `create_room` |
 | `/초대 친구 이름` | `/invite` | `/招待` | `/邀请` | `invite_friend` |
+| `/내보내기 이름` | `/kick` | `/キック` | `/踢出` | `remove_participant` |
+| `/게임 발로란트` | `/game` | `/ゲーム` | `/游戏` | `change_game` |
 
 <a id="shared-command"></a>
 
@@ -663,10 +668,14 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 |---|---|---|
 | `create_room` | 방 안에서 게임을 말하지 않았을 때 | 방 안이면 지금 방에서 나간다고 함께 묻고, 승인하면 브라우저가 나간 뒤 새 방을 만든다. 방 밖이면 서버는 기다리지 않는다. 화면이 초안을 보여 주고 사용자가 `POST /rooms`로 만든다 |
 | `invite_friend` | 이름이 없거나, 맞는 친구가 없거나 둘 이상일 때. 번호를 붙여 다섯 명까지 보여 준다 | 친구에게 초대 카드를 보낸다(R104와 같음). 요청 ID를 명령 ID로 정하므로 두 번 보내지 않는다 |
+| `remove_participant` | 이름이 없거나(둘만 있는 방이면 남은 한 사람으로 확인받는다), 방에 없는 이름이거나, 닉네임이 같은 사람이 둘 이상일 때. 번호로 고른 뒤에도 확인을 받는다 | 방에서 내보낸다. 게스트였으면 초대 링크와 방 코드도 바뀐다([참여자 내보내기](p0/room-friend-dm-file.md)와 같음) |
+| `change_game` | 지원하는 게임을 말하지 않았을 때. 고를 게임을 번호와 함께 보여 준다 | 방의 게임을 바꾸고 맵은 비운다. 이미 그 게임이면 묻지 않고 그렇게 알린다 |
 
 - 받은 초대 카드로 방에 들어가는 API(R139·R140)가 아직 없다. 생길 때까지 `pingpong.friend-invite-command.enabled`를 꺼 두며, 그동안 목록에 나오지 않고 부르면 `rejected`, `INVALID_REQUEST`와 함께 아직 준비 중이라고 알린다.
-- 친구의 이름은 OpenAI로 보내지 않는다. 말한 이름과 닉네임을 서버에서 견주고, 글자가 다르면(“미나”와 `Mina`) 번호로 되묻는다.
+- 친구 목록은 OpenAI로 보내지 않는다. 문장으로 적거나 말하면 그 문장에 든 이름만 문장과 함께 간다. 말한 이름과 닉네임을 서버에서 견주고, 글자가 다르면(“미나”와 `Mina`) 번호로 되묻는다.
 - 이미 이 방에 있는 친구면 초대하지 않고 그렇게 알린다.
+- 내보내기는 잘못 받아쓴 이름을 눈치챌 수 있게 “민재 님을 내보낼까요?”처럼 정한 사람의 닉네임을 다시 말한다. 말로 “응”이라고 답하거나 화면의 버튼을 누르면 내보낸다. “통역해 줘”처럼 다른 말을 하거나 답이 없으면 아무도 내보내지 않는다. 닉네임이 같은 사람이 있으면 AI가 한 명을 골랐어도 번호로 되묻는다.
+- 내보내기와 게임 바꾸기는 방장만 쓴다. 방장이 아니면 묻지 않고 `rejected`, `FORBIDDEN`으로 알린다. 확인한 뒤 방을 잠그고 방장인지와 대상이 방에 있는지를 다시 확인한다. 그사이 방장이 바뀌었으면 `FORBIDDEN`, 대상이 나갔으면 `NOT_FOUND`이고 아무것도 바꾸지 않는다.
 
 **되물은 뒤의 답**　“누구 소리를 줄일까요?”라고 물은 뒤에는 AI를 부르지 않고 규칙으로 답을 가려낸다. 말 전체가 번호, 이름, 취소일 때만 답이다.
 
@@ -700,7 +709,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 
 | 필드 | 값 |
 |---|---|
-| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `ORIGINAL_ON`, `ORIGINAL_OFF`, `INVITE_CODE`, `SET_TERM`, `CREATE_ROOM`, `LISTEN_LANGUAGE`, `INVITE_FRIEND`, `NONE`(맞는 명령 없음) |
+| `action` | `SET_VOLUME`, `MUTE`, `UNMUTE`, `ORIGINAL_ON`, `ORIGINAL_OFF`, `INVITE_CODE`, `SET_TERM`, `CREATE_ROOM`, `LISTEN_LANGUAGE`, `INVITE_FRIEND`, `REMOVE_PLAYER`, `CHANGE_GAME`, `NONE`(맞는 명령 없음) |
 | `target` | `PLAYER`(한 사람), `UNSAID`(누구인지 말하지 않음. 언어만 말한 때도), `UNKNOWN`(모르는 이름이거나 둘 이상) |
 | `number` | 대상의 참여자 번호 |
 | `change` | `QUIETER`, `LOUDER`, `EXACT`. `SET_VOLUME`이 아니면 `null` |
@@ -709,8 +718,9 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | `word` | `SET_TERM`에서 뜻을 말한 낱말. 명령에 그대로 있는 글자가 아니면 서버가 쓰지 않는다 |
 | `meaning` | `SET_TERM`에서 말한 뜻. 뜻을 말하지 않았으면 `null`이고 명령으로 보지 않는다 |
 | `friend` | `INVITE_FRIEND`에서 부를 친구의 이름. `word`처럼 명령에 그대로 있는 글자만 쓴다 |
+| `game` | `CHANGE_GAME`에서 바꿀 게임의 키. 지원하는 게임이 아니거나 말하지 않았으면 `null` |
 
-`CREATE_ROOM`이면 같은 문장으로 방 초안을 한 번 더 만든다. 하루 횟수도 한 번 더 센다. 워커가 기다리는 10초를 넘기지 않게 4초까지만 기다린다.
+`target`과 `number`는 사람을 고르는 명령(음량, 음소거, 원음, `REMOVE_PLAYER`)에서만 채운다. `CREATE_ROOM`이면 같은 문장으로 방 초안을 한 번 더 만든다. 하루 횟수도 한 번 더 센다. 워커가 기다리는 10초를 넘기지 않게 4초까지만 기다린다.
 
 되물을 때는 참여자 목록(`players`)만 다시 보내고, 번호마다 말로 부르는 이름을 받는다. 답할 차례에 한 말은 보내지 않는다. 첫 해석을 기다리는 사이에 동의를 거둔 사람이 있을 수 있어, 보내기 바로 전에 동의를 다시 확인한다.
 

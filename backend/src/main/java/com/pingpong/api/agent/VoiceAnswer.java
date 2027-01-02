@@ -83,13 +83,26 @@ sealed interface VoiceAnswer {
     /** 급할 때 내는 "어!"나 방향을 말하는 "right"는 넣지 않는다. */
     Pattern YES =
             Pattern.compile(
-                    "응+|네+|넵|예|그래요?|맞아요?|좋아요?|오케이|(?:바꿔|저장해|통역해|해)(?:줘|주세요)?요?"
+                    "응+|네+|넵|예|그래요?|맞아요?|좋아요?|오케이|해(?:줘|주세요)?요?"
                             + "|yes|yeah|yep|yup|sure|ok|okay|doit|goahead|yesplease"
                             + "|はい|うん|ええ|お願い(?:します)?|オッケー|オーケー|いいよ|いいです"
                             + "|是的?|对|好的?|可以|行|嗯");
 
-    /** 취소한다는 말이 아니어도 저장하지 말라는 뜻이다. */
-    Pattern NO = Pattern.compile("아니아니|아뇨|싫어요?|(?:바꾸지|하지)마요?|nope|dont|だめ|いや|不要|不行|不|别");
+    /** "내보내 줘"처럼 물은 일을 그대로 시키는 말. 다른 일을 시키는 말이 승낙이 되지 않게 명령마다 따로 둔다. */
+    Map<String, Pattern> SAME_REQUEST =
+            Map.of(
+                    "upsert_room_glossary", request("바꿔|저장해|통역해"),
+                    "create_room", request("만들어"),
+                    "invite_friend", request("초대해"),
+                    "remove_participant", request("내보내"),
+                    "change_game", request("바꿔"));
+
+    private static Pattern request(String verbs) {
+        return Pattern.compile("(?:" + verbs + ")(?:줘|주세요)?요?");
+    }
+
+    /** 취소한다는 말이 아니어도 하지 말라는 뜻이다. */
+    Pattern NO = Pattern.compile("아니아니|아뇨|싫어요?|(?:바꾸지|내보내지|만들지|하지)마요?|nope|dont|だめ|いや|不要|不行|不|别");
 
     /** "1, 2!"나 "3:0"은 한 사람의 번호가 아니다. 부호를 지우면 12번이나 30번이 된다. */
     Pattern SPLIT_NUMBERS = Pattern.compile("[0-9][^\\p{L}0-9]+[0-9]");
@@ -122,10 +135,16 @@ sealed interface VoiceAnswer {
                 .toList();
     }
 
-    /** 저장해도 되면 참, 아니면 거짓. 답이 아니면 비어 있다. */
-    static Optional<Boolean> readYesNo(String text) {
+    /**
+     * 해도 되면 참, 아니면 거짓. 답이 아니면 비어 있다.
+     *
+     * @param command 해도 되는지 물은 명령
+     */
+    static Optional<Boolean> readYesNo(String text, String command) {
         var said = simplify(text);
-        if (YES.matcher(said).matches()) return Optional.of(true);
+        if (YES.matcher(said).matches() || SAME_REQUEST.get(command).matcher(said).matches()) {
+            return Optional.of(true);
+        }
         return CANCEL.matcher(said).matches() || NO.matcher(said).matches()
                 ? Optional.of(false)
                 : Optional.empty();

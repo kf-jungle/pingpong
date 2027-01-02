@@ -1,0 +1,13 @@
+{
+  "type": "agent.confirm_request",
+  "data": {
+    "command_id": "cmd_9",
+    "name": "remove_participant",
+    "values": {
+      "participant_id": "p_2",
+      "nickname": "Alex",
+      "changes_invite": true
+    },
+    "text": "Alex 님을 내보낼까요?"
+  }
+}

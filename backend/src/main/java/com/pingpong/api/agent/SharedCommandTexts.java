@@ -179,6 +179,92 @@ final class SharedCommandTexts {
         };
     }
 
+    static String hostOnly(Lang lang) {
+        return switch (lang) {
+            case KO -> "방장만 할 수 있어요.";
+            case EN -> "Only the host can do that.";
+            case JA -> "ホストだけができます。";
+            case ZH -> "只有房主可以这样做。";
+        };
+    }
+
+    static String askWhoToRemove(Lang lang) {
+        return switch (lang) {
+            case KO -> "누구를 내보낼까요?";
+            case EN -> "Who should I remove?";
+            case JA -> "誰を退出させますか？";
+            case ZH -> "要移出谁？";
+        };
+    }
+
+    /** 잘못 알아들은 이름을 눈치챌 수 있게 정한 사람의 이름을 다시 말한다. */
+    static String confirmRemoval(Lang lang, String nickname) {
+        var text =
+                switch (lang) {
+                    case KO -> "%s 님을 내보낼까요?";
+                    case EN -> "Remove %s from the room?";
+                    case JA -> "%sさんを退出させますか？";
+                    case ZH -> "要将%s移出房间吗？";
+                };
+        return text.formatted(nickname);
+    }
+
+    static String removed(Lang lang, String nickname) {
+        var text =
+                switch (lang) {
+                    case KO -> "%s 님을 내보냈어요.";
+                    case EN -> "Removed %s from the room.";
+                    case JA -> "%sさんを退出させました。";
+                    case ZH -> "已将%s移出房间。";
+                };
+        return text.formatted(nickname);
+    }
+
+    static String alreadyLeft(Lang lang, String nickname) {
+        var text =
+                switch (lang) {
+                    case KO -> "%s 님은 이미 방에서 나갔어요.";
+                    case EN -> "%s has already left the room.";
+                    case JA -> "%sさんはすでに退出しています。";
+                    case ZH -> "%s已经离开房间了。";
+                };
+        return text.formatted(nickname);
+    }
+
+    /** 게임 이름은 모두 받침 없이 끝난다. */
+    static String confirmGame(Lang lang, String game) {
+        var text =
+                switch (lang) {
+                    case KO -> "게임을 %s로 바꿀까요?";
+                    case EN -> "Switch the game to %s?";
+                    case JA -> "ゲームを%sに変えますか？";
+                    case ZH -> "要把游戏换成%s吗？";
+                };
+        return text.formatted(game);
+    }
+
+    static String gameChanged(Lang lang, String game) {
+        var text =
+                switch (lang) {
+                    case KO -> "게임을 %s로 바꿨어요.";
+                    case EN -> "The game is now %s.";
+                    case JA -> "ゲームを%sに変えました。";
+                    case ZH -> "已把游戏换成%s。";
+                };
+        return text.formatted(game);
+    }
+
+    static String alreadyPlaying(Lang lang, String game) {
+        var text =
+                switch (lang) {
+                    case KO -> "이 방의 게임은 이미 %s예요.";
+                    case EN -> "This room is already set to %s.";
+                    case JA -> "この部屋のゲームはすでに%sです。";
+                    case ZH -> "这个房间的游戏已经是%s了。";
+                };
+        return text.formatted(game);
+    }
+
     static String unknownCommand(Lang lang) {
         return switch (lang) {
             case KO -> "그런 명령은 없어요.";

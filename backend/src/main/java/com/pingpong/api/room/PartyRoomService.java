@@ -448,16 +448,41 @@ class PartyRoomService {
         if (tokens.find(token).filter(caller::equals).isEmpty()) {
             throw new ApiException(ErrorCode.ROOM_TOKEN_INVALID);
         }
-        if (!participation.isActive(roomId, caller.participantId())
-                || !rooms.isHost(roomId, caller.participantId())) {
+        requireHost(caller);
+        return room;
+    }
+
+    private void requireHost(RoomParticipant caller) {
+        if (!participation.isActive(caller.roomId(), caller.participantId())
+                || !rooms.isHost(caller.roomId(), caller.participantId())) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
+    }
+
+    /** 명령을 확인받는 사이에 방장이 바뀌거나 방이 끝날 수 있어 방을 잠근 뒤 확인한다. */
+    private RoomRepository.Room lockHostRoomWithoutToken(RoomParticipant caller) {
+        var room =
+                rooms.room(caller.roomId(), true)
+                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+        requireHost(caller);
         return room;
     }
 
     @Transactional
+    public void changeGameWithoutToken(RoomParticipant caller, String game) {
+        update(
+                caller,
+                lockHostRoomWithoutToken(caller),
+                new UpdateRoomRequest(null, game, null, false, null, null));
+    }
+
+    @Transactional
     public RoomResponse update(RoomParticipant caller, String token, UpdateRoomRequest request) {
-        var room = lockHostRoom(caller, token);
+        return update(caller, lockHostRoom(caller, token), request);
+    }
+
+    private RoomResponse update(
+            RoomParticipant caller, RoomRepository.Room room, UpdateRoomRequest request) {
         if (room.voiceChannel() != null && request.visibility() == Visibility.PUBLIC)
             throw new ApiException(ErrorCode.FORBIDDEN);
         var game = request.game() == null ? room.game() : request.game();
@@ -591,7 +616,15 @@ class PartyRoomService {
 
     @Transactional
     public void removeParticipant(RoomParticipant caller, String token, String participantId) {
-        var room = lockHostRoom(caller, token);
+        remove(caller, lockHostRoom(caller, token), participantId);
+    }
+
+    @Transactional
+    public void removeWithoutToken(RoomParticipant caller, String participantId) {
+        remove(caller, lockHostRoomWithoutToken(caller), participantId);
+    }
+
+    private void remove(RoomParticipant caller, RoomRepository.Room room, String participantId) {
         if (caller.participantId().equals(participantId))
             throw new ApiException(ErrorCode.FORBIDDEN);
         finalizeDeparture(

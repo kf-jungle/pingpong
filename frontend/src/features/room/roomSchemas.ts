@@ -378,6 +378,30 @@ export const agentConfirmSchema = z
       name: z.literal("invite_friend"),
       values: z.object({ nickname: z.string().min(1), tag: z.string() }),
     }),
+    z.object({
+      ...asked,
+      name: z.literal("remove_participant"),
+      values: z
+        .object({
+          participant_id: roomIdSchema,
+          nickname: z.string().min(1),
+          changes_invite: z.boolean(),
+        })
+        .transform((v) => ({
+          nickname: v.nickname,
+          changesInvite: v.changes_invite,
+        })),
+    }),
+    z.object({
+      ...asked,
+      name: z.literal("change_game"),
+      values: z
+        .object({
+          old_game: z.string().nullable(),
+          new_game: z.string().min(1),
+        })
+        .transform((v) => ({ oldGame: v.old_game, newGame: v.new_game })),
+    }),
   ])
   .transform(({ command_id, ...confirm }) => ({
     commandId: command_id,

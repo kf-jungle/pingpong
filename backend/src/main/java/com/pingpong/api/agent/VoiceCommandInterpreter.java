@@ -3,6 +3,7 @@ package com.pingpong.api.agent;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
+import com.pingpong.api.game.Games;
 import com.pingpong.api.room.RoomParticipantResponse;
 import java.text.Normalizer;
 import java.time.Duration;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +43,8 @@ class VoiceCommandInterpreter {
         CREATE_ROOM,
         LISTEN_LANGUAGE,
         INVITE_FRIEND,
+        REMOVE_PLAYER,
+        CHANGE_GAME,
         NONE
     }
 
@@ -82,7 +86,8 @@ class VoiceCommandInterpreter {
             Optional<Language> language,
             Optional<String> word,
             Optional<String> meaning,
-            Optional<String> friend) {}
+            Optional<String> friend,
+            Optional<String> game) {}
 
     /** 모델이 채울, 말로 부르는 이름 */
     record SpokenNames(List<SpokenName> players) {}
@@ -105,6 +110,17 @@ class VoiceCommandInterpreter {
 
     /** 앞으로 들을 언어를 바꿔 달라고 했다. 언어를 말하지 않았으면 비어 있다. */
     record ListenCommand(Optional<Lang> lang) implements Command {}
+
+    /**
+     * 한 사람을 이 방에서 내보내 달라고 했다.
+     *
+     * @param number 대상의 번호. 한 사람으로 정하지 못했으면 비어 있다.
+     * @param unsaid 누구인지 말하지 않았다.
+     */
+    record RemoveCommand(Optional<Integer> number, boolean unsaid) implements Command {}
+
+    /** 이 방에서 할 게임을 바꿔 달라고 했다. 아는 게임을 말하지 않았으면 비어 있다. */
+    record ChangeGameCommand(Optional<String> game) implements Command {}
 
     /** 이 방에 친구를 불러 달라고 했다. 이름을 말하지 않았으면 비어 있다. */
     record InviteFriendCommand(Optional<String> name) implements Command {}
@@ -141,11 +157,12 @@ class VoiceCommandInterpreter {
             interpreted from now on. CREATE_ROOM when they ask for a new room or party to play in, such as "make a \
             duo room". LISTEN_LANGUAGE when they want to hear their teammates in another language from now on, \
             such as "let me listen in English". INVITE_FRIEND when they ask to invite or call someone into this \
-            room. NONE for everything else: talk to teammates, other questions, all \
+            room. REMOVE_PLAYER when they ask to kick or remove another player from this room, not only to silence \
+            them. CHANGE_GAME when they ask to switch this room to another game. NONE for everything else: talk to teammates, other questions, all \
             players at once, the gamer's own microphone, turning the interpretation itself off or \
             on, hearing only the original instead of the interpretation, or a sound the command names that is not a player, such as the game or the music.
             target: whose sound or voice the command is about. Always fill it for SET_VOLUME, MUTE, \
-            UNMUTE, ORIGINAL_ON and ORIGINAL_OFF; null for the other actions. PLAYER when the command gives the number of one listed player, or a name that sounds \
+            UNMUTE, ORIGINAL_ON, ORIGINAL_OFF and REMOVE_PLAYER; null for the other actions. PLAYER when the command gives the number of one listed player, or a name that sounds \
             like the nickname or another name of exactly one of them. UNSAID when it names nobody, also when it \
             names only a language. UNKNOWN only when it says a name that does not sound like any \
             name on the list, or fits more than one. Never choose the closest player for a \
@@ -165,7 +182,10 @@ class VoiceCommandInterpreter {
             %1$s, as a short phrase without the particle or verb ending that only belongs to the \
             sentence. Leave out what they say it does not mean. null when they do not say what it means.
             friend: only for INVITE_FRIEND. The name of that person, copied from the command letter by letter \
-            without the title or particle after it: "민재" in "민재 님 초대해 줘". null when they do not say it.\
+            without the title or particle after it: "민재" in "민재 님 초대해 줘". null when they do not say it.
+            game: only for CHANGE_GAME. The key of the game they want, from the list below. Players use nicknames and \
+            abbreviations. null when it is none of them or they do not say which.
+            %2$s\
             """;
 
     private static final String NAME_INSTRUCTIONS =
@@ -202,7 +222,7 @@ class VoiceCommandInterpreter {
         var reading =
                 ai.ask(
                         Reading.class,
-                        INSTRUCTIONS.formatted(lang.englishName()),
+                        INSTRUCTIONS.formatted(lang.englishName(), Games.promptList()),
                         Map.of("command", text, "players", players(others, agreed, aliases)),
                         TIMEOUT);
         return switch (reading.action()) {
@@ -212,6 +232,16 @@ class VoiceCommandInterpreter {
             case LISTEN_LANGUAGE ->
                     Optional.of(new ListenCommand(reading.language().map(it -> it.lang)));
             case INVITE_FRIEND -> Optional.of(new InviteFriendCommand(friend(reading, text)));
+            case REMOVE_PLAYER ->
+                    Optional.of(
+                            new RemoveCommand(
+                                    number(reading, others)
+                                            .filter(it -> isOnlyOne(it, text, others, aliases)),
+                                    leavesPlayerUnsaid(reading)));
+            case CHANGE_GAME ->
+                    Optional.of(
+                            new ChangeGameCommand(
+                                    reading.game().filter(it -> Games.supports(it, null))));
             default ->
                     change(reading)
                             .map(change ->
@@ -241,10 +271,12 @@ class VoiceCommandInterpreter {
                 .filter(it -> !letters(it).isEmpty());
     }
 
+    private static String plain(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+    }
+
     private static String letters(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFKC)
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
+        return plain(text).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
     }
 
     private static Optional<Integer> number(Reading reading, List<RoomParticipantResponse> others) {
@@ -261,6 +293,31 @@ class VoiceCommandInterpreter {
                 .filter(it ->
                         reading.target().equals(Optional.of(Target.PLAYER))
                                 && others.stream().anyMatch(p -> p.number().equals(it)));
+    }
+
+    /** 이름이 같은 사람이 또 있으면 AI 가 하나를 골랐어도 믿지 않고 되묻게 한다. 번호로 말했으면 그 번호를 쓴다. */
+    private static boolean isOnlyOne(
+            int number,
+            String text,
+            List<RoomParticipantResponse> others,
+            Map<String, List<String>> aliases) {
+        var players = candidates(others, aliases, List.of());
+        var names = players.stream().filter(it -> it.number() == number).findFirst().orElseThrow();
+        // "Alex2"의 2는 번호가 아니다. 받아쓴 글은 띄어쓰기가 다를 수 있다.
+        var rest = plain(text);
+        for (var name : names.names()) {
+            var spaced =
+                    letters(name)
+                            .codePoints()
+                            .mapToObj(Character::toString)
+                            .collect(Collectors.joining("[^\\p{L}\\p{N}]*"));
+            if (!spaced.isEmpty()) rest = rest.replaceAll(spaced, " ");
+        }
+        if (Pattern.compile("(?<![\\p{L}\\p{N}])" + number + "(?!\\p{N})").matcher(rest).find()) {
+            return true;
+        }
+        return names.names().stream()
+                .allMatch(name -> VoiceAnswer.named(name, players).equals(List.of(number)));
     }
 
     private static boolean leavesPlayerUnsaid(Reading reading) {

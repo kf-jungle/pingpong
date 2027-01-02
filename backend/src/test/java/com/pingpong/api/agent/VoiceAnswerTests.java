@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pingpong.api.agent.VoiceAnswer.Candidate;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -115,20 +116,36 @@ class VoiceAnswerTests {
     @ValueSource(strings = {"응", "응.", "네!", "그래", "맞아요", "바꿔 줘", "Yes.", "okay", "はい", "好的"})
     @DisplayName("저장해도 되는지 물은 뒤의 승낙을 알아듣는다")
     void readsYes(String text) {
-        assertThat(VoiceAnswer.readYesNo(text)).hasValue(true);
+        assertThat(VoiceAnswer.readYesNo(text, "upsert_room_glossary")).hasValue(true);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"아니", "아니야", "취소", "하지 마", "싫어", "No!", "いいえ", "不要"})
     @DisplayName("저장해도 되는지 물은 뒤의 거절을 알아듣는다")
     void readsNo(String text) {
-        assertThat(VoiceAnswer.readYesNo(text)).hasValue(false);
+        assertThat(VoiceAnswer.readYesNo(text, "upsert_room_glossary")).hasValue(false);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"어!", "응 뒤에 적!", "right", "네 번째 집", "아니 저기 적 있어", ""})
     @DisplayName("급한 말이나 답이 섞인 대화는 저장하라는 답으로 보지 않는다")
     void ignoresTalkAfterAskingToSave(String text) {
-        assertThat(VoiceAnswer.readYesNo(text)).isEmpty();
+        assertThat(VoiceAnswer.readYesNo(text, "upsert_room_glossary")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "remove_participant, 내보내 줘, true",
+        "remove_participant, 내보내지 마, false",
+        "remove_participant, 통역해 줘,",
+        "remove_participant, 저장해 줘,",
+        "remove_participant, 바꿔 줘,",
+        "change_game, 바꿔 줘, true",
+        "change_game, 내보내 줘,",
+        "create_room, 만들어 줘, true",
+    })
+    @DisplayName("물은 일을 그대로 시키는 말만 승낙이고, 다른 일을 시키는 말은 답이 아니다")
+    void readsOnlySameRequestAsYes(String command, String text, Boolean answer) {
+        assertThat(VoiceAnswer.readYesNo(text, command)).isEqualTo(Optional.ofNullable(answer));
     }
 }

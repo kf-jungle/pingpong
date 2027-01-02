@@ -192,6 +192,20 @@ export function receiveAgentReply(session: RoomSession, reply: AgentReply) {
   );
 }
 
+/** 끝났다는 알림을 놓친 질문을 끝낸다. 남겨 두면 다음 글이 이미 끝난 질문의 답으로 간다. */
+export function endQuestion(commandId: string) {
+  useRoomSession.setState((state) =>
+    applyAgentReply(state, {
+      commandId,
+      state: "cancelled",
+      name: null,
+      values: null,
+      code: "CONFIRM_EXPIRED",
+      text: null,
+    }),
+  );
+}
+
 /** 명령의 확인 요청에 답한다. 답이 닿지 않으면 서버가 시간이 지난 뒤 아무것도 바꾸지 않고 끝낸다. */
 export function answerAgentConfirm(commandId: string, yes: boolean) {
   const { agentConfirm } = useRoomSession.getState();
@@ -713,8 +727,10 @@ function applyAgentReply(
 ): Partial<RoomSessionState> {
   const { commandId, text } = reply;
   if (reply.state === "clarifying" || reply.state === "needs_confirm")
-    // 끝난 질문을 늦게 온 응답으로 다시 띄우지 않는다.
-    return text === null || hasEnded(state, commandId)
+    // 끝났거나 이미 확인으로 넘어간 질문을 늦게 온 응답으로 다시 띄우지 않는다.
+    return text === null ||
+      hasEnded(state, commandId) ||
+      state.agentConfirm?.commandId === commandId
       ? {}
       : { agentReply: reply, agentConfirm: null };
   const known = state.endedReplies.some(
@@ -1210,9 +1226,8 @@ function execute(command: ClientCommand): Executed | Promise<Executed> {
 function answerCommand(command: ClientCommand) {
   const { commandId } = command;
   const socket = activeSocket;
-  const send = (result: object) => {
-    socket?.send("client.command_result", result);
-  };
+  const send = (result: object) =>
+    socket?.send("client.command_result", result) ?? false;
   const reply = ({ values, code }: Executed) => ({
     command_id: commandId,
     ok: code === null,
@@ -1228,10 +1243,15 @@ function answerCommand(command: ClientCommand) {
       executed instanceof Promise ? executed.then(reply) : reply(executed);
     commandResults.set(commandId, result);
   }
-  if (result instanceof Promise) void result.then(send);
-  else send(result);
-  if (!earlier && command.name === "create_room")
-    void moveToNewRoom(commandId, knownDraft(command.draft));
+  if (result instanceof Promise) {
+    void result.then(send);
+    return;
+  }
+  const told = send(result);
+  if (earlier || command.name !== "create_room") return;
+  // 서버가 모르는 채로 방에서 나가지 않는다.
+  if (told) void moveToNewRoom(commandId, knownDraft(command.draft));
+  else commandResults.delete(commandId);
 }
 
 /** 지금 방에서 나가고, 나간 것이 확인되면 RoomRealtime이 새 방을 만든다. */

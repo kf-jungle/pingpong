@@ -3,12 +3,14 @@ package com.pingpong.api.agent;
 import com.pingpong.api.agent.PendingCommands.Confirmation;
 import com.pingpong.api.agent.PendingCommands.Held;
 import com.pingpong.api.agent.PendingCommands.Question;
+import com.pingpong.api.agent.VoiceCommandInterpreter.ChangeGameCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteFriendCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.RemoveCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.AiQuota;
@@ -217,9 +219,8 @@ class VoiceCommandService {
                             SharedCommandTexts.unknownCommand(turn.lang()));
                 }
             }
-            // 초안과 번역은 AI 가 만든다.
-            boolean usesAi = command instanceof CreateRoomCommand || command instanceof TermCommand;
-            if (usesAi && !agreed.contains(me.participantId())) {
+            // 번역은 AI 가 만든다. 묻기 전에 알린다.
+            if (command instanceof TermCommand && !agreed.contains(me.participantId())) {
                 return replies.fail(turn, ErrorCode.CONSENT_REQUIRED);
             }
         } else {
@@ -254,6 +255,8 @@ class VoiceCommandService {
                     shared.createRoom(turn, personId.get(), sentence);
             case ListenCommand(var lang) -> shared.listen(turn, lang);
             case InviteFriendCommand(var name) -> shared.inviteFriend(turn, name);
+            case RemoveCommand remove -> removePlayer(turn, remove, others, aliases);
+            case ChangeGameCommand(var game) -> shared.changeGame(turn, game);
         };
     }
 
@@ -263,13 +266,7 @@ class VoiceCommandService {
             List<RoomParticipantResponse> others,
             Map<String, List<String>> aliases) {
         var change = command.change();
-        if (others.isEmpty()) {
-            return replies.finish(
-                    turn,
-                    VoiceCommandState.REJECTED,
-                    ErrorCode.NOT_FOUND,
-                    VoiceCommandTexts.noOneElse(turn.lang()));
-        }
+        if (others.isEmpty()) return noOneElse(turn);
         var target =
                 command.unsaid()
                         ? onlyChoice(turn.me(), change, others)
@@ -283,6 +280,39 @@ class VoiceCommandService {
                         others,
                         aliases,
                         (now, chosen) -> run(now, change, chosen)));
+    }
+
+    /** 잘못 받아쓴 이름으로 엉뚱한 사람을 내보내지 않게, 정한 사람의 이름을 다시 말하고 확인을 받는다. */
+    private Outcome removePlayer(
+            Turn turn,
+            RemoveCommand command,
+            List<RoomParticipantResponse> others,
+            Map<String, List<String>> aliases) {
+        // 할 수 없는 사람에게 누구인지부터 묻지 않는다. 실행할 때 다시 확인한다.
+        var refused = shared.refuseUnlessHost(turn);
+        if (refused.isPresent()) return refused.get();
+        if (others.isEmpty()) return noOneElse(turn);
+        var target =
+                command.unsaid() && others.size() == 1
+                        ? Optional.of(others.getFirst())
+                        : command.number().map(it -> find(others, it));
+        if (target.isPresent()) return shared.confirmRemoval(turn, target.get());
+        return replies.ask(
+                whichPlayer(
+                        turn,
+                        "remove_participant",
+                        SharedCommandTexts.askWhoToRemove(turn.lang()),
+                        others,
+                        aliases,
+                        shared::confirmRemoval));
+    }
+
+    private Outcome noOneElse(Turn turn) {
+        return replies.finish(
+                turn,
+                VoiceCommandState.REJECTED,
+                ErrorCode.NOT_FOUND,
+                VoiceCommandTexts.noOneElse(turn.lang()));
     }
 
     /**
@@ -472,7 +502,7 @@ class VoiceCommandService {
                                 Optional.of(end(held, typed, () -> replies.cancelled(turn)));
                     };
             case Confirmation confirmation ->
-                    VoiceAnswer.readYesNo(text)
+                    VoiceAnswer.readYesNo(text, confirmation.command())
                             .map(yes -> end(held, typed, () -> settle(confirmation, turn, yes)));
         };
     }

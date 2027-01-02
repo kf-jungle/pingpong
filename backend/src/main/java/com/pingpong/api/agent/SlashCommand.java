@@ -1,13 +1,16 @@
 package com.pingpong.api.agent;
 
+import com.pingpong.api.agent.VoiceCommandInterpreter.ChangeGameCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteFriendCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.RemoveCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.common.Lang;
+import com.pingpong.api.game.Games;
 import com.pingpong.api.room.RoomParticipantResponse;
 import java.text.Normalizer;
 import java.util.EnumMap;
@@ -57,7 +60,13 @@ enum SlashCommand {
             words("방", "room", "部屋", "房间"),
             words("배그 듀오", "PUBG duo", "PUBG デュオ", "PUBG 双排"),
             false),
-    INVITE("invite_friend", words("초대", "invite", "招待", "邀请"), Usage.NAME, true);
+    INVITE("invite_friend", words("초대", "invite", "招待", "邀请"), Usage.NAME, true),
+    KICK("remove_participant", words("내보내기", "kick", "キック", "踢出"), Usage.NAME, true),
+    GAME(
+            "change_game",
+            words("게임", "game", "ゲーム", "游戏"),
+            words("발로란트", "Valorant", "Valorant", "Valorant"),
+            true);
 
     /** 여러 명령이 함께 쓰는, 이름 뒤에 적는 값의 예 */
     private static final class Usage {
@@ -105,7 +114,8 @@ enum SlashCommand {
     }
 
     static boolean matches(String text) {
-        return text.strip().startsWith("/");
+        // 일본어 자판은 전각 빗금을 적는다.
+        return text.strip().startsWith("/") || text.strip().startsWith("／");
     }
 
     /** 화면에 보여 줄 쓰는 법. 예: {@code /음량 이름 0~200} */
@@ -117,8 +127,13 @@ enum SlashCommand {
         return inRoomOnly;
     }
 
+    /** 방장이 아닌 사람의 목록에서는 감춘다. 할 수 있는지는 실행할 때 다시 확인한다. */
+    private boolean hostOnly() {
+        return this == CODE || this == KICK || this == GAME;
+    }
+
     SlashCommandResponse response() {
-        return new SlashCommandResponse(command, names, usage, inRoomOnly);
+        return new SlashCommandResponse(command, names, usage, inRoomOnly, hostOnly());
     }
 
     /**
@@ -179,6 +194,8 @@ enum SlashCommand {
             }
             case ROOM ->
                     rest.isEmpty() ? Optional.empty() : Optional.of(new CreateRoomCommand(rest));
+            case KICK -> Optional.of(new RemoveCommand(pick(rest, players), rest.isEmpty()));
+            case GAME -> Optional.of(new ChangeGameCommand(game(rest)));
             case INVITE ->
                     Optional.of(
                             new InviteFriendCommand(Optional.of(rest).filter(it -> !it.isEmpty())));
@@ -208,6 +225,13 @@ enum SlashCommand {
     private static PlayerCommand player(
             PlayerChange change, String name, List<VoiceAnswer.Candidate> players) {
         return new PlayerCommand(change, pick(name, players), name.isEmpty());
+    }
+
+    private static Optional<String> game(String name) {
+        return Games.choices().stream()
+                .filter(it -> it.names().stream().anyMatch(name::equalsIgnoreCase))
+                .map(Games.Choice::game)
+                .findFirst();
     }
 
     private static Optional<Integer> pick(String name, List<VoiceAnswer.Candidate> players) {

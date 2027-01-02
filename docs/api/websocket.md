@@ -544,6 +544,25 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 
 서버가 실행하므로 `client.command`가 없다. `agent.confirm_request`와 `agent.reply`의 `values`는 친구의 `nickname`(string)과 `tag`(string)다. [예시](../../contracts/websocket/agent.confirm_request.invite_friend.json). 지금은 [꺼 둔 명령](ai-interface.md#shared-command)이다.
 
+**참여자 내보내기**: "민재 내보내 줘"
+
+서버가 실행하므로 `client.command`가 없다. 방장에게만 묻는다. 내보낸 뒤의 `agent.reply`에는 `values`가 없고, 모두에게 `participant.left`가 간다. [예시](../../contracts/websocket/agent.confirm_request.remove_participant.json)
+
+| `agent.confirm_request`의 `values` | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `participant_id` | string | O | 내보낼 참여자 ID | 현재 구현 |
+| `nickname` | string | O | 물을 때의 닉네임 | 현재 구현 |
+| `changes_invite` | boolean | O | 게스트라서 내보내면 초대 링크와 방 코드가 바뀌는지. `true`면 화면이 함께 알린다 | 현재 구현 |
+
+**게임 바꾸기**: "게임 발로란트로 바꿔 줘"
+
+서버가 실행하므로 `client.command`가 없다. 방장에게만 묻는다. 바꾼 뒤 모두에게 `room.updated`가 간다. [예시](../../contracts/websocket/agent.confirm_request.change_game.json)
+
+| `agent.confirm_request`와 `agent.reply`의 `values` | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `old_game` | string 또는 null | O | 지금 게임 키. 정하지 않은 방이면 `null` | 현재 구현 |
+| `new_game` | string | O | 바꿀 게임 키 | 현재 구현 |
+
 - 확인 요청은 화면과 음성 두 가지로 전달. 음성으로 읽어 주는 답은 워커가 요청자에게만 재생 (**AI 인터페이스 명세서** 5·7장)
 - 방 코드 조회의 답은 `agent.reply`의 `values.room_code`로 요청자에게만 전송
 - 브라우저는 같은 `command_id`를 한 번만 실행. 다시 받으면 앞의 결과를 재전송

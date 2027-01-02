@@ -10,11 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pingpong.api.TestcontainersConfiguration;
-import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteFriendCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
-import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.common.Lang;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,11 +25,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 입력창에 적은 명령과, 말과 글로 함께 쓰는 새 명령 */
 @Import(TestcontainersConfiguration.class)
@@ -46,63 +42,12 @@ import tools.jackson.databind.node.ObjectNode;
         })
 class TypedCommandTests extends CommandTestRoom {
 
-    @Autowired PendingCommands pending;
-
-    /** 답하지 않은 질문이 남아 있으면 다음 시험의 화면에 끝났다는 알림이 온다. */
-    @AfterEach
-    void endQuestion() {
-        var held = pending.find(new RoomParticipant(ROOM, "p_1"));
-        if (held != null) pending.take(held);
-    }
-
     @AfterEach
     void removeFriends() {
         db.update(
                 "UPDATE participants SET user_id = NULL, guest_id = 'g_3' WHERE participant_id = 'p_3'");
         db.update("DELETE FROM channels WHERE type IN ('direct', 'group')");
         db.update("DELETE FROM users WHERE user_id LIKE 'u_f%'");
-    }
-
-    private HttpResponse<String> post(String participantId, String body) throws Exception {
-        var request =
-                HttpRequest.newBuilder(
-                                URI.create(
-                                        "http://localhost:"
-                                                + port
-                                                + "/api/v1/rooms/"
-                                                + ROOM
-                                                + "/agent/messages"))
-                        .header("Authorization", "Bearer " + roomTokens.get(participantId))
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(body))
-                        .build();
-        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
-        }
-    }
-
-    private JsonNode type(String participantId, String eventId, String text, String commandId)
-            throws Exception {
-        var body = (ObjectNode) json.readTree(contract("agent/message.request.json"));
-        body.put("event_id", eventId + System.identityHashCode(this));
-        body.put("command_id", commandId);
-        body.put("text", text);
-        var response = post(participantId, body.toString());
-        assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body());
-    }
-
-    private JsonNode type(String text, String commandId) throws Exception {
-        return type("p_1", "t_" + events.incrementAndGet(), text, commandId);
-    }
-
-    private JsonNode type(String text) throws Exception {
-        return type(text, null);
-    }
-
-    private void understandsAs(Command command) {
-        when(interpreter.interpret(any(), any(), any(), any(), any()))
-                .thenReturn(Optional.of(command));
     }
 
     private void drafts(String game, String name) {
@@ -133,14 +78,6 @@ class TypedCommandTests extends CommandTestRoom {
     private List<String> aiUsage() {
         var keys = redis.keys("ai_usage:*");
         return keys.isEmpty() ? List.of() : redis.opsForValue().multiGet(keys);
-    }
-
-    private static JsonNode withoutCommandId(JsonNode event) {
-        return ((ObjectNode) event.deepCopy()).without("command_id");
-    }
-
-    private void nothingMoreOnScreen() throws Exception {
-        assertThat(screen.poll(300, TimeUnit.MILLISECONDS)).isNull();
     }
 
     @Test
@@ -387,6 +324,22 @@ class TypedCommandTests extends CommandTestRoom {
 
         verifyNoInteractions(ai, interpreter);
         assertThat(aiUsage()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("해석하는 사이 동의를 거두면 같은 문장을 초안 만들기로 다시 보내지 않는다")
+    void checksConsentAgainBeforeDraft() throws Exception {
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    db.update(
+                            "UPDATE users SET ai_processing_consent = false WHERE user_id = 'u_44'");
+                    return Optional.of(new CreateRoomCommand("배그 듀오 방 만들어 줘"));
+                });
+
+        assertOutcome(type("배그 듀오 방 만들어 줘"), "rejected", "CONSENT_REQUIRED");
+
+        verifyNoInteractions(ai);
+        assertThat(aiUsage()).containsExactly("1");
     }
 
     @Test

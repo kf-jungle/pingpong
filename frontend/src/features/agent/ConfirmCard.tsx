@@ -76,6 +76,41 @@ function describe(confirm: AgentConfirm): Card {
           </>
         ),
       };
+    case "remove_participant":
+      return {
+        label: "내보내기 확인",
+        no: "취소",
+        yes: "내보내기",
+        body: (
+          <>
+            {title}
+            {confirm.values.changesInvite && (
+              <p>게스트라서 이 방의 초대 링크와 방 코드도 바뀌어요.</p>
+            )}
+          </>
+        ),
+      };
+    case "change_game": {
+      const { oldGame, newGame } = confirm.values;
+      return {
+        label: "게임 바꾸기 확인",
+        no: "취소",
+        yes: "바꾸기",
+        body: (
+          <>
+            {title}
+            <Rows
+              rows={[
+                ...(oldGame
+                  ? [["지금 게임", gameName(oldGame)] as [string, string]]
+                  : []),
+                ["바꿀 게임", gameName(newGame)],
+              ]}
+            />
+          </>
+        ),
+      };
+    }
   }
 }
 

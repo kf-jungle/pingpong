@@ -15,8 +15,8 @@ const api = createApi(sessionFetch);
 
 export const commandLimit = 200;
 
-/** 앞 공백을 빼고 `/`로 시작하면 어디에 적든 명령이다. */
-export const isSlash = (text: string) => text.trimStart().startsWith("/");
+/** 앞 공백을 빼고 `/`로 시작하면 어디에 적든 명령이다. 일본어 자판의 전각 빗금도 받는다. */
+export const isSlash = (text: string) => /^\s*[/／]/.test(text);
 
 /**
  * 적은 글을 명령이나 질문의 답으로 보낸다. 방에 있으면 결과를 음성 명령과 같은 자리에도 넣는다.
@@ -58,7 +58,7 @@ const slashCommandsSchema = z
         names: words,
         usage: words.nullable(),
         in_room_only: z.boolean(),
-        host_only: z.boolean().default(false),
+        host_only: z.boolean(),
       }),
     ),
   })

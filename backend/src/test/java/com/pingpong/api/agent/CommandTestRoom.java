@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.auth.RoomParticipant;
@@ -44,6 +45,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 명령 시험이 함께 쓰는 방. 요청자(p_1, 방장), Alex(p_2), 소희(p_3)가 있고 요청자의 화면은 명령에 바로 답한다. */
 abstract class CommandTestRoom {
@@ -62,6 +64,7 @@ abstract class CommandTestRoom {
     @Autowired RoomSessionRegistry sessions;
     @Autowired RoomWebSocketHandler socket;
     @Autowired RoomGlossarySnapshots snapshots;
+    @Autowired PendingCommands pending;
     @MockitoBean VoiceCommandInterpreter interpreter;
     @Autowired AiQuota quota;
     @MockitoBean TextAi ai;
@@ -175,9 +178,17 @@ abstract class CommandTestRoom {
         snapshots.deleteAll(ROOM);
         db.update("DELETE FROM room_terms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM room_invites WHERE room_id = ?", ROOM);
+        db.update("DELETE FROM room_cleanup_jobs WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
         db.update("DELETE FROM users WHERE user_id IN ('u_44', 'u_44_2')");
+    }
+
+    /** 답하지 않은 질문이 남아 있으면 다음 시험의 화면에 끝났다는 알림이 온다. */
+    @AfterEach
+    void endQuestion() {
+        var held = pending.find(new RoomParticipant(ROOM, "p_1"));
+        if (held != null) pending.take(held);
     }
 
     static String contract(String name) throws Exception {
@@ -324,5 +335,55 @@ abstract class CommandTestRoom {
         assertThat(event).isNotNull();
         assertThat(event.path("type").asString()).isEqualTo(type);
         return event.path("data");
+    }
+
+    HttpResponse<String> post(String participantId, String body) throws Exception {
+        var request =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://localhost:"
+                                                + port
+                                                + "/api/v1/rooms/"
+                                                + ROOM
+                                                + "/agent/messages"))
+                        .header("Authorization", "Bearer " + roomTokens.get(participantId))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build();
+        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    JsonNode type(String participantId, String eventId, String text, String commandId)
+            throws Exception {
+        var body = (ObjectNode) json.readTree(contract("agent/message.request.json"));
+        body.put("event_id", eventId + System.identityHashCode(this));
+        body.put("command_id", commandId);
+        body.put("text", text);
+        var response = post(participantId, body.toString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readTree(response.body());
+    }
+
+    JsonNode type(String text, String commandId) throws Exception {
+        return type("p_1", "t_" + events.incrementAndGet(), text, commandId);
+    }
+
+    JsonNode type(String text) throws Exception {
+        return type(text, null);
+    }
+
+    void understandsAs(Command command) {
+        when(interpreter.interpret(any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(command));
+    }
+
+    static JsonNode withoutCommandId(JsonNode event) {
+        return ((ObjectNode) event.deepCopy()).without("command_id");
+    }
+
+    void nothingMoreOnScreen() throws Exception {
+        assertThat(screen.poll(300, TimeUnit.MILLISECONDS)).isNull();
     }
 }

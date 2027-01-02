@@ -1,0 +1,12 @@
+{
+  "type": "agent.confirm_request",
+  "data": {
+    "command_id": "cmd_10",
+    "name": "change_game",
+    "values": {
+      "old_game": "pubg",
+      "new_game": "valorant"
+    },
+    "text": "게임을 발로란트로 바꿀까요?"
+  }
+}

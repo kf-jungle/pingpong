@@ -419,13 +419,20 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
     setTurn(waiting);
     // 창을 닫았거나 방을 옮겼으면 늦게 온 결과를 보여 주지 않는다.
     const current = () => useAgentWindow.getState().turn === waiting;
+    const before = useRoomSession.getState();
     try {
       const reply = await sendCommand(sentence, { commandId, eventId });
       if (current()) setTurn({ ...sent, status: "answered", reply });
     } catch {
       if (!current()) return;
-      const before = useRoomSession.getState().agentReply;
-      setTurn({ ...sent, status: "unsent", before });
+      const now = useRoomSession.getState();
+      // 응답만 끊기고 결과는 WebSocket으로 이미 왔다. 실행한 명령을 보내지 못했다고 하지 않는다.
+      if (
+        now.agentReply !== before.agentReply ||
+        now.agentConfirm !== before.agentConfirm
+      )
+        useAgentWindow.setState({ turn: null });
+      else setTurn({ ...sent, status: "unsent", before: before.agentReply });
     }
   }
 
@@ -461,6 +468,8 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
       id={id}
       aria-label="PingPong AI"
       onKeyDown={(event) => {
+        // 한글이나 일본어를 조합하던 중의 Esc는 조합만 취소한다.
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") close();
       }}
     >

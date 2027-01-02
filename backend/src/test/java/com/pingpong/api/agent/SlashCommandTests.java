@@ -3,12 +3,14 @@ package com.pingpong.api.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pingpong.api.agent.SlashCommand.Understood;
+import com.pingpong.api.agent.VoiceCommandInterpreter.ChangeGameCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.Command;
 import com.pingpong.api.agent.VoiceCommandInterpreter.CreateRoomCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteCodeCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.InviteFriendCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.ListenCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
+import com.pingpong.api.agent.VoiceCommandInterpreter.RemoveCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.room.RoomParticipantResponse;
@@ -52,6 +54,7 @@ class SlashCommandTests {
                 "/volume alex kim 40%",
                 "/VOLUME 2 40",
                 "/音量 2번 40",
+                "／音量 2 ４０",
                 " /음량  Alex  Kim  40 "
             })
     @DisplayName("어느 언어의 명령 이름이든, 번호·닉네임·별명 가운데 무엇으로 부르든 같은 사람의 음량을 정한다")
@@ -90,6 +93,23 @@ class SlashCommandTests {
         assertThat(understood("/초대 미나")).isEqualTo(new InviteFriendCommand(Optional.of("미나")));
         assertThat(understood("/초대")).isEqualTo(new InviteFriendCommand(Optional.empty()));
         assertThat(understood("/언어")).isEqualTo(new ListenCommand(Optional.empty()));
+    }
+
+    @Test
+    @DisplayName("방장의 명령은 한 사람이나 한 게임으로 정하지 못하면 비워 되묻게 한다")
+    void readsHostCommands() {
+        assertThat(understood("/내보내기 Alex Kim"))
+                .isEqualTo(new RemoveCommand(Optional.of(2), false));
+        assertThat(understood("/kick 3번")).isEqualTo(new RemoveCommand(Optional.of(3), false));
+        assertThat(understood("/내보내기 민재")).isEqualTo(new RemoveCommand(Optional.empty(), false));
+        assertThat(understood("/내보내기")).isEqualTo(new RemoveCommand(Optional.empty(), true));
+        for (var game : List.of("발로", "발로란트", "VALORANT")) {
+            assertThat(understood("/게임 " + game))
+                    .isEqualTo(new ChangeGameCommand(Optional.of("valorant")));
+        }
+        assertThat(understood("/game Overwatch"))
+                .isEqualTo(new ChangeGameCommand(Optional.of("overwatch2")));
+        assertThat(understood("/게임 스타크래프트")).isEqualTo(new ChangeGameCommand(Optional.empty()));
     }
 
     @ParameterizedTest

@@ -1,5 +1,6 @@
 package com.pingpong.api.game;
 
+import com.pingpong.api.common.Lang;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,20 +32,21 @@ public final class Games {
                     "lostark", "로아",
                     "minecraft", "마크");
 
-    /** 글이나 말로 고를 때 알아볼 영어 이름. 나머지는 이름, 키, 별명으로 찾는다. */
     private static final Map<String, String> ENGLISH =
             Map.of(
-                    "pubg", "battlegrounds",
-                    "overwatch2", "overwatch",
-                    "lol", "league of legends",
-                    "lostark", "lost ark");
+                    "pubg", "PUBG: Battlegrounds",
+                    "valorant", "Valorant",
+                    "overwatch2", "Overwatch 2",
+                    "lol", "League of Legends",
+                    "lostark", "Lost Ark",
+                    "minecraft", "Minecraft");
 
     /**
-     * 고를 수 있는 게임.
+     * 번호나 이름으로 고를 수 있는 게임.
      *
      * @param names 이 게임을 부르는 이름들
      */
-    public record Choice(String game, String name, List<String> names) {}
+    public record Choice(String game, List<String> names) {}
 
     private Games() {}
 
@@ -52,19 +54,25 @@ public final class Games {
     public static List<Choice> choices() {
         return ALL.stream()
                 .map(it -> {
-                    var nickname = NICKNAMES.get(it.game()).split(",")[0];
+                    var english = ENGLISH.get(it.game());
                     return new Choice(
                             it.game(),
-                            it.name(),
                             List.of(
                                     it.name(),
                                     // "오버워치 2"를 "오버워치"라고도 부른다.
                                     it.name().replaceAll(" [0-9]+$", ""),
                                     it.game(),
-                                    nickname,
-                                    ENGLISH.getOrDefault(it.game(), it.game())));
+                                    NICKNAMES.get(it.game()).split(",")[0],
+                                    english,
+                                    english.replaceAll(" [0-9]+$", ""),
+                                    english.replaceAll("^.*: ", "")));
                 })
                 .toList();
+    }
+
+    /** 명령한 언어로 답할 때의 이름. 일본어와 중국어 이용자에게는 영어 이름을 쓴다. */
+    public static String name(String game, Lang lang) {
+        return lang == Lang.KO ? name(game) : ENGLISH.getOrDefault(game, game);
     }
 
     /** 맵을 고르지 않았으면 게임만 확인한다. */
