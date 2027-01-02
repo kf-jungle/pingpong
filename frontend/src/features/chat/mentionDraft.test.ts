@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   addMention,
+  draftFromMessage,
   emptyDraft,
   messageBody,
   triggerAt,
@@ -63,4 +64,19 @@ test("멘션을 포함한 본문 길이는 요청에 쓰는 ID로 계산한다",
     member,
   );
   expect(messageBody(draft).length).toBe(4001);
+});
+
+test("기존 멘션을 이름으로 편집하고 같은 이름의 대상과 탈퇴한 대상도 구분한다", () => {
+  const original = "<@u_a> <@u_b> <@u_c>";
+  const draft = draftFromMessage(
+    original,
+    new Map([
+      ["u_a", "하늘"],
+      ["u_b", "하늘"],
+    ]),
+  );
+  expect(draft.text).toBe("@하늘 @하늘 @멤버");
+  expect(messageBody(updateDraft(draft, "저녁 " + draft.text, 3))).toBe(
+    "저녁 " + original,
+  );
 });

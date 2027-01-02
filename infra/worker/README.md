@@ -1,6 +1,6 @@
 # 서버 C 통역 워커 자동 배포
 
-통화 중계 설정도 바뀌었다면 [서버 B](../media/README.md)의 배포가 성공한 뒤 C를 배포한다. B의 배포가 비활성화된 경우에는 C만 배포할 수 있다. C의 워커만 교체해도 등록이 끝날 때까지 통역이 잠시 끊길 수 있다.
+통화 중계 설정도 바뀌었다면 [서버 B](../media/README.md)의 배포가 성공한 뒤 C를 배포한다. B의 배포가 비활성화된 경우에는 C만 배포할 수 있다. C의 워커만 교체해도 등록이 끝날 때까지 통역이 잠시 끊길 수 있다. 배포는 통화 중인지 확인하지 않으므로 통합 테스트 시간에는 병합 시간을 맞춘다. 통화 중에 배포를 미루는 기능은 [#302](https://github.com/kf-jungle/pingpong/issues/302)에서 다룬다.
 
 ## 언제 실행하는가
 
@@ -22,7 +22,7 @@ PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버�
 
 ### 최초 설치 또는 기존 서버 전환
 
-기존 워커가 실행 중이라면 통화 종료 후 작업한다. 서버에는 Git, flock, runuser, systemd, AWS CLI v2, 환경 변수 전달을 지원하는 SSM Agent, `/usr/bin/python3.12`, `/usr/local/bin/uv`와 전용 계정·그룹 `ppworker`가 필요하다. GitHub와 패키지 저장소로 나갈 수 있어야 한다. 새 인바운드 포트는 열지 않는다.
+기존 워커가 실행 중이라면 통화 종료 후 작업한다. 서버에는 Git, flock, runuser, systemd 254 이상([워커 재시작 간격](../../docs/features/PP-162.md) 설정에 필요), AWS CLI v2, 환경 변수 전달을 지원하는 SSM Agent, `/usr/bin/python3.12`, `/usr/local/bin/uv`와 전용 계정·그룹 `ppworker`가 필요하다. GitHub와 패키지 저장소로 나갈 수 있어야 한다. 새 인바운드 포트는 열지 않는다.
 
 - 기존 C의 `/opt/pingpong/ai-worker`와 `/opt/pingpong/infra/parameters.py`를 최초 복구 기준으로 사용한다. 새 서버라면 먼저 승인된 두 경로를 준비하고 워커 폴더에서 `uv sync --locked --no-dev --no-build --python /usr/bin/python3.12`로 설치한다. 로컬 `.env`와 가상 환경을 복사하지 않는다.
 - [기존 로더](../parameters.py)가 서버 역할로 [워커 설정](../README.md#서울-리전-parameter-store)을 읽는다. 애플리케이션에만 전달하며 배포 스크립트는 값을 읽거나 쓰지 않는다.
@@ -31,6 +31,8 @@ PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버�
 ```bash
 set -euo pipefail
 root=/opt/pingpong
+# 이전 버전은 재시작 간격을 늘리는 설정을 무시해, 계속 실패하면 약 20초 만에 재시작을 멈춘다.
+test "$(systemctl --version | awk 'NR == 1 { print $2 }')" -ge 254
 test -x "$root/ai-worker/.venv/bin/python"
 test -f "$root/infra/parameters.py"
 install -d -m 0755 "$root/infra/worker" "$root/worker-releases"

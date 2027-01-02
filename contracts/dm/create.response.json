@@ -1,6 +1,7 @@
 {
   "channel_id": "c_9",
   "type": "direct",
+  "name": null,
   "members": [
     {
       "user_id": "u_1",

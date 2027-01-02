@@ -3,5 +3,6 @@
   "name": "새벽 스쿼드",
   "owner_user_id": "u_1",
   "game": "pubg",
-  "visibility": "public"
+  "visibility": "public",
+  "members_can_invite": false
 }

@@ -3,8 +3,8 @@
   "server_name": "연습 서버",
   "can_assign_admin": true,
   "members": [
-    { "user_id": "u_1", "nickname": "하늘", "tag": "0001", "role": "owner", "role_ids": [] },
-    { "user_id": "u_2", "nickname": "바다", "tag": "0002", "role": "admin", "role_ids": [] },
-    { "user_id": "u_3", "nickname": "구름", "tag": "0003", "role": "member", "role_ids": [] }
+    { "user_id": "u_1", "nickname": "하늘", "tag": "0001", "role": "owner", "can_delete_messages": true, "role_ids": [], "status": "offline" },
+    { "user_id": "u_2", "nickname": "바다", "tag": "0002", "role": "admin", "can_delete_messages": true, "role_ids": [], "status": "offline" },
+    { "user_id": "u_3", "nickname": "구름", "tag": "0003", "role": "member", "can_delete_messages": true, "role_ids": [], "status": "offline" }
   ]
 }

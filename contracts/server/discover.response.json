@@ -7,7 +7,9 @@
       "visibility": "public",
       "official": true,
       "member_count": 3,
-      "langs": ["ko", "en"]
+      "langs": ["ko", "en"],
+      "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+      "rules_version": 2
     },
     {
       "server_id": "s_1",
@@ -16,7 +18,9 @@
       "visibility": "public",
       "official": false,
       "member_count": 1,
-      "langs": []
+      "langs": [],
+      "rules": null,
+      "rules_version": 0
     }
   ]
 }

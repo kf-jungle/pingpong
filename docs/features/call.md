@@ -29,13 +29,13 @@
 
 - **받음**　[N10 통화 초대 · 지호 DM](../agreements/README.md#n10)
 
-기존 음성 통화 위에서 개인 통화를 요청하거나 화면을 공유한다. 시안과 API 선언만으로 구현 완료를 판단하지 않는다. DM에서 통화를 요청하고 수신자에게 알림을 전달한다. 화면 공유는 공유자의 트랙과 시청자 선택을 별도로 다룬다. 자막은 통역 트랙과 구분해 표시한다.
+기존 음성 통화 위에서 개인 통화를 요청하거나 화면을 공유한다. 시안과 API 선언만으로 구현 완료를 판단하지 않는다. DM에서 통화를 요청하고 수신자에게 알림을 전달한다. 화면 공유는 공유자의 트랙과 시청자 선택을 별도로 다룬다. 웹의 공유와 시청은 [PP-90](PP-90.md)에서 구현했고 데스크톱 앱에서 공유를 시작하는 기능은 남았다. 자막은 통역 트랙과 구분해 표시한다.
 
 **책임과 인계**　통화 연결과 미디어, DM 참여 관계는 지호, 개인 소켓은 소희가 담당한다. 통화를 거절해도 DM 관계는 유지한다.
 
 **검증**　두 명이 같은 DM을 보고 있을 때 수신자 한 명에게만 요청이 도착해야 한다. 화면 공유 음성은 마이크 통역 입력으로 들어가면 안 된다.
 
-[DirectCallController.java](../../backend/src/main/java/com/pingpong/api/call/DirectCallController.java) · [SharePickScreen.tsx](../../frontend/src/features/call/SharePickScreen.tsx) · [Transcript.tsx](../../frontend/src/features/call/Transcript.tsx) · [api-integration.md](../api-integration.md)
+[DirectCallController.java](../../backend/src/main/java/com/pingpong/api/call/DirectCallController.java) · [screenShare.ts](../../frontend/src/features/call/screenShare.ts) · [RoomShare.tsx](../../frontend/src/features/room/RoomShare.tsx) · [SharePickScreen.tsx](../../frontend/src/features/call/SharePickScreen.tsx) · [Transcript.tsx](../../frontend/src/features/call/Transcript.tsx) · [api-integration.md](../api-integration.md)
 
 <a id="history"></a>
 

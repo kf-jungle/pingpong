@@ -14,7 +14,7 @@ A는 방과 설정을 관리하고 B는 LiveKit으로 음성을 전달한다. C�
 |---|---|---|---|
 | ① | 입장 설정과 토큰 | [소희 · 동의](../features/entry.md#onboarding) → [영민 · 방](../features/entry.md#room) ↔ [지호 · 토큰](../features/entry.md#identity) | [방 참여 처리](../../backend/src/main/java/com/pingpong/api/room/PartyRoomService.java) |
 | ② | LiveKit 접속 | [지호 · 연결](../features/call.md#call) | [토큰으로 연결](../../frontend/src/features/call/liveCall.ts#L179) |
-| ③ | 방별 통역 작업 | [지호 · 워커](../features/speech.md#interpretation) | [방 작업](../../ai-worker/interpretation/worker.py#L650) · [재시작 시 재배정](../../ai-worker/interpretation/dispatch.py#L23) |
+| ③ | 방별 통역 작업 | [지호 · 워커](../features/speech.md#interpretation) | [방 작업](../../ai-worker/interpretation/worker.py#L650) · [재시작 시 재배정](../../ai-worker/interpretation/dispatch.py#L25) |
 | ④ | 화자별 원본 마이크 | [지호 · 말끝 판단](../features/speech.md#interpretation-endpoint) | [원음 구독](../../ai-worker/interpretation/worker.py#L277) |
 | ⑤ | 발화 ID와 음성 | [지호 · 발화](../features/speech.md#interpretation-endpoint) → [상철 · 인식](../features/speech.md#interpretation-recognition) | [최종 인식 요청](../../ai-worker/interpretation/worker.py#L413) |
 | ⑥ | 확정 원문과 직전 후보 | [상철 · 원문](../features/speech.md#interpretation-recognition) → [지호 · 후보](../features/speech.md#interpretation) → [영민 · 판별](interpretation/01-roles.md#directive) | [STT 기본값](../../ai-worker/interpretation/stages/stt.py) · [직전 발화 찾기](../../ai-worker/interpretation/worker.py#L428) |

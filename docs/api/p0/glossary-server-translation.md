@@ -554,7 +554,8 @@ P0 API 19개다.
   "name": "새벽 스쿼드",
   "owner_user_id": "u_1",
   "game": null,
-  "visibility": "private"
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 
@@ -586,7 +587,8 @@ P0 API 19개다.
       "name": "새벽 스쿼드",
       "owner_user_id": "u_1",
       "game": null,
-      "visibility": "private"
+      "visibility": "private",
+      "members_can_invite": true
     }
   ]
 }
@@ -609,7 +611,8 @@ P0 API 19개다.
 | `can_create_channel` | boolean | O | 내가 카테고리와 채널을 만들 수 있는지. 지금은 소유자만 `true` | 현재 구현 |
 | `categories` | `Category` 배열 | O | 카테고리. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `channels` | `Channel` 배열 | O | 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
-| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
+| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 보내지 않는다. 활동 상태는 [멤버 목록](../rest.md#member-admin)에서 받는다 | 현재 구현 |
+| `onboarding` | `Onboarding` | O | [가입 규칙과 환영 글](../rest.md#server-onboarding) | 현재 구현 |
 
 ```json
 {
@@ -618,7 +621,8 @@ P0 API 19개다.
     "name": "새벽 스쿼드",
     "owner_user_id": "u_1",
     "game": null,
-    "visibility": "private"
+    "visibility": "private",
+    "members_can_invite": true
   },
   "can_create_channel": true,
   "voice_rooms_enabled": true,
@@ -667,7 +671,15 @@ P0 API 19개다.
       "tag": "1183",
       "avatar_url": null
     }
-  ]
+  ],
+  "onboarding": {
+    "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+    "rules_version": 2,
+    "rules_unread": false,
+    "can_edit": true,
+    "welcome_channel_id": "c_1",
+    "welcome_text": "편하게 인사하고 파티를 찾아 보세요!"
+  }
 }
 ```
 
@@ -895,7 +907,7 @@ P0 API 19개다.
 **참고**
 
 - 한 사람은 서버마다 링크를 하나만 둔다. 새로 만들면 내가 만든 앞 링크는 만료된다.
-- 초대 권한은 소유자, 관리자, [역할](../rest.md#custom-roles)의 `create_invites`가 켜진 멤버에게 있다.
+- 모든 멤버가 만든다. 서버의 [`members_can_invite`](../rest.md#public-servers)가 `false`이면 소유자, 관리자, [역할](../rest.md#custom-roles)의 `create_invites`가 켜진 멤버만 만든다.
 - 만든 사람이 초대할 권한을 잃으면 그 링크도 만료된 것으로 다룬다.
 
 ### GET /servers/{server_id}/invites
@@ -962,12 +974,16 @@ P0 API 19개다.
 | `server_id` | string | O | 서버 ID | 제안 |
 | `name` | string | O | 서버 이름 | 제안 |
 | `member_count` | integer | O | 멤버 수 | 제안 |
+| `rules` | string 또는 null | O | 이용 규칙. 없으면 null | 현재 구현 |
+| `rules_version` | integer | O | 규칙의 번호. 가입할 때 동의한 번호로 보낸다 | 현재 구현 |
 
 ```json
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "member_count": 12
+  "member_count": 12,
+  "rules": "팀원을 존중하고 개인 정보를 공유하지 마세요.",
+  "rules_version": 2
 }
 ```
 
@@ -991,6 +1007,15 @@ P0 API 19개다.
 - `201` 서버 가입
 - `200` 이미 가입한 서버 반환
 
+**요청**
+
+이전 웹은 본문 없이 보낸다. 규칙이 없는 서버만 그대로 가입한다.
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `expected_user_id` | string | O | 초대 화면을 연 회원. 로그인한 회원과 다르면 거절한다 | 현재 구현 |
+| `rules_version` | integer | X | 읽고 동의한 규칙의 번호. 규칙이 있으면 필수 | 현재 구현 |
+
 **응답**
 
 `Server` 객체를 반환한다.
@@ -1001,7 +1026,8 @@ P0 API 19개다.
   "name": "새벽 스쿼드",
   "owner_user_id": "u_1",
   "game": null,
-  "visibility": "private"
+  "visibility": "private",
+  "members_can_invite": true
 }
 ```
 
@@ -1010,11 +1036,15 @@ P0 API 19개다.
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
 | 404 | `INVITE_NOT_FOUND` | 없는 코드 |
+| 403 | `FORBIDDEN` | 초대 화면을 연 회원과 로그인한 회원이 다름 |
+| 403 | `SERVER_BANNED` | 이 서버에서 차단됨 |
+| 409 | `SERVER_RULES_NOT_AGREED` | 규칙에 동의하지 않았거나 그사이 규칙이 바뀜. 지금 규칙을 다시 받아 동의받는다 |
 | 410 | `INVITE_EXPIRED` | 만료된 코드 |
+| 422 | `INVALID_REQUEST` | 본문을 보냈지만 `expected_user_id`가 없음 |
 
 **참고**
 
-- 요청 본문은 없다. 여러 번 보내도 한 번만 가입한다.
+- 여러 번 보내도 한 번만 가입한다. 이미 멤버이면 규칙을 확인하지 않는다.
 - 서버 멤버에게 WebSocket `server.updated`를 보낸다. 아직 보내지 않는다.
 
 ## 메시지 번역

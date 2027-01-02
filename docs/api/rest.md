@@ -63,7 +63,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/auth/logout` | 이 기기만 로그아웃. 이 기기에서 참여 중인 방에서도 퇴장 | User |
 | P0 | POST | `/guest-sessions` | 게스트가 방을 만들기 전에 세션 쿠키 발급. 본문 없음, 204. 12/30 발표용이며 PP-48에서 삭제 | Public |
 | P0 | GET | `/me` | 내 정보 조회 | User |
-| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의 수정. 프로필 사진과 활동 상태는 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
+| P0 | PATCH | `/me` | 닉네임, 마지막 언어, AI 처리 동의, 활동 상태 수정. 프로필 사진은 아직 422. P1에서 자기소개·상태 메시지 추가 | User |
 | P0 | PUT | `/me/password` | 비밀번호 변경. 다른 기기에서 로그아웃하고 방에서 퇴장 | User |
 | P1 | GET | `/users/{user_id}` | 다른 사용자 프로필 조회 | User |
 | P1 | PATCH | `/servers/{server_id}/members/me` | 서버별 닉네임·프로필 수정 | Member |
@@ -78,10 +78,12 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 ### 알림 설정 (PP-114)
 
-`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
+`GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`, 알림을 끈 DM의 ID 배열 `muted_dms`, 놓친 DM을 찾는 데 쓰는 `dms`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
 
 - targets는 가입 서버와 그 안에서 읽기 권한이 있는 문자·공지 채널 목록이다. 읽을 수 있는 채널이 없어도 서버 행은 유지한다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 해당 회원의 채널별 쓰기 권한을 반영한다. 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
+- dms는 글이 하나 이상 있는 내 1:1 DM 목록이며 목록에서 숨긴 대화도 포함한다. 각 항목은 `{"channel_id": "dm_41", "latest_seq": "3", "can_write": true}` 형식이다. 연결이 끊긴 동안 놓친 DM은 latest_seq와 마지막으로 받은 순번을 비교해 [메시지 조회](#8-채팅--파일)의 after·through로 읽는다. can_write는 서로 연락할 수 있는지이며 어느 쪽이든 차단했으면 false다. false인 대화의 지난 글은 알리지 않는다. 알림을 끈 대화도 dms에 나오지만 웹은 그 대화의 놓친 글을 알리지 않는다. 그룹 DM은 넣지 않아, 끊긴 동안 온 그룹 글의 팝업은 복구하지 않는다.
 - PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
+- channel_id에 DM을 보내면 `MUTE`(그 대화만 끄기)와 `INHERIT`(다시 켜기)만 받는다. DM은 targets가 아니라 muted_dms에 나온다. 그룹에서 나가면 설정도 지워진다.
 - 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
 ## 3. 파티방 · 초대
@@ -173,15 +175,16 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/servers/{server_id}/invites` | 유효한 초대 목록 | 초대 권한 |
 | P0 | DELETE | `/servers/{server_id}/invites/{code}` | 초대 만료 | 생성자 / Owner |
 | P0 | GET | `/server-invites/{code}` | 서버 초대 정보 조회 | Public |
-| P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
+| P0 | POST | `/server-invites/{code}/join` | 서버 가입. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
 | P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
 | P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 조회 (기본 비활성) | Owner |
 | P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
-| P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
-| P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
-| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
-| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
+| P1 | POST | `/servers/{server_id}/clone` | [카테고리·채널 구성을 복사해 새 서버 생성](#server-copy) | Owner |
+| P1 | PATCH | `/servers/{server_id}/onboarding` | [이용 규칙·환영 문구 설정](#server-onboarding) | Owner, 관리자 |
+| P1 | PUT | `/servers/{server_id}/rules/seen` | [서버 규칙을 읽었다고 저장](#server-onboarding) | Member |
+| P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위·초대 범위 수정](#public-servers) | Owner |
+| P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND`. [규칙이 있으면 동의한 번호 필요](#server-onboarding) | User |
 | P1 | GET | `/discover/servers` | [공개 서버 검색](#public-servers). `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
 
 채널에 별도 설정이 있으면 서버 멤버 기본값보다 [채널별 권한 규칙](../features/permissions.md#pp-104)을 우선한다([N11 합의](../agreements/README.md#history)). 서버 채널에서 메시지를 보내려면 읽기와 쓰기가 모두 허용되어야 한다. 두 권한은 각각 합산하므로 서로 다른 역할에서 받아도 된다.
@@ -217,10 +220,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `name` | 문자열 | 서버 이름. 만들 때와 같은 규칙 |
 | `game` | 문자열 또는 null | 대표 게임 키(`GET /games`). null이면 지운다 |
 | `visibility` | 문자열 | `public`, `private`. 비공개로 돌려도 이미 들어온 멤버는 남는다 |
+| `members_can_invite` | 불리언 | `true`이면 멤버 누구나 서버 초대 링크를 만든다. 새 서버와 기존 서버 모두 `true`로 시작한다. `false`이면 소유자, 관리자, [초대하기를 켠 역할](#custom-roles)만 만들고 다른 멤버가 만든 링크는 멈춘다 |
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
-**R070** 가입 확인 창을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+**R070** 가입 화면을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
 
 **R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
 
@@ -238,6 +242,42 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `official` | 공식 표시 |
 | `member_count` | 소유자를 포함한 멤버 수 |
 | `langs` | 멤버가 계정에 정한 말하기 언어. 쓰는 사람이 많은 순서이며 정한 사람이 없으면 빈 배열 |
+
+<a id="server-copy"></a>
+
+### 서버 복사 (P1)
+
+**R067** 소유자가 [새 서버 이름](../../contracts/server/clone.request.json)을 보낸다. 201과 [새 `Server`](../../contracts/server/clone.response.json)를 받는다. 채널은 `GET /servers/{server_id}`로 읽는다.
+
+- 카테고리와 채널의 이름, 종류, 순서를 복사한다. ID는 모두 새로 만든다.
+- 대화, 멤버, 초대, 역할, 가입 안내는 복사하지 않는다. 새 서버는 비공개이고 대표 게임이 없다.
+- 비공개 채널은 비공개로 복사한다. 허용한 역할과 멤버는 복사하지 않으므로 소유자만 읽는다. 다른 채널은 권한 설정 없이 만든다.
+- 복사한 뒤에는 어느 쪽을 바꿔도 다른 쪽에 영향이 없다.
+
+소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 이름이 비었거나 26자를 넘으면 422 `INVALID_REQUEST`이고 아무것도 만들지 않는다.
+
+<a id="server-onboarding"></a>
+
+### 가입 규칙과 환영 글 (P1)
+
+서버 상세(`GET /servers/{server_id}`)의 `onboarding`으로 읽는다.
+
+| 필드 | 의미 |
+|---|---|
+| `rules` | 이용 규칙. 없으면 `null` |
+| `rules_version` | 규칙을 쓰거나 고칠 때마다 오르는 번호. 쓴 적이 없으면 0 |
+| `rules_unread` | 조회한 멤버가 지금 규칙을 아직 읽지 않았는지 |
+| `can_edit` | 조회한 멤버가 가입 안내를 고칠 수 있는지. 소유자와 관리자만 `true` |
+| `welcome_channel_id` | 환영 글을 올릴 채널. 고르지 않았거나 `can_edit`이 `false`이면 `null` |
+| `welcome_text` | 환영 문구. 없거나 `can_edit`이 `false`이면 `null` |
+
+**R068** 소유자나 관리자가 [바꿀 값만](../../contracts/server/onboarding.request.json) 보낸다. 200과 [바뀐 `onboarding`](../../contracts/server/onboarding.response.json)을 받는다. `rules`는 앞뒤 공백을 뺀 1000자까지이고, 비었거나 `null`이면 지운다. 같은 글이면 번호가 오르지 않는다. `welcome_text`는 300자까지이고 지우는 방법은 같다. `welcome_channel_id`는 이 서버의 `text` 채널만 받고 `null`이면 환영 글을 올리지 않는다. 다른 채널이면 404 `NOT_FOUND`, 빈 요청이나 모르는 필드, 너무 긴 글이면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
+
+**R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
+
+**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. R062와 R070은 [가입 화면을 연 회원과, 규칙이 있으면 동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`이고, 읽지 않은 회원의 동의로 남기지 않는다. 본문 없이 보내는 이전 웹의 R062는 규칙이 없을 때만 가입한다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다. 차단된 사람이면 403 `SERVER_BANNED`이고 규칙에 동의해도 가입할 수 없다.
+
+**환영 글** 처음 가입하면(201) 고른 채널에 [`MEMBER_JOINED` 메시지](general/chat.md#member-joined)를 저장하고 W12로 보낸다. 가입이 취소되면 환영 글도 남지 않는다.
 
 ## 7. 멤버 · 역할
 
@@ -267,7 +307,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `members[].user_id` | 문자열 | 변경할 대상의 회원 ID |
 | `members[].nickname`, `members[].tag` | 문자열 | 표시 이름과 앞자리 0을 유지한 네 자리 식별번호 |
 | `members[].role` | 문자열 | `owner` 소유자, `admin` 관리자, `member` 일반 멤버 |
+| `members[].can_delete_messages` | 불리언 | 요청자가 읽을 수 있는 채널에서 해당 작성자의 일반 글을 삭제할 수 있는지 표시한다. 실제 삭제 시 R082가 다시 확인한다. |
 | `members[].role_ids` | 문자열 배열 | 해당 멤버가 맡은 서버별 역할 ID를 상위부터 나열한다. 기본 역할과 관리자는 제외하며, 배정이 없으면 빈 배열이다. |
+| `members[].status` | 문자열 | 지금 보이는 [활동 상태](p0/README.md#user). 접속하지 않았거나 한쪽이라도 차단한 사이면 `offline`이다. 이전 서버는 보내지 않는다. |
 
 **R077·R078** 서버 소유자가 다른 멤버에게 관리자 또는 해당 서버의 역할을 부여하거나 회수한다. `role_id`는 `admin` 또는 R073의 역할 ID다. 예를 들어 `/api/v1/servers/s_1/members/u_3/roles/admin`에 본문 없이 PUT 또는 DELETE를 보낸다. 이미 같은 상태여도 204로 응답하며 본문은 없다. 화면은 R072를 다시 호출한다. 응답을 잃었을 때도 목록을 확인해 실제 결과를 표시한다.
 
@@ -287,11 +329,12 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `position` | 1부터 연속되는 정수. 작은 수가 상위다. |
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
-| `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
+| `create_invites` | 불리언. 서버의 [`members_can_invite`](#public-servers)가 `false`여도 서버 초대 링크를 만들고 볼 수 있다. |
+| `manage_messages` | 불리언. 소유자에게만 반환한다. 읽을 수 있는 서버 채널에서 동급·하위 작성자의 글을 삭제할 수 있다. 소유자 글과 타인 글 수정은 제외한다. |
 | `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`는 생략할 수 있고, 생략하면 `false`다.
-- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`와 `manage_messages`는 생략하면 각각 `false`다.
+- **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. `manage_messages`를 생략하면 그대로 유지한다. 명시한 경우에도 사용자 제재·서버 설정 위임은 유지한다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
 
@@ -329,7 +372,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | GET | `/friend-requests` | 받은·보낸 요청 목록 | User |
 | P0 | POST | `/friend-requests/{request_id}/accept` | 요청 수락 | 수신자 |
 | P0 | POST | `/friend-requests/{request_id}/decline` | 요청 거절 | 수신자 |
-| P0 | GET | `/friends` | 친구 목록 (활동 상태 확인 시 포함) | User |
+| P0 | GET | `/friends` | 친구 목록 (지금 보이는 활동 상태 포함) | User |
 | P0 | DELETE | `/friends/{user_id}` | 친구 삭제 | User |
 | P0 | POST | `/rooms/{room_id}/friend-invites` | 친구를 현재 방으로 초대 | Participant (User) |
 | P0 | GET | `/room-invites/{invite_id}/status` | [DM 초대 상태](general/chat.md#room-invite) · PP-42 경로 제안 | User |
@@ -337,6 +380,10 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/dms` | 1:1·그룹 DM 생성 (1:1은 기존 대화 반환) | User |
 | P0 | GET | `/dms` | 최근 DM 목록 | User |
 | P0 | POST | `/dms/{channel_id}/hide` | DM 목록에서 숨기기 | DM 참여자 |
+| P0 | GET | `/dms/{channel_id}` | DM 한 건 조회 | DM 참여자 |
+| P0 | PATCH | `/dms/{channel_id}` | 그룹 이름 변경 | DM 참여자 |
+| P0 | POST | `/dms/{channel_id}/members` | 그룹 참여자 추가 | DM 참여자 |
+| P0 | DELETE | `/dms/{channel_id}/members/me` | 그룹에서 나가기 | DM 참여자 |
 | P0 | GET | `/blocks` | 차단 목록 | User |
 | P0 | PUT | `/blocks/{user_id}` | 차단 | User |
 | P0 | DELETE | `/blocks/{user_id}` | 차단 해제 | User |
@@ -457,7 +504,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v5"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v6"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티
@@ -814,7 +861,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - 차단 사실을 상대에게 노출하지 않는 응답 설계
 - 친구가 아닌 사용자의 DM 허용 범위
-- 그룹 DM 나가기가 기능 목록에 없음
 
 **개인 통화 · 화면 공유**
 

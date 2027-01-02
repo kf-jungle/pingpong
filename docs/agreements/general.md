@@ -16,7 +16,7 @@
 
 | 연결 | 주고받는 값과 책임 | 함께 확인할 결과 |
 |---|---|---|
-| 01 입장 [필드](../api/general/room.md#p01) · [E01](README.md#e01) | 소희가 R022·R026에 `notice_version="room-entry-v5"`, `terms_accepted=true`, `speak_lang`, `listen_lang`과 `consents`를 보냅니다. 영민은 약관·`ai_processing=true`·중복·정원을 검사합니다. | `voice_sample`과 `transcript`는 각각 `false`여도 입장합니다. 응답 유실에 대비해 최초 요청부터 [선택 필드 `request_id`](../../contracts/room/invite-join-retry.request.json)를 넣고 재시도할 때 세션·경로·본문을 유지합니다. 마지막 자리를 채운 요청을 다시 보내도 기존 참여자 한 명, W01 한 건입니다. |
+| 01 입장 [필드](../api/general/room.md#p01) · [E01](README.md#e01) | 소희가 R022·R026에 `notice_version="room-entry-v6"`, `terms_accepted=true`, `speak_lang`, `listen_lang`과 `consents`를 보냅니다. 영민은 약관·`ai_processing=true`·중복·정원을 검사합니다. | `voice_sample`과 `transcript`는 각각 `false`여도 입장합니다. 응답 유실에 대비해 최초 요청부터 [선택 필드 `request_id`](../../contracts/room/invite-join-retry.request.json)를 넣고 재시도할 때 세션·경로·본문을 유지합니다. 마지막 자리를 채운 요청을 다시 보내도 기존 참여자 한 명, W01 한 건입니다. |
 | 02 복귀 [필드](../api/general/room.md#p02) · [E04](README.md#e04) | 소희가 영민의 R136에서 받은 `participant_id`와 `session_version`을 R137의 `expected_participant_id`와 `expected_session_version`으로 보냅니다. `confirm_transfer`는 자동 복귀 시 `false`, 이동 확인 후에만 `true`입니다. | 새 방 토큰으로 인증하고 R024를 다시 조회합니다. W01을 다시 보내지 않습니다. 이전 소켓의 늦은 종료가 새 구독을 닫지 않습니다. 상태가 바뀌면 이전 이동 승인을 재사용하지 않습니다. |
 | 03 샘플 동의 철회 [필드](../api/general/room.md#p03) · [E08](README.md#e08) | 소희의 R029에서 `voice_sample=false`가 확정되면 영민의 방 상태에도 `voice_clone_on=false`와 `voice_sample_id=null`을 반영합니다. | 철회 전에 시작한 등록이 뒤늦게 성공해도 복제를 다시 켜지 않습니다. 철회 뒤 재입장하거나 이전 탭에서 변경해도 같습니다. [동시 변경 확인](../guide/entry.md#a1) |
 | 04 DM과 권한 [필드](../api/general/chat.md#p04) · [N06](README.md#n06)·[N12](README.md#n12) | 지호의 R105가 반환한 `channel_id`로 소희가 채널과 같은 메시지 API를 사용합니다. 조회·전송·수정·삭제는 동작별로 권한을 검사합니다. | R107은 본인 목록에서만 숨깁니다. 상대에게 보낼 수 없으면 `403 CANNOT_MESSAGE`를 반환하고 차단 여부는 알리지 않습니다. 거절된 요청의 저장·W12·멘션 알림은 모두 0건입니다. |
@@ -69,7 +69,7 @@
 
 | 연결 | 주고받는 값과 책임 | 함께 확인할 결과 |
 |---|---|---|
-| 19 발화와 비공개 명령 [필드](../api/general/commands.md#p19) · [V05](README.md#v05)·[N01](README.md#n01) | 지호가 발화 시작 때 읽은 용어집을 상철의 인식·번역에 함께 사용합니다. 받아쓴 말에서 개인 명령은 통역하지 않고 명령 처리로 넘기고, 이어진 일반 대화는 통역합니다. | 발화 중 v7에서 v8로 바뀌어도 그 발화에는 v7을 씁니다. 명령인지 확실하지 않으면 실행하지 않습니다. 명령·응답이 다른 사람의 통역음이나 자막에 섞이거나, 명령에 이어진 일반 대화가 통역에서 빠지면 실패입니다. 명령하는 원음은 막지 않습니다. [들리는 범위](../features/permissions.md#d2) |
+| 19 발화와 비공개 명령 [필드](../api/general/commands.md#p19) · [V05](README.md#v05)·[N01](README.md#n01) | 지호가 발화 시작 때 읽은 용어집을 상철의 인식·번역에 함께 사용합니다. 받아쓴 말에서 개인 명령은 통역하지 않고 명령 처리로 넘기고, 이어진 일반 대화는 통역합니다. | 발화 중 v7에서 v8로 바뀌어도 그 발화에는 v7을 씁니다. 명령인지 확실하지 않으면 실행하지 않습니다. 질문에 답할 차례의 첫 문장은 답인지 몰라도 넘기고, 답이 아니면 통역합니다. 명령·응답이 다른 사람의 통역음이나 자막에 섞이거나, 명령에 이어진 일반 대화가 통역에서 빠지면 실패입니다. 명령하는 원음은 막지 않습니다. [들리는 범위](../features/permissions.md#d2) |
 
 <a id="state"></a>
 

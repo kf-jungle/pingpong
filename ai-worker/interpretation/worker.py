@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import faulthandler
 import logging
 import time
 import uuid
@@ -14,16 +15,26 @@ from functools import partial
 
 import aiohttp
 from livekit import rtc
-from livekit.agents import AgentServer, AutoSubscribe, JobContext, cli, inference
+from livekit.agents import (
+    AgentServer,
+    AutoSubscribe,
+    JobContext,
+    JobExecutorType,
+    cli,
+    inference,
+)
 from livekit.agents.vad import VADEventType
 from redis.asyncio import Redis
 
 from interpretation import diagnostics
+from interpretation.agent_reply import AgentReplies
 from interpretation.config import Settings, load_settings, voice_clone_token
 from interpretation.connections import check_connections
+from interpretation.directive import Directive, Previous, Rules, decide_directive
+from interpretation.directive import Turn as SpokenTurn
 from interpretation.dispatch import rejoin_rooms
 from interpretation.latency import Latency, Outcome, Voice, ms_since
-from interpretation.listener_tracks import ListenerTracks
+from interpretation.listener_tracks import AGENT_ID, ListenerTracks
 from interpretation.playback import OriginalAudio, RoomPlayback, Synthesizer, UtteranceStart
 from interpretation.playout import SAMPLE_RATE_HZ, LiveKitOutput, TrackKey
 from interpretation.quality_reports import QualityReports
@@ -35,6 +46,15 @@ from interpretation.stages.translation import TranslationRequest, TranslationRes
 from interpretation.stages.tts import SpeechStream, TtsRequest, TtsResult
 from interpretation.stages.voice import default_voice_id_for_number
 from interpretation.stages.voice_clone import VoiceClones
+from interpretation.voice_command import (
+    VERDICT_SECONDS,
+    Reply,
+    Speech,
+    Turn,
+    VoiceCommands,
+    split_answer,
+    split_call,
+)
 from interpretation.voice_playback import create_voice_playback
 
 logger = logging.getLogger(__name__)
@@ -53,6 +73,8 @@ MAX_UTTERANCE_SECONDS = 20
 MODEL_KEEPALIVE_SECONDS = 4
 # 언어를 바꾸기 전에 시작한 말이 끝났는지 이 간격으로 확인하고 쓰지 않는 트랙을 거둔다.
 WITHDRAW_CHECK_SECONDS = 0.2
+# 음성 명령의 답은 다 만든 뒤에 들려준다. 짧은 한 문장이라 나눠 받지 않는다.
+REPLY_TIMEOUT_MS = 10_000
 # 워커의 LiveKit 속성 이름. 뒤에 화자의 참여자 ID가 붙고, 값은 통역에 실패한 언어 목록이다.
 FAILED_ATTRIBUTE_PREFIX = "interpretation_failed:"
 # 뒤에 참여자 ID가 붙고, 값은 지금 통역에 쓰는 그 사람의 `말하는 언어,듣는 언어`다.
@@ -74,15 +96,48 @@ class _Connection:
 type _Traced[T] = tuple[T | None, dict[str, diagnostics.Value]]
 
 
+@dataclass(frozen=True)
+class _Heard:
+    # 글에서 호출어가 든 명령은 이미 빠져 있다. 답할 차례의 말은 답인지 아직 몰라 전체가 들어 있다.
+    stt: SttResult
+    speech: Speech
+
+
+@dataclass(frozen=True)
+class _Before:
+    """판별할 때 본 같은 화자의 앞말. 아직 없으면 `utterance`가 비어 있다."""
+
+    utterance: "Utterance | None"
+    # 아직 다 듣지 못한 사람이 있다.
+    pending: bool
+    # 듣기 시작한 사람이 있어 취소했다는 말도 들려줘야 한다.
+    heard: bool
+
+
+@dataclass(frozen=True)
+class _Judgement:
+    directive: Directive
+    before: _Before
+    duration_ms: int
+
+    @property
+    def silent(self) -> bool:
+        """들려줄 것이 없다. 앞말을 이미 들은 사람이 있으면 취소했다는 말도 들려줘야 한다."""
+        directive = self.directive
+        return directive.action == "cancel_only" and directive.is_cancel and not self.before.heard
+
+
 @dataclass
 class _Draft:
     """말이 이어지면 버린다. 말끝이 확인될 때까지 재생기와 브라우저에는 아무것도 알리지 않는다."""
 
-    stt: asyncio.Task[_Traced[SttResult]]
+    stt: asyncio.Task[_Traced[_Heard]]
+    # 여기에만 두어, 말이 이어져 버리면 긴급·취소 판별도 함께 사라진다.
+    judgement: asyncio.Task[_Judgement | None]
     translations: dict[str, asyncio.Task[_Traced[TranslationResult]]]
 
     def discard(self) -> None:
-        for task in (self.stt, *self.translations.values()):
+        for task in (self.stt, self.judgement, *self.translations.values()):
             task.cancel()
 
 
@@ -105,12 +160,33 @@ class Utterance:
     started_at: float
     # 말이 실제로 끝난 시각(`time.monotonic()`)
     ended_at: float = 0
+    # 말끝이 확인될 때 정하는 재생 번호
+    sequence: int = 0
+    # 인식한 원문. 같은 화자의 다음 말이 이 말을 취소하는지 판별할 때 쓴다. 로그에 남기지 않는다.
+    text: str = field(default="", repr=False)
+    # 인식과 판별이 끝났다. 실패했거나 버린 말도 포함한다. 같은 화자의 다음 말이 기다린다.
+    recognized: asyncio.Event = field(default_factory=asyncio.Event)
+    # 말을 시작할 때나 끝났을 때 원음이 켜져 있던 사람. 일부만 들었어도 넣는다.
+    heard_original: frozenset[str] = frozenset()
+    # 워커가 보낸 통역음이나 원음을 듣기 시작한 사람이 있다. 실시간 원음은 `heard_original`로 본다.
+    heard: bool = False
     cancelled: bool = False
     forced_end: bool = False
     # 말끝을 확인하기 전에 미리 시작한 인식과 번역
     draft: _Draft | None = None
     # 번역이 끝난 언어와 번역문. 실패한 언어는 빈 글이다.
     translations: dict[str, str] = field(default_factory=dict)
+    # 말이 시작됐다고 알게 된 시각(`time.monotonic()`). 답할 차례인지는 이때를 기준으로 정한다.
+    begun_at: float = field(default_factory=time.monotonic)
+    # 말하는 사이에 시간이 지나거나 질문이 끝나도 바꾸지 않는다.
+    turn: Turn | None = None
+    # 명령이나 답이 들어 있어 대체 원음을 보내지 않는다. 소리에서 그 부분만 잘라낼 수 없다.
+    private: bool = False
+    # 재생 번호. 답할 차례의 말은 통역할 글을 정한 뒤에 매긴다. 미리 매기면 그동안 다른 사람의
+    # 통역까지 이 번호를 기다린다.
+    sequence: int | None = None
+    # 명령인지 대화인지 정하고 번호도 매겼거나, 버린 말이다. 같은 사람의 다음 말이 기다린다.
+    decided: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class DeadlineClones(VoiceClones):
@@ -164,10 +240,21 @@ class Interpreter:
         self._reports = QualityReports(
             self._model_session, settings.api_base_url, voice_clone_token()
         )
+        self._commands = VoiceCommands(
+            self._model_session, settings.api_base_url, voice_clone_token(), self._say_reply
+        )
+        self._replies = AgentReplies(
+            self._tracks, self._output, self._open_reply_track, self._synthesize_reply
+        )
         self._vad = inference.VAD(min_silence_duration=END_OF_SPEECH_SILENCE_SECONDS)
         self._state: RoomState | None = None
         self._sequence = 0
+        # 워커가 바뀌면 앞 워커가 통역한 말은 취소할 수 없으므로 판별 함수가 구분하게 한다.
+        self._epoch = uuid.uuid4().hex
+        # 화자마다 마지막으로 인식에 성공한 말. 글이 없는 소리는 취소할 대상이 아니다.
         self._last_utterances: dict[str, Utterance] = {}
+        # 이 방에서 지금 모델 서버에 보낸 번역 수
+        self._translating = 0
         # 화자마다 아직 말끝이 오지 않은 발화
         self._speaking: dict[str, Utterance] = {}
         # 화자와 언어마다 가장 최근 발화의 번호와 실패 여부
@@ -185,7 +272,9 @@ class Interpreter:
         room.on("reconnected", self._resend_failures)
 
     def watch(self, redis: Redis) -> None:
-        self._start(watch_room_state(redis, self._room.name, self._set_state))
+        self._start(
+            watch_room_state(redis, self._room.name, self._set_state, self._commands.pending_ended)
+        )
         self._start(self._reports.run())
 
     def _set_state(self, state: RoomState | None) -> None:
@@ -258,6 +347,7 @@ class Interpreter:
                 )
         for identity, previous in self._connections.items():
             if connections.get(identity) is not previous:
+                self._commands.forget(identity)
                 # 방 상태 키만 사라졌다면 복구 뒤에도 같은 마이크를 쓸 수 있어야 한다.
                 remote = remotes.get(identity)
                 if remote and remote.sid == previous.sid:
@@ -335,7 +425,8 @@ class Interpreter:
         """
         participants = self._played_state.participants
         connected = self._room.remote_participants.keys()
-        unused = self._tracks.sources.keys() - _track_keys(participants, connected)
+        replies = {(identity, AGENT_ID) for identity in participants.keys() & connected}
+        unused = self._tracks.sources.keys() - _track_keys(participants, connected) - replies
         finishing = {
             (listener_id, speaker_id)
             for listener_id, speaker_id in unused
@@ -386,6 +477,9 @@ class Interpreter:
         source = self._tracks.sources.get(key)
         if not source:
             return  # 차례를 기다리는 사이에 나갔거나 통역을 껐다.
+        last = self._last_utterances.get(request.participant_id)
+        if last and last.utterance_id == request.utterance_id:
+            last.heard = True
         # 진단 로그와 DB의 송출 시작 시각이 어긋나지 않도록 한 번만 읽는다.
         output_at = time.monotonic()
         if trace := diagnostics.current.get():
@@ -530,13 +624,30 @@ class Interpreter:
             connection,
             room,
             self._player.capture(_to_snapshot(self._room.name, room)),
-            # shortcut: 팀에 들려주지 않는 음성 명령도 막지 못한다. PP-36에서 구분한다.
             self._clones.guard_original(participant_id, lambda _: True),
             self._original_listeners(participant_id),
             time.monotonic() - len(heard) / (STT_SAMPLE_RATE_HZ * 2),
         )
+        self._find_turn(utterance)
         self._speaking[participant_id] = utterance
         return utterance
+
+    def _find_turn(self, utterance: Utterance) -> None:
+        """“핑퐁아”만 부른 앞말을 늦게 알아들었을 수 있어 말을 시작한 뒤에도 다시 확인한다."""
+        if not utterance.turn:
+            utterance.turn = self._commands.turn_at(
+                utterance.speaker.participant_id, utterance.begun_at
+            )
+
+    def _undecided(self, utterance: Utterance) -> list[Utterance]:
+        """같은 사람이 먼저 한 말 가운데 명령인지 대화인지 아직 정하지 않은 것."""
+        return [
+            earlier
+            for earlier in self._interpreting.values()
+            if earlier.speaker.participant_id == utterance.speaker.participant_id
+            and earlier.begun_at < utterance.begun_at
+            and not earlier.decided.is_set()
+        ]
 
     def _is_connected(self, utterance: Utterance) -> bool:
         return self._connections.get(utterance.speaker.participant_id) is utterance.connection
@@ -556,23 +667,147 @@ class Interpreter:
         if not languages:
             return
         utterance.ended_at = time.monotonic() - silence
-        stt = self._start(_traced(utterance, partial(self._recognize, utterance, bytes(pcm))))
+        stt = self._start(_traced(utterance, partial(self._hear, utterance, bytes(pcm))))
+        judgement = self._start(self._judge_draft(utterance, stt))
         utterance.draft = _Draft(
             stt,
+            judgement,
             {
                 language: self._start(
-                    _traced(utterance, partial(self._translate_draft, utterance, stt, language))
+                    _traced(
+                        utterance,
+                        partial(self._translate_draft, utterance, stt, judgement, language),
+                    )
                 )
                 for language in languages
             },
         )
 
+    async def _judge_draft(
+        self, utterance: Utterance, recognition: asyncio.Task[_Traced[_Heard]]
+    ) -> _Judgement | None:
+        heard, _ = await asyncio.shield(recognition)
+        if not heard or not heard.stt.text:
+            return None
+        before = await self._before(utterance)
+        # 번호는 말끝이 확인돼야 정해진다. 앞말보다 큰지만 보므로 다음 번호를 넘긴다.
+        return self._judge(utterance, heard.stt.text, self._sequence + 1, before)
+
     async def _translate_draft(
-        self, utterance: Utterance, recognition: asyncio.Task[_Traced[SttResult]], target_lang: str
+        self,
+        utterance: Utterance,
+        recognition: asyncio.Task[_Traced[_Heard]],
+        judging: asyncio.Task[_Judgement | None],
+        target_lang: str,
     ) -> TranslationResult | None:
-        # 번역 하나를 버려도 다른 언어가 함께 쓰는 인식은 멈추지 않는다.
-        stt, _ = await asyncio.shield(recognition)
-        return await self._translate(utterance, stt, target_lang) if stt and stt.text else None
+        # 번역 하나를 버려도 다른 언어가 함께 쓰는 인식과 판별은 멈추지 않는다.
+        heard, _ = await asyncio.shield(recognition)
+        judgement = await asyncio.shield(judging)
+        if not heard or not judgement or judgement.silent:
+            return None
+        return await self._translate(utterance, heard.stt, judgement.directive, target_lang)
+
+    async def _before(self, utterance: Utterance) -> _Before:
+        speaker_id = utterance.speaker.participant_id
+        # 아직 인식 중인 앞말을 건너뛰면 그보다 오래된 지시를 취소할 수 있다.
+        for earlier in list(self._interpreting.values()):
+            if (
+                earlier.speaker.participant_id == speaker_id
+                and earlier.started_at < utterance.started_at
+            ):
+                await earlier.recognized.wait()
+        last = self._last_utterances.get(speaker_id)
+        # “핑퐁아”만 부른 뒤의 “취소해”는 서버가 명령이 아니라고 해도 누구에게 한 말인지 모른다.
+        # 앞말이 없는 것처럼 판별해 팀에 한 말을 지우지 않는다.
+        just_called = utterance.turn and not utterance.turn.command_id
+        if not last or just_called:
+            return _Before(None, pending=False, heard=False)
+        # 번역 중인 말은 재생기가 모르고, 재생을 기다리는 말은 워커가 모른다. 화자 단위로 보면
+        # 인식에 실패해 원음으로 나가는 다음 소리 때문에 다 들은 말도 남은 것으로 잘못 안다.
+        pending = any(
+            item is last for item in self._interpreting.values()
+        ) or self._player.is_pending(last.utterance_id)
+        # 앞말은 실시간 원음으로 들었지만 이번 말은 통역해야 들을 수 있는 사람
+        missed = (last.heard_original & _listeners(utterance).keys()) - utterance.original_listeners
+        return _Before(last, pending, last.heard or bool(missed))
+
+    def _judge(self, utterance: Utterance, text: str, sequence: int, before: _Before) -> _Judgement:
+        """실패하면 긴급·취소 표시를 끄고 앞말을 그대로 둔다."""
+        started_at = time.monotonic()
+        last = before.utterance
+        try:
+            directive = decide_directive(
+                self._spoken_turn(utterance, text, sequence),
+                Previous(self._spoken_turn(last, last.text, last.sequence), before.pending)
+                if last
+                else None,
+                rules=Rules(utterance.room.game, utterance.speaker.speak_lang),
+            )
+            if directive.is_cancel and not (
+                last and directive.cancel_target_id == last.utterance_id
+            ):
+                # 무엇을 취소하는지 확실하지 않으면 지우지 않고 이번 말도 들려준다.
+                directive = replace(
+                    directive, action="translate", is_cancel=False, cancel_target_id=None
+                )
+        except Exception as error:  # noqa: BLE001 - 판별이 고장 나도 통역은 계속한다.
+            # 예외 문구에는 대화 내용이 섞일 수 있어 종류만 남긴다.
+            self._log_failure("directive", utterance.utterance_id, type(error).__name__)
+            directive = Directive()
+        return _Judgement(directive, before, ms_since(started_at))
+
+    def _spoken_turn(self, utterance: Utterance, text: str, sequence: int) -> SpokenTurn:
+        return SpokenTurn(
+            room_id=self._room.name,
+            worker_epoch=self._epoch,
+            participant_id=utterance.speaker.participant_id,
+            speaker_sid=utterance.connection.sid,
+            utterance_id=utterance.utterance_id,
+            sequence=sequence,
+            text=text,
+        )
+
+    async def _confirm(self, utterance: Utterance, stt: SttResult) -> Directive | None:
+        """말끝이 확인된 말의 판별을 확정하고 앞말을 취소한다. 들려줄 것이 없으면 `None`이다."""
+        draft = utterance.draft
+        drafted = await draft.judgement if draft else None
+        # 앞말의 상태를 읽은 뒤로는 취소할 때까지 `await`하지 않는다. 그사이 들리기 시작할 수 있다.
+        before = await self._before(utterance)
+        # 미리 판별한 뒤에 앞말을 다 들었거나 듣기 시작했으면 결과가 달라질 수 있다.
+        judgement = (
+            drafted
+            if drafted and drafted.before == before
+            else self._judge(utterance, stt.text, utterance.sequence, before)
+        )
+        if draft and drafted and drafted.silent and not judgement.silent:
+            draft.discard()  # 들려줄 것이 없다고 보고 번역하지 않았다. 지금 번역한다.
+            utterance.draft = None
+        directive = judgement.directive
+        if trace := diagnostics.current.get():
+            trace.fields.update(
+                action=directive.action,
+                is_urgent=int(directive.is_urgent),
+                is_cancel=int(directive.is_cancel),
+                directive_ms=judgement.duration_ms,
+            )
+        if directive.is_cancel:
+            self._cancel_utterance(before.utterance)
+        utterance.text = stt.text
+        self._last_utterances[utterance.speaker.participant_id] = utterance
+        return None if judgement.silent else directive
+
+    def _cancel_utterance(self, utterance: Utterance) -> None:
+        """취소한 말의 통역을 멈춘다. 재생 중이면 남은 소리도 끊는다."""
+        utterance.cancelled = True
+        # 번역이 끝날 때까지 두면 이 번호를 기다리느라 다른 사람의 뒷말까지 늦어진다.
+        for task, interpreting in self._interpreting.items():
+            if interpreting is utterance:
+                task.cancel()
+        self._player.cancel(utterance.utterance_id)
+        # 합성까지 마치고 차례를 기다리던 말은 번역 작업이 이미 끝나 여기서만 남길 수 있다.
+        for sequence, language in list(self._latencies):
+            if sequence == utterance.sequence:
+                self._log_latency(sequence, language, "skipped")
 
     def _stop_speaking(self, utterance: Utterance) -> None:
         # 탭을 옮긴 뒤 이전 마이크가 늦게 정리되면 새 마이크의 말이 이미 시작됐을 수 있다.
@@ -585,35 +820,105 @@ class Interpreter:
             if utterance.draft:
                 utterance.draft.discard()
             return
-        self._sequence += 1
         utterance.ended_at = ended_at
-        utterance.original_listeners &= self._original_listeners(utterance.speaker.participant_id)
-        task = self._start(self._interpret(utterance, self._sequence, bytes(pcm)))
+        original_listeners = self._original_listeners(utterance.speaker.participant_id)
+        utterance.heard_original = utterance.original_listeners | original_listeners
+        utterance.original_listeners &= original_listeners
+        self._find_turn(utterance)
+        self._commands.take(utterance.speaker.participant_id, utterance.turn)
+        # 같은 사람의 말은 말한 순서대로 들려야 하므로 번호 없는 앞말이 있으면 함께 미룬다.
+        if not utterance.turn and not self._undecided(utterance):
+            self._number(utterance)
+        task = self._start(self._interpret(utterance, bytes(pcm)))
         self._interpreting[task] = utterance
-        task.add_done_callback(partial(self._interpreted, self._sequence))
+        task.add_done_callback(self._interpreted)
 
-    def _interpreted(self, sequence: int, task: asyncio.Task[None]) -> None:
+    def _number(self, utterance: Utterance) -> int:
+        """재생 번호를 매긴다. 그 뒤에는 언어마다 재생기의 `submit`이나 `skip`을 꼭 부른다."""
+        self._sequence += 1
+        utterance.sequence = self._sequence
+        listeners = utterance.room.participants.values()
+        # 통역할 필요가 없는 언어는 인식을 기다리지 않고 바로 알린다(K4). 실패가 아니다.
+        for language in {person.listen_lang for person in listeners} - _target_langs(utterance):
+            self._player.skip(self._sequence, language, snapshot=utterance.start)
+        return self._sequence
+
+    def _interpreted(self, task: asyncio.Task[None]) -> None:
         utterance = self._interpreting.pop(task)
+        utterance.decided.set()
         if utterance.draft:
             utterance.draft.discard()  # 쓰지 않은 번역이 남아 있으면 멈춘다.
-        # 취소를 알아보려고 화자의 마지막 말을 계속 들고 있다. 글은 더 쓰지 않으므로 지운다.
+        utterance.recognized.set()  # 인식하다 멈춘 말을 다음 말이 계속 기다리지 않게 한다.
+        # 화자의 마지막 말은 다음 말이 취소할 수 있어 계속 들고 있다. 번역문은 더 쓰지 않는다.
         utterance.draft = None
         utterance.translations.clear()
-        if task.cancelled():
+        if task.cancelled() and utterance.sequence is not None:
             # 번호를 비워 두면 재생기가 기다리느라 다른 사람의 뒷말이 늦어진다.
             for language in {person.listen_lang for person in utterance.room.participants.values()}:
-                self._skip(utterance, sequence, language)
+                self._skip(utterance, utterance.sequence, language)
 
-    async def _interpret(self, utterance: Utterance, sequence: int, audio: bytes) -> None:
+    async def _hear(self, utterance: Utterance, audio: bytes) -> _Heard | None:
+        """번역을 시작하기 전에 명령을 가려낸다. 나중에 가려내면 명령이 번역 모델로 나간다."""
+        stt = await self._recognize(utterance, audio)
+        for earlier in self._undecided(utterance):
+            await earlier.decided.wait()
+        self._find_turn(utterance)
+        if not stt:
+            return None
+        if speech := split_call(stt.text, utterance.speaker.speak_lang):
+            return _Heard(replace(stt, text=speech.talk), speech)
+        if utterance.turn and stt.text:
+            return _Heard(stt, split_answer(stt.text))
+        return _Heard(stt, Speech(stt.text))
+
+    async def _decide(self, utterance: Utterance, heard: _Heard | None) -> SttResult | None:
+        """명령과 답은 API 서버로 보내고, 팀에 통역할 글만 남긴 인식 결과를 돌려준다."""
+        speaker, turn = utterance.speaker, utterance.turn
+        self._commands.take(speaker.participant_id, turn)
+        if not heard or heard.speech.command is None:
+            if turn:
+                # 답일 가능성이 높으므로 무슨 말인지 몰라도 대체 원음은 보내지 않는다.
+                utterance.private = True
+                self._commands.put_back(speaker.participant_id, turn)
+            return heard and heard.stt
+        utterance.private = True
+        self._start(self._replies.prepare(speaker.participant_id))
+        speech = heard.speech
+        if not speech.command:
+            self._commands.called(speaker.participant_id, utterance.ended_at)
+            return heard.stt
+        sending = self._start(
+            self._commands.send(
+                self._room.name,
+                utterance.utterance_id,
+                speaker,
+                speech,
+                turn,
+                partial(self._is_connected, utterance),
+                utterance.decided.is_set,
+            )
+        )
+        if speech.called:
+            return heard.stt
+        remaining = utterance.ended_at + VERDICT_SECONDS - time.monotonic()
+        await asyncio.wait({sending}, timeout=max(0, remaining))
+        if (
+            not sending.result()
+            if sending.done()
+            else self._commands.give_up(speaker, speech, turn)
+        ):
+            utterance.private = False
+            return heard.stt
+        if utterance.draft:
+            # 미리 한 번역에는 답이 섞여 있다. 남은 대화만 다시 번역한다.
+            utterance.draft.discard()
+            utterance.draft = None
+        return replace(heard.stt, text=speech.talk)
+
+    async def _interpret(self, utterance: Utterance, audio: bytes) -> None:
         endpoint_ms = ms_since(utterance.ended_at)
         speaker = utterance.speaker
-        previous = self._last_utterances.get(speaker.participant_id)
-        self._last_utterances[speaker.participant_id] = utterance
-        listeners = utterance.room.participants.values()
         targets = _target_langs(utterance)
-        # 통역할 필요가 없는 언어는 인식을 기다리지 않고 바로 알린다(K4). 실패가 아니다.
-        for language in {listener.listen_lang for listener in listeners} - targets:
-            self._player.skip(sequence, language, snapshot=utterance.start)
         with diagnostics.recording(
             "utterance",
             utterance.utterance_id,
@@ -626,24 +931,29 @@ class Interpreter:
         ) as trace:
             waiting_since = time.monotonic()
             if utterance.draft:
-                stt, fields = await utterance.draft.stt
+                heard, fields = await utterance.draft.stt
                 trace.fields.update(fields)
             else:
-                stt = await self._recognize(utterance, audio)
+                heard = await self._hear(utterance, audio)
             stt_ms = ms_since(waiting_since)
             trace.fields["outcome"] = (
                 "failed"
-                if stt is None
-                else "cancelled"
-                if stt.is_cancel
+                if heard is None
                 else "empty"
-                if not stt.text
+                if not heard.stt.text and not heard.speech.called
                 else "success"
             )
-        if stt and stt.is_cancel and previous:
-            # 합성을 이미 시작한 언어는 재생기가 버리고, 아직인 언어는 `_speak`가 건너뛴다.
-            previous.cancelled = True
-            self._player.cancel(previous.utterance_id)
+            stt = await self._decide(utterance, heard)
+            sequence = utterance.sequence or self._number(utterance)
+            utterance.decided.set()
+            if utterance.private and stt and not stt.text:
+                # 명령뿐인 말은 통역 기록에도, 다음 말이 취소할 대상에도 넣지 않는다.
+                for language in targets:
+                    self._player.skip(sequence, language, snapshot=utterance.start)
+                return
+            # 명령과 답을 뺀 글로만 판별한다. 앞말보다 뒤인지 보려면 재생 번호도 있어야 한다.
+            directive = await self._confirm(utterance, stt) if stt and stt.text else Directive()
+            utterance.recognized.set()
         for language in targets:
             self._latencies[sequence, language] = Latency(
                 sequence,
@@ -655,23 +965,28 @@ class Interpreter:
                 len(audio) // (STT_SAMPLE_RATE_HZ * 2 // 1000),
                 stt_ms if stt else None,
             )
-        if utterance.cancelled or (stt and not stt.text):
+        if utterance.cancelled or (stt and not stt.text) or directive is None:
             for language in targets:
                 self._skip(utterance, sequence, language)
             return
         if not targets:
             return
-        original = OriginalAudio(
-            utterance_id=utterance.utterance_id,
-            participant_id=speaker.participant_id,
-            pcm=_to_playback_rate(_trim_lead(audio)),
-            play_before=utterance.ended_at + self._original_delay_limit_seconds,
-            allowed=utterance.original_allowed,
-            already_heard=partial(self._already_heard, utterance, sequence),
-            sink=partial(self._play, "original"),
-        )
+        original = None
+        if not utterance.private:
+            original = OriginalAudio(
+                utterance_id=utterance.utterance_id,
+                participant_id=speaker.participant_id,
+                pcm=_to_playback_rate(_trim_lead(audio)),
+                play_before=utterance.ended_at + self._original_delay_limit_seconds,
+                allowed=utterance.original_allowed,
+                already_heard=partial(self._already_heard, utterance, sequence),
+                sink=partial(self._play, "original"),
+            )
         await asyncio.gather(
-            *(self._speak(utterance, sequence, stt, language, original) for language in targets)
+            *(
+                self._speak(utterance, sequence, stt, directive, language, original)
+                for language in targets
+            )
         )
 
     async def _speak(
@@ -679,8 +994,9 @@ class Interpreter:
         utterance: Utterance,
         sequence: int,
         stt: SttResult | None,
+        directive: Directive,
         target_lang: str,
-        original: OriginalAudio,
+        original: OriginalAudio | None,
     ) -> None:
         """재생기의 `submit`과 `skip` 중 하나를 반드시 부른다. 빠지면 뒷말이 그만큼 기다린다."""
         speaker = utterance.speaker
@@ -696,7 +1012,7 @@ class Interpreter:
                 translation, fields = await utterance.draft.translations[target_lang]
                 trace.fields.update(fields)
             else:
-                translation = stt and await self._translate(utterance, stt, target_lang)
+                translation = stt and await self._translate(utterance, stt, directive, target_lang)
             if utterance.cancelled:  # 취소한 말은 실패가 아니다(C5).
                 trace.fields["outcome"] = "cancelled"
                 self._skip(utterance, sequence, target_lang)
@@ -713,7 +1029,13 @@ class Interpreter:
                     sequence, target_lang, snapshot=utterance.start, original=original
                 )
                 self._record(speaker.participant_id, sequence, target_lang, failed=True)
+                if not original:
+                    self._log_latency(sequence, target_lang, "skipped")
                 return
+            # 미리 번역한 뒤에 판별이 바뀌었을 수 있다. 두 표시는 번역문에 영향을 주지 않는다.
+            translation = replace(
+                translation, is_urgent=directive.is_urgent, is_cancel=directive.is_cancel
+            )
             key = sequence, target_lang
             self._clones.deadlines[key] = utterance.ended_at + self._limit_seconds
             try:
@@ -737,7 +1059,8 @@ class Interpreter:
                     timeout_scope="tts" if tts.error_code == "TTS_TIMEOUT" else None,
                 )
             if not tts or (
-                tts.error_code and not utterance.original_allowed(speaker.participant_id)
+                tts.error_code
+                and not (original and utterance.original_allowed(speaker.participant_id))
             ):
                 self._log_latency(sequence, target_lang, "skipped")
 
@@ -791,6 +1114,23 @@ class Interpreter:
             failed=result.error_code is not None,
         )
 
+    def _say_reply(self, participant_id: str, reply: Reply) -> None:
+        listener = self._played_state and self._played_state.participants.get(participant_id)
+        if listener and participant_id in self._connections:
+            self._start(self._replies.say(listener, reply))
+
+    async def _open_reply_track(self, listener_id: str) -> None:
+        async with self._listeners_lock:
+            if listener_id in self._connections:
+                await self._tracks.publish({(listener_id, AGENT_ID)})
+
+    async def _synthesize_reply(
+        self, request: TtsRequest, play: Callable[[bytes], None]
+    ) -> TtsResult:
+        return await synthesize_default(
+            request, play, fetch_wav=self._clones.speech.fetch_wav, timeout_ms=REPLY_TIMEOUT_MS
+        )
+
     def _skip(self, utterance: Utterance, sequence: int, target_lang: str) -> None:
         self._player.skip(sequence, target_lang, snapshot=utterance.start)
         self._log_latency(sequence, target_lang, "skipped")
@@ -841,27 +1181,36 @@ class Interpreter:
         )
 
     async def _translate(
-        self, utterance: Utterance, stt: SttResult, target_lang: str
+        self, utterance: Utterance, stt: SttResult, directive: Directive, target_lang: str
     ) -> TranslationResult | None:
-        return await self._run_stage(
-            "translation",
-            utterance,
-            translate(
-                TranslationRequest(
-                    utterance_id=utterance.utterance_id,
-                    participant_id=utterance.speaker.participant_id,
-                    source_lang=utterance.speaker.speak_lang,
-                    target_lang=target_lang,
-                    text=stt.text,
-                    game=utterance.room.game,
-                    is_urgent=stt.is_urgent,
-                    is_cancel=stt.is_cancel,
-                    terms=utterance.room.terms,
+        self._translating += 1
+        if trace := diagnostics.current.get():
+            # 동시에 보낸 번역이 많을 때 긴급한 말이 늦어지는지 비교한다.
+            trace.fields.update(
+                is_urgent=int(directive.is_urgent), active_translations=self._translating
+            )
+        try:
+            return await self._run_stage(
+                "translation",
+                utterance,
+                translate(
+                    TranslationRequest(
+                        utterance_id=utterance.utterance_id,
+                        participant_id=utterance.speaker.participant_id,
+                        source_lang=utterance.speaker.speak_lang,
+                        target_lang=target_lang,
+                        text=stt.text,
+                        game=utterance.room.game,
+                        is_urgent=directive.is_urgent,
+                        is_cancel=directive.is_cancel,
+                        terms=utterance.room.terms,
+                    ),
+                    config=self._translation_config,
+                    session=self._model_session,
                 ),
-                config=self._translation_config,
-                session=self._model_session,
-            ),
-        )
+            )
+        finally:
+            self._translating -= 1
 
     async def _run_stage[T: (SttResult, TranslationResult)](
         self, stage: str, utterance: Utterance, work: Awaitable[T]
@@ -1078,17 +1427,37 @@ def _to_playback_rate(audio: bytes) -> bytes:
     return b"".join(bytes(frame.data) for frame in frames)
 
 
+def _subscribe_microphones(room: rtc.Room) -> None:
+    """통역할 마이크만 받는다. 화면 공유 소리는 통역에 쓰지 않는다."""
+    for participant in room.remote_participants.values():
+        for publication in participant.track_publications.values():
+            if publication.source == rtc.TrackSource.SOURCE_MICROPHONE:
+                publication.set_subscribed(True)
+
+
 @server.rtc_session()
 async def interpret_room(ctx: JobContext) -> None:
     settings = load_settings()
     redis = Redis.from_url(settings.redis_url)
     interpreter = Interpreter(ctx.room, settings, lambda: ctx.shutdown("통역 오류"))
-    await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    ctx.room.on("track_published", lambda *_: _subscribe_microphones(ctx.room))
+    # 완전히 다시 연결되면 SDK가 구독을 되살리지 않아 마이크 소리가 끊긴다.
+    ctx.room.on("reconnected", lambda: _subscribe_microphones(ctx.room))
+    await ctx.connect(auto_subscribe=AutoSubscribe.SUBSCRIBE_NONE)
+    _subscribe_microphones(ctx.room)
     interpreter.watch(redis)
+    # Windows에서는 작업이 주 프로세스의 스레드로 돌아 여기서 끝내면 다른 방까지 꺼진다.
+    stall_guard = (
+        asyncio.create_task(_exit_when_stalled())
+        if ctx.proc.executor_type is JobExecutorType.PROCESS
+        else None
+    )
 
     async def close() -> None:
         await interpreter.close()
         await redis.aclose()
+        if stall_guard:
+            stall_guard.cancel()
 
     ctx.add_shutdown_callback(close)
 
@@ -1096,12 +1465,33 @@ async def interpret_room(ctx: JobContext) -> None:
 _background: set[asyncio.Task[None]] = set()
 
 
+# 이벤트 루프가 이만큼 멈추면 작업 프로세스를 끝낸다. 멈춘 동안에도 LiveKit은 무음을 계속 보내므로
+# 브라우저는 통역 중으로 보고 원음을 켜지 않는다. 라이브러리는 60초가 지나야 끝낸다.
+STALL_SECONDS = 3
+STALL_CHECK_SECONDS = 0.5
+
+
+async def _exit_when_stalled() -> None:
+    """취소할 때까지 종료 예약을 뒤로 미룬다. 이벤트 루프가 멈추면 미루지 못해 프로세스가 끝난다."""
+    try:
+        while True:
+            # 기록에는 파일, 함수 이름, 줄 번호만 남고 변수 값은 남지 않는다.
+            faulthandler.dump_traceback_later(STALL_SECONDS + STALL_CHECK_SECONDS, exit=True)
+            await asyncio.sleep(STALL_CHECK_SECONDS)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
+def _running_identities() -> set[str]:
+    return {job.accept_arguments.identity for job in server.active_jobs}
+
+
 @server.on("worker_registered")
 def _on_registered(*_: object) -> None:
     # 등록되기 전에 배정을 요청하면 받을 워커가 없다. 다시 연결될 때도 불리므로 한 번만 시작한다.
     if not _background:
         _background.add(asyncio.create_task(check_connections(load_settings())))
-        _background.add(asyncio.create_task(rejoin_rooms()))
+        _background.add(asyncio.create_task(rejoin_rooms(_running_identities)))
 
 
 if __name__ == "__main__":
