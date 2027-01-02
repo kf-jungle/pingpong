@@ -1061,12 +1061,14 @@ P0 API 19개다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `message_ids` | string 배열 | O | 번역할 메시지 ID. 최대 개수는 미정 | 제안 |
-| `lang` | string | O | 번역할 언어 | 제안 |
+| `message_ids` | string 배열 | O | 번역할 메시지 ID. 1개 이상 20개 이하 | 현재 구현 |
+| `lang` | string | O | 번역할 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
+
+[공용 예시](../../../contracts/chat/translations.request.json)
 
 ```json
 {
-  "message_ids": ["m_1", "m_2"],
+  "message_ids": ["m_1", "m_2", "m_3", "m_4"],
   "lang": "en"
 }
 ```
@@ -1075,10 +1077,19 @@ P0 API 19개다.
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | object 배열 | O | 요청한 순서대로 정렬한 번역 결과 | 제안 |
-| `items[].message_id` | string | O | 메시지 ID | 제안 |
-| `items[].status` | string | O | `ok`, `failed` | 제안 |
-| `items[].text` | string 또는 null | O | 번역문. 실패하면 `null` | 제안 |
+| `items` | object 배열 | O | 요청한 순서대로 정렬한 번역 결과 | 현재 구현 |
+| `items[].message_id` | string | O | 메시지 ID | 현재 구현 |
+| `items[].status` | string | O | `ok`, `failed`, `skipped`, `limited`. 모르는 값이 오면 원문만 보인다 | 현재 구현 |
+| `items[].text` | string 또는 null | O | 번역문. `ok`가 아니면 `null` | 현재 구현 |
+
+| `status` | 뜻 | 다시 요청 |
+|---|---|---|
+| `ok` | 지금 원문의 번역문이 있다 | 필요 없음 |
+| `failed` | AI가 답하지 못했거나 쓸 수 없는 답을 했다. 기다리는 사이 글이 바뀐 것도 여기에 든다 | 사람이 누르면 |
+| `skipped` | 번역할 글이 아니다. 이미 그 언어로 쓴 글, 작성자가 지금 AI 처리 안내에 동의하지 않은 글, 지운 글, 초대·환영 글, 이 채널에 없는 글 | 하지 않음 |
+| `limited` | 요청한 사람이 오늘 새 번역 1,000번을 다 썼다 | 한국 시간 자정 뒤 |
+
+[공용 예시](../../../contracts/chat/translations.response.json)
 
 ```json
 {
@@ -1092,6 +1103,16 @@ P0 API 19개다.
       "message_id": "m_2",
       "status": "failed",
       "text": null
+    },
+    {
+      "message_id": "m_3",
+      "status": "skipped",
+      "text": null
+    },
+    {
+      "message_id": "m_4",
+      "status": "limited",
+      "text": null
     }
   ]
 }
@@ -1101,9 +1122,13 @@ P0 API 19개다.
 
 | 상태 | 코드 | 발생하는 경우 |
 |---|---|---|
-| 403 | `FORBIDDEN` | 채널에 접근할 수 없음 |
+| 403 | `FORBIDDEN` | 채널에 접근할 수 없음. 번역을 기다리는 사이 나가게 된 것도 같다 |
+| 422 | `INVALID_REQUEST` | 메시지 ID가 없거나 20개를 넘음, 지원하지 않는 언어 |
 
 **참고**
 
 - 성공 여부는 HTTP 상태 코드와 메시지별 `status`를 함께 확인한다. 모든 메시지가 실패해도 200이고, 메시지마다 `failed`로 표시한다. 이 API만 부분 실패가 있다.
-- 멘션(`<@user_id>`)은 번역하지 않고 유지한다. 번역 결과는 서버가 저장해 재사용한다.
+- 멘션(`<@user_id>`)은 번역하지 않고 유지한다. 빠지거나 바뀐 번역은 쓰지 않고 `failed`로 답한다.
+- 번역 결과는 서버가 저장해 같은 언어로 읽는 사람이 함께 쓴다. 원문을 고치거나 지우면 저장한 번역도 지운다.
+- 9초 안에 답한다. 그때까지 끝나지 않은 글은 `failed`이고, 늦게 끝난 번역은 저장해 다음 요청에 쓴다.
+- AI에 보내는 글과 하루 횟수는 [AI 인터페이스](../ai-interface.md#chat-translation)에 있다.

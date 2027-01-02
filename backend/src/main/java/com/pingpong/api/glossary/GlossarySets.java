@@ -80,6 +80,25 @@ class GlossarySets {
                 .list();
     }
 
+    /**
+     * 서버가 저장한 모든 용어집의 용어. 같은 말이 여럿이면 {@code game} 의 것, 나중에 저장한 것이 앞에 온다.
+     *
+     * <p>별명은 번역이 모두 팀원의 닉네임이라 뺀다.
+     */
+    List<TermEntry> findServerTerms(String serverId, @Nullable String game) {
+        return jdbc.sql(
+                        """
+                        SELECT t.* FROM glossary_sets g JOIN glossary_set_terms t USING (glossary_set_id)
+                        WHERE g.server_id = ? AND t.alias_nickname IS NULL
+                        ORDER BY t.game IS NOT DISTINCT FROM ? DESC, g.created_at DESC,
+                            t.source_lang, t.source_text
+                        """)
+                .param(serverId)
+                .param(game)
+                .query((row, index) -> toEntry(row, json))
+                .list();
+    }
+
     /** {@code serverId} 가 null 이면 저장한 회원의 것이다. */
     String insert(String userId, @Nullable String serverId, String name, List<TermEntry> terms) {
         var setId =

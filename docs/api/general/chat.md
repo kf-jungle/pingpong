@@ -346,8 +346,8 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
-| `message_ids` | string[] | 필수 | 소희 | 저장한 메시지 ID의 순서 있는 배열 |
-| `lang` | string | 필수 | 웹 | 사용자가 선택한 목표 언어 |
+| `message_ids` | string[] | 필수 | 소희 | 저장한 메시지 ID의 순서 있는 배열. 한 번에 20개까지 |
+| `lang` | string | 필수 | 웹 | 계정의 "내 언어" |
 
 <a id="translations"></a>
 
@@ -364,7 +364,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | 필드 | JSON 타입 | 키 | 값을 만드는 쪽 | 받는 쪽의 처리 |
 |---|---|---|---|---|
 | `message_id` | string | 필수 | 소희 | 상철이 받은 ID를 그대로 반환. 원문 수정·삭제 또는 언어 변경 후에는 폐기 |
-| `status` | string | 필수 | 상철 | `ok` 또는 `failed` |
-| `text` | string 또는 null | 필수 | 상철 | 성공이면 번역문, 실패면 `null` |
+| `status` | string | 필수 | 상철 | `ok`, `failed`, `skipped`(번역할 글이 아님), `limited`(오늘 횟수를 다 씀). `failed`에만 다시 번역을 둔다 |
+| `text` | string 또는 null | 필수 | 상철 | `ok`면 번역문, 나머지는 `null` |
 
 [메시지 예시](../p0/consent-voice-message.md) · [DM·파일 예시](../p0/room-friend-dm-file.md) · [프로필 예시](../p0/auth-profile-call.md) · [번역 예시](../p0/glossary-server-translation.md)

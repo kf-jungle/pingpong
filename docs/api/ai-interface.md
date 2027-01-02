@@ -456,7 +456,7 @@ sequenceDiagram
 
 모델은 `TEXT_AI_MODEL`, 키는 `OPENAI_API_KEY`로 정한다. 둘 중 하나라도 비우면 호출하지 않고 `AI_FAILED`로 답한다. 요청과 응답이 OpenAI에 저장되지 않게 `store: false`로 보내고, 8초 안에 답이 없으면 실패로 처리한다. 초대 링크, 참여자, 토큰은 보내지 않는다.
 
-<a id="ai-daily-limit"></a>**하루 횟수**　방 초안, 초대 문구, 용어 뜻 변환을 합쳐 한 사람이 하루에 100번까지 쓴다. 회원 ID 또는 게스트 ID로 세고, 한국 시간 자정에 새로 센다. AI를 부르기 직전에 Redis `ai_usage:{날짜}:{ID}`를 1 늘리며, 키는 만든 뒤 이틀이 지나면 지워진다. 넘으면 AI를 부르지 않고 429 `AI_LIMIT_REACHED`로 답한다. 사용자가 누르지 않아도 부르는 채팅 번역은 만들 때 따로 정한다.
+<a id="ai-daily-limit"></a>**하루 횟수**　방 초안, 초대 문구, 용어 뜻 변환을 합쳐 한 사람이 하루에 100번까지 쓴다. 회원 ID 또는 게스트 ID로 세고, 한국 시간 자정에 새로 센다. AI를 부르기 직전에 Redis `ai_usage:{날짜}:{ID}`를 1 늘리며, 키는 만든 뒤 이틀이 지나면 지워진다. 넘으면 AI를 부르지 않고 429 `AI_LIMIT_REACHED`로 답한다. 사용자가 누르지 않아도 부르는 채팅 번역은 이 횟수에 넣지 않고 `ai_translation_usage:{날짜}:{ID}`로 따로 세며, 한 사람이 하루에 1,000번까지다. 이어 쓴 글을 묶어 부르면 한 번이고, 저장된 번역을 볼 때는 세지 않는다. 다 쓰면 메시지별 `limited`로 답한다.
 
 Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰는 API는 **REST API 명세서** 참고.
 
@@ -464,7 +464,7 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 |---|---|---|---|---|---|
 | P0 | 방 설정 초안 | `POST /rooms/draft` | 문장 | 방 이름, 게임, 맵, 정원, 공개 범위 | `AI_FAILED`, `CONSENT_REQUIRED`, `AI_LIMIT_REACHED` |
 | P0 | 초대 문구 | `POST /rooms/{room_id}/invite-message` | 방 이름, 게임, 언어, 말투 | 문구 | `AI_FAILED`, `AI_LIMIT_REACHED` |
-| P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | 메시지 여러 건, 언어, 게임 | 번역문, 실패한 메시지 | 메시지별 `failed` |
+| P0 | 채팅 번역 | `POST /channels/{channel_id}/translations` | [이어 쓴 글 묶음, 앞뒤 글, 글에 나온 용어, 게임, 언어](#chat-translation) | 글마다 번역문 | 메시지별 `failed`, `limited` |
 | P0 | 용어 뜻 변환 | `POST /rooms/{room_id}/glossary/preview` | 용어, 모국어 뜻, 게임, 언어 목록 | 언어별 표현 | `AI_FAILED`, `AI_LIMIT_REACHED`. 직접 입력으로 등록 |
 | P1 | 역번역 | `POST /rooms/{room_id}/utterances/{utterance_id}/reports` | 확인을 요청받은 발화 하나의 원문과 번역문, 게임 이름 | 역번역, 잘못 전달된 것으로 보이는 게임 은어와 뜻 후보 | `UTTERANCE_EXPIRED`, `AI_FAILED`, `AI_LIMIT_REACHED` |
 | P1 | 미등록 게임 초안 | `POST /games/drafts` | 게임 이름, 고를 수 있는 용어 팩 | 팩별 점수, 부족한 용어 | 공통 팩만 연결 |
@@ -495,20 +495,22 @@ Spring Boot 안에서 처리하므로 서버 간 API 없음. 브라우저가 쓰
 | 입력 | `tone` | string | O | 말투. `friendly`, `plain` |
 | 출력 | `text` | string | O | 초대 문구 |
 
-채팅 번역
+<a id="chat-translation"></a>채팅 번역
+
+한 번에 한 사람이 이어 쓴 글 한 묶음만 보낸다. 번역은 여러 사람이 함께 보므로, 한 글에 숨긴 지시가 다른 사람 글의 번역을 바꾸지 못하게 한다.
 
 | 방향 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|---|
-| 입력 | `messages` | object 배열 | O | 번역할 메시지 목록 |
-| 입력 | `messages[].message_id` | string | O | 메시지 ID |
-| 입력 | `messages[].text` | string | O | 원문 |
-| 입력 | `messages[].lang` | string | O | 원문의 언어 |
-| 입력 | `lang` | string | O | 번역할 언어 |
-| 입력 | `game` | string 또는 null | O | 게임 키. DM처럼 게임이 없으면 `null` |
-| 출력 | `items` | object 배열 | O | 요청한 순서대로 정렬한 결과 |
-| 출력 | `items[].message_id` | string | O | 메시지 ID |
-| 출력 | `items[].status` | string | O | `ok`, `failed` |
-| 출력 | `items[].text` | string 또는 null | O | 번역문. 실패하면 `null` |
+| 입력 | `message_1` … `message_5` | string | O | 번역할 글. 1분 안에 이어 쓴 글을 5개, 합쳐 1,000자까지 묶는다. 멘션, 주소, 여섯 자리 숫자는 `[[1]]` 같은 표시로 바꾼다 |
+| 입력 | `writer_language` | string | O | 작성자가 설정한 언어 |
+| 입력 | `game` | string | X | 서버의 대표 게임 키. DM이거나 고르지 않았으면 없음 |
+| 입력 | `glossary` | string | X | 글에 나온 용어만 `용어 = 번역` 한 줄씩, 30개까지. 서버 용어집이 게임 기본 용어보다 먼저다. 별명은 번역이 닉네임이라 뺀다 |
+| 입력 | `before`, `after` | string | X | 참고할 앞 5묶음과 이미 올라온 뒤 2묶음. 10분 안의 글을 `Writer: …`, `Player 1: …`로 한 줄씩, 글마다 200자까지 적는다. 멘션, 주소, 여섯 자리 숫자는 지운다 |
+| 출력 | `messages[].number` | integer | O | 번역한 글의 번호. 보낸 번호와 정확히 맞지 않으면 하나씩 다시 부른다 |
+| 출력 | `messages[].alreadyReadable` | boolean | O | 이미 그 언어로 읽을 수 있는 글이면 `true` |
+| 출력 | `messages[].translation` | string | O | 번역문. 표시가 빠지거나 늘었거나 원문에 없던 주소가 생기면 쓰지 않는다 |
+
+지운 글, 초대·환영 글, 지금 안내에 동의하지 않은 사람의 글은 번역하지도 참고로 보내지도 않는다. 묶음과 앞뒤 글의 수는 `translation/ChatFlow.java` 한 곳에서 정한다.
 
 용어 뜻 변환
 

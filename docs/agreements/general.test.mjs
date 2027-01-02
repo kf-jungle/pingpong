@@ -281,7 +281,7 @@ test('13 부분 실패한 번역도 모든 요청 ID를 순서대로 반환하�
   assert.ok(response.items.some((item) => item.status === 'ok' && item.text));
   assert.ok(response.items.some((item) => item.status === 'failed'));
   for (const item of response.items) {
-    if (item.status === 'failed') assert.equal(item.text, null);
+    if (item.status !== 'ok') assert.equal(item.text, null);
   }
 });
 

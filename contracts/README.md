@@ -25,6 +25,8 @@ API 서버, 웹, 워커가 주고받는 JSON 예시를 둔다. 형식의 기준�
 
 [채널 메시지](websocket/message.created.json)와 [개인 멘션](websocket/mention.created.json)은 같은 글의 두 이벤트다. [알림 설정](account/notification-settings.response.json)에서 최신 순번을 얻어 [누락 조회](chat/recovery.response.json)와 비교한다. 테스트 전용 계정과 문장을 사용한다.
 
+[메시지 번역 요청](chat/translations.request.json)과 [응답](chat/translations.response.json)은 네 가지 `status`를 한 건씩 담는다. [뜻과 다시 요청하는 기준](../docs/api/p0/glossary-server-translation.md#메시지-번역)
+
 [신고 접수 R116](../docs/api/rest.md#report-create)의 [계정](report/user.request.json) · [채팅 작성자](report/author.request.json) · [음성방 참여자](report/voice-participant.request.json) · [음성방 회원](report/voice.request.json) · [서버](report/server.request.json) · [메시지](report/message.request.json) 요청은 [201 응답](report/create.response.json) 형식을 쓴다. 신고 창을 연 회원 ID는 `expected_user_id`로 보낸다. 서버는 세션의 회원과 다르면 403으로 거절한다. 신고자 지정 필드(`reporter_id`), 메시지 원문과 작성자는 요청에 넣지 않는다. 중복이면 [409 응답](error.report_duplicate.json)을 보낸다.
 
 ## REST 공통 응답

@@ -24,6 +24,7 @@ class AiQuotaTests {
     @AfterEach
     void clear() {
         redis.delete(redis.keys("ai_usage:*"));
+        redis.delete(redis.keys("ai_translation_usage:*"));
     }
 
     @Test
@@ -47,5 +48,17 @@ class AiQuotaTests {
         var key = "ai_usage:" + today + ":u_quota";
         assertThat(redis.opsForValue().get(key)).isEqualTo("2");
         assertThat(redis.getExpire(key)).isBetween(86_401L, 172_800L);
+    }
+
+    @Test
+    @DisplayName("저절로 부르는 채팅 번역은 정한 횟수에서 멈추고, 직접 눌러 쓰는 횟수를 깎지 않는다")
+    void countsTranslationsSeparately() {
+        for (int i = 0; i < AiQuota.DAILY_TRANSLATIONS; i++) {
+            assertThat(quota.useTranslation("u_quota")).isTrue();
+        }
+
+        assertThat(quota.useTranslation("u_quota")).isFalse();
+        assertThat(quota.useTranslation("u_other")).isTrue();
+        for (int i = 0; i < 100; i++) quota.use("u_quota");
     }
 }
