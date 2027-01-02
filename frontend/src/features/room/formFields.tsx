@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { languages } from "./roomApi";
 import { langSchema, type Lang } from "./roomSchemas";
@@ -9,11 +10,12 @@ export function RequiredField({
   error,
   ...input
 }: { label: string; error?: string } & ComponentProps<"input">) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="room-wide required-field">
       <label>
-        <span className="room-required">{label}</span>
+        <span className="room-required">{t(label)}</span>
         <input
           {...input}
           required
@@ -23,7 +25,7 @@ export function RequiredField({
       </label>
       {error && (
         <p className="room-error" id={id}>
-          {error}
+          {t(error)}
         </p>
       )}
     </div>
@@ -50,11 +52,12 @@ export function Choice<T extends string>({
   /** 이미 고른 값을 다시 눌러도 불린다. */
   onChange: (value: T) => void;
 }) {
+  const { t } = useDisplay();
   return (
     <div
       className={"pp-choice" + (soft ? " pp-soft" : "")}
       role="radiogroup"
-      aria-label={label}
+      aria-label={t(label)}
     >
       {options.map((option) => (
         <label key={option.value}>
@@ -68,7 +71,11 @@ export function Choice<T extends string>({
             // 이미 고른 값을 다시 누르면 change가 오지 않는다. 듣기 언어는 이때 내 언어를 따라가게 한다.
             onClick={() => onChange(option.value)}
           />
-          <span lang={option.lang}>{option.text}</span>
+          <span lang={option.lang}>
+            {typeof option.text === "string" && !option.lang
+              ? t(option.text)
+              : option.text}
+          </span>
         </label>
       ))}
     </div>
@@ -85,12 +92,13 @@ export function Capacity({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   // disabled로 막으면 끝 값에 닿는 순간 키보드 위치를 잃으므로 aria-disabled로 알린다.
   const step = (label: string, sign: string, next: number) => (
     <button
       type="button"
-      aria-label={label}
+      aria-label={t(label)}
       aria-disabled={next < minCapacity || next > maxCapacity}
       onClick={() =>
         onChange(Math.min(maxCapacity, Math.max(minCapacity, next)))
@@ -101,10 +109,13 @@ export function Capacity({
   );
   return (
     <div className="room-capacity" role="group" aria-labelledby={id}>
-      <span id={id}>최대 인원</span>
+      <span id={id}>{t("최대 인원")}</span>
       <div>
         {step("한 명 줄이기", "−", value - 1)}
-        <output aria-live="polite">{value}명</output>
+        <output aria-live="polite">
+          {value}
+          {t("명")}
+        </output>
         {step("한 명 늘리기", "+", value + 1)}
       </div>
       <input type="hidden" name="capacity" value={value} />

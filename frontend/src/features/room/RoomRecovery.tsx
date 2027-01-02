@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
@@ -24,6 +25,7 @@ export function RoomRecovery({
   code?: string;
   disabled?: boolean;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const [transfer, setTransfer] = useState<ActiveRoom | null>(null);
   const [message, setMessage] = useState("");
@@ -121,35 +123,38 @@ export function RoomRecovery({
       className={auto ? "room-card" : "cr-ui cr-feedback"}
       onClick={(e) => e.stopPropagation()}
     >
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{t(message)}</p>}
       {pending ? (
-        <p role="status">참여 중인 방을 확인하고 있어요.</p>
+        <p role="status">{t("참여 중인 방을 확인하고 있어요.")}</p>
       ) : (
         <button
           type="button"
           disabled={disabled}
           onClick={() => void recover()}
         >
-          {message ? "참여 상태 다시 확인" : "기존 방으로 돌아가기"}
+          {message ? t("참여 상태 다시 확인") : t("기존 방으로 돌아가기")}
         </button>
       )}
-      {auto && !pending && <Link to="/screens/code">초대 코드 입력</Link>}
+      {auto && !pending && (
+        <Link to="/screens/code">{t("초대 코드 입력")}</Link>
+      )}
       {transfer && (
-        <RoomDialog title="여기서 이어갈까요?" close={cancel}>
+        <RoomDialog title={t("여기서 이어갈까요?")} close={cancel}>
           <p>
-            다른 화면에서 이 방을 사용 중이에요. 여기서 이어가면 이전 화면의
-            연결이 끊어져요.
+            {t(
+              "다른 화면에서 이 방을 사용 중이에요. 여기서 이어가면 이전 화면의 연결이 끊어져요.",
+            )}
           </p>
           <footer className="cr-actions">
             <button type="button" onClick={cancel}>
-              취소
+              {t("취소")}
             </button>
             <button
               type="button"
               className="cr-primary"
               onClick={() => void recover(transfer)}
             >
-              여기서 이어가기
+              {t("여기서 이어가기")}
             </button>
           </footer>
         </RoomDialog>
@@ -160,6 +165,7 @@ export function RoomRecovery({
 
 /** 다른 기기에서 나왔는지만 확인한다. 나왔으면 막힌 입장 안내를 지워 다시 입장할 수 있게 한다. */
 export function ElsewhereCheck({ onLeft }: { onLeft: () => void }) {
+  const { t } = useDisplay();
   const check = useMutation({
     mutationFn: () => currentRoomSession(AbortSignal.timeout(10000)),
     networkMode: "always",
@@ -172,7 +178,7 @@ export function ElsewhereCheck({ onLeft }: { onLeft: () => void }) {
       // 확인하는 사이 다시 입장을 요청하면 이 버튼은 사라진다. 늦은 결과가 새 요청을 지우지 않게 여기서 넘긴다.
       onClick={() => check.mutate(undefined, { onSuccess: onLeft })}
     >
-      {check.isPending ? "확인 중…" : "참여 상태 다시 확인"}
+      {check.isPending ? t("확인 중…") : t("참여 상태 다시 확인")}
     </button>
   );
 }
@@ -185,6 +191,7 @@ export function AvailableRoom({
   code?: string;
   disabled?: boolean;
 }) {
+  const { t } = useDisplay();
   const current = useSession((s) => s.current);
   const status = useQuery({
     queryKey: ["room", "available"],
@@ -197,14 +204,14 @@ export function AvailableRoom({
   if (current)
     return (
       <Link className="btn blk" to="/rooms/current">
-        기존 방으로 돌아가기
+        {t("기존 방으로 돌아가기")}
       </Link>
     );
   if (status.isError)
     return (
       <>
         {inRoomElsewhere(status.error) && (
-          <p role="alert">{roomError(status.error)}</p>
+          <p role="alert">{t(roomError(status.error))}</p>
         )}
         <button
           type="button"
@@ -212,7 +219,7 @@ export function AvailableRoom({
           disabled={disabled || status.isFetching}
           onClick={() => void status.refetch()}
         >
-          참여 상태 다시 확인
+          {t("참여 상태 다시 확인")}
         </button>
       </>
     );

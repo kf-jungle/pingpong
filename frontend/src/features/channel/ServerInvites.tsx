@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Trash2 } from "lucide-react";
@@ -20,13 +21,6 @@ const expiries = [
   { value: "never", text: "만료 없음" },
 ] as const satisfies { value: InviteExpiry; text: string }[];
 
-const dateTime = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 // 화면을 닫으면 링크를 메모리에 남기지 않는다.
 const options = { networkMode: "always", retry: false, gcTime: 0 } as const;
 
@@ -40,12 +34,15 @@ export function ServerInvites() {
 }
 
 function Opened() {
+  const { t } = useDisplay();
   const opened = useOpenServer();
   const member = useMember();
   if (!opened)
-    return <p className="web-empty">초대할 서버를 먼저 열어 주세요.</p>;
+    return <p className="web-empty">{t("초대할 서버를 먼저 열어 주세요.")}</p>;
   if (!member)
-    return <p className="web-empty">로그인하면 초대 링크를 볼 수 있어요.</p>;
+    return (
+      <p className="web-empty">{t("로그인하면 초대 링크를 볼 수 있어요.")}</p>
+    );
   return (
     <Invites
       // 서버나 계정이 바뀌면 앞에서 고른 기간과 안내를 지운다.
@@ -66,6 +63,7 @@ function Invites({
   serverName: string | undefined;
   userId: string;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const [expiry, setExpiry] = useState<InviteExpiry>("week");
   const queryKey = ["servers", userId, "invites", serverId];
@@ -91,7 +89,7 @@ function Invites({
     return (
       <div className="web-empty">
         <p role="alert">
-          초대 링크를 불러오지 못했어요. {inviteError(invites.error)}
+          {t("초대 링크를 불러오지 못했어요.")} {t(inviteError(invites.error))}
         </p>
         <button
           type="button"
@@ -99,18 +97,19 @@ function Invites({
           disabled={invites.isFetching}
           onClick={() => void invites.refetch()}
         >
-          다시 시도
+          {t("다시 시도")}
         </button>
       </div>
     );
   const { data } = invites;
   if (data === undefined || !invites.isFetchedAfterMount)
-    return <p role="status">초대 링크를 불러오는 중이에요.</p>;
+    return <p role="status">{t("초대 링크를 불러오는 중이에요.")}</p>;
   if (data === null)
     return (
       <p className="web-empty">
-        이 서버에 초대할 권한이 없어요. 서버 소유자나 관리자에게 초대를 부탁해
-        주세요.
+        {t(
+          "이 서버에 초대할 권한이 없어요. 서버 소유자나 관리자에게 초대를 부탁해 주세요.",
+        )}
       </p>
     );
   const busy = create.isPending || remove.isPending;
@@ -121,12 +120,14 @@ function Invites({
   const ordered = data.toSorted((a, b) => +isMine(b) - +isMine(a));
   return (
     <>
-      <section aria-label="새 초대 링크">
+      <section aria-label={t("새 초대 링크")}>
         {serverName && <h2>{serverName}</h2>}
-        <p>링크를 받은 사람은 로그인하면 바로 서버에 들어올 수 있어요.</p>
+        <p>
+          {t("링크를 받은 사람은 로그인하면 바로 서버에 들어올 수 있어요.")}
+        </p>
         <div className="server-invite-new">
           <Choice
-            label="쓸 수 있는 기간"
+            label={t("쓸 수 있는 기간")}
             name="expiry"
             options={expiries}
             value={expiry}
@@ -144,19 +145,24 @@ function Invites({
             }}
           >
             {create.isPending
-              ? "만드는 중…"
+              ? t("만드는 중…")
               : mine
-                ? "새 링크로 바꾸기"
-                : "링크 만들기"}
+                ? t("새 링크로 바꾸기")
+                : t("링크 만들기")}
           </button>
         </div>
         {mine && (
-          <p className="mut">새 링크로 바꾸면 지금 내 링크는 바로 만료돼요.</p>
+          <p className="mut">
+            {t("새 링크로 바꾸면 지금 내 링크는 바로 만료돼요.")}
+          </p>
         )}
-        {error && <p role="alert">{inviteError(error)}</p>}
+        {error && <p role="alert">{t(inviteError(error))}</p>}
       </section>
       {data.length ? (
-        <ul aria-label="사용 중인 초대 링크" aria-busy={invites.isFetching}>
+        <ul
+          aria-label={t("사용 중인 초대 링크")}
+          aria-busy={invites.isFetching}
+        >
           {ordered.map((invite) => (
             <InviteRow
               key={invite.code}
@@ -166,7 +172,7 @@ function Invites({
               remove={() => {
                 if (
                   !window.confirm(
-                    "이 링크를 지울까요? 지운 링크로는 더 들어올 수 없어요.",
+                    t("이 링크를 지울까요? 지운 링크로는 더 들어올 수 없어요."),
                   )
                 )
                   return;
@@ -177,7 +183,7 @@ function Invites({
           ))}
         </ul>
       ) : (
-        <p className="mut">아직 사용 중인 링크가 없어요.</p>
+        <p className="mut">{t("아직 사용 중인 링크가 없어요.")}</p>
       )}
     </>
   );
@@ -194,6 +200,13 @@ function InviteRow({
   busy: boolean;
   remove: () => void;
 }) {
+  const { t, locale } = useDisplay();
+  const dateTime = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
   const input = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   async function copy() {
@@ -209,18 +222,20 @@ function InviteRow({
   return (
     <li>
       <p>
-        <b>{mine ? "내 링크" : "다른 사람이 만든 링크"}</b>
+        <b>{mine ? t("내 링크") : t("다른 사람이 만든 링크")}</b>
         <small>
           {invite.expiresAt
-            ? dateTime.format(new Date(invite.expiresAt)) + "까지"
-            : "만료 없음"}
+            ? t("{0}까지", dateTime.format(new Date(invite.expiresAt)))
+            : t("만료 없음")}
         </small>
       </p>
       <div>
         <input
           ref={input}
           className="rev-input"
-          aria-label={mine ? "내 초대 링크" : "다른 사람이 만든 초대 링크"}
+          aria-label={
+            mine ? t("내 초대 링크") : t("다른 사람이 만든 초대 링크")
+          }
           readOnly
           disabled={busy}
           value={invite.url}
@@ -234,7 +249,7 @@ function InviteRow({
           onClick={() => void copy()}
         >
           <Copy size={16} aria-hidden="true" />
-          복사
+          {t("복사")}
         </button>
         {invite.canDelete && (
           <button
@@ -244,11 +259,11 @@ function InviteRow({
             onClick={remove}
           >
             <Trash2 size={16} aria-hidden="true" />
-            지우기
+            {t("지우기")}
           </button>
         )}
       </div>
-      <small role="status">{notice}</small>
+      <small role="status">{t(notice)}</small>
     </li>
   );
 }

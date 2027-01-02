@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RequiredField } from "../room/formFields";
@@ -36,6 +37,7 @@ export function NameDialog({
   before?: ReactNode;
   after?: ReactNode;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const [name, setName] = useState(initial);
   const [missing, setMissing] = useState(false);
@@ -70,7 +72,7 @@ export function NameDialog({
     if (!sent.current) close();
   };
   return (
-    <RoomDialog title={title} close={leave} pending={busy}>
+    <RoomDialog title={t(title)} close={leave} pending={busy}>
       <div className="room-page room-create">
         <form
           className={accept ? "room-card channel-delete" : "room-card"}
@@ -92,12 +94,12 @@ export function NameDialog({
           <fieldset className="room-fields" disabled={busy}>
             {before}
             <RequiredField
-              label={label}
+              label={t(label)}
               placeholder={placeholder}
               maxLength={maxNameLength}
               autoComplete="off"
               value={name}
-              error={missing ? label + "을 입력해 주세요." : undefined}
+              error={missing ? t("{0}을 입력해 주세요.", t(label)) : undefined}
               onChange={(event) => {
                 setName(event.target.value);
                 setMissing(false);
@@ -108,16 +110,16 @@ export function NameDialog({
           {save.isError && (
             <p role="alert">
               {entryOutcomeUnknown(save.error)
-                ? unknownText
-                : serverError(save.error)}
+                ? t(unknownText)
+                : t(serverError(save.error))}
             </p>
           )}
           <div className="room-actions">
             <button type="button" disabled={busy} onClick={leave}>
-              취소
+              {t("취소")}
             </button>
             <button type="submit" disabled={busy || (accept && !accept(name))}>
-              {busy ? busyText : submitText}
+              {t(busy ? busyText : submitText)}
             </button>
           </div>
         </form>

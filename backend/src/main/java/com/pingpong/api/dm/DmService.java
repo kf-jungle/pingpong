@@ -176,7 +176,7 @@ class DmService {
     private List<DmResponse> responses(String actor, List<DmRepository.Room> rooms) {
         var ids = rooms.stream().map(DmRepository.Room::channelId).toList();
         var members = dms.members(actor, ids);
-        var last = lastMessages.find(ids);
+        var last = lastMessages.find(actor, ids);
         return rooms.stream()
                 .map(room ->
                         new DmResponse(

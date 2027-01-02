@@ -207,8 +207,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 채팅 | `message.created` | 새 메시지 | `message` | 채널을 볼 수 있는 사람 |
 | 채팅 | `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | `message` | 채널을 볼 수 있는 사람 |
 | 채팅 | `message.deleted` | 메시지 삭제 | `channel_id`, `message_id` | 채널을 볼 수 있는 사람 |
-| 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
-| 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
+| 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count`, `counts`, `version`, `mine`(본인) | 채널을 볼 수 있는 사람 |
+| 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned`, `notice` | 채널을 볼 수 있는 사람 |
 | 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
 | DM | `dm.updated` | 그룹 이름·참여자 변경 | `channel_id` | 그룹 참여자와 방금 나간 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
@@ -241,6 +241,10 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `reaction.updated` | `message_id` | string | O | 메시지 ID | 명세 |
 | `reaction.updated` | `emoji` | string | O | 추가하거나 취소한 이모지 | 명세 |
 | `reaction.updated` | `count` | integer | O | 이 이모지로 반응한 사람 수. 모두 취소하면 0 | 명세 |
+| `reaction.updated` | `counts` | array | O | 활성 종류의 emoji와 count, 최초 등록순 | 명세 |
+| `reaction.updated` | `version` | integer | O | 글별 반응 변경 순번 | 명세 |
+| `reaction.updated` | `mine` | boolean | 조건 | 변경한 사람의 모든 세션에만 현재 선택 여부 전송 | [예시](../../contracts/websocket/reaction.updated.json) |
+| `pin.updated` | `notice` | Message | O | 고정 이력 한 건. 해제는 같은 ID로 갱신한다. | [예시](../../contracts/websocket/pin.updated.json) |
 | `pin.updated` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `pin.updated` | `message_id` | string | O | 메시지 ID | 명세 |
 | `pin.updated` | `pinned` | boolean | O | 고정 여부 | 명세 |

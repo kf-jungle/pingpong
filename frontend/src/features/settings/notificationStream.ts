@@ -8,6 +8,7 @@ import {
   type ChatChange,
   type ChatMessage,
 } from "../chat/messageApi";
+import { dispatchActivity, refreshActivity } from "../chat/activityApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
 import { getDm, noAccess, updatedDm } from "../dm/dmApi";
@@ -257,6 +258,7 @@ export function listen(
       if (!listed.some((t) => t.channelId === channel)) return;
       emitMessages(user, channel, items);
       for (const item of items) {
+        if (item.notice) continue;
         signal.throwIfAborted();
         if (!current("popup")) await refreshForRecovery(signal);
         const latest = current("popup");
@@ -345,6 +347,7 @@ export function listen(
       emitChange(user, change);
       return;
     }
+    if (dispatchActivity(user, value)) return;
     const m = parseCreated(value);
     const channel = m?.channelId ?? noticeChannel(value);
     if (!channel) return;
@@ -363,7 +366,7 @@ export function listen(
       if (prev === undefined || BigInt(m.seq) === BigInt(prev) + 1n)
         positions.set(channel, m.seq);
       else if (BigInt(m.seq) > BigInt(prev) && positions.has(channel)) sync();
-      if (m.authorId === user && m.direct) return;
+      if (m.notice || (m.authorId === user && m.direct)) return;
     }
     if (!canDisplay()) return;
     const verified = current("popup");
@@ -535,6 +538,7 @@ export function listen(
       else ws.close();
     };
     ws.onopen = () => {
+      refreshActivity(user);
       live?.opened();
       sync = () => {
         if (running) again = true;

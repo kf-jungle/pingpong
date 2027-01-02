@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useState } from "react";
 import {
   Check,
@@ -25,9 +26,10 @@ export function ServerSwitch({
 }: {
   current: Pick<OpenServer, "serverId" | "name" | "rulesUnread"> | null;
 }) {
+  const { t: tr } = useDisplay();
   const unread = current?.rulesUnread && (
     <span className="server-dot">
-      <span className="sr-only">바뀐 규칙이 있어요</span>
+      <span className="sr-only">{tr("바뀐 규칙이 있어요")}</span>
     </span>
   );
   const servers = useServers();
@@ -52,13 +54,13 @@ export function ServerSwitch({
       <button
         type="button"
         ref={button}
-        title="서버 전환"
+        title={tr("서버 전환")}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
         <img className="sy-mark" src="/pingpong.svg" alt="" />
-        <b className="t">{current ? (current.name ?? "서버") : "홈"}</b>
+        <b className="t">{current ? (current.name ?? tr("서버")) : tr("홈")}</b>
         {unread}
         <ChevronDown className="ic" aria-hidden="true" />
       </button>
@@ -67,7 +69,7 @@ export function ServerSwitch({
           className="sy-menu server-menu"
           id={id}
           ref={menu}
-          aria-label="서버 전환"
+          aria-label={tr("서버 전환")}
         >
           <Link
             className="sy-item"
@@ -76,17 +78,17 @@ export function ServerSwitch({
             onClick={close}
           >
             <House className="ic" aria-hidden="true" />
-            <span className="t">홈 · 파티 찾기</span>
+            <span className="t">{tr("홈 · 파티 찾기")}</span>
           </Link>
           <hr />
-          {servers.isPending && <p role="status">불러오는 중…</p>}
+          {servers.isPending && <p role="status">{tr("불러오는 중…")}</p>}
           {servers.isError && (
             <Retry
-              text="서버 목록을 불러오지 못했어요."
+              text={tr("서버 목록을 불러오지 못했어요.")}
               retry={() => void servers.refetch()}
             />
           )}
-          {servers.data?.length === 0 && <p>아직 서버가 없어요.</p>}
+          {servers.data?.length === 0 && <p>{tr("아직 서버가 없어요.")}</p>}
           {servers.data?.map((server) => {
             const chosen = server.serverId === current?.serverId;
             return (
@@ -114,7 +116,7 @@ export function ServerSwitch({
                 onClick={close}
               >
                 <Settings className="ic" aria-hidden="true" />
-                서버 설정 및 규칙
+                {tr("서버 설정 및 규칙")}
                 {unread}
               </Link>
               <Link
@@ -123,7 +125,7 @@ export function ServerSwitch({
                 onClick={close}
               >
                 <UserPlus className="ic" aria-hidden="true" />
-                서버에 초대
+                {tr("서버에 초대")}
               </Link>
               {member && (
                 <Link
@@ -147,7 +149,7 @@ export function ServerSwitch({
                   }}
                 >
                   <Flag className="ic" aria-hidden="true" />
-                  서버 신고
+                  {tr("서버 신고")}
                 </button>
               )}
             </>
@@ -155,11 +157,11 @@ export function ServerSwitch({
           <hr />
           <Link className="sy-item" to="/screens/server-create" onClick={close}>
             <Plus className="ic" aria-hidden="true" />
-            서버 만들기
+            {tr("서버 만들기")}
           </Link>
           <Link className="sy-item" to="/screens/explore" onClick={close}>
             <Compass className="ic" aria-hidden="true" />
-            게임별 서버 찾기
+            {tr("게임별 서버 찾기")}
           </Link>
         </nav>
       )}

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { NameDialog } from "./NameDialog";
@@ -24,6 +25,7 @@ export function ChannelDeleteDialog({
   current: boolean;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const navigate = useNavigate();
   const forget = useForgetChannel(serverId);
@@ -40,7 +42,7 @@ export function ChannelDeleteDialog({
   const calling = channel.type === "voice" ? (channel.participants ?? 0) : 0;
   return (
     <NameDialog
-      title={`'${channel.name}' 채널을 지울까요?`}
+      title={t("'{0}' 채널을 지울까요?", channel.name)}
       label="확인을 위해 채널 이름을 써 주세요"
       submitText="채널 삭제"
       busyText="지우는 중…"
@@ -51,14 +53,16 @@ export function ChannelDeleteDialog({
       before={
         <>
           <p>
-            {channel.type === "voice"
-              ? "지운 채널은 되돌릴 수 없어요."
-              : "이 채널의 글이 모두 지워지고 되돌릴 수 없어요."}
+            {t(
+              channel.type === "voice"
+                ? "지운 채널은 되돌릴 수 없어요."
+                : "이 채널의 글이 모두 지워지고 되돌릴 수 없어요.",
+            )}
           </p>
           {calling > 0 && (
             <p>
-              <strong>지금 {calling}명이 통화 중이에요.</strong> 지우면 통화가
-              바로 끊겨요.
+              <strong>{t("지금 {0}명이 통화 중이에요.", calling)}</strong>{" "}
+              {t("지우면 통화가 바로 끊겨요.")}
             </p>
           )}
         </>

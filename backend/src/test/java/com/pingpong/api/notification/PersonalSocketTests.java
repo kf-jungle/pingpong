@@ -97,7 +97,9 @@ class PersonalSocketTests {
                         Instant.now(),
                         "1",
                         null,
-                        null);
+                        null,
+                        null,
+                        0);
         socket.deliver("u2", msg, "0001");
         verify(ws, never()).sendMessage(any());
         when(access.can("u2", "c", ChannelPermission.READ)).thenReturn(true);

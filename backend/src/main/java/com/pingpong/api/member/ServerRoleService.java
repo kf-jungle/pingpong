@@ -19,7 +19,12 @@ class ServerRoleService {
                        SELECT 1 FROM server_role_delegations d
                        WHERE d.server_id = r.server_id AND d.role_id = r.role_id
                          AND d.action = 'manage_messages'
-                   ) END AS manage_messages
+                   ) END AS manage_messages,
+                   CASE WHEN s.owner_user_id = :actor THEN EXISTS (
+                       SELECT 1 FROM server_role_delegations d
+                       WHERE d.server_id = r.server_id AND d.role_id = r.role_id
+                         AND d.action = 'pin_messages'
+                   ) END AS pin_messages
             FROM server_custom_roles r JOIN servers s USING (server_id)
             WHERE r.server_id = :server
             """;
@@ -83,7 +88,7 @@ class ServerRoleService {
                         .param("glossary", input.manageGlossary())
                         .query(String.class)
                         .single();
-        return finish(actor, serverId, roleId, input.manageMessages());
+        return finish(actor, serverId, roleId, input.manageMessages(), input.pinMessages());
     }
 
     @Transactional
@@ -115,17 +120,27 @@ class ServerRoleService {
                 .query(String.class)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return finish(actor, serverId, roleId, input.manageMessages());
+        return finish(actor, serverId, roleId, input.manageMessages(), input.pinMessages());
     }
 
     // 소유자 잠금 안에서 요청한 위임만 바꾸고 나머지 운영 권한은 유지한다.
     private ServerRoleResponse finish(
-            String actor, String serverId, String roleId, @Nullable Boolean enabled) {
-        if (enabled != null) {
+            String actor,
+            String serverId,
+            String roleId,
+            @Nullable Boolean enabled,
+            @Nullable Boolean pin) {
+        if (enabled != null || pin != null) {
             var actions = EnumSet.noneOf(ServerRoleDelegations.Action.class);
             actions.addAll(delegations.forRole(actor, serverId, roleId));
-            if (enabled) actions.add(ServerRoleDelegations.Action.MANAGE_MESSAGES);
-            else actions.remove(ServerRoleDelegations.Action.MANAGE_MESSAGES);
+            if (enabled != null) {
+                if (enabled) actions.add(ServerRoleDelegations.Action.MANAGE_MESSAGES);
+                else actions.remove(ServerRoleDelegations.Action.MANAGE_MESSAGES);
+            }
+            if (pin != null) {
+                if (pin) actions.add(ServerRoleDelegations.Action.PIN_MESSAGES);
+                else actions.remove(ServerRoleDelegations.Action.PIN_MESSAGES);
+            }
             delegations.replace(actor, serverId, roleId, actions);
         }
         return jdbc.sql(SELECT_ROLE + " AND r.role_id = :role")

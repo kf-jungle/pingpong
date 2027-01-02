@@ -1,0 +1,17 @@
+{
+  "type": "reaction.updated",
+  "data": {
+    "channel_id": "c_41",
+    "message_id": "m_41",
+    "emoji": "👍",
+    "count": 1,
+    "counts": [
+      {
+        "emoji": "👍",
+        "count": 1
+      }
+    ],
+    "version": 1,
+    "mine": true
+  }
+}

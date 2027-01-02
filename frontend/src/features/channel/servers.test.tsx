@@ -1398,6 +1398,54 @@ test("서버의 첫 글 채널을 지워도 새 목록을 기다리지 않고 �
   expect(screen.queryByText("채널을 찾을 수 없어요.")).toBeNull();
 });
 
+test.each([
+  ["en-US", "모집 channel menu", "Rename channel", "Delete channel"],
+  ["ja-JP", "모집チャンネルのメニュー", "チャンネル名を変更", "チャンネル削除"],
+  ["zh-CN", "모집频道菜单", "重命名频道", "删除频道"],
+])(
+  "%s 화면에서는 채널 이름 말고 한국어가 남지 않는다",
+  async (language, menuName, renameTitle, removeName) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(language);
+    setup(serverPage);
+    const open = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: menuName }));
+    /** 눈에 보이는 글과 화면 읽기 프로그램이 읽는 이름을 모은다. */
+    const words = (box: HTMLElement) =>
+      [
+        box.textContent,
+        ...[...box.querySelectorAll("[aria-label]")].map((item) =>
+          item.getAttribute("aria-label"),
+        ),
+      ]
+        .join(" ")
+        .replaceAll("모집", "");
+
+    await open();
+    const menu = screen.getByRole("navigation", { name: menuName });
+    expect(words(menu)).not.toMatch(/[가-힣]/);
+    fireEvent.click(within(menu).getAllByRole("button")[0]);
+    const rename = screen.getByRole("dialog", { name: renameTitle });
+    fireEvent.change(within(rename).getByRole("textbox"), {
+      target: { value: "" },
+    });
+    fireEvent.submit(rename.querySelector("form")!);
+    expect(words(rename)).not.toMatch(/[가-힣]/);
+    fireEvent(rename, new Event("cancel", { cancelable: true }));
+
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: removeName }));
+    const remove = screen.getByRole("dialog");
+    fireEvent.change(within(remove).getByRole("textbox"), {
+      target: { value: "모집" },
+    });
+    answers["DELETE /channels/c_1"] = () =>
+      Response.json({ code: "FORBIDDEN" }, { status: 403 });
+    fireEvent.submit(remove.querySelector("form")!);
+    await within(remove).findByRole("alert");
+    expect(words(remove)).not.toMatch(/[가-힣]/);
+  },
+);
+
 test("다른 사람이 채널 이름을 바꾸면 알림 설정도 다시 받는다", async () => {
   let settings = 0;
   // 실패로 두면 저절로 다시 부르는 것과 구분되지 않는다.

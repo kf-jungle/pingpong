@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MessageService {
     private final ChannelAccess access;
     private final MessageRepository messages;
+    private final MessageActivityRepository activity;
     private final ApplicationEventPublisher events;
 
     private final MessageModeration moderation;
@@ -21,7 +22,9 @@ class MessageService {
             MessageModeration moderation,
             ChannelAccess access,
             MessageRepository messages,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            MessageActivityRepository activity) {
+        this.activity = activity;
         this.moderation = moderation;
         this.access = access;
         this.messages = messages;
@@ -78,7 +81,7 @@ class MessageService {
         if (kind == Kind.DIRECT) canWrite = access.deliveryPeer(user, channel).isPresent();
         else if (kind == Kind.GROUP) canWrite = true;
         return new MessagePage(
-                rows.subList(0, Math.min(size, rows.size())),
+                activity.decorate(user, rows.subList(0, Math.min(size, rows.size()))),
                 forward ? null : more,
                 forward ? more : null,
                 Long.toString(upper),

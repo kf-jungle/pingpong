@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { partyListPath } from "../party/partyNavigation";
 import { AvailableRoom, ElsewhereCheck } from "./RoomRecovery";
 import { useMember } from "../account/account";
@@ -85,6 +86,7 @@ function RoomSettings({
   errors,
   clearError,
 }: { temporary: boolean; draft?: RoomDraft } & FieldState) {
+  const { t } = useDisplay();
   const { state } = useLocation();
   const [game, setGame] = useState<string>(
     draft?.game ??
@@ -95,17 +97,17 @@ function RoomSettings({
   const [capacity, setCapacity] = useState(draft?.capacity ?? 4);
   return (
     <fieldset className="room-fields room-settings">
-      <legend>방 설정</legend>
+      <legend>{t("방 설정")}</legend>
       <RequiredField
-        label="방 이름"
+        label={t("방 이름")}
         name="room"
-        placeholder="예) 듀오 연습"
+        placeholder={t("예) 듀오 연습")}
         defaultValue={draft?.name}
         error={errors.room}
         onChange={() => clearError("room")}
       />
       <label>
-        게임
+        {t("게임")}
         <select
           name="game"
           value={game}
@@ -123,18 +125,18 @@ function RoomSettings({
       ) : (
         <>
           <label className="room-wide">
-            공개 범위
+            {t("공개 범위")}
             <select
               name="visibility"
               defaultValue={
                 draft?.visibility ?? (state?.recruit ? "public" : "private")
               }
             >
-              <option value="private">비공개 · 초대만</option>
-              <option value="public">공개</option>
+              <option value="private">{t("비공개 · 초대만")}</option>
+              <option value="public">{t("공개")}</option>
             </select>
           </label>
-          {!temporary && <p>{glossaryNotice}</p>}
+          {!temporary && <p>{t(glossaryNotice)}</p>}
         </>
       )}
     </fieldset>
@@ -190,11 +192,12 @@ function RoomNickname({
   errors,
   clearError,
 }: { initialNickname?: string } & FieldState) {
+  const { t } = useDisplay();
   // 입장 직전 계정명이 갱신돼도 응답 유실 후 같은 본문과 요청 ID로 재시도한다.
   const [nickname] = useState(initialNickname);
   return (
     <RequiredField
-      label="닉네임"
+      label={t("닉네임")}
       name="nickname"
       defaultValue={nickname}
       error={errors.nickname}
@@ -216,6 +219,7 @@ function Profile({
   setConsents: (consents: Consents) => void;
   openNotice: (item: ConsentNotice) => void;
 } & FieldState) {
+  const { t } = useDisplay();
   const member = useMember();
   // 개발용 화면에서는 계정 게이트를 건너뛰므로 실제 로그인 여부를 확인한다.
   useEffect(() => {
@@ -234,7 +238,7 @@ function Profile({
   return (
     <>
       <fieldset className="room-fields">
-        <legend className="sr-only">내 프로필</legend>
+        <legend className="sr-only">{t("내 프로필")}</legend>
         <RoomNickname
           key={member ? `member:${member.userId}` : "guest"}
           initialNickname={member?.nickname}
@@ -244,7 +248,7 @@ function Profile({
         <RoomLanguages {...saved} />
       </fieldset>
       <fieldset className="room-consents">
-        <legend className="sr-only">통역 및 기록 동의</legend>
+        <legend className="sr-only">{t("통역 및 기록 동의")}</legend>
         {consentNotices.map((item) => {
           if (item.name === "voice_sample" && !includeVoice) return null;
           // 회원은 계정에 이미 동의한 항목을 다시 묻지 않고 요청에만 넣는다.
@@ -277,19 +281,23 @@ function Profile({
                   aria-invalid={invalid}
                   aria-describedby={invalid ? errorId : undefined}
                 />
-                {item.required ? <strong>필수</strong> : <span>선택</span>}
+                {item.required ? (
+                  <strong>{t("필수")}</strong>
+                ) : (
+                  <span>{t("선택")}</span>
+                )}
                 {item.name === "voice_sample" ? (
                   <span className="room-voice-choice">
-                    {item.title}
-                    <small>통화 중 3초 녹음 · 퇴장 시 삭제</small>
+                    {t(item.title)}
+                    <small>{t("통화 중 3초 녹음 · 퇴장 시 삭제")}</small>
                   </span>
                 ) : (
-                  item.title
+                  t(item.title)
                 )}
               </label>
               <button
                 type="button"
-                aria-label={item.title + " 보기"}
+                aria-label={t(item.title) + " " + t("보기")}
                 aria-haspopup="dialog"
                 onClick={() => openNotice(item)}
               >
@@ -300,7 +308,7 @@ function Profile({
         })}
         {consentError && (
           <p className="room-error" id={errorId}>
-            {consentError}
+            {t(consentError)}
           </p>
         )}
       </fieldset>
@@ -319,6 +327,7 @@ function AllConsents({
   disabled?: boolean;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
+  const { t } = useDisplay();
   const selected = [
     consents.terms_accepted,
     consents.ai_processing,
@@ -337,15 +346,16 @@ function AllConsents({
         disabled={disabled}
         onChange={onChange}
       />
-      전체 동의
+      {t("전체 동의")}
     </label>
   );
 }
 
 function InviteBanner({ info }: { info: Preview }) {
+  const { t } = useDisplay();
   return (
     <header className="room-banner">
-      <p>임시방에 초대받았어요</p>
+      <p>{t("임시방에 초대받았어요")}</p>
       <h1>{info.name}</h1>
       <p>
         {[
@@ -374,6 +384,7 @@ const reveal = (error: HTMLElement | null) =>
   error?.scrollIntoView?.({ block: "nearest" });
 
 export function EntryForm({ invite }: { invite?: Invitation }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const { state } = useLocation();
   const member = useMember();
@@ -560,7 +571,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         !uncertain &&
         !confirmation &&
         needsConfirmation(action) && (
-          <p role="status">{entryWarning[action]}</p>
+          <p role="status">{t(entryWarning[action])}</p>
         )}
       {import.meta.env.DEV && serverDemo && (serverParty || settings) && (
         <div>
@@ -574,19 +585,19 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                 setStep(event.target.checked ? "settings" : "server")
               }
             />
-            임시방으로 만들기
+            {t("임시방으로 만들기")}
           </label>
           <p id="room-type-help">
             {settings
-              ? "서버 가입 없이 링크나 코드로 참여해요."
-              : "서버에서 파티원을 모집해요. 시연용으로만 동작해요."}
+              ? t("서버 가입 없이 링크나 코드로 참여해요.")
+              : t("서버에서 파티원을 모집해요. 시연용으로만 동작해요.")}
           </p>
         </div>
       )}
       {!invite && !serverParty && !uncertain && !confirmation && (
         <div className="room-step" role="status">
           <span>{stage} / 2</span>
-          {settings ? "방 설정" : "프로필과 동의"}
+          {settings ? t("방 설정") : t("프로필과 동의")}
           <span className="room-progress" aria-hidden="true">
             {[1, 2].map((index) => (
               <i
@@ -600,14 +611,14 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       {import.meta.env.DEV && serverParty && (
         <fieldset className="room-fields" disabled={busy}>
           <label className="room-wide">
-            서버 선택
+            {t("서버 선택")}
             <select
               required
               value={server}
               onChange={(event) => setServer(event.target.value)}
             >
               <option value="" disabled>
-                게임 서버를 선택하세요
+                {t("게임 서버를 선택하세요")}
               </option>
               {servers.map((name) => (
                 <option key={name} value={name}>
@@ -628,23 +639,23 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         )}
       {invite && !full && !invalid && !uncertain && !confirmation && (
         <header>
-          <h2>이 방에서 쓸 프로필</h2>
+          <h2>{t("이 방에서 쓸 프로필")}</h2>
           {state?.partySearch ? (
-            <p>참여할 때 빈자리를 다시 확인해요.</p>
+            <p>{t("참여할 때 빈자리를 다시 확인해요.")}</p>
           ) : (
-            !member && <p>가입 없이 초대받은 방에 입장할 수 있어요.</p>
+            !member && <p>{t("가입 없이 초대받은 방에 입장할 수 있어요.")}</p>
           )}
           {!import.meta.env.DEV && !member && (
             <>
               <GoogleLogin returnTo={"/i/" + invite.code}>
-                Google로 로그인하고 입장
+                {t("Google로 로그인하고 입장")}
               </GoogleLogin>
               <Link
                 className="btn big blk"
                 to="/screens/login"
                 onClick={() => rememberReturnPath("/i/" + invite.code)}
               >
-                이메일로 로그인하고 입장
+                {t("이메일로 로그인하고 입장")}
               </Link>
             </>
           )}
@@ -652,7 +663,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       )}
       {entering && !enter.isPending && (
         <p role="status">
-          이전 파티 입장 요청을 처리하고 있어요. 잠시 기다려 주세요.
+          {t("이전 파티 입장 요청을 처리하고 있어요. 잠시 기다려 주세요.")}
         </p>
       )}
       {!invite && (
@@ -680,7 +691,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       </fieldset>
       {confirmation && !full && !invalid ? (
         <>
-          <p role="alert">{entryWarning[action]}</p>
+          <p role="alert">{t(entryWarning[action])}</p>
           <button
             type="button"
             disabled={busy}
@@ -688,7 +699,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               if (event.detail <= 1) submit(confirmation);
             }}
           >
-            {invite ? "그래도 입장하기" : "그래도 방 만들기"}
+            {invite ? t("그래도 입장하기") : t("그래도 방 만들기")}
           </button>
           <div>
             <button
@@ -696,19 +707,19 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               autoFocus
               onClick={() => setConfirmation(null)}
             >
-              취소
+              {t("취소")}
             </button>
           </div>
         </>
       ) : uncertain ? (
         <>
-          <p role="alert">{entryWarning[action]}</p>
+          <p role="alert">{t(entryWarning[action])}</p>
           <button type="button" onClick={close}>
-            {serverDemo || member ? "홈으로" : "로그인 화면으로"}
+            {serverDemo || member ? t("홈으로") : t("로그인 화면으로")}
           </button>
           <div>
             <button type="button" onClick={() => enter.reset()}>
-              입력 내용 다시 보기
+              {t("입력 내용 다시 보기")}
             </button>
           </div>
         </>
@@ -716,8 +727,8 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
         <>
           <p role="alert">
             {invite.refreshError
-              ? roomError(invite.refreshError)
-              : "방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요."}
+              ? t(roomError(invite.refreshError))
+              : t("방이 가득 찼어요. 자리가 생기면 다시 입장해 주세요.")}
           </p>
           {recovery.data && (
             <button
@@ -728,7 +739,7 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                 enter.reset();
               }}
             >
-              이전 입장 다시 시도
+              {t("이전 입장 다시 시도")}
             </button>
           )}
           <button
@@ -739,14 +750,14 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
               if (result.isSuccess) enter.reset();
             }}
           >
-            {invite.checking ? "확인 중…" : "빈자리 다시 확인"}
+            {invite.checking ? t("확인 중…") : t("빈자리 다시 확인")}
           </button>
         </>
       ) : (
         <>
           {enter.isError && (
             <p role="alert" ref={reveal}>
-              {roomEntryError(enter.error)}
+              {t(roomEntryError(enter.error))}
             </p>
           )}
           {inRoomElsewhere(enter.error) && (
@@ -779,12 +790,12 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                     setStep("settings");
                   }}
                 >
-                  이전
+                  {t("이전")}
                 </button>
               )}
               {(serverParty || settings) && (
                 <button type="button" onClick={close}>
-                  취소
+                  {t("취소")}
                 </button>
               )}
               <button
@@ -793,14 +804,14 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
                 disabled={busy || (serverParty && !server)}
               >
                 {enter.isPending
-                  ? "처리 중…"
+                  ? t("처리 중…")
                   : invite
-                    ? "임시방 입장"
+                    ? t("임시방 입장")
                     : serverParty
-                      ? "서버 파티 설정"
+                      ? t("서버 파티 설정")
                       : settings
-                        ? "다음"
-                        : "만들기"}
+                        ? t("다음")
+                        : t("만들기")}
               </button>
             </div>
           )}
@@ -818,7 +829,9 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       ) : (
         <RoomDialog
           title={
-            serverParty || state?.recruit ? "파티 만들기" : "임시방 만들기"
+            serverParty || state?.recruit
+              ? t("파티 만들기")
+              : t("임시방 만들기")
           }
           close={close}
         >
@@ -827,20 +840,22 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
       )}
       {/* 상세 창의 취소 이벤트가 방 만들기 창으로 전파되지 않도록 나란히 둔다. */}
       {notice && (
-        <RoomDialog title={notice.title} close={() => setNotice(null)}>
+        <RoomDialog title={t(notice.title)} close={() => setNotice(null)}>
           <div className="room-consent-notice">
             {notice.paragraphs.map((text) => (
-              <p key={text}>{text}</p>
+              <p key={text}>{t(text)}</p>
             ))}
             <PrivacyLink />
-            <small>동의문 버전 {roomEntryNotice.version}</small>
+            <small>
+              {t("동의문 버전")} {t(roomEntryNotice.version)}
+            </small>
           </div>
           <button
             type="button"
             className="cr-primary"
             onClick={() => setNotice(null)}
           >
-            확인
+            {t("확인")}
           </button>
         </RoomDialog>
       )}

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
@@ -10,6 +11,7 @@ import "./home.css";
 const gameKeys = Object.keys(covers) as (keyof typeof games)[];
 
 export function GameDirectory() {
+  const { t } = useDisplay();
   const [filter, setFilter] = useState("");
   return (
     <>
@@ -23,15 +25,15 @@ export function GameDirectory() {
                 <GameCover game={key} />
                 <div>
                   <div className="server-label">
-                    <b>{games[key]}</b>
+                    <b>{t(games[key])}</b>
                   </div>
                   <Link
                     className="btn"
                     to="/rooms/new"
                     state={{ game: key }}
-                    aria-label={games[key] + " 방 만들기"}
+                    aria-label={t("{0} 방 만들기", t(games[key]))}
                   >
-                    방 만들기 <ArrowRight size={17} />
+                    {t("방 만들기")} <ArrowRight size={17} />
                   </Link>
                 </div>
               </li>

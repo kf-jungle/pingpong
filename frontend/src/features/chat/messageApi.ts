@@ -21,20 +21,54 @@ const roomInvite = z
   }));
 export type RoomInvite = z.infer<typeof roomInvite>;
 
+export const emojis = ["👍", "👎", "❤️", "😂", "😢", "✅"] as const;
+export const reaction = z.object({
+  emoji: z.enum(emojis),
+  count: z.number().int().positive(),
+  mine: z.boolean(),
+});
+export type Reaction = z.infer<typeof reaction>;
 export const message = z
   .object({
     channel_id: memberPathId,
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
-    message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
+    message_type: z
+      .enum(["TEXT", "ROOM_INVITE", "PIN_NOTICE", "MEMBER_JOINED"])
+      .optional(),
     room_invite: roomInvite.nullish(),
+    reactions: z.array(reaction).optional(),
+    pinned: z.boolean().optional(),
+    reaction_version: z.number().int().nonnegative().optional(),
+    pin_notice: z
+      .object({
+        target_id: memberPathId,
+        target_seq: sequence,
+        released: z.boolean(),
+      })
+      .nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
     edited_at: z.iso.datetime({ offset: true }).nullish(),
     created_at: z.iso.datetime({ offset: true }),
   })
+  .refine((v) => (v.message_type === "PIN_NOTICE") === !!v.pin_notice)
   .refine((v) => (v.message_type === "ROOM_INVITE") === !!v.room_invite)
   .transform((v) => ({
+    ...(v.pin_notice
+      ? {
+          notice: {
+            targetId: v.pin_notice.target_id,
+            targetSeq: v.pin_notice.target_seq,
+            released: v.pin_notice.released,
+          },
+        }
+      : {}),
+    ...(v.reactions ? { reactions: v.reactions } : {}),
+    ...(v.reaction_version !== undefined
+      ? { version: v.reaction_version }
+      : {}),
+    ...(v.pinned !== undefined ? { pinned: v.pinned } : {}),
     ...(v.room_invite ? { roomInvite: v.room_invite } : {}),
     // 작성자가 서버에 들어왔다. 본문은 환영 문구이고 비어 있을 수 있다.
     ...(v.message_type === "MEMBER_JOINED" ? { joined: true } : {}),
@@ -68,7 +102,7 @@ export function parseCreated(event: unknown): ChatMessage | undefined {
     ...(data.channel_type === "group" ? { group: true } : {}),
   };
 }
-const api = createApi((path, init) =>
+export const chatApi = createApi((path, init) =>
   sessionFetch(path, { ...init, cache: "no-store" }),
 );
 function authError(error: unknown): never {
@@ -87,7 +121,7 @@ export function historyPage(
   query: Record<string, string>,
   signal: AbortSignal,
 ) {
-  return api(
+  return chatApi(
     "R079",
     page
       .refine((v) => v.items.every((m) => m.channelId === channelId))
@@ -102,7 +136,7 @@ export function historyPage(
   ).catch(authError);
 }
 export function sendMessage(channelId: string, clientId: string, text: string) {
-  return api(
+  return chatApi(
     "R080",
     message.refine((m) => m.channelId === channelId),
     {
@@ -148,12 +182,23 @@ export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
   const unique = new Map(previous.map((m) => [m.id, m]));
   for (const m of next) {
     const prior = unique.get(m.id);
-    if (
+    // 본문과 반응은 서로 다른 순서로 도착할 수 있다.
+    const body =
       prior?.editedAt &&
       (!m.editedAt || revision(prior.editedAt) > revision(m.editedAt))
-    )
-      continue;
-    unique.set(m.id, m);
+        ? prior
+        : m;
+    const counts = prior && (prior.version ?? 0) > (m.version ?? 0) ? prior : m;
+    const merged =
+      body === counts
+        ? body
+        : { ...body, reactions: counts.reactions, version: counts.version };
+    unique.set(
+      m.id,
+      prior?.notice?.released && m.notice
+        ? { ...merged, notice: prior.notice }
+        : merged,
+    );
   }
   return [...unique.values()].sort(
     (a, b) => a.seq.length - b.seq.length || a.seq.localeCompare(b.seq),
@@ -187,6 +232,10 @@ function revision(iso: string) {
   return BigInt(Date.parse(iso)) * 1000n + BigInt(micros);
 }
 
+// 수정 응답과 W13에는 조회자별 반응이 없다. W15보다 먼저 도착해도 반응 순번을 올리지 않는다.
+function textUpdate(m: ChatMessage) {
+  return { ...m, reactions: undefined, version: undefined };
+}
 const changes = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message.updated"),
@@ -207,7 +256,7 @@ export function parseChange(value: unknown): ChatChange | undefined {
   if (!event) return;
   if (event.type === "message.deleted")
     return { channelId: event.data.channel_id, id: event.data.message_id };
-  const updated = event.data.message;
+  const updated = textUpdate(event.data.message);
   return { channelId: updated.channelId, id: updated.id, updated };
 }
 type ChangeListener = (user: string, change?: ChatChange) => void;
@@ -228,14 +277,18 @@ export async function changeMessage(
 ) {
   const params = { channel_id: m.channelId, message_id: m.id };
   if (text === undefined) {
-    await api("R082", z.undefined(), { params }).catch(authError);
+    await chatApi("R082", z.undefined(), { params }).catch(authError);
     emitChange(user, { channelId: m.channelId, id: m.id });
   } else {
-    const updated = await api(
+    const updated = await chatApi(
       "R081",
       message.refine((x) => x.channelId === m.channelId && x.id === m.id),
       { params, body: { text } },
     ).catch(authError);
-    emitChange(user, { channelId: m.channelId, id: m.id, updated });
+    emitChange(user, {
+      channelId: m.channelId,
+      id: m.id,
+      updated: textUpdate(updated),
+    });
   }
 }

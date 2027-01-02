@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
@@ -14,6 +15,7 @@ export function RoomTermsStatus({
   open: () => void;
   editing: boolean;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const { data, isError, refetch } = useQuery({
     queryKey: roomTermsKey(session.roomId),
@@ -50,14 +52,16 @@ export function RoomTermsStatus({
   return (
     <button
       type="button"
-      aria-label="용어집"
-      aria-description={status}
+      aria-label={t("용어집")}
+      aria-description={t(status)}
       className="cr-glossary-status"
-      title={"방 용어집 · " + status + " (게임 기본 용어 제외)"}
+      title={
+        t("방 용어집 ·") + " " + t(status) + " " + t("(게임 기본 용어 제외)")
+      }
       onClick={open}
     >
       <BookOpen size={17} aria-hidden="true" />
-      <span>{status}</span>
+      <span>{t(status)}</span>
     </button>
   );
 }

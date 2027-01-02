@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Choice } from "../room/formFields";
@@ -22,6 +23,7 @@ import "./utteranceCheck.css";
 
 /** 누군가 내 말의 통역 확인을 요청하면 어느 화면에서든 알린다. 통화나 게임을 가리지 않게 창은 직접 눌러야 열린다. */
 export function UtteranceCheckCard() {
+  const { t } = useDisplay();
   const session = useSession((s) => s.current);
   const checks = useRoomSession((s) => s.utteranceChecks);
   const game = useRoomSession((s) => s.room?.game);
@@ -55,20 +57,25 @@ export function UtteranceCheckCard() {
       aria-labelledby="utterance-card-title"
     >
       <h2 id="utterance-card-title" role="status">
-        통역 확인 요청이 왔어요
-        {checks.length > 1 && <small>외 {checks.length - 1}건</small>}
+        {t("통역 확인 요청이 왔어요")}
+        {checks.length > 1 && (
+          <small>
+            {t("외")} {checks.length - 1}
+            {t("건")}
+          </small>
+        )}
       </h2>
       <Comparison check={check} />
       <div className="cr-actions">
         <button type="button" onClick={close}>
-          맞게 전달됐어요
+          {t("맞게 전달됐어요")}
         </button>
         <button
           type="button"
           className="cr-primary"
           onClick={() => setFixing(check.id)}
         >
-          뜻 고치기
+          {t("뜻 고치기")}
         </button>
       </div>
     </section>
@@ -76,14 +83,18 @@ export function UtteranceCheckCard() {
 }
 
 function Comparison({ check }: { check: UtteranceCheck }) {
+  const { t } = useDisplay();
   return (
     <dl className="utterance-compare">
       <div>
-        <dt>내가 한 말</dt>
+        <dt>{t("내가 한 말")}</dt>
         <dd lang={check.sourceLang}>{check.sourceText}</dd>
       </div>
       <div>
-        <dt>상대가 {languageNames[check.lang]}로 들은 뜻</dt>
+        <dt>
+          {t("상대가")} {t(languageNames[check.lang])}
+          {t("로 들은 뜻")}
+        </dt>
         <dd lang={check.sourceLang}>{check.backTranslation}</dd>
       </div>
     </dl>
@@ -112,6 +123,7 @@ function UtteranceFix({
   cancel: () => void;
   finish: () => void;
 }) {
+  const { t } = useDisplay();
   const { terms, lang, sourceLang } = check;
   const [picked, setPicked] = useState(terms[0]?.sourceText ?? other);
   const [typedTerm, setTypedTerm] = useState("");
@@ -152,20 +164,20 @@ function UtteranceFix({
 
   if (fix.isSuccess)
     return (
-      <RoomDialog title={title} close={finish}>
-        <p role="status">다음 말부터 이렇게 전해요.</p>
+      <RoomDialog title={t(title)} close={finish}>
+        <p role="status">{t("다음 말부터 이렇게 전해요.")}</p>
         <p className="utterance-fixed">
           <b lang={sourceLang}>{fix.data.sourceText}</b>
           <span aria-hidden="true">→</span>
           <b lang={lang}>{fix.data.translation}</b>
         </p>
         <small>
-          {languageNames[lang]} 통역에만 적용했어요. 방 용어집에서 다시 고칠 수
-          있어요.
+          {t(languageNames[lang])}{" "}
+          {t("통역에만 적용했어요. 방 용어집에서 다시 고칠 수 있어요.")}
         </small>
         <footer className="cr-actions">
           <button type="button" className="cr-primary" onClick={finish}>
-            확인
+            {t("확인")}
           </button>
         </footer>
       </RoomDialog>
@@ -176,14 +188,14 @@ function UtteranceFix({
     if (word && meant) fix.mutate({ sourceText: word, meaning: meant });
   }
   return (
-    <RoomDialog title={title} close={cancel}>
+    <RoomDialog title={t(title)} close={cancel}>
       <form className="utterance-fix" onSubmit={submit}>
         <Comparison check={check} />
         <fieldset disabled={fix.isPending}>
-          <legend>다르게 전달된 말</legend>
+          <legend>{t("다르게 전달된 말")}</legend>
           {terms.length > 0 && (
             <Choice
-              label="다르게 전달된 말"
+              label={t("다르게 전달된 말")}
               name="term"
               soft
               options={[
@@ -207,8 +219,8 @@ function UtteranceFix({
           )}
           {picked === other && (
             <input
-              aria-label="다르게 전달된 말 직접 쓰기"
-              placeholder="내가 한 말에서 옮겨 적기"
+              aria-label={t("다르게 전달된 말 직접 쓰기")}
+              placeholder={t("내가 한 말에서 옮겨 적기")}
               maxLength={100}
               value={typedTerm}
               onChange={(event) => setTypedTerm(event.target.value)}
@@ -216,10 +228,10 @@ function UtteranceFix({
           )}
         </fieldset>
         <fieldset disabled={fix.isPending}>
-          <legend>내가 말한 뜻</legend>
+          <legend>{t("내가 말한 뜻")}</legend>
           {meanings.length > 0 && (
             <Choice
-              label="내가 말한 뜻"
+              label={t("내가 말한 뜻")}
               name="meaning"
               soft
               options={[
@@ -236,8 +248,8 @@ function UtteranceFix({
           )}
           {meaning === other && (
             <input
-              aria-label="내가 말한 뜻 직접 쓰기"
-              placeholder="예: 체력이 거의 없음"
+              aria-label={t("내가 말한 뜻 직접 쓰기")}
+              placeholder={t("예: 체력이 거의 없음")}
               maxLength={200}
               value={typedMeaning}
               onChange={(event) => setTypedMeaning(event.target.value)}
@@ -253,14 +265,14 @@ function UtteranceFix({
         )}
         <footer className="cr-actions">
           <button type="button" disabled={fix.isPending} onClick={cancel}>
-            취소
+            {t("취소")}
           </button>
           <button
             type="submit"
             className="cr-primary"
             disabled={fix.isPending || !word || !meant}
           >
-            {fix.isPending ? "바꾸는 중" : "이 뜻으로 바꾸기"}
+            {fix.isPending ? t("바꾸는 중") : t("이 뜻으로 바꾸기")}
           </button>
         </footer>
       </form>

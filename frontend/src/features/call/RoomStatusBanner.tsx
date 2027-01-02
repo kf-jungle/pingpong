@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEnrollment } from "../voice/roomEnrollment";
 import { reconnectRoomSession, useRoomSession } from "../room/roomSession";
 
@@ -6,6 +7,7 @@ import { reconnectRoomSession, useRoomSession } from "../room/roomSession";
  * 시안(미연결) 상태에서는 아무것도 렌더링하지 않아 기존 화면에 영향을 주지 않는다.
  */
 export function RoomStatusBanner() {
+  const { t } = useDisplay();
   const enrolling = useEnrollment((state) => state.phase !== "idle");
   const {
     connectionState,
@@ -23,7 +25,9 @@ export function RoomStatusBanner() {
   if (removedByHost) {
     return (
       <div className="ban red" role="alert">
-        <span className="grow">방장에 의해 통화방에서 퇴장되었습니다.</span>
+        <span className="grow">
+          {t("방장에 의해 통화방에서 퇴장되었습니다.")}
+        </span>
       </div>
     );
   }
@@ -32,8 +36,9 @@ export function RoomStatusBanner() {
     return (
       <div className="ban red" role="alert">
         <span className="grow">
-          방 입장 정보가 만료되었거나 유효하지 않습니다. 초대 코드로 다시 입장해
-          주세요.
+          {t(
+            "방 입장 정보가 만료되었거나 유효하지 않습니다. 초대 코드로 다시 입장해 주세요.",
+          )}
         </span>
       </div>
     );
@@ -42,7 +47,7 @@ export function RoomStatusBanner() {
   if (authErrorCode === "FORBIDDEN") {
     return (
       <div className="ban red" role="alert">
-        <span className="grow">이 통화방에 접근할 권한이 없습니다.</span>
+        <span className="grow">{t("이 통화방에 접근할 권한이 없습니다.")}</span>
       </div>
     );
   }
@@ -50,7 +55,7 @@ export function RoomStatusBanner() {
   if (authErrorCode === "INVALID_REQUEST") {
     return (
       <div className="ban red" role="alert">
-        방 연결 요청이 올바르지 않습니다. 다시 입장해 주세요.
+        {t("방 연결 요청이 올바르지 않습니다. 다시 입장해 주세요.")}
       </div>
     );
   }
@@ -59,15 +64,16 @@ export function RoomStatusBanner() {
     return (
       <div className="ban red" role="status">
         <span className="grow">
-          연결이 끊겨 다시 연결하고 있습니다. 복구되면 방 상태를 자동으로
-          불러옵니다.
+          {t(
+            "연결이 끊겨 다시 연결하고 있습니다. 복구되면 방 상태를 자동으로 불러옵니다.",
+          )}
         </span>
         <button
           className="btn pri"
           type="button"
           onClick={() => reconnectRoomSession()}
         >
-          직접 다시 연결
+          {t("직접 다시 연결")}
         </button>
       </div>
     );
@@ -77,9 +83,9 @@ export function RoomStatusBanner() {
     return (
       <div className="ban red" role="alert">
         <span className="grow">
-          최신 방 정보를 불러오지 못했습니다.
+          {t("최신 방 정보를 불러오지 못했습니다.")}
           {interpretationStatus.state === "failed" && (
-            <> 통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.</>
+            <> {t("통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.")}</>
           )}
         </span>
         <button
@@ -87,7 +93,7 @@ export function RoomStatusBanner() {
           type="button"
           onClick={() => reconnectRoomSession()}
         >
-          다시 연결
+          {t("다시 연결")}
         </button>
       </div>
     );
@@ -97,7 +103,7 @@ export function RoomStatusBanner() {
     return (
       <div className="ban" role="alert">
         <span className="grow">
-          통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.
+          {t("통역이 잠시 멈췄어요. 원음 통화는 계속할 수 있어요.")}
         </span>
       </div>
     );
@@ -107,7 +113,9 @@ export function RoomStatusBanner() {
     return (
       <div className="ban" role="status">
         <span className="grow">
-          목소리 복제를 준비 중이에요. 준비될 때까지 기본 목소리로 통역해요.
+          {t(
+            "목소리 복제를 준비 중이에요. 준비될 때까지 기본 목소리로 통역해요.",
+          )}
         </span>
       </div>
     );
@@ -117,7 +125,7 @@ export function RoomStatusBanner() {
     return (
       <div className="ban" role="status">
         <span className="grow">
-          목소리 복제에 실패해 화자별 기본 목소리로 통역됩니다.
+          {t("목소리 복제에 실패해 화자별 기본 목소리로 통역됩니다.")}
         </span>
       </div>
     );

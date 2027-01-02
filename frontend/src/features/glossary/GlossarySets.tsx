@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown } from "lucide-react";
@@ -42,6 +43,7 @@ export function GlossarySets({
   hasTerms: boolean;
   onBack: () => void;
 }) {
+  const { t } = useDisplay();
   const client = useQueryClient();
   const member = useMember();
   const queryKey = glossarySetsKey(member?.userId);
@@ -137,19 +139,20 @@ export function GlossarySets({
           onClick={onBack}
         >
           <ArrowLeft size={14} strokeWidth={2.4} aria-hidden="true" />
-          용어 목록
+          {t("용어 목록")}
         </button>
       </div>
       <div className="term-list term-sets">
         {!member ? (
           <p className="term-note">
-            로그인하고 들어온 방에서는 용어집을 저장하고 다른 방에서 불러올 수
-            있어요.
+            {t(
+              "로그인하고 들어온 방에서는 용어집을 저장하고 다른 방에서 불러올 수 있어요.",
+            )}
           </p>
         ) : (
           <>
             <form
-              aria-label="이 방의 용어 저장"
+              aria-label={t("이 방의 용어 저장")}
               onSubmit={(event) => {
                 event.preventDefault();
                 if (busy || !hasTerms || !name.trim()) return;
@@ -157,27 +160,27 @@ export function GlossarySets({
                 save.mutate(serverId);
               }}
             >
-              <h3>이 방의 용어 저장</h3>
+              <h3>{t("이 방의 용어 저장")}</h3>
               {hasTerms ? (
                 <>
                   <input
-                    aria-label="용어집 이름"
-                    placeholder="예: 우리 팀 콜"
+                    aria-label={t("용어집 이름")}
+                    placeholder={t("예: 우리 팀 콜")}
                     maxLength={maxSetNameLength}
                     value={name}
                     readOnly={save.isPending}
                     onChange={(event) => setName(event.target.value)}
                   />
                   <select
-                    aria-label="저장할 곳"
+                    aria-label={t("저장할 곳")}
                     value={serverId}
                     disabled={save.isPending}
                     onChange={(event) => setServerId(event.target.value)}
                   >
-                    <option value={MINE}>내 용어집</option>
+                    <option value={MINE}>{t("내 용어집")}</option>
                     {saveTo.map((server) => (
                       <option key={server.serverId} value={server.serverId}>
-                        {server.name} 서버
+                        {server.name} {t("서버")}
                       </option>
                     ))}
                   </select>
@@ -187,30 +190,30 @@ export function GlossarySets({
                     disabled={busy}
                     aria-disabled={!name.trim()}
                   >
-                    {save.isPending ? "저장 중" : "저장"}
+                    {save.isPending ? t("저장 중") : t("저장")}
                   </button>
                 </>
               ) : (
-                <p>이 방에서 고친 용어가 있어야 저장할 수 있어요.</p>
+                <p>{t("이 방에서 고친 용어가 있어야 저장할 수 있어요.")}</p>
               )}
             </form>
             {error && (
               <p role="alert" className="term-note">
-                {error}
+                {t(error)}
               </p>
             )}
             <p role="status" className={status ? "term-note" : "sr-only"}>
-              {status}
+              {t(status)}
             </p>
-            <section aria-label="저장한 용어집">
-              <h3>저장한 용어집</h3>
+            <section aria-label={t("저장한 용어집")}>
+              <h3>{t("저장한 용어집")}</h3>
               {sets.isPending ? (
-                <p className="term-note">용어집을 불러오고 있어요.</p>
+                <p className="term-note">{t("용어집을 불러오고 있어요.")}</p>
               ) : sets.isError ? (
                 <p role="alert" className="term-note">
-                  저장한 용어집을 불러오지 못했어요.
+                  {t("저장한 용어집을 불러오지 못했어요.")}
                   <button type="button" onClick={() => void sets.refetch()}>
-                    다시 불러오기
+                    {t("다시 불러오기")}
                   </button>
                 </p>
               ) : items.length ? (
@@ -221,7 +224,9 @@ export function GlossarySets({
                         type="button"
                         className="term-set-name"
                         aria-expanded={shown === set.setId}
-                        title={shown === set.setId ? "접기" : "안의 용어 보기"}
+                        title={
+                          shown === set.setId ? t("접기") : t("안의 용어 보기")
+                        }
                         onClick={() =>
                           setShown(shown === set.setId ? undefined : set.setId)
                         }
@@ -237,18 +242,18 @@ export function GlossarySets({
                             className="term-cancel"
                             onClick={() => setAsking(undefined)}
                           >
-                            취소
+                            {t("취소")}
                           </button>
                           <button
                             type="button"
                             className="term-remove"
-                            aria-label={set.name + " 정말 삭제"}
+                            aria-label={set.name + " " + t("정말 삭제")}
                             onClick={() => {
                               start();
                               remove.mutate(set);
                             }}
                           >
-                            정말 삭제
+                            {t("정말 삭제")}
                           </button>
                         </div>
                       ) : (
@@ -257,28 +262,28 @@ export function GlossarySets({
                             <button
                               type="button"
                               className="term-cancel"
-                              aria-label={set.name + " 삭제"}
+                              aria-label={set.name + " " + t("삭제")}
                               disabled={busy}
                               onClick={() => {
                                 start();
                                 setAsking(set.setId);
                               }}
                             >
-                              삭제
+                              {t("삭제")}
                             </button>
                           )}
                           {host && (
                             <button
                               type="button"
                               className="term-load"
-                              aria-label={set.name + " 불러오기"}
+                              aria-label={set.name + " " + t("불러오기")}
                               disabled={busy}
                               onClick={() => {
                                 start();
                                 load.mutate(set);
                               }}
                             >
-                              불러오기
+                              {t("불러오기")}
                             </button>
                           )}
                         </div>
@@ -293,10 +298,12 @@ export function GlossarySets({
                   ))}
                 </ul>
               ) : (
-                <p className="term-note">아직 저장한 용어집이 없어요.</p>
+                <p className="term-note">{t("아직 저장한 용어집이 없어요.")}</p>
               )}
               {!host && items.length > 0 && (
-                <p className="term-note">불러오기는 방장만 할 수 있어요.</p>
+                <p className="term-note">
+                  {t("불러오기는 방장만 할 수 있어요.")}
+                </p>
               )}
             </section>
           </>
@@ -324,6 +331,7 @@ function SetTerms({
   set: GlossarySet;
   queryKey: unknown[];
 }) {
+  const { t } = useDisplay();
   const terms = useQuery({
     queryKey,
     queryFn: ({ signal }) => listSetTerms(set.setId, signal),
@@ -332,18 +340,19 @@ function SetTerms({
     networkMode: "always",
     retry: false,
   });
-  if (terms.isPending) return <p className="term-note">용어를 읽고 있어요.</p>;
+  if (terms.isPending)
+    return <p className="term-note">{t("용어를 읽고 있어요.")}</p>;
   if (terms.isError)
     return (
       <p role="alert" className="term-note">
-        용어를 읽지 못했어요. 지워진 용어집일 수 있어요.
+        {t("용어를 읽지 못했어요. 지워진 용어집일 수 있어요.")}
         <button type="button" onClick={() => void terms.refetch()}>
-          다시 읽기
+          {t("다시 읽기")}
         </button>
       </p>
     );
   return (
-    <ul aria-label={set.name + "의 용어"}>
+    <ul aria-label={set.name + t("의 용어")}>
       {terms.data.map((term) => (
         <li key={term.sourceLang + term.sourceText}>
           <b>{term.sourceText}</b>
@@ -351,7 +360,7 @@ function SetTerms({
             {term.aliasOf ?? Object.values(term.translations).join(" · ")}
           </span>
           {(term.aliasOf || term.meaning) && (
-            <small>{term.aliasOf ? "별명" : term.meaning}</small>
+            <small>{term.aliasOf ? t("별명") : term.meaning}</small>
           )}
         </li>
       ))}

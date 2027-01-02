@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -23,6 +24,7 @@ export function ServerChannels({
   showParties: boolean;
   onSelect: () => void;
 }) {
+  const { t: tr } = useDisplay();
   const member = useMember();
   const server = useServer(serverId);
   const { data } = server;
@@ -85,24 +87,24 @@ export function ServerChannels({
           onSelect={onSelect}
         />
       )}
-      <nav aria-label="서버 채널">
+      <nav aria-label={tr("서버 채널")}>
         <h3>
-          채널
+          {tr("채널")}
           {addButton("채널 추가", null)}
         </h3>
-        {server.isPending && <p role="status">불러오는 중…</p>}
+        {server.isPending && <p role="status">{tr("불러오는 중…")}</p>}
         {(server.denied || server.failed) && (
           <Retry
             text={
               server.denied
-                ? "이 서버를 볼 수 없어요."
-                : "채널을 불러오지 못했어요."
+                ? tr("이 서버를 볼 수 없어요.")
+                : tr("채널을 불러오지 못했어요.")
             }
             retry={() => void server.refetch()}
           />
         )}
         {data?.channels.length === 0 && data.categories.length === 0 && (
-          <p>아직 채널이 없어요.</p>
+          <p>{tr("아직 채널이 없어요.")}</p>
         )}
         {list(null)}
         {data?.categories.map(({ categoryId, name }) => {
@@ -151,6 +153,7 @@ function ChannelLink({
   instant: boolean;
   onSelect: () => void;
 }) {
+  const { t: tr } = useDisplay();
   const link = useRef<HTMLAnchorElement>(null);
   // 화면을 옮기면 메뉴가 맨 위에서 다시 시작해 방금 고른 채널이 가려진다.
   useEffect(() => {
@@ -176,10 +179,10 @@ function ChannelLink({
       }
       aria-description={
         channel.type === "announcement"
-          ? "공지 채널"
+          ? tr("공지 채널")
           : channel.type === "text"
-            ? "채팅 채널"
-            : "음성 채널"
+            ? tr("채팅 채널")
+            : tr("음성 채널")
       }
       ref={link}
       aria-current={current ? "page" : undefined}
@@ -193,15 +196,17 @@ function ChannelLink({
         )}
       </span>
       {channel.type === "text" && channel.name === "파티 모집" && (
-        <small className="channel-kind">채팅</small>
+        <small className="channel-kind">{tr("채팅")}</small>
       )}
-      {recruiting(channel) && <small className="party-open">모집 중</small>}
+      {recruiting(channel) && (
+        <small className="party-open">{tr("모집 중")}</small>
+      )}
       {voice && (
         <span className="sy-num">
           {channel.participants}
           {channel.voiceRoom?.capacity
             ? "/" + channel.voiceRoom.capacity
-            : "명"}
+            : tr("명")}
         </span>
       )}
     </Link>

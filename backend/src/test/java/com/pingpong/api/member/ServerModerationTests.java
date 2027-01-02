@@ -169,6 +169,52 @@ class ServerModerationTests {
     }
 
     @Test
+    @DisplayName("읽기 전용 공지의 반응과 위임 고정은 타임아웃 동안만 추가·취소를 막고 조회는 유지한다")
+    void timeoutBlocksActivity() throws Exception {
+        db.sql("UPDATE channels SET type='announcement' WHERE channel_id='c_1'").update();
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_1','r_pin','공지 담당','#121212',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_1','u_2','r_pin')").update();
+        db.sql("INSERT INTO server_role_delegations VALUES ('s_1','r_pin','pin_messages')")
+                .update();
+        String written =
+                mvc.perform(body(post(CHAT), TEXT).session(login("u_1")))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String message = CHAT + "/" + json.readTree(written).get("message_id").asString();
+        String reaction = message + "/reactions/✅";
+        String pin = message + "/pin";
+        String pins = "/api/v1/channels/c_1/pins";
+        var member = login("u_2");
+        blocked(body(post(CHAT), TEXT));
+        mvc.perform(put(reaction).session(member)).andExpect(status().isNoContent());
+        mvc.perform(put(pin).session(member)).andExpect(status().isNoContent());
+
+        apply(put(TIMEOUT), "timeout");
+        blocked(put(message + "/reactions/👍"));
+        blocked(delete(reaction));
+        blocked(put(pin));
+        blocked(delete(pin));
+        mvc.perform(get(reaction).session(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get(pins).session(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.can_react").value(false))
+                .andExpect(jsonPath("$.can_pin").value(false))
+                .andExpect(jsonPath("$.can_unpin").value(false));
+
+        apply(delete(TIMEOUT), "clear-timeout");
+        mvc.perform(delete(reaction).session(member)).andExpect(status().isNoContent());
+        mvc.perform(delete(pin).session(member)).andExpect(status().isNoContent());
+        blocked(body(post(CHAT), TEXT));
+    }
+
+    @Test
     @DisplayName("타임아웃은 글쓰기와 반응만 막고, 만료되거나 해제하면 기존 역할의 쓰기를 복원한다")
     void timeout() throws Exception {
         var written =

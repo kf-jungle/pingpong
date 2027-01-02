@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -19,6 +20,7 @@ export function RoomDialog({
   pending?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -47,11 +49,11 @@ export function RoomDialog({
     >
       <header>
         <h2 tabIndex={-1} id={id}>
-          {title}
+          {t(title)}
         </h2>
         <button
           type="button"
-          aria-label="닫기"
+          aria-label={t("닫기")}
           disabled={pending}
           onClick={close}
         >

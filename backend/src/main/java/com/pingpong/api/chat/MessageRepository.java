@@ -8,10 +8,7 @@ import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -26,7 +23,11 @@ class MessageRepository {
 
     private static final String SELECT =
             """
-            SELECT m.*,u.nickname,u.tag FROM messages m JOIN users u ON u.user_id=m.author_id
+            SELECT m.*, u.nickname, u.tag, active.message_id IS NOT NULL AS pinned,
+                   (SELECT t.channel_seq FROM messages t WHERE t.message_id=m.pin_target) AS target_seq
+            FROM messages m JOIN users u ON u.user_id=m.author_id
+            LEFT JOIN messages active ON active.pin_target=m.message_id
+                 AND active.unpinned_at IS NULL AND active.deleted_at IS NULL
             WHERE m.channel_id=:channel
             """;
 
@@ -45,7 +46,7 @@ class MessageRepository {
                         null,
                         List.of(),
                         List.of(),
-                        false,
+                        r.getBoolean("pinned"),
                         r.getTimestamp("edited_at") == null
                                 ? null
                                 : r.getTimestamp("edited_at").toInstant(),
@@ -61,8 +62,45 @@ class MessageRepository {
                                         r.getString("invite_room_id"),
                                         r.getString("invite_room_name"),
                                         r.getString("invite_status"))
-                                : null),
+                                : null,
+                        r.getString("pin_target") == null
+                                ? null
+                                : new MessageResponse.PinNotice(
+                                        r.getString("pin_target"),
+                                        r.getString("target_seq"),
+                                        r.getTimestamp("unpinned_at") != null),
+                        r.getLong("reaction_version")),
                 r.getString("tag"));
+    }
+
+    List<MessageResponse> pins(String channel) {
+        return db.sql(
+                        SELECT
+                                + """
+                                AND m.deleted_at IS NULL AND active.channel_id=:channel
+                                ORDER BY active.channel_seq DESC LIMIT 10
+                                """)
+                .param("channel", channel)
+                .query((r, i) -> map(r, i).message())
+                .list();
+    }
+
+    MessageResponse notice(String channel, String notice) {
+        return db.sql(SELECT + " AND m.message_id=:notice AND m.deleted_at IS NULL")
+                .param("channel", channel)
+                .param("notice", notice)
+                .query(MessageRepository::map)
+                .single()
+                .message();
+    }
+
+    void lockConversation(String channel, String user) {
+        if (db.sql(
+                        "SELECT 1 FROM channels c JOIN dm_members d USING(channel_id) WHERE c.channel_id=? AND d.user_id=? AND c.type IN ('direct','group') FOR SHARE OF c,d")
+                .params(channel, user)
+                .query(Integer.class)
+                .optional()
+                .isEmpty()) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
     boolean lockDirect(String channel) {
@@ -186,25 +224,25 @@ class MessageRepository {
         return find(channel, user, client).orElseThrow();
     }
 
-    Map<String, MessageResponse> last(Collection<String> channels) {
-        if (channels.isEmpty()) return Map.of();
-        return db
-                .sql(
+    List<MessageResponse> last(Collection<String> channels) {
+        if (channels.isEmpty()) return List.of();
+        return db.sql(
                         """
-                        SELECT m.*,u.nickname,u.tag FROM channels c
+                        SELECT m.*,u.nickname,u.tag,active.message_id IS NOT NULL AS pinned
+                        FROM channels c
                         CROSS JOIN LATERAL (
                             SELECT * FROM messages
-                            WHERE channel_id=c.channel_id AND deleted_at IS NULL
+                            WHERE channel_id=c.channel_id AND deleted_at IS NULL AND pin_target IS NULL
                             ORDER BY channel_seq DESC LIMIT 1
                         ) m
                         JOIN users u ON u.user_id=m.author_id
+                        LEFT JOIN messages active ON active.pin_target=m.message_id
+                            AND active.unpinned_at IS NULL AND active.deleted_at IS NULL
                         WHERE c.channel_id IN (:channels)
                         """)
                 .param("channels", channels)
                 .query((r, i) -> map(r, i).message())
-                .list()
-                .stream()
-                .collect(Collectors.toMap(MessageResponse::channelId, Function.identity()));
+                .list();
     }
 
     List<MessageResponse> page(String channel, long lower, long upper, boolean forward, int count) {

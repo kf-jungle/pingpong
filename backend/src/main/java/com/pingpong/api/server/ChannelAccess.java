@@ -72,6 +72,17 @@ public class ChannelAccess {
         return grants.readableSeats(seats);
     }
 
+    public record ServerReader(String serverId, boolean owner, boolean timedOut) {}
+
+    /** 읽기 전용 공지에서도 반응할 수 있으므로 쓰기 권한과 타임아웃을 구분한다. */
+    public ServerReader requireServerReader(String userId, String channelId) {
+        var member =
+                grants.membership(channelId, userId)
+                        .filter(m -> m.serverId() != null && m.allows(Action.READ))
+                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+        return new ServerReader(member.serverId(), member.owner(), member.timedOut());
+    }
+
     public boolean can(String userId, String channelId, ChannelPermission permission) {
         return grants.membership(channelId, userId)
                 // 1:1은 참여와 차단을 함께 보는 곳에 맡긴다.

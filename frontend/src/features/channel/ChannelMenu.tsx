@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Pencil, ShieldCheck, Trash2 } from "lucide-react";
@@ -25,6 +26,7 @@ export function ChannelMenu({
   owner: boolean;
   onSelect: () => void;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   const client = useQueryClient();
   const { button, menu, open, setOpen } = useMenu();
@@ -52,8 +54,8 @@ export function ChannelMenu({
         type="button"
         className="ib"
         ref={button}
-        title="채널 메뉴"
-        aria-label={channel.name + " 채널 메뉴"}
+        title={t("채널 메뉴")}
+        aria-label={t("{0} 채널 메뉴", channel.name)}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
@@ -65,7 +67,7 @@ export function ChannelMenu({
           className="sy-menu server-menu channel-menu"
           id={id}
           ref={menu}
-          aria-label={channel.name + " 채널 메뉴"}
+          aria-label={t("{0} 채널 메뉴", channel.name)}
         >
           <button
             type="button"
@@ -74,7 +76,7 @@ export function ChannelMenu({
             onClick={() => show("rename")}
           >
             <Pencil className="ic" aria-hidden="true" />
-            이름 바꾸기
+            {t("이름 바꾸기")}
           </button>
           {owner && (
             <Link
@@ -86,7 +88,7 @@ export function ChannelMenu({
               }}
             >
               <ShieldCheck className="ic" aria-hidden="true" />
-              권한 설정
+              {t("권한 설정")}
             </Link>
           )}
           <button
@@ -96,7 +98,7 @@ export function ChannelMenu({
             onClick={() => show("delete")}
           >
             <Trash2 className="ic" aria-hidden="true" />
-            채널 삭제
+            {t("채널 삭제")}
           </button>
         </nav>
       )}

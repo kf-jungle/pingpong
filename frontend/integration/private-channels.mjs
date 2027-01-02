@@ -13,6 +13,7 @@ const browser = await chromium.launch({
 
 async function session(cookie) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
   });
   await context.addCookies([{ url: origin, name: "SESSION", value: cookie }]);
@@ -156,7 +157,8 @@ try {
   await expect(link(manager, "운영진")).not.toContainText("명");
   await shot(manager, "10-permissions");
   await saveAccess("허용");
-  await expect(link(member, "운영진")).toBeVisible();
+  // 서버 목록은 5초마다 다시 받는다.
+  await expect(link(member, "운영진")).toBeVisible({ timeout: 10_000 });
   const again = await enter(member, "운영진", true);
 
   // 보고 있던 글 채널도 권한을 잃으면 열린 화면에서 사라진다.
@@ -171,7 +173,6 @@ try {
   });
   expect(closed.status()).toBe(200);
   const revoked = Date.now();
-  // 서버 목록은 5초마다 다시 받는다.
   await expect(reader.getByText("채널을 찾을 수 없어요.")).toBeVisible({
     timeout: 10_000,
   });

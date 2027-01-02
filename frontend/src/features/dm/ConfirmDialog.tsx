@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import type { ReactNode } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 
@@ -21,13 +22,14 @@ export function ConfirmDialog({
   close: () => void;
   submit: () => void;
 }) {
+  const { t } = useDisplay();
   return (
-    <RoomDialog title={title} close={close} pending={pending}>
+    <RoomDialog title={t(title)} close={close} pending={pending}>
       {children}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       <footer className="cr-actions">
         <button type="button" disabled={pending} onClick={close}>
-          취소
+          {t("취소")}
         </button>
         <button
           type="button"
@@ -35,7 +37,7 @@ export function ConfirmDialog({
           disabled={pending}
           onClick={submit}
         >
-          {pending ? "처리하는 중…" : error ? "다시 시도" : confirm}
+          {pending ? t("처리하는 중…") : error ? t("다시 시도") : confirm}
         </button>
       </footer>
     </RoomDialog>
