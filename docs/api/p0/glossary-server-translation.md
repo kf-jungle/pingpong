@@ -442,7 +442,9 @@ P0 API 19개다.
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private"
 }
 ```
 
@@ -472,7 +474,9 @@ P0 API 19개다.
     {
       "server_id": "s_1",
       "name": "새벽 스쿼드",
-      "owner_user_id": "u_1"
+      "owner_user_id": "u_1",
+      "game": null,
+      "visibility": "private"
     }
   ]
 }
@@ -502,7 +506,9 @@ P0 API 19개다.
   "server": {
     "server_id": "s_1",
     "name": "새벽 스쿼드",
-    "owner_user_id": "u_1"
+    "owner_user_id": "u_1",
+    "game": null,
+    "visibility": "private"
   },
   "can_create_channel": true,
   "voice_rooms_enabled": true,
@@ -864,7 +870,7 @@ P0 API 19개다.
 
 **참고**
 
-- 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 P1 공개 서버 목록과 맞췄다.
+- 로그인 없이 조회하므로 멤버 정보는 넣지 않는다. 필드 이름은 [공개 서버 목록](../rest.md#public-servers)과 맞췄다.
 
 ### POST /server-invites/{code}/join
 
@@ -883,7 +889,9 @@ P0 API 19개다.
 {
   "server_id": "s_1",
   "name": "새벽 스쿼드",
-  "owner_user_id": "u_1"
+  "owner_user_id": "u_1",
+  "game": null,
+  "visibility": "private"
 }
 ```
 
