@@ -29,7 +29,7 @@ function useOnboardingCache(serverId: string) {
         (old) => old && { ...old, onboarding: change(old.onboarding) },
       ),
     refresh: () =>
-      void client.invalidateQueries({ queryKey: [...key, "detail", serverId] }),
+      client.invalidateQueries({ queryKey: [...key, "detail", serverId] }),
   };
 }
 
@@ -49,7 +49,11 @@ export function useUpdateOnboarding(serverId: string) {
     networkMode: "always",
     onSuccess: (saved) => void cache.set(() => saved),
     // 저장된 뒤 응답만 끊겼을 수 있어 결과와 상관없이 다시 받는다.
-    onSettled: cache.refresh,
+    // 실패했으면 지금 값을 알 때까지 저장 중으로 두어 옛 값을 보고 고치지 못하게 한다.
+    onSettled: (_saved, error) => {
+      const again = cache.refresh();
+      return error ? again : undefined;
+    },
   });
 }
 
@@ -88,7 +92,7 @@ export function useSeenRules(
         old.rulesVersion === version ? { ...old, rulesUnread: false } : old,
       );
       // 저장하기 전에 보낸 조회가 늦게 끝나 빨간 점을 되살리지 않게 새로 받는다.
-      cache.refresh();
+      void cache.refresh();
     },
   });
   useEffect(() => {

@@ -2,7 +2,13 @@ import { z } from "zod";
 import { ApiError } from "../../shared/api/client";
 import { memberPathId } from "../moderation/memberApi";
 import { langSchema } from "../room/roomSchemas";
-import { request, rulesFields, server, serverError } from "./serverApi";
+import {
+  accountChanged,
+  request,
+  rulesFields,
+  server,
+  serverError,
+} from "./serverApi";
 
 const publicServer = z
   .object({
@@ -67,10 +73,9 @@ export function joinPublicServer(
 }
 
 export function publicJoinError(error: unknown) {
-  const code = error instanceof ApiError ? error.code : undefined;
-  if (code === "NOT_FOUND")
+  if (error instanceof ApiError && error.code === "NOT_FOUND")
     return "이제 공개하지 않는 서버예요. 다른 서버를 찾아보세요.";
-  if (code === "FORBIDDEN")
+  if (accountChanged(error))
     return "로그인한 계정이 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.";
   return serverError(error);
 }

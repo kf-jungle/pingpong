@@ -145,6 +145,14 @@ class ServerOnboardingTests {
         return "{\"rules_version\":" + version + "}";
     }
 
+    /** 화면을 연 회원과 그 회원이 동의한 규칙의 번호를 보낸다. */
+    private ResultActions join(String user, String path, @Nullable Integer rulesVersion)
+            throws Exception {
+        var body = json.createObjectNode().put("expected_user_id", user);
+        if (rulesVersion != null) body.put("rules_version", rulesVersion);
+        return send(user, post(path), body.toString());
+    }
+
     private JsonNode onboarding(String user) throws Exception {
         return read(send(user, get(SERVER), null).andExpect(status().isOk())).get("onboarding");
     }
@@ -241,32 +249,48 @@ class ServerOnboardingTests {
         rules("처음 규칙");
         rules("바뀐 규칙");
         // 동의하지 않았거나 읽는 사이 규칙이 바뀌었다.
-        for (var body : new String[] {null, "{}", version(1), version(3)}) {
-            send("o_4", post(path), body)
+        for (var version : Arrays.asList(null, 1, 3)) {
+            join("o_4", path, version)
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("SERVER_RULES_NOT_AGREED"));
         }
         assertThat(members()).isEqualTo(3);
 
-        send("o_4", post(path), contract("join.request")).andExpect(status().isCreated());
+        join("o_4", path, 2).andExpect(status().isCreated());
         assertThat(membership("o_4")).containsEntry("agreed_rules_version", 2);
         assertThat(membership("o_4").get("agreed_rules_at")).isNotNull();
         assertThat(unread("o_4")).isFalse();
         // 이미 들어온 멤버에게는 규칙이 바뀌어도 다시 묻지 않는다.
         rules("또 바뀐 규칙");
-        send("o_4", post(path), null).andExpect(status().isOk());
+        join("o_4", path, null).andExpect(status().isOk());
         assertThat(membership("o_4")).containsEntry("agreed_rules_version", 2);
+    }
+
+    @ParameterizedTest
+    @DisplayName("규칙을 읽은 회원과 로그인한 회원이 다르거나 누구인지 빠지면 동의로 남기지 않고 거절한다")
+    @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
+    void rejectsChangedAccount(String path) throws Exception {
+        rules("처음 규칙");
+        rules("바뀐 규칙");
+        // 예시의 회원은 u_5다. 그 회원이 읽고 동의한 뒤 다른 탭에서 계정이 바뀌었다.
+        send("o_4", post(path), contract("join.request"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        for (var body : List.of("{}", version(2), "{\"expected_user_id\":null}")) {
+            send("o_4", post(path), body).andExpect(status().isUnprocessableContent());
+        }
+        assertThat(members()).isEqualTo(3);
     }
 
     @ParameterizedTest
     @DisplayName("규칙이 없거나 지운 서버에는 묻지 않고 들어오며 동의한 기록도 남기지 않는다")
     @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
     void joinsWithoutRules(String path) throws Exception {
-        send("o_4", post(path), null).andExpect(status().isCreated());
+        join("o_4", path, null).andExpect(status().isCreated());
         rules("잠깐 쓴 규칙");
         rules(null);
         // 화면을 연 뒤 규칙을 지웠어도 들어온다.
-        send("o_5", post(path), version(1)).andExpect(status().isCreated());
+        join("o_5", path, 1).andExpect(status().isCreated());
         for (var user : List.of("o_4", "o_5")) {
             assertThat(membership(user).get("agreed_rules_version")).isNull();
             assertThat(membership(user).get("agreed_rules_at")).isNull();
@@ -305,14 +329,14 @@ class ServerOnboardingTests {
     @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
     void welcomes(String path) throws Exception {
         save("o_1", "{\"welcome_text\":\"어서 오세요\"}").andExpect(status().isOk());
-        send("o_4", post(path), null).andExpect(status().isCreated());
+        join("o_4", path, null).andExpect(status().isCreated());
         assertThat(welcomed()).isEmpty();
 
         save("o_1", contract("onboarding.request")).andExpect(status().isOk());
-        send("o_5", post(path), null).andExpect(status().isConflict());
+        join("o_5", path, null).andExpect(status().isConflict());
         assertThat(welcomed()).isEmpty();
-        send("o_5", post(path), version(1)).andExpect(status().isCreated());
-        send("o_5", post(path), version(1)).andExpect(status().isOk());
+        join("o_5", path, 1).andExpect(status().isCreated());
+        join("o_5", path, 1).andExpect(status().isOk());
         assertThat(welcomed()).containsExactly("c_1 o_5 MEMBER_JOINED 편하게 인사하고 파티를 찾아 보세요!");
     }
 
@@ -331,7 +355,7 @@ class ServerOnboardingTests {
     @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
     void rejectsBanned(String path) throws Exception {
         save("o_1", contract("onboarding.request")).andExpect(status().isOk());
-        send("o_3", post(path), null).andExpect(status().isOk());
+        join("o_3", path, null).andExpect(status().isOk());
         // 차단을 저장하는 곳(PP-120)이 생기기 전이라 뷰를 바꿔 흉내 낸다. 시험이 끝나면 되돌아간다.
         var view =
                 db.sql("SELECT rtrim(pg_get_viewdef('server_member_access'), ';')")
@@ -343,8 +367,8 @@ class ServerOnboardingTests {
                                 + ") v WHERE user_id <> 'o_3'")
                 .update();
 
-        for (var body : Arrays.asList(null, version(1))) {
-            send("o_3", post(path), body)
+        for (var version : Arrays.asList(null, 1)) {
+            join("o_3", path, version)
                     .andExpect(status().isForbidden())
                     .andExpect(content().json(contract("../error.server_banned")));
         }

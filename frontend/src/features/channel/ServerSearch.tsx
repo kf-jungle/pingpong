@@ -49,13 +49,19 @@ function Search({ userId }: { userId: string }) {
     gcTime: 0,
   });
   const mine = useServers();
+  const joined = (serverId?: string) =>
+    mine.data?.some((my) => my.serverId === serverId);
   const join = useServerJoin((server: PublicServer) =>
     joinPublicServer(server, userId),
   );
   const busy = join.isPending || join.isSuccess;
   // 규칙을 읽고 있는 서버. 목록에서 찾아 그사이 바뀐 규칙이 바로 보이게 한다.
   const [reading, setReading] = useState<string>();
-  const read = found.data?.find((server) => server.serverId === reading);
+  // 응답만 끊기고 가입은 됐으면 닫는다.
+  const read = found.data?.find(
+    (server) =>
+      server.serverId === reading && (busy || !joined(server.serverId)),
+  );
   const rules = read?.rules;
   // 목록에서 빠지거나 규칙이 없어지면 잊는다. 남겨 두면 나중에 창이 저절로 다시 열린다.
   if (reading && found.data && !rules) setReading(undefined);
@@ -86,8 +92,6 @@ function Search({ userId }: { userId: string }) {
       onError: () => void found.refetch(),
     });
   }
-  const joined = (serverId?: string) =>
-    mine.data?.some((my) => my.serverId === serverId);
   return (
     <>
       <form

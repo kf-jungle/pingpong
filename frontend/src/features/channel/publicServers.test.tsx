@@ -182,7 +182,9 @@ test("확인한 뒤 가입하고 새 서버를 연다", async () => {
   fireEvent.click(join);
   await waitFor(() => expect(location.search).toContain("server_id=s_2"));
   // 확인 창을 본 회원을 함께 보낸다.
-  expect(calls).toEqual([["POST /servers/s_2/join", contract("join.request")]]);
+  expect(calls).toEqual([
+    ["POST /servers/s_2/join", { expected_user_id: "u_5" }],
+  ]);
 });
 
 test("다른 탭에서 계정이 바뀌어 거절되면 이유를 알린다", async () => {
@@ -256,7 +258,7 @@ test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌
     return fail("SERVER_RULES_NOT_AGREED", 409)();
   };
   const confirm = vi.spyOn(window, "confirm");
-  setup(explore);
+  setup(explore, "u_5");
   const open = await screen.findByRole("button", {
     name: server.name + " 참여하기",
   });
@@ -287,7 +289,10 @@ test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌
   expect(confirm).not.toHaveBeenCalled();
   expect(calls.filter(([key]) => key.startsWith("POST"))).toEqual([
     ["POST /servers/s_2/join", contract("join.request")],
-    ["POST /servers/s_2/join", { rules_version: 3 }],
+    [
+      "POST /servers/s_2/join",
+      { ...contract("join.request"), rules_version: 3 },
+    ],
   ]);
 });
 
@@ -312,6 +317,27 @@ test("규칙을 읽던 서버가 목록에서 빠졌다 돌아와도 규칙 창�
   fireEvent.click(screen.getByRole("button", { name: "찾기" }));
   await screen.findByRole("button", name);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("규칙에 동의하고 들어간 뒤 응답만 끊기면 창을 닫고 바로 열 수 있게 한다", async () => {
+  const { items } = contract("discover.response");
+  answers["GET /discover/servers"] = () => Response.json({ items });
+  answers["POST /servers/s_2/join"] = () => {
+    const { items } = contract("list.response");
+    answers["GET /servers"] = () =>
+      Response.json({ items: [...items, { ...items[0], server_id: "s_2" }] });
+    throw new TypeError("Failed to fetch");
+  };
+  setup(explore);
+  fireEvent.click(
+    await screen.findByRole("button", { name: items[0].name + " 참여하기" }),
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "서버에 들어가기" }));
+  await screen.findByText(/서버에 들어갔어요/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  screen.getByRole("link", { name: items[0].name + " 열기" });
 });
 
 test("같은 조건으로 다시 찾으면 목록을 새로 받는다", async () => {
@@ -567,6 +593,44 @@ test("관리자는 규칙과 환영 글을 고치고 지우며 바꾼 값만 보
   ]);
   // 서버 이름과 복사는 소유자만 다룬다.
   expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
+});
+
+test("규칙을 저장한 뒤 응답과 다시 받기가 모두 실패하면 지금 값을 확인할 때까지 바꾸지 못하게 한다", async () => {
+  const saved = { ...detail.onboarding, rules: "새 규칙", rules_version: 9 };
+  // 서버에는 저장됐지만 답도, 다시 받은 값도 오지 않는다.
+  answers["PATCH /servers/s_1/onboarding"] = () => {
+    answers["GET /servers/s_1"] = fail("INTERNAL_ERROR", 500);
+    return fail("INTERNAL_ERROR", 500)();
+  };
+  setup(options);
+  const form = within(await screen.findByRole("form", { name: "가입 안내" }));
+  const text = form.getByLabelText<HTMLTextAreaElement>("서버 규칙");
+  const save = form.getByRole<HTMLButtonElement>("button", {
+    name: "가입 안내 저장",
+  });
+  const before = text.value;
+  fireEvent.change(text, { target: { value: "새 규칙" } });
+  fireEvent.click(save);
+  await form.findByText(/지금 가입 안내를 확인하지 못했어요/);
+  expect(text.disabled).toBe(true);
+  expect(save.disabled).toBe(true);
+
+  answers["GET /servers/s_1"] = () =>
+    Response.json({ ...detail, onboarding: saved });
+  fireEvent.click(form.getByRole("button", { name: "다시 시도" }));
+  await waitFor(() => expect(text.disabled).toBe(false));
+  expect(form.queryByRole("alert")).toBeNull();
+
+  // 저장 전의 글로 되돌리는 요청도 보낸다.
+  calls.length = 0;
+  answers["PATCH /servers/s_1/onboarding"] = () =>
+    Response.json({ ...saved, rules: before, rules_version: 10 });
+  fireEvent.change(text, { target: { value: before } });
+  fireEvent.click(save);
+  await form.findByText("저장했어요.");
+  expect(calls.filter(([key]) => key.startsWith("PATCH"))).toEqual([
+    ["PATCH /servers/s_1/onboarding", { rules: before }],
+  ]);
 });
 
 test("규칙이 바뀌면 빨간 점이 보이고, 설정에서 규칙을 보면 사라진다", async () => {

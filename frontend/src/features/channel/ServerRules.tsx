@@ -7,18 +7,16 @@ import "./serverRules.css";
 export function ServerRules({
   serverId,
   onboarding,
-  channels,
+  ...form
 }: {
   serverId: string;
   onboarding: Onboarding;
   channels: Channel[];
+  outdated: boolean;
+  refetch: () => void;
 }) {
   return onboarding.canEdit ? (
-    <OnboardingForm
-      serverId={serverId}
-      onboarding={onboarding}
-      channels={channels}
-    />
+    <OnboardingForm serverId={serverId} onboarding={onboarding} {...form} />
   ) : (
     <Rules serverId={serverId} onboarding={onboarding} />
   );

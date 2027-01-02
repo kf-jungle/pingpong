@@ -411,6 +411,10 @@ export const channelPath = (
 ) => pathOf(type, { server_id: serverId, channel_id: channelId });
 
 /** 가입하는 사이에 규칙이 생겼거나 바뀌었다. */
+/** 가입할 때의 403. 다른 탭에서 로그인한 계정이 바뀌었다. */
+export const accountChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "FORBIDDEN";
+
 export const rulesChanged = (error: unknown) =>
   error instanceof ApiError && error.code === "SERVER_RULES_NOT_AGREED";
 

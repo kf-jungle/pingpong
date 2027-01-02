@@ -83,11 +83,18 @@ export async function previewInvite(inviteCode: string, signal: AbortSignal) {
   return request("R061", preview, { params: { code: inviteCode }, signal });
 }
 
-/** 규칙이 있는 서버는 동의한 규칙의 번호를 함께 보낸다. */
-export function joinServer(inviteCode: string, rulesVersion?: number) {
+/**
+ * 다른 탭에서 계정이 바뀌었으면 서버가 거절하도록 초대 화면을 연 회원을 함께 보낸다.
+ * 규칙이 있는 서버는 동의한 규칙의 번호도 보낸다.
+ */
+export function joinServer(
+  inviteCode: string,
+  userId: string,
+  rulesVersion?: number,
+) {
   return request("R062", server, {
     params: { code: inviteCode },
-    ...(rulesVersion && { body: { rules_version: rulesVersion } }),
+    body: { expected_user_id: userId, rules_version: rulesVersion },
   });
 }
 

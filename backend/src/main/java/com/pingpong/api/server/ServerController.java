@@ -1,15 +1,12 @@
 package com.pingpong.api.server;
 
 import com.pingpong.api.common.ItemsResponse;
-import com.pingpong.api.common.error.ApiException;
-import com.pingpong.api.common.error.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -178,7 +175,9 @@ class ServerController {
     @SecurityRequirement(name = "session")
     @ApiResponse(responseCode = "201", description = "서버 가입", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 확인 창을 연 회원과 로그인한 회원이 다름, `SERVER_BANNED`: 이 서버에서 차단됨")
+    @ApiResponse(
+            responseCode = "403",
+            description = "`FORBIDDEN`: 확인 창을 연 회원과 로그인한 회원이 다름, `SERVER_BANNED`: 이 서버에서 차단됨")
     @ApiResponse(responseCode = "404", description = "`NOT_FOUND`: 비공개이거나 없는 서버")
     @ApiResponse(
             responseCode = "409",
@@ -189,10 +188,7 @@ class ServerController {
             Authentication authentication,
             @PathVariable("server_id") String serverId,
             @Valid @RequestBody JoinServerRequest request) {
-        // 다른 탭에서 계정이 바뀌면 확인 창을 보지 않은 회원이 가입하게 된다.
-        if (!request.expectedUserId().equals(authentication.getName())) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        request.requireSentBy(authentication.getName());
         var joined = servers.join(authentication.getName(), serverId, request.rulesVersion());
         return ResponseEntity.status(joined.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(joined.server());

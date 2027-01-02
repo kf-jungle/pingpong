@@ -222,7 +222,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 빈 요청이나 잘못된 값, `official`처럼 바꿀 수 없는 필드가 있으면 422 `INVALID_REQUEST`이고 아무것도 바꾸지 않는다.
 
-**R070** 가입 확인 창을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
+**R070** 가입 화면을 연 회원을 [`expected_user_id`](../../contracts/server/join.request.json)로 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`, 빠졌으면 422 `INVALID_REQUEST`이고 가입하지 않는다. 처음 가입하면 201, 이미 멤버이면 200과 [`Server`](../../contracts/server/join.response.json)를 받는다. 비공개 서버와 없는 서버는 똑같이 404 `NOT_FOUND`로 답해 서버가 있는지 알리지 않는다.
 
 **R071** 200과 [찾은 서버](../../contracts/server/discover.response.json)를 최대 50개 받는다. 공식 서버가 먼저, 그다음은 멤버가 많은 순서다.
 
@@ -273,7 +273,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
 
-**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. 규칙이 있으면 R062와 R070에 [동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 규칙이 없으면 본문을 생략한다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다. 차단된 사람이면 403 `SERVER_BANNED`이고 규칙에 동의해도 가입할 수 없다.
+**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. R062와 R070은 [가입 화면을 연 회원과, 규칙이 있으면 동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 로그인한 회원과 다르면 403 `FORBIDDEN`이고, 읽지 않은 회원의 동의로 남기지 않는다. 본문 없이 보내는 이전 웹의 R062는 규칙이 없을 때만 가입한다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다. 차단된 사람이면 403 `SERVER_BANNED`이고 규칙에 동의해도 가입할 수 없다.
 
 **환영 글** 처음 가입하면(201) 고른 채널에 [`MEMBER_JOINED` 메시지](general/chat.md#member-joined)를 저장하고 W12로 보낸다. 가입이 취소되면 환영 글도 남지 않는다.
 

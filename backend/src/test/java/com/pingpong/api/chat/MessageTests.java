@@ -611,7 +611,10 @@ class MessageTests {
                                         "http://127.0.0.1:" + port + "/api/v1/servers/s_41/join"))
                         .timeout(Duration.ofSeconds(10))
                         .header("Cookie", "SESSION=" + cookie)
-                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .header("Content-Type", "application/json")
+                        .POST(
+                                HttpRequest.BodyPublishers.ofString(
+                                        "{\"expected_user_id\":\"u_out\"}"))
                         .build();
         return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
