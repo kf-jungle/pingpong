@@ -126,7 +126,7 @@
 | X | R079 | P0 | `GET /channels/{channel_id}/messages` | `channel-text` | 채널·DM·스레드 기록 조회 | 12/31 채널 50개씩 조회, 누락 105개 중 복구 두 번째 요청 실패 후 재시도 성공. DM·스레드 대기 |
 | X | R080 | P0 | `POST /channels/{channel_id}/messages` | `channel-text` | 전송·답장·스레드 중복 방지 | 12/31 채널 전송 응답 유실 후 같은 ID 재전송, 두 계정에 한 번 표시. 답장·스레드 대기 |
 | O | R081 | P0 | `PATCH /channels/{channel_id}/messages/{message_id}` | `channel-edit` | 메시지 수정 | 1/2 로컬 Chromium 작성자 수정·거절·요청 중단 후 재시도 (DM 접근 대역) |
-| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, PP-104 위임 삭제 확인, 위임 설정 UI 대기 (DM 접근 대역) |
+| O | R082 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}` | `channel-text` | 메시지 삭제 | 1/2 로컬 Chromium 작성자·소유자 삭제 및 거절·재시도, 역할 화면에서 위임 부여 후 삭제, 확인 중 회수 후 403 (DM 접근 대역) |
 | X | R084 | P0 | `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 추가 | — |
 | X | R085 | P0 | `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | `thread` | 이모지 반응 취소 | — |
 | X | R086 | P0 | `GET /channels/{channel_id}/pins` | `channel-text` | 고정 메시지 목록 | — |
@@ -175,9 +175,9 @@
 | X | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 조회 (기본 비활성) | 문자·공지 백엔드 시험만 완료. 기본 비활성, 웹 연결 전 |
 | X | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | 문자·공지 백엔드 시험만 완료. 기본 비활성, 웹 연결 전 |
 | O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
-| O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도 |
-| O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403 |
-| O | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순서·이름 수정 200·권한 변경 후 403 |
+| O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도. 1/2 메시지 관리 위임은 소유자에게만 표시 |
+| O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403. 1/2 메시지 관리 기본 해제·명시적 부여 확인 |
+| O | R075 | P1 | `PATCH /servers/{server_id}/roles/{role_id}` | `roles` | 역할 수정, 순서 변경 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순서·이름 수정 200·권한 변경 후 403. 1/2 Chromium에서 메시지 관리 부여·회수 및 타 위임 보존 검사(서버) |
 | O | R076 | P1 | `DELETE /servers/{server_id}/roles/{role_id}` | `roles` | 역할 삭제 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 삭제 204·403·404 재조회 |
 | O | R077 | P1 | `PUT /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 부여 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 지정 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 겸임 배정 204·권한 변경 후 403 |
 | O | R078 | P1 | `DELETE /servers/{server_id}/members/{user_id}/roles/{role_id}` | `members` | 역할 회수 | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 회수 204 및 권한 변경 뒤 403·재조회 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 개별 회수 204·권한 변경 후 403 |

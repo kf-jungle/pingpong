@@ -372,6 +372,37 @@ try {
   await expect(bubbles(observer, "재접속 수정 완료")).toHaveCount(1);
   await expect(bubbles(observer, "재접속 삭제 대상")).toHaveCount(0);
   // 쓰기가 막힌 위임 운영자는 동료의 글을 삭제할 수 있지만 수정하거나 소유자 글을 지울 수 없다.
+  const roles = await a.context().newPage();
+  pages.push(roles);
+  roles.setDefaultTimeout(7000);
+  await roles.addInitScript(() => {
+    if (location.pathname === "/index.html")
+      history.replaceState(null, "", "/screens/roles?server_id=s_41");
+  });
+  await roles.goto(origin + "/index.html");
+  async function setMessagePermission(enabled) {
+    await roles.getByRole("button", { name: "운영 수정" }).click();
+    const check = roles.getByRole("checkbox", { name: "메시지 관리" });
+    await expect(check).toBeChecked({ checked: !enabled });
+    await check.setChecked(enabled);
+    if (enabled && process.env.PP41_SCREENSHOTS) {
+      for (const width of [1280, 390]) {
+        await roles.setViewportSize({ width, height: 850 });
+        await check.scrollIntoViewIfNeeded();
+        await roles.screenshot({
+          path: process.env.PP41_SCREENSHOTS + "/pp60-role-" + width + ".png",
+        });
+      }
+      await roles.setViewportSize({ width: 1280, height: 850 });
+    }
+    const response = roles.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().endsWith("/roles/mod"),
+    );
+    await roles.getByRole("button", { name: "저장", exact: true }).click();
+    expect((await (await response).json()).manage_messages).toBe(enabled);
+    await expect(roles.getByText("변경 후 목록을 갱신했어요.")).toBeVisible();
+  }
+  await setMessagePermission(true);
   const moderator = await open(process.env.TEST_MOD, "c_41");
   await expect(moderator.getByText("읽기 전용 채널입니다.")).toBeVisible();
   await expect(
@@ -392,6 +423,19 @@ try {
   await delegated.getByRole("button", { name: "삭제 확인" }).click();
   await expect(delegated).toHaveCount(0);
   await expect(bubbles(observer, "위임 삭제 대상")).toHaveCount(0);
+  await send(observer, "회수 직전 글");
+  const stale = bubbles(moderator, "회수 직전 글");
+  await stale.getByRole("button", { name: "메시지 작업" }).click();
+  await stale.getByRole("button", { name: "삭제", exact: true }).click();
+  await setMessagePermission(false);
+  await stale.getByRole("button", { name: "삭제 확인" }).click();
+  await expect(stale.getByRole("alert")).toContainText("권한이 없어요");
+  await expect(bubbles(observer, "회수 직전 글")).toHaveCount(1);
+  await moderator.goto(origin + "/index.html");
+  await expect(stale).toHaveCount(1);
+  await expect(stale.getByRole("button", { name: "메시지 작업" })).toHaveCount(
+    0,
+  );
   // PP-41은 같은 서버의 실제 DM 기록을 읽는다. 미연동 PP-42의 상태·코드 응답은 여기에서만 대체한다.
   const dm = await b.context().newPage();
   pages.push(dm);

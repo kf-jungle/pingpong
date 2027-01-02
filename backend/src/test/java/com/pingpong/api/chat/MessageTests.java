@@ -619,15 +619,13 @@ class MessageTests {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "PP41_BROWSER", matches = "1")
-    @DisplayName("실제 서버와 브라우저 두 계정에서 전송·알림·복구를 확인한다")
+    @DisplayName("실제 서버와 브라우저 세 계정에서 전송·알림·복구와 위임 삭제를 확인한다")
     void browser() throws Exception {
         db.sql("INSERT INTO server_members(server_id,user_id) VALUES ('s_41','u_out')").update();
         db.sql(
                         "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_41','mod','운영','#123456',1)")
                 .update();
         db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_out','mod')").update();
-        db.sql("INSERT INTO server_role_delegations VALUES ('s_41','mod','manage_messages')")
-                .update();
         db.sql(
                         "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_41','c_41',false)")
                 .update();
