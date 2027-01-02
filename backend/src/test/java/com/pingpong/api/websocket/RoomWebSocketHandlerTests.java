@@ -49,7 +49,8 @@ class RoomWebSocketHandlerTests {
                     JsonMapper.builder().build(),
                     Duration.ofSeconds(5),
                     presence,
-                    scanner);
+                    scanner,
+                    new ClientCommands(mock(), Duration.ofSeconds(1)));
     private final TextMessage auth =
             new TextMessage(
                     """

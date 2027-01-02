@@ -191,6 +191,28 @@ class Interpreter:
     def _set_state(self, state: RoomState | None) -> None:
         self._state = state
         self._update_listeners()
+        if self._player and self._played_state:
+            participants = self._played_state.participants.copy()
+            revoked = self._remove_revoked_clones(participants)
+            if revoked:
+                self._played_state = replace(self._played_state, participants=participants)
+                self._player.revoke_clones(revoked)
+
+    def _clone_allowed(self, speaker: str, sample: str) -> bool:
+        person = self._state.participants.get(speaker) if self._state else None
+        return bool(person and person.voice_clone_on and person.voice_sample_id == sample)
+
+    def _remove_revoked_clones(self, participants: dict[str, Participant]) -> set[str]:
+        revoked = set()
+        for key, person in participants.items():
+            if (
+                person.voice_clone_on
+                and person.voice_sample_id
+                and not self._clone_allowed(key, person.voice_sample_id)
+            ):
+                participants[key] = replace(person, voice_clone_on=False, voice_sample_id=None)
+                revoked.add(key)
+        return revoked
 
     async def close(self) -> None:
         for task in self._tasks:
@@ -275,6 +297,8 @@ class Interpreter:
             )
             # 재생기는 청자를 알게 되면 바로 송출할 수 있으므로 트랙이 먼저 있어야 한다.
             await self._tracks.publish(_track_keys(participants, connected))
+            # 트랙을 기다리던 중 철회된 권한을 이전 방 상태로 되살리지 않는다.
+            self._remove_revoked_clones(participants)
             self._played_state = replace(state, participants=participants)
             self._start(self._send_langs())
             snapshot = _to_snapshot(self._room.name, self._played_state)
@@ -352,6 +376,12 @@ class Interpreter:
         request: TtsRequest,
         pcm: bytes | SpeechStream,
     ) -> None:
+        if (
+            outcome == "interpreted"
+            and request.voice_sample_id
+            and not self._clone_allowed(request.participant_id, request.voice_sample_id)
+        ):
+            return
         key = listener_id, request.participant_id
         source = self._tracks.sources.get(key)
         if not source:
@@ -483,6 +513,17 @@ class Interpreter:
         connection = self._connections.get(participant_id)
         if not connection:
             return None
+        # 참여자 설정은 트랙을 만든 뒤에 쓰지만 게임과 용어는 트랙과 상관없어 바로 쓴다.
+        # 연결은 방 상태가 있는 동안만 남아 있으므로 여기서는 `_state`가 비어 있지 않다.
+        latest = self._state
+        room = replace(
+            room,
+            glossary_version=latest.glossary_version,
+            game=latest.game,
+            map=latest.map,
+            terms=latest.terms,
+            glossary_error=latest.glossary_error,
+        )
         utterance = Utterance(
             f"u_{uuid.uuid4().hex}",
             speaker,
@@ -1015,6 +1056,7 @@ def _to_snapshot(room_id: str, state: RoomState) -> RoomSnapshot:
         participants,
         state.terms,
         state.glossary_error,
+        state.map,
     )
 
 

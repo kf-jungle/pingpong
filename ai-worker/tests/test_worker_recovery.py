@@ -67,7 +67,7 @@ async def _call(synthesize: Callable = _voice) -> AsyncIterator[tuple[Interprete
     ):
         app = Interpreter(room, Settings("", "", "", "", "", 3, 3), leave)
         try:
-            app._set_state(RoomState(1, 1, "game", participants, (), None))
+            app._set_state(RoomState(1, 1, "game", None, participants, (), None))
             await _settle(app)
             async with asyncio.timeout(3):
                 yield app, room

@@ -16,6 +16,7 @@ import {
   type RoomSession,
 } from "./roomApi";
 import {
+  onOriginalCommand,
   refreshRoomForCall,
   refreshRoomSession,
   useRoomSession,
@@ -432,6 +433,16 @@ export function setOriginalAudio(lang: Lang, on: boolean) {
   const current = useRoomCall.getState().originalVolumes[lang] || 0;
   setRoomOriginalVolume(lang, on ? current || ORIGINAL_AUDIO_PERCENT : 0);
 }
+onOriginalCommand((lang, on) => {
+  // 통역을 끄면 원음만 들려서, 원음 비율을 바꿔도 들리는 소리는 그대로다.
+  if (
+    useRoomCall.getState().originalOnly ||
+    useRoomSession.getState().mySettings?.interpretationOn === false
+  )
+    return false;
+  setOriginalAudio(lang, on);
+  return true;
+});
 
 export function setRoomInterpretationVolume(percent: number) {
   useRoomCall.setState({ interpretationVolume: percent });
@@ -530,6 +541,19 @@ export function setRoomShareVolume(percent: number) {
 /** 브라우저가 막은 소리는 버튼을 누른 순간에만 켤 수 있다. */
 export function startRoomSound() {
   void active?.live?.startSound();
+}
+
+export function collectRoomVoice(
+  session: RoomSession,
+  signal: AbortSignal,
+  progress: (seconds: number) => void,
+) {
+  if (
+    !active?.live ||
+    useSession.getState().current?.entry?.session !== session
+  )
+    throw new Error("CALL_CHANGED");
+  return active.live.collectVoice(signal, progress);
 }
 
 /** 음성 연결만 끊고 남은 오류 안내도 지운다. 방에는 계속 참여한다. */

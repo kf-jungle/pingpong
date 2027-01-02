@@ -327,9 +327,12 @@ class RoomRepository {
         if (count != 1) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 
-    void updateVisibility(String roomId, Visibility visibility) {
-        db.sql("UPDATE rooms SET visibility = ? WHERE room_id = ?")
-                .params(visibility.name().toLowerCase(Locale.ROOT), roomId)
+    void update(String roomId, Room room) {
+        db.sql("UPDATE rooms SET visibility = ?, game = ?, map = ? WHERE room_id = ?")
+                .param(room.visibility().name().toLowerCase(Locale.ROOT))
+                .param(room.game())
+                .param(room.map())
+                .param(roomId)
                 .update();
     }
 
@@ -574,8 +577,12 @@ class RoomRepository {
                         """
                         INSERT INTO participants (participant_id, room_id, user_id, guest_id, number,
                             nickname, is_host, speak_lang, listen_lang, interpretation_on, voice_clone_on,
-                            transcript_consent, ai_processing_consent, voice_sample_consent, owner_session_ref)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, true, false, ?, ?, ?, ?)
+                            transcript_consent, ai_processing_consent, voice_sample_consent, owner_session_ref, auto_voice_pending)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, true, false, ?, ?, ?, ?,
+                          CASE WHEN ? THEN ? ELSE EXISTS (
+                            SELECT FROM users WHERE user_id=? AND ai_processing_consent
+                              AND auto_voice_consent_at IS NOT NULL
+                          ) END)
                         """)
                 .params(
                         participantId,
@@ -590,7 +597,10 @@ class RoomRepository {
                         request.consents().transcript(),
                         request.consents().aiProcessing(),
                         request.consents().voiceSample(),
-                        user.ownerSessionRef())
+                        user.ownerSessionRef(),
+                        user.type() == CurrentUser.Type.GUEST,
+                        request.consents().voiceSample(),
+                        user.userId())
                 .update();
     }
 

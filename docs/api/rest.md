@@ -80,7 +80,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 `GET /me/notification-settings`와 `PATCH /me/notification-settings`는 로그인한 본인의 `user_id`, 기본 `mode`(ALL, MENTIONS, MUTE), `mentions`(기본 true), `allow_mentions_when_muted`(기본 false), `targets`를 반환한다. 최초 모드는 ALL이다. 기기별 데스크톱 선호와 OS 권한은 전송하지 않는다.
 
-- targets는 가입 서버와 그 안의 문자·공지 채널 목록이다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
+- targets는 가입 서버와 그 안에서 읽기 권한이 있는 문자·공지 채널 목록이다. 읽을 수 있는 채널이 없어도 서버 행은 유지한다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 해당 회원의 채널별 쓰기 권한을 반영한다. 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
 - PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
 - 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
@@ -101,7 +101,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장 | Participant |
 | P0 | PUT | `/rooms/{room_id}/participants/me/consents` | 동의 항목 변경 | Participant |
 | P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
-| P0 | PATCH | `/rooms/{room_id}` | 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1 | Host |
+| P0 | PATCH | `/rooms/{room_id}` | 공개 범위, 게임, 맵 변경. 용어 팩 교체와 권한 범위(`permissions`) 변경은 P1 | Host |
 | P0 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급. 이전 6자리 코드만 만료 | Host |
 | P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 계정별 재입장 제한, 게스트는 초대 교체 | Host |
 
@@ -131,9 +131,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청'. 화자에게 `utterance.reported` 전송 | Participant |
 | P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
 | P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
-| P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
-| P1 | POST | `/glossary-sets` | 방 용어를 용어집으로 저장 | User |
-| P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 적용 | Host |
+| P1 | GET | `/glossary-sets` | [내 용어집과 서버 용어집 목록](p0/glossary-server-translation.md#glossary-sets) | User |
+| P1 | POST | `/glossary-sets` | 방 용어를 내 용어집이나 서버 용어집으로 저장 | User |
+| P1 | GET | `/glossary-sets/{glossary_set_id}` | 저장한 용어집의 용어 보기 | User |
+| P1 | DELETE | `/glossary-sets/{glossary_set_id}` | 저장한 용어집 삭제 | 본인 / 용어집 관리 권한 |
+| P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 불러오기 | Host |
 
 **등록과 교정 (P0)**
 
@@ -174,13 +176,30 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | POST | `/server-invites/{code}/join` | 서버 가입 | User |
 | P1 | PATCH | `/channels/{channel_id}` | 채널 이름·설정 수정 | 권한 |
 | P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
-| P1 | GET | `/channels/{channel_id}/permissions` | 채널 접근 권한 조회 | 권한 |
-| P1 | PUT | `/channels/{channel_id}/permissions` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | 권한 |
+| P1 | GET | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 조회 (기본 비활성) | Owner |
+| P1 | PUT | `/channels/{channel_id}/permissions` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | Owner |
 | P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
 | P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
 | P1 | PATCH | `/servers/{server_id}` | 이름·대표 게임·공개 범위 수정 | Owner |
 | P1 | POST | `/servers/{server_id}/join` | 공개 서버 가입. 비공개이면 `NOT_FOUND` | User |
 | P1 | GET | `/discover/servers` | 공개 서버 검색. `q`, `game`, `official`로 필터링, 공식 서버 우선 | User |
+
+채널에 별도 설정이 있으면 서버 멤버 기본값보다 [채널별 권한 규칙](../features/permissions.md#pp-104)을 우선한다([N11 합의](../agreements/README.md#history)). 서버 채널에서 메시지를 보내려면 읽기와 쓰기가 모두 허용되어야 한다. 두 권한은 각각 합산하므로 서로 다른 역할에서 받아도 된다.
+
+<a id="channel-permission-proposal"></a>
+
+**채널 권한 설정 (R065·R066, 백엔드 검증용)**
+
+`GET`과 `PUT /api/v1/channels/{channel_id}/permissions`는 기본 비활성이다. 로그인한 요청은 이 상태에서 501을 받는다. 격리 시험에서만 Spring 설정 `pingpong.channel-permissions.enabled=true`로 활성화한다. 아래는 구현한 형식이며 웹 연동·운영 전환은 보류한다.
+
+- 서버는 채널에서 서버와 소유자를 확인한다. 회원 세션이 없으면 401 `LOGIN_REQUIRED`, 소유자가 아니거나 채널이 없으면 403 `FORBIDDEN`이다. 음성 채널·DM, 접속·발언 규칙이 섞인 채널도 403으로 거절하며 저장값을 건드리지 않는다.
+- GET은 200과 함께 `channel_id`(문자열), `configured`(설정 존재), `is_private`(비공개 여부), `rules`(배열), `version`(현재 설정을 나타내는 문자열)을 반환한다. 미설정은 두 불리언이 false이고 규칙은 빈 배열이다.
+- PUT은 직전 GET 또는 PUT의 `version`과 `operation`을 받는다. 성공하면 200과 함께 GET과 같은 형식으로 저장 결과를 돌려준다. 요청에 서버 ID나 소유자 ID는 보내지 않는다.
+- [replace](../../contracts/server/channel-permissions.request.json)는 `is_private`(boolean), `rules`도 필수다. 목록 전체를 교체한다. 소유자 외의 멤버는 동작마다 개인 → 역할·관리자 → 전체 멤버 순서로 검사한다. 생략한 대상은 다음 단계로 넘어가며, 일치하는 규칙이 끝까지 없으면 거절한다. 일반 채널도 설정이 있는 동안에는 서버 기본값을 적용하지 않는다. 빈 배열은 소유자만 허용한다. 비공개 해제만으로 전체 멤버에게 열리지 않는다.
+- 예를 들어 일반 채널에서 특정 멤버의 쓰기만 막으려면 전체 멤버의 읽기·쓰기 허용과 해당 개인의 쓰기 거부를 함께 저장한다. 개인의 쓰기 거부만 저장하면 다른 멤버의 읽기까지 막힌다.
+- [reset](../../contracts/server/channel-permissions.reset.request.json)은 `operation`과 `version`만 받는다. 일반 채널은 미설정으로 돌아간다. 비공개 채널은 비공개 상태와 빈 규칙을 유지한다.
+- 각 규칙은 `action`(read/write), `audience`(everyone/admin/role/user), `target_id`(role·user는 해당 서버의 역할·회원 ID, everyone·admin은 명시적 null), `allowed`(boolean)를 모두 포함한다. [응답 예시](../../contracts/server/channel-permissions.response.json)의 규칙은 동작·대상 종류·ID 순으로 정렬한다.
+- 같은 대상·동작의 중복, 비공개 전체 허용, 소속이 다른 대상, 필드 누락·추가·타입 오류는 422 `INVALID_REQUEST`다. 저장 상태와 버전이 다르면 409 [`CHANNEL_PERMISSIONS_CHANGED`](../../contracts/error.channel_permissions_changed.json)다. GET으로 최신 설정과 차이를 확인한 뒤 다시 저장한다. 응답이 유실돼도 이전 요청을 자동으로 덮어쓰지 않는다.
 
 **공개·공식 서버 (P1)**
 
@@ -237,8 +256,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
 | `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
+| `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 다섯 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`는 생략할 수 있고, 생략하면 `false`다.
 - **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
@@ -303,7 +323,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 | 우선순위 | Method | Path | 설명 | 인증 |
 |---|---|---|---|---|
-| P2 | POST | `/reports` | 신고 (계정, 발언, 메시지, 서버) | User |
+| P2 | POST | `/reports` | [신고 접수](#report-create) · 계정(음성 발언 포함), 메시지, 서버 | User |
 | P2 | GET | `/servers/{server_id}/reports` | 신고 목록 조회 | 권한 |
 | P2 | PATCH | `/reports/{report_id}` | 신고 처리 상태 변경 | 권한 |
 | P2 | GET | `/servers/{server_id}/automod` | 자동 관리 규칙 조회 | 권한 |
@@ -316,6 +336,38 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P2 | PUT | `/servers/{server_id}/bans/{user_id}` | 서버 차단 | 권한 |
 | P2 | DELETE | `/servers/{server_id}/bans/{user_id}` | 서버 차단 해제 | 권한 |
 | P2 | GET | `/servers/{server_id}/audit-logs` | 감사 로그 조회 | 권한 |
+
+<a id="report-create"></a>
+
+### R116 회원 신고 접수 · PP-119
+
+`POST /api/v1/reports`는 로그인 세션의 회원이 보낸 신고만 받는다. 통역 확인 요청(R046)과 별개다. [계정](../../contracts/report/user.request.json) · [채팅 작성자](../../contracts/report/author.request.json) · [음성방 참여자](../../contracts/report/voice-participant.request.json) · [음성방 회원](../../contracts/report/voice.request.json) · [서버](../../contracts/report/server.request.json) · [메시지](../../contracts/report/message.request.json)
+
+| 필드 | 조건 |
+|---|---|
+| `expected_user_id` | 필수. 신고 창을 연 회원 ID를 문자열로 보낸다. 누락·null·공백·문자열이 아닌 값은 422다. 로그인 세션과 대조할 때만 사용한다. |
+| `target_type` | 필수. `USER`는 본인 외의 회원, `SERVER`는 소속 서버, `MESSAGE`는 읽을 수 있는 채팅·DM 한 건이다. |
+| `target_id` | 해당 회원, 서버 또는 메시지 ID. 음성방 참여자 ID를 보낼 때만 생략한다. |
+| `target_participant_id` | `USER`의 `PARTY_VOICE` 또는 `SERVER_VOICE`에서만 `target_id` 대신 보낼 수 있다. 둘 다 보내거나 둘 다 빠지면 422다. 서버가 해당 방의 그 참여 이력과 신고자의 동석을 확인하고 회원 ID를 찾는다. 게스트·다른 방·동석하지 않은 참여자는 404, 본인은 422다. |
+| `reason_code` | 아래 대상별 코드 한 개를 보낸다. |
+| `description` | 선택 문자열. 유니코드 코드 포인트 500개까지 허용한다. `OTHER`이면 공백 외의 글자가 필요하다. |
+| `context_type` | 계정의 기본값은 `PROFILE`이다. 서버 자체는 생략하거나 `SERVER`를 보낸다. 메시지에는 경로와 방·채널 ID를 보내지 않는다. |
+| `context_room_id` | 계정 신고 중 `PARTY_VOICE`와 `SERVER_VOICE`일 때만 필수다. 두 회원의 방 참여 시간이 겹쳐야 한다. 서버 음성 채널은 방에서 채널과 서버를 찾고 읽기 권한도 확인한다. |
+| `context_channel_id` | 계정 신고 중 `SERVER_CHAT`과 `DM`일 때만 필수다. 두 회원 모두 읽을 수 있는 해당 유형의 채널이어야 한다. |
+
+| 대상 | 허용하는 사유 |
+|---|---|
+| USER | `ABUSIVE_LANGUAGE`, `HARASSMENT`, `HATE_SPEECH`, `SEXUAL_HARASSMENT`, `THREAT`, `IMPERSONATION`, `DISRUPTIVE_BEHAVIOR`, `OTHER` |
+| SERVER | `ILLEGAL_ACTIVITY`, `HATE_SPEECH`, `SEXUAL_CONTENT`, `SCAM`, `INAPPROPRIATE_CONTENT`, `OTHER` |
+| MESSAGE | `ABUSIVE_LANGUAGE`, `HATE_SPEECH`, `SEXUAL_CONTENT`, `SPAM`, `SCAM`, `PRIVACY_VIOLATION`, `THREAT`, `OTHER` |
+
+- [201 응답](../../contracts/report/create.response.json)은 `report_id`와 접수 시각 `created_at`(UTC)만 반환한다. 신고자와 접수·만료 시각은 서버에서 정한다. 음성·자막은 수집하지 않는다.
+- [공통 오류](overview.md#5-에러-코드) 중 미로그인·게스트는 401 `LOGIN_REQUIRED`, 정의되지 않은 필드, 잘못된 입력과 본인 계정 신고는 422 `INVALID_REQUEST`다. 없는 대상, 삭제된 글, 읽지 못하는 글, 확인할 수 없는 참여 관계는 404 `NOT_FOUND`로 통일한다.
+- `expected_user_id`와 요청 시점의 세션 회원이 다르면 대상을 조회하거나 신고를 저장하지 않고 403 `FORBIDDEN`을 반환한다. 웹은 계정 변경을 알리고 이전 신고의 재전송을 막는다. 현재 계정에서 대상을 다시 선택해야 한다.
+- 음성 신고는 참여자 번호로 보낸 경우에도 확인된 회원 번호로 집계한다. 같은 회원이 같은 계정 또는 서버를 같은 사유로 10분 안에 다시 신고하면 409 `REPORT_DUPLICATE`다. 같은 글은 사유를 바꿔도 기존 신고가 만료될 때까지 신고자당 한 번만 접수한다(중복 409). 다른 회원의 신고는 별도로 처리한다. 중복이 아닌 요청도 최근 60분에 이미 10건을 접수했다면 429 `TOO_MANY_REQUESTS`다. 정확히 10분·60분 전의 행은 각 계산에서 빠진다. 실패 요청은 횟수에 넣지 않는다.
+- 메시지 신고는 원문, 작성자 ID, 채널과 서버, 발생 경로를 서버에서 확인한다. 클라이언트는 이 값을 지정할 수 없다. 삭제가 먼저 반영된 메시지는 404다. 신고가 먼저 접수되면 원본 메시지나 채널이 삭제돼도 해당 글 한 건의 원문과 작성자 ID를 신고 내역에 별도로 보관한다. 응답에는 이 정보를 싣지 않는다.
+- 접수 후 90일(2,160시간)에 만료되고 매일 오전 3시(한국 시간)에 만료된 내역을 삭제한다. 같은 회원이 같은 글을 다시 신고하면 다음 정리 전이라도 이미 만료된 해당 신고를 지우고 새로 접수할 수 있다. 이때도 원본과 접근 권한을 다시 확인한다.
+- [설계와 한계](../features/reports/design.md) · 운영자 조회와 처리 상태 변경(R117·R118)은 여전히 501이다.
 
 ## 12. AI 에이전트
 
@@ -373,7 +425,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `voice_sample: false`여도 기본 음성으로 입장한다. 클라이언트는 `voice_sample_id`를 생략하고 서버는 함께 받은 ID도 무시한다. 샘플 조회나 복제를 시작하지 않는다. [기본 음성 초대 입장 예시](../../contracts/room.invite.default-voice.request.json)
 - `transcript`는 대화 기록 저장 동의다. 거절해도(`false`) 입장할 수 있고 대화 기록은 저장하지 않는다.
 - `voice_sample: true`여도 샘플 ID가 없으면 기본 음성을 사용한다. 방 생성과 초대 입장은 아직 샘플 연결을 지원하지 않아, `voice_sample: true`와 샘플 ID를 함께 보내면 `422 VOICE_SAMPLE_INVALID`로 거절한다. 입장한 뒤 [목소리 연결 요청](voice-sample.md)으로 연결한다.
-- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v3"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
+- `POST /rooms`와 `POST /invites/{code}/join`은 `nickname`, `notice_version`(`"room-entry-v4"`), `terms_accepted`(`true`)도 전송. [생성 예시](../../contracts/room/create.request.json)
 - `POST /rooms`는 방 정보(`name`, `game`, `map`, `capacity`, `visibility`)를 함께 보내고, 응답에 `invite_url` 추가
 
 ### 초대 코드와 공개 파티
@@ -526,6 +578,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우. 이미 있는 용어면 생략할 때 전에 쓴 뜻을 남기고, 빈 글자를 보내면 지움
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
+- 화면에서 보던 방의 게임을 `game`으로 보내면, 그사이 방장이 게임을 바꾼 경우 `ROOM_GAME_CHANGED`
 
 `POST /rooms/{room_id}/glossary/preview` 요청
 
@@ -726,7 +779,6 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 **멤버 · 역할**
 
 - 자기보다 높은 역할은 수정·부여 불가
-- 서버 권한과 채널 권한이 다를 때의 우선순위
 
 **채팅 · 파일**
 
@@ -753,7 +805,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **신고 · 제재**
 
-- 음성 발언 신고 시 근거 보관 범위 (원음·전문 미저장 원칙과 충돌)
+- [계정 신고](#report-create)에 음성 발언의 발생 경로를 기록한다. 음성과 인식 결과를 수집하지 않는다. 메시지 신고의 [원문 보관 기준](#report-create)과 별개로 운영자 검토 절차는 미정이다.
 - 모든 제재는 감사 로그에 기록
 
 **AI 에이전트**

@@ -17,6 +17,7 @@ const check = {
   expiresAt: Date.now() + 30 * 60_000,
 };
 const room = "/api/v1/rooms/r_7";
+const playing = (game: string) => ({ game }) as typeof initial.room;
 let replies: Record<string, () => Response>;
 const server = vi.fn(async (url: string, init: RequestInit) => {
   void init;
@@ -45,6 +46,7 @@ beforeEach(() => {
   useRoomSession.setState({
     ...initial,
     mySettings: { listenLang: "zh" } as RoomSettings,
+    room: playing("pubg"),
   });
 });
 afterEach(() => {
@@ -110,6 +112,7 @@ test("뜻을 고르면 청자가 들은 언어의 번역을 만들어 저장한�
         source_lang: "ko",
         meaning: "체력이 거의 없음",
         translations: { zh: "残血" },
+        all_games: false,
         created_by: "p_1",
       }),
   };
@@ -134,12 +137,70 @@ test("뜻을 고르면 청자가 들은 언어의 번역을 만들어 저장한�
         ...term,
         translations: { zh: "残血" },
         old_translations: { en: "low HP" },
+        game: "pubg",
       },
     ],
   ]);
   press("확인");
   expect(useRoomSession.getState().utteranceChecks).toEqual([]);
   expect(screen.queryByText("통역 확인 요청이 왔어요")).toBeNull();
+});
+
+test("고치는 사이 방의 게임이 바뀌면 한 번 알린 뒤에 지금 게임의 용어로 저장한다", async () => {
+  replies = {
+    "/glossary/preview": () =>
+      Response.json({
+        translations: { zh: "残血" },
+        old_translations: {},
+        old_meaning: null,
+      }),
+    "/glossary": refused("ROOM_GAME_CHANGED", 409),
+  };
+  useRoomSession.setState({ utteranceChecks: [check] });
+  show();
+  press("뜻 고치기");
+  act(() => useRoomSession.setState({ room: playing("valorant") }));
+  press("이 뜻으로 바꾸기");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "방의 게임이 바뀌어 저장하지 않았어요.",
+  );
+  press("이 뜻으로 바꾸기");
+  await vi.waitFor(() => expect(sent()).toHaveLength(4));
+  expect([sent()[1][1], sent()[3][1]]).toEqual([
+    expect.objectContaining({ game: "pubg" }),
+    expect.objectContaining({ game: "valorant" }),
+  ]);
+});
+
+test("다른 이유로 실패한 사이 게임이 바뀌었으면 다시 눌러도 알리기 전에는 새 게임에 저장하지 않는다", async () => {
+  replies = { "/glossary/preview": refused("AI_FAILED", 502) };
+  useRoomSession.setState({ utteranceChecks: [check] });
+  show();
+  press("뜻 고치기");
+  act(() => useRoomSession.setState({ room: playing("valorant") }));
+  press("이 뜻으로 바꾸기");
+  await screen.findByRole("alert");
+
+  replies = {
+    "/glossary/preview": () =>
+      Response.json({
+        translations: { zh: "残血" },
+        old_translations: {},
+        old_meaning: null,
+      }),
+    "/glossary": refused("INTERNAL_ERROR", 500),
+  };
+  press("이 뜻으로 바꾸기");
+  await vi.waitFor(() => expect(sent()).toHaveLength(3));
+  await vi.waitFor(() =>
+    expect(button("이 뜻으로 바꾸기")).toHaveProperty("disabled", false),
+  );
+  press("이 뜻으로 바꾸기");
+  await vi.waitFor(() => expect(sent()).toHaveLength(5));
+  expect([sent()[2][1], sent()[4][1]]).toEqual([
+    expect.objectContaining({ game: "pubg" }),
+    expect.objectContaining({ game: "pubg" }),
+  ]);
 });
 
 test("후보에 없는 말과 뜻은 직접 적고, 빈칸이면 보내지 않는다", async () => {

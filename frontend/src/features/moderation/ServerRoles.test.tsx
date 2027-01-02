@@ -159,8 +159,11 @@ test("삭제 권한을 잃으면 재조회 후 변경 버튼이 사라진다", a
   expect(screen.queryByRole("button", { name: "역할 만들기" })).toBeNull();
 });
 
-test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", async () => {
-  const updated = { ...first, create_invites: true };
+test.each([
+  ["초대하기", "create_invites"],
+  ["용어집 관리", "manage_glossary"],
+])("%s만 켜면 그 권한만 보내고 역할에 표시한다", async (name, field) => {
+  const updated = { ...first, [field]: true };
   const transport = setup()
     .mockResolvedValueOnce(Response.json(members))
     .mockResolvedValueOnce(Response.json(list))
@@ -171,11 +174,11 @@ test("초대하기만 켜면 그 권한만 보내고 역할에 표시한다", as
     );
   render(<App />);
   fireEvent.click(await action("운영진 수정"));
-  fireEvent.click(screen.getByRole("checkbox", { name: "초대하기" }));
+  fireEvent.click(screen.getByRole("checkbox", { name }));
   fireEvent.click(await action("저장"));
-  await screen.findByText("멤버 관리 · 초대하기");
+  await screen.findByText("멤버 관리 · " + name);
   expect(JSON.parse(String(transport.mock.calls[2][1]?.body))).toEqual({
-    create_invites: true,
+    [field]: true,
   });
 });
 

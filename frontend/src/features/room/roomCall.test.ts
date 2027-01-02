@@ -95,6 +95,7 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
   const setParticipants = vi.fn();
   const leave = vi.fn();
   vi.mocked(createLiveCall).mockReturnValue({
+    collectVoice: vi.fn(),
     join,
     setParticipants,
     setMicrophone: vi.fn(),

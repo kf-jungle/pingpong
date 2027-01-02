@@ -55,8 +55,8 @@
 | P0 | S→C | `participant.joined` | 참여자 입장 | `participant`, `count` | 방 전체 |
 | P0 | S→C | `participant.left` | 참여자 퇴장, 내보내기 | `participant_id`, `count`, `reason` | 방 전체 (내보낸 사람 포함) |
 | P0 | S→C | `participant.updated` | 참여자 정보 변경 | `participant`, `count` | 방 전체 |
-| P0 | S→C | `room.updated` | 방장 승계, 공개 범위 변경. P1에서 게임·맵 변경, 권한 범위 변경 추가 | `room` | 방 전체 |
-| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제 | `action`, `term` | 방 전체 |
+| P0 | S→C | `room.updated` | 방장 승계, 공개 범위·게임·맵 변경. P1에서 권한 범위 변경 추가 | `room` | 방 전체 |
+| P0 | S→C | `glossary.updated` | 방 용어 등록·교정·삭제, 용어집 불러오기 | `action`, `term` | 방 전체 |
 | P0 | S→C | `interpretation.status` | 통역 장애·복구 | `state`, `stage` | 영향받는 사람 |
 | P0 | S→C | `voice_clone.status` | 목소리 복제 상태 변경 | `voice_sample_id`, `state`, `attempt`, `reason` | 본인 |
 | P1 | S→C | `utterance.reported` | 청자가 내 발화의 통역 확인을 요청 | `utterance_id`, `lang`, `source_lang`, `source_text`, `back_translation`, `expires_at`, `terms` | 화자 |
@@ -104,12 +104,12 @@
 |---|---|---|---|---|
 | `room` | `Room` | O | 변경 후의 방 정보 | 명세 |
 
-**용어 변경**. `action`은 `upsert`(등록·교정) 또는 `delete`(기본 용어로 복귀). 다음 발화부터 적용.
+**용어 변경**. `action`은 `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(용어집을 불러와 여러 용어가 바뀜) 중 하나. 다음 발화부터 적용. 게임을 바꿔 숨거나 다시 보이는 용어는 이 이벤트 없이 `room.updated`로만 알린다. 화면은 `game`이 달라졌으면 `GET /rooms/{room_id}/glossary`를 다시 부른다.
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
-| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀) | 명세 |
-| `term` | `Term` | O | 대상 용어. 필드는 아래 예시와 같음 | 명세 |
+| `action` | string | O | `upsert`(등록·교정), `delete`(기본 용어로 복귀), `reload`(목록을 다시 읽어야 함) | 명세 |
+| `term` | `Term` 또는 null | O | 대상 용어. 필드는 아래 예시와 같음. [`reload`](../../contracts/websocket/glossary.updated.reload.json)면 `null` | 명세 |
 
 ```json
 {
@@ -125,6 +125,7 @@
         "en": "one shot",
         "zh": "残血"
       },
+      "all_games": false,
       "created_by": "p_1"
     }
   }
@@ -329,6 +330,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `client.command_result` | `ok` | boolean | O | 실행 성공 여부 | 명세 |
 | `client.command_result` | `values` | object 또는 null | O | 실행 결과 값. 명령마다 다름 | 명세 |
 | `client.command_result` | `code` | string 또는 null | O | 실패했을 때의 에러 코드 | 명세 |
+| `client.command_result` | `read_aloud` | boolean | X | 끝난 결과를 소리로 들을지. 기기마다 정하며, 보내지 않으면 `true`. 질문과 실패는 이 값과 관계없이 들려줌 | 현재 구현 |
 
 명령마다 다른 `values`와 `args`의 필드는 아래 명령별 표에 있다.
 
@@ -398,15 +400,16 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `args.target_participant_id` | string | O | 음량을 바꿀 참여자 ID | 명세 |
-| `args.mode` | string | O | `scale`(지금 음량에 대한 비율). 다른 값은 미정 | 명세 |
-| `args.value` | integer | O | `scale`이면 비율(%). 50이면 절반 | 명세 |
+| `args.mode` | string | O | `scale`(지금 음량에 대한 비율), `set`(정한 음량으로 맞춤) | 현재 구현 |
+| `args.value` | integer | O | `scale`이면 비율(%). 50이면 절반. `set`이면 바꾼 뒤의 음량(%) | 현재 구현 |
 
-`client.command_result`의 `values`
+`client.command_result`와 `agent.reply`의 `values`
 
 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|
 | `values.before` | integer | O | 변경 전 음량 | 명세 |
 | `values.after` | integer | O | 변경 후 음량 | 명세 |
+| `values.muted` | boolean | X | 그 사람을 음소거해 두었는지. 음량을 바꿔도 음소거는 풀리지 않는다. 없으면 `false`. `client.command_result`에만 있다 | 현재 구현 |
 
 ```json
 [
@@ -429,15 +432,42 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
       "ok": true,
       "values": {
         "before": 80,
-        "after": 40
+        "after": 40,
+        "muted": false
       },
-      "code": null
+      "code": null,
+      "read_aloud": true
     }
   }
 ]
 ```
 
-**원음 청취 전환**: "일본어 원음도 같이 들려줘"
+**팀원 한 명 음소거**: "3번 잠깐 뮤트해 줘"
+
+`client.command`의 `args`
+
+| 필드 | 타입 | 필수 | 설명 | 구분 |
+|---|---|---|---|---|
+| `args.target_participant_id` | string | O | 소리를 끄거나 켤 참여자 ID | 현재 구현 |
+| `args.muted` | boolean | O | 음소거하면 `true`, 해제하면 `false` | 현재 구현 |
+
+정해 둔 음량은 바꾸지 않는다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
+```json
+{
+  "type": "client.command",
+  "data": {
+    "command_id": "cmd_3",
+    "name": "set_muted",
+    "args": {
+      "target_participant_id": "p_2",
+      "muted": true
+    }
+  }
+}
+```
+
+**원음 청취 전환**: "알렉스 원음도 같이 들려줘"
 
 `client.command`의 `args`
 
@@ -446,6 +476,8 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `args.lang` | string | O | 원음을 들을 언어 | 명세 |
 | `args.on` | boolean | O | 원음 청취 여부 | 명세 |
 
+사람을 말한 명령도 서버가 그 사람의 언어로 바꿔 보낸다. `client.command_result`와 `agent.reply`의 `values`는 `null`이다.
+
 ```json
 {
   "type": "client.command",
@@ -453,7 +485,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
     "command_id": "cmd_4",
     "name": "set_original_audio",
     "args": {
-      "lang": "ja",
+      "lang": "en",
       "on": true
     }
   }

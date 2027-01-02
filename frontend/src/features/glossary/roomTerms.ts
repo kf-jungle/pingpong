@@ -14,6 +14,10 @@ export type RoomTermInput = {
   translations: Record<string, string>;
   /** 화면에서 보고 있던 번역. 보내면 그사이 다른 사람이 고친 용어를 덮어쓰지 않는다. */
   oldTranslations: Record<string, string>;
+  /** 모든 게임에서 쓸지. 보내지 않으면 새 용어는 지금 게임에서만 쓰고, 있던 용어는 그대로 둔다. */
+  allGames?: boolean;
+  /** 화면에서 보고 있던 방의 게임. 그사이 바뀌었으면 서버가 저장하지 않는다. */
+  game: string;
 };
 
 export const roomTermsKey = (roomId: string) => ["room-terms", roomId];
@@ -46,6 +50,8 @@ export function saveRoomTerm(session: RoomTermSession, term: RoomTermInput) {
       meaning: term.meaning,
       translations: term.translations,
       old_translations: term.oldTranslations,
+      all_games: term.allGames,
+      game: term.game,
     },
   });
 }
@@ -139,7 +145,7 @@ export function deleteRoomTerm(
   });
 }
 
-const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
+export const roomEnded = "방 연결이 끝났어요. 초대 코드로 다시 들어와 주세요.";
 
 export function previewErrorMessage(error: unknown): string {
   if (aiLimitReached(error))
@@ -148,6 +154,9 @@ export function previewErrorMessage(error: unknown): string {
     ? roomEnded
     : "번역을 만들지 못했어요. 지금 쓰는 번역은 그대로예요. 다시 시도해 주세요.";
 }
+
+export const roomGameChanged = (error: unknown) =>
+  error instanceof ApiError && error.code === "ROOM_GAME_CHANGED";
 
 export const utteranceExpired = (error: unknown) =>
   error instanceof ApiError && error.code === "UTTERANCE_EXPIRED";
@@ -167,6 +176,8 @@ export function deleteErrorMessage(error: unknown): string {
       return "등록한 사람이나 방장만 지울 수 있어요.";
     case "NOT_FOUND":
       return "이미 지워진 용어예요.";
+    case "ROOM_GAME_CHANGED":
+      return "방의 게임이 바뀌어 지우지 않았어요. 그 게임으로 돌아오면 지울 수 있어요.";
     case "ROOM_TOKEN_INVALID":
       return roomEnded;
     case "INTERNAL_ERROR":
@@ -180,6 +191,8 @@ export function saveErrorMessage(error: unknown): string {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "TERM_CONFLICT":
       return "다른 사람이 먼저 고치거나 지웠어요. 지금 번역을 확인하고 다시 저장해 주세요.";
+    case "ROOM_GAME_CHANGED":
+      return "방의 게임이 바뀌어 저장하지 않았어요. 지금 게임에서 쓸 용어가 맞으면 다시 저장해 주세요.";
     case "INVALID_REQUEST":
       return "용어와 번역을 다시 확인해 주세요.";
     case "ROOM_TOKEN_INVALID":

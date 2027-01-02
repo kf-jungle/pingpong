@@ -41,6 +41,8 @@ import { buildRoomWsUrl, type WebSocketLike } from "./roomSocket";
 import * as departure from "./departure";
 import * as roomTerms from "../glossary/roomTerms";
 import { RoomGlossary } from "../glossary/RoomGlossary";
+import { AgentReplyNotice } from "../agent/AgentReplyNotice";
+import { setReadAloud } from "../agent/readAloud";
 
 function loadContract(relativePath: string): string {
   return readFileSync(
@@ -117,9 +119,14 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "room.updated.json",
     "participant.updated.json",
     "glossary.updated.json",
+    "glossary.updated.reload.json",
     "interpretation.status.json",
     "voice_clone.status.json",
     "utterance.reported.json",
+    "client.command.json",
+    "client.command.mute.json",
+    "client.command.original.json",
+    "agent.reply.json",
   ]) {
     expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
   }
@@ -870,7 +877,13 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RoomRealtime />
-        <RoomGlossary session={session} speakLang="ko" game="pubg" map={null} />
+        <RoomGlossary
+          session={session}
+          speakLang="ko"
+          game="pubg"
+          map={null}
+          host
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -889,6 +902,14 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
   });
   expect(reads()).toBe(2);
 
+  // 용어집을 통째로 불러왔을 때도 다시 읽는다.
+  await act(async () => {
+    sockets[0].emitMessage(
+      loadContract("websocket/glossary.updated.reload.json"),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(reads()).toBe(3);
   await act(async () => {
     sockets[0].emitClose(1006);
     await vi.advanceTimersByTimeAsync(1000);
@@ -896,7 +917,28 @@ test("다른 사람이 용어를 바꾸거나 연결이 끊겼다 돌아오면 �
     sockets[1].emitMessage(auth);
     await vi.advanceTimersByTimeAsync(5);
   });
-  expect(reads()).toBe(3);
+  expect(reads()).toBe(4);
+
+  // 게임이 바뀌면 숨거나 다시 보이는 용어가 있다.
+  const { room } = useRoomSession.getState();
+  await act(async () => {
+    sockets[1].emitMessage(
+      JSON.stringify({
+        type: "room.updated",
+        data: {
+          room: {
+            ...JSON.parse(loadContract("room/detail.response.json")).room,
+            name: room!.name,
+            game: "valorant",
+            map: null,
+          },
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  expect(useRoomSession.getState().room?.game).toBe("valorant");
+  expect(reads()).toBe(5);
 });
 
 test("통역 확인 요청을 한 번만 쌓고, 방이 끝나면 대화 내용을 지운다", async () => {
@@ -921,6 +963,171 @@ test("통역 확인 요청을 한 번만 쌓고, 방이 끝나면 대화 내용�
   expect(texts()).toHaveLength(1);
   disconnectRoomSession();
   expect(texts()).toEqual([]);
+});
+
+async function startCommands() {
+  const { sockets } = startEntry();
+  await act(async () => {
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(loadContract("websocket/auth.ok.json"));
+    await vi.advanceTimersByTimeAsync(5);
+  });
+  return {
+    socket: sockets[0],
+    // 첫 메시지는 인증이다.
+    results: () =>
+      sockets[0].sent.slice(1).map((sent) => JSON.parse(sent) as unknown),
+  };
+}
+
+test("음성 명령으로 음량을 바꾸고 결과를 돌려주며, 같은 명령은 한 번만 실행한다", async () => {
+  const { socket, results } = await startCommands();
+  const command = loadContract("websocket/client.command.json");
+  const result = JSON.parse(
+    loadContract("websocket/client.command_result.json"),
+  ) as unknown;
+  setRoomParticipantVolume("p_2", 80);
+
+  act(() => {
+    socket.emitMessage(command);
+    socket.emitMessage(command);
+  });
+
+  expect(useRoomSession.getState().participantVolumes.p_2).toBe(40);
+  expect(results()).toEqual([result, result]);
+});
+
+test("정한 음량으로 맞추는 명령을 실행하고, 방에 없는 사람은 바꾸지 않는다", async () => {
+  const { socket, results } = await startCommands();
+  const command = loadContract("websocket/client.command.json");
+  setRoomParticipantVolume("p_2", 40);
+
+  act(() => {
+    socket.emitMessage(
+      command.replace('"scale"', '"set"').replace("50", "100"),
+    );
+    socket.emitMessage(
+      command.replace("cmd_2", "cmd_3").replace('"p_2"', '"p_9"'),
+    );
+  });
+
+  expect(useRoomSession.getState().participantVolumes).toEqual({ p_2: 100 });
+  expect(results()).toMatchObject([
+    { data: { ok: true, values: { before: 40, after: 100 }, code: null } },
+    {
+      data: {
+        command_id: "cmd_3",
+        ok: false,
+        values: null,
+        code: "NOT_FOUND",
+      },
+    },
+  ]);
+});
+
+test("음성 명령으로 음소거하고, 해제하면 원래 음량으로 돌아온다", async () => {
+  const { socket, results } = await startCommands();
+  const mute = loadContract("websocket/client.command.mute.json");
+  setRoomParticipantVolume("p_2", 80);
+
+  act(() => socket.emitMessage(mute));
+  expect(useRoomSession.getState().mutedParticipants).toEqual(["p_2"]);
+
+  act(() => {
+    // 음량을 바꿔도 음소거는 풀리지 않으므로 그렇다고 함께 알린다.
+    socket.emitMessage(loadContract("websocket/client.command.json"));
+    socket.emitMessage(mute.replace("cmd_3", "cmd_4").replace("true", "false"));
+    socket.emitMessage(
+      mute.replace("cmd_3", "cmd_5").replace('"p_2"', '"p_9"'),
+    );
+  });
+
+  expect(useRoomSession.getState().mutedParticipants).toEqual([]);
+  expect(useRoomSession.getState().participantVolumes.p_2).toBe(40);
+  expect(results()).toMatchObject([
+    { data: { command_id: "cmd_3", ok: true, values: null, code: null } },
+    { data: { values: { before: 80, after: 40, muted: true } } },
+    { data: { command_id: "cmd_4", ok: true, values: null, code: null } },
+    { data: { command_id: "cmd_5", ok: false, code: "NOT_FOUND" } },
+  ]);
+});
+
+test("음성 명령으로 통역해서 듣는 언어의 원음을 함께 듣고 끈다", async () => {
+  const { socket, results } = await startCommands();
+  const play = loadContract("websocket/client.command.original.json");
+  const volumes = () => roomCall.useRoomCall.getState().originalVolumes;
+
+  act(() => socket.emitMessage(play));
+  expect(volumes()).toEqual({ en: 30 });
+
+  act(() =>
+    socket.emitMessage(play.replace("cmd_4", "cmd_5").replace("true", "false")),
+  );
+  expect(volumes()).toEqual({ en: 0 });
+  expect(results()).toMatchObject([
+    { data: { command_id: "cmd_4", ok: true, values: null, code: null } },
+    { data: { command_id: "cmd_5", ok: true, values: null, code: null } },
+  ]);
+});
+
+test("원음만 듣는 중이면 원음 명령을 실행하지 않고 그렇다고 알린다", async () => {
+  const { socket, results } = await startCommands();
+  const { useRoomCall } = roomCall;
+  useRoomCall.setState({ originalOnly: true, originalVolumes: { en: 40 } });
+
+  act(() =>
+    socket.emitMessage(
+      loadContract("websocket/client.command.original.json").replace(
+        "true",
+        "false",
+      ),
+    ),
+  );
+
+  expect(useRoomCall.getState().originalVolumes).toEqual({ en: 40 });
+  expect(results()).toMatchObject([
+    { data: { ok: false, values: null, code: "INVALID_REQUEST" } },
+  ]);
+  useRoomCall.setState({ originalOnly: false, originalVolumes: {} });
+});
+
+test("결과를 소리로 듣지 않기로 하면 서버에 함께 알린다", async () => {
+  const { socket, results } = await startCommands();
+  setReadAloud(false);
+  try {
+    act(() =>
+      socket.emitMessage(loadContract("websocket/client.command.json")),
+    );
+  } finally {
+    setReadAloud(true);
+  }
+  expect(results()).toMatchObject([{ data: { read_aloud: false } }]);
+});
+
+test("핑퐁의 질문과 결과를 잠깐 보여 주고, 질문이 끝나면 지운다", async () => {
+  const { socket } = await startCommands();
+  render(<AgentReplyNotice />);
+  const reply = JSON.parse(loadContract("websocket/agent.reply.json")) as {
+    data: object;
+  };
+  const receive = (data: object) =>
+    act(() =>
+      socket.emitMessage(
+        JSON.stringify({ ...reply, data: { ...reply.data, ...data } }),
+      ),
+    );
+
+  receive({ state: "clarifying", text: "누구 소리를 줄일까요?", values: null });
+  expect(screen.getByRole("status").textContent).toBe("누구 소리를 줄일까요?");
+  receive({ command_id: "cmd_1", state: "cancelled", text: null });
+  expect(screen.getByRole("status").textContent).toBe("누구 소리를 줄일까요?");
+  receive({ state: "cancelled", code: "CONFIRM_EXPIRED", text: null });
+  expect(screen.getByRole("status").textContent).toBe("");
+
+  receive({});
+  expect(screen.getByRole("status").textContent).toBe("Jake 소리를 줄였어요.");
+  act(() => vi.advanceTimersByTime(6000));
+  expect(screen.getByRole("status").textContent).toBe("");
 });
 
 function startEntry(

@@ -23,35 +23,41 @@ import {
   AudioLines,
   UserPlus,
   Users,
-  Gamepad2,
   Languages,
   ChevronDown,
   House,
   PanelLeft,
   RotateCw,
 } from "lucide-react";
-import { gameName, languages, type RoomSession } from "./roomApi";
+import { gameName, languages, mapName, type RoomSession } from "./roomApi";
 import { LanguageChoice } from "./formFields";
 import "./currentRoom.css";
 
 import {
   connectRoomSession,
-  changeRoomVisibility,
+  changeRoom,
   leaveRoomSession,
   refreshRoomSession,
   issueRoomCode,
   useRoomSession,
 } from "./roomSession";
 import { useRoom, type Room } from "./useRoom";
-import { RoomVoice as RoomVoiceSettings } from "../voice/RoomVoice";
+import { enrollmentSeconds } from "../voice/speechSelection";
+import { useEnrollment } from "../voice/roomEnrollment";
+import {
+  RoomVoice as RoomVoiceSettings,
+  VoicePreference,
+} from "../voice/RoomVoice";
 import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry, ShareNotice } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomGame } from "./RoomGame";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
+import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
 import { RoomShares, ShareDialog } from "./RoomShare";
@@ -761,19 +767,34 @@ export function RoomView({
   }
   const leaving = useRoomSession((s) => s.leaving);
   const leaveError = useRoomSession((s) => s.leaveError);
-  const changingVisibility = useRoomSession((s) => s.changingVisibility);
-  const visibilityError = useRoomSession((s) => s.visibilityError);
+  const changingRoom = useRoomSession((s) => s.changingRoom);
+  const changingVisibility = !!changingRoom && "visibility" in changingRoom;
+  const roomChangeError = useRoomSession((s) => s.roomChangeError);
   const host = room.hostId === room.myId;
   const alone = host && room.participants.length === 1;
   const consentEntry = useRoomConsentEntry("room");
   const cloneOn = useRoomSession(
     (s) => s.mySettings?.voiceCloneOn && s.voiceCloneStatus?.state !== "failed",
   );
-  const cloneLabel = consentEntry?.consent.voiceEnrollment
-    ? cloneOn
-      ? "복제 켜짐"
-      : "복제 꺼짐"
-    : undefined;
+  const enrollment = useEnrollment((s) => s.phase);
+  const enrollmentIssue = useEnrollment((s) => s.issue);
+  const collected = useEnrollment((s) => s.seconds);
+  const cloneLabel =
+    enrollment === "starting"
+      ? "등록 시작 중"
+      : enrollment === "collecting"
+        ? `${call.mic ? "목소리 수집 중" : "수집 일시정지"} ${collected.toFixed(1)}/${enrollmentSeconds}초`
+        : enrollment === "preparing"
+          ? "복제 준비 중"
+          : enrollment === "stopping"
+            ? "등록 취소 중"
+            : enrollmentIssue
+              ? "등록 확인"
+              : consentEntry?.consent.voiceEnrollment
+                ? cloneOn
+                  ? "내 목소리 사용 중"
+                  : "복제 꺼짐"
+                : undefined;
   const canEditConsent = !!session && session === current && !!consentEntry;
   const canInvite = host && !!room.invite && !!session;
 
@@ -860,12 +881,12 @@ export function RoomView({
                 </small>
                 <button
                   type="button"
-                  disabled={leaving || changingVisibility}
+                  disabled={leaving || !!changingRoom}
                   onClick={() =>
-                    void changeRoomVisibility(
-                      session,
-                      room.visibility === "public" ? "private" : "public",
-                    )
+                    void changeRoom(session, {
+                      visibility:
+                        room.visibility === "public" ? "private" : "public",
+                    })
                   }
                 >
                   {changingVisibility
@@ -874,7 +895,9 @@ export function RoomView({
                       ? "비공개로 변경"
                       : "공개로 변경"}
                 </button>
-                {visibilityError && <p role="alert">{visibilityError}</p>}
+                {roomChangeError && "visibility" in roomChangeError.change && (
+                  <p role="alert">{roomChangeError.message}</p>
+                )}
               </>
             )}
           </section>
@@ -899,6 +922,7 @@ export function RoomView({
         <button type="button" onClick={() => setPanel("glossary")}>
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
+        {session && <ReadAloudSwitch />}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
           조절할 수 있어요.
@@ -912,6 +936,7 @@ export function RoomView({
             speakLang={room.speakLang}
             game={room.game}
             map={room.map}
+            host={host}
           />
         </RoomDialog>
       )
@@ -919,7 +944,10 @@ export function RoomView({
       canEditConsent && (
         <RoomDialog title="내 목소리" close={close}>
           <RoomVoiceSettings />
-          <Link to="/screens/voice-enroll">목소리 등록 및 샘플 관리</Link>
+          {enrollment === "idle" && <VoicePreference />}
+          {enrollment === "idle" && (
+            <Link to="/screens/voice-enroll">직접 녹음 및 샘플 관리</Link>
+          )}
         </RoomDialog>
       )
     ) : panel === "consent" ? (
@@ -1290,7 +1318,7 @@ export function RoomView({
           {members.length > 0 && (
             <Members room={room} participants={members} compact call={call} />
           )}
-          {room.map && <p>{room.map}</p>}
+          {room.map && <p>{mapName(room.game, room.map)}</p>}
           {session && !import.meta.env.DEV && (
             <Link to="/screens/friend-requests" className="cr-friend-request">
               <UserPlus size={17} aria-hidden="true" />
@@ -1328,10 +1356,7 @@ export function RoomView({
                 <Count room={room} />
               </small>
             )}
-            <small className="cr-game">
-              <Gamepad2 size={18} aria-hidden="true" />
-              {gameName(room.game)}
-            </small>
+            <RoomGame session={session} room={room} />
           </div>
           {canInvite && (
             <HostInvite
@@ -1406,6 +1431,9 @@ export function RoomView({
             {leave}
           </div>
         </header>
+        {(enrollment !== "idle" || cloneOn) && (
+          <small className="cr-voice-mobile">{cloneLabel}</small>
+        )}
         {!preview && <RoomStatusBanner />}
         {alerts}
         {members.length > 0 && (
