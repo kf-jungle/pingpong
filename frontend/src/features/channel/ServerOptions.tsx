@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMember } from "../account/account";
 import { Choice } from "../room/formFields";
 import { games } from "../room/roomApi";
 import { Retry } from "./Retry";
+import { ServerCopy } from "./ServerCopy";
 import {
   maxNameLength,
   serverError,
@@ -40,7 +41,12 @@ export function ServerOptions() {
     );
   if (data.server.ownerUserId !== member.userId)
     return <p className="web-empty">이 설정은 서버 소유자만 바꿀 수 있어요.</p>;
-  return <Options key={data.server.serverId} server={data.server} />;
+  return (
+    <Fragment key={data.server.serverId}>
+      <Options server={data.server} />
+      <ServerCopy serverId={data.server.serverId} />
+    </Fragment>
+  );
 }
 
 function Options({ server }: { server: Server }) {

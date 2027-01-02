@@ -130,6 +130,11 @@ export function createServer(body: { name: string; template: ServerTemplate }) {
   return request("R052", server, { body });
 }
 
+/** 카테고리와 채널 구성만 복사한 새 서버를 만든다. */
+export function copyServer(serverId: string, body: { name: string }) {
+  return request("R067", server, { params: { server_id: serverId }, body });
+}
+
 export function createCategory(serverId: string, body: { name: string }) {
   return request("R055", category, { params: { server_id: serverId }, body });
 }

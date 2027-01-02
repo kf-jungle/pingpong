@@ -105,13 +105,20 @@ class ServerController {
                     """
                     **우선순위:** P1 · **인증:** Owner
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 대화, 멤버, 초대, 역할은 복사하지 않는다. 복사한 뒤에는 두 서버가 서로 영향을 주지 않는다.
+                    - 새 서버는 비공개이고 대표 게임이 없다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "201", description = "새 서버", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 소유자가 아니거나 없는 서버")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 서버 이름 규칙 위반")
     @PostMapping("/servers/{server_id}/clone")
-    void copy(@PathVariable("server_id") String serverId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.CREATED)
+    ServerResponse copy(
+            Authentication authentication,
+            @PathVariable("server_id") String serverId,
+            @Valid @RequestBody CopyServerRequest request) {
+        return servers.copy(authentication.getName(), serverId, request);
     }
 
     @Operation(

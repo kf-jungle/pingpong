@@ -346,10 +346,46 @@ test("저장하지 못하면 고친 값을 그대로 두고 대표 게임은 nul
   ).toBe(false);
 });
 
+test("소유자는 서버를 복사해 새 서버를 열고, 두 번 눌러도 하나만 만든다", async () => {
+  const copied = contract("clone.response");
+  answers["POST /servers/s_1/clone"] = () => {
+    answers["GET /servers"] = () =>
+      Response.json({ items: [...contract("list.response").items, copied] });
+    answers["GET /servers/s_3"] = () =>
+      Response.json({ ...detail, server: copied });
+    return Response.json(copied, { status: 201 });
+  };
+  setup(options);
+  const section = within(
+    await screen.findByRole("region", { name: "서버 복사" }),
+  );
+  section.getByText(/대화, 멤버, 초대 링크, 역할은 복사하지 않아요/);
+  fireEvent.click(
+    section.getByRole("button", { name: "이 구성으로 새 서버 만들기" }),
+  );
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "서버 복사" }),
+  );
+  fireEvent.change(dialog.getByLabelText("새 서버 이름"), {
+    target: { value: copied.name },
+  });
+  const submit = dialog.getByRole("button", { name: "만들기" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByRole("button", { name: copied.name });
+  expect(location.search).toContain("server_id=s_3");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // 설정 저장 요청은 함께 나가지 않는다.
+  expect(calls).toEqual([
+    ["POST /servers/s_1/clone", contract("clone.request")],
+  ]);
+});
+
 test("소유자가 아니면 설정을 바꾸는 칸을 보여 주지 않는다", async () => {
   setup(options, "u_2");
   await screen.findByText("이 설정은 서버 소유자만 바꿀 수 있어요.");
   expect(screen.queryByRole("form", { name: "서버 설정" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "서버 복사" })).toBeNull();
   // 멤버, 역할처럼 다른 설정으로 가는 길은 남긴다.
   expect(screen.getByRole("navigation", { name: "관련 화면" })).toBeTruthy();
 });

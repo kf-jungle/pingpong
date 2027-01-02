@@ -9,6 +9,7 @@ import com.pingpong.api.game.Games;
 import com.pingpong.api.profile.UserResponse;
 import com.pingpong.api.room.RoomLimits;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -36,18 +37,8 @@ class ServerService {
 
     @Transactional
     ServerResponse create(String userId, CreateServerRequest request) {
-        var name = validName(request.name());
-        var server =
-                jdbc.sql(
-                                "INSERT INTO servers AS s (name, owner_user_id) VALUES (:name, :user) RETURNING"
-                                        + SERVER_COLUMNS)
-                        .param("name", name)
-                        .param("user", userId)
-                        .query(ServerResponse.class)
-                        .single();
+        var server = insertServer(userId, validName(request.name()));
         var serverId = server.serverId();
-        // 주인도 명단에 있어야 커밋된다.
-        addMember(userId, serverId);
         if (request.template() != null) {
             for (var group : request.template().groups()) {
                 var categoryId =
@@ -60,6 +51,66 @@ class ServerService {
             }
         }
         return server;
+    }
+
+    /**
+     * 카테고리와 채널 구성만 새 서버로 옮긴다. 대화, 멤버, 초대, 역할은 원본에만 남는다.
+     *
+     * <p>옮기는 사이에 원본의 채널이 바뀌어도 한 시점의 구성을 복사한다.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    ServerResponse copy(String userId, String sourceId, CopyServerRequest request) {
+        requireOwner(userId, sourceId);
+        var server = insertServer(userId, validName(request.name()));
+        var serverId = server.serverId();
+        var copies = new HashMap<String, String>();
+        for (var category : categories(sourceId)) {
+            copies.put(
+                    category.categoryId(), insertCategory(serverId, category.name()).categoryId());
+        }
+        record Source(@Nullable String categoryId, String name, String type) {}
+        var channels =
+                jdbc.sql(
+                                """
+                                SELECT category_id, name, type FROM channels
+                                WHERE server_id = :server ORDER BY created_at, channel_id
+                                """)
+                        .param("server", sourceId)
+                        .query(Source.class)
+                        .list();
+        for (var channel : channels) {
+            insertChannel(
+                    serverId,
+                    copies.get(channel.categoryId()),
+                    channel.name(),
+                    ChannelType.valueOf(channel.type().toUpperCase(Locale.ROOT)));
+        }
+        return server;
+    }
+
+    private ServerResponse insertServer(String userId, String name) {
+        var server =
+                jdbc.sql(
+                                "INSERT INTO servers AS s (name, owner_user_id) VALUES (:name, :user) RETURNING"
+                                        + SERVER_COLUMNS)
+                        .param("name", name)
+                        .param("user", userId)
+                        .query(ServerResponse.class)
+                        .single();
+        // 주인도 명단에 있어야 커밋된다.
+        addMember(userId, server.serverId());
+        return server;
+    }
+
+    private List<CategoryResponse> categories(String serverId) {
+        return jdbc.sql(
+                        """
+                        SELECT category_id, name FROM channel_categories
+                        WHERE server_id = :server ORDER BY created_at, category_id
+                        """)
+                .param("server", serverId)
+                .query(CategoryResponse.class)
+                .list();
     }
 
     /** 보낸 값만 바꾼다. 비공개로 바꿔도 이미 들어온 멤버는 남는다. */
@@ -203,15 +254,7 @@ class ServerService {
                         .optional()
                         // 없는 서버도 같은 오류를 주어 있는지 알리지 않는다.
                         .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
-        var categories =
-                jdbc.sql(
-                                """
-                                SELECT category_id, name FROM channel_categories
-                                WHERE server_id = :server ORDER BY created_at, category_id
-                                """)
-                        .param("server", serverId)
-                        .query(CategoryResponse.class)
-                        .list();
+        var categories = categories(serverId);
         // 같은 읽기 트랜잭션에서 서버 전체 명단을 한 번에 읽는다. 미접속자는 정원과 언어에만 포함한다.
         record Seat(String channelId, int number, String nickname, Lang lang, boolean connected) {}
         var seats =

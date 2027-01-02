@@ -178,7 +178,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | DELETE | `/channels/{channel_id}` | 채널 삭제, 채널 초대 만료 | 권한 |
 | P1 | GET | `/channels/{channel_id}/permissions` | 채널 접근 권한 조회 | 권한 |
 | P1 | PUT | `/channels/{channel_id}/permissions` | 역할·사용자별 읽기, 쓰기, 접속, 발언 권한 설정 | 권한 |
-| P1 | POST | `/servers/{server_id}/clone` | 카테고리·채널 구성을 복사해 새 서버 생성 | Owner |
+| P1 | POST | `/servers/{server_id}/clone` | [카테고리·채널 구성을 복사해 새 서버 생성](#server-copy) | Owner |
 | P1 | PUT | `/servers/{server_id}/onboarding` | 이용 규칙·환영 문구 설정 | 권한 |
 | P1 | PATCH | `/servers/{server_id}` | [이름·대표 게임·공개 범위 수정](#public-servers) | Owner |
 | P1 | POST | `/servers/{server_id}/join` | [공개 서버 가입](#public-servers). 비공개이면 `NOT_FOUND` | User |
@@ -221,6 +221,18 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `official` | 공식 표시 |
 | `member_count` | 소유자를 포함한 멤버 수 |
 | `langs` | 멤버가 계정에 정한 말하기 언어. 쓰는 사람이 많은 순서이며 정한 사람이 없으면 빈 배열 |
+
+<a id="server-copy"></a>
+
+### 서버 복사 (P1)
+
+**R067** 소유자가 [새 서버 이름](../../contracts/server/clone.request.json)을 보낸다. 201과 [새 `Server`](../../contracts/server/clone.response.json)를 받는다. 채널은 `GET /servers/{server_id}`로 읽는다.
+
+- 카테고리와 채널의 이름, 종류, 순서를 복사한다. ID는 모두 새로 만든다.
+- 대화, 멤버, 초대, 역할은 복사하지 않는다. 새 서버는 비공개이고 대표 게임이 없다.
+- 복사한 뒤에는 어느 쪽을 바꿔도 다른 쪽에 영향이 없다.
+
+소유자가 아니거나 없는 서버이면 403 `FORBIDDEN`, 이름이 비었거나 26자를 넘으면 422 `INVALID_REQUEST`이고 아무것도 만들지 않는다.
 
 ## 7. 멤버 · 역할
 
