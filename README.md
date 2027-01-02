@@ -68,7 +68,7 @@ cd ai-worker
 uv run python scripts/fake_speech_server.py
 ```
 
-다른 터미널에서 워커를 켠다.
+다른 터미널에서 워커를 켠다. LiveKit 하나에 워커는 하나만 켠다. 두 개를 켜면 서로를 꺼진 워커로 보고 방에서 내보낸다.
 
 ```
 cd ai-worker
