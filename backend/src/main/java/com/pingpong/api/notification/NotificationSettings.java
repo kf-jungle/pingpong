@@ -22,15 +22,15 @@ class NotificationSettings {
     @Transactional(readOnly = true)
     public NotificationResponse read(String user) {
         // 서버 자체도 한 행으로 돌려주므로 빈 서버의 설정도 바꿀 수 있다.
-        var targets =
+        var candidates =
                 db.sql(
                                 """
                                 WITH visible AS (
-                                SELECT server_id,server_name,owner FROM server_member_access WHERE user_id=:u
+                                SELECT server_id,server_name FROM server_member_access WHERE user_id=:u
                                 ), targets AS (
                                 SELECT server_id,server_name,NULL::text AS channel_id,NULL::text AS channel_name,NULL::boolean AS can_write FROM visible
                                 UNION ALL
-                                SELECT server_id,server_name,c.channel_id,c.name,(c.type='text' OR owner) FROM visible JOIN channels c USING(server_id)
+                                SELECT server_id,server_name,c.channel_id,c.name,NULL::boolean FROM visible JOIN channels c USING(server_id)
                                 WHERE c.type IN ('text','announcement')
                                 )
                                 SELECT t.*,o.mode,coalesce(h.last_seq,0)::text AS latest_seq FROM targets t
@@ -42,6 +42,23 @@ class NotificationSettings {
                         .param("u", user)
                         .query(NotificationTarget.class)
                         .list();
+        // 채널 ID는 전역 고유하다. 목록을 읽은 뒤 권한을 한 번만 확인하고 읽기 거절은 응답에서 제외한다.
+        var readable = access.readableTextChannels(user);
+        var targets =
+                candidates.stream()
+                        .filter(t -> t.channelId() == null || readable.containsKey(t.channelId()))
+                        .map(t ->
+                                t.channelId() == null
+                                        ? t
+                                        : new NotificationTarget(
+                                                t.serverId(),
+                                                t.serverName(),
+                                                t.channelId(),
+                                                t.channelName(),
+                                                t.mode(),
+                                                t.latestSeq(),
+                                                readable.get(t.channelId())))
+                        .toList();
         return db.sql(
                         """
                         SELECT mode,mentions,allow_mentions_when_muted FROM notification_defaults WHERE user_id=?
