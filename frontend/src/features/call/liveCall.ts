@@ -452,6 +452,8 @@ export function createLiveCall(
           source: Track.Source.ScreenShare,
           name: "screen",
           screenShareEncoding: capture.encoding,
+          // 작은 화질을 함께 보내면 움직임이 많은 화면에서 초당 30프레임이 11~14로 떨어진다.
+          simulcast: false,
         });
       } catch (error) {
         await stopShare(mine);
