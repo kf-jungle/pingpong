@@ -52,7 +52,7 @@ import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
-import { CallBar, CallStatusRetry } from "./RoomCallBar";
+import { CallBar, CallStatusRetry, ShareNotice } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomGame } from "./RoomGame";
 import { RoomParticipants } from "./RoomParticipants";
@@ -60,6 +60,8 @@ import { InviteMessage } from "./InviteMessage";
 import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
+import { RoomShares, ShareDialog } from "./RoomShare";
+import { shareUnavailable } from "../call/screenShare";
 import { connectionLabels, interpretationLabels } from "../call/callLabels";
 import type { CallState } from "../call/liveCall";
 import { RoomStatusBanner } from "../call/RoomStatusBanner";
@@ -69,6 +71,7 @@ import {
   leaveRoomCall,
   setRoomMicrophone,
   startRoomSound,
+  stopRoomShare,
   useRoomCall,
 } from "./roomCall";
 import {
@@ -641,6 +644,7 @@ function RoomLanguageSettings({ room }: { room: Room }) {
 
 type Panel =
   | "language"
+  | "share"
   | "settings"
   | "glossary"
   | "voice"
@@ -703,6 +707,7 @@ export function RoomView({
       {settingsError && panel !== "language" && (
         <p role="alert">{settingsError}</p>
       )}
+      {panel !== "share" && <ShareNotice />}
     </>
   );
   const connected = voice?.connection === "connected";
@@ -858,6 +863,8 @@ export function RoomView({
       <RoomDialog title="통역 언어" close={close}>
         <RoomLanguageSettings room={room} />
       </RoomDialog>
+    ) : panel === "share" ? (
+      <ShareDialog close={close} />
     ) : panel === "settings" ? (
       <RoomDialog title="방 설정" close={close}>
         {session && !room.voiceChannel && (
@@ -918,7 +925,7 @@ export function RoomView({
         {session && <ReadAloudSwitch />}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
-          조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.
+          조절할 수 있어요.
         </small>
       </RoomDialog>
     ) : panel === "glossary" ? (
@@ -1026,6 +1033,15 @@ export function RoomView({
       online={!!preview || online}
       openSettings={session ? () => setPanel("settings") : undefined}
       restoreSound={voice?.soundBlocked ? startRoomSound : undefined}
+      sharing={!!voice?.sharing}
+      shareBlocked={
+        preview
+          ? "시연에서는 화면을 공유할 수 없어요."
+          : connected
+            ? shareUnavailable()
+            : "통화에 연결된 뒤 공유할 수 있어요."
+      }
+      toggleShare={voice?.sharing ? stopRoomShare : () => setPanel("share")}
     />
   );
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -1423,6 +1439,7 @@ export function RoomView({
         {members.length > 0 && (
           <Members room={room} participants={members} call={call} />
         )}
+        {!preview && <RoomShares room={room} />}
         {preview ? (
           <CallDemo call={call} change={change} room={room}>
             {waiting}

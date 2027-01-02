@@ -14,6 +14,7 @@ import {
   setOriginalAudio,
   setRoomInterpretationVolume,
   setRoomOriginalVolume,
+  startRoomShare,
   useRoomCall,
 } from "./roomCall";
 import {
@@ -103,6 +104,11 @@ async function startCall(resumedToken?: string, join = vi.fn()) {
     setParticipantVolumes: vi.fn(),
     setOriginalVolumes: vi.fn(),
     setListenLang: vi.fn(),
+    startShare: vi.fn(),
+    stopShare: vi.fn(),
+    watch: vi.fn(),
+    setScreen: vi.fn(),
+    setShareVolume: vi.fn(),
     startSound: vi.fn(),
     leave,
   });
@@ -765,4 +771,52 @@ test("음성 명령으로 원음을 켜면 고른 비율을 지키고 없으면 
   expect(live.setOriginalVolumes).toHaveBeenLastCalledWith({ ja: 0, en: 30 });
   await vi.advanceTimersByTimeAsync(0);
   expect(patch).not.toHaveBeenCalled();
+});
+
+const shareSettings = {
+  resolution: "720p",
+  frameRate: 30,
+  audio: false,
+} as const;
+
+test("화면 고르기를 취소하면 아무것도 보내지 않고 통화를 유지한다", async () => {
+  const { live, reportGuest, leave } = await startCall();
+  reportGuest();
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getDisplayMedia: vi.fn().mockRejectedValue(new Error("NotAllowedError")),
+    },
+  });
+  expect(await startRoomShare(shareSettings)).toBe(false);
+  expect(live.startShare).not.toHaveBeenCalled();
+  expect(leave).not.toHaveBeenCalled();
+  const { call, error, shareNotice, sharePending } = useRoomCall.getState();
+  expect(call?.connection).toBe("connected");
+  expect(error).toBe("");
+  expect(shareNotice).toContain("공유를 시작하지 않았어요");
+  expect(sharePending).toBe(false);
+});
+
+test("화면을 고르는 사이에 통화를 나가면 캡처를 멈추고, 고르는 창은 하나만 띄운다", async () => {
+  const { live, reportGuest } = await startCall();
+  reportGuest();
+  const video = { stop: vi.fn() };
+  let pick!: () => void;
+  const getDisplayMedia = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        pick = () =>
+          resolve({ getVideoTracks: () => [video], getAudioTracks: () => [] });
+      }),
+  );
+  vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia } });
+  const first = startRoomShare(shareSettings);
+  expect(await startRoomShare(shareSettings)).toBe(false);
+  expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+  leaveRoomCall();
+  pick();
+  expect(await first).toBe(false);
+  expect(video.stop).toHaveBeenCalledOnce();
+  expect(live.startShare).not.toHaveBeenCalled();
+  expect(useRoomCall.getState().sharePending).toBe(false);
 });
