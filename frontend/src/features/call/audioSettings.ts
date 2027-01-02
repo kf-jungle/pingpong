@@ -340,6 +340,12 @@ function manualInput(ctx: AudioContext, src: AudioNode, out: AudioNode) {
   };
 }
 
+/** 첫 음절을 보존하는 버퍼 때문에 마이크 소리가 늦게 나가는 시간. 입력 기준을 쓰지 않으면 버퍼를 거치지 않는다. */
+export function microphoneDelayMs() {
+  const { autoNoise, threshold } = useAudio.getState();
+  return autoNoise || threshold > 0 ? 30 : 0;
+}
+
 function microphoneProcessor() {
   let release = () => {};
   return {

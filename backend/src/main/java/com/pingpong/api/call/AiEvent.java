@@ -18,6 +18,9 @@ import java.time.Instant;
                     schema = VoiceCloneStatusEvent.class),
             @DiscriminatorMapping(value = "quality.recorded", schema = QualityRecordedEvent.class),
             @DiscriminatorMapping(
+                    value = "playback.recorded",
+                    schema = PlaybackRecordedEvent.class),
+            @DiscriminatorMapping(
                     value = "utterance.finalized",
                     schema = UtteranceFinalizedEvent.class)
         })
@@ -26,12 +29,14 @@ import java.time.Instant;
     @JsonSubTypes.Type(value = InterpretationStatusEvent.class, name = "interpretation.status"),
     @JsonSubTypes.Type(value = VoiceCloneStatusEvent.class, name = "voice_clone.status"),
     @JsonSubTypes.Type(value = QualityRecordedEvent.class, name = "quality.recorded"),
+    @JsonSubTypes.Type(value = PlaybackRecordedEvent.class, name = "playback.recorded"),
     @JsonSubTypes.Type(value = UtteranceFinalizedEvent.class, name = "utterance.finalized")
 })
 sealed interface AiEvent
         permits InterpretationStatusEvent,
                 VoiceCloneStatusEvent,
                 QualityRecordedEvent,
+                PlaybackRecordedEvent,
                 UtteranceFinalizedEvent {
     String eventId();
 

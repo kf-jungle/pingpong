@@ -61,9 +61,9 @@ sequenceDiagram
 flowchart LR
  a["실제 말끝"] --> b["종료 감지"] --> c["STT와 번역"] --> d["합성과 큐"] --> e["워커 송출"] --> f["기기 첫 재생"]
  e -.-> g["현재 워커 로그"]
- f -.-> h["기기 보고 별도 검증"]
+ f -.-> h["브라우저에 물어 DB에 저장"]
 ```
 
 워커 송출 시간과 기기 첫 재생 시간을 분리합니다. 언어 방향·화자 수·표본 수·배포 커밋을 남기고 미재생과 보고 누락을 구분합니다.
 
-[지연 로그](../../ai-worker/interpretation/latency.py) · [기기 보고](../../ai-worker/interpretation/playback_report.py) · [인식과 번역 규칙](../api/stt-translation.md) · [평가 시나리오](../qa-mvp.md)
+[지연 로그](../../ai-worker/interpretation/latency.py) · [기기 재생 시각](../../ai-worker/interpretation/playback_timing.py) · [인식과 번역 규칙](../api/stt-translation.md) · [평가 시나리오](../qa-mvp.md)

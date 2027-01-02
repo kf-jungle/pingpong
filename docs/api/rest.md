@@ -854,7 +854,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - 입장하지 않은 사용자의 녹음 보관 기간, 목소리 특징값 저장 위치
 - 목소리 복제 재시도 5회 정책의 팀 확정
-- 실제 재생 시각은 WebSocket §5의 `playback.started` 보고안을 검토한다. 시계 보정과 누락 처리 기준을 합의한다.
+- 실제 재생 시각은 워커가 [LiveKit RPC](livekit-audio.md#playback-rpc)로 물어 `playback.recorded`로 저장한다. 시계 보정과 누락 처리는 [PP-25](../features/PP-25.md)에 있다.
 
 **용어집**
 
