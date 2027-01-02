@@ -932,7 +932,7 @@ export const endpoints = {
     path: "/friends",
     priority: "P0",
     owner: "영민",
-    detail: "친구 목록 (활동 상태 확인 시 포함)",
+    detail: "친구 목록 (지금 보이는 활동 상태 포함)",
     screen: "friends",
     auth: "User",
   },

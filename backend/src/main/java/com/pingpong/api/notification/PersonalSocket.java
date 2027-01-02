@@ -7,6 +7,7 @@ import com.pingpong.api.server.ChannelPermission;
 import com.pingpong.api.websocket.WsMessage;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class PersonalSocket extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(PersonalSocket.class);
+    // 네트워크가 갑자기 끊기면 닫힘 신호가 오지 않는다. 핑 세 번에 연속으로 답이 없으면 끊긴 연결로 본다.
+    // 지난 시간으로 재면 서버가 바빠 핑을 늦게 보낸 것까지 무응답으로 세어 정상 연결을 닫는다.
+    private static final int MAX_MISSED_PINGS = 3;
     private final Map<String, Map<String, WebSocketSession>> clients = new ConcurrentHashMap<>();
+    private final Map<String, Integer> missedPings = new ConcurrentHashMap<>();
     private final SessionRepository<?> sessions;
     private final MemberSessions members;
     private final ChannelAccess access;
@@ -50,6 +55,7 @@ public class PersonalSocket extends TextWebSocketHandler {
             ws.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
+        missedPings.put(ws.getId(), 0);
         clients.compute(
                 ws.getPrincipal().getName(),
                 (user, connections) -> {
@@ -63,6 +69,7 @@ public class PersonalSocket extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession ws, CloseStatus status) {
+        missedPings.remove(ws.getId());
         if (ws.getPrincipal() != null)
             clients.computeIfPresent(
                     ws.getPrincipal().getName(),
@@ -70,6 +77,17 @@ public class PersonalSocket extends TextWebSocketHandler {
                         connections.remove(ws.getId());
                         return connections.isEmpty() ? null : connections;
                     });
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession ws, PongMessage message) {
+        // 이미 정리한 연결의 늦은 응답은 다시 등록하지 않는다.
+        missedPings.replace(ws.getId(), 0);
+    }
+
+    /** 개인 소켓이 하나라도 연결된 회원. */
+    public Set<String> connected() {
+        return Set.copyOf(clients.keySet());
     }
 
     private static final String SESSION_ID =
@@ -120,8 +138,15 @@ public class PersonalSocket extends TextWebSocketHandler {
         for (var connections : clients.values()) {
             for (var ws : connections.values()) {
                 try {
-                    if (ws.isOpen()) ws.sendMessage(new PingMessage());
-                    else afterConnectionClosed(ws, CloseStatus.NORMAL);
+                    if (!ws.isOpen()) afterConnectionClosed(ws, CloseStatus.NORMAL);
+                    else if (missedPings.getOrDefault(ws.getId(), 0) >= MAX_MISSED_PINGS) {
+                        afterConnectionClosed(ws, CloseStatus.SESSION_NOT_RELIABLE);
+                        ws.close(CloseStatus.SESSION_NOT_RELIABLE);
+                    } else {
+                        // 답이 바로 와도 지워지지 않도록 보내기 전에 센다.
+                        missedPings.computeIfPresent(ws.getId(), (id, missed) -> missed + 1);
+                        ws.sendMessage(new PingMessage());
+                    }
                 } catch (IOException | RuntimeException ex) {
                     disconnect(ws, ex);
                 }
@@ -136,6 +161,18 @@ public class PersonalSocket extends TextWebSocketHandler {
             ws.close(CloseStatus.SERVER_ERROR);
         } catch (IOException | RuntimeException ignored) {
             log.debug("개인 소켓 종료 실패");
+        }
+    }
+
+    /** 받을 권한은 이벤트를 만든 기능이 확인한다. 여기서는 로그인이 유효한 연결인지만 본다. */
+    public void send(String recipient, String type, Object data) {
+        for (var ws : clients.getOrDefault(recipient, Map.of()).values()) {
+            try {
+                if (active(ws, recipient)) send(ws, type, data);
+                else ws.close(CloseStatus.POLICY_VIOLATION);
+            } catch (IOException | RuntimeException ex) {
+                disconnect(ws, ex);
+            }
         }
     }
 

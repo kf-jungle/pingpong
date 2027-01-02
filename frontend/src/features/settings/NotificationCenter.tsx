@@ -32,6 +32,7 @@ import {
 import "./notifications.css";
 
 import type { listMembers } from "../moderation/memberApi";
+import { receivePresence, refreshPresence } from "../presence/presence";
 import { dmPath } from "../dm/dmApi";
 import { refreshDms, watchDms } from "../dm/useDms";
 import { usePreferences, useSettingsEditor } from "./usePreferences";
@@ -134,6 +135,10 @@ export function NotificationCenter() {
         void refreshDms(client, user, channel);
       },
       (key) => setToast((old) => (old?.key === key ? null : old)),
+      {
+        opened: () => refreshPresence(client, user),
+        received: (value) => receivePresence(client, user, value),
+      },
     );
     const unwatch = watchDms(client, user);
     return () => {

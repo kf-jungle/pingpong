@@ -18,6 +18,32 @@ export const copy: Record<string, readonly [string, string, string]> = {
     "{0}の翻訳を入力してください。",
     "请输入{0}译文。",
   ],
+  "자리 비움": ["Away", "離席中", "离开"],
+  "게임 중": ["In game", "ゲーム中", "游戏中"],
+  "활동 상태": ["Activity status", "アクティビティ状況", "活动状态"],
+  "활동 상태 바꾸기": [
+    "Change activity status",
+    "アクティビティ状況を変更",
+    "更改活动状态",
+  ],
+  "내 활동 상태": [
+    "My activity status",
+    "自分のアクティビティ状況",
+    "我的活动状态",
+  ],
+  "오프라인으로 표시": ["Appear offline", "オフライン表示", "显示为离线"],
+  "로그인한 계정이 바뀌어 상태를 바꾸지 않았어요. 지금 계정을 확인하고 다시 골라 주세요.":
+    [
+      "The signed-in account changed. Check your account and select a status again.",
+      "ログイン中のアカウントが変わったため状態を変更しませんでした。確認して再選択してください。",
+      "登录账号已更改，未更新状态。请确认账号并重新选择。",
+    ],
+  "내가 고른 상태. 접속 중이면 친구와 같은 서버 멤버에게 보이며 차단한 사이에는 보이지 않음. 접속한 시각은 저장하지 않음":
+    [
+      "Your chosen status is visible while connected to friends and members of shared servers unless either person has blocked the other. Connection times are not stored.",
+      "接続中は選択した状態がフレンドと同じサーバーのメンバーに表示されます。ブロック関係の相手には表示されません。接続時刻は保存しません。",
+      "在线时好友和同一服务器的成员可见您选择的状态。双方存在屏蔽关系时不可见。不保存连接时间。",
+    ],
   임시방: ["Temporary room", "一時ルーム", "临时房间"],
   " 외 {0}명": [" and {0} more", " ほか{0}人", " 等另 {0} 人"],
   개: ["items", "件", "个"],

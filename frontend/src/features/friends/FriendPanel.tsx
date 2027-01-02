@@ -16,6 +16,8 @@ import {
 } from "../account/returnPath";
 import { dmError, dmPath, openDm } from "../dm/dmApi";
 import { ReportDialog } from "../moderation/ReportDialog";
+import { trackPresence } from "../presence/presence";
+import { PresenceLabel } from "../presence/PresenceLabel";
 import { RoomAvatar } from "../room/RoomAvatar";
 import { RoomDialog } from "../room/RoomDialog";
 import { entryOutcomeUnknown } from "../room/roomApi";
@@ -38,17 +40,16 @@ function Profile({
   children,
 }: {
   person: Friend;
-  detail: string;
+  detail: ReactNode;
   children?: ReactNode;
 }) {
-  const { t } = useDisplay();
   return (
     <li className="friend-row">
       <RoomAvatar nickname={person.nickname} />
       <div>
         <strong>{person.nickname}</strong>{" "}
         <span className="mut">#{person.tag}</span>
-        <small>{t(detail)}</small>
+        <small>{detail}</small>
       </div>
       {children}
     </li>
@@ -233,8 +234,12 @@ function MemberPanel({
   }
   const query = useQuery({
     queryKey: ["friends", userId, requests],
-    queryFn: async ({ signal }) =>
-      (requests ? listRequests(signal) : listFriends(signal)).catch(loginError),
+    queryFn: async ({ signal }) => {
+      if (requests) return listRequests(signal).catch(loginError);
+      const latest = trackPresence();
+      const found = await listFriends(signal).catch(loginError);
+      return { ...found, items: latest(found.items) };
+    },
     gcTime: 0,
     retry: false,
     networkMode: "always",
@@ -320,7 +325,7 @@ function MemberPanel({
                 <Profile
                   key={item.requestId}
                   person={item.fromUser}
-                  detail="응답 대기 중"
+                  detail={t("응답 대기 중")}
                 >
                   <button
                     className="btn pri"
@@ -363,7 +368,7 @@ function MemberPanel({
                 <Profile
                   key={item.requestId}
                   person={item.toUser}
-                  detail="수락 대기 중"
+                  detail={t("수락 대기 중")}
                 />
               ))}
             </ul>
@@ -387,13 +392,7 @@ function MemberPanel({
               <Profile
                 key={person.userId}
                 person={person}
-                detail={
-                  person.status === "online"
-                    ? "온라인"
-                    : person.status === "offline"
-                      ? "오프라인"
-                      : "활동 상태 미확인"
-                }
+                detail={<PresenceLabel status={person.status} />}
               >
                 <button
                   className="btn pri"

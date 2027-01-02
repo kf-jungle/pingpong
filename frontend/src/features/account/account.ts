@@ -183,6 +183,13 @@ export function noteEntryLanguages({
     replace({ status: "member", member: { ...member, speakLang, listenLang } });
 }
 
+/** 다른 기기에서 바꾼 활동 상태를 반영한다. */
+export function noteStatus(userId: string, status: string) {
+  const member = currentMember();
+  if (member?.userId === userId && member.status !== status)
+    replace({ status: "member", member: { ...member, status } });
+}
+
 export const leaveRoomFirst =
   "이 브라우저가 방에 참여 중이에요. 기존 방으로 돌아가 나온 뒤 다시 로그인해 주세요.";
 
