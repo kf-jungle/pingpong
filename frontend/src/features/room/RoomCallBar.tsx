@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
 import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
@@ -7,6 +7,7 @@ import {
   awaitingCallRestore,
   leaveRoomCall,
   setRoomMicrophone,
+  shareNotices,
   startRoomSound,
   stopRoomShare,
   useRoomCall,
@@ -50,9 +51,36 @@ export function CallStatusRetry() {
   );
 }
 
+const NOTICE_MS = 10_000;
+
+/** 공유 안내를 보여 준다. 읽을 시간을 주고 지우며, 화면이 가려진 동안은 시간을 세지 않는다. */
+export function ShareNotice() {
+  const notice = useRoomCall((s) => s.shareNotice);
+  useEffect(() => {
+    // 소리 없이 보낸다는 안내는 공유하는 동안 계속 맞는 말이다.
+    if (!notice || notice === shareNotices.silent) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(
+        () => useRoomCall.setState({ shareNotice: "" }),
+        NOTICE_MS,
+      );
+    };
+    wait();
+    document.addEventListener("visibilitychange", wait);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wait);
+    };
+  }, [notice]);
+  return notice && <p role="status">{notice}</p>;
+}
+
 export function CallBar({ docked = false }: { docked?: boolean }) {
   const restoring = useRoomCall(awaitingCallRestore);
-  const { call, connecting, error, retryStatus, shareNotice } = useRoomCall();
+  const { call, connecting, error, retryStatus } = useRoomCall();
   const inRoom = useLocation().pathname === "/rooms/current";
   if (!call && !connecting && !error && !retryStatus)
     return docked ? (
@@ -130,7 +158,7 @@ export function CallBar({ docked = false }: { docked?: boolean }) {
         </button>
       )}
       {error && <p role="alert">{error}</p>}
-      {shareNotice && <p role="status">{shareNotice}</p>}
+      <ShareNotice />
       <CallStatusRetry />
     </aside>
   );

@@ -125,6 +125,14 @@ export function awaitingCallRestore(
   return s.restoring && !s.retryStatus;
 }
 
+/** 이유가 사라지면 지우거나, 반대로 계속 남겨야 하는 공유 안내 */
+export const shareNotices = {
+  ended: "화면 공유가 끝났어요.",
+  waiting: "통화에 다시 연결된 뒤 공유해 주세요.",
+  silent:
+    "소리 없이 공유하고 있어요. 소리도 보내려면 다시 공유하면서 브라우저 창에서 소리를 켜 주세요.",
+};
+
 function end(error = "", restoring = false, leftCall = false) {
   const live = active?.live;
   active = null;
@@ -315,11 +323,19 @@ export async function joinRoomCall(
       const connected = call.connection === "connected";
       // 다시 연결되면 연결을 기다리라는 안내를 지운다.
       const recovered = connected && before?.connection !== "connected";
+      const newShare = call.shares?.some((id) => !before?.shares?.includes(id));
+      const outdated =
+        (connected && shareNotice === shareNotices.waiting) ||
+        (newShare && shareNotice === shareNotices.ended);
       useRoomCall.setState({
         call,
         connecting: false,
         error: recovered ? "" : error,
-        shareNotice: shareEnded ? "화면 공유가 끝났어요." : shareNotice,
+        shareNotice: shareEnded
+          ? shareNotices.ended
+          : outdated
+            ? ""
+            : shareNotice,
       });
       if (
         connected &&
@@ -454,9 +470,7 @@ export async function startRoomShare(settings: ShareSettings) {
   if (sharePending || call?.sharing || useRoomSession.getState().leaving)
     return false;
   if (!mine?.live || call?.connection !== "connected") {
-    useRoomCall.setState({
-      shareNotice: "통화에 다시 연결된 뒤 공유해 주세요.",
-    });
+    useRoomCall.setState({ shareNotice: shareNotices.waiting });
     return false;
   }
   const attempt = (shareAttempt = Symbol());
@@ -476,10 +490,7 @@ export async function startRoomShare(settings: ShareSettings) {
     const withAudio = await mine.live.startShare(capture);
     if (active !== mine || !useRoomCall.getState().call?.sharing) return false;
     if (settings.audio && !withAudio)
-      useRoomCall.setState({
-        shareNotice:
-          "소리 없이 공유하고 있어요. 소리도 보내려면 다시 공유하면서 브라우저 창에서 소리를 켜 주세요.",
-      });
+      useRoomCall.setState({ shareNotice: shareNotices.silent });
     return true;
   } catch {
     if (active === mine && shareAttempt === attempt)

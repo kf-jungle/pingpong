@@ -57,6 +57,8 @@ export function ShareDialog({ close }: { close: () => void }) {
   const open = useRef(false);
   useEffect(() => {
     open.current = true;
+    // 지난 공유의 안내를 새 공유의 결과로 오해하지 않게 한다.
+    useRoomCall.setState({ shareNotice: "" });
     return () => {
       open.current = false;
     };
@@ -73,7 +75,7 @@ export function ShareDialog({ close }: { close: () => void }) {
     if (started && open.current) close();
   }
   function cancel() {
-    if (sharePending) stopRoomShare();
+    stopRoomShare();
     close();
   }
   return (

@@ -48,7 +48,7 @@ import { RoomConsentSettings } from "../settings/RoomConsentSettings";
 import { RoomAvatar } from "./RoomAvatar";
 import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
-import { CallBar, CallStatusRetry } from "./RoomCallBar";
+import { CallBar, CallStatusRetry, ShareNotice } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
@@ -689,7 +689,6 @@ export function RoomView({
     originalOnly,
     originalVolumes,
     error: voiceError,
-    shareNotice,
   } = useRoomCall();
   const notice = useAudio((s) => s.notice);
   const deafened = useAudio((s) => s.deafened);
@@ -702,7 +701,7 @@ export function RoomView({
       {settingsError && panel !== "language" && (
         <p role="alert">{settingsError}</p>
       )}
-      {shareNotice && panel !== "share" && <p role="status">{shareNotice}</p>}
+      {panel !== "share" && <ShareNotice />}
     </>
   );
   const connected = voice?.connection === "connected";
