@@ -85,7 +85,7 @@ class ProfileController {
     @ApiResponse(
             responseCode = "422",
             description = "`INVALID_REQUEST`: 닉네임 규칙 위반, 예전 안내로 한 동의, 아직 받지 않는 필드")
-    @ApiResponse(responseCode = "403", description = "FORBIDDEN: 동의 화면을 연 회원과 로그인한 회원이 다름")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: 화면에 보이는 회원과 로그인한 회원이 다름")
     @ApiResponse(responseCode = "409", description = "`NICKNAME_TAKEN`: 같은 닉네임과 식별번호를 쓰는 회원이 있음")
     @PatchMapping("/me")
     MyProfileResponse updateMe(

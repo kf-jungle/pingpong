@@ -1,4 +1,4 @@
-import type { Query, QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 import { noteStatus } from "../account/account";
 import { fetchMe } from "../account/accountApi";
@@ -75,10 +75,19 @@ export function receivePresence(
   return true;
 }
 
+/**
+ * 처음 읽는 중이면 invalidateQueries는 새로 요청하지 않고 그 응답을 기다린다.
+ * 그 응답은 소켓이 연결되기 전의 상태일 수 있어 취소하고 다시 읽는다.
+ */
+async function reread(client: QueryClient, queryKey: QueryKey) {
+  await client.cancelQueries({ queryKey });
+  await client.invalidateQueries({ queryKey });
+}
+
 /** 연결이 없던 동안 바뀐 상태는 이벤트로 오지 않으므로 열린 목록과 내 상태를 다시 읽는다. */
 export function refreshPresence(client: QueryClient, user: string) {
-  void client.invalidateQueries({ queryKey: ["friends", user, false] });
-  void client.invalidateQueries({ queryKey: ["server-members"] });
+  void reread(client, ["friends", user, false]);
+  void reread(client, ["server-members"]);
   const latest = trackPresence();
   void fetchMe().then(
     (me) => {

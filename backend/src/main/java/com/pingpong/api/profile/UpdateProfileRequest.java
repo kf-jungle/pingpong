@@ -10,7 +10,7 @@ record UpdateProfileRequest(
         @Nullable @Schema(description = "새 닉네임. 식별번호는 바뀌지 않는다", example = "민수") String nickname,
         @Nullable @Schema(description = "발화 언어") Lang speakLang,
         @Nullable @Schema(description = "수신 언어") Lang listenLang,
-        @Nullable @Schema(description = "동의를 확인한 회원 ID") String expectedUserId,
+        @Nullable @Schema(description = "화면에 보이는 회원 ID. 로그인한 회원과 다르면 거부한다") String expectedUserId,
         @Nullable @Schema(description = "AI 음성 처리 동의. `false`면 참여 중인 방에서 나간다") Boolean aiProcessing,
         @Nullable
                 @Schema(
