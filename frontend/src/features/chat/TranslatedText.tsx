@@ -24,8 +24,8 @@ const LINGER_MS = 300;
 
 type Props = {
   message: ChatMessage;
-  /** 번역이 붙거나 사라져 이 글의 높이가 이만큼 늘었다. */
-  onResize: (text: HTMLElement, grown: number) => void;
+  /** 번역이 붙거나 사라져 높이가 바뀌었다. */
+  onResize: () => void;
   children: (text: string) => ReactNode;
 };
 
@@ -47,7 +47,6 @@ function Translated({
   lang,
 }: Props & { user: string; lang: Lang }) {
   const box = useRef<HTMLDivElement>(null);
-  const height = useRef<number>(undefined);
   // 지나간 글을 고치거나 내 언어를 바꿨다면 다시 보일 때 번역한다.
   const seen = useSeen(box, JSON.stringify([message.editedAt, lang]));
   const reached = useTranslationLimit(user);
@@ -74,11 +73,7 @@ function Translated({
   const failed = !!error && !isFetching;
   // 횟수가 새로 생기는 자정까지는 눌러도 소용없어 버튼을 두지 않는다.
   const limited = reached && error instanceof TranslationLimited;
-  useLayoutEffect(() => {
-    const before = height.current ?? box.current!.offsetHeight;
-    height.current = box.current!.offsetHeight;
-    onResize(box.current!, height.current - before);
-  }, [onResize, message.text, data, failed, limited, original]);
+  useLayoutEffect(onResize, [onResize, data, failed, limited, original]);
   const translated = typeof data === "string";
   return (
     <div ref={box}>

@@ -69,8 +69,7 @@ class MessageTranslationRepository {
     }
 
     /** 이 채널에 있는 글 중에서 찾는다. 읽는 사람이 쓴 글, 지운 글, 초대·환영 글, 동의하지 않은 사람의 글은 빠진다. */
-    List<Item> find(
-            String readerId, String channelId, Collection<String> messageIds, Lang lang) {
+    List<Item> find(String readerId, String channelId, Collection<String> messageIds, Lang lang) {
         return db.sql(
                         """
                         SELECT m.message_id, t.message_id IS NOT NULL AS done, t.body AS translation
@@ -154,7 +153,8 @@ class MessageTranslationRepository {
     /**
      * 번역하는 동안 글이 그대로일 때만 저장한다.
      *
-     * <p>AI 를 기다릴 때는 잠그지 않고, 저장하는 이 순간에만 글과 작성자를 한 줄씩 잠가 원문과 동의를 확인한다. 바로 뒤에 고치거나 지우면 트리거가 저장한 것을 지운다.
+     * <p>AI 를 기다릴 때는 잠그지 않고, 저장하는 이 순간에만 글과 작성자를 한 줄씩 잠가 원문과 동의를 확인한다. 바로 뒤에 고치거나 지우면 트리거가 저장한 것을
+     * 지운다.
      *
      * @param source 번역에 쓴 원문
      * @param translation 이미 그 언어로 쓴 글이면 null

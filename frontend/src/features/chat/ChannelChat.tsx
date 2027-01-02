@@ -283,6 +283,7 @@ function Timeline({
   const [below, setBelow] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const reading = useRef<{ row: Element; top: number } | null>(null);
   const anchor = useRef<{ height: number; top: number } | null>(null);
   const previousPages = useRef(0);
   useEffect(
@@ -444,17 +445,15 @@ function Timeline({
     } else if (pinned.current || !previousPages.current)
       el.scrollTop = el.scrollHeight;
     previousPages.current = pages;
+    reading.current = firstShown(el);
   }, [rows, history.data]);
-  const keepPlace = useCallback((text: HTMLElement, grown: number) => {
+  // 위로 지나간 글이 번역되어 길어져도 읽던 글이 밀리지 않게, 화면 맨 위의 글이 있던 자리로 되돌린다.
+  const keepPlace = useCallback(() => {
     const el = list.current;
     if (!el) return;
     if (pinned.current) el.scrollTop = el.scrollHeight;
-    // 위로 지나간 글이 길어진 만큼 내려, 읽던 글이 밀리지 않게 한다.
-    else if (
-      text.getBoundingClientRect().bottom - grown <=
-      el.getBoundingClientRect().top
-    )
-      el.scrollTop += grown;
+    else if (reading.current?.row.isConnected)
+      el.scrollTop += topOf(reading.current.row) - reading.current.top;
   }, []);
   function older() {
     const el = list.current;
@@ -512,6 +511,7 @@ function Timeline({
           pinned.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 48;
           setBelow(!pinned.current);
+          reading.current = firstShown(el);
           if (el.scrollTop < 24 && !history.isFetchNextPageError) older();
         }}
       >
@@ -690,6 +690,17 @@ function Timeline({
       ) : null}
     </>
   );
+}
+
+const topOf = (element: Element) => element.getBoundingClientRect().top;
+/** 목록 안에서 첫 줄부터 보이는 맨 위의 글과 그 자리 */
+function firstShown(list: HTMLElement) {
+  const { top, bottom } = list.getBoundingClientRect();
+  for (const row of list.querySelectorAll("article")) {
+    const y = topOf(row);
+    if (y >= top) return y < bottom ? { row, top: y } : null;
+  }
+  return null;
 }
 
 function Body({

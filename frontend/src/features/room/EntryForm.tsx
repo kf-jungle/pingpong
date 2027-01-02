@@ -392,6 +392,13 @@ type Invitation = {
 const reveal = (error: HTMLElement | null) =>
   error?.scrollIntoView?.({ block: "nearest" });
 
+const noConsents: Consents = {
+  terms_accepted: false,
+  ai_processing: false,
+  voice_sample: false,
+  transcript: false,
+};
+
 export function EntryForm({ invite }: { invite?: Invitation }) {
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -402,12 +409,13 @@ export function EntryForm({ invite }: { invite?: Invitation }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState<OpenedNotice | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [consents, setConsents] = useState<Consents>({
-    terms_accepted: false,
-    ai_processing: false,
-    voice_sample: false,
-    transcript: false,
-  });
+  const [consents, setConsents] = useState(noConsents);
+  // 다른 탭에서 계정을 바꾸면 안내도 달라진다. 앞사람이 체크한 동의를 이어받지 않는다.
+  const [asked, setAsked] = useState(member?.userId);
+  if (asked !== member?.userId) {
+    setAsked(member?.userId);
+    setConsents(noConsents);
+  }
   // AI 창에서 이미 확인한 방 설정은 채워 두고, 남은 프로필과 동의부터 받는다.
   const [draft] = useState(
     () =>

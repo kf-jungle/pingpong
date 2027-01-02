@@ -1250,6 +1250,28 @@ test("회원이 입장하면서 다시 동의할 때는 채팅 번역까지 적�
   expect(text).toContain("동의문 버전 " + accountNotice.version);
 });
 
+test("다른 탭에서 계정이 바뀌면 앞사람이 체크한 동의를 이어받지 않는다", () => {
+  const member = { ...prepareMember(), aiProcessing: null };
+  useAccount.setState({ status: "member", member }, true);
+  openRoom("/rooms/join");
+  const box = () =>
+    screen.getByRole("checkbox", { name: /실시간 AI 통역 처리/ });
+  fireEvent.click(box());
+  expect(box()).toHaveProperty("checked", true);
+
+  act(() => {
+    // 같은 회원의 정보를 다시 받은 것은 그대로 둔다.
+    useAccount.setState({ status: "member", member: { ...member } }, true);
+  });
+  expect(box()).toHaveProperty("checked", true);
+
+  act(() => {
+    const next = { ...member, userId: "other-member" };
+    useAccount.setState({ status: "member", member: next }, true);
+  });
+  expect(box()).toHaveProperty("checked", false);
+});
+
 test("태그와 이메일이 같아도 계정이 바뀌면 입력하던 방 별명을 지운다", () => {
   const member = prepareMember();
   openRoom("/rooms/join");

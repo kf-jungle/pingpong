@@ -72,6 +72,24 @@ class MessageTranslatorTests {
                         "Korean"));
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://example.test/초대?token=secret",
+                "https://example.test/w/배틀그라운드",
+                "example.test/방이름/abc-1",
+                "https://example.test/?q=배그&code=가나#끝"
+            })
+    @DisplayName("한글이 든 주소도 끝까지 가리고 그대로 되돌린다")
+    void keepsWholeLink(String link) {
+        answer(part(1, "look at [[1]] now"));
+
+        assertThat(translate(line("u_1", link + " 봐")).values())
+                .containsExactly(Optional.of("look at " + link + " now"));
+
+        sent(Map.of("message_1", "[[1]] 봐", "writer_language", "Korean"));
+    }
+
     @Test
     @DisplayName("같은 사람을 두 번 부르거나 표시와 똑같은 글자를 써도 헷갈리지 않는다")
     void separatesLookalikes() {
@@ -151,7 +169,8 @@ class MessageTranslatorTests {
         assertThat(translate(line("u_1", "왜 ://"))).isEmpty();
 
         answer(part(1, "why ://"));
-        assertThat(translate(line("u_1", "왜 ://"))).isEqualTo(Map.of("왜 ://", Optional.of("why ://")));
+        assertThat(translate(line("u_1", "왜 ://")))
+                .isEqualTo(Map.of("왜 ://", Optional.of("why ://")));
     }
 
     @Test

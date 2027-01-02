@@ -2,7 +2,7 @@ import { z } from "zod";
 import { create } from "zustand";
 import { createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
-import { noteLoginRequired } from "../account/account";
+import { currentMember, noteLoginRequired } from "../account/account";
 import { memberPathId } from "../moderation/memberApi";
 import type { Lang } from "../room/roomSchemas";
 
@@ -92,7 +92,8 @@ async function request(
       else resolve(item.status === "ok" ? item.text : null);
     }
   } catch (error) {
-    noteLoginRequired(error);
+    // 이전 계정의 늦은 응답으로 새 계정을 로그아웃시키지 않는다.
+    if (currentMember()?.userId === user) noteLoginRequired(error);
     for (const { reject } of batch) reject(error);
   }
 }

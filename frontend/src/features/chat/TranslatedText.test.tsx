@@ -348,22 +348,6 @@ test("지나간 글을 고치면 다시 보일 때 번역한다", async () => {
 });
 
 test("위로 지나간 글이 번역되어 길어지면 그만큼 내려 읽던 글이 밀리지 않는다", async () => {
-  // 목록은 화면의 100px부터다. 첫 글은 번역되기 전에 90px에서 끝나고, 둘째 글은 목록 안에 보인다.
-  const passed = (element: Element) =>
-    /지나간 글|Passed by/.test(element.textContent ?? "");
-  const grown = (element: Element) =>
-    /Passed by|Reading/.test(element.textContent ?? "") ? 40 : 0;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return 20 + grown(this);
-    },
-  );
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: Element) {
-      const bottom = (passed(this) ? 90 : 300) + grown(this);
-      return { top: 100, bottom } as DOMRect;
-    },
-  );
   const answers: ((response: Response) => void)[] = [];
   const requests = open(
     [message("m_1", "지나간 글"), message("m_2", "읽는 글", "u_other", "2")],
@@ -374,6 +358,16 @@ test("위로 지나간 글이 번역되어 길어지면 그만큼 내려 읽던 
   Object.defineProperty(list, "scrollHeight", { value: 2000 });
   Object.defineProperty(list, "clientHeight", { value: 500 });
   list.scrollTop = 700;
+  // 목록은 화면의 100px부터다. 첫 글은 그 위로 지나갔고, 번역되면 40px 길어져 읽는 글을 민다.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      if (this === list) return { top: 100, bottom: 600 } as DOMRect;
+      const reading = /읽는 글|Reading/.test(this.textContent ?? "");
+      const pushed = reading && list.textContent?.includes("Passed by");
+      const top = (reading ? 200 : 60) + (pushed ? 40 : 0);
+      return { top: top - (list.scrollTop - 700) } as DOMRect;
+    },
+  );
   fireEvent.scroll(list);
 
   await act(async () =>
