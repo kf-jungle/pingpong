@@ -45,6 +45,10 @@ class WorkerDeployTests(unittest.TestCase):
             setattr(self, name, mock.start())
             self.addCleanup(mock.stop)
         self.healthy.return_value = True
+        # 개발 PC에서 실행 중인 워커의 통화 여부가 결과를 바꾸지 않게 한다.
+        in_call = patch.object(deploy, "in_call", return_value=False)
+        in_call.start()
+        self.addCleanup(in_call.stop)
         git(self.repo, "init", "-q", "-b", "main")
         for filename in (
             *release.PATHS["worker"][1:],

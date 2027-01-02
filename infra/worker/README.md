@@ -10,7 +10,7 @@
 - 배포를 활성화했고 `ai-worker/interpretation/worker.py`가 있다.
 - `main` 푸시에서 `ai-worker/interpretation/`, `ai-worker/pyproject.toml`, `ai-worker/uv.lock`, `infra/parameters.py`를 기준으로 버전을 계산한다. GitHub Deployments의 `dev-worker`에서 최근 배포가 성공했고 버전이 같을 때만 요청을 생략한다. [연속 병합과 재시도](../media/README.md#연속-병합과-재시도) 기준은 B와 C에 각각 적용한다.
 
-PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버가 꺼져 있으면 켜지 않는다. 다음 푸시 전에 재시도하려면 C를 켜고 **Actions → PingPong CI → Run workflow**에서 `main`과 `worker`를 고른다. `worker`를 고르면 C의 이전 배포 기록과 비교하지 않고 다시 배포한다. [서버 A와 웹](../README.md#바뀐-서비스만-배포)은 푸시와 같은 기준으로 비교해 배포한다.
+PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버가 꺼져 있으면 켜지 않는다. 다음 푸시 전에 재시도하려면 C를 켜고 **Actions → PingPong CI → Run workflow**에서 `main`과 `worker`를 고른다. 통화 중에도 바꿔야 하면 [**통화 중에도 워커 교체**](#통화-중에는-미룬다)를 함께 고른다. `worker`를 고르면 C의 이전 배포 기록과 비교하지 않고 다시 배포한다. [서버 A와 웹](../README.md#바뀐-서비스만-배포)은 푸시와 같은 기준으로 비교해 배포한다.
 
 ## 처음 연결할 때
 
@@ -22,7 +22,7 @@ PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버�
 
 ### 최초 설치 또는 기존 서버 전환
 
-기존 워커가 실행 중이라면 통화 종료 후 작업한다. 서버에는 Git, flock, runuser, systemd, AWS CLI v2, 환경 변수 전달을 지원하는 SSM Agent, `/usr/bin/python3.12`, `/usr/local/bin/uv`와 전용 계정·그룹 `ppworker`가 필요하다. GitHub와 패키지 저장소로 나갈 수 있어야 한다. 새 인바운드 포트는 열지 않는다.
+기존 워커가 실행 중이라면 통화 종료 후 작업한다. 서버에는 Git, flock, runuser, systemd 254 이상, AWS CLI v2, 환경 변수 전달을 지원하는 SSM Agent, `/usr/bin/python3.12`, `/usr/local/bin/uv`와 전용 계정·그룹 `ppworker`가 필요하다. GitHub와 패키지 저장소로 나갈 수 있어야 한다. 새 인바운드 포트는 열지 않는다.
 
 - 기존 C의 `/opt/pingpong/ai-worker`와 `/opt/pingpong/infra/parameters.py`를 최초 복구 기준으로 사용한다. 새 서버라면 먼저 승인된 두 경로를 준비하고 워커 폴더에서 `uv sync --locked --no-dev --no-build --python /usr/bin/python3.12`로 설치한다. 로컬 `.env`와 가상 환경을 복사하지 않는다.
 - [기존 로더](../parameters.py)가 서버 역할로 [워커 설정](../README.md#서울-리전-parameter-store)을 읽는다. 애플리케이션에만 전달하며 배포 스크립트는 값을 읽거나 쓰지 않는다.
@@ -31,6 +31,8 @@ PR, 병합 대기열, 다른 브랜치에서는 배포하지 않는다. 서버�
 ```bash
 set -euo pipefail
 root=/opt/pingpong
+# 이전 버전은 재시작 간격을 늘리는 설정을 무시해, 계속 실패하면 약 20초 만에 재시작을 멈춘다.
+test "$(systemctl --version | awk 'NR == 1 { print $2 }')" -ge 254
 test -x "$root/ai-worker/.venv/bin/python"
 test -f "$root/infra/parameters.py"
 install -d -m 0755 "$root/infra/worker" "$root/worker-releases"
@@ -62,6 +64,21 @@ systemctl restart pingpong-worker-config.service pingpong-worker.service
 새 필수 항목은 병합 전 Parameter Store에 등록하고 서버 C 역할의 조회 권한을 준비한다. 항목 수는 병합된 로더의 정의를 따른다. 저장소 변경 없이 Parameter Store 값만 바꾸면 자동 배포되지 않는다. 워커 모듈이 없거나 배포를 켜기 전에 바뀐 로더는 첫 워커 배포에 포함된다.
 
 실행 모듈이나 필수 의존성이 없으면 워커 서비스는 실행을 건너뛴다. 설정 검사의 `active (exited)`는 설정만 읽었다는 뜻이다. 최초 실배포에는 워커 모듈이 포함된 `main`이 필요하다.
+
+## 통화 중에는 미룬다
+
+새 버전의 설치와 설정 검사를 마친 뒤, 워커를 중지하기 직전에 `http://127.0.0.1:8081/worker`에서 진행 중인 통화 수를 읽는다.
+
+| 상황 | 결과 |
+|---|---|
+| 통화가 없음 | 교체한다 |
+| 통화가 있음 | 받은 새 버전을 지우고 이전 워커를 그대로 둔다. Actions에는 경고가, GitHub Deployments의 `dev-worker`에는 실패와 "통화 중이라 미룸"이 남는다 |
+| 통화 수를 읽지 못함 | 교체한다. 고장 난 워커를 배포로 고칠 수 있어야 한다 |
+| 수동 실행에서 **통화 중에도 워커 교체**를 고름 | 통화 수를 보지 않고 교체한다. 교체하는 동안 통역이 끊기고 원음이 들린다 |
+
+- 통화가 끝나기를 기다리지 않는다. 다음 `main` 푸시나 수동 실행 때 다시 배포한다. 워커가 바뀌지 않은 푸시여도 다시 시도한다.
+- 미룬 동안 서버 A와 웹은 새 버전, 워커는 이전 버전으로 함께 돈다. 이전 워커가 읽지 못하는 형식으로 바꾸는 변경은 통화가 없을 때 배포한다.
+- `deploy.py`와 SSM 문서는 자동 배포에 들어 있지 않다. `deploy.py`를 다시 설치해야 미루기가 시작되고, [SSM 문서](ssm-deploy-worker.yaml)를 다시 등록해야 "통화 중에도 워커 교체"를 쓸 수 있다. 어느 쪽을 먼저 해도 평소 배포는 계속된다.
 
 ## 교체와 복구
 

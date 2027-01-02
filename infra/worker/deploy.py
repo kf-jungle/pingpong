@@ -1,6 +1,7 @@
 """CI에서 고른 워커와 공개 main의 내용이 일치할 때만 서버 C를 교체한다."""
 
 import http.client
+import json
 import os
 import re
 import shutil
@@ -129,6 +130,19 @@ def healthy() -> bool:
         connection.close()
 
 
+def in_call() -> bool:
+    connection = http.client.HTTPConnection("127.0.0.1", 8081, timeout=2)
+    try:
+        connection.request("GET", "/worker")
+        # LiveKit Agents는 값이 0인 항목을 응답에서 뺀다.
+        return bool(json.load(connection.getresponse()).get("active_jobs"))
+    except (OSError, http.client.HTTPException, ValueError):
+        # 꺼졌거나 응답하지 않는 워커는 교체해서 고친다.
+        return False
+    finally:
+        connection.close()
+
+
 def start() -> None:
     for unit in (CONFIG, WORKER):
         try:
@@ -177,7 +191,7 @@ def activate(candidate: Path, previous: Path) -> None:
         raise
 
 
-def deploy(expected: str) -> None:
+def deploy(expected: str, *, during_call: bool = False) -> None:
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("워커 버전 형식 오류")
     if not CURRENT.is_symlink():
@@ -209,6 +223,12 @@ def deploy(expected: str) -> None:
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         shutil.rmtree(candidate)
         raise
+    # 통화가 끝나기를 기다리지 않는다. SSM 제한 시간 720초를 설치와 복구가 모두 쓸 수 있다.
+    if not during_call and in_call():
+        shutil.rmtree(candidate)
+        print("통화 중이라 워커를 교체하지 않았습니다.", file=sys.stderr)
+        # 배포를 요청한 쪽은 출력을 읽지 않으므로 종료 코드로 구분한다.
+        sys.exit(os.EX_TEMPFAIL)
     activate(candidate, previous)
     # 새 버전과 이전 버전만 유지한다. 최초 설치본은 별도 경로에 둔다.
     for old in RELEASES.glob("worker-*"):
@@ -226,6 +246,10 @@ if __name__ == "__main__":
     if len(sys.argv) == 2:
         # 소스와 가상 환경은 ppworker가 읽을 수 있어야 한다. 인증 정보는 저장하지 않는다.
         os.umask(0o022)
-        deploy(sys.argv[1])
+        # 인자로 받으면 SSM 문서와 이 파일을 서로 다른 때 갱신했을 때 배포가 모두 실패한다.
+        deploy(
+            sys.argv[1],
+            during_call=os.environ.get("SSM_WorkerDuringCall") == "true",
+        )
     else:
         sys.exit("워커 버전을 지정하세요.")
