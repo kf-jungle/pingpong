@@ -165,3 +165,51 @@ def test_설정_변경_알림을_받으면_다음_확인을_기다리지_않고_
     assert after.participants["p_1"].listen_lang == "ja"
     assert after.participants["p_1"].speak_lang == "ko"
     assert after.participants["p_2"] == before.participants["p_2"]
+
+
+def test_질문이_끝났다는_알림만_내용을_넘기고_나머지는_상태를_다시_읽는다() -> None:
+    contracts = Path(__file__).resolve().parents[2] / "contracts" / "redis"
+    notice = (contracts / "room.agent.pending_ended.json").read_text("utf-8")
+    received: list[dict] = []
+    read_all = asyncio.Event()
+
+    async def run() -> None:
+        pubsub = AsyncMock()
+        # 구독 확인, 알림 없음, 다른 알림, 읽을 수 없는 알림이 섞여 온다.
+        messages = iter(
+            [
+                {"type": "subscribe", "data": 1},
+                None,
+                {"type": "message", "data": '{"type": "room.state_changed", "version": 2}'},
+                {"type": "message", "data": "not json"},
+                {"type": "message", "data": "[]"},
+                {"type": "message", "data": '{"type": "agent.pending_ended", "data": null}'},
+                {"type": "message", "data": notice.encode()},
+            ]
+        )
+
+        async def get_message(**_: object) -> dict | None:
+            if (message := next(messages, "end")) != "end":
+                return message
+            read_all.set()
+            return await asyncio.Future()
+
+        pubsub.get_message = get_message
+
+        @asynccontextmanager
+        async def subscribing() -> AsyncIterator[AsyncMock]:
+            yield pubsub
+
+        async def get(key: str) -> str:
+            return room_state() if key.endswith(":state") else json.dumps(GLOSSARY)
+
+        redis = Mock(exists=AsyncMock(return_value=1), get=get, pubsub=subscribing)
+        watching = asyncio.create_task(
+            watch_room_state(redis, "r_1", lambda _: None, received.append)
+        )
+        async with asyncio.timeout(1):
+            await read_all.wait()
+        watching.cancel()
+
+    asyncio.run(run())
+    assert received == [json.loads(notice)["data"]]

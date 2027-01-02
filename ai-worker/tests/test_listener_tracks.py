@@ -4,10 +4,11 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from interpretation.listener_tracks import AGENT_ID, ListenerTracks
 from interpretation.playout import TrackKey
 from interpretation.room_state import RoomState
 from interpretation.stages.glossary import Term
@@ -218,5 +219,58 @@ def test_game_change_applies_while_tracks_are_being_added() -> None:
             assert app._begin("speaker") is None
             resume.set()
             await _settle(app)
+
+    asyncio.run(run())
+
+
+def test_reply_track_is_allowed_only_to_its_listener() -> None:
+    """음성 명령의 답 트랙을 더해도 통역음 권한이 그대로이고, 답은 그 사람만 받는다."""
+
+    async def run() -> None:
+        room = Mock()
+        room.local_participant.publish_track = AsyncMock(
+            side_effect=[Mock(sid="speech"), Mock(sid="reply"), Mock(sid="other")]
+        )
+        with (
+            patch("interpretation.listener_tracks.rtc.AudioSource"),
+            patch(
+                "interpretation.listener_tracks.rtc.LocalAudioTrack.create_audio_track"
+            ) as create,
+        ):
+            tracks = ListenerTracks(room)
+            for key in (("one", "two"), ("one", AGENT_ID), ("two", "one")):
+                await tracks.publish({key})
+        # 브라우저는 이 이름으로 자기 답을 찾는다.
+        assert [call.args[0] for call in create.call_args_list] == [
+            "interpretation:one:two",
+            "agent:one",
+            "interpretation:two:one",
+        ]
+        call = room.local_participant.set_track_subscription_permissions.call_args
+        assert call.kwargs["allow_all_participants"] is False
+        assert {
+            p.participant_identity: list(p.allowed_track_sids)
+            for p in call.kwargs["participant_permissions"]
+        } == {"one": ["speech", "reply"], "two": ["other"]}
+
+    asyncio.run(run())
+
+
+def test_waiting_for_subscription_ends_in_time() -> None:
+    """브라우저가 답 트랙을 받지 않아도 정한 시간만 기다린다. 없는 트랙은 기다리지 않는다."""
+
+    async def run() -> None:
+        room = Mock()
+        never = Mock(sid="reply", wait_for_subscription=asyncio.Event().wait)
+        room.local_participant.publish_track = AsyncMock(return_value=never)
+        with (
+            patch("interpretation.listener_tracks.rtc.AudioSource"),
+            patch("interpretation.listener_tracks.rtc.LocalAudioTrack.create_audio_track"),
+        ):
+            tracks = ListenerTracks(room)
+            await tracks.publish({("one", AGENT_ID)})
+        async with asyncio.timeout(1):
+            await tracks.wait_subscribed(("one", AGENT_ID), 0.01)
+            await tracks.wait_subscribed(("two", AGENT_ID), 60)
 
     asyncio.run(run())
