@@ -1,7 +1,6 @@
 package com.pingpong.api.chat;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.file.FileResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,13 +32,12 @@ public record MessageResponse(
                 Instant editedAt,
         @NotNull @Schema(description = "작성 시각") Instant createdAt,
         @NotNull @Schema(description = "채널별 저장 순번", example = "1") String channelSeq,
+        @Nullable
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Schema(
+                        description =
+                                "일반 글이면 생략한다. `ROOM_INVITE`: 파티 초대, `MEMBER_JOINED`: 작성자가 서버에 들어옴. `text`는 환영 문구이며 없으면 빈 문자열")
+                String messageType,
         @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite) {
     public record RoomInvite(String inviteId, String roomId, String roomName, String status) {}
-
-    // 일반 메시지 응답 형식은 그대로 유지한다. 전송 종류는 저장한 초대 정보로 결정한다.
-    @JsonProperty("message_type")
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public @Nullable String messageType() {
-        return roomInvite == null ? null : "ROOM_INVITE";
-    }
 }

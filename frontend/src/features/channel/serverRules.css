@@ -1,0 +1,38 @@
+.server-rules {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.server-rules p {
+  margin: 0;
+}
+.web .web-grid .server-rules p,
+.cr-dialog .server-rules p {
+  text-align: left;
+}
+.server-rules-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* 가입 창에서는 긴 규칙이 동의 칸과 버튼을 화면 밖으로 밀지 않게 한다. */
+.cr-dialog .server-rules .server-rules-text {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 240px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #e3e5ec;
+  border-radius: 12px;
+}
+.server-rules label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.server-rules input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

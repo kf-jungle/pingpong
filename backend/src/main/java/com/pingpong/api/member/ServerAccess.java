@@ -48,7 +48,7 @@ public class ServerAccess {
                         .param("target", targetId));
     }
 
-    /** 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버가 초대 링크를 만들고 본다. */
+    /** 모든 멤버가 초대 링크를 만들고 본다. 소유자가 막은 서버는 소유자, 관리자, 초대하기가 켜진 역할을 맡은 멤버만 한다. */
     public boolean canInvite(String userId, String serverId) {
         return allowed(
                 jdbc.sql(
