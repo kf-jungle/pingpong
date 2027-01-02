@@ -1492,6 +1492,15 @@ test("별명 태그를 켜면 사람만 고르고, 번역은 서버가 닉네임
     fireEvent.click(tag());
     expect(field("영어 번역").value).toBe("");
     expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
+    change("뜻", "칭찬");
+    expect(screen.queryByText(/번역은 그대로예요/)).toBeNull();
+    onPreview = () =>
+      Promise.resolve(previewed("compliment", saved.translations));
+    fireEvent.click(screen.getByRole("button", { name: "번역 만들기" }));
+    await waitFor(() => expect(field("영어 번역").value).toBe("compliment"));
+    fireEvent.click(screen.getByRole("radio", { name: "日本語" }));
+    expect(field("일본어 번역").value).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: "English" }));
     change("영어 번역", "praise");
     submit();
     await waitFor(() => expect(saves()).toHaveLength(2));

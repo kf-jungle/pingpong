@@ -212,7 +212,8 @@ export function RoomGlossary({
           : {
               ...now,
               translation: made.translations[asked.targetLang] ?? "",
-              seen: made.old,
+              // 응답은 전 번역이 닉네임인지 알려 주지 않는다.
+              seen: { ...made.old, aliasOf: nowOf(asked)?.aliasOf },
               fromAi: true,
             },
       ),
