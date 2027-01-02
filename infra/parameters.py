@@ -12,6 +12,9 @@ PARAMETERS = {
     "backend": {
         "VOICE_SAMPLE_BUCKET": False,
         "VOICE_PROFILE_ENABLED": False,
+        "VOICE_EMBEDDING_URL": False,
+        "VOICE_EMBEDDING_TOKEN": True,
+        "VOICE_EMBEDDING_KEY": True,
         "VOICE_CLONE_URL": False,
         "VOICE_STT_URL": False,
         "TEXT_AI_MODEL": False,
@@ -61,6 +64,7 @@ def load_parameters(service: str, *, decrypt: bool) -> dict[str, str]:
     ]
     clone = {"VOICE_DEFAULT_URL", "VOICE_CLONE_URL", "VOICE_CLONE_WORKER_TOKEN"}
     optional = clone | {
+        "VOICE_EMBEDDING_URL", "VOICE_EMBEDDING_TOKEN", "VOICE_EMBEDDING_KEY",
         "VOICE_SAMPLE_BUCKET", "VOICE_STT_URL", "VOICE_PROFILE_ENABLED", "TEXT_AI_MODEL",
         "OPENAI_API_KEY",
         "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",

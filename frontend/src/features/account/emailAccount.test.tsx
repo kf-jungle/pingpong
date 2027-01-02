@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import codeRequest from "../../../../contracts/account/email-code.request.json";
 import codeResponse from "../../../../contracts/account/email-code.response.json";
+import autoSignupRequest from "../../../../contracts/account/email-signup-auto-voice.request.json";
 import signupRequest from "../../../../contracts/account/email-signup.request.json";
 import verifyRequest from "../../../../contracts/account/email-verify.request.json";
 import me from "../../../../contracts/account/me.response.json";
@@ -118,8 +119,13 @@ test("인증번호를 확인하고 가입하면 공용 예시와 같은 요청�
     click("다음");
     await type(/^내가 말할 언어/, signupRequest.speak_lang);
     await type(/^통역을 들을 언어/, signupRequest.listen_lang);
-    for (const box of await screen.findAllByRole("checkbox"))
+    for (const box of await screen.findAllByRole("checkbox", { name: /필수/ }))
       fireEvent.click(box);
+    const voice = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /내 목소리로 통역하기/,
+    });
+    expect(voice.checked).toBe(false);
+    if (value === password) fireEvent.click(voice);
     click("가입하기");
   };
   await join("password1234");
@@ -139,7 +145,7 @@ test("인증번호를 확인하고 가입하면 공용 예시와 같은 요청�
     ["GET /auth/google/signup", undefined],
     ["POST /auth/signup", { ...signupRequest, password: "password1234" }],
     ["GET /auth/google/signup", undefined],
-    ["POST /auth/signup", { ...signupRequest, password }],
+    ["POST /auth/signup", { ...autoSignupRequest, password }],
   ]);
   expect(sent.every((s) => s.credentials === "include")).toBe(true);
 });

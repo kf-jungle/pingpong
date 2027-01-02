@@ -86,7 +86,8 @@ class VoiceProfileClientTests {
                                     + boundary
                                     + "--\r\n")
                     .doesNotContain("speaker_embedding", "ref_audio");
-            new QwenCloneClient(speech, json, http).previewProfile(id);
+            new QwenCloneClient(speech, json, http).previewProfile(id, "안녕하세요.");
+            assertThat(json.readTree(body.get()).get("input").asString()).isEqualTo("안녕하세요.");
             assertThat(json.readTree(body.get()).get("voice").asString()).isEqualTo(name);
             assertThat(json.readTree(body.get()).get("x_vector_only_mode").asBoolean()).isTrue();
             assertThat(json.readTree(body.get()).get("task_type").asString()).isEqualTo("Base");

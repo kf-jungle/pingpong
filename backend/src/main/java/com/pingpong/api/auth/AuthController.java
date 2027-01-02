@@ -182,7 +182,8 @@ class AuthController {
                                     nickname,
                                     request.speakLang(),
                                     request.listenLang(),
-                                    MemberAccounts.NOTICE_VERSION);
+                                    MemberAccounts.NOTICE_VERSION,
+                                    Boolean.TRUE.equals(request.autoVoice()));
                     var profile = accounts.get(userId);
                     sessions.signIn(userId, http, response);
                     return profile;
@@ -297,7 +298,8 @@ class AuthController {
                                     nickname,
                                     request.speakLang(),
                                     request.listenLang(),
-                                    EMAIL_NOTICE_VERSION);
+                                    EMAIL_NOTICE_VERSION,
+                                    Boolean.TRUE.equals(request.autoVoice()));
                     emailLogin.forgetFailures(pending.email());
                     var profile = accounts.get(userId);
                     sessions.signIn(userId, http, response);

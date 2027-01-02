@@ -1,7 +1,9 @@
 import { NotificationCenter } from "./features/settings/NotificationCenter";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useMember } from "./features/account/account";
+import { bindVoiceOwner, restoreAccountVoice } from "./features/voice/sample";
 import { AccountGate } from "./features/account/AccountGate";
 import { PrivacyNotice } from "./features/account/PrivacyNotice";
 import { RoomRealtime } from "./features/room/RoomRealtime";
@@ -28,6 +30,29 @@ const DevRoutes = import.meta.env.DEV
 
 function Routes() {
   const { pathname, search } = useLocation();
+  const member = useMember();
+  const owner = member?.userId ?? null;
+  const voiceScreen = [
+    "/screens/voice-enroll",
+    "/screens/voice-delete",
+    "/screens/set-myvoice",
+    "/rooms/current",
+    "/screens/room",
+  ].includes(pathname);
+  useEffect(() => {
+    // 개발 화면의 예시 회원은 실제 로그인 사용자가 아니다.
+    const expected = import.meta.env.DEV ? undefined : owner;
+    if (expected !== undefined) bindVoiceOwner(expected);
+    if (expected === null || !voiceScreen) return;
+    const refresh = () => {
+      void restoreAccountVoice(expected).catch(() => {
+        // 일시적인 조회 장애로 현재 탭의 삭제 수단을 잃지 않는다.
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [owner, voiceScreen, member?.aiProcessing]);
   const serverInvite = serverInviteFromPath(pathname);
   if (serverInvite !== null)
     return (

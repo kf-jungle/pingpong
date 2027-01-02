@@ -467,6 +467,20 @@ class RoomPlayback:
             lambda request: not _available(snapshot.participants.get(request.participant_id)),
             reconnected=reconnected,
         )
+        self._refresh_clones(snapshot, reconnected)
+        self._add_listeners(snapshot, next_sequence)
+        if stopped:
+            await asyncio.gather(*stopped, return_exceptions=True)
+
+    def revoke_clones(self, speakers: Set[str]) -> None:
+        """트랙이 준비될 때까지 청자와 언어는 유지하되 복제 권한은 바로 회수한다."""
+        people = self._snapshot.participants.copy()
+        for key in speakers:
+            people[key] = dict(people[key], voice_clone_on=False, voice_sample_id=None)
+        self._snapshot = replace(self._snapshot, participants=people)
+        self._refresh_clones(self._snapshot, frozenset())
+
+    def _refresh_clones(self, snapshot: RoomSnapshot, reconnected: Set[str]) -> None:
         revoked = [
             (key, job)
             for key, job in self._jobs.items()
@@ -487,9 +501,6 @@ class RoomPlayback:
                 job.request = replace(job.request, voice_sample_id=None)
                 job.task = asyncio.create_task(self._render(job.request, job.started))
                 job.task.add_done_callback(lambda _, event=job.done: event.set())
-        self._add_listeners(snapshot, next_sequence)
-        if stopped:
-            await asyncio.gather(*stopped, return_exceptions=True)
 
     def _replace_queued_clones(self, snapshot: RoomSnapshot, reconnected: Set[str]) -> None:
         # 청자마다 재생 위치가 다르다. 아직 재생하지 않은 청자끼리만 기본음을 공유한다.

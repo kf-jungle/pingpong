@@ -130,6 +130,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
+| `auto_voice` | boolean | X | [통화 중 목소리 자동 등록과 계정 저장](../voice-sample.md#가입-및-입장-시-선택)에 동의하면 true, 생략하면 꺼짐 | 현재 구현 |
 | `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v4` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/google-signup.request.json)
@@ -299,6 +300,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `listen_lang` | string | O | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
+| `auto_voice` | boolean | X | [통화 중 목소리 자동 등록과 계정 저장](../voice-sample.md#가입-및-입장-시-선택)에 동의하면 true, 생략하면 꺼짐 | 현재 구현 |
 | `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v3` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/email-signup.request.json)
