@@ -113,9 +113,9 @@
 | O | R069 | P1 | `PATCH /servers/{server_id}` | `server-options` | 이름·대표 게임·공개 범위·초대 범위 수정 | [2027-01-02 로컬](architecture/server-channels.md#pp-107) 초대를 막으면 멤버의 링크가 만료되고 다시 열면 동작. [2027-01-02 로컬](architecture/server-channels.md#pp-106) 공개와 비공개 전환, 이름 변경이 메뉴에 반영. 일반 멤버 403, `official`을 보내면 422 |
 | O | R070 | P1 | `POST /servers/{server_id}/join` | `explore` | 공개 서버 가입 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 가입 뒤 새 서버의 채널과 지난 대화 표시. 그사이 비공개가 된 서버는 404와 안내 / [1/2 PP-120](features/server-moderation/design.md#pp120-public) 차단 403과 강퇴 후 재가입 201 |
 | O | R071 | P1 | `GET /discover/servers` | `explore` | 공개 서버 검색 | [2027-01-02 로컬](architecture/server-channels.md#pp-106) 이름·게임·공식 여부로 찾기, 공식 서버 먼저 표시, 비공개 서버 제외 / [1/2 PP-120](features/server-moderation/design.md#pp120-public) 차단 회원을 인원과 사용 언어에서 제외 |
-| O | R129 | P1 | `POST /agent/messages` | `set-agent` | 방 밖에서 AI 입력·슬래시 명령 전송 및 결과 확인 | — |
-| O | R150 | P1 | `POST /rooms/{room_id}/agent/messages` | `set-agent` | 방 안에서 AI 입력·슬래시 명령 전송 및 결과 확인 | — |
-| O | R151 | P1 | `GET /agent/commands` | `set-agent` | `/` 목록 | — |
+| O | R129 | P1 | `POST /agent/messages` | `set-agent` | 방 밖에서 AI 입력·슬래시 명령 전송 및 결과 확인 | [2027-01-03 로컬](features/PP-96.md#checked) 방 밖의 AI 창에서 문장으로 초안을 받아 방 만들기. 모르는 명령은 거절 |
+| O | R150 | P1 | `POST /rooms/{room_id}/agent/messages` | `set-agent` | 방 안에서 AI 입력·슬래시 명령 전송 및 결과 확인 | [2027-01-03 로컬](features/PP-96.md#checked) AI 창과 채팅의 `/`로 음량, 듣는 언어, 게임 바꾸기, 내보내기, 새 방. 채팅에는 저장되지 않음 |
+| O | R151 | P1 | `GET /agent/commands` | `set-agent` | `/` 목록 | [2027-01-03 로컬](features/PP-96.md#checked) 방 밖에서는 방 만들기만, 방장이 아니면 방장 명령을 뺀 목록 표시 |
 | X | R130 | P2 | `POST /rooms/{room_id}/transcripts` | `party-call` | 대화 기록 시작 (전원 동의 필요) | — |
 | X | R131 | P2 | `DELETE /rooms/{room_id}/transcripts/current` | `party-call` | 기록 중지·삭제 | — |
 | X | R132 | P2 | `POST /bots` | 봇 연동 | 봇 등록, 토큰 발급 | — |

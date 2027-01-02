@@ -739,7 +739,11 @@ function applyAgentReply(
       ended.state === reply.state &&
       ended.text === text,
   );
-  if (known) return {};
+  // 나가지 못했다고 알린 뒤, 명령을 받았다는 서버의 늦은 답이 그 안내를 덮지 않게 한다.
+  const failed = state.endedReplies.some(
+    (ended) => ended.commandId === commandId && ended.state === "failed",
+  );
+  if (known || (failed && reply.state === "done")) return {};
   const endedReplies = [...state.endedReplies, reply];
   const asked = commandId === state.agentConfirm?.commandId;
   // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
@@ -1268,16 +1272,16 @@ async function moveToNewRoom(commandId: string, newRoom: RoomDraft) {
     useRoomSession.getState().leaveError === null
   )
     return;
-  useRoomSession.setState({
-    agentReply: {
+  useRoomSession.setState((state) =>
+    applyAgentReply(state, {
       commandId,
       state: "failed",
       name: "create_room",
       values: null,
       code: null,
       text: "지금 방에서 나가지 못해 새 방을 만들지 않았어요.",
-    },
-  });
+    }),
+  );
 }
 
 /** 여러 탭이 함께 실행해도 방이 하나만 생기도록 요청 ID를 명령 ID에서 만든다. */

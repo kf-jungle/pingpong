@@ -57,8 +57,8 @@ class VoiceCommandService {
 
     private static final Logger log = LoggerFactory.getLogger(VoiceCommandService.class);
 
-    /** 워커는 응답을 10초까지 기다리고 연결이 끊기면 한 번 다시 보낸다. 그보다 넉넉히 기억한다. */
-    private static final Duration KEEP_EVENTS = Duration.ofMinutes(1);
+    /** 워커는 연결이 끊기면 곧바로 다시 보내지만, 사람은 연결이 돌아온 뒤에 다시 시도를 누른다. */
+    private static final Duration KEEP_EVENTS = Duration.ofMinutes(10);
 
     /** 요청 ID 가 겹쳐도 다른 사람의 응답이 나가지 않게 사람까지 함께 본다. */
     private record Event(RoomParticipant me, String id) {}
@@ -178,8 +178,9 @@ class VoiceCommandService {
             return expired(commandId, lang, typed);
         }
         if (held != null) {
-            // 질문 중에 온 말은 답일 수도, 새 명령일 수도 있다.
-            var answered = answer(held, text, typed);
+            // 질문 중에 온 말은 답일 수도, 새 명령일 수도 있다. "/yes"처럼 명령으로 적은 글은 답으로 읽지 않는다.
+            boolean slash = typed && SlashCommand.matches(text);
+            var answered = slash ? Optional.<Outcome>empty() : answer(held, text, typed);
             if (answered.isPresent()) return answered.get();
             // 말은 팀에 한 대화일 수 있어 질문을 남기고 돌려보낸다. 글은 나에게만 하는 말이라 새 명령이다.
             if (commandId != null && !typed) return notAnswer(held);

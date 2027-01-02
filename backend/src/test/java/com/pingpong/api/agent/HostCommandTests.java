@@ -111,6 +111,17 @@ class HostCommandTests extends CommandTestRoom {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/yes", "/응", "／ok"})
+    @DisplayName("빗금을 붙인 말은 승낙이 아니라 모르는 명령이다")
+    void doesNotReadSlashAsYes(String text) throws Exception {
+        type("/내보내기 Alex");
+
+        assertOutcome(type(text), "rejected", "COMMAND_NOT_FOUND");
+
+        assertThat(isIn("p_2")).isTrue();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"아니", "취소", "아니요"})
     @DisplayName("아니라고 답하면 아무도 내보내지 않는다")
     void keepsAfterNo(String answer) throws Exception {

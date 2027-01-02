@@ -132,15 +132,19 @@ export function useChatCommand(text: string, clear: () => void) {
       ) {
         chatCommand = { commandId: reply.commandId };
         stay(reply.text ?? "그런 명령은 없어요.");
+      } else if (
+        !session &&
+        (useSession.getState().current ||
+          useAgentWindow.getState().turn !== turn)
+      ) {
+        // 기다리는 사이 방에 들어갔거나 AI 창에서 다른 글을 보냈으면 그 자리를 빼앗지 않는다.
+        stay(
+          "다른 일을 하는 사이라 초안을 보여 주지 못했어요. 다시 보내 주세요.",
+        );
       } else {
         if (latest.current === text) clear();
         // 방 안의 결과는 화면 아래 알림에 나온다. 방 밖에서는 방 초안을 AI 창에서 이어서 확인한다.
-        // 기다리는 사이 방에 들어갔거나 AI 창에서 다른 글을 보냈으면 그 자리를 빼앗지 않는다.
-        if (
-          !session &&
-          !useSession.getState().current &&
-          useAgentWindow.getState().turn === turn
-        )
+        if (!session)
           openAgentWindow({
             text: sentence,
             eventId,

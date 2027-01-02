@@ -771,7 +771,7 @@
 /* AI 창(352px)이 통화 화면을 가리지 않게 민다. 이보다 좁으면 위에 겹친다. */
 @media (min-width: 1360px) {
   .cr-lobby.ai-open .cr-main {
-    padding-right: 352px;
+    padding-right: 384px;
   }
   body:has(.cr-lobby.ai-open) .ai-panel {
     top: 0;

@@ -36,7 +36,7 @@ import * as roomTerms from "../glossary/roomTerms";
 import * as roomApi from "../room/roomApi";
 import { useRoomSession } from "../room/roomSession";
 import { useSession } from "../room/session";
-import { closeAgentWindow } from "./agentWindow";
+import { closeAgentWindow, useAgentWindow } from "./agentWindow";
 import { matchSlash } from "./slashCommands";
 
 const member = {
@@ -547,6 +547,29 @@ test("응답이 끊겨도 결과가 이미 왔으면 보내지 못했다고 하�
   expect(panel().queryByText("보내지 못했어요.")).toBeNull();
 });
 
+test("응답이 끊겼을 때 온 것이 앞 질문이 끝났다는 알림뿐이면 다시 시도할 수 있다", async () => {
+  await openApp("/rooms/current");
+  await openWindow();
+  await emit(question);
+  answers[`POST ${messages.room}`] = () => {
+    act(() =>
+      receive({
+        ...question,
+        data: {
+          ...question.data,
+          state: "cancelled",
+          code: "CONFIRM_EXPIRED",
+          text: null,
+        },
+      }),
+    );
+    throw new TypeError("network");
+  };
+  say("영어로 들을래");
+  await panel().findByText("보내지 못했어요.");
+  expect(panel().getByText("영어로 들을래")).toBeTruthy();
+});
+
 test("AI 창에서 읽은 결과는 창을 닫아도 다시 뜨지 않고, 답하지 않은 질문은 남는다", async () => {
   await openApp("/rooms/current");
   await openWindow();
@@ -585,12 +608,19 @@ test("목록을 고르는 사이 방장이 바뀌어도 남은 명령을 고른�
 });
 
 test("확인으로 넘어간 명령은 늦게 온 앞 질문으로 되돌아가지 않는다", async () => {
-  await openApp("/rooms/current");
   const { command_id } = roomConfirm.data;
-  await emit(roomConfirm, {
-    ...question,
-    data: { ...question.data, command_id, name: "create_room" },
-  });
+  const late = { ...question.data, command_id, name: "create_room" };
+  answers[`POST ${messages.room}`] = () => {
+    act(() => receive(roomConfirm));
+    return Response.json(late);
+  };
+  await openApp("/rooms/current");
+  await openWindow();
+  say("방 만들어 줘");
+  await waitFor(() =>
+    expect(useAgentWindow.getState().turn?.status).toBe("answered"),
+  );
+  await emit({ ...question, data: late });
   expect(screen.getByRole("region", { name: "방 만들기 확인" })).toBeTruthy();
   expect(screen.queryByText(question.data.text)).toBeNull();
 });
@@ -761,7 +791,22 @@ test("지금 방에서 나가지 못하면 그대로 머물고 새 방을 만들
     Response.json({ code: "INTERNAL_ERROR" }, { status: 500 });
   await openApp("/rooms/current");
   await emit(moving);
-  await screen.findByText("지금 방에서 나가지 못해 새 방을 만들지 않았어요.");
+  const failed = "지금 방에서 나가지 못해 새 방을 만들지 않았어요.";
+  await screen.findByText(failed);
+  // 서버는 명령을 받았다는 답만 듣고 끝났다고 알린다.
+  const { command_id } = moving.data;
+  await emit({
+    type: "agent.reply",
+    data: {
+      command_id,
+      state: "done",
+      name: "create_room",
+      values: null,
+      code: null,
+      text: "새 방으로 옮길게요.",
+    },
+  });
+  expect(screen.getByText(failed)).toBeTruthy();
   expect(useSession.getState().current).toBe(session);
   expect(moves()).toEqual([`DELETE ${leavePath}`]);
 });
@@ -812,6 +857,29 @@ test("방 밖의 채팅에서 만든 방 초안은 AI 창에서 이어서 확인
   expect(composer().value).toBe("");
   expect(posts("/api/v1/rooms")).toEqual([]);
   expect(chat).not.toHaveBeenCalled();
+});
+
+test("방 밖의 답을 기다리는 사이 AI 창에서 다른 글을 보냈으면 둘 다 잃지 않는다", async () => {
+  const waiting: ((response: Response) => void)[] = [];
+  answers[`POST ${messages.home}`] = () =>
+    new Promise((answer) => waiting.push(answer));
+  history.replaceState(null, "", "/screens/home");
+  render(<App />);
+  await openChat({ inRoom: false });
+  write("/방 배그 듀오");
+  enter();
+  await waitFor(() => expect(waiting).toHaveLength(1));
+  const other = {
+    text: "발로 듀오",
+    eventId: "e_2",
+    commandId: null,
+    status: "waiting" as const,
+  };
+  act(() => useAgentWindow.setState({ open: true, turn: other }));
+  await act(async () => waiting[0](Response.json(draftReply)));
+  await screen.findByText(/초안을 보여 주지 못했어요/);
+  expect(composer().value).toBe("/방 배그 듀오");
+  expect(useAgentWindow.getState().turn).toBe(other);
 });
 
 test.each([

@@ -167,7 +167,7 @@ enum SlashCommand {
             List<VoiceAnswer.Candidate> players) {
         return switch (this) {
             case VOLUME -> {
-                var form = VOLUME_FORM.matcher(rest);
+                var form = VOLUME_FORM.matcher(Normalizer.normalize(rest, Normalizer.Form.NFKC));
                 if (!form.matches()) yield Optional.empty();
                 int level = Integer.parseInt(form.group(2));
                 if (level > MAX_LEVEL) yield Optional.empty();

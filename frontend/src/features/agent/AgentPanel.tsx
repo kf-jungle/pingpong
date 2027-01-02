@@ -295,6 +295,9 @@ function RoomTalk({
     latest?.state === "clarifying" ? null : latest,
   );
   const mine = turn?.status === "answered" ? turn.reply : null;
+  // 질문은 방의 상태만 믿는다. 늦게 온 응답의 질문은 이미 답을 받았을 수 있다.
+  const mineIsQuestion =
+    mine?.state === "needs_confirm" || mine?.state === "clarifying";
   // 보내지 못한 글 옆에 앞 명령의 결과가 남으면 그 글의 답처럼 보인다.
   const seen = turn?.status === "unsent" ? turn.before : old;
   const reply =
@@ -302,7 +305,7 @@ function RoomTalk({
       ? null
       : latest && latest !== seen
         ? latest
-        : mine?.state === "needs_confirm"
+        : mineIsQuestion
           ? null
           : mine;
   const asked = turn?.status === "waiting" ? null : confirm;
@@ -426,12 +429,16 @@ export function AgentPanel({ id, close }: { id: string; close: () => void }) {
     } catch {
       if (!current()) return;
       const now = useRoomSession.getState();
-      // 응답만 끊기고 결과는 WebSocket으로 이미 왔다. 실행한 명령을 보내지 못했다고 하지 않는다.
-      if (
-        now.agentReply !== before.agentReply ||
-        now.agentConfirm !== before.agentConfirm
-      )
-        useAgentWindow.setState({ turn: null });
+      // 응답만 끊기고 결과는 WebSocket으로 이미 왔으면, 실행한 명령을 보내지 못했다고 하지 않는다.
+      // 앞 질문이 끝났다는 알림은 이 글의 결과가 아니다.
+      const replied =
+        now.agentReply !== before.agentReply &&
+        now.agentReply &&
+        now.agentReply.code !== "CONFIRM_EXPIRED";
+      const asked =
+        now.agentConfirm &&
+        now.agentConfirm.commandId !== before.agentConfirm?.commandId;
+      if (replied || asked) useAgentWindow.setState({ turn: null });
       else setTurn({ ...sent, status: "unsent", before: before.agentReply });
     }
   }

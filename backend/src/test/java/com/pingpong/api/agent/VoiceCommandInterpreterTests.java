@@ -387,7 +387,9 @@ class VoiceCommandInterpreterTests {
         "알렉스투 내보내 줘,",
         "2번 내보내 줘, 2",
         "Alex2 말고 2번 내보내 줘, 2",
-        "kick 2, 2",
+        "kick number 2, 2",
+        "Kick Alex2 in 2 minutes,",
+        "2番をキックして, 2",
         "12번 내보내 줘,",
     })
     @DisplayName("이름이 같은 사람이 있으면 AI 가 하나를 골라도 번호로 말했을 때만 그 사람으로 정한다")

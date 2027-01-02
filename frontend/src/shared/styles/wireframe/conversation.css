@@ -664,14 +664,14 @@
   padding: 4px 6px 4px 14px;
   border-radius: 9px;
 }
-.sc.v2 .rev-sidechat form button {
+.sc.v2 .rev-sidechat form .snd {
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
   color: var(--ac);
 }
-.sc.v2 .rev-sidechat form button:disabled {
+.sc.v2 .rev-sidechat form .snd:disabled {
   color: var(--mu);
 }
 .sc.v2 .rev-write {

@@ -86,9 +86,7 @@ class SharedCommands {
     Outcome createRoom(Turn turn, String personId, String sentence) {
         var me = turn.me();
         // 첫 해석을 기다리는 동안 동의를 거두거나 나갔을 수 있어 보내기 바로 전에 확인한다.
-        if (!participation
-                .findAgreed(me.roomId(), Instant.now())
-                .contains(me.participantId())) {
+        if (!participation.findAgreed(me.roomId(), Instant.now()).contains(me.participantId())) {
             return replies.fail(turn, ErrorCode.CONSENT_REQUIRED);
         }
         DraftRoomResponse draft;
@@ -344,7 +342,10 @@ class SharedCommands {
         var name = Games.name(game, lang);
         if (current.equals(game)) {
             return replies.done(
-                    turn, "change_game", null, SharedCommandTexts.alreadyPlaying(lang, name));
+                    turn,
+                    "change_game",
+                    new GameChange(game, game),
+                    SharedCommandTexts.alreadyPlaying(lang, name));
         }
         var change = new GameChange(Games.supports(current, null) ? current : null, game);
         return replies.confirm(
