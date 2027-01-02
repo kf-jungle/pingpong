@@ -1041,11 +1041,15 @@ test.each(["편집", "저장"])(
       if (init?.method === "PUT") await waiting;
       return reply(url, init);
     });
+    const rules = [
+      { action: "read", audience: "everyone", target_id: null, allowed: false },
+    ];
     answers["PUT " + permissionApi] = () =>
       Response.json({
         ...unconfigured,
         is_private: true,
         configured: true,
+        rules,
         version: "b".repeat(64),
       });
     const save = () =>
@@ -1070,7 +1074,17 @@ test.each(["편집", "저장"])(
     expect(privacy()).toBe("true");
     if (stage === "편집") save();
     await screen.findByText(notice);
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual([
+      [
+        "PUT " + permissionApi,
+        {
+          operation: "replace",
+          version: unconfigured.version,
+          is_private: true,
+          rules,
+        },
+      ],
+    ]);
   },
 );
 

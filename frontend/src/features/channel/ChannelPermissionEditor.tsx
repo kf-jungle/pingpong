@@ -24,6 +24,16 @@ function effectiveRules(draft: PermissionSettings, announcement: boolean) {
     .map(([action]) => ({ target: "everyone", action, allowed: true }));
 }
 
+// 이전 설정은 비공개 표시가 없어도 전체 읽기가 허용되지 않을 수 있다.
+function everyoneCanRead(settings: PermissionSettings) {
+  return (
+    !settings.configured ||
+    settings.rules.some(
+      (r) => r.target === "everyone" && r.action === "read" && r.allowed,
+    )
+  );
+}
+
 function failure(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 403) return "이 채널의 권한을 변경할 수 없습니다.";
@@ -64,11 +74,10 @@ export function ChannelPermissionEditor({
   const currentRules = effectiveRules(draft, announcement);
   const [notice, setNotice] = useState("변경 사항이 없습니다.");
   const dirty = !sameSettings(saved, draft);
-  const everyoneReads =
-    !draft.configured ||
-    draft.rules.some(
-      (r) => r.target === "everyone" && r.action === "read" && r.allowed,
-    );
+  const everyoneReads = everyoneCanRead(draft);
+  const savedPrivate = !everyoneCanRead(saved);
+  const legacyRestricted = savedPrivate && !saved.privateChannel;
+  const everyoneSelected = selected === "everyone";
   const target = targets.find((t) => t.id === selected);
   if (!owner || !target)
     return (
@@ -96,8 +105,20 @@ export function ChannelPermissionEditor({
     setError(undefined);
     setNotice("변경 사항이 없습니다.");
   }
+  function setEveryoneRead(allowed: boolean) {
+    // 이전 설정에 남은 전체 쓰기 허용이 읽기 공개와 함께 되살아나지 않게 한다.
+    const rules = currentRules.filter(
+      (r) => r.target !== "everyone" || (r.action === "write" && !r.allowed),
+    );
+    rules.push({ target: "everyone", action: "read", allowed });
+    edit({ privateChannel: !allowed, configured: true, rules });
+  }
   // 상속은 거부와 다르다. 해당 대상과 동작의 예외만 제거한다.
   function choose(action: Action, allowed: boolean | undefined) {
+    if (everyoneSelected && action === "read") {
+      if (allowed !== undefined) setEveryoneRead(allowed);
+      return;
+    }
     const rules = currentRules.filter(
       (r) => r.target !== selected || r.action !== action,
     );
@@ -105,12 +126,12 @@ export function ChannelPermissionEditor({
       rules.push({ target: selected, action, allowed });
     edit({ ...draft, configured: true, rules });
   }
-  function togglePrivate() {
-    const privateChannel = !draft.privateChannel;
-    const rules = privateChannel
-      ? currentRules.filter((r) => r.target !== "everyone" || !r.allowed)
-      : currentRules;
-    edit({ privateChannel, configured: true, rules });
+  function resetPermissions() {
+    // 이전 일반 채널을 서버 기본값으로 초기화하면 의도하지 않게 공개된다.
+    edit(
+      { privateChannel: savedPrivate, configured: savedPrivate, rules: [] },
+      !legacyRestricted,
+    );
   }
   async function commit() {
     if (!dirty || blocked) return;
@@ -143,21 +164,21 @@ export function ChannelPermissionEditor({
           <div className="grow">
             <p>비공개 채널</p>
             <p className="mut sm">
-              {draft.privateChannel
-                ? "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다."
-                : everyoneReads
-                  ? "비공개로 바꾸면 모두에게 허용한 규칙이 제거됩니다."
-                  : "따로 허용한 대상만 볼 수 있습니다. 전체 멤버에게 열려면 ‘모두’에서 채널 읽기를 허용하세요."}
+              {!everyoneReads
+                ? "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다. 비공개를 끄면 모두에게 읽기를 허용합니다."
+                : savedPrivate
+                  ? "저장하면 모두에게 읽기를 허용합니다. 해제된 쓰기 허용은 자동 복구되지 않습니다. 개인과 역할별 예외는 그대로 적용됩니다."
+                  : "비공개로 바꾸면 모두의 읽기를 거부하고 모두의 쓰기 허용도 해제합니다. 다시 공개해도 쓰기 허용은 자동 복구되지 않습니다."}
             </p>
           </div>
           <button
             className="sw"
             type="button"
             role="switch"
-            aria-checked={draft.privateChannel}
+            aria-checked={!everyoneReads}
             aria-label="비공개 채널"
             disabled={blocked}
-            onClick={togglePrivate}
+            onClick={() => setEveryoneRead(!everyoneReads)}
           />
         </div>
         <div
@@ -190,7 +211,11 @@ export function ChannelPermissionEditor({
                 <p className="grow">{label}</p>
                 <div role="group" aria-label={label} className="seg">
                   {choices.map(([value, text]) => {
-                    const active = ruleFor(action) === value;
+                    const everyoneRead = everyoneSelected && action === "read";
+                    if (everyoneRead && value === undefined) return null;
+                    const active =
+                      (everyoneRead ? everyoneReads : ruleFor(action)) ===
+                      value;
                     return (
                       <button
                         type="button"
@@ -200,11 +225,18 @@ export function ChannelPermissionEditor({
                         disabled={
                           blocked ||
                           (value === true &&
-                            draft.privateChannel &&
-                            selected === "everyone")
+                            action === "write" &&
+                            !everyoneReads &&
+                            everyoneSelected)
                         }
                         onClick={() => {
-                          if (!active) choose(action, value);
+                          if (
+                            !active ||
+                            (everyoneRead &&
+                              !draft.privateChannel &&
+                              !everyoneReads)
+                          )
+                            choose(action, value);
                         }}
                       >
                         {text}
@@ -222,8 +254,11 @@ export function ChannelPermissionEditor({
               적용할 규칙이 없으면 거부합니다. 읽기와 쓰기를 모두 허용해야
               메시지를 쓸 수 있습니다.
             </p>
-            {draft.privateChannel && selected === "everyone" && (
-              <p role="status">비공개 채널은 모두에게 허용할 수 없습니다.</p>
+            {!everyoneReads && everyoneSelected && (
+              <p role="status">
+                모두의 읽기를 허용하면 비공개가 해제됩니다. 쓰기 허용은 별도로
+                설정하세요.
+              </p>
             )}
             {draft.configured &&
               !draft.rules.some((r) => r.action === "read" && r.allowed) && (
@@ -243,9 +278,11 @@ export function ChannelPermissionEditor({
           <div className="grow">
             <p>권한 초기화</p>
             <p className="mut sm">
-              {saved.privateChannel
-                ? "저장된 비공개 상태를 유지하고 소유자만 접근할 수 있게 합니다."
-                : "저장된 일반 채널의 기본 권한으로 돌아갑니다."}{" "}
+              {legacyRestricted
+                ? "이전 설정에서 모두의 읽기가 제한되어 있습니다. 초기화하면 비공개로 저장하고 소유자만 접근할 수 있습니다."
+                : savedPrivate
+                  ? "저장된 비공개 상태를 유지하고 소유자만 접근할 수 있게 합니다."
+                  : "초기화하면 모두에게 읽기를 허용하고 역할과 개인별 예외를 지웁니다."}{" "}
               변경 저장을 눌러야 적용됩니다.
             </p>
           </div>
@@ -253,16 +290,7 @@ export function ChannelPermissionEditor({
             className="btn qui"
             type="button"
             disabled={blocked}
-            onClick={() =>
-              edit(
-                {
-                  privateChannel: saved.privateChannel,
-                  configured: saved.privateChannel,
-                  rules: [],
-                },
-                true,
-              )
-            }
+            onClick={resetPermissions}
           >
             초기화
           </button>

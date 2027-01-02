@@ -110,10 +110,11 @@ try {
     "true",
   );
   await button(stale, "초기화").click();
-  expect((await save(stale, "reset")).configured).toBe(false);
+  const reset = await save(stale, "reset");
+  expect(reset.configured).toBe(false);
   expect(await send(member, "after-reset")).toBe(201);
 
-  // 계약 예시와 동일한 규칙을 화면에서 만들고 서버의 정렬된 결과까지 비교한다.
+  // 계약 예시에 있는 규칙을 화면에서 만들고 서버의 정렬된 결과까지 비교한다.
   await privacy(stale).click();
   for (const target of ["관리자 기본 역할", "연습 역할"]) {
     await button(stale, target).click();
@@ -128,7 +129,24 @@ try {
     ),
     "utf8",
   );
-  expect(await save(stale)).toEqual(JSON.parse(fixture));
+  const expected = JSON.parse(fixture);
+  // 비공개 전환은 기존 예시의 관리자와 역할 사이에 모두 읽기 거부를 명시한다.
+  expected.rules.splice(1, 0, {
+    action: "read",
+    audience: "everyone",
+    target_id: null,
+    allowed: false,
+  });
+  const saved = await save(stale);
+  expect(saved).toEqual({
+    ...expected,
+    version: expect.stringMatching(/^[0-9a-f]{64}$/),
+  });
+  expect(saved.version).not.toBe(expected.version);
+  expect(saved.version).not.toBe(reset.version);
+  const reloaded = await owner.request.get(channel + "/permissions");
+  expect(reloaded.status()).toBe(200);
+  expect(await reloaded.json()).toEqual(saved);
   for (const context of [member, admin])
     expect((await context.request.get(channel + "/messages")).status()).toBe(
       200,

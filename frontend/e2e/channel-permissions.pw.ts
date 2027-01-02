@@ -35,7 +35,7 @@ test("채널 권한 시안은 대상별로 편집하고 초기화와 되돌리�
     "true",
   );
   await page.getByRole("button", { name: /모두 서버 멤버/ }).click();
-  await expect(read.getByRole("button", { name: "허용" })).toBeDisabled();
+  await expect(read.getByRole("button", { name: "허용" })).toBeEnabled();
   await page.goto("/screens/channel-settings?preview=member");
   await expect(
     page.getByText("서버 소유자만 채널 권한을 설정할 수 있습니다."),
@@ -44,7 +44,7 @@ test("채널 권한 시안은 대상별로 편집하고 초기화와 되돌리�
   expect(requests).toEqual([]);
 });
 
-test("비공개를 꺼도 전체 허용이 없으면 안내하고 편집할 때 서버 메뉴를 닫는다", async ({
+test("비공개와 모두 읽기를 양방향으로 연결하고 편집할 때 서버 메뉴를 닫는다", async ({
   page,
 }) => {
   await page.goto("/screens/channel-settings");
@@ -53,11 +53,17 @@ test("비공개를 꺼도 전체 허용이 없으면 안내하고 편집할 때 
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("switch", { name: "비공개 채널" }).click();
   await expect(menu).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText(/전체 멤버에게 열려면/)).toBeVisible();
   await page.getByRole("button", { name: /모두 서버 멤버/ }).click();
-  await page
-    .getByRole("group", { name: "채널 읽기" })
-    .getByRole("button", { name: "허용" })
-    .click();
-  await expect(page.getByText(/전체 멤버에게 열려면/)).toHaveCount(0);
+  const read = page.getByRole("group", { name: "채널 읽기" });
+  const toggle = page.getByRole("switch", { name: "비공개 채널" });
+  const allow = read.getByRole("button", { name: "허용" });
+  const deny = read.getByRole("button", { name: "거부" });
+  await expect(read.getByRole("button", { name: "상속" })).toHaveCount(0);
+  await expect(allow).toHaveAttribute("aria-pressed", "true");
+  await deny.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await allow.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(deny).toHaveAttribute("aria-pressed", "true");
 });

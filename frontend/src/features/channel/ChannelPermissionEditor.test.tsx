@@ -14,6 +14,7 @@ afterEach(cleanup);
 const targets = [
   { id: "admin", name: "관리자", kind: "기본 역할" },
   { id: "everyone", name: "모두", kind: "서버 멤버" },
+  { id: "role:staff", name: "운영진", kind: "역할" },
   { id: "user:1", name: "하늘", kind: "개인" },
 ];
 const initial: PermissionSettings = {
@@ -76,12 +77,25 @@ test.each([true, false])(
   "초기화는 저장 전까지 취소할 수 있고 비공개 상태 %s 를 유지한다",
   async (privateChannel) => {
     const save = vi.fn().mockResolvedValue(undefined);
-    editor(save, true, { ...initial, privateChannel });
+    editor(save, true, {
+      ...initial,
+      privateChannel,
+      rules: privateChannel
+        ? initial.rules
+        : [
+            ...initial.rules,
+            { target: "everyone", action: "read", allowed: true },
+          ],
+    });
     click("초기화");
     expect(save).not.toHaveBeenCalled();
     click("되돌리기");
     expect(read("허용").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("switch"));
     click("초기화");
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe(
+      String(privateChannel),
+    );
     click("변경 저장");
     await screen.findByText("시안에 저장했습니다.");
     expect(save).toHaveBeenCalledWith(
@@ -107,18 +121,125 @@ test("비공개로 전환하면 전체 허용만 제거하고 저장 중 중복 
     privateChannel: false,
     rules: [
       ...initial.rules,
+      { target: "everyone", action: "write", allowed: true },
       { target: "everyone", action: "read", allowed: true },
     ],
   });
   click(/모두/);
   fireEvent.click(screen.getByRole("switch"));
-  expect((read("허용") as HTMLButtonElement).disabled).toBe(true);
+  expect((read("허용") as HTMLButtonElement).disabled).toBe(false);
+  expect(read("거부").getAttribute("aria-pressed")).toBe("true");
   click("변경 저장");
   click("변경 저장");
   expect(save).toHaveBeenCalledTimes(1);
-  expect(save).toHaveBeenCalledWith(initial, false);
+  expect(save).toHaveBeenCalledWith(
+    {
+      ...initial,
+      rules: [
+        ...initial.rules,
+        { target: "everyone", action: "read", allowed: false },
+      ],
+    },
+    false,
+  );
   finish();
   await waitFor(() =>
     expect(screen.getByText("시안에 저장했습니다.")).toBeTruthy(),
+  );
+});
+
+test("모두 읽기와 비공개를 양방향으로 바꿔도 개인·역할 예외와 관리자 권한을 보존한다", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const exceptions: PermissionSettings["rules"] = [
+    ...initial.rules,
+    { target: "role:staff", action: "write", allowed: true },
+    { target: "user:1", action: "read", allowed: false },
+  ];
+  editor(save, true, {
+    configured: true,
+    privateChannel: false,
+    rules: [
+      ...exceptions,
+      { target: "everyone", action: "read", allowed: true },
+      { target: "everyone", action: "write", allowed: true },
+    ],
+  });
+  click(/모두/);
+  const toggle = screen.getByRole("switch");
+  fireEvent.click(read("거부"));
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(read("허용"));
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(toggle);
+  expect(read("거부").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(toggle);
+  expect(read("허용").getAttribute("aria-pressed")).toBe("true");
+  click("변경 저장");
+  await screen.findByText("시안에 저장했습니다.");
+  expect(save).toHaveBeenCalledWith(
+    {
+      privateChannel: false,
+      configured: true,
+      rules: [
+        ...exceptions,
+        { target: "everyone", action: "read", allowed: true },
+      ],
+    },
+    false,
+  );
+});
+
+test("기존 설정에 전체 읽기가 없으면 초기화로 공개하지 않고 비공개로 교체한다", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  editor(save, true, { ...initial, privateChannel: false });
+  click(/모두/);
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(read("거부").getAttribute("aria-pressed")).toBe("true");
+  expect((button("변경 저장") as HTMLButtonElement).disabled).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(read("허용"));
+  click("초기화");
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(read("거부").getAttribute("aria-pressed")).toBe("true");
+  click("변경 저장");
+  await screen.findByText("시안에 저장했습니다.");
+  expect(save).toHaveBeenCalledWith(
+    { privateChannel: true, configured: true, rules: [] },
+    false,
+  );
+});
+
+test("이전 설정에서 비공개를 꺼도 전체 쓰기 허용은 되살리지 않고 예외를 유지한다", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const exceptions: PermissionSettings["rules"] = [
+    ...initial.rules,
+    { target: "role:staff", action: "write", allowed: true },
+    { target: "user:1", action: "read", allowed: false },
+  ];
+  editor(save, true, {
+    configured: true,
+    privateChannel: false,
+    rules: [
+      ...exceptions,
+      { target: "everyone", action: "read", allowed: false },
+      { target: "everyone", action: "write", allowed: true },
+    ],
+  });
+  const toggle = screen.getByRole("switch");
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  click("변경 저장");
+  await screen.findByText("시안에 저장했습니다.");
+  expect(save).toHaveBeenCalledWith(
+    {
+      configured: true,
+      privateChannel: false,
+      rules: [
+        ...exceptions,
+        { target: "everyone", action: "read", allowed: true },
+      ],
+    },
+    false,
   );
 });
