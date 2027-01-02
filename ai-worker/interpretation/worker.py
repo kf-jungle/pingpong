@@ -383,6 +383,7 @@ class Interpreter:
                 self._tracks.track_sid(key),
                 request,
                 output_at,
+                pcm,
                 measured=outcome == "interpreted",
             ):
                 await self._output(listener_id, request, pcm)

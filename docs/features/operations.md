@@ -11,7 +11,7 @@
 - **받음**　[N15 재생 시점 · 영민](../agreements/README.md#n15) / [N16 품질 표본 · 상철](../agreements/README.md#n16) / [N17 배포 환경 · 소희](../agreements/README.md#n17)
 - **공동 검증** [D1 지연](../guide/speech.md#d1)
 
-워커 송출 지연과 실제 청자 기기의 첫 재생 지연을 구분한다. GPU 실행 환경과 모델 연결도 이 경로에서 확인한다. 워커 로그는 발화 종료부터 송출 시작까지를 단계별로 기록하고, 같은 값을 1초마다 서버 A로 보내 DB에 저장한다. 청자 기기의 첫 소리와 화자 기기의 말끝은 워커가 두 브라우저에 물어 함께 저장한다. 실제 두 기기를 녹음해 맞춰 보는 일은 남아 있다. 음성 복제 상태 이벤트가 섞이면 AiEventController는 501을 반환한다.
+워커 송출 지연과 실제 청자 기기의 첫 재생 지연을 구분한다. GPU 실행 환경과 모델 연결도 이 경로에서 확인한다. 워커 로그는 발화 종료부터 송출 시작까지를 단계별로 기록하고, 같은 값을 1초마다 서버 A로 보내 DB에 저장한다. 청자 기기에서 통역음이 처음과 끝까지 들린 때, 화자 기기의 말끝은 워커가 두 브라우저에 물어 함께 저장한다. 실제 두 기기를 녹음해 맞춰 보는 일은 남아 있다. 음성 복제 상태 이벤트가 섞이면 AiEventController는 501을 반환한다.
 
 **방별로 보기**　요약은 `interpretation_quality_summary`(평균·P50·P95·최저·최고·느린 원인 단계), 발화별 값은 `interpretation_quality_detail` 뷰에 있다. 방을 지워도 남는다. 시간은 모두 워커 송출까지다.
 
@@ -23,7 +23,7 @@ SELECT speed, total_ms, longest_stage, audio_ms, voice FROM interpretation_quali
 WHERE room_id = '<방 ID>' AND speed IS NOT NULL ORDER BY total_ms DESC;
 ```
 
-**청자 기기에서 들린 때까지 보기**　`interpretation_playback_summary`가 방과 방향마다 한 줄을 준다. P50·P95는 화자 기기의 말끝부터 청자 기기의 첫 소리까지다. 재지 못한 말은 이유별 건수로 따로 센다. `p95_confirmed`가 `false`면 표본이 20개보다 적거나 재지 못한 말이 5%를 넘으므로 P95로 통과를 판정하지 않는다. 통화 중에 조회하면 아직 답을 기다리는 말이 미보고로 잠시 더 세어진다. 이 기능을 배포하기 전의 통화는 모두 미보고로 보인다. [설계 이력 (PP-25)](PP-25.md)
+**청자 기기에서 들린 때까지 보기**　`interpretation_playback_summary`가 방과 방향마다 한 줄을 준다. `p50_ms`·`p95_ms`는 화자 기기의 말끝부터 청자 기기의 첫 소리까지, `completed_p50_ms`·`completed_p95_ms`는 통역음이 끝까지 들린 때까지다. 재지 못한 말은 이유별 건수로 따로 센다. `p95_confirmed`가 `false`면 표본이 20개보다 적거나 재지 못한 말이 5%를 넘으므로 P95로 통과를 판정하지 않는다. 재생 기록이 없는 말은 송출하고 1분이 지나야 미보고로 세므로 통화가 끝나고 1분 뒤에 조회한다. 이 기능을 배포하기 전의 통화는 모두 미보고로 보인다. 같은 값을 통화 중에는 방 설정의 "통역에 걸린 시간"에서 본다. [설계 이력 (PP-25)](PP-25.md)
 
 ```sql
 SELECT * FROM interpretation_playback_summary ORDER BY last_output_at DESC LIMIT 10;

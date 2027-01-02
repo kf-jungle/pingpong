@@ -1,4 +1,4 @@
-"""통역음이 청자 기기에서 처음 들린 시각과 화자 기기에서 말이 끝난 시각을 워커 시계로 모은다.
+"""청자 기기에서 통역음이 나고 끝난 시각과 화자 기기에서 말이 끝난 시각을 워커 시계로 모은다.
 
 기기마다 시계가 달라 LiveKit RPC로 물을 때마다 시계 차이를 함께 잰다. 통역은 답을 기다리지 않고,
 여기서 난 오류는 기록의 이유로만 남는다. 밖으로 새면 워커가 방에서 나가 통역이 멈춘다.
@@ -20,7 +20,7 @@ from pathlib import Path
 from livekit import rtc
 
 from interpretation.playout import TrackKey
-from interpretation.stages.tts import TtsRequest
+from interpretation.stages.tts import SpeechStream, TtsRequest
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,10 @@ SPEECH_END_AFTER_MS = 100
 CLOCK_LIFETIME_MS = 60_000
 # 브라우저는 소리가 나지 않으면 3초 뒤에 답한다.
 MEASURE_TIMEOUT_SECONDS = 6
-SPEECH_END_TIMEOUT_SECONDS = 3
+# 소리를 기다리지 않고 바로 답하는 질문에 쓴다.
+QUICK_TIMEOUT_SECONDS = 3
+# 다 보낸 소리가 기기에서 끝날 때까지 기다린다. 브라우저는 최근 5초만 기억하므로 그보다 짧아야 한다.
+SETTLE_SECONDS = 1
 # 권한이 없는 이전 토큰이나 멈춘 탭은 요청을 받았다는 답도 하지 않는다.
 MAX_ROUND_TRIP_SECONDS = 2
 # 출력 장치가 늦으면 조금 뒤의 시각을 답할 수 있다. 이보다 먼 시각은 기기가 잘못 답한 것이다.
@@ -115,6 +118,11 @@ class _Measurement:
     # 같은 트랙에서 다음 송출을 시작한 시각. 그 뒤에 난 소리는 이 말의 것이 아니다.
     next_output_at: float = math.inf
     failed: bool = False
+    # 송출이 끝났거나 멈췄다.
+    sent: asyncio.Event = field(default_factory=asyncio.Event)
+    sent_at: float = math.inf
+    # 첫 소리를 확인했다. 끝을 기다리는 동안 통화가 끝나도 들린 말로 남긴다.
+    played: bool = False
     fields: dict[str, object] = field(default_factory=dict)
 
 
@@ -170,6 +178,7 @@ class PlaybackTiming:
         track_sid: str | None,
         request: TtsRequest,
         output_at: float,
+        audio: bytes | SpeechStream,
         *,
         measured: bool,
     ) -> Iterator[None]:
@@ -199,13 +208,22 @@ class PlaybackTiming:
             raise
         finally:
             self._sent_at[key] = _now()
+            if measurement:
+                # 합성이 도중에 실패하면 송출은 오류 없이 거기서 멈춘다.
+                if isinstance(audio, SpeechStream) and audio.failed:
+                    measurement.failed = True
+                measurement.sent_at = self._sent_at[key]
+                measurement.sent.set()
 
     async def close(self) -> None:
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         for measurement in list(self._open):
-            self._finish(measurement, "unreported", "closed")
+            if measurement.played:
+                self._finish(measurement, "played")
+            else:
+                self._finish(measurement, "unreported", "closed")
 
     def _start[T](self, work: Coroutine[None, None, T]) -> asyncio.Task[T]:
         task = asyncio.create_task(work)
@@ -241,7 +259,7 @@ class PlaybackTiming:
         self, identity: str, ended_at: float | None
     ) -> tuple[float | None, float | None]:
         try:
-            answer = await self._ask(identity, "speech.end", {}, SPEECH_END_TIMEOUT_SECONDS)
+            answer = await self._ask(identity, "speech.end", {}, QUICK_TIMEOUT_SECONDS)
             ends = [_number(at) for at in answer["ends_ms"]]
         except Exception as error:  # noqa: BLE001 - 말끝을 몰라도 통역과 나머지 측정은 그대로 한다.
             self._warn_unexpected(error)
@@ -311,8 +329,56 @@ class PlaybackTiming:
                     listener_error + (speaker_error or 0)
                 )
                 if output_clock:
-                    measurement.fields["first_sound_ms"] = round(min(own) - speech.ended_at)
+                    first = min(own)
+                    measurement.fields["first_sound_ms"] = round(first - speech.ended_at)
+                    measurement.played = True
+                    last = await self._last_sound(measurement, track_sid, first, clock)
+                    if last is not None:
+                        measurement.fields["last_sound_ms"] = round(last - speech.ended_at)
             self._finish(measurement, "played")
+
+    async def _last_sound(
+        self,
+        measurement: _Measurement,
+        track_sid: str | None,
+        first: float,
+        clock: tuple[float, float],
+    ) -> float | None:
+        """통역음이 끝까지 들린 때. 도중에 멈췄거나 끝을 가릴 수 없으면 `None`이다."""
+        listener_id, _ = measurement.key
+        people = self._room.remote_participants
+        await measurement.sent.wait()
+        if measurement.failed or listener_id not in people:
+            return None
+        await asyncio.sleep(SETTLE_SECONDS)
+        # 나간 사람의 답을 기다리는 사이 방이 지워지면 이미 잰 첫 소리까지 저장되지 않는다.
+        if listener_id not in people:
+            return None
+        # 다음 말이 바로 이어지면 마지막 토막이 그 뒤에 들려, 말 중간의 쉼을 끝으로 고를 수 있다.
+        if measurement.next_output_at - measurement.sent_at < SEPARATE_MS:
+            return None
+        try:
+            answer = await self._ask(
+                listener_id, "playback.end", {"track_sid": track_sid}, QUICK_TIMEOUT_SECONDS
+            )
+            starts = [_number(at) for at in answer["starts_ms"]]
+            ends = [_number(at) for at in answer["ends_ms"]]
+            # 듣다가 소리를 끄면 나머지는 들리지 않았다.
+            heard = answer["state"] == "playing" and answer["output_clock"] is True
+        except Exception as error:  # noqa: BLE001 - 끝을 몰라도 첫 소리는 그대로 기록한다.
+            self._warn_unexpected(error)
+            return None
+        # 첫 소리를 잰 시계를 그대로 써야 기록에 남긴 오차가 끝에도 맞다.
+        offset, error_ms = clock
+        latest = self._clock(listener_id)
+        if not heard or not latest or abs(latest[0] - offset) > latest[1] + error_ms:
+            return None  # 그사이 소리를 껐거나 기기의 시계가 달라졌다.
+        until = min(_now() + MAX_AHEAD_MS, measurement.next_output_at - error_ms)
+        last = max((at - offset for at in ends if first < at - offset < until), default=None)
+        # 뒤에 다시 시작된 소리가 있으면 이 끝은 말 사이의 쉼이고, 진짜 끝은 아직 모른다.
+        if last is None or any(last < at - offset < until for at in starts):
+            return None
+        return last
 
     def _failure(self, error: Exception, identity: str) -> str:
         # 서버는 나간 사람에게 보낸 요청을 알리지 않고 버려 시간 초과와 구분되지 않는다.
@@ -353,6 +419,7 @@ class PlaybackTiming:
                 "endpoint_ms": speech.endpoint_ms,
                 "output_ms": max(0, round(measurement.output_at - speech.ended_at)),
                 "first_sound_ms": None,
+                "last_sound_ms": None,
                 "clock_error_ms": None,
                 "forced_end": speech.forced_end,
                 "hidden": None,

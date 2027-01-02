@@ -327,7 +327,7 @@ sequenceDiagram
 | P0 | `interpretation.status` | 정상·장애·복구, 해당 단계 | 영향받는 사람에게 전달 |
 | P0 | `voice_clone.status` | 상태, 시도 횟수, 실패 이유 | 저장 후 본인에게 전달 |
 | P0 | `quality.recorded` | 발화 ID, 통역 방향, 단계별 처리 시간과 총시간, 결과, 실패한 단계, 소리 길이, 목소리 종류 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
-| P0 | `playback.recorded` | 발화 ID, 통역 방향, 청자 기기에서 첫 통역음이 난 때, 화자 기기의 말끝, 시계 오차, 재지 못한 이유, 기기 종류와 배포 버전 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
+| P0 | `playback.recorded` | 발화 ID, 통역 방향, 청자 기기에서 통역음이 처음과 끝까지 들린 때, 화자 기기의 말끝, 시계 오차, 재지 못한 이유, 기기 종류와 배포 버전 | 같은 `event_id`는 한 번만 PostgreSQL에 저장. 없는 방의 기록은 버림 |
 | P1 | `utterance.finalized` | 발화 번호, 화자, 말하기 시작한 시각, 원문, 언어별 번역문, 들은 사람별 언어 | 통역 확인 요청에 쓰려고 Redis에 30분 보관. 없는 방, 나간 사람, 지금 안내에 동의하기 전에 한 말은 버림 |
 | P2 | `glossary.candidate` | 반복해서 나온 미등록 은어 | 브라우저에 제안 카드로 전달. 확인 전에는 저장하지 않음 |
 
@@ -364,6 +364,7 @@ sequenceDiagram
 | `playback.recorded` | `device_speech_end_ms` | integer 또는 null | O | 화자 기기에서 말이 끝난 때. 워커에 닿기 전이라 보통 음수. 모르면 `null` | 현재 구현 |
 | `playback.recorded` | `endpoint_ms`, `output_ms` | integer | O | 워커가 말끝을 판정한 때와 통역음을 내보내기 시작한 때. 0 이상 | 현재 구현 |
 | `playback.recorded` | `first_sound_ms` | integer 또는 null | O | 청자 기기의 출력 장치에서 첫 소리가 난 때. `played`일 때만 있다 | 현재 구현 |
+| `playback.recorded` | `last_sound_ms` | integer 또는 null | X | 청자 기기에서 통역음이 끝까지 들린 때. `first_sound_ms`보다 빠를 수 없다. 도중에 멈췄거나 끝을 가릴 수 없으면 `null`이고, 이전 워커는 보내지 않는다 | 현재 구현 |
 | `playback.recorded` | `clock_error_ms` | integer 또는 null | O | 화자와 청자 기기의 시계를 맞출 때 생기는 최대 오차의 합. 모르면 `null` | 현재 구현 |
 | `playback.recorded` | `forced_end` | boolean | O | 너무 길어 중간에 끊은 말이면 `true`. 말끝이 없어 지연을 계산하지 않는다 | 현재 구현 |
 | `playback.recorded` | `hidden` | boolean 또는 null | O | 청자의 화면이 가려져 있었는지 | 현재 구현 |
@@ -380,7 +381,7 @@ sequenceDiagram
 
 - 상태는 바로 보내고 품질 기록은 `POST /internal/ai-events`의 `events`에 모아 비동기로 전송한다. 응답 유실 시 같은 `event_id`로 재시도한다.
 - **지연 측정 제안**　`quality.recorded`의 `data`에 `utterance_id`, `speech_ended_at`(실제 말끝에 해당하는 마지막 음성 프레임의 추정 시각), `endpoint_detected_at`(종료 판정 시각)을 구분해 기록한다. 두 시각 모두 서버 기준 UTC로 보정한다. 워커 수신 시각으로 화자 기기의 실제 종료 시각을 대체하지 않는다. 화자 기기의 말끝과 청자별 실제 재생은 `playback.recorded`로 잰다. 시계 보정이 안 된 표본은 집계에서 분리한다. 목표와 집계는 ADR §05를 따른다.
-- **청자 기기의 첫 재생**　워커가 통역음을 내보내기 직전에 청자 브라우저에 묻고 답을 받아 `playback.recorded`로 보낸다. 발화와 청자마다 한 건이다. 묻고 답하는 형식은 [LiveKit 형식](livekit-audio.md#playback-rpc)에 있다. 워커가 발화 ID와 구간 순번을 앱에 보내던 이전 제안은 쓰지 않는다([이유](../features/PP-25.md#5-의사결정-변경-이력)).
+- **청자 기기의 재생**　워커가 통역음을 내보내기 직전과 다 내보낸 뒤에 청자 브라우저에 묻고 답을 모아 `playback.recorded`로 보낸다. 발화와 청자마다 한 건이다. 묻고 답하는 형식은 [LiveKit 형식](livekit-audio.md#playback-rpc)에 있다. 워커가 발화 ID와 구간 순번을 앱에 보내던 이전 제안은 쓰지 않는다([이유](../features/PP-25.md#5-의사결정-변경-이력)).
 - 이미 처리한 `event_id`는 건너뜀
 - 묶음에 형식이 틀린 이벤트가 하나라도 있으면 422, 아직 지원하지 않는 종류가 있으면 501을 반환하고 하나도 처리하지 않음. 이때는 이벤트를 하나씩 나눠 다시 보내고, 그래도 422나 501인 것만 버림
 - **청자가 여럿일 때(제안)**　같은 언어로 듣는 청자끼리도 앞 음성을 기다리는 시간이 달라 `total_ms`와 `result`가 다를 수 있다. 가장 먼저 소리를 내보낸 청자의 값을 언어마다 하나만 보낸다. 아무에게도 내보내지 않았으면 한 명이라도 실시간 원음을 들었을 때 `live`, 아니면 `skipped`로 보낸다.

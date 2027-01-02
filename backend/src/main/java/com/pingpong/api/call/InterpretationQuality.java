@@ -1,6 +1,8 @@
 package com.pingpong.api.call;
 
 import com.pingpong.api.common.Lang;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -52,23 +54,31 @@ class InterpretationQuality {
     }
 
     List<RoomMetricsResponse.Direction> summarize(String roomId) {
-        // 지연 계산에 넣을 말(measured)은 뷰가 정한다.
+        // 지연 계산에 넣을 말(measured)은 뷰가 정한다. 두 기록은 따로 오므로 한쪽만 있는 방향도 보여 준다.
         return jdbc.sql(
                         """
-                        SELECT source_lang, target_lang,
-                            count(*) FILTER (WHERE measured) AS utterance_count,
-                            count(*) FILTER (WHERE result = 'interpreted') AS interpreted,
-                            count(*) FILTER (WHERE result = 'original') AS original,
-                            count(*) FILTER (WHERE result = 'live') AS live,
-                            count(*) FILTER (WHERE result = 'skipped') AS skipped,
-                            percentile_disc(0.5) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE measured) AS p50,
-                            percentile_disc(0.95) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE measured) AS p95
-                        FROM interpretation_quality_detail
-                        WHERE room_id = ?
-                        GROUP BY source_lang, target_lang
+                        WITH worker AS (
+                            SELECT source_lang, target_lang,
+                                count(*) FILTER (WHERE measured) AS utterance_count,
+                                count(*) FILTER (WHERE result = 'interpreted') AS interpreted,
+                                count(*) FILTER (WHERE result = 'original') AS original,
+                                count(*) FILTER (WHERE result = 'live') AS live,
+                                count(*) FILTER (WHERE result = 'skipped') AS skipped,
+                                percentile_disc(0.5) WITHIN GROUP (ORDER BY total_ms)
+                                    FILTER (WHERE measured) AS worker_p50_ms,
+                                percentile_disc(0.95) WITHIN GROUP (ORDER BY total_ms)
+                                    FILTER (WHERE measured) AS worker_p95_ms
+                            FROM interpretation_quality_detail
+                            WHERE room_id = :room
+                            GROUP BY source_lang, target_lang
+                        )
+                        SELECT *
+                        FROM worker
+                        FULL JOIN (SELECT * FROM interpretation_playback_summary WHERE room_id = :room) playback
+                            USING (source_lang, target_lang)
                         ORDER BY source_lang, target_lang
                         """)
-                .param(roomId)
+                .param("room", roomId)
                 .query((row, index) ->
                         new RoomMetricsResponse.Direction(
                                 lang(row.getString("source_lang")),
@@ -78,9 +88,30 @@ class InterpretationQuality {
                                 row.getInt("original"),
                                 row.getInt("live"),
                                 row.getInt("skipped"),
-                                row.getObject("p50", Integer.class),
-                                row.getObject("p95", Integer.class)))
+                                row.getObject("worker_p50_ms", Integer.class),
+                                row.getObject("worker_p95_ms", Integer.class),
+                                playback(row)))
                 .list();
+    }
+
+    private static RoomMetricsResponse.@Nullable Playback playback(ResultSet row)
+            throws SQLException {
+        if (row.getObject("measured_count") == null) return null;
+        return new RoomMetricsResponse.Playback(
+                row.getInt("measured_count"),
+                row.getObject("p50_ms", Integer.class),
+                row.getObject("p95_ms", Integer.class),
+                row.getBoolean("p95_confirmed"),
+                row.getInt("completed_count"),
+                row.getObject("completed_p50_ms", Integer.class),
+                row.getObject("completed_p95_ms", Integer.class),
+                row.getBoolean("completed_p95_confirmed"),
+                row.getInt("not_played"),
+                row.getInt("unreported"),
+                row.getInt("clock_unsynced"),
+                row.getInt("unmatched"),
+                row.getInt("speech_end_unknown"),
+                row.getInt("forced_end"));
     }
 
     static @Nullable String code(@Nullable Enum<?> value) {

@@ -29,6 +29,7 @@ import {
   House,
   PanelLeft,
   RotateCw,
+  Timer,
 } from "lucide-react";
 import { gameName, languages, type RoomSession } from "./roomApi";
 import { LanguageChoice } from "./formFields";
@@ -50,6 +51,7 @@ import { CallDock, InterpretationVolume } from "./CallDock";
 import { useAudio } from "../call/audioSettings";
 import { CallBar, CallStatusRetry } from "./RoomCallBar";
 import { RoomDialog } from "./RoomDialog";
+import { RoomReport } from "./RoomReport";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
 import { RoomGlossary } from "../glossary/RoomGlossary";
@@ -637,6 +639,7 @@ type Panel =
   | "language"
   | "settings"
   | "glossary"
+  | "report"
   | "voice"
   | "consent"
   | "invite"
@@ -892,6 +895,12 @@ export function RoomView({
         <button type="button" onClick={() => setPanel("glossary")}>
           <BookOpen size={19} aria-hidden="true" />방 용어집
         </button>
+        {session && (
+          <button type="button" onClick={() => setPanel("report")}>
+            <Timer size={19} aria-hidden="true" />
+            통역에 걸린 시간
+          </button>
+        )}
         <small>
           통화 중 헤드폰 옆 화살표에서 듣기 모드, 통역 음량과 원음 함께 듣기를
           조절할 수 있어요. 화면 공유는 아직 지원하지 않아요.
@@ -906,6 +915,12 @@ export function RoomView({
             game={room.game}
             map={room.map}
           />
+        </RoomDialog>
+      )
+    ) : panel === "report" ? (
+      session && (
+        <RoomDialog title="통역에 걸린 시간" close={close}>
+          <RoomReport session={session} />
         </RoomDialog>
       )
     ) : panel === "voice" ? (

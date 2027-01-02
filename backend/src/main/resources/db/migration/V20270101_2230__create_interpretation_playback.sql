@@ -1,4 +1,4 @@
--- 통역음 하나를 청자 한 명이 처음 들은 때마다 한 줄이다. 시간은 모두 워커가 추정한 말끝을 0으로 둔 밀리초다.
+-- 통역음 하나를 청자 한 명에게 들려줄 때마다 한 줄이다. 시간은 모두 워커가 추정한 말끝을 0으로 둔 밀리초다.
 -- 음성, 인식한 글, 번역문과 말한 사람은 받지 않는다. listener_ref 는 통화마다 새로 만드는 임의 값이라 참여자를 알 수 없다.
 -- 임시방을 삭제해도 성능 분석용 지표는 남겨야 하므로 방을 외래 키로 참조하지 않는다.
 CREATE TABLE interpretation_playback (
@@ -17,6 +17,8 @@ CREATE TABLE interpretation_playback (
     endpoint_ms integer NOT NULL CHECK (endpoint_ms >= 0),
     output_ms integer NOT NULL CHECK (output_ms >= 0),
     first_sound_ms integer,
+    -- 끝까지 들린 때. 도중에 멈췄거나 끝을 가릴 수 없으면 비어 있다.
+    last_sound_ms integer,
     clock_error_ms integer CHECK (clock_error_ms >= 0),
     forced_end boolean NOT NULL,
     hidden boolean,
@@ -47,20 +49,22 @@ WITH categorized AS (
     FROM interpretation_playback p
 )
 SELECT event_id, room_id, utterance_id, listener_ref, source_lang, target_lang, occurred_at, status, reason,
-    device_speech_end_ms, endpoint_ms, output_ms, first_sound_ms, clock_error_ms, forced_end, hidden,
+    device_speech_end_ms, endpoint_ms, output_ms, first_sound_ms, last_sound_ms, clock_error_ms, forced_end, hidden,
     client, web_version, worker_version, category,
     -- 재지 못한 말을 0으로 채우면 빠르게 들린 것처럼 보이므로 비워 둔다.
-    CASE WHEN category = 'measured' THEN first_sound_ms - device_speech_end_ms END AS delay_ms
+    CASE WHEN category = 'measured' THEN first_sound_ms - device_speech_end_ms END AS delay_ms,
+    CASE WHEN category = 'measured' THEN last_sound_ms - device_speech_end_ms END AS completed_ms
 FROM categorized
 UNION ALL
 -- 워커가 갑자기 꺼지면 재생 기록이 남지 않는다. 통역음을 내보냈는데 재생 기록이 한 줄도 없는 발화를 미보고로 센다.
--- 청자가 몇 명이었는지 알 수 없어 발화마다 1건이다. 재생 기록은 송출보다 늦게 오므로 통화 중에는 잠시 더 세어진다.
+-- 청자가 몇 명이었는지 알 수 없어 발화마다 1건이다. 재생 기록은 통역음이 끝난 뒤에 오므로 1분이 지난 말만 센다.
 SELECT NULL, q.room_id, q.utterance_id, NULL, q.source_lang, q.target_lang,
     q.speech_ended_at + q.total_ms * interval '1 millisecond', 'unreported', 'no_record',
-    NULL, NULL, q.total_ms, NULL, NULL, NULL, NULL,
-    NULL, NULL, NULL, 'unreported', NULL
+    NULL, NULL, q.total_ms, NULL, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, 'unreported', NULL, NULL
 FROM interpretation_quality q
 WHERE q.result = 'interpreted'
+    AND q.speech_ended_at + q.total_ms * interval '1 millisecond' < now() - interval '1 minute'
     AND NOT EXISTS (
         SELECT FROM interpretation_playback p
         WHERE p.room_id = q.room_id AND p.utterance_id = q.utterance_id AND p.target_lang = q.target_lang
@@ -73,6 +77,10 @@ WITH totals AS (
         count(*) FILTER (WHERE category = 'measured') AS measured_count,
         percentile_disc(0.5) WITHIN GROUP (ORDER BY delay_ms) FILTER (WHERE category = 'measured') AS p50_ms,
         percentile_disc(0.95) WITHIN GROUP (ORDER BY delay_ms) FILTER (WHERE category = 'measured') AS p95_ms,
+        -- 재지 못한 말의 completed_ms 는 비어 있어 세거나 계산할 때 빠진다.
+        count(completed_ms) AS completed_count,
+        percentile_disc(0.5) WITHIN GROUP (ORDER BY completed_ms) AS completed_p50_ms,
+        percentile_disc(0.95) WITHIN GROUP (ORDER BY completed_ms) AS completed_p95_ms,
         count(*) FILTER (WHERE category = 'not_played') AS not_played,
         count(*) FILTER (WHERE category = 'unreported') AS unreported,
         count(*) FILTER (WHERE category = 'clock_unsynced') AS clock_unsynced,
@@ -94,6 +102,7 @@ WITH totals AS (
     GROUP BY room_id, source_lang, target_lang
 )
 SELECT room_id, source_lang, target_lang, measured_count, p50_ms, p95_ms,
+    completed_count, completed_p50_ms, completed_p95_ms,
     not_played, unreported, clock_unsynced, unmatched, speech_end_unknown, forced_end, hidden,
     max_clock_error_ms,
     -- 재지 못한 말이 모두 느렸을 수 있어 5%를 넘으면 표본의 P95 를 믿을 수 없다. 표본이 20개보다 적으면 P95 가
@@ -102,5 +111,10 @@ SELECT room_id, source_lang, target_lang, measured_count, p50_ms, p95_ms,
         AND (unreported + unmatched + clock_unsynced + speech_end_unknown) * 100
             <= (unreported + unmatched + clock_unsynced + speech_end_unknown + measured_count) * 5
         AS p95_confirmed,
+    -- 첫 소리만 들린 말도 끝까지 걸린 시간을 모르므로 재지 못한 말로 센다.
+    completed_count >= 20
+        AND (unreported + unmatched + clock_unsynced + speech_end_unknown + measured_count - completed_count) * 100
+            <= (unreported + unmatched + clock_unsynced + speech_end_unknown + measured_count) * 5
+        AS completed_p95_confirmed,
     clients, web_versions, worker_versions, first_output_at, last_output_at
 FROM totals;

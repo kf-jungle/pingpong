@@ -96,6 +96,7 @@ class InterpretationPlaybackTests {
                 .containsEntry("endpoint_ms", 500)
                 .containsEntry("output_ms", 940)
                 .containsEntry("first_sound_ms", 1085)
+                .containsEntry("last_sound_ms", 2460)
                 .containsEntry("clock_error_ms", 9)
                 .containsEntry("forced_end", false)
                 .containsEntry("hidden", false)
@@ -103,7 +104,8 @@ class InterpretationPlaybackTests {
                 .containsEntry("web_version", "index-Ab12Cd34.js")
                 .containsEntry("worker_version", "3f9c2a7b10de")
                 .containsEntry("category", "measured")
-                .containsEntry("delay_ms", 1147);
+                .containsEntry("delay_ms", 1147)
+                .containsEntry("completed_ms", 2522);
         assertThat(
                         db.queryForObject(
                                 "SELECT occurred_at = '2026-12-24T03:00:00.940Z'"
@@ -124,6 +126,8 @@ class InterpretationPlaybackTests {
                 example()
                         .replace("\"device_speech_end_ms\": -62", "\"device_speech_end_ms\": null")
                         .replace("\"first_sound_ms\": 1085", "\"first_sound_ms\": null")
+                        // 이전 워커는 이 필드를 보내지 않는다.
+                        .replaceAll("\"last_sound_ms\": 2460,\\s*", "")
                         .replace("\"clock_error_ms\": 9", "\"clock_error_ms\": null")
                         .replace("\"hidden\": false", "\"hidden\": null")
                         .replace("\"windows-chrome\"", "null")
@@ -166,6 +170,8 @@ class InterpretationPlaybackTests {
                 "\"endpoint_ms\": 500|\"endpoint_ms\": -1",
                 "\"output_ms\": 940|\"output_ms\": null",
                 "\"output_ms\": 940|\"output_ms\": -1",
+                "\"last_sound_ms\": 2460|\"last_sound_ms\": 1084",
+                "\"first_sound_ms\": 1085|\"first_sound_ms\": null",
                 "\"clock_error_ms\": 9|\"clock_error_ms\": -1",
                 "\"forced_end\": false|\"forced_end\": null",
                 "\"utterance_id\": \"u_1\"|\"utterance_id\": \" \"",
@@ -286,6 +292,10 @@ class InterpretationPlaybackTests {
         saveQuality("lost", InterpretationResult.INTERPRETED);
         saveQuality("measured", InterpretationResult.INTERPRETED);
         saveQuality("original", InterpretationResult.ORIGINAL);
+        // 아직 재생 중인 말은 기록이 오기 전이라 세지 않는다.
+        saveQuality("playing", InterpretationResult.INTERPRETED);
+        db.update(
+                "UPDATE interpretation_quality SET speech_ended_at = now() WHERE utterance_id = 'playing'");
         // 청자가 둘이어도 기록이 있는 발화는 더하지 않는다.
         save("measured", PlaybackStatus.PLAYED, null, 0, 900, 10, false, false);
         save("measured", PlaybackStatus.PLAYED, null, 0, 1100, 10, false, false);
@@ -303,6 +313,42 @@ class InterpretationPlaybackTests {
                 .containsEntry("measured_count", 2L)
                 .containsEntry("p50_ms", 900)
                 .containsEntry("p95_ms", 1100);
+    }
+
+    @ParameterizedTest
+    // 아래에서 재지 못한 말을 하나 더한다. 40개 중 2개는 정확히 5%, 39개 중 2개는 5%를 넘는다.
+    @CsvSource({"19, 0, false", "20, 0, true", "38, 1, true", "37, 1, false"})
+    @DisplayName("끝까지 들린 시간은 따로 집계하고, 첫 소리만 들린 말이 5%를 넘으면 P95를 확정하지 않는다")
+    void summarizesCompletion(int completed, int firstOnly, boolean confirmed) {
+        saveQuality("measured", InterpretationResult.INTERPRETED);
+        for (int n = 0; n < completed + firstOnly; n++) {
+            save("measured", PlaybackStatus.PLAYED, null, -50, 950, 10, false, false);
+            if (n < completed)
+                db.update(
+                        "UPDATE interpretation_playback SET last_sound_ms = ? WHERE event_id = ?",
+                        2000 + n,
+                        "e_" + n);
+        }
+        // 재지 못한 말의 끝은 집계에 넣지 않는다.
+        save("clock_unsynced", PlaybackStatus.PLAYED, null, 0, 900, 51, false, false);
+        db.update(
+                "UPDATE interpretation_playback SET last_sound_ms = 9000 WHERE utterance_id = 'clock_unsynced'");
+
+        var heard = quality.summarize("r_1").getFirst().playback();
+        assertThat(heard.measuredCount()).isEqualTo(completed + firstOnly);
+        assertThat(heard.firstSoundP50Ms()).isEqualTo(1000);
+        assertThat(heard.completedCount()).isEqualTo(completed);
+        assertThat(heard.completedP50Ms()).isEqualTo(2050 + (completed - 1) / 2);
+        assertThat(heard.completedP95Ms()).isLessThan(2050 + completed);
+        assertThat(heard.clockUnsynced()).isEqualTo(1);
+        assertThat(heard.unreported()).isZero();
+        assertThat(heard.completedP95Confirmed()).isEqualTo(confirmed);
+
+        // 품질 기록이 사라져도 기기에서 잰 결과는 남는다.
+        db.update("DELETE FROM interpretation_quality WHERE room_id = 'r_1'");
+        var alone = quality.summarize("r_1").getFirst();
+        assertThat(alone.interpreted()).isZero();
+        assertThat(alone.playback()).isEqualTo(heard);
     }
 
     @ParameterizedTest
@@ -387,6 +433,7 @@ class InterpretationPlaybackTests {
                                 500,
                                 800,
                                 firstSound,
+                                null,
                                 clockError,
                                 forcedEnd,
                                 hidden,

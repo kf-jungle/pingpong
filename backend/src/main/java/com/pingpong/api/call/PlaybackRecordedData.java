@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 @Schema(
         description =
-                "통역음 하나를 청자 한 명의 기기에서 처음 들은 때. 발화와 청자마다 한 건씩 보낸다. 시간은 모두 워커가 추정한 말끝을 0으로 둔 밀리초다")
+                "통역음 하나를 청자 한 명의 기기에서 처음과 끝까지 들은 때. 발화와 청자마다 한 건씩 보낸다. 시간은 모두 워커가 추정한 말끝을 0으로 둔 밀리초다")
 record PlaybackRecordedData(
         @NotBlank @Size(max = 100) @Schema(description = "발화 ID. 품질 기록의 값과 같다") String utteranceId,
         @NotBlank
@@ -51,6 +51,11 @@ record PlaybackRecordedData(
                                 "청자 기기의 출력 장치에서 첫 소리가 난 때. `played`일 때만 있고, `played`여도 출력 장치의 시각을 믿을 수 없으면 `null`",
                         requiredMode = RequiredMode.REQUIRED)
                 Integer firstSoundMs,
+        @Nullable
+                @Schema(
+                        description =
+                                "청자 기기에서 통역음이 끝까지 들린 때. 도중에 멈췄거나 끝을 가릴 수 없으면 `null`. 이전 워커는 보내지 않는다")
+                Integer lastSoundMs,
         @Nullable
                 @PositiveOrZero
                 @Schema(
@@ -100,5 +105,11 @@ record PlaybackRecordedData(
     @AssertTrue
     boolean isFirstSoundMsOnlyWhenPlayed() {
         return status == PlaybackStatus.PLAYED || firstSoundMs == null;
+    }
+
+    @JsonIgnore
+    @AssertTrue
+    boolean isLastSoundMsAfterFirst() {
+        return lastSoundMs == null || (firstSoundMs != null && lastSoundMs >= firstSoundMs);
     }
 }

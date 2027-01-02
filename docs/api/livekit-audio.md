@@ -23,15 +23,16 @@
 | 이름 | 묻는 때 | 요청 | 답 |
 |---|---|---|---|
 | `playback.measure` | 통역음을 내보내기 직전, 그 청자에게 | `{"track_sid": "TR_..."}` | 소리가 시작되거나 3초가 지나면 아래 표의 값 |
+| `playback.end` | 통역음을 다 내보내고 1초 뒤, 첫 소리가 들린 청자에게 | `{"track_sid": "TR_..."}` | 바로 답한다. `state`, `starts_ms`, `ends_ms`, `output_clock`, `received_ms`, `answered_ms` |
 | `speech.end` | 말끝을 판정한 때 화자에게. 통역음 트랙을 만들고 1초 뒤 청자에게 한 번(연결과 시계를 미리 맞춤) | `{}` | `ends_ms`, `received_ms`, `answered_ms` |
 
 | 답의 필드 | 타입 | 설명 |
 |---|---|---|
 | `received_ms`, `answered_ms` | number | 요청을 받은 때와 답한 때. 워커가 두 기기의 시계 차이와 최대 오차를 계산한다 |
 | `starts_ms` | number 배열 | 최근 5초 안에 이 트랙의 소리가 시작된 때. 출력 장치가 소리를 내는 때를 기준으로 한다 |
-| `ends_ms` | number 배열 | 최근 5초 안에 마이크 소리가 끝난 때. 마이크가 꺼져 있으면 비어 있다 |
+| `ends_ms` | number 배열 | 최근 5초 안에 소리가 끝난 때. `speech.end`는 마이크(꺼져 있으면 빈 배열), `playback.end`는 이 트랙의 통역음 |
 | `state` | string | `playing`, `muted`(듣기 끔·음량 0), `blocked`(브라우저의 자동 재생 차단) |
-| `output_clock` | boolean | 출력 장치의 시각을 얻었는지. `false`면 `starts_ms`를 지연 계산에 쓰지 않는다 |
+| `output_clock` | boolean | 출력 장치의 시각을 얻었는지. `false`면 통역음의 시각을 지연 계산에 쓰지 않는다 |
 | `hidden` | boolean | 화면이 가려져 있었는지 |
 | `client` | string | 운영체제와 브라우저 종류. 예: `windows-chrome`. 버전은 넣지 않는다 |
 | `web_version` | string 또는 null | 웹의 시작 스크립트 파일 이름. 배포할 때마다 달라진다 |

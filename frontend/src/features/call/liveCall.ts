@@ -147,14 +147,15 @@ export function createLiveCall(
       throw new Error("통역 워커의 요청이 아닙니다.");
   }
 
-  /** 워커가 통역음을 보내기 직전에 묻는다. 그 소리가 이 기기에서 언제 났는지 답한다. */
-  async function measurePlayback(trackSid: unknown) {
-    const found = [...receptions].find(([track]) => track.sid === trackSid);
+  /** 워커가 말한 통역음이 이 기기에서 언제 시작되고 끝났는지. `waitMs`까지 새 소리를 기다린다. */
+  async function readPlayback(payload: string, waitMs: number) {
+    const { track_sid } = JSON.parse(payload);
+    const found = [...receptions].find(([track]) => track.sid === track_sid);
     const meter = found?.[1].meter;
     const output = context;
     if (!meter || !output) throw new Error("통역음을 잴 수 없습니다.");
     // 자동 재생이 막히면 음량도 재지 못하므로 기다리지 않는다.
-    if (output.state === "running") await meter.nextStart(SILENT_MS);
+    if (output.state === "running") await meter.nextStart(waitMs);
     return {
       state:
         output.state !== "running"
@@ -163,10 +164,8 @@ export function createLiveCall(
             ? "playing"
             : "muted",
       starts_ms: meter.starts(),
+      ends_ms: meter.ends(),
       output_clock: !!outputTimestamp(output),
-      hidden: document.hidden,
-      client: clientName(),
-      web_version: webVersion(),
     };
   }
 
@@ -354,9 +353,23 @@ export function createLiveCall(
     async ({ callerIdentity, payload }) => {
       const received_ms = performance.now();
       requireWorker(callerIdentity);
-      const answer = await measurePlayback(JSON.parse(payload).track_sid);
       return JSON.stringify({
-        ...answer,
+        ...(await readPlayback(payload, SILENT_MS)),
+        hidden: document.hidden,
+        client: clientName(),
+        web_version: webVersion(),
+        received_ms,
+        answered_ms: performance.now(),
+      });
+    },
+  );
+  room.registerRpcMethod(
+    "playback.end",
+    async ({ callerIdentity, payload }) => {
+      const received_ms = performance.now();
+      requireWorker(callerIdentity);
+      return JSON.stringify({
+        ...(await readPlayback(payload, 0)),
         received_ms,
         answered_ms: performance.now(),
       });

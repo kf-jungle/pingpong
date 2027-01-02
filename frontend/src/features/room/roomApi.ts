@@ -403,6 +403,73 @@ export function issueCode(session: RoomSession) {
     },
   );
 }
+
+const count = z.int().nonnegative();
+const milliseconds = z.int().nullable();
+const metrics = z
+  .object({
+    directions: z.array(
+      z.object({
+        source_lang: language,
+        target_lang: language,
+        // 이전 서버는 기기에서 잰 결과를 보내지 않는다.
+        playback: z
+          .object({
+            measured_count: count,
+            first_sound_p50_ms: milliseconds,
+            first_sound_p95_ms: milliseconds,
+            first_sound_p95_confirmed: z.boolean(),
+            completed_count: count,
+            completed_p50_ms: milliseconds,
+            completed_p95_ms: milliseconds,
+            completed_p95_confirmed: z.boolean(),
+            not_played: count,
+            unreported: count,
+            clock_unsynced: count,
+            unmatched: count,
+            speech_end_unknown: count,
+            forced_end: count,
+          })
+          .nullish(),
+      }),
+    ),
+  })
+  .transform(({ directions }) =>
+    directions.map(({ source_lang, target_lang, playback: p }) => ({
+      sourceLang: source_lang,
+      targetLang: target_lang,
+      playback: p && {
+        // 표본이 적거나 재지 못한 말이 많으면 느린 쪽의 값을 믿을 수 없다.
+        firstSound: {
+          count: p.measured_count,
+          p50: p.first_sound_p50_ms,
+          p95: p.first_sound_p95_confirmed ? p.first_sound_p95_ms : null,
+        },
+        completed: {
+          count: p.completed_count,
+          p50: p.completed_p50_ms,
+          p95: p.completed_p95_confirmed ? p.completed_p95_ms : null,
+        },
+        missing: {
+          notPlayed: p.not_played,
+          unreported: p.unreported,
+          clockUnsynced: p.clock_unsynced,
+          unmatched: p.unmatched,
+          speechEndUnknown: p.speech_end_unknown,
+          forcedEnd: p.forced_end,
+          endUnknown: p.measured_count - p.completed_count,
+        },
+      },
+    })),
+  );
+/** 이 방에서 말이 끝나고 통역이 들리기까지 걸린 시간 */
+export function roomMetrics(session: RoomSession, signal: AbortSignal) {
+  return roomRequest("R038", metrics, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    signal,
+  });
+}
 /** 목소리 복제는 동의와 함께 다뤄야 해 이 요청으로 바꾸지 않는다. */
 export type RoomSettingsChange = Partial<Omit<RoomSettings, "voiceCloneOn">>;
 /** 바꾼 항목만 보내고, 서버에 저장된 설정 전체를 받는다. */

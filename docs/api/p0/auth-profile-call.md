@@ -687,6 +687,19 @@ LiveKit 토큰 재발급. 인증: Participant
 | `directions[].skipped` | integer | O | 아무 소리도 내보내지 않은 발화 수 | 제안 |
 | `directions[].worker_latency_p50_ms` | integer 또는 null | O | 말끝부터 워커가 통역음을 내보낸 때까지의 중앙값(P50, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
 | `directions[].worker_latency_p95_ms` | integer 또는 null | O | 같은 시간의 95번째 백분위수(P95, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+| `directions[].playback` | object 또는 null | O | 듣는 사람의 기기에서 잰 결과. 통역음을 내보낸 기록이 없으면 `null`. 이 필드를 추가하기 전의 서버는 보내지 않음 | 제안 |
+| `directions[].playback.measured_count` | integer | O | 첫 통역음까지의 시간을 잰 횟수 | 제안 |
+| `directions[].playback.first_sound_p50_ms`, `first_sound_p95_ms` | integer 또는 null | O | 말한 사람의 기기에서 말이 끝난 때부터 듣는 사람의 기기에서 첫 통역음이 들린 때까지의 중앙값과 95번째 백분위수(밀리초). 잰 기록이 없으면 `null` | 제안 |
+| `directions[].playback.first_sound_p95_confirmed` | boolean | O | `first_sound_p95_ms`를 믿을 수 있는지. 잰 횟수가 20보다 적거나 재지 못한 말이 5%를 넘으면 `false` | 제안 |
+| `directions[].playback.completed_count` | integer | O | 통역음이 끝까지 들린 시간을 잰 횟수. `measured_count`에 포함됨 | 제안 |
+| `directions[].playback.completed_p50_ms`, `completed_p95_ms` | integer 또는 null | O | 말이 끝난 때부터 통역음이 끝까지 들린 때까지의 중앙값과 95번째 백분위수(밀리초). 잰 기록이 없으면 `null` | 제안 |
+| `directions[].playback.completed_p95_confirmed` | boolean | O | `completed_p95_ms`를 믿을 수 있는지. 첫 소리만 잰 말도 재지 못한 말로 셈 | 제안 |
+| `directions[].playback.not_played` | integer | O | 기기에서 소리가 나지 않은 횟수(듣기 끔, 자동 재생 차단, 도중에 취소 등) | 제안 |
+| `directions[].playback.unreported` | integer | O | 기기가 답하지 않은 횟수 | 제안 |
+| `directions[].playback.clock_unsynced` | integer | O | 기기 시계의 오차가 커서 계산하지 않은 횟수 | 제안 |
+| `directions[].playback.unmatched` | integer | O | 앞말과 이어져 어느 말의 소리인지 정할 수 없는 횟수 | 제안 |
+| `directions[].playback.speech_end_unknown` | integer | O | 말한 사람의 기기에서 말이 끝난 때를 모르는 횟수 | 제안 |
+| `directions[].playback.forced_end` | integer | O | 너무 길어 중간에 나눠 통역한 횟수 | 제안 |
 
 ```json
 {
@@ -700,7 +713,23 @@ LiveKit 토큰 재발급. 인증: Participant
       "live": 0,
       "skipped": 1,
       "worker_latency_p50_ms": 1142,
-      "worker_latency_p95_ms": 1730
+      "worker_latency_p95_ms": 1730,
+      "playback": {
+        "measured_count": 34,
+        "first_sound_p50_ms": 1290,
+        "first_sound_p95_ms": 1880,
+        "first_sound_p95_confirmed": true,
+        "completed_count": 34,
+        "completed_p50_ms": 2610,
+        "completed_p95_ms": 4200,
+        "completed_p95_confirmed": true,
+        "not_played": 1,
+        "unreported": 1,
+        "clock_unsynced": 0,
+        "unmatched": 0,
+        "speech_end_unknown": 0,
+        "forced_end": 0
+      }
     }
   ]
 }
@@ -714,7 +743,9 @@ LiveKit 토큰 재발급. 인증: Participant
 
 **참고**
 
-- 워커가 통역음을 내보낸 때까지만 잰다. 청자 기기까지의 전송과 재생은 빠져 있어, 목표(첫 재생까지 P50 700ms, P95 1,000ms)를 지켰는지는 이 값만으로 판정하지 않는다.
+- `worker_latency_*`는 워커가 통역음을 내보낸 때까지만 잰다. 목표(첫 재생까지 P50 700ms, P95 1,000ms)는 `playback`의 `first_sound_*`로 판정한다.
+- `playback`은 발화와 듣는 사람마다 한 번씩, 어느 한 칸에만 센다. 값이 `null`이면 0초로 표시하지 않는다.
+- 재생 기록이 아직 오지 않은 말은 송출하고 1분이 지나야 `unreported`로 센다.
 - 이 방에 쌓인 기록 전체를 집계한다. 판마다 나누지 않는다.
 - 통역음을 내보낸 발화만 지연에 쓴다. 너무 길어 중간에 끊은 발화는 말끝이 아니므로 `interpreted`에는 세고 지연에서는 뺀다.
 - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.

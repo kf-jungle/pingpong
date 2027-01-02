@@ -16,6 +16,7 @@
         "endpoint_ms": 500,
         "output_ms": 940,
         "first_sound_ms": 1085,
+        "last_sound_ms": 2460,
         "clock_error_ms": 9,
         "forced_end": false,
         "hidden": false,

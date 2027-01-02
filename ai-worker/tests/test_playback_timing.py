@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -13,12 +14,17 @@ from test_worker_recovery import _call, _say, _voice
 
 from interpretation import playback_timing
 from interpretation.playback_timing import DeviceClock, PlaybackTiming, worker_version
-from interpretation.stages.tts import TtsRequest, TtsResult
+from interpretation.stages.tts import SpeechStream, TtsRequest, TtsResult
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "internal"
 EXAMPLE = json.loads((CONTRACTS / "playback.recorded.json").read_text("utf-8"))["events"][0]
 CODES = rtc.RpcError.ErrorCode
 KEY = "listener", "speaker"
+
+
+@pytest.fixture(autouse=True)
+def _settle_quickly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(playback_timing, "SETTLE_SECONDS", 0.01)
 
 
 def _request(utterance_id: str = "u_1") -> TtsRequest:
@@ -35,6 +41,11 @@ class Devices:
         self.speech_end: float | None = None
         self.answer: dict[str, object] = {}
         self.error: Exception | None = None
+        # 소리가 끝난 때를 묻는 질문에만 쓴다.
+        self.end_answer: dict[str, object] = {}
+        self.end_error: Exception | None = None
+        # 워커 시계(ms)로 말을 마친 때와 실제로 들린 때. 바쁜 컴퓨터에서도 기록과 비교할 수 있다.
+        self.spoken_at = self.first_heard_at = self.last_heard_at = math.nan
         self.records: list[dict] = []
         self.room = Mock(remote_participants=dict.fromkeys(self.clocks))
         self.room.local_participant.perform_rpc = self.perform_rpc
@@ -52,14 +63,32 @@ class Devices:
             end = self.speech_end
             at = [] if end is None else [end * 1000 + self.clocks["speaker"]]
             answer: dict[str, object] = {"ends_ms": at}
+        elif method == "playback.end":
+            if self.end_error:
+                raise self.end_error
+            assert json.loads(payload) == {"track_sid": "TR_1"}
+            self.last_heard_at = received - 5 - self.clocks[destination_identity]
+            answer = {
+                "state": "playing",
+                "starts_ms": [],
+                "ends_ms": [received - 4000, received - 5],
+                "output_clock": True,
+                **{
+                    # 기기 시계로 지금부터 몇 ms 뒤인지 적는다.
+                    name: [received + at for at in value] if name.endswith("_ms") else value
+                    for name, value in self.end_answer.items()
+                },
+            }
         else:
             if self.error:
                 raise self.error
             assert json.loads(payload) == {"track_sid": "TR_1"}
             await asyncio.sleep(self.delay or 0)
+            heard = now()
+            self.first_heard_at = heard - self.clocks[destination_identity]
             answer = {
                 "state": "playing",
-                "starts_ms": [] if self.delay is None else [received - 4000, now()],
+                "starts_ms": [] if self.delay is None else [received - 4000, heard],
                 "output_clock": True,
                 "hidden": False,
                 "client": "mac-chrome",
@@ -70,14 +99,20 @@ class Devices:
         await asyncio.sleep(self.trip / 2)
         return json.dumps(answer)
 
-    async def play(self, utterance_id: str = "u_1", send: Callable | None = None) -> None:
+    async def play(
+        self,
+        utterance_id: str = "u_1",
+        send: Callable | None = None,
+        audio: bytes | SpeechStream = b"",
+    ) -> None:
         """0.1초 전에 끝난 말을 지금 들려준다."""
         ended_at = time.monotonic() - 0.1
+        self.spoken_at = ended_at * 1000
         self.speech_end = ended_at - 0.06
         self.timing.speech_ended(utterance_id, "speaker", "ko", ended_at, forced_end=False)
         await asyncio.sleep(self.trip * 2)
         with self.timing.sending(
-            KEY, "TR_1", _request(utterance_id), time.monotonic(), measured=True
+            KEY, "TR_1", _request(utterance_id), time.monotonic(), audio, measured=True
         ):
             await (send() if send else asyncio.sleep(0.05))
 
@@ -114,7 +149,8 @@ def test_clock_difference_does_not_change_delay(listener_clock: float) -> None:
         [data] = devices.records
         assert data["status"] == "played"
         assert data["device_speech_end_ms"] == pytest.approx(-60, abs=data["clock_error_ms"] + 1)
-        assert data["first_sound_ms"] - data["output_ms"] == pytest.approx(31, abs=15)
+        heard_ms = devices.first_heard_at - devices.spoken_at
+        assert data["first_sound_ms"] == pytest.approx(heard_ms, abs=data["clock_error_ms"] + 1)
         assert data["clock_error_ms"] < 15
 
     _run(check)
@@ -174,6 +210,167 @@ def test_listener_who_left_is_disconnected() -> None:
     _run(check)
 
 
+@pytest.mark.parametrize("listener_clock", [0.0, 5000.0])
+def test_last_sound_is_after_sending_ends(listener_clock: float) -> None:
+    async def check() -> None:
+        devices = Devices(listener_clock=listener_clock)
+        await devices.play(send=lambda: asyncio.sleep(0.2))
+        await devices.settle()
+        [data] = devices.records
+        # 0.2초 동안 보내고 물었다. 기기는 그때부터 5ms 전에 끝났다고 답한다.
+        assert data["last_sound_ms"] >= data["output_ms"] + 200
+        heard_ms = devices.last_heard_at - devices.spoken_at
+        assert data["last_sound_ms"] == pytest.approx(heard_ms, abs=data["clock_error_ms"] + 1)
+        assert data["last_sound_ms"] > data["first_sound_ms"]
+
+    _run(check)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"end_answer": {"starts_ms": [-2]}},  # 끝난 뒤에 다시 소리가 났다.
+        {"end_answer": {"ends_ms": []}},
+        {"end_answer": {"ends_ms": [-4000]}},  # 앞말이 끝난 때다.
+        {"end_answer": {"ends_ms": [3_600_000]}},
+        {"end_answer": {"state": "muted"}},
+        {"end_answer": {"output_clock": False}},
+        {"end_answer": {"state": None}},
+        {"end_error": rtc.RpcError(CODES.UNSUPPORTED_METHOD, "")},  # 첫 소리만 답하는 이전 웹
+        {"end_error": RuntimeError("연결 오류")},
+    ],
+)
+def test_unknown_end_keeps_first_sound(change: dict[str, object]) -> None:
+    async def check() -> None:
+        devices = Devices()
+        for name, value in change.items():
+            setattr(devices, name, value)
+        await devices.play()
+        await devices.settle()
+        [data] = devices.records
+        assert (data["status"], data["last_sound_ms"]) == ("played", None)
+        assert data["first_sound_ms"] is not None
+
+    _run(check)
+
+
+@pytest.mark.parametrize("jump", [0, 5_000])
+def test_end_uses_clock_of_first_sound(monkeypatch: pytest.MonkeyPatch, jump: float) -> None:
+    monkeypatch.setattr(playback_timing, "CLOCK_LIFETIME_MS", 50)
+
+    async def check() -> None:
+        devices = Devices()
+
+        async def worsen() -> None:
+            await asyncio.sleep(0.1)
+            # 첫 소리 때 잰 표본은 버려졌고, 새 표본은 왕복이 길어 더 부정확하다.
+            devices.trip = 0.03
+            devices.clocks["listener"] += jump
+
+        await devices.play(send=worsen)
+        await devices.settle()
+        [data] = devices.records
+        assert data["first_sound_ms"] is not None
+        if jump:
+            # 그사이 기기의 시계가 달라졌다.
+            assert data["last_sound_ms"] is None
+        else:
+            heard_ms = devices.last_heard_at - devices.spoken_at
+            assert data["last_sound_ms"] == pytest.approx(heard_ms, abs=data["clock_error_ms"] + 1)
+
+    _run(check)
+
+
+def test_pause_is_not_the_end_when_next_speech_follows_closely(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(playback_timing, "SETTLE_SECONDS", 0.2)
+
+    async def check() -> None:
+        devices = Devices()
+        # 물었을 때는 말 중간의 쉼이 마지막 끝이고, 남은 토막은 다음 송출이 시작된 뒤에 들렸다.
+        devices.end_answer = {"ends_ms": [-150], "starts_ms": [-60]}
+        await devices.play("u_1", send=lambda: asyncio.sleep(0.1))
+        await asyncio.sleep(0.1)
+        await devices.play("u_2")
+        await devices.settle()
+        records = {data["utterance_id"]: data for data in devices.records}
+        assert records["u_1"]["first_sound_ms"] is not None
+        assert records["u_1"]["last_sound_ms"] is None
+
+    _run(check)
+
+
+def test_speech_cut_by_synthesis_failure_has_no_end() -> None:
+    async def check() -> None:
+        devices = Devices()
+        speech = SpeechStream(b"\0\0")
+
+        async def stop_halfway() -> None:
+            await asyncio.sleep(0.1)
+            speech.end(failed=True)  # 송출 함수는 오류 없이 끝난다.
+
+        await devices.play(send=stop_halfway, audio=speech)
+        await devices.settle()
+        [data] = devices.records
+        assert (data["status"], data["last_sound_ms"]) == ("played", None)
+        assert data["first_sound_ms"] is not None
+
+    _run(check)
+
+
+def test_listener_who_left_is_recorded_at_once() -> None:
+    async def check() -> None:
+        devices = Devices()
+
+        async def leave() -> None:
+            await asyncio.sleep(0.1)
+            del devices.room.remote_participants["listener"]
+
+        await devices.play(send=leave)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        [data] = devices.records
+        assert (data["status"], data["last_sound_ms"]) == ("played", None)
+        assert data["first_sound_ms"] is not None
+
+    _run(check)
+
+
+def test_end_of_next_speech_is_not_credited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(playback_timing, "SETTLE_SECONDS", 0.5)
+
+    async def check() -> None:
+        devices = Devices()
+        await devices.play("u_1")
+        await asyncio.sleep(0.35)
+        await devices.play("u_2")
+        await devices.settle()
+        records = {data["utterance_id"]: data for data in devices.records}
+        # 앞말의 끝을 물었을 때 기기가 아는 마지막 끝은 뒷말의 것이다.
+        assert records["u_1"]["first_sound_ms"] is not None
+        assert records["u_1"]["last_sound_ms"] is None
+        assert records["u_2"]["last_sound_ms"] is not None
+
+    _run(check)
+
+
+def test_call_end_keeps_speech_already_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(playback_timing, "SETTLE_SECONDS", 5)
+
+    async def check() -> None:
+        devices = Devices()
+        await devices.play()
+        await asyncio.sleep(0.05)
+        assert devices.records == []
+        await devices.timing.close()
+        [data] = devices.records
+        assert (data["status"], data["reason"], data["last_sound_ms"]) == ("played", None, None)
+        assert data["first_sound_ms"] is not None
+
+    _run(check)
+
+
 @pytest.mark.parametrize("heard", [True, False])
 def test_failed_send_counts_as_not_played_only_when_silent(heard: bool) -> None:
     async def check() -> None:
@@ -191,6 +388,7 @@ def test_failed_send_counts_as_not_played_only_when_silent(heard: bool) -> None:
         assert (data["status"], data["reason"]) == (
             ("played", None) if heard else ("not_played", "send_failed")
         )
+        assert data["last_sound_ms"] is None
 
     _run(check)
 
@@ -261,7 +459,7 @@ def test_forced_end_is_marked_and_speaker_is_not_asked() -> None:
         now = time.monotonic()
         devices.speech_end = now
         devices.timing.speech_ended("u_1", "speaker", "ko", now, forced_end=True)
-        with devices.timing.sending(KEY, "TR_1", _request(), now, measured=True):
+        with devices.timing.sending(KEY, "TR_1", _request(), now, b"", measured=True):
             await asyncio.sleep(0.05)
         await devices.settle()
         [data] = devices.records
@@ -277,7 +475,7 @@ def test_call_end_records_waiting_measurements_once() -> None:
         devices = Devices()
         devices.delay = 5
         await devices.play("u_1")
-        with devices.timing.sending(KEY, "TR_1", _request(), time.monotonic(), measured=True):
+        with devices.timing.sending(KEY, "TR_1", _request(), time.monotonic(), b"", measured=True):
             pass  # 측정 작업이 시작하기도 전에 통화가 끝난다.
         await devices.timing.close()
         assert [data["reason"] for data in devices.records] == ["closed", "closed"]
