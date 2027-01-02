@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 
@@ -6,6 +7,7 @@ function time(seconds: number) {
 }
 
 export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
+  const { t } = useDisplay();
   const player = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
@@ -48,13 +50,13 @@ export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
       <div
         className="voice-player"
         role="group"
-        aria-label="복제 목소리 미리 듣기"
+        aria-label={t("복제 목소리 미리 듣기")}
       >
         <button
           type="button"
           className="voice-play"
           onClick={toggle}
-          aria-label={playing ? "일시 정지" : "복제음 재생"}
+          aria-label={playing ? t("일시 정지") : t("복제음 재생")}
         >
           {playing ? (
             <Pause fill="currentColor" size={18} />
@@ -74,7 +76,7 @@ export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
           </div>
           <input
             type="range"
-            aria-label="재생 위치"
+            aria-label={t("재생 위치")}
             min={0}
             max={duration}
             step="0.01"
@@ -94,7 +96,9 @@ export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
         <button
           type="button"
           className="voice-mute"
-          aria-label={muted || !volume ? "음소거 해제" : "미리 듣기 음소거"}
+          aria-label={
+            muted || !volume ? t("음소거 해제") : t("미리 듣기 음소거")
+          }
           onClick={() => {
             const audio = player.current;
             if (!audio) return;
@@ -109,7 +113,7 @@ export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
         <input
           className="voice-volume"
           type="range"
-          aria-label="미리 듣기 음량"
+          aria-label={t("미리 듣기 음량")}
           min="0"
           max="100"
           value={muted ? 0 : Math.round(volume * 100)}
@@ -120,7 +124,9 @@ export function VoicePlayer({ url, peaks }: { url: string; peaks: number[] }) {
           }}
         />
       </div>
-      {failed && <p role="alert">재생할 수 없어요. 다시 재생해 주세요.</p>}
+      {failed && (
+        <p role="alert">{t("재생할 수 없어요. 다시 재생해 주세요.")}</p>
+      )}
     </div>
   );
 }

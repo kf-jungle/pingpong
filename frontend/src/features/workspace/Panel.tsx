@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useMember } from "../account/account";
 import { DmGroupForm } from "../dm/DmGroupForm";
 import { DmList } from "../dm/DmList";
@@ -20,6 +21,7 @@ export function Panel({
   id: keyof typeof panels;
   serverId?: string;
 }) {
+  const { t } = useDisplay();
   const current = useSession((s) => s.current);
   const member = useMember();
   if (id === "friends" || id === "friend-requests")
@@ -28,13 +30,13 @@ export function Panel({
     if (!member)
       return (
         <div className="pg-s web-content">
-          <p>로그인하면 사용할 수 있어요.</p>
+          <p>{t("로그인하면 사용할 수 있어요.")}</p>
           <div className="fb">
             <Link
               className="btn"
               to={current ? "/rooms/current" : "/screens/login"}
             >
-              {current ? "방으로 돌아가기" : "로그인"}
+              {current ? t("방으로 돌아가기") : t("로그인")}
             </Link>
           </div>
         </div>
@@ -49,18 +51,20 @@ export function Panel({
       <div className="pg-s web-content">
         <div className="web-empty">
           <p>
-            메시지 옆의 더보기(···)에서 ‘신고’를 선택하거나 회원 옆의 깃발
-            버튼을 눌러 주세요.
+            {t(
+              "메시지 옆의 더보기(···)에서 ‘신고’를 선택하거나 회원 옆의 깃발 버튼을 눌러 주세요.",
+            )}
           </p>
           <p>
-            서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
-            신고’를 선택할 수 있어요.
+            {t(
+              "서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언 신고’를 선택할 수 있어요.",
+            )}
           </p>
           <Link
             className="btn"
             to={current ? "/rooms/current" : "/screens/home"}
           >
-            {current ? "방으로 돌아가기" : "홈으로 돌아가기"}
+            {current ? t("방으로 돌아가기") : t("홈으로 돌아가기")}
           </Link>
         </div>
       </div>
@@ -72,14 +76,14 @@ export function Panel({
   return (
     <div className="pg-s web-content">
       {page.links && (
-        <nav className="fb" aria-label="관련 화면">
+        <nav className="fb" aria-label={t("관련 화면")}>
           {page.links.map((key) => (
             <Link
               className="btn"
               key={key}
               to={serverId ? serverPath(key, serverId) : "/screens/" + key}
             >
-              {panels[key as keyof typeof panels].title}
+              {t(panels[key as keyof typeof panels].title)}
             </Link>
           ))}
         </nav>
@@ -88,21 +92,21 @@ export function Panel({
       {page.search && (
         <input
           type="search"
-          aria-label={page.search}
+          aria-label={t(page.search)}
           className="rev-input"
-          placeholder={page.search}
+          placeholder={t(page.search)}
           disabled
         />
       )}
       {(page.empty || page.chat) && !(current && page.room) && (
         <div className="web-empty">
           <Icon size={32} />
-          {page.empty ?? "표시할 메시지가 없어요."}
+          {t(page.empty ?? "표시할 메시지가 없어요.")}
         </div>
       )}
       {page.room &&
         (current ? (
-          <Link to="/rooms/current">방으로 돌아가기</Link>
+          <Link to="/rooms/current">{t("방으로 돌아가기")}</Link>
         ) : (
           <RoomHome />
         ))}
@@ -110,16 +114,16 @@ export function Panel({
         <input
           className="rev-input"
           disabled
-          placeholder="메시지 입력"
-          aria-label="메시지 입력"
+          placeholder={t("메시지 입력")}
+          aria-label={t("메시지 입력")}
         />
       )}
       {page.submit && (
         <fieldset disabled className="pp-stack">
-          {id === "upload" && <input type="file" aria-label="파일 선택" />}
+          {id === "upload" && <input type="file" aria-label={t("파일 선택")} />}
           {page.fields?.map((label) => (
             <label className="fld" key={label}>
-              {label}
+              {t(label)}
               <input
                 className="rev-input"
                 type={label === "예약 시간" ? "datetime-local" : "text"}
@@ -127,12 +131,12 @@ export function Panel({
             </label>
           ))}
           <button type="button" className="btn pri">
-            {page.submit}
+            {t(page.submit)}
           </button>
         </fieldset>
       )}
       {!page.room && id !== "server-options" && (
-        <p className="mut">이 기능은 준비 중이에요.</p>
+        <p className="mut">{t("이 기능은 준비 중이에요.")}</p>
       )}
     </div>
   );

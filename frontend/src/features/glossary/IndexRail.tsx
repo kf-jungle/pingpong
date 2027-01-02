@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useEffect,
   useRef,
@@ -27,6 +28,7 @@ export function IndexRail({
   /** 내용이 바뀔 때만 새 배열을 준다. */
   groups: RailGroup[];
 }) {
+  const { t } = useDisplay();
   const [at, setAt] = useState(() => {
     const first = groups.find(({ letters }) => letters.length) ?? groups[0];
     return [first.id, ...first.letters.slice(0, 1)].join(":");
@@ -96,7 +98,7 @@ export function IndexRail({
   return (
     <nav
       className="term-rail"
-      aria-label="첫 글자로 건너뛰기"
+      aria-label={t("첫 글자로 건너뛰기")}
       onPointerDown={(event) => {
         dragging.current = true;
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -113,7 +115,7 @@ export function IndexRail({
           <button
             type="button"
             data-stop={id}
-            aria-label={label + " 용어로"}
+            aria-label={t(label) + " " + t("용어로")}
             aria-current={groupOf(at) === id || undefined}
             onClick={() => jump(id)}
           >
@@ -132,10 +134,12 @@ export function IndexRail({
                     type="button"
                     data-stop={stop}
                     aria-label={
-                      label +
-                      " 용어 " +
-                      (letter === "#" ? "숫자" : letter) +
-                      "부터"
+                      t(label) +
+                      " " +
+                      t("용어") +
+                      " " +
+                      (letter === "#" ? t("숫자") : letter) +
+                      t("부터")
                     }
                     aria-current={at === stop || undefined}
                     onClick={() => jump(stop)}

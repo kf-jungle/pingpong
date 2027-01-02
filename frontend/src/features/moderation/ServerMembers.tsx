@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import {
   useIsMutating,
@@ -71,6 +72,7 @@ function SettingsNav({
   viewingBans?: boolean;
   saving?: boolean;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const query = new URLSearchParams({ server_id: serverId });
   const members = "/screens/members?" + query;
@@ -78,22 +80,22 @@ function SettingsNav({
     <aside className="management-side">
       <div className="management-brand">
         <Link to="/screens/home">
-          <img src="/wordmark.svg" alt="PingPong 홈" width="110" />
+          <img src="/wordmark.svg" alt={t("PingPong 홈")} width="110" />
         </Link>
         <Link to={serverPath(serverId)}>
           <ArrowLeft size={16} aria-hidden="true" />
-          서버로 돌아가기
+          {t("서버로 돌아가기")}
         </Link>
       </div>
       <div className="management-context">
-        <small>서버 설정</small>
+        <small>{t("서버 설정")}</small>
         <strong>{serverName}</strong>
       </div>
-      <nav aria-label="서버 관리">
+      <nav aria-label={t("서버 관리")}>
         {showRoles ? (
           <Link to={members}>
             <Users size={18} aria-hidden="true" />
-            멤버 관리
+            {t("멤버 관리")}
           </Link>
         ) : (
           <button
@@ -105,7 +107,7 @@ function SettingsNav({
             }}
           >
             <Users size={18} aria-hidden="true" />
-            멤버 관리
+            {t("멤버 관리")}
           </button>
         )}
         <Link
@@ -113,7 +115,7 @@ function SettingsNav({
           to={"/screens/roles?" + query}
         >
           <ShieldCheck size={18} aria-hidden="true" />
-          역할 관리
+          {t("역할 관리")}
         </Link>
         {canModerate && (
           <button
@@ -125,7 +127,7 @@ function SettingsNav({
             }}
           >
             <Ban size={18} aria-hidden="true" />
-            차단 목록
+            {t("차단 목록")}
           </button>
         )}
       </nav>
@@ -134,6 +136,7 @@ function SettingsNav({
 }
 
 function RoleSettings({ serverId }: { serverId: string }) {
+  const { t } = useDisplay();
   // 역할 화면에서 이미 읽은 명단만 구독한다. 메뉴를 위해 별도 요청을 보내지 않는다.
   const settings = useQuery({
     queryKey: ["server-roles", serverId],
@@ -152,7 +155,7 @@ function RoleSettings({ serverId }: { serverId: string }) {
         canModerate={data?.canModerate}
       />
       <div className="management-content">
-        <h1>역할 관리</h1>
+        <h1>{t("역할 관리")}</h1>
         <ServerRoles serverId={serverId} />
       </div>
     </>
@@ -174,6 +177,7 @@ export function ServerMembers({
   serverId: string;
   showRoles?: boolean;
 }) {
+  const { t } = useDisplay();
   const viewerId = useMember()?.userId;
   if (!viewerId && !import.meta.env.DEV)
     return <Navigate to="/screens/login" replace />;
@@ -181,7 +185,7 @@ export function ServerMembers({
   return (
     <main className="cr-ui server-members">
       {!valid ? (
-        <p role="alert">서버를 먼저 선택해 주세요.</p>
+        <p role="alert">{t("서버를 먼저 선택해 주세요.")}</p>
       ) : showRoles ? (
         <RoleSettings key={viewerId} serverId={serverId} />
       ) : (
@@ -198,6 +202,7 @@ function MemberList({
   serverId: string;
   viewerId?: string;
 }) {
+  const { t: tr, locale } = useDisplay();
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [target, setTarget] = useState<ModerationTarget | null>(null);
   const [filter, setFilter] = useState("");
@@ -340,9 +345,11 @@ function MemberList({
       <>
         <SettingsNav serverId={serverId} />
         <div className="management-content">
-          <p role="alert">멤버 목록을 불러오지 못했어요. {message(error)}</p>
+          <p role="alert">
+            {tr("멤버 목록을 불러오지 못했어요.")} {tr(message(error))}
+          </p>
           <button disabled={isFetching} onClick={() => void roster.refetch()}>
-            다시 시도
+            {tr("다시 시도")}
           </button>
         </div>
       </>
@@ -352,7 +359,7 @@ function MemberList({
       <>
         <SettingsNav serverId={serverId} />
         <div className="management-content">
-          <p role="status">멤버 목록을 불러오는 중이에요.</p>
+          <p role="status">{tr("멤버 목록을 불러오는 중이에요.")}</p>
         </div>
       </>
     );
@@ -394,11 +401,19 @@ function MemberList({
       <div className="management-content">
         <div className="management-header">
           <h1>
-            {viewingBans ? "차단 목록" : "멤버 관리"}
+            {viewingBans ? tr("차단 목록") : tr("멤버 관리")}
             {!viewingBans ? (
-              <small>{data.members.length}명</small>
+              <small>
+                {data.members.length}
+                {tr("명")}
+              </small>
             ) : (
-              bans.isSuccess && <small>{bans.data.length}명</small>
+              bans.isSuccess && (
+                <small>
+                  {bans.data.length}
+                  {tr("명")}
+                </small>
+              )
             )}
           </h1>
           <div className="management-tools">
@@ -407,8 +422,8 @@ function MemberList({
                 <Search size={17} aria-hidden="true" />
                 <input
                   type="search"
-                  aria-label="이름이나 번호로 찾기"
-                  placeholder="이름이나 번호로 찾기"
+                  aria-label={tr("이름이나 번호로 찾기")}
+                  placeholder={tr("이름이나 번호로 찾기")}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 />
@@ -424,22 +439,24 @@ function MemberList({
               }}
             >
               <RotateCw size={16} aria-hidden="true" />
-              새로고침
+              {tr("새로고침")}
             </button>
           </div>
         </div>
         {sanction.isPending ? (
           <p className="moderation-notice" role="status">
-            조치를 처리하고 있어요.
+            {tr("조치를 처리하고 있어요.")}
           </p>
         ) : sanction.isError ? (
           <p className="moderation-notice" role="alert">
-            {message(sanction.error)} 최신 목록에서 처리 여부를 확인해 주세요.
+            {tr(message(sanction.error))}{" "}
+            {tr("최신 목록에서 처리 여부를 확인해 주세요.")}
           </p>
         ) : sanction.isSuccess ? (
           <p role="status" className="moderation-notice">
-            서버에 조치를 반영했어요. 통화 종료와 음성 발언 제한, 감사 로그는
-            아직 연동되지 않았어요.
+            {tr(
+              "서버에 조치를 반영했어요. 통화 종료와 음성 발언 제한, 감사 로그는 아직 연동되지 않았어요.",
+            )}
           </p>
         ) : null}
         {target && available && (
@@ -463,23 +480,26 @@ function MemberList({
           />
         )}
         {viewingBans ? (
-          <section aria-label="차단 목록">
+          <section aria-label={tr("차단 목록")}>
             {bans.isFetching || bans.isPending ? (
-              <p role="status">차단 목록을 불러오는 중이에요.</p>
+              <p role="status">{tr("차단 목록을 불러오는 중이에요.")}</p>
             ) : bans.error ? (
               <>
                 <p role="alert">
-                  차단 목록을 불러오지 못했어요. {message(bans.error)}
+                  {tr("차단 목록을 불러오지 못했어요.")}{" "}
+                  {tr(message(bans.error))}
                 </p>
-                <button onClick={() => void bans.refetch()}>다시 시도</button>
+                <button onClick={() => void bans.refetch()}>
+                  {tr("다시 시도")}
+                </button>
               </>
             ) : !bans.data.length ? (
               <p className="management-empty" role="status">
                 <ShieldOff size={28} aria-hidden="true" />
-                차단한 멤버가 없어요.
+                {tr("차단한 멤버가 없어요.")}
               </p>
             ) : (
-              <ul aria-label="차단한 멤버">
+              <ul aria-label={tr("차단한 멤버")}>
                 {bans.data.map((item) => (
                   <li key={item.userId}>
                     <span className="management-identity">
@@ -488,7 +508,8 @@ function MemberList({
                         <b>{item.nickname}</b> <small>#{item.tag}</small>
                         <br />
                         <small>
-                          {new Date(item.bannedAt).toLocaleString("ko-KR")} 차단
+                          {new Date(item.bannedAt).toLocaleString(locale)}{" "}
+                          {tr("차단")}
                         </small>
                       </span>
                     </span>
@@ -497,7 +518,7 @@ function MemberList({
                         disabled={busy}
                         aria-haspopup="dialog"
                         aria-label={
-                          item.nickname + "#" + item.tag + " 차단 해제"
+                          item.nickname + "#" + item.tag + " " + tr("차단 해제")
                         }
                         onClick={() =>
                           setTarget({
@@ -508,7 +529,7 @@ function MemberList({
                           })
                         }
                       >
-                        차단 해제
+                        {tr("차단 해제")}
                       </button>
                     )}
                   </li>
@@ -520,27 +541,33 @@ function MemberList({
           <>
             {sanction.isPending ? null : busy ? (
               <p role="status">
-                {saving ? "권한을 변경하고 있어요." : "목록을 갱신하고 있어요."}
+                {saving
+                  ? tr("권한을 변경하고 있어요.")
+                  : tr("목록을 갱신하고 있어요.")}
               </p>
             ) : change.error ? (
               <p role="alert">
-                {message(change.error)} 최신 목록을 확인해 주세요.
+                {tr(message(change.error))} {tr("최신 목록을 확인해 주세요.")}
               </p>
             ) : change.isSuccess ? (
-              <p role="status">관리자 권한 변경 후 목록을 갱신했어요.</p>
+              <p role="status">
+                {tr("관리자 권한 변경 후 목록을 갱신했어요.")}
+              </p>
             ) : (
               <small>
-                서버 소유자만 관리자를 지정하거나 권한을 회수할 수 있어요.
+                {tr(
+                  "서버 소유자만 관리자를 지정하거나 권한을 회수할 수 있어요.",
+                )}
               </small>
             )}
             <div className="management-columns" aria-hidden="true">
-              <span>이름</span>
-              <span>역할</span>
-              <span>관리</span>
+              <span>{tr("이름")}</span>
+              <span>{tr("역할")}</span>
+              <span>{tr("관리")}</span>
             </div>
             <ul
               className="management-list"
-              aria-label="서버 멤버"
+              aria-label={tr("서버 멤버")}
               aria-busy={busy}
             >
               {visible.map(
@@ -566,37 +593,42 @@ function MemberList({
                           </small>
                           {timeoutUntil && (
                             <small className="member-timeout">
-                              타임아웃 종료 시각 ·{" "}
-                              {new Date(timeoutUntil).toLocaleString("ko-KR")}
+                              {tr("타임아웃 종료 시각 ·")}{" "}
+                              {new Date(timeoutUntil).toLocaleString(locale)}
                             </small>
                           )}
                         </span>
                       </span>
                       <span className={"member-role member-role-" + role}>
-                        {roles[role]}
+                        {tr(roles[role])}
                       </span>
                       <div className="management-actions">
                         {data.canAssignAdmin && role !== "owner" && (
                           <button
                             disabled={busy}
-                            aria-label={nickname + "#" + tag + " " + action}
+                            aria-label={nickname + "#" + tag + " " + tr(action)}
                             onClick={() => {
                               if (client.isMutating({ mutationKey })) return;
                               sanction.reset();
                               if (
                                 window.confirm(
-                                  nickname +
-                                    "#" +
-                                    tag +
-                                    " 님의 관리자 권한을 " +
-                                    (assign ? "부여" : "회수") +
-                                    "할까요?",
+                                  assign
+                                    ? tr(
+                                        "{0}#{1} 님의 관리자 권한을 부여할까요?",
+                                        nickname,
+                                        tag,
+                                      )
+                                    : tr(
+                                        "{0}#{1} 님의 관리자 권한을 회수할까요?",
+                                        nickname,
+                                        tag,
+                                      ),
                                 )
                               )
                                 change.mutate({ userId, assign });
                             }}
                           >
-                            {action}
+                            {tr(action)}
                           </button>
                         )}
                         {viewerId &&
@@ -607,7 +639,9 @@ function MemberList({
                             <button
                               disabled={busy}
                               aria-haspopup="dialog"
-                              aria-label={nickname + "#" + tag + " 제재"}
+                              aria-label={
+                                nickname + "#" + tag + " " + tr("제재")
+                              }
                               onClick={() =>
                                 setTarget({
                                   kind: "member",
@@ -617,7 +651,7 @@ function MemberList({
                                 })
                               }
                             >
-                              제재
+                              {tr("제재")}
                             </button>
                           )}
                         {viewerId && userId !== viewerId && (
@@ -625,8 +659,10 @@ function MemberList({
                             type="button"
                             className="member-report"
                             aria-haspopup="dialog"
-                            aria-label={nickname + "#" + tag + " 계정 신고"}
-                            title="계정 신고"
+                            aria-label={
+                              nickname + "#" + tag + " " + tr("계정 신고")
+                            }
+                            title={tr("계정 신고")}
                             onClick={() =>
                               setReport({
                                 kind: "USER",
@@ -658,13 +694,15 @@ function MemberList({
                 }
               >
                 <LogOut size={16} aria-hidden="true" />
-                서버 나가기
+                {tr("서버 나가기")}
               </button>
             )}
             {report && (
               <ReportDialog target={report} close={() => setReport(null)} />
             )}
-            {!visible.length && <p role="status">검색 결과가 없어요.</p>}
+            {!visible.length && (
+              <p role="status">{tr("검색 결과가 없어요.")}</p>
+            )}
           </>
         )}
       </div>

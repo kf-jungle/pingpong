@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { passwordHint } from "./accountRules";
@@ -19,13 +20,14 @@ export function PasswordField({
   /** 이메일 칸이 없는 화면에서 비밀번호 관리자가 어느 계정인지 알게 한다. */
   account?: string | null;
 }) {
+  const { t } = useDisplay();
   const id = useId();
   const [shown, setShown] = useState(false);
   const Icon = shown ? EyeOff : Eye;
   return (
     <div className="fld">
       <label className="lb" htmlFor={id}>
-        {label}
+        {t(label)}
       </label>
       {account && (
         <input hidden readOnly autoComplete="username" value={account} />
@@ -47,7 +49,7 @@ export function PasswordField({
         <button
           type="button"
           className="btn"
-          aria-label={label + " 보기"}
+          aria-label={t("{label} 보기").replace("{label}", t(label))}
           aria-pressed={shown}
           onClick={() => setShown(!shown)}
         >
@@ -56,12 +58,12 @@ export function PasswordField({
       </div>
       {error ? (
         <p className="entry-error" role="alert" id={id + "-note"}>
-          {error}
+          {t(error)}
         </p>
       ) : (
         isNew && (
           <p className="hint" id={id + "-note"}>
-            {passwordHint}
+            {t(passwordHint)}
           </p>
         )
       )}

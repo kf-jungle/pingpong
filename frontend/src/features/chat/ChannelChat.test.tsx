@@ -53,7 +53,18 @@ function page(items: object[], through = "1") {
   });
 }
 function show(fetch: typeof globalThis.fetch) {
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.endsWith("/pins")
+      ? Promise.resolve(
+          Response.json({
+            items: [],
+            can_pin: true,
+            can_unpin: true,
+            can_react: true,
+          }),
+        )
+      : fetch(url, init),
+  );
   setMember(member);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },

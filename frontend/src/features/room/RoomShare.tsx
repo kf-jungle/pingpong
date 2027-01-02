@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { MonitorUp } from "lucide-react";
 import {
@@ -50,6 +51,7 @@ function Choice<T extends string | number>({
 }
 
 export function ShareDialog({ close }: { close: () => void }) {
+  const { t } = useDisplay();
   const [settings, setSettings] = useState(readShareSettings);
   const [remember, setRemember] = useState(false);
   const { sharePending, shareNotice } = useRoomCall();
@@ -79,10 +81,10 @@ export function ShareDialog({ close }: { close: () => void }) {
     close();
   }
   return (
-    <RoomDialog title="화면 공유" close={cancel}>
-      <p>다음 창에서 보여 줄 화면이나 앱 창을 골라 주세요.</p>
+    <RoomDialog title={t("화면 공유")} close={cancel}>
+      <p>{t("다음 창에서 보여 줄 화면이나 앱 창을 골라 주세요.")}</p>
       <Choice
-        label="화질"
+        label={t("화질")}
         options={[
           ["720p", "720p"],
           ["1080p", "1080p"],
@@ -91,7 +93,7 @@ export function ShareDialog({ close }: { close: () => void }) {
         onChange={(resolution) => change({ resolution })}
       />
       <Choice
-        label="초당 화면 수"
+        label={t("초당 화면 수")}
         options={[
           [30, "30"],
           [60, "60"],
@@ -99,7 +101,7 @@ export function ShareDialog({ close }: { close: () => void }) {
         value={settings.frameRate}
         onChange={(frameRate) => change({ frameRate })}
       />
-      <small>화질을 올리면 인터넷과 컴퓨터를 더 많이 써요.</small>
+      <small>{t("화질을 올리면 인터넷과 컴퓨터를 더 많이 써요.")}</small>
       <label>
         <input
           type="checkbox"
@@ -107,12 +109,14 @@ export function ShareDialog({ close }: { close: () => void }) {
           disabled={!audioSupported}
           onChange={(event) => change({ audio: event.target.checked })}
         />{" "}
-        컴퓨터 소리 함께 보내기
+        {t("컴퓨터 소리 함께 보내기")}
       </label>
       <small>
-        {audioSupported
-          ? "음악이나 알림처럼 다른 앱에서 나는 소리도 함께 들려요."
-          : "이 브라우저에서는 소리를 함께 보낼 수 없어요. 최신 Chrome이나 Edge를 사용해 주세요."}
+        {t(
+          audioSupported
+            ? "음악이나 알림처럼 다른 앱에서 나는 소리도 함께 들려요."
+            : "이 브라우저에서는 소리를 함께 보낼 수 없어요. 최신 Chrome이나 Edge를 사용해 주세요.",
+        )}
       </small>
       <label>
         <input
@@ -120,12 +124,12 @@ export function ShareDialog({ close }: { close: () => void }) {
           checked={remember}
           onChange={(event) => setRemember(event.target.checked)}
         />{" "}
-        다음에도 이 설정 쓰기
+        {t("다음에도 이 설정 쓰기")}
       </label>
-      {shareNotice && <p role="status">{shareNotice}</p>}
+      {shareNotice && <p role="status">{t(shareNotice)}</p>}
       <footer className="cr-actions">
         <button type="button" onClick={cancel}>
-          취소
+          {t("취소")}
         </button>
         <button
           type="button"
@@ -133,7 +137,7 @@ export function ShareDialog({ close }: { close: () => void }) {
           disabled={sharePending}
           onClick={() => void start()}
         >
-          {sharePending ? "화면 고르는 중…" : "화면 고르기"}
+          {t(sharePending ? "화면 고르는 중…" : "화면 고르기")}
         </button>
       </footer>
     </RoomDialog>
@@ -142,6 +146,7 @@ export function ShareDialog({ close }: { close: () => void }) {
 
 /** 영상 칸이 커지면 LiveKit이 그 크기에 맞는 화질을 보내므로 전체 화면에서 더 선명해진다. */
 function SharedScreen({ label, audio }: { label: string; audio: boolean }) {
+  const { t } = useDisplay();
   const volume = useRoomCall((s) => s.shareVolume);
   const box = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
@@ -176,7 +181,7 @@ function SharedScreen({ label, audio }: { label: string; audio: boolean }) {
         <div className="cr-screen-tools">
           {audio && (
             <VolumeSlider
-              label="공유 소리 음량"
+              label={t("공유 소리 음량")}
               volume={volume}
               max={200}
               onChange={setRoomShareVolume}
@@ -184,7 +189,7 @@ function SharedScreen({ label, audio }: { label: string; audio: boolean }) {
           )}
           {canFill && (
             <button type="button" onClick={() => void toggle()}>
-              {full ? "전체 화면 끝내기" : "전체 화면"}
+              {t(full ? "전체 화면 끝내기" : "전체 화면")}
             </button>
           )}
         </div>
@@ -195,25 +200,26 @@ function SharedScreen({ label, audio }: { label: string; audio: boolean }) {
 
 /** 공유 중인 사람을 보여 주고, 고른 한 사람의 화면만 받는다. */
 export function RoomShares({ room }: { room: Room }) {
+  const { t } = useDisplay();
   const call = useRoomCall((s) => s.call);
   // 방 화면을 떠나면 영상 없이 공유 소리만 남지 않게 그만 본다.
   useEffect(() => () => watchRoomShare(), []);
   const { sharing, shares = [], watching } = call ?? {};
   if (!sharing && !shares.length && !watching) return null;
   const nickname = (id: string) =>
-    room.participants.find((p) => p.id === id)?.nickname ?? "참여자";
+    room.participants.find((p) => p.id === id)?.nickname ?? t("참여자");
   return (
-    <section className="cr-shares" aria-label="화면 공유">
+    <section className="cr-shares" aria-label={t("화면 공유")}>
       <ul>
         {sharing && (
           <li>
             <MonitorUp size={18} aria-hidden="true" />
             <span>
-              내 화면을 공유하고 있어요
-              {!sharing.audio && " · 소리 없음"}
+              {t("내 화면을 공유하고 있어요")}
+              {!sharing.audio && " · " + t("소리 없음")}
             </span>
             <button type="button" onClick={stopRoomShare}>
-              공유 종료
+              {t("공유 종료")}
             </button>
           </li>
         )}
@@ -222,13 +228,16 @@ export function RoomShares({ room }: { room: Room }) {
           return (
             <li key={id}>
               <MonitorUp size={18} aria-hidden="true" />
-              <span>{nickname(id)}님이 화면을 공유하고 있어요</span>
+              <span>{t("{0}님이 화면을 공유하고 있어요", nickname(id))}</span>
               <button
                 type="button"
-                aria-label={`${nickname(id)}님 화면 ${on ? "그만 보기" : "보기"}`}
+                aria-label={t(
+                  on ? "{0}님 화면 그만 보기" : "{0}님 화면 보기",
+                  nickname(id),
+                )}
                 onClick={() => watchRoomShare(on ? undefined : id)}
               >
-                {on ? "그만 보기" : "보기"}
+                {t(on ? "그만 보기" : "보기")}
               </button>
             </li>
           );
@@ -237,7 +246,7 @@ export function RoomShares({ room }: { room: Room }) {
       {watching && (
         <SharedScreen
           key={watching.participantId}
-          label={`${nickname(watching.participantId)}님의 화면`}
+          label={t("{0}님의 화면", nickname(watching.participantId))}
           audio={watching.audio}
         />
       )}

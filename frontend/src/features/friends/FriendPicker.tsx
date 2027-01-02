@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -17,6 +18,7 @@ export function FriendPicker({
   disabled: boolean;
   children: (chosen: Friend[]) => ReactNode;
 }) {
+  const { t } = useDisplay();
   const userId = useMember()?.userId;
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -47,8 +49,8 @@ export function FriendPicker({
           <input
             type="search"
             className="rev-input"
-            aria-label="친구 검색"
-            placeholder="닉네임 또는 식별번호 검색"
+            aria-label={t("친구 검색")}
+            placeholder={t("닉네임 또는 식별번호 검색")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             // 검색하다 누른 Enter로 그룹을 만들거나 추가하지 않는다.
@@ -57,31 +59,34 @@ export function FriendPicker({
             }}
           />
           <span role="status">
-            {chosen.length}/{limit}명
+            {chosen.length}/{limit}
+            {t("명")}
           </span>
         </div>
-        {friends.isPending && <p>친구 목록을 불러오고 있어요.</p>}
+        {friends.isPending && <p>{t("친구 목록을 불러오고 있어요.")}</p>}
         {friends.isError && (
           <p role="alert">
-            친구 목록을 불러오지 못했어요.{" "}
+            {t("친구 목록을 불러오지 못했어요.")}{" "}
             <button
               type="button"
               className="btn"
               disabled={friends.isFetching}
               onClick={() => void friends.refetch()}
             >
-              다시 시도
+              {t("다시 시도")}
             </button>
           </p>
         )}
         {shown && !shown.length && (
           <p>
             {filter ? (
-              "검색 결과가 없어요."
+              t("검색 결과가 없어요.")
             ) : (
               <>
-                그룹에 추가할 친구가 없어요.{" "}
-                <Link to="/screens/friend-requests">친구 요청 보내기</Link>
+                {t("그룹에 추가할 친구가 없어요.")}{" "}
+                <Link to="/screens/friend-requests">
+                  {t("친구 요청 보내기")}
+                </Link>
               </>
             )}
           </p>

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -8,14 +9,16 @@ import { loadPermissions, savePermissions } from "./channelPermissionApi";
 import type { OpenServer, Channel } from "./serverApi";
 
 export function ChannelPermissions({ server }: { server: OpenServer | null }) {
+  const { t } = useDisplay();
   const member = useMember();
   if (!member)
     return (
       <Link className="web-empty" to="/screens/login">
-        로그인하면 채널 권한을 확인할 수 있습니다.
+        {t("로그인하면 채널 권한을 확인할 수 있습니다.")}
       </Link>
     );
-  if (server?.pending) return <p role="status">채널을 확인하고 있습니다.</p>;
+  if (server?.pending)
+    return <p role="status">{t("채널을 확인하고 있습니다.")}</p>;
   if (
     server?.failed &&
     (!server.owner || !server.channel || server.channel.type === "voice")
@@ -24,19 +27,19 @@ export function ChannelPermissions({ server }: { server: OpenServer | null }) {
   if (server?.denied)
     return (
       <p className="web-empty" role="alert">
-        이 서버에 접근할 수 없습니다.
+        {t("이 서버에 접근할 수 없습니다.")}
       </p>
     );
   if (!server?.channel || server.channel.type === "voice")
     return (
       <p className="web-empty" role="alert">
-        서버에서 문자 또는 공지 채널을 선택해 주세요.
+        {t("서버에서 문자 또는 공지 채널을 선택해 주세요.")}
       </p>
     );
   if (!server.owner)
     return (
       <p className="web-empty" role="alert">
-        서버 소유자만 채널 권한을 설정할 수 있습니다.
+        {t("서버 소유자만 채널 권한을 설정할 수 있습니다.")}
       </p>
     );
   return (
@@ -58,11 +61,12 @@ export function ChannelPermissions({ server }: { server: OpenServer | null }) {
 }
 
 function ServerFailure({ retry }: { retry?: () => void }) {
+  const { t } = useDisplay();
   return (
     <div className="web-empty" role="alert">
-      서버를 확인할 수 없습니다.
+      {t("서버를 확인할 수 없습니다.")}
       <button type="button" className="btn" onClick={retry}>
-        다시 불러오기
+        {t("다시 불러오기")}
       </button>
     </div>
   );
@@ -81,6 +85,7 @@ function Permissions({
   failed: boolean;
   retry?: () => void;
 }) {
+  const { t } = useDisplay();
   const { channelId } = channel;
   // 이 계정·서버·채널에서 확인한 뒤의 일시 장애만 허용한다. 새 편집기는 이전 캐시만으로 열지 않는다.
   const [confirmed, setConfirmed] = useState(!failed);
@@ -104,13 +109,13 @@ function Permissions({
   }
   if (!confirmed) return <ServerFailure retry={retry} />;
   if (!result.isFetchedAfterMount || result.isFetching || result.isPending)
-    return <p role="status">권한을 불러오고 있습니다.</p>;
+    return <p role="status">{t("권한을 불러오고 있습니다.")}</p>;
   if (result.isError)
     return (
       <div className="web-empty" role="alert">
-        {permissionError(result.error)}
+        {t(permissionError(result.error))}
         <button type="button" className="btn" onClick={reload}>
-          다시 불러오기
+          {t("다시 불러오기")}
         </button>
       </div>
     );
@@ -119,9 +124,9 @@ function Permissions({
     <>
       {failed && (
         <p role="status">
-          서버 정보를 갱신하지 못했습니다.{" "}
+          {t("서버 정보를 갱신하지 못했습니다.")}{" "}
           <button className="btn qui" type="button" onClick={retry}>
-            서버 다시 확인
+            {t("서버 다시 확인")}
           </button>
         </p>
       )}

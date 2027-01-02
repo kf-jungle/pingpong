@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { SpeakerTest } from "../voice/SpeakerTest";
 import {
@@ -14,6 +15,7 @@ import {
   thresholdPower,
 } from "../call/audioSettings";
 export function AudioControls({ children }: { children: ReactNode }) {
+  const { t: tr } = useDisplay();
   const state = useAudio();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [error, setError] = useState("");
@@ -245,10 +247,12 @@ export function AudioControls({ children }: { children: ReactNode }) {
     const id = state[kind];
     return (
       <label className="fld">
-        {kind === "input" ? "마이크" : "스피커 또는 헤드셋"}
+        {kind === "input" ? tr("마이크") : tr("스피커 또는 헤드셋")}
         <select
           className="rev-input"
-          aria-label={kind === "input" ? "마이크" : "스피커 또는 헤드셋"}
+          aria-label={
+            kind === "input" ? tr("마이크") : tr("스피커 또는 헤드셋")
+          }
           disabled={state.busy || (kind === "output" && !outputSupported())}
           value={id}
           onChange={(e) => {
@@ -256,17 +260,17 @@ export function AudioControls({ children }: { children: ReactNode }) {
             void selectDevice(kind, e.target.value);
           }}
         >
-          <option value="">시스템 기본 장치</option>
+          <option value="">{tr("시스템 기본 장치")}</option>
           {id && !list.some((d) => d.deviceId === id) && (
             <option value={id} disabled>
-              연결 또는 권한 확인 필요
+              {tr("연결 또는 권한 확인 필요")}
             </option>
           )}
           {list
             .filter((d) => d.deviceId !== "default")
             .map((d, i) => (
               <option value={d.deviceId} key={d.deviceId}>
-                {d.label || "장치 " + (i + 1)}
+                {d.label || tr("장치") + " " + (i + 1)}
               </option>
             ))}
         </select>
@@ -276,13 +280,13 @@ export function AudioControls({ children }: { children: ReactNode }) {
   function slider(name: "send" | "listen" | "threshold", label: string) {
     return (
       <label className="fld">
-        <span className="lb">{label}</span>
+        <span className="lb">{tr(label)}</span>
         <span className="row">
           <input
             type="range"
             className="grow"
             style={{ accentColor: "var(--ac)", minWidth: 0 }}
-            aria-label={label}
+            aria-label={tr(label)}
             value={state[name]}
             onChange={(e) => level(name, e.target.valueAsNumber)}
           />
@@ -291,7 +295,7 @@ export function AudioControls({ children }: { children: ReactNode }) {
               ? state.threshold
                 ? Math.round(20 * Math.log10(thresholdPower(state.threshold))) +
                   " dB"
-                : "제한 없음"
+                : tr("제한 없음")
               : state[name] + "%"}
           </span>
         </span>
@@ -308,8 +312,10 @@ export function AudioControls({ children }: { children: ReactNode }) {
       <section className="pp-stack">
         <div className="pp-row">
           <div>
-            <b>잡음 제거</b>
-            <p className="pp-note">기기에서 지원하는 소음 억제를 사용해요.</p>
+            <b>{tr("잡음 제거")}</b>
+            <p className="pp-note">
+              {tr("기기에서 지원하는 소음 억제를 사용해요.")}
+            </p>
           </div>
           <button
             type="button"
@@ -320,10 +326,10 @@ export function AudioControls({ children }: { children: ReactNode }) {
             }}
             role="switch"
             disabled={state.busy || interrupted}
-            aria-label="잡음 제거"
+            aria-label={tr("잡음 제거")}
             aria-checked={state.suppression}
           >
-            <span>잡음 제거</span>
+            <span>{tr("잡음 제거")}</span>
             <i />
           </button>
         </div>
@@ -343,45 +349,45 @@ export function AudioControls({ children }: { children: ReactNode }) {
         <div className="col g16">
           {device("output")}
           {!outputSupported() && (
-            <small>스피커는 시스템 소리 설정에서 선택해 주세요.</small>
+            <small>{tr("스피커는 시스템 소리 설정에서 선택해 주세요.")}</small>
           )}
           {slider("listen", "전체 출력 음량")}
         </div>
       </div>
       <div className="pp-row">
         <div>
-          <b>자동 입력 감도</b>
+          <b>{tr("자동 입력 감도")}</b>
           <p className="pp-note">
             {state.autoNoise
-              ? "주변 소리에 맞춰 입력 기준을 조절해요."
-              : "기준을 높이면 더 큰 소리만 전달돼요."}
+              ? tr("주변 소리에 맞춰 입력 기준을 조절해요.")
+              : tr("기준을 높이면 더 큰 소리만 전달돼요.")}
           </p>
         </div>
         <button
           type="button"
           className="sy-toggle"
           role="switch"
-          aria-label="자동 입력 감도"
+          aria-label={tr("자동 입력 감도")}
           aria-checked={state.autoNoise}
           onClick={() => {
             setLimit(0);
             setAutoNoise(!state.autoNoise);
           }}
         >
-          <span>자동 입력 감도</span>
+          <span>{tr("자동 입력 감도")}</span>
           <i />
         </button>
       </div>
       {!state.autoNoise && slider("threshold", "입력 감도")}
       {testing && state.autoNoise && limit > 0 && state.send > 0 && (
         <span className="mut sm">
-          자동 입력 기준 {Math.round(20 * Math.log10(limit))} dB
+          {tr("자동 입력 기준")} {Math.round(20 * Math.log10(limit))} dB
         </span>
       )}
       <div
         className="meter"
         role="meter"
-        aria-label="입력 크기"
+        aria-label={tr("입력 크기")}
         aria-valuemin={0}
         aria-valuemax={24}
         aria-valuenow={bars}
@@ -398,10 +404,10 @@ export function AudioControls({ children }: { children: ReactNode }) {
           onClick={() => (testing ? stop.current() : void test())}
         >
           {interrupted
-            ? "테스트 종료"
+            ? tr("테스트 종료")
             : testing
-              ? "테스트 중지"
-              : "마이크 테스트"}
+              ? tr("테스트 중지")
+              : tr("마이크 테스트")}
         </button>
         <SpeakerTest
           output={state.output}
@@ -411,15 +417,18 @@ export function AudioControls({ children }: { children: ReactNode }) {
         />
       </div>
       <p className="pp-note">
-        테스트 중에는 통화 송수신을 잠시 멈추고 내 목소리만 들려드려요. 소리가
-        울리지 않도록 헤드셋을 사용해 주세요.
+        {tr(
+          "테스트 중에는 통화 송수신을 잠시 멈추고 내 목소리만 들려드려요. 소리가 울리지 않도록 헤드셋을 사용해 주세요.",
+        )}
       </p>
       {testing && !interrupted && (
         <p role="status" className="mut sm">
-          기기 소음 억제 · {suppression}
+          {tr("기기 소음 억제 ·")} {suppression}
         </p>
       )}
-      {(error || state.notice) && <p role="alert">{error || state.notice}</p>}
+      {(error || state.notice) && (
+        <p role="alert">{tr(error) || tr(state.notice)}</p>
+      )}
     </div>
   );
 }

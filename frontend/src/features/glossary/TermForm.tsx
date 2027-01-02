@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import {
   useId,
   type ComponentProps,
@@ -80,6 +81,7 @@ export function TermForm({
   onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const { t } = useDisplay();
   const source = draft.sourceLang;
   const target = draft.targetLang;
   // 나간 사람의 언어라도 이미 적힌 번역은 고칠 수 있다.
@@ -93,7 +95,7 @@ export function TermForm({
   const current = writtenIn(shown, target);
   const locked = busy === "saving" || busy === "removing";
   const blank = (text: string, name: string) =>
-    tried && !text.trim() ? name + " 입력해 주세요." : undefined;
+    tried && !text.trim() ? name : undefined;
   const { alias } = draft;
   const owner = people.find((it) => it.participantId === alias?.participantId);
   const filled =
@@ -122,15 +124,17 @@ export function TermForm({
       <form
         noValidate
         inert={folding}
-        aria-label={adding ? "새 용어" : draft.sourceText + " 고치기"}
+        aria-label={
+          adding ? t("새 용어") : draft.sourceText + " " + t("고치기")
+        }
         onSubmit={onSubmit}
       >
         {adding && (
           <>
             <div className="term-form-title">
-              <b>새 용어</b>
+              <b>{t("새 용어")}</b>
               <LanguageChoice
-                label="용어 언어"
+                label={t("용어 언어")}
                 name="term_lang"
                 langs={roomLangs}
                 value={source}
@@ -148,9 +152,12 @@ export function TermForm({
               />
             </div>
             <Field
-              label={languages[source] + " 용어"}
+              label={t("{0} 용어", languages[source])}
               name="source_text"
-              error={blank(draft.sourceText, languages[source] + " 용어를")}
+              error={blank(
+                draft.sourceText,
+                t("{0} 용어를 입력해 주세요.", languages[source]),
+              )}
               required
               maxLength={100}
               placeholder={alias ? undefined : examples[source]}
@@ -166,9 +173,9 @@ export function TermForm({
           </>
         )}
         <div className="term-tags">
-          <span>태그</span>
+          <span>{t("태그")}</span>
           <Choice
-            label="태그"
+            label={t("태그")}
             name="term_tag"
             options={[
               { value: "word", text: "단어" },
@@ -194,10 +201,10 @@ export function TermForm({
         ) : (
           <>
             <Field
-              label="뜻"
+              label={t("뜻")}
               name="meaning"
               maxLength={200}
-              placeholder="예: 창문이 많은 2층 건물"
+              placeholder={t("예: 창문이 많은 2층 건물")}
               value={draft.meaning}
               readOnly={locked}
               onChange={(event) =>
@@ -206,9 +213,9 @@ export function TermForm({
             />
             {targets.length > 1 && (
               <div className="term-form-title term-target">
-                <b>번역할 언어</b>
+                <b>{t("번역할 언어")}</b>
                 <LanguageChoice
-                  label="번역할 언어"
+                  label={t("번역할 언어")}
                   name="target_lang"
                   langs={targets}
                   value={target}
@@ -225,9 +232,12 @@ export function TermForm({
               </div>
             )}
             <Field
-              label={languages[target] + " 번역"}
+              label={t("{0} 번역", languages[target])}
               name="translation"
-              error={blank(draft.translation, languages[target] + " 번역을")}
+              error={blank(
+                draft.translation,
+                t("{0} 번역을 입력해 주세요.", languages[target]),
+              )}
               required
               maxLength={100}
               placeholder={examples[target]}
@@ -262,17 +272,17 @@ export function TermForm({
                 }}
               >
                 {busy === "previewing"
-                  ? "만드는 중"
+                  ? t("만드는 중")
                   : previewFailed
-                    ? "다시 시도"
-                    : "번역 만들기"}
+                    ? t("다시 시도")
+                    : t("번역 만들기")}
               </button>
             </Field>
             {isGameChosen(game) && (
               <div className="term-scope">
-                <span>쓰는 곳</span>
+                <span>{t("쓰는 곳")}</span>
                 <Choice
-                  label="쓰는 곳"
+                  label={t("쓰는 곳")}
                   name="term_scope"
                   options={[
                     { value: "all", text: "모두" },
@@ -287,26 +297,41 @@ export function TermForm({
           </>
         )}
         {showNow && shown?.aliasOf && (
-          <p>지금은 {shown.aliasOf}의 별명이에요.</p>
-        )}
-        {showNow && current && <p>지금 번역: {current}</p>}
-        {showNow && shown?.meaning && <p>지금 뜻: {shown.meaning}</p>}
-        {!alias && onlyMeaningChanged && (
           <p>
-            {languages[target]} 번역은 그대로예요. 바꾸려면 다시 만들거나 직접
-            고쳐 주세요.
+            {t("지금은")} {shown.aliasOf}
+            {t("의 별명이에요.")}
           </p>
         )}
-        {error && <p role="alert">{error}</p>}
+        {showNow && current && (
+          <p>
+            {t("지금 번역:")} {current}
+          </p>
+        )}
+        {showNow && shown?.meaning && (
+          <p>
+            {t("지금 뜻:")} {shown.meaning}
+          </p>
+        )}
+        {!alias && onlyMeaningChanged && (
+          <p>
+            {t(languages[target])}{" "}
+            {t("번역은 그대로예요. 바꾸려면 다시 만들거나 직접 고쳐 주세요.")}
+          </p>
+        )}
+        {error && <p role="alert">{t(error)}</p>}
         {movedTo && (
           <p role="alert">
-            {`방의 게임이 ${gameName(movedTo)}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.`}
+            {t(
+              "방의 게임이 {0}로 바뀌었어요. 쓰는 곳을 확인하고 저장해 주세요.",
+              gameName(movedTo),
+            )}
           </p>
         )}
         <div className="term-form-actions">
           {defaultTranslation && (
             <span title={defaultTranslation}>
-              기본<i> 번역</i> {defaultTranslation}
+              {t("기본")}
+              <i> {t("번역")}</i> {defaultTranslation}
             </span>
           )}
           {inRoom && (
@@ -314,13 +339,14 @@ export function TermForm({
               type="button"
               className="term-remove"
               aria-label={
-                inRoom.sourceText + (byDefault ? " 되돌리기" : " 삭제")
+                inRoom.sourceText +
+                (byDefault ? " " + t("되돌리기") : " " + t("삭제"))
               }
               // 번역을 만드는 동안 지우면, 지우기 전 번역이 뒤늦게 와서 저장이 거절된다.
               disabled={!!busy}
               onClick={() => onRemove(inRoom)}
             >
-              {byDefault ? "되돌리기" : "삭제"}
+              {byDefault ? t("되돌리기") : t("삭제")}
             </button>
           )}
           <button
@@ -329,7 +355,7 @@ export function TermForm({
             disabled={locked}
             onClick={onCancel}
           >
-            취소
+            {t("취소")}
           </button>
           <button
             type="submit"
@@ -337,7 +363,7 @@ export function TermForm({
             disabled={!!busy || !loaded}
             aria-disabled={!filled}
           >
-            {busy === "saving" ? "저장 중" : "저장"}
+            {busy === "saving" ? t("저장 중") : t("저장")}
           </button>
         </div>
       </form>
@@ -355,10 +381,11 @@ function Field({
   error?: string;
   children?: ReactNode;
 } & ComponentProps<"input">) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="term-field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{t(label)}</label>
       <input
         {...input}
         id={id}
@@ -368,7 +395,7 @@ function Field({
       {children}
       {error && (
         <p className="term-error" id={id + "-error"}>
-          {error}
+          {t(error)}
         </p>
       )}
     </div>

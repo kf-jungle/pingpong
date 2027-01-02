@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useId, useRef, useState } from "react";
 import { Check, ChevronDown, Gamepad2 } from "lucide-react";
 import {
@@ -17,6 +18,7 @@ export function RoomGame({
   session?: RoomSession;
   room: { game: string; map: string | null; hostId: string; myId: string };
 }) {
+  const { t } = useDisplay();
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -29,8 +31,8 @@ export function RoomGame({
     <>
       <Gamepad2 size={18} aria-hidden="true" />
       <span aria-live="polite">
-        {gameName(room.game)}
-        {room.map && " · " + mapName(room.game, room.map)}
+        {t(gameName(room.game))}
+        {room.map && " · " + t(mapName(room.game, room.map))}
       </span>
     </>
   );
@@ -76,7 +78,7 @@ export function RoomGame({
         type="button"
         className="cr-manage cr-game"
         ref={trigger}
-        title="게임 바꾸기"
+        title={t("게임 바꾸기")}
         popoverTarget={id}
       >
         {name}
@@ -88,7 +90,7 @@ export function RoomGame({
         ref={menu}
         popover="auto"
         role="group"
-        aria-label="게임 바꾸기"
+        aria-label={t("게임 바꾸기")}
         onToggle={(event) => {
           toggles.current++;
           setOpen(event.newState === "open");
@@ -100,7 +102,7 @@ export function RoomGame({
               choice(text, game === room.game, { game, map: null }),
             )}
             {maps.length > 0 && (
-              <div role="group" aria-label="맵">
+              <div role="group" aria-label={t("맵")}>
                 {choice("모든 맵", !room.map, { game: room.game, map: null })}
                 {maps.map(([map, text]) =>
                   choice(text, map === room.map, { game: room.game, map }),
@@ -108,11 +110,12 @@ export function RoomGame({
               </div>
             )}
             <small>
-              다음 말부터 이 게임의 용어로 통역해요. 지금 게임에서 고친 용어는
-              돌아오면 다시 보여요.
+              {t(
+                "다음 말부터 이 게임의 용어로 통역해요. 지금 게임에서 고친 용어는 돌아오면 다시 보여요.",
+              )}
             </small>
             {error && "game" in error.change && (
-              <p role="alert">{error.message}</p>
+              <p role="alert">{t(error.message)}</p>
             )}
           </>
         )}

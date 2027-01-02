@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { entryKey } from "../room/useRoomEntry";
@@ -23,6 +24,7 @@ export function VoiceChannel({
   serverId: string;
   channel: Channel;
 }) {
+  const { t } = useDisplay();
   const location = useLocation();
   const navigate = useNavigate();
   const current = useSession((s) => s.current);
@@ -111,17 +113,17 @@ export function VoiceChannel({
   return (
     <section
       className="recruit voice-channel"
-      aria-label={channel.name + " 음성방"}
+      aria-label={channel.name + " " + t("음성방")}
     >
       <div className="voice-heading">
         <div>
           <h2>
-            {title || "음성 참여자"}
-            {title && <small>모집 중</small>}
+            {title || t("음성 참여자")}
+            {title && <small>{t("모집 중")}</small>}
           </h2>
           <p>
-            {game && game !== "voice" ? gameName(game) + " · " : ""}
-            {count + "명"}
+            {game && game !== "voice" ? t(gameName(game)) + " · " : ""}
+            {count + t("명")}
           </p>
         </div>
         <div className="voice-actions">
@@ -129,7 +131,7 @@ export function VoiceChannel({
             <>
               <Link className="recruit-mine" to="/rooms/current">
                 <Headphones size={16} />
-                통화 화면
+                {t("통화 화면")}
               </Link>
               {!call && ready && (
                 <button
@@ -137,7 +139,7 @@ export function VoiceChannel({
                   disabled={connecting}
                   onClick={() => void joinRoomCall(current, room)}
                 >
-                  {connecting ? "연결 중…" : "통화 연결"}
+                  {connecting ? t("연결 중…") : t("통화 연결")}
                 </button>
               )}
               {host && ready && (
@@ -162,19 +164,19 @@ export function VoiceChannel({
               }
             >
               <Volume2 size={17} />
-              {busy ? "연결 중…" : "음성방 입장"}
+              {busy ? t("연결 중…") : t("음성방 입장")}
             </button>
           )}
         </div>
       </div>
       {!current && location.state?.expiredVoice === channel.channelId && (
         <p role="status" className="voice-hint">
-          이전 연결이 만료됐어요. 이 채널에서 다시 입장해 주세요.
+          {t("이전 연결이 만료됐어요. 이 채널에서 다시 입장해 주세요.")}
         </p>
       )}
       {title && (
         <h3>
-          음성 참여자 <span>{participants.length}</span>
+          {t("음성 참여자")} <span>{participants.length}</span>
         </h3>
       )}
       <ul className="voice-people">
@@ -184,25 +186,25 @@ export function VoiceChannel({
             <div>
               <strong>
                 {p.nickname}
-                {p.self && <small>나</small>}
-                {p.host && <small>방장</small>}
+                {p.self && <small>{t("나")}</small>}
+                {p.host && <small>{t("방장")}</small>}
               </strong>
               <span>
-                {languages[p.speakLang]}
-                {p.speaking ? " · 말하는 중" : ""}
+                {t(languages[p.speakLang])}
+                {p.speaking ? " " + t("· 말하는 중") : ""}
               </span>
             </div>
             {p.speaking ? (
-              <AudioLines aria-label="말하는 중" size={20} />
+              <AudioLines aria-label={t("말하는 중")} size={20} />
             ) : (
               p.self &&
-              !call?.micOn && <MicOff aria-label="마이크 꺼짐" size={17} />
+              !call?.micOn && <MicOff aria-label={t("마이크 꺼짐")} size={17} />
             )}
           </li>
         ))}
       </ul>
       {!participants.length && (
-        <p className="voice-hint">현재 통화 중인 사람이 없어요.</p>
+        <p className="voice-hint">{t("현재 통화 중인 사람이 없어요.")}</p>
       )}
       {!current && !joining && <AvailableRoom disabled={busy} />}
       {joining && !current && (

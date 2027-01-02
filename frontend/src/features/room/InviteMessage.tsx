@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
@@ -44,6 +45,7 @@ export function InviteMessage({
   /** 코드를 새로 받는 동안은 비어 있다. */
   link: string;
 }) {
+  const { t } = useDisplay();
   const [choice, setChoice] = useState(savedChoice);
   const [text, setText] = useState("");
   const [status, setStatus] = useState<
@@ -111,18 +113,18 @@ export function InviteMessage({
   }
 
   return (
-    <div className="cr-message" role="group" aria-label="초대 문구">
-      <b>초대 문구</b>
+    <div className="cr-message" role="group" aria-label={t("초대 문구")}>
+      <b>{t("초대 문구")}</b>
       <LanguageChoice
         soft
-        label="문구 언어"
+        label={t("문구 언어")}
         name="invite_lang"
         value={choice.lang}
         onChange={(lang) => choose({ ...choice, lang })}
       />
       <Choice
         soft
-        label="문구 말투"
+        label={t("문구 말투")}
         name="invite_tone"
         value={choice.tone}
         options={tones}
@@ -135,7 +137,11 @@ export function InviteMessage({
       )}
       <div className="cr-message-actions">
         <button type="button" disabled={waiting} onClick={() => void create()}>
-          {waiting ? "만드는 중…" : text ? "다시 만들기" : "문구 만들기"}
+          {waiting
+            ? t("만드는 중…")
+            : text
+              ? t("다시 만들기")
+              : t("문구 만들기")}
         </button>
         {text && (
           <button
@@ -144,17 +150,17 @@ export function InviteMessage({
             disabled={waiting || !link}
             onClick={() => void copy()}
           >
-            문구 복사
+            {t("문구 복사")}
           </button>
         )}
       </div>
       {(status === "failed" || status === "limited") && (
         <p role="alert">
-          {status === "limited" ? aiLimitNotice : "문구를 만들지 못했어요."}{" "}
-          초대 링크는 그대로 보낼 수 있어요.
+          {status === "limited" ? aiLimitNotice : t("문구를 만들지 못했어요.")}{" "}
+          {t("초대 링크는 그대로 보낼 수 있어요.")}
         </p>
       )}
-      {notice && <small role="status">{notice}</small>}
+      {notice && <small role="status">{t(notice)}</small>}
     </div>
   );
 }

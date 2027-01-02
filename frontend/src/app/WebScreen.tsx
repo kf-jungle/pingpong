@@ -1,3 +1,5 @@
+import { DisplaySelect } from "../shared/display/DisplayProvider";
+import { useDisplay } from "../shared/display/language";
 import { useEffect } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { ServerCreateScreen } from "../features/channel/ServerCreateScreen";
@@ -23,10 +25,11 @@ const entryTitles = {
 } satisfies Partial<Record<ScreenId, string>>;
 
 function Entry({ id }: { id: keyof typeof entryTitles }) {
+  const { t } = useDisplay();
   const member = useMember();
   useEffect(() => {
-    document.title = entryTitles[id] + " · PingPong";
-  }, [id]);
+    document.title = t(entryTitles[id]) + " · PingPong";
+  }, [id, t]);
   if (id === "login") return <LoginScreen />;
   if (id === "profile-setup") return <SignupProfile />;
   if (id === "consent") return <SignupConsent />;
@@ -39,12 +42,13 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
       </section>
       <section className="gt-r t-m">
         <div className="gt-in">
-          <h1>{entryTitles[id]}</h1>
+          <h1>{t(entryTitles[id])}</h1>
           {id === "device-check" ? (
             <>
               <p className="mut">
-                스피커 소리를 확인하세요. 마이크는 통화에 연결한 뒤 직접 켤 수
-                있어요.
+                {t(
+                  "스피커 소리를 확인하세요. 마이크는 통화에 연결한 뒤 직접 켤 수 있어요.",
+                )}
               </p>
               <SpeakerTest />
             </>
@@ -55,11 +59,11 @@ function Entry({ id }: { id: keyof typeof entryTitles }) {
           )}
           {id === "password" && member ? (
             <Link className="pp-link" to="/screens/set-account">
-              계정 설정으로 돌아가기
+              {t("계정 설정으로 돌아가기")}
             </Link>
           ) : (
             <Link className="pp-link" to="/screens/login">
-              로그인으로 돌아가기
+              {t("로그인으로 돌아가기")}
             </Link>
           )}
         </div>
@@ -126,6 +130,7 @@ export function WebScreen({ backdrop = false }: { backdrop?: boolean }) {
     <div id="big" className="web">
       {entry ? (
         <main className="sc t-b v2" data-screen={entry}>
+          <DisplaySelect entry />
           <Entry id={entry} />
         </main>
       ) : (

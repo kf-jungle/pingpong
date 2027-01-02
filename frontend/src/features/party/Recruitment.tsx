@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
@@ -52,6 +53,7 @@ function Filter({
   value: string;
   change: (key: string) => void;
 }) {
+  const { t } = useDisplay();
   const section = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function outside(event: PointerEvent) {
@@ -87,11 +89,11 @@ function Filter({
         if (event.key === "Escape") close();
       }}
     >
-      <summary aria-label={label + " · " + (options[value] ?? all)}>
-        <span>{options[value] ?? all}</span>
+      <summary aria-label={t(label) + " · " + (options[value] ?? t(all))}>
+        <span>{options[value] ?? t(all)}</span>
         <ChevronDown size={15} />
       </summary>
-      <div role="group" aria-label={label}>
+      <div role="group" aria-label={t(label)}>
         {Object.entries({ "": all, ...options }).map(([k, name]) => (
           <button
             type="button"
@@ -123,6 +125,7 @@ function PartyRow({
   voices?: Voice[];
   join?: () => void;
 }) {
+  const { t } = useDisplay();
   const { name, game, map, capacity, participants, langs } = party;
   return (
     <li className="recruit-row">
@@ -156,9 +159,12 @@ function PartyRow({
         </div>
       </div>
       {voices?.length ? (
-        <ul className="recruit-voices" aria-label={name + " 음성 참여자"}>
+        <ul
+          className="recruit-voices"
+          aria-label={name + " " + t("음성 참여자")}
+        >
           {voices.map((person) => (
-            <li key={person.number} title={languages[person.speakLang]}>
+            <li key={person.number} title={t(languages[person.speakLang])}>
               <RoomAvatar nickname={person.nickname} />
               <span>{person.nickname}</span>
               <small>{person.speakLang.toUpperCase()}</small>
@@ -167,19 +173,19 @@ function PartyRow({
         </ul>
       ) : (
         <small className="recruit-quiet">
-          {voices ? "음성 참여자 없음" : "음성 정보 없음"}
+          {voices ? t("음성 참여자 없음") : t("음성 정보 없음")}
         </small>
       )}
       <span className="recruit-size">
         {capacity === null ? (
-          participants + "명"
+          participants + t("명")
         ) : (
           <>
             {participants}/{capacity}
             <small>
               {participants === capacity
-                ? "정원 마감"
-                : "빈자리 " + (capacity - participants) + "명"}
+                ? t("정원 마감")
+                : t("빈자리") + " " + (capacity - participants) + t("명")}
             </small>
           </>
         )}
@@ -188,19 +194,19 @@ function PartyRow({
         <button
           className="recruit-join"
           type="button"
-          aria-label={name + " 참여하기"}
+          aria-label={name + " " + t("참여하기")}
           onClick={join}
         >
-          참여하기
+          {t("참여하기")}
         </button>
       ) : (
         <Link
           to={channel?.path ?? "/rooms/current"}
           className="recruit-mine"
-          aria-label={name + " 참여 중, 방으로 돌아가기"}
+          aria-label={name + " " + t("참여 중, 방으로 돌아가기")}
         >
           <Check size={16} />
-          참여 중
+          {t("참여 중")}
         </Link>
       )}
     </li>
@@ -243,6 +249,7 @@ export function SwitchParty({
   move: Move;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const { session, destination, name } = move;
   const leaving = useRoomSession((s) => s.leaving);
   const inCall = useRoomCall((s) => !!s.call);
@@ -308,8 +315,8 @@ export function SwitchParty({
     <RoomDialog
       title={
         room.voiceChannel
-          ? "현재 음성방에서 나갈까요?"
-          : "현재 파티에서 나갈까요?"
+          ? t("현재 음성방에서 나갈까요?")
+          : t("현재 파티에서 나갈까요?")
       }
       close={() => {
         request.current?.abort();
@@ -317,24 +324,30 @@ export function SwitchParty({
       }}
     >
       <p>
-        ‘{room.name}’에서 {inCall ? "나가면 통화가 종료돼요. " : "나와 "}
+        ‘{room.name}
+        {t("’에서")}{" "}
+        {inCall ? t("나가면 통화가 종료돼요.") + " " : t("나와") + " "}
         {name
           ? "‘" +
             name +
-            (destination.voice ? "’에 연결해요." : "’ 입장 화면으로 이동해요.")
-          : "새 파티 만들기로 이동해요."}
+            (destination.voice
+              ? t("’에 연결해요.")
+              : t("’ 입장 화면으로 이동해요."))
+          : t("새 파티 만들기로 이동해요.")}
       </p>
       {room.myId === room.hostId && (
         <p>
           {room.participants.length === 1
-            ? "마지막 참여자가 나가면 방이 닫혀요."
-            : "다른 참여자에게 방장이 넘어가요."}
+            ? t("마지막 참여자가 나가면 방이 닫혀요.")
+            : t("다른 참여자에게 방장이 넘어가요.")}
         </p>
       )}
-      {(error || leaveError) && <p role="alert">{error || leaveError}</p>}
+      {(error || leaveError) && (
+        <p role="alert">{t(error || leaveError || "")}</p>
+      )}
       <footer className="cr-actions">
         <button type="button" onClick={close} disabled={leaving}>
-          취소
+          {t("취소")}
         </button>
         <button
           type="button"
@@ -342,7 +355,11 @@ export function SwitchParty({
           onClick={() => void confirm()}
           disabled={checking || leaving}
         >
-          {leaving ? "나가는 중…" : checking ? "확인 중…" : "나가고 계속하기"}
+          {leaving
+            ? t("나가는 중…")
+            : checking
+              ? t("확인 중…")
+              : t("나가고 계속하기")}
         </button>
       </footer>
     </RoomDialog>
@@ -357,6 +374,7 @@ export function Recruitment({ server }: { server: OpenServer }) {
   );
 }
 function PublicRecruitment({ server }: { server: OpenServer }) {
+  const { t } = useDisplay();
   const { key, state } = useLocation();
   const navigate = useNavigate();
   const filters = state?.partySearch;
@@ -418,10 +436,10 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
     else setNotice("현재 파티에 다시 연결한 후 시도해 주세요.");
   }
   return (
-    <section className="recruit" aria-label="전체 공개 파티">
+    <section className="recruit" aria-label={t("전체 공개 파티")}>
       <div className="recruit-tools">
         <Filter
-          label="게임 필터"
+          label={t("게임 필터")}
           all="모든 게임"
           value={game}
           options={games}
@@ -431,7 +449,7 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
           }}
         />
         <Filter
-          label="말하기 언어 필터"
+          label={t("말하기 언어 필터")}
           all="모든 언어"
           value={lang}
           options={languages}
@@ -442,8 +460,8 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
         />
         <button
           className="recruit-refresh"
-          title="새로고침"
-          aria-label="공개 파티 새로고침"
+          title={t("새로고침")}
+          aria-label={t("공개 파티 새로고침")}
           type="button"
           disabled={query.isFetching}
           onClick={() => {
@@ -455,17 +473,17 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
         </button>
         <button className="recruit-create" type="button" onClick={() => open()}>
           <Plus size={17} />
-          파티 만들기
+          {t("파티 만들기")}
         </button>
       </div>
-      {notice && <p role="alert">{notice}</p>}
+      {notice && <p role="alert">{t(notice)}</p>}
       <div className="recruit-columns" aria-hidden="true">
-        <span>전체 공개 파티</span>
+        <span>{t("전체 공개 파티")}</span>
         <span>
           <Volume2 size={15} />
-          음성 참여자
+          {t("음성 참여자")}
         </span>
-        <span>인원</span>
+        <span>{t("인원")}</span>
       </div>
       <ul className="recruit-list">
         {room && showCurrent && <MyParty room={room} />}
@@ -482,11 +500,11 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
       </ul>
       {login ? (
         <p role="status">
-          <Link to="/screens/login">로그인 후 다시 시도해 주세요.</Link>
+          <Link to="/screens/login">{t("로그인 후 다시 시도해 주세요.")}</Link>
         </p>
       ) : query.isError ? (
         <p role="status">
-          모집 목록을 불러오지 못했어요.{" "}
+          {t("모집 목록을 불러오지 못했어요.")}{" "}
           <button
             type="button"
             onClick={() =>
@@ -495,16 +513,16 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
                 : query.refetch())
             }
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         </p>
       ) : query.isPending ? (
-        <p role="status">모집 중인 파티를 찾고 있어요.</p>
+        <p role="status">{t("모집 중인 파티를 찾고 있어요.")}</p>
       ) : !rows.length && !query.hasNextPage ? (
         <p role="status">
           {game || lang
-            ? "조건에 맞는 파티가 없어요."
-            : "모집 중인 공개 파티가 없어요."}
+            ? t("조건에 맞는 파티가 없어요.")
+            : t("모집 중인 공개 파티가 없어요.")}
         </p>
       ) : (
         query.hasNextPage && (
@@ -514,7 +532,7 @@ function PublicRecruitment({ server }: { server: OpenServer }) {
             disabled={query.isFetching}
             onClick={() => void query.fetchNextPage()}
           >
-            더 보기
+            {t("더 보기")}
           </button>
         )
       )}
@@ -532,6 +550,7 @@ function ChannelRecruitment({
   serverId: string;
   channels: Channel[];
 }) {
+  const { t } = useDisplay();
   const [game, setGame] = useState("");
   const [lang, setLang] = useState("");
   const [choose, setChoose] = useState(false);
@@ -565,17 +584,17 @@ function ChannelRecruitment({
     else openPartyEntry(navigate, destination);
   }
   return (
-    <section className="recruit" aria-label="서버 파티 모집">
+    <section className="recruit" aria-label={t("서버 파티 모집")}>
       <div className="recruit-tools">
         <Filter
-          label="게임 필터"
+          label={t("게임 필터")}
           all="모든 게임"
           value={game}
           options={games}
           change={setGame}
         />
         <Filter
-          label="말하기 언어 필터"
+          label={t("말하기 언어 필터")}
           all="모든 언어"
           value={lang}
           options={languages}
@@ -583,8 +602,8 @@ function ChannelRecruitment({
         />
         <button
           className="recruit-refresh"
-          aria-label="모집 목록 새로고침"
-          title="새로고침"
+          aria-label={t("모집 목록 새로고침")}
+          title={t("새로고침")}
           type="button"
           onClick={() => void refetch()}
         >
@@ -600,18 +619,21 @@ function ChannelRecruitment({
               onClick={() => setChoose(true)}
             >
               <Volume2 size={16} />
-              음성방 선택
+              {t("음성방 선택")}
             </button>
           )
         )}
       </div>
       <div className="recruit-columns" aria-hidden="true">
-        <span>모집 중인 파티 · {list.length}팀</span>
+        <span>
+          {t("모집 중인 파티 ·")} {list.length}
+          {t("팀")}
+        </span>
         <span>
           <Volume2 size={15} />
-          음성 참여자
+          {t("음성 참여자")}
         </span>
-        <span>인원</span>
+        <span>{t("인원")}</span>
       </div>
       <ul className="recruit-list">
         {list.map((c) => {
@@ -640,16 +662,18 @@ function ChannelRecruitment({
       {!list.length && (
         <p role="status">
           {game || lang
-            ? "조건에 맞는 파티가 없어요."
+            ? t("조건에 맞는 파티가 없어요.")
             : !voice.length
-              ? "이 서버에 아직 음성방이 없어요."
-              : "모집 중인 파티가 없어요. 음성방에서 모집을 시작해 보세요."}
+              ? t("이 서버에 아직 음성방이 없어요.")
+              : t("모집 중인 파티가 없어요. 음성방에서 모집을 시작해 보세요.")}
         </p>
       )}
       {choose && (
-        <RoomDialog title="음성방 선택" close={() => setChoose(false)}>
+        <RoomDialog title={t("음성방 선택")} close={() => setChoose(false)}>
           <p>
-            음성방에 먼저 입장한 사람이 방장이 되어 파티를 모집할 수 있어요.
+            {t(
+              "음성방에 먼저 입장한 사람이 방장이 되어 파티를 모집할 수 있어요.",
+            )}
           </p>
           <div className="voice-picker">
             {voice.map((c) => (
@@ -667,7 +691,7 @@ function ChannelRecruitment({
                 <Volume2 size={17} />
                 <span>{c.name}</span>
                 <small>
-                  {c.voiceRoom ? c.participants + "명" : "비어 있음"}
+                  {c.voiceRoom ? c.participants + t("명") : t("비어 있음")}
                 </small>
               </Link>
             ))}

@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
@@ -47,10 +48,11 @@ type Turn = { text: string } & (
 
 /** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
 function Unsaid({ children }: { children: ReactNode }) {
+  const { t } = useDisplay();
   const id = useId();
   return (
     <div className="ai-unsaid" role="group" aria-labelledby={id}>
-      <b id={id}>안 적은 항목</b>
+      <b id={id}>{t("안 적은 항목")}</b>
       {children}
     </div>
   );
@@ -65,6 +67,7 @@ function DraftCard({
   member: Member;
   entering: boolean;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const enter = useRoomEntry();
   const submitting = useRef(false);
@@ -123,10 +126,10 @@ function DraftCard({
   const seats = <Capacity value={capacity} onChange={setCapacity} />;
   const audience = (
     <div className="ai-row">
-      <span>공개 범위</span>
+      <span>{t("공개 범위")}</span>
       <Choice
         soft
-        label="공개 범위"
+        label={t("공개 범위")}
         name="visibility"
         value={visibility}
         onChange={setVisibility}
@@ -146,11 +149,13 @@ function DraftCard({
         create();
       }}
     >
-      <p role="status">{game ? "이렇게 만들까요?" : "게임을 골라 주세요."}</p>
+      <p role="status">
+        {game ? t("이렇게 만들까요?") : t("게임을 골라 주세요.")}
+      </p>
       <fieldset disabled={busy}>
-        <legend className="sr-only">방 초안</legend>
+        <legend className="sr-only">{t("방 초안")}</legend>
         <label className="ai-row">
-          방 이름
+          {t("방 이름")}
           <input
             value={name}
             aria-invalid={!!nameError}
@@ -159,7 +164,7 @@ function DraftCard({
         </label>
         {nameError && <p className="ai-error">{nameError}</p>}
         <label className="ai-row">
-          게임
+          {t("게임")}
           <select
             required
             value={game ?? ""}
@@ -170,27 +175,27 @@ function DraftCard({
           >
             {!game && (
               <option value="" disabled>
-                게임 선택
+                {t("게임 선택")}
               </option>
             )}
             {Object.entries(games).map(([key, title]) => (
               <option key={key} value={key}>
-                {title}
+                {t(title)}
               </option>
             ))}
           </select>
         </label>
         {draft.map && game === draft.game && (
           <label className="ai-row">
-            맵
+            {t("맵")}
             <select
               value={map ?? ""}
               onChange={(event) => setMap(event.target.value || null)}
             >
-              <option value="">선택 안 함</option>
+              <option value="">{t("선택 안 함")}</option>
               {Object.entries(maps).map(([key, title]) => (
                 <option key={key} value={key}>
-                  {title}
+                  {t(title)}
                 </option>
               ))}
             </select>
@@ -210,7 +215,7 @@ function DraftCard({
       </fieldset>
       {enter.isError && (
         <p className="ai-error" role="alert">
-          {roomEntryError(enter.error)}
+          {t(roomEntryError(enter.error))}
         </p>
       )}
       {inRoomElsewhere(enter.error) && (
@@ -221,7 +226,7 @@ function DraftCard({
         className="ai-primary"
         disabled={!game || !!nameError || busy}
       >
-        {enter.isPending ? "만드는 중…" : "이대로 방 만들기"}
+        {enter.isPending ? t("만드는 중…") : t("이대로 방 만들기")}
       </button>
     </form>
   );
@@ -237,6 +242,7 @@ export function AgentPanel({
   member: Member;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [turn, setTurn] = useState<Turn | null>(null);
@@ -306,21 +312,26 @@ export function AgentPanel({
       <header>
         <Bot size={20} aria-hidden="true" />
         <h2>PingPong AI</h2>
-        <button type="button" aria-label="PingPong AI 닫기" onClick={close}>
+        <button
+          type="button"
+          aria-label={t("PingPong AI 닫기")}
+          onClick={close}
+        >
           <X size={19} aria-hidden="true" />
         </button>
         <p>
           <Lock size={13} aria-hidden="true" />
-          나에게만 보여요
+          {t("나에게만 보여요")}
         </p>
       </header>
       <div className="ai-talk">
         {!turn ? (
           <div className="ai-intro">
-            <h3>어떤 방을 만들까요?</h3>
+            <h3>{t("어떤 방을 만들까요?")}</h3>
             <p>
-              게임과 인원을 편하게 적어 주세요. 초안을 보여 드리고, 확인한 뒤에
-              만들어요.
+              {t(
+                "게임과 인원을 편하게 적어 주세요. 초안을 보여 드리고, 확인한 뒤에 만들어요.",
+              )}
             </p>
             {examples.map((example) => (
               <button
@@ -347,7 +358,7 @@ export function AgentPanel({
                 />
               ) : turn.status === "waiting" ? (
                 <div className="ai-bubble">
-                  <p role="status">방 초안을 만들고 있어요.</p>
+                  <p role="status">{t("방 초안을 만들고 있어요.")}</p>
                   <div className="ai-skeleton" aria-hidden="true">
                     <i />
                     <i />
@@ -358,8 +369,8 @@ export function AgentPanel({
                 <div className="ai-bubble">
                   <p role="alert">
                     {turn.status === "limited"
-                      ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
-                      : "초안을 만들지 못했어요."}
+                      ? t("{0} 내일 다시 쓸 수 있어요.", aiLimitNotice)
+                      : t("초안을 만들지 못했어요.")}
                   </p>
                   <div className="ai-choices">
                     <button
@@ -368,7 +379,7 @@ export function AgentPanel({
                         void navigate("/rooms/new", { state: { guest: true } })
                       }
                     >
-                      직접 만들기
+                      {t("직접 만들기")}
                     </button>
                     {turn.status === "failed" && (
                       <button
@@ -376,7 +387,7 @@ export function AgentPanel({
                         className="ai-primary"
                         onClick={() => ask(turn.text)}
                       >
-                        다시 시도
+                        {t("다시 시도")}
                       </button>
                     )}
                   </div>
@@ -397,19 +408,19 @@ export function AgentPanel({
       >
         <input
           ref={input}
-          aria-label="만들고 싶은 방"
+          aria-label={t("만들고 싶은 방")}
           value={text}
           maxLength={maxSentence}
           placeholder={
             turn?.status === "draft"
-              ? "다시 적으면 새 초안을 만들어요"
-              : "만들고 싶은 방을 적어 주세요"
+              ? t("다시 적으면 새 초안을 만들어요")
+              : t("만들고 싶은 방을 적어 주세요")
           }
           onChange={(event) => setText(event.target.value)}
         />
         <button
           type="submit"
-          aria-label="보내기"
+          aria-label={t("보내기")}
           disabled={!text.trim() || busy}
         >
           <ArrowUp size={18} aria-hidden="true" />

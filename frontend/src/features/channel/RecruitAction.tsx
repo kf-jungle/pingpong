@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Megaphone } from "lucide-react";
@@ -19,6 +20,7 @@ export function RecruitAction({
   session: RoomSession;
   room: Room;
 }) {
+  const { t } = useDisplay();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [game, setGame] = useState("");
@@ -50,13 +52,13 @@ export function RecruitAction({
         onClick={() => (listed ? change.mutate("") : setOpen(true))}
       >
         {!listed && <Megaphone size={16} />}
-        {listed ? "모집 마감" : "모집 시작"}
+        {listed ? t("모집 마감") : t("모집 시작")}
       </button>
       {change.isError && !open && (
-        <span role="alert">{roomError(change.error)}</span>
+        <span role="alert">{t(roomError(change.error))}</span>
       )}
       {open && !listed && (
-        <RoomDialog title="파티 모집 시작" close={close}>
+        <RoomDialog title={t("파티 모집 시작")} close={close}>
           <form
             className="voice-recruit-form"
             onSubmit={(event) => {
@@ -66,44 +68,47 @@ export function RecruitAction({
             }}
           >
             <p>
-              {room.name} · {room.participants.length}명
+              {room.name} · {room.participants.length}
+              {t("명")}
             </p>
             <label>
-              모집 제목
+              {t("모집 제목")}
               <input
                 required
                 maxLength={roomNameLimit}
-                placeholder="어떤 플레이를 함께할까요?"
+                placeholder={t("어떤 플레이를 함께할까요?")}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
             <DialogSelect
-              label="게임 (선택)"
+              label={t("게임 (선택)")}
               value={game}
               onChange={setGame}
               options={[
-                { value: "", text: "지정 안 함" },
+                { value: "", text: t("지정 안 함") },
                 ...Object.entries(games).map(([value, text]) => ({
                   value,
-                  text,
+                  text: t(text),
                 })),
               ]}
             />
             <small>
-              이 서버의 멤버가 모집 목록에서 바로 이 음성방에 입장할 수 있어요.
+              {t(
+                "이 서버의 멤버가 모집 목록에서 바로 이 음성방에 입장할 수 있어요.",
+              )}
             </small>
-            {change.isError && <p role="alert">{roomError(change.error)}</p>}
+            {change.isError && <p role="alert">{t(roomError(change.error))}</p>}
             <footer className="cr-actions">
               <button type="button" disabled={change.isPending} onClick={close}>
-                취소
+                {t("취소")}
               </button>
               <button
                 type="submit"
                 className="cr-primary"
                 disabled={!title.trim() || change.isPending}
               >
-                {change.isPending ? "등록 중…" : "모집 시작"}
+                {change.isPending ? t("등록 중…") : t("모집 시작")}
               </button>
             </footer>
           </form>

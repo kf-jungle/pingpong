@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
@@ -7,6 +8,7 @@ import { useSession } from "../room/session";
 import { logout } from "./logout";
 
 export function LogoutButton({ icon = false }: { icon?: boolean }) {
+  const { t } = useDisplay();
   const navigate = useNavigate();
   const inRoom = useSession((s) => !!s.current);
   const [open, setOpen] = useState(false);
@@ -23,7 +25,7 @@ export function LogoutButton({ icon = false }: { icon?: boolean }) {
       <button
         type="button"
         className={icon ? "sy-icon" : "btn"}
-        aria-label={icon ? "로그아웃" : undefined}
+        aria-label={icon ? t("로그아웃") : undefined}
         disabled={request.isPending}
         onClick={() => {
           if (!inRoom) return request.mutate();
@@ -31,19 +33,19 @@ export function LogoutButton({ icon = false }: { icon?: boolean }) {
           setOpen(true);
         }}
       >
-        {icon ? <LogOut size={20} aria-hidden="true" /> : "로그아웃"}
+        {icon ? <LogOut size={20} aria-hidden="true" /> : t("로그아웃")}
       </button>
       {open && (
-        <RoomDialog title="로그아웃할까요?" close={() => setOpen(false)}>
-          {inRoom && <p>참여 중인 방에서도 나가요.</p>}
+        <RoomDialog title={t("로그아웃할까요?")} close={() => setOpen(false)}>
+          {inRoom && <p>{t("참여 중인 방에서도 나가요.")}</p>}
           {request.isError && (
             <p role="alert">
-              로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.
+              {t("로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.")}
             </p>
           )}
           <footer className="cr-actions">
             <button type="button" onClick={() => setOpen(false)}>
-              취소
+              {t("취소")}
             </button>
             <button
               type="button"
@@ -52,10 +54,10 @@ export function LogoutButton({ icon = false }: { icon?: boolean }) {
               onClick={() => request.mutate()}
             >
               {request.isPending
-                ? "로그아웃하는 중…"
+                ? t("로그아웃하는 중…")
                 : request.isError
-                  ? "다시 시도"
-                  : "로그아웃"}
+                  ? t("다시 시도")
+                  : t("로그아웃")}
             </button>
           </footer>
         </RoomDialog>

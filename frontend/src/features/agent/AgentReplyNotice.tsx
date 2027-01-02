@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useEffect, useState } from "react";
 import { Bot } from "lucide-react";
 import { languageNames } from "../glossary/termList";
@@ -11,6 +12,7 @@ const ASK_MS = 12000;
 
 /** 음성 명령의 질문과 결과를 명령한 사람에게만 잠깐 보여 준다. */
 export function AgentReplyNotice() {
+  const { t } = useDisplay();
   const reply = useRoomSession((s) => s.agentReply);
   const [hidden, setHidden] = useState(reply);
   useEffect(() => {
@@ -44,7 +46,7 @@ export function AgentReplyNotice() {
           </p>
         )}
         {confirm && !confirm.answered && (
-          <span className="sr-only">용어를 바꿀지 확인해 주세요.</span>
+          <span className="sr-only">{t("용어를 바꿀지 확인해 주세요.")}</span>
         )}
       </div>
     </div>
@@ -59,30 +61,35 @@ function TermConfirm({
     ReturnType<typeof useRoomSession.getState>["agentConfirm"]
   >;
 }) {
+  const { t } = useDisplay();
   const { commandId, sourceText, oldMeaning, newMeaning, translations } =
     confirm;
   return (
-    <section className="agent-confirm" aria-label="용어 바꾸기 확인">
+    <section className="agent-confirm" aria-label={t("용어 바꾸기 확인")}>
       <p className="agent-confirm-term">
         <b>{sourceText}</b>
         <span aria-hidden="true">→</span>
-        <span className="sr-only">의 뜻을 </span>
+        <span className="sr-only">{t("의 뜻을")} </span>
         <b>{newMeaning}</b>
       </p>
-      {oldMeaning && <p>지금 뜻: {oldMeaning}</p>}
+      {oldMeaning && (
+        <p>
+          {t("지금 뜻:")} {oldMeaning}
+        </p>
+      )}
       {translations ? (
         <dl>
           {langSchema.options
             .filter((lang) => translations[lang])
             .map((lang) => (
               <div key={lang}>
-                <dt>{languageNames[lang]}</dt>
+                <dt>{t(languageNames[lang])}</dt>
                 <dd lang={lang}>{translations[lang]}</dd>
               </div>
             ))}
         </dl>
       ) : (
-        <p>번역을 만들고 있어요.</p>
+        <p>{t("번역을 만들고 있어요.")}</p>
       )}
       <div className="agent-confirm-actions">
         <button
@@ -90,7 +97,7 @@ function TermConfirm({
           disabled={confirm.answered}
           onClick={() => answerAgentConfirm(commandId, false)}
         >
-          그대로 두기
+          {t("그대로 두기")}
         </button>
         <button
           type="button"
@@ -98,7 +105,7 @@ function TermConfirm({
           disabled={confirm.answered}
           onClick={() => answerAgentConfirm(commandId, true)}
         >
-          이 방에서 쓰기
+          {t("이 방에서 쓰기")}
         </button>
       </div>
     </section>

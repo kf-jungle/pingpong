@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
 import { Link } from "react-router";
 import { MessageTime } from "../chat/ChannelChat";
@@ -17,14 +18,15 @@ export function HideDialog({
   hide: ReturnType<typeof useCloseDm>;
   close: () => void;
 }) {
+  const { t } = useDisplay();
   return (
     <ConfirmDialog
       title={
         dm.type === "group"
-          ? "이 그룹을 목록에서 숨길까요?"
-          : "이 대화를 목록에서 숨길까요?"
+          ? t("이 그룹을 목록에서 숨길까요?")
+          : t("이 대화를 목록에서 숨길까요?")
       }
-      confirm="숨기기"
+      confirm={t("숨기기")}
       destructive={false}
       pending={hide.isPending}
       error={hide.isError ? dmError(hide.error) : undefined}
@@ -33,46 +35,49 @@ export function HideDialog({
     >
       <p>
         {dm.type === "group"
-          ? "새 메시지가 올 때까지 이 그룹을 열 수 없어요. 그룹에서 나가지는 않아요."
-          : "새 메시지가 오거나 친구 목록에서 다시 열면 보여요."}
+          ? t(
+              "새 메시지가 올 때까지 이 그룹을 열 수 없어요. 그룹에서 나가지는 않아요.",
+            )
+          : t("새 메시지가 오거나 친구 목록에서 다시 열면 보여요.")}
       </p>
     </ConfirmDialog>
   );
 }
 
 export function DmList({ userId }: { userId: string }) {
+  const { t, locale } = useDisplay();
   const dms = useDms();
   const hide = useCloseDm("hide");
   const [hiding, setHiding] = useState<Dm | null>(null);
   return (
     <div className="pg-s web-content dm-list">
-      <nav className="fb" aria-label="관련 화면">
+      <nav className="fb" aria-label={t("관련 화면")}>
         <Link className="btn" to="/screens/friends">
-          친구 목록
+          {t("친구 목록")}
         </Link>
         <Link className="btn" to="/screens/dm-group">
-          그룹 대화 만들기
+          {t("그룹 대화 만들기")}
         </Link>
       </nav>
-      {dms.isPending && <p role="status">대화를 불러오고 있어요.</p>}
+      {dms.isPending && <p role="status">{t("대화를 불러오고 있어요.")}</p>}
       {dms.data && !dms.data.length && (
         <div className="web-empty">
-          아직 나눈 대화가 없어요. 친구 목록에서 대화를 시작해 보세요.
+          {t("아직 나눈 대화가 없어요. 친구 목록에서 대화를 시작해 보세요.")}
           <Link className="btn" to="/screens/friends">
-            친구 목록 열기
+            {t("친구 목록 열기")}
           </Link>
         </div>
       )}
-      <ul aria-label="대화 목록">
+      <ul aria-label={t("대화 목록")}>
         {dms.data?.map((dm) => {
-          const title = dmTitle(dm, userId);
+          const title = dmTitle(dm, userId, locale);
           return (
             <li key={dm.channelId}>
               <Link to={dmPath(dm.channelId)}>
                 <RoomAvatar nickname={title} />
                 <span>
                   <strong>{title}</strong>
-                  <span>{dmPreview(dm)}</span>
+                  <span>{dmPreview(dm, locale)}</span>
                 </span>
                 {dm.lastMessage && (
                   <MessageTime value={dm.lastMessage.createdAt} />
@@ -81,7 +86,7 @@ export function DmList({ userId }: { userId: string }) {
               <button
                 type="button"
                 className="btn"
-                aria-label={title + " 숨기기"}
+                aria-label={title + " " + t("숨기기")}
                 disabled={hide.isPending}
                 onClick={() => {
                   hide.reset();
@@ -90,7 +95,7 @@ export function DmList({ userId }: { userId: string }) {
                     hide.mutate(dm.channelId, { onError: () => setHiding(dm) });
                 }}
               >
-                숨기기
+                {t("숨기기")}
               </button>
             </li>
           );
@@ -98,14 +103,14 @@ export function DmList({ userId }: { userId: string }) {
       </ul>
       {dms.isError && (
         <p role="alert">
-          대화 목록을 불러오지 못했어요.{" "}
+          {t("대화 목록을 불러오지 못했어요.")}{" "}
           <button
             type="button"
             className="btn"
             disabled={dms.isFetching}
             onClick={() => void dms.refetch()}
           >
-            다시 시도
+            {t("다시 시도")}
           </button>
         </p>
       )}
@@ -116,7 +121,7 @@ export function DmList({ userId }: { userId: string }) {
           disabled={dms.isFetching}
           onClick={() => void dms.fetchNextPage()}
         >
-          {dms.isFetchingNextPage ? "불러오는 중…" : "더 보기"}
+          {dms.isFetchingNextPage ? t("불러오는 중…") : t("더 보기")}
         </button>
       )}
       {hiding && (
@@ -136,6 +141,7 @@ export function RecentDms({
   currentId: string | null;
   onSelect: () => void;
 }) {
+  const { t: tr, locale } = useDisplay();
   const dms = useDms();
   if (!dms.data)
     return dms.isError ? (
@@ -145,11 +151,11 @@ export function RecentDms({
         disabled={dms.isFetching}
         onClick={() => void dms.refetch()}
       >
-        대화 목록 다시 불러오기
+        {tr("대화 목록 다시 불러오기")}
       </button>
     ) : null;
   return dms.data.slice(0, 20).map((dm) => {
-    const title = dmTitle(dm, userId);
+    const title = dmTitle(dm, userId, locale);
     return (
       <Link
         key={dm.channelId}

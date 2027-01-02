@@ -1,3 +1,4 @@
+import { useDisplay } from "../../shared/display/language";
 import { useQuery } from "@tanstack/react-query";
 import {
   AudioLines,
@@ -31,6 +32,7 @@ export function PartySidebar({
   onSelect,
   channels,
 }: Select & { channels?: Channel[] }) {
+  const { t } = useDisplay();
   const current = useSession((s) => s.current);
   const member = useMember();
   const { pathname } = useLocation();
@@ -57,11 +59,11 @@ export function PartySidebar({
         onClick={onSelect}
       >
         <Gamepad2 className="ic" aria-hidden="true" />
-        파티 모집
+        {t("파티 모집")}
         <span className="party-count">
           {channels
-            ? channels.filter(recruiting).length + "팀"
-            : !count.isError && count.data && count.data.total + "팀"}
+            ? channels.filter(recruiting).length + t("팀")
+            : !count.isError && count.data && count.data.total + t("팀")}
           <ChevronRight size={16} aria-hidden="true" />
         </span>
       </Link>
@@ -83,6 +85,7 @@ function PartyLabel({
   capacity: number | null;
   icon?: typeof Users;
 }) {
+  const { t: tr } = useDisplay();
   if (capacity === null) return null;
   return (
     <>
@@ -93,15 +96,18 @@ function PartyLabel({
       <span className="party-count">
         {count}/{capacity}
       </span>
-      <small className="t">{gameName(game)}</small>
+      <small className="t">{tr(gameName(game))}</small>
       <small className="party-count">
-        {count < capacity ? "빈자리 " + (capacity - count) : "정원 마감"}
+        {count < capacity
+          ? tr("빈자리") + " " + (capacity - count)
+          : tr("정원 마감")}
       </small>
     </>
   );
 }
 
 export function ChannelPeople({ channel }: { channel: Channel }) {
+  const { t: tr } = useDisplay();
   const current = useSession((s) => s.current);
   const inThisRoom = !!current && current.roomId === channel.voiceRoom?.roomId;
   const connected = useRoomCall((s) => s.call?.connection === "connected");
@@ -119,13 +125,13 @@ export function ChannelPeople({ channel }: { channel: Channel }) {
   return (
     <ul
       className="cr-ui party-voice"
-      aria-label={channel.name + " 음성 참여자"}
+      aria-label={channel.name + " " + tr("음성 참여자")}
     >
       {people.map((p) => (
         <li key={p.number}>
           <RoomAvatar nickname={p.nickname} />
           <span className="t">{p.nickname}</span>
-          <small className="party-lang" title={languages[p.speakLang]}>
+          <small className="party-lang" title={tr(languages[p.speakLang])}>
             {p.speakLang.toUpperCase()}
           </small>
         </li>
@@ -138,6 +144,7 @@ function CurrentParty({
   onSelect,
   rosterOnly = false,
 }: Partial<Select> & { session: RoomSession; rosterOnly?: boolean }) {
+  const { t: tr } = useDisplay();
   const room = useRoom(session);
   const ready = useRoomSession(
     (s) =>
@@ -157,7 +164,7 @@ function CurrentParty({
       )
     : [];
   const roster = live && people.length > 0 && (
-    <ul className="cr-ui party-voice" aria-label="음성 참여자">
+    <ul className="cr-ui party-voice" aria-label={tr("음성 참여자")}>
       {people.map((p) => {
         const speaking = live.speaking.includes(p.id);
         const self = p.id === room.myId;
@@ -172,16 +179,16 @@ function CurrentParty({
             <span className="t" title={p.nickname}>
               {p.nickname}
             </span>
-            {self && <small>나</small>}
+            {self && <small>{tr("나")}</small>}
             {speaking ? (
-              <AudioLines size={16} role="img" aria-label="말하는 중" />
+              <AudioLines size={16} role="img" aria-label={tr("말하는 중")} />
             ) : (
               self &&
               !live.micOn && (
-                <MicOff size={14} role="img" aria-label="마이크 꺼짐" />
+                <MicOff size={14} role="img" aria-label={tr("마이크 꺼짐")} />
               )
             )}
-            <small className="party-lang" title={languages[p.speakLang]}>
+            <small className="party-lang" title={tr(languages[p.speakLang])}>
               {p.speakLang.toUpperCase()}
             </small>
           </ParticipantItem>
@@ -191,11 +198,14 @@ function CurrentParty({
   );
   if (rosterOnly) return roster;
   return (
-    <section className="party-sidebar" aria-label="참여 중인 파티">
+    <section className="party-sidebar" aria-label={tr("참여 중인 파티")}>
       <h3>
-        참여 중인 파티
+        {tr("참여 중인 파티")}
         {people.length > 0 && (
-          <span className="party-voice-count">음성 {people.length}명</span>
+          <span className="party-voice-count">
+            {tr("음성")} {people.length}
+            {tr("명")}
+          </span>
         )}
       </h3>
       <Link
