@@ -1,0 +1,166 @@
+.cr-dialog[open]:has(> .report-form) {
+  padding: 20px 24px 24px;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.report-form,
+.report-result {
+  display: grid;
+  gap: 16px;
+  color: #191b22;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.report-target {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cr-soft);
+}
+.report-target strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.report-target p {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: #494e5e;
+}
+.report-form fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.report-form .report-tabs {
+  display: flex;
+  gap: 4px;
+  border-radius: 12px;
+  background: var(--cr-soft);
+  padding: 4px;
+  margin-top: -10px;
+}
+.cr-ui .report-tabs button {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--cr-muted);
+}
+.cr-ui .report-tabs button[aria-pressed="true"] {
+  color: var(--cr-accent);
+  background: white;
+  box-shadow: 0 1px 5px #22234d1c;
+}
+.report-reasons legend,
+.report-details label {
+  padding: 0;
+  font-weight: 700;
+}
+.report-reasons > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 7px;
+}
+.report-reasons label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--cr-line);
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.report-reasons label:hover {
+  background: var(--cr-soft);
+}
+.report-reasons label:has(input:checked) {
+  background: #f5efff;
+  border-color: var(--cr-accent);
+  color: #5105c7;
+}
+.report-reasons input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--cr-accent);
+  width: 16px;
+  height: 16px;
+}
+.report-details > div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.report-details span,
+.report-note {
+  color: var(--cr-muted);
+  font-size: 13px;
+}
+.report-details span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.report-details textarea {
+  display: block;
+  resize: vertical;
+  margin-top: 7px;
+  padding: 10px 12px;
+  width: 100%;
+  font: inherit;
+  background: white;
+  color: inherit;
+  border: 1px solid #d8dbe4;
+  border-radius: 10px;
+}
+.report-details textarea[aria-invalid="true"] {
+  border-color: #b22235;
+}
+.report-details p[role="alert"] {
+  margin-top: 5px;
+}
+.report-note,
+.report-result p[role="status"] {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.report-note svg {
+  margin-top: 2px;
+}
+.report-form .cr-actions {
+  justify-content: flex-end;
+}
+.report-form .cr-actions button {
+  min-height: 44px;
+}
+@media (max-width: 540px) {
+  .cr-dialog[open]:has(> .report-form) {
+    padding: 16px;
+    max-height: calc(100dvh - 16px);
+    width: calc(100% - 16px);
+  }
+  .report-form {
+    gap: 13px;
+  }
+  .report-reasons label {
+    padding: 7px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .report-details textarea {
+    font-size: 16px;
+  }
+  .report-form .cr-actions button {
+    flex: 1;
+  }
+}
