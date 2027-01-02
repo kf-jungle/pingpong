@@ -14,8 +14,11 @@ import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.ConsentHistory;
 import com.pingpong.api.game.Games;
 import com.pingpong.api.glossary.RoomTermService;
+import com.pingpong.api.member.ServerAccess;
 import com.pingpong.api.profile.MemberAccounts;
 import com.pingpong.api.room.RoomRepository.Member;
+import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
 import com.pingpong.api.voice.VoiceNotifications;
 import com.pingpong.api.websocket.ParticipantLeaveReason;
 import com.pingpong.api.websocket.RoomEventPublisher;
@@ -57,6 +60,8 @@ class PartyRoomService {
     private final RoomCleanupJobs cleanup;
     private final MemberAccounts accounts;
     private final RoomTermService terms;
+    private final ServerAccess servers;
+    private final ChannelAccess channels;
 
     PartyRoomService(
             RoomRepository rooms,
@@ -71,7 +76,11 @@ class PartyRoomService {
             RoomPresence presence,
             RoomCleanupJobs cleanup,
             MemberAccounts accounts,
-            RoomTermService terms) {
+            RoomTermService terms,
+            ServerAccess servers,
+            ChannelAccess channels) {
+        this.servers = servers;
+        this.channels = channels;
         this.accounts = accounts;
         this.terms = terms;
         this.cleanup = cleanup;
@@ -232,7 +241,10 @@ class PartyRoomService {
             throw new ApiException(ErrorCode.LOGIN_REQUIRED);
         var key = EntryRequest.of(request.requestId(), "channel/" + channelId, request);
         var previous = rooms.previousEntry(key);
+        // 권한 변경이 아직 저장되지 않은 이 입장을 못 보고 지나치지 않게, 서버와 채널을 잠근 뒤에 권한을 본다.
+        servers.holdChannelPermissions(channelId);
         var channel = rooms.lockVoiceChannel(channelId, user.userId());
+        channels.require(user.userId(), channelId, ChannelPermission.READ);
         var nickname = request.nickname() == null ? channel.nickname() : request.nickname();
         var entry =
                 new JoinRoomRequest(
@@ -603,9 +615,25 @@ class PartyRoomService {
     /** 로그아웃과 계정 동의 철회처럼 방 토큰 없이 나갈 때 쓴다. 이미 나갔으면 아무 일도 하지 않는다. */
     @Transactional
     public void leaveWithoutToken(RoomParticipant me) {
+        leaveWithoutToken(me, ParticipantLeaveReason.LEFT);
+    }
+
+    @Transactional
+    void leaveWithoutToken(RoomParticipant me, ParticipantLeaveReason reason) {
         var room = rooms.room(me.roomId(), true);
         if (room.isEmpty() || rooms.recovery(me, true).isEmpty()) return;
-        finalizeDeparture(me, room.get(), ParticipantLeaveReason.LEFT);
+        finalizeDeparture(me, room.get(), reason);
+    }
+
+    /** 통화 중인 음성 채널의 이름이 바뀌면 방 이름도 맞추고 통화 중인 사람에게 알린다. */
+    @Transactional
+    void rename(String roomId, String name) {
+        rooms.rename(roomId, name);
+        rooms.activeMembers(roomId).stream()
+                .filter(Member::host)
+                .findFirst()
+                .map(host -> new RoomParticipant(roomId, host.profile().participantId()))
+                .ifPresent(host -> announceChange(host, rooms.room(roomId, false).orElseThrow()));
     }
 
     @Transactional

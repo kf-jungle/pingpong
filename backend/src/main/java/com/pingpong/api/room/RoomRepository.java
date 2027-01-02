@@ -294,6 +294,32 @@ class RoomRepository {
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }
 
+    record VoiceCaller(String channelId, String userId, RoomParticipant participant) {}
+
+    /** 이 서버의 음성 채널에서 통화 중인 사람. 여러 방을 잠글 때 순서가 엇갈리지 않게 방 ID순으로 준다. */
+    List<VoiceCaller> voiceCallers(String serverId) {
+        return db.sql(
+                        """
+                        SELECT r.voice_channel_id, p.user_id, p.room_id, p.participant_id
+                        FROM channels c JOIN rooms r ON r.voice_channel_id = c.channel_id
+                        JOIN participants p ON p.room_id = r.room_id
+                        WHERE c.server_id = ? AND p.left_at IS NULL
+                        ORDER BY p.room_id, p.number
+                        """)
+                .param(serverId)
+                .query((rs, n) ->
+                        new VoiceCaller(
+                                rs.getString("voice_channel_id"),
+                                rs.getString("user_id"),
+                                new RoomParticipant(
+                                        rs.getString("room_id"), rs.getString("participant_id"))))
+                .list();
+    }
+
+    void rename(String roomId, String name) {
+        db.sql("UPDATE rooms SET name = ? WHERE room_id = ?").params(name, roomId).update();
+    }
+
     Optional<String> activeChannelRoom(String channelId) {
         return db.sql("SELECT room_id FROM rooms WHERE voice_channel_id = ? FOR UPDATE")
                 .param(channelId)

@@ -194,6 +194,7 @@ class ServerServiceTests {
             assertThat(read(list)).isEqualTo(json.readTree(contract("list.response")));
             var expected = (ObjectNode) json.readTree(contract("detail.response"));
             expected.put("can_create_channel", user.equals("u_1"));
+            expected.put("can_manage_channels", user.equals("u_1"));
             assertThat(detail(user, "s_1")).isEqualTo(expected);
         }
     }

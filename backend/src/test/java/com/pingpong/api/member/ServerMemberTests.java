@@ -401,7 +401,8 @@ class ServerMemberTests {
         access.requireManageChannel("u_2", "c_1");
         mvc.perform(get(server).session(member))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.can_create_channel").value(false));
+                .andExpect(jsonPath("$.can_create_channel").value(false))
+                .andExpect(jsonPath("$.can_manage_channels").value(true));
         mvc.perform(
                         post(server + "/categories")
                                 .session(member)

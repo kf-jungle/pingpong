@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "채널")
 @RestController
@@ -72,32 +71,43 @@ class ServerChannelController {
     }
 
     @Operation(
-            summary = "[P1] 채널 이름·설정 수정",
+            summary = "[P1] 채널 이름 변경",
             description =
                     """
-                    **우선순위:** P1 · **인증:** 권한
+                    **우선순위:** P1 · **인증:** 채널 관리 권한
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 소유자, 관리자, 채널 관리가 켜진 역할이 바꾼다. 볼 수 없는 채널은 관리 권한이 있어도 바꾸지 못한다.
+                    - 통화 중인 음성 채널이면 방 이름도 바꾸고 `room.updated`를 보낸다.
+                    - 읽기·쓰기 권한은 `PUT /channels/{channel_id}/permissions`에서 바꾼다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "200", description = "저장한 이름", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 권한이 없거나 없는 채널")
+    @ApiResponse(responseCode = "422", description = "`INVALID_REQUEST`: 이름 규칙 위반")
     @PatchMapping("/channels/{channel_id}")
-    void update(@PathVariable("channel_id") String channelId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    UpdateChannelResponse update(
+            Authentication authentication,
+            @PathVariable("channel_id") String channelId,
+            @Valid @RequestBody UpdateChannelRequest request) {
+        return servers.renameChannel(authentication.getName(), channelId, request);
     }
 
     @Operation(
-            summary = "[P1] 채널 삭제, 채널 초대 만료",
+            summary = "[P1] 채널 삭제",
             description =
                     """
-                    **우선순위:** P1 · **인증:** 권한
+                    **우선순위:** P1 · **인증:** 채널 관리 권한
 
-                    - 설계 후보다. 요청·응답 필드와 상태 코드는 미정이다.\
+                    - 권한은 이름 변경과 같다. 채널의 글과 알림·권한 설정도 함께 지우며 되돌릴 수 없다.
+                    - 통화 중인 음성 채널이면 모두 내보낸다. `participant.left`의 `reason`은 `channel_deleted`다.
+                    - 초대 링크는 서버마다 있으므로 그대로 둔다.\
                     """)
     @SecurityRequirement(name = "session")
-    @ApiResponse(responseCode = "2XX", description = "성공. 응답 형식 미정")
+    @ApiResponse(responseCode = "204", description = "삭제")
+    @ApiResponse(responseCode = "403", description = "`FORBIDDEN`: 권한이 없거나 없는 채널")
     @DeleteMapping("/channels/{channel_id}")
-    void delete(@PathVariable("channel_id") String channelId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(Authentication authentication, @PathVariable("channel_id") String channelId) {
+        servers.deleteChannel(authentication.getName(), channelId);
     }
 }
