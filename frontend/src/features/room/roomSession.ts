@@ -24,6 +24,7 @@ import type {
   ClientCommand,
   InterpretationStatus,
   Lang,
+  LeaveReason,
   RoomDetail,
   RoomInfo,
   RoomInvite,
@@ -54,6 +55,8 @@ export type RoomSessionState = {
   connectionState: RoomSocketConnectionState;
   authErrorCode: string | null;
   removedByHost: boolean;
+  /** 통화하던 채널을 볼 권한을 잃었거나 채널이 지워져 나왔다. */
+  channelClosed: "access_lost" | "channel_deleted" | null;
   left: boolean;
   leaving: boolean;
   afterLeave: PartyDestination | null;
@@ -96,6 +99,7 @@ const initialSessionState: RoomSessionState = {
   connectionState: "idle",
   authErrorCode: null,
   removedByHost: false,
+  channelClosed: null,
   left: false,
   leaving: false,
   afterLeave: null,
@@ -659,7 +663,7 @@ function applyRoomEvent(
   }
 }
 
-function endSession(code: string, departure?: "left" | "removed") {
+function endSession(code: string, departure?: LeaveReason) {
   const { roomId, afterLeave } = useRoomSession.getState();
   cancelSync();
   refresh = null;
@@ -669,6 +673,10 @@ function endSession(code: string, departure?: "left" | "removed") {
     roomId,
     connectionState: "disconnected",
     removedByHost: departure === "removed",
+    channelClosed:
+      departure === "access_lost" || departure === "channel_deleted"
+        ? departure
+        : null,
     left: !!departure,
     // 퇴장 응답과 내 퇴장 이벤트 중 먼저 확인된 한 번만 이동한다.
     afterLeave: departure === "left" ? afterLeave : null,

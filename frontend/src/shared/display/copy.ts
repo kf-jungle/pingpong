@@ -3916,10 +3916,10 @@ export const copy: Record<string, readonly [string, string, string]> = {
     "サーバー所有者のみが、チャンネルの権限を設定できます。",
     "只有服务器所有者可以设置通道权限。",
   ],
-  "서버에서 문자 또는 공지 채널을 선택해 주세요.": [
-    "Please select a channel for text or announcements on the server.",
-    "サーバー上で、メッセージや通知を送るためのチャンネルを選んでください。",
-    "请选择服务器中的通知或公告通道。",
+  "서버에서 채널을 선택해 주세요.": [
+    "Select a channel in the server.",
+    "サーバーでチャンネルを選択してください。",
+    "请在服务器中选择频道。",
   ],
   "신고 대상과 사유, 상세 설명을 확인해 주세요.": [
     "Please confirm the items to be reported, the reasons for reporting, and provide detailed explanations.",
@@ -6363,5 +6363,105 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "PingPong server (AWS Seoul). Shared screen and audio are relayed to people in the same call without being stored. Only those who select View see and hear the stream.",
       "ソウルのPingPongサーバー（AWS）。共有画面と音声は同じ通話の参加者に転送し、保存しません。「表示」を選んだ人にのみ再生されます。",
       "首尔 PingPong 服务器（AWS）。共享的画面和声音会转发给同一通话的参与者，不予保存。仅向点击“查看”的人播放。",
+    ],
+  "채널 메뉴": ["Channel menu", "チャンネルメニュー", "频道菜单"],
+  "{0} 채널 메뉴": [
+    "{0} channel menu",
+    "{0}チャンネルのメニュー",
+    "{0}频道菜单",
+  ],
+  "채널 이름 바꾸기": ["Rename channel", "チャンネル名を変更", "重命名频道"],
+  "바뀌었는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요.": [
+    "Couldn't confirm the change. Close this window and check the list.",
+    "変更されたか確認できませんでした。画面を閉じて一覧を確認してください。",
+    "无法确认是否已更改。请关闭窗口并检查列表。",
+  ],
+  "'{0}' 채널을 지울까요?": [
+    "Delete the channel “{0}”?",
+    "「{0}」チャンネルを削除しますか？",
+    "要删除频道“{0}”吗？",
+  ],
+  "확인을 위해 채널 이름을 써 주세요": [
+    "Type the channel name to confirm",
+    "確認のため、チャンネル名を入力してください",
+    "请输入频道名称以确认",
+  ],
+  "지우는 중…": ["Deleting…", "削除中…", "删除中…"],
+  "지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요.": [
+    "Couldn't confirm the deletion. Close this window and check the list.",
+    "削除されたか確認できませんでした。画面を閉じて一覧を確認してください。",
+    "无法确认是否已删除。请关闭窗口并检查列表。",
+  ],
+  "지운 채널은 되돌릴 수 없어요.": [
+    "A deleted channel can't be restored.",
+    "削除したチャンネルは元に戻せません。",
+    "频道删除后无法恢复。",
+  ],
+  "이 채널의 글이 모두 지워지고 되돌릴 수 없어요.": [
+    "All messages in this channel will be deleted and can't be restored.",
+    "このチャンネルのメッセージはすべて削除され、元に戻せません。",
+    "此频道的所有消息都会被删除，且无法恢复。",
+  ],
+  "지금 {0}명이 통화 중이에요.": [
+    "People in the call now: {0}.",
+    "現在{0}人が通話中です。",
+    "目前有{0}人正在通话。",
+  ],
+  "지우면 통화가 바로 끊겨요.": [
+    "Deleting the channel ends the call immediately.",
+    "削除すると通話はすぐに終了します。",
+    "删除后通话会立即结束。",
+  ],
+  "채널을 볼 수 있는 권한이 바뀌어서 통화가 끝났어요.": [
+    "The call ended because you no longer have access to this channel.",
+    "チャンネルを閲覧する権限が変わったため、通話が終了しました。",
+    "您查看此频道的权限已更改，通话已结束。",
+  ],
+  "채널이 지워져서 통화가 끝났어요.": [
+    "The call ended because the channel was deleted.",
+    "チャンネルが削除されたため、通話が終了しました。",
+    "频道已被删除，通话已结束。",
+  ],
+  "{0}을 입력해 주세요.": [
+    "{0} is required.",
+    "{0}を入力してください。",
+    "请输入{0}。",
+  ],
+  "{0} 아직 준비 중이에요.": [
+    "{0} aren't available yet.",
+    "{0}まだ準備中です。",
+    "{0}尚未开放。",
+  ],
+  "채널 보기와 입장": [
+    "View and join channel",
+    "チャンネルの閲覧と参加",
+    "查看并加入频道",
+  ],
+  "모두 보고 들어올 수 있습니다.": [
+    "Everyone can view and join.",
+    "全員が閲覧して参加できます。",
+    "所有人都可以查看并加入。",
+  ],
+  "적용할 규칙이 없으면 거부합니다.": [
+    "Access is denied without a matching rule.",
+    "該当ルールがない場合は拒否します。",
+    "无匹配规则时默认拒绝。",
+  ],
+  "모두의 입장을 허용하면 비공개가 해제됩니다.": [
+    "Allowing everyone to join turns off private mode.",
+    "全員の参加を許可すると、非公開が解除されます。",
+    "允许所有人加入后，私密模式将关闭。",
+  ],
+  "소유자와 따로 허용한 역할·멤버만 보고 들어갈 수 있습니다. 통화 중인 다른 멤버는 저장하는 순간 통화에서 나갑니다.":
+    [
+      "Only the owner and authorized roles or members can view and join. Anyone else in the call leaves as soon as you save.",
+      "所有者と許可したロール・メンバーのみ閲覧・参加できます。通話中のその他のメンバーは、保存した時点で通話から退出します。",
+      "仅所有者和获准的角色及成员可以查看并加入。通话中的其他成员会在保存后立即退出通话。",
+    ],
+  "기본적으로 모두 보고 들어올 수 있고 개인과 역할별 예외가 우선합니다. 저장하면 들어올 수 없게 된 멤버는 통화에서 나갑니다.":
+    [
+      "Everyone can view and join by default. Individual and role exceptions take priority. After saving, members who lose access leave the call.",
+      "基本的に全員が閲覧・参加でき、個人とロールの例外が優先されます。保存すると、参加できなくなったメンバーは通話から退出します。",
+      "默认所有人都可以查看并加入，个人及角色例外优先。保存后，失去权限的成员会退出通话。",
     ],
 };

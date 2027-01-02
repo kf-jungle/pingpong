@@ -120,6 +120,8 @@ const detail = z
   .object({
     server,
     can_create_channel: z.boolean(),
+    // 배포하는 동안 이전 서버는 이 값을 보내지 않고, 채널을 바꾸는 API도 없다.
+    can_manage_channels: z.boolean().default(false),
     voice_rooms_enabled: z.boolean().optional(),
     categories: z.array(category),
     channels: z.array(channel),
@@ -135,6 +137,7 @@ const detail = z
   .transform((v) => ({
     server: v.server,
     canCreateChannel: v.can_create_channel,
+    canManageChannels: v.can_manage_channels,
     voiceRoomsEnabled: v.voice_rooms_enabled,
     categories: v.categories,
     channels: v.channels,
@@ -179,6 +182,17 @@ export function createChannel(
   body: { name: string; type: ChannelType; category_id: string | null },
 ) {
   return request("R056", channel, { params: { server_id: serverId }, body });
+}
+
+export function renameChannel(channelId: string, body: { name: string }) {
+  return request("R063", z.object({ channel_id: z.literal(channelId), name }), {
+    params: { channel_id: channelId },
+    body,
+  });
+}
+
+export function deleteChannel(channelId: string) {
+  return request("R064", z.undefined(), { params: { channel_id: channelId } });
 }
 
 /** 같은 탭에서 다른 계정으로 바꿔도 앞 계정의 서버가 보이지 않게 회원마다 따로 둔다. */
@@ -256,6 +270,24 @@ export function recruiting(channel: Channel) {
       (channel.participants ?? 0) < channel.voiceRoom.capacity)
   );
 }
+const listed = ({ channels }: ServerDetail) =>
+  JSON.stringify(channels.map((c) => [c.channelId, c.name]));
+
+/** 지운 채널을 목록에서 바로 뺀다. 목록을 다시 받을 때까지 두면 서버의 첫 채널로 지운 채널을 또 연다. */
+export function useForgetChannel(serverId: string) {
+  const client = useQueryClient();
+  const key = useServerKey();
+  return (channelId: string) =>
+    client.setQueryData<ServerDetail | null>(
+      [...key, "detail", serverId],
+      (old) =>
+        old && {
+          ...old,
+          channels: old.channels.filter((c) => c.channelId !== channelId),
+        },
+    );
+}
+
 export function useServer(serverId: string | null, watch = false) {
   const key = useServerKey();
   const { data, error, isError, isPending, isFetchedAfterMount, refetch } =
@@ -264,9 +296,16 @@ export function useServer(serverId: string | null, watch = false) {
       queryKey: [...key, "detail", serverId],
       refetchInterval: (query) =>
         watch && query.state.data?.voiceRoomsEnabled ? 5000 : false,
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal, client, queryKey }) => {
         try {
-          return await readServer(serverId ?? "", signal);
+          const next = await readServer(serverId ?? "", signal);
+          const before = client.getQueryData<ServerDetail | null>(queryKey);
+          // 알림 설정도 채널 이름을 따로 갖고 있다. 다른 사람이 바꾸거나 지우면 함께 다시 받는다.
+          if (before && listed(before) !== listed(next))
+            void client.invalidateQueries({
+              queryKey: ["notification-settings"],
+            });
+          return next;
         } catch (error) {
           // 실패로 두면 전에 받은 채널이 남는다. 볼 권한을 잃은 것은 결과로 저장해 지운다.
           if (
@@ -410,11 +449,15 @@ export const channelPath = (
   { channelId, type }: Pick<Channel, "channelId" | "type">,
 ) => pathOf(type, { server_id: serverId, channel_id: channelId });
 
-/** 가입하는 사이에 규칙이 생겼거나 바뀌었다. */
+export const channelPermissionsPath = (serverId: string, channelId: string) =>
+  "/screens/channel-settings?" +
+  new URLSearchParams({ server_id: serverId, channel_id: channelId });
+
 /** 가입할 때의 403. 다른 탭에서 로그인한 계정이 바뀌었다. */
 export const accountChanged = (error: unknown) =>
   error instanceof ApiError && error.code === "FORBIDDEN";
 
+/** 가입하는 사이에 규칙이 생겼거나 바뀌었다. */
 export const rulesChanged = (error: unknown) =>
   error instanceof ApiError && error.code === "SERVER_RULES_NOT_AGREED";
 

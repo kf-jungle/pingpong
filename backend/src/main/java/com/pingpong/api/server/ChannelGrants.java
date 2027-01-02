@@ -7,11 +7,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
@@ -100,7 +102,7 @@ class ChannelGrants {
     Settings all(String actor, String serverId, String channelId) {
         return jdbc.sql(
                         """
-                        SELECT c.channel_id, p.channel_id IS NOT NULL AS configured, p.is_private,
+                        SELECT c.channel_id AS entry, p.channel_id IS NOT NULL AS configured, p.is_private,
                                g.action, g.role_id, g.user_id, g.administrator, g.allowed
                         FROM channels c
                         JOIN servers s ON s.server_id = c.server_id AND s.owner_user_id = ?
@@ -173,14 +175,18 @@ class ChannelGrants {
                 .update();
     }
 
-    String textServer(String actor, String channelId) {
+    record Owned(String serverId, String type) {}
+
+    /** 소유자가 권한을 정할 수 있는 채널. 음성 채널은 읽을 수 있으면 들어갈 수 있다. */
+    Owned owned(String actor, String channelId) {
         return jdbc.sql(
                         """
-                        SELECT c.server_id FROM channels c JOIN servers s ON s.server_id=c.server_id
-                        WHERE c.channel_id=? AND s.owner_user_id=? AND c.type IN ('text','announcement')
+                        SELECT c.server_id, c.type FROM channels c JOIN servers s ON s.server_id=c.server_id
+                        WHERE c.channel_id=? AND s.owner_user_id=?
+                          AND c.type IN ('text','announcement','voice')
                         """)
                 .params(channelId, actor)
-                .query(String.class)
+                .query(Owned.class)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
     }
@@ -240,26 +246,31 @@ class ChannelGrants {
         }
     }
 
-    // 단건과 목록이 동일한 멤버십·역할·개인 설정을 읽는다. DM은 단건 검사에서만 다룬다.
-    private static final String MEMBER_RULES =
-            """
-            SELECT c.channel_id, c.server_id, c.type, m.owner,
-                   coalesce(m.timeout_until > statement_timestamp(), false) AS timed_out,
-                   p.channel_id IS NOT NULL AS configured, p.is_private,
-                   g.action, g.role_id, g.user_id, g.administrator, g.allowed
-            FROM channels c
-            LEFT JOIN server_member_access m ON m.server_id = c.server_id AND m.user_id = :member
-            LEFT JOIN dm_members d ON c.server_id IS NULL AND d.channel_id = c.channel_id AND d.user_id = :member
-            LEFT JOIN channel_permission_settings p ON p.channel_id = c.channel_id
-            LEFT JOIN channel_permission_grants g ON g.channel_id = p.channel_id AND (
-                (g.role_id IS NULL AND g.user_id IS NULL AND (NOT g.administrator OR m.administrator))
-                OR g.user_id = m.user_id OR EXISTS (
-                    SELECT 1 FROM server_custom_role_assignments a
-                    WHERE a.server_id = m.server_id AND a.user_id = m.user_id AND a.role_id = g.role_id
-                )
+    // 한 회원의 단건과 목록, 여러 회원의 짝이 동일한 멤버십·역할·개인 설정을 읽는다. DM은 단건 검사에서만 다룬다.
+    private static final String MEMBER_RULES = memberRules("channels c", "c.channel_id", ":member");
+
+    /** entry가 같은 행은 한 회원이 한 채널에서 받는 규칙이다. 결과를 entry 순으로 정렬해 읽는다. */
+    private static String memberRules(String source, String entry, String member) {
+        return """
+        SELECT %2$s AS entry, c.channel_id, c.server_id, c.type, m.owner,
+               coalesce(m.timeout_until > statement_timestamp(), false) AS timed_out,
+               p.channel_id IS NOT NULL AS configured, p.is_private,
+               g.action, g.role_id, g.user_id, g.administrator, g.allowed
+        FROM %1$s
+        LEFT JOIN server_member_access m ON m.server_id = c.server_id AND m.user_id = %3$s
+        LEFT JOIN dm_members d ON c.server_id IS NULL AND d.channel_id = c.channel_id AND d.user_id = %3$s
+        LEFT JOIN channel_permission_settings p ON p.channel_id = c.channel_id
+        LEFT JOIN channel_permission_grants g ON g.channel_id = p.channel_id AND (
+            (g.role_id IS NULL AND g.user_id IS NULL AND (NOT g.administrator OR m.administrator))
+            OR g.user_id = m.user_id OR EXISTS (
+                SELECT 1 FROM server_custom_role_assignments a
+                WHERE a.server_id = m.server_id AND a.user_id = m.user_id AND a.role_id = g.role_id
             )
-            WHERE (p.channel_id IS NULL OR p.server_id = c.server_id)
-            """;
+        )
+        WHERE (p.channel_id IS NULL OR p.server_id = c.server_id)
+        """
+                .formatted(source, entry, member);
+    }
 
     Optional<Membership> membership(String channelId, String userId) {
         return jdbc.sql(
@@ -286,6 +297,36 @@ class ChannelGrants {
                                         """)
                         .param("server", serverId)
                         .param("member", userId));
+    }
+
+    /** 회원과 채널의 짝 가운데 읽을 수 있는 것만 돌려준다. 짝의 수와 관계없이 한 번 조회한다. */
+    Set<ChannelAccess.Seat> readableSeats(List<ChannelAccess.Seat> seats) {
+        return jdbc.sql(
+                        memberRules(
+                                        """
+                                        unnest(:members, :channels) WITH ORDINALITY AS t(member_id, channel_id, n)
+                                        JOIN channels c ON c.channel_id = t.channel_id
+                                        """,
+                                        "t.n",
+                                        "t.member_id")
+                                + " AND m.user_id IS NOT NULL ORDER BY t.n")
+                .param("members", ids(seats, ChannelAccess.Seat::userId))
+                .param("channels", ids(seats, ChannelAccess.Seat::channelId))
+                .query(rs -> {
+                    Set<ChannelAccess.Seat> readable = new HashSet<>();
+                    if (rs.next()) {
+                        do {
+                            var seat = seats.get(rs.getInt("entry") - 1);
+                            if (readMembership(rs).allows(Action.READ)) readable.add(seat);
+                        } while (!rs.isAfterLast());
+                    }
+                    return readable;
+                });
+    }
+
+    private static SqlArrayValue ids(
+            List<ChannelAccess.Seat> seats, Function<ChannelAccess.Seat, String> id) {
+        return new SqlArrayValue("text", seats.stream().map(id).toArray());
     }
 
     Map<String, Boolean> readableTextChannels(String userId) {
@@ -324,9 +365,9 @@ class ChannelGrants {
                 readSettings(rs));
     }
 
-    // 한 채널의 모든 규칙을 모은 뒤 다음 채널 첫 행 또는 결과 끝에서 멈춘다.
+    // 같은 entry의 모든 규칙을 모은 뒤 다음 entry의 첫 행 또는 결과 끝에서 멈춘다.
     private static Settings readSettings(ResultSet rs) throws SQLException {
-        String channelId = rs.getString("channel_id");
+        String entry = rs.getString("entry");
         boolean privateChannel = rs.getBoolean("is_private");
         boolean configured = rs.getBoolean("configured");
         Set<Grant> grants = new HashSet<>();
@@ -347,7 +388,7 @@ class ChannelGrants {
                             audience,
                             role != null ? role : user,
                             rs.getBoolean("allowed")));
-        } while (rs.next() && channelId.equals(rs.getString("channel_id")));
+        } while (rs.next() && entry.equals(rs.getString("entry")));
         return new Settings(configured, privateChannel, Set.copyOf(grants));
     }
 }

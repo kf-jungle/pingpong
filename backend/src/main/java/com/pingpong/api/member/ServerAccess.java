@@ -60,6 +60,18 @@ public class ServerAccess {
                         .param("actor", userId));
     }
 
+    /** 기존 채널의 이름을 바꾸거나 지울 수 있는지. 볼 수 있는 채널인지는 따로 확인한다. */
+    public boolean canManageChannels(String userId, String serverId) {
+        return allowed(
+                jdbc.sql(
+                                """
+                                SELECT manage_channels FROM server_management_access
+                                WHERE server_id = :server AND user_id = :actor
+                                """)
+                        .param("server", serverId)
+                        .param("actor", userId));
+    }
+
     public void requireInvite(String userId, String serverId) {
         if (!canInvite(userId, serverId)) throw new ApiException(ErrorCode.FORBIDDEN);
     }
@@ -80,6 +92,35 @@ public class ServerAccess {
     public void holdPermissions(String serverId) {
         jdbc.sql("SELECT 1 FROM servers WHERE server_id = :server FOR SHARE")
                 .param("server", serverId)
+                .query(Integer.class)
+                .optional();
+    }
+
+    /** 채널 ID만 알 때 {@link #holdPermissions}와 같은 잠금을 잡는다. 채널이나 서버가 없으면 아무것도 잠그지 않는다. */
+    public void holdChannelPermissions(String channelId) {
+        jdbc.sql(
+                        """
+                        SELECT 1 FROM servers
+                        WHERE server_id = (SELECT server_id FROM channels WHERE channel_id = :channel)
+                        FOR SHARE
+                        """)
+                .param("channel", channelId)
+                .query(Integer.class)
+                .optional();
+    }
+
+    /**
+     * 채널을 지울 때 쓴다. 환영 글을 올리는 채널이면 서버 행도 함께 바뀐다. 읽기 잠금으로 시작하면 그 채널에 글을 쓰려는 가입과 서로 기다리므로 처음부터 쓰기 잠금을
+     * 잡는다.
+     */
+    public void lockChannelServer(String channelId) {
+        jdbc.sql(
+                        """
+                        SELECT 1 FROM servers
+                        WHERE server_id = (SELECT server_id FROM channels WHERE channel_id = :channel)
+                        FOR NO KEY UPDATE
+                        """)
+                .param("channel", channelId)
                 .query(Integer.class)
                 .optional();
     }

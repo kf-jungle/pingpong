@@ -32,7 +32,7 @@ class ChannelPermissionController {
         this.service = service;
     }
 
-    @Operation(summary = "[P1] 소유자의 문자·공지 채널 권한 조회")
+    @Operation(summary = "[P1] 소유자의 문자·공지·음성 채널 권한 조회")
     @ApiResponse(
             responseCode = "200",
             description = "현재 설정과 교체에 필요한 버전",
@@ -46,9 +46,9 @@ class ChannelPermissionController {
     }
 
     @Operation(
-            summary = "[P1] 소유자의 문자·공지 채널 권한 교체 또는 초기화",
+            summary = "[P1] 소유자의 문자·공지·음성 채널 권한 교체 또는 초기화",
             description =
-                    "replace는 operation, version, is_private, rules를 모두 보낸다. reset은 operation과 version만 보낸다.")
+                    "replace는 operation, version, is_private, rules를 모두 보낸다. reset은 operation과 version만 보낸다. 음성 채널은 read 규칙만 받고, 읽을 수 있으면 들어갈 수 있다. 통화 중에 읽기 권한을 잃은 사람은 저장하는 순간 내보낸다.")
     @ApiResponse(responseCode = "200", description = "저장 후 설정과 버전", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "401", description = "`LOGIN_REQUIRED`")
     @ApiResponse(responseCode = "403", description = "`FORBIDDEN`")

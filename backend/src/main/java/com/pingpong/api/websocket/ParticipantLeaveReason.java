@@ -7,5 +7,11 @@ public enum ParticipantLeaveReason {
     LEFT,
 
     @JsonProperty("removed")
-    REMOVED
+    REMOVED,
+
+    @JsonProperty("access_lost")
+    ACCESS_LOST,
+
+    @JsonProperty("channel_deleted")
+    CHANNEL_DELETED
 }

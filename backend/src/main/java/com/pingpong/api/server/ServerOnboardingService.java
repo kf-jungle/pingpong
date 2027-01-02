@@ -10,9 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ServerOnboardingService {
     private final JdbcClient jdbc;
+    private final ChannelAccess channels;
 
-    ServerOnboardingService(JdbcClient jdbc) {
+    ServerOnboardingService(JdbcClient jdbc, ChannelAccess channels) {
         this.jdbc = jdbc;
+        this.channels = channels;
     }
 
     ServerOnboardingResponse get(String userId, String serverId) {
@@ -50,7 +52,10 @@ class ServerOnboardingService {
                 .optional();
         if (!get(userId, serverId).canEdit()) throw new ApiException(ErrorCode.FORBIDDEN);
         var channelId = request.welcomeChannelId();
-        if (channelId != null && !isTextChannel(serverId, channelId)) {
+        // 관리자도 비공개 채널은 못 볼 수 있다. 있는지 알리지 않게 없는 채널과 똑같이 답한다.
+        if (channelId != null
+                && !(isTextChannel(serverId, channelId)
+                        && channels.can(userId, channelId, ChannelPermission.READ))) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         boolean changesRules = request.changes(UpdateOnboardingRequest.RULES);

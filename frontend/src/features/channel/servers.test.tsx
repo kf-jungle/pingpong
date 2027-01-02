@@ -11,6 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { focusManager } from "@tanstack/react-query";
 import { App } from "../../App";
 import { setGuest, setMember, useAccount } from "../account/account";
 import * as accountApi from "../account/accountApi";
@@ -32,7 +33,7 @@ const listed = contract("list.response");
 const detail = { ...contract("detail.response"), voice_rooms_enabled: false };
 
 /** 한 경로에 같은 답을 여러 번 줄 수 있게 요청마다 새 응답을 만든다. */
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 const calls: [string, unknown][] = [];
 /** App 안의 조회 캐시는 밖에서 꺼낼 수 없어, 화면을 그릴 때 쓴 캐시를 기억해 둔다. */
 let caches: QueryClient[];
@@ -939,20 +940,62 @@ test("채널 소유자만 설정을 열며 비활성 응답을 빈 설정으로 
 
 test.each([
   "",
-  "&channel_id=c_2",
   "&channel_id=c_1&channel_id=c_3",
   "&channel_id=..",
   "&channel_id=c_4",
-])(
-  "주소에 유효한 문자·공지 채널이 하나 없으면 조회하지 않는다 (%s)",
-  async (query) => {
-    const get = vi.fn(() => Response.json(unconfigured));
-    answers["GET " + permissionApi] = get;
-    setup("/screens/channel-settings?server_id=s_1" + query);
-    await screen.findByText("서버에서 문자 또는 공지 채널을 선택해 주세요.");
-    expect(get).not.toHaveBeenCalled();
-  },
-);
+])("주소에 유효한 채널이 하나 없으면 조회하지 않는다 (%s)", async (query) => {
+  setup("/screens/channel-settings?server_id=s_1" + query);
+  await screen.findByText("서버에서 채널을 선택해 주세요.");
+  // 어느 채널로든 권한을 묻지 않아야 한다.
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith("/permissions")),
+  ).toEqual([]);
+});
+
+test("음성 채널은 메뉴에서 권한 화면을 열고, 보기와 입장만 정해 저장한다", async () => {
+  permissionRoster();
+  const empty = { ...unconfigured, channel_id: "c_2" };
+  const rules = [
+    { action: "read", audience: "everyone", target_id: null, allowed: false },
+    { action: "read", audience: "user", target_id: "u_3", allowed: true },
+  ];
+  answers["GET /channels/c_2/permissions"] = () => Response.json(empty);
+  answers["PUT /channels/c_2/permissions"] = () =>
+    Response.json({ ...empty, configured: true, is_private: true, rules });
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  const menu = within(await channels());
+  fireEvent.click(menu.getByRole("button", { name: "음성 1 채널 메뉴" }));
+  fireEvent.click(menu.getByRole("link", { name: "권한 설정" }));
+
+  fireEvent.click(await screen.findByRole("switch", { name: "비공개 채널" }));
+  // 저장하면 통화가 끊기는 사람이 있다는 것을 미리 알린다.
+  expect(screen.getByText(/저장하는 순간 통화에서 나갑니다/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "구름#0003 개인" }));
+  expect(screen.queryByRole("group", { name: "메시지 쓰기" })).toBeNull();
+  expect(screen.queryByText(/메시지를 쓸 수/)).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "채널 보기와 입장" })).getByRole(
+      "button",
+      { name: "허용" },
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "변경 저장" }));
+  await screen.findByText("채널 권한을 저장했습니다.");
+  expect(calls).toEqual([
+    [
+      "PUT /channels/c_2/permissions",
+      {
+        operation: "replace",
+        version: empty.version,
+        is_private: true,
+        rules,
+      },
+    ],
+  ]);
+});
 
 test("채널 생성이 가능해도 소유자가 아니면 설정을 요청하지 않는다", async () => {
   const get = vi.fn(() => Response.json(unconfigured));
@@ -1187,3 +1230,289 @@ test.each([
     expect(screen.queryByRole("switch")).toBeNull();
   },
 );
+
+test("채널을 관리할 수 있는 사람에게만 채널 메뉴가 보이고 권한 설정은 서버 주인에게만 나온다", async () => {
+  setup(serverPage);
+  const menu = within(await channels());
+  fireEvent.click(await menu.findByRole("button", { name: "모집 채널 메뉴" }));
+  const actions = within(
+    menu.getByRole("navigation", { name: "모집 채널 메뉴" }),
+  );
+  expect(
+    actions.getByRole("link", { name: "권한 설정" }).getAttribute("href"),
+  ).toBe("/screens/channel-settings?server_id=s_1&channel_id=c_1");
+  // 밖을 누르면 닫히고 Esc로 닫으면 열었던 버튼으로 돌아간다.
+  fireEvent.pointerDown(document.body);
+  expect(menu.queryByRole("navigation", { name: "모집 채널 메뉴" })).toBeNull();
+  cleanup();
+
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      server: { ...detail.server, owner_user_id: "u_2" },
+      can_create_channel: false,
+    });
+  setup(serverPage);
+  const managed = within(await channels());
+  fireEvent.click(
+    await managed.findByRole("button", { name: "모집 채널 메뉴" }),
+  );
+  expect(managed.queryByRole("link", { name: "권한 설정" })).toBeNull();
+  expect(managed.getByRole("button", { name: "채널 삭제" })).toBeTruthy();
+  cleanup();
+
+  // 이전 서버는 값을 보내지 않는다.
+  const old = { ...detail };
+  delete old.can_manage_channels;
+  answers["GET /servers/s_1"] = () => Response.json(old);
+  setup(serverPage);
+  await within(await channels()).findByRole("link", { name: "모집" });
+  expect(screen.queryByRole("button", { name: /채널 메뉴$/ })).toBeNull();
+});
+
+test("채널 이름을 바꾸면 목록을 다시 받고, 거절되면 창에 이유를 보여 준다", async () => {
+  const saved = contract("channel-update.response");
+  const body = contract("channel-update.request");
+  let status = 403;
+  answers["PATCH /channels/c_2"] = () => {
+    if (status !== 200)
+      return Response.json({ code: "FORBIDDEN", message: "" }, { status });
+    answers["GET /servers/s_1"] = () =>
+      Response.json({
+        ...detail,
+        channels: detail.channels.map((c: { channel_id: string }) =>
+          c.channel_id === saved.channel_id ? { ...c, name: saved.name } : c,
+        ),
+      });
+    return Response.json(saved);
+  };
+  setup(serverPage);
+  const menu = within(await channels());
+  fireEvent.click(
+    await menu.findByRole("button", { name: "음성 1 채널 메뉴" }),
+  );
+  fireEvent.click(menu.getByRole("button", { name: "이름 바꾸기" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "채널 이름 바꾸기" }),
+  );
+  const input = dialog.getByLabelText<HTMLInputElement>("채널 이름");
+  expect(input.value).toBe("음성 1");
+  fireEvent.change(input, { target: { value: body.name } });
+  fireEvent.click(dialog.getByRole("button", { name: "저장" }));
+  expect((await dialog.findByRole("alert")).textContent).toBe(
+    "이 서버에서 할 수 없는 작업이에요.",
+  );
+  status = 200;
+  fireEvent.click(dialog.getByRole("button", { name: "저장" }));
+  await menu.findByRole("link", { name: body.name });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls).toEqual([
+    ["PATCH /channels/c_2", body],
+    ["PATCH /channels/c_2", body],
+  ]);
+});
+
+test("채널 이름을 그대로 써야 지울 수 있고, 보고 있던 채널을 지우면 서버의 첫 채널로 간다", async () => {
+  let removed = false;
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.filter(
+        (c: { channel_id: string }) => !removed || c.channel_id !== "c_3",
+      ),
+    });
+  answers["DELETE /channels/c_3"] = () => {
+    removed = true;
+    return new Response(null, { status: 204 });
+  };
+  setup("/screens/channel-notice?server_id=s_1&channel_id=c_3");
+  const menu = within(await channels());
+  fireEvent.click(await menu.findByRole("button", { name: "공지 채널 메뉴" }));
+  fireEvent.click(menu.getByRole("button", { name: "채널 삭제" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "'공지' 채널을 지울까요?" }),
+  );
+  expect(dialog.getByText(/글이 모두 지워지고/)).toBeTruthy();
+  expect(dialog.queryByText(/통화 중이에요/)).toBeNull();
+  const submit = dialog.getByRole<HTMLButtonElement>("button", {
+    name: "채널 삭제",
+  });
+  const input = dialog.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "공" } });
+  expect(submit.disabled).toBe(true);
+  // 맥에서 쓴 이름은 자모가 풀려 있을 수 있다.
+  fireEvent.change(input, { target: { value: " 공지 ".normalize("NFD") } });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await screen.findByRole("heading", { name: "모집" });
+  await waitFor(() =>
+    expect(menu.queryByRole("link", { name: "공지" })).toBeNull(),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("서버의 첫 글 채널을 지워도 새 목록을 기다리지 않고 남은 채널을 연다", async () => {
+  const without = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.filter(
+        (c: { channel_id: string }) => c.channel_id !== "c_1",
+      ),
+    });
+  let list: (answer: Response) => void = () => {};
+  let removed: (answer: Response) => void = () => {};
+  let requests = 0;
+  answers["DELETE /channels/c_1"] = () => {
+    requests++;
+    answers["GET /servers/s_1"] = () => new Promise((done) => (list = done));
+    return new Promise((done) => (removed = done));
+  };
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  const menu = within(await channels());
+  fireEvent.click(menu.getByRole("button", { name: "모집 채널 메뉴" }));
+  fireEvent.click(menu.getByRole("button", { name: "채널 삭제" }));
+  const box = screen.getByRole("dialog");
+  const dialog = within(box);
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "모집" } });
+  const form = box.querySelector("form")!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+
+  // 지우는 동안 닫으면 같은 창을 다시 열어 또 지울 수 있다.
+  await dialog.findByRole("button", { name: "지우는 중…" });
+  expect(
+    dialog.getByRole<HTMLButtonElement>("button", { name: "취소" }).disabled,
+  ).toBe(true);
+  expect(fireEvent(box, new Event("cancel", { cancelable: true }))).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
+  expect(screen.getByRole("dialog")).toBe(box);
+  expect(requests).toBe(1);
+
+  removed(new Response(null, { status: 204 }));
+  await screen.findByRole("heading", { name: "음성 1" });
+  expect(location.search).toBe("?server_id=s_1&channel_id=c_2");
+  expect(menu.queryByRole("link", { name: "모집" })).toBeNull();
+  await act(async () => list(without()));
+  expect(screen.getByRole("heading", { name: "음성 1" })).toBeTruthy();
+  expect(screen.queryByText("채널을 찾을 수 없어요.")).toBeNull();
+});
+
+test.each([
+  ["en-US", "모집 channel menu", "Rename channel", "Delete channel"],
+  ["ja-JP", "모집チャンネルのメニュー", "チャンネル名を変更", "チャンネル削除"],
+  ["zh-CN", "모집频道菜单", "重命名频道", "删除频道"],
+])(
+  "%s 화면에서는 채널 이름 말고 한국어가 남지 않는다",
+  async (language, menuName, renameTitle, removeName) => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue(language);
+    setup(serverPage);
+    const open = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: menuName }));
+    /** 눈에 보이는 글과 화면 읽기 프로그램이 읽는 이름을 모은다. */
+    const words = (box: HTMLElement) =>
+      [
+        box.textContent,
+        ...[...box.querySelectorAll("[aria-label]")].map((item) =>
+          item.getAttribute("aria-label"),
+        ),
+      ]
+        .join(" ")
+        .replaceAll("모집", "");
+
+    await open();
+    const menu = screen.getByRole("navigation", { name: menuName });
+    expect(words(menu)).not.toMatch(/[가-힣]/);
+    fireEvent.click(within(menu).getAllByRole("button")[0]);
+    const rename = screen.getByRole("dialog", { name: renameTitle });
+    fireEvent.change(within(rename).getByRole("textbox"), {
+      target: { value: "" },
+    });
+    fireEvent.submit(rename.querySelector("form")!);
+    expect(words(rename)).not.toMatch(/[가-힣]/);
+    fireEvent(rename, new Event("cancel", { cancelable: true }));
+
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: removeName }));
+    const remove = screen.getByRole("dialog");
+    fireEvent.change(within(remove).getByRole("textbox"), {
+      target: { value: "모집" },
+    });
+    answers["DELETE /channels/c_1"] = () =>
+      Response.json({ code: "FORBIDDEN" }, { status: 403 });
+    fireEvent.submit(remove.querySelector("form")!);
+    await within(remove).findByRole("alert");
+    expect(words(remove)).not.toMatch(/[가-힣]/);
+  },
+);
+
+test("다른 사람이 채널 이름을 바꾸면 알림 설정도 다시 받는다", async () => {
+  let settings = 0;
+  // 실패로 두면 저절로 다시 부르는 것과 구분되지 않는다.
+  const saved = JSON.parse(
+    readFileSync(
+      resolve(
+        process.cwd(),
+        "../contracts/account/notification-settings.response.json",
+      ),
+      "utf8",
+    ),
+  );
+  answers["GET /me/notification-settings"] = () => {
+    settings++;
+    return Response.json(saved);
+  };
+  const look = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      await new Promise((done) => setTimeout(done, 50));
+    });
+  setup(serverPage);
+  await screen.findByRole("heading", { name: "모집" });
+  await look();
+  // 처음 연결할 때 받는 것은 세지 않는다.
+  await look();
+  settings = 0;
+  await look();
+  expect(settings).toBe(0);
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.map((c: { channel_id: string }) =>
+        c.channel_id === "c_1" ? { ...c, name: "새 모집" } : c,
+      ),
+    });
+  await look();
+  await within(await channels()).findByRole("link", { name: "새 모집" });
+  await waitFor(() => expect(settings).toBe(1));
+  focusManager.setFocused(undefined);
+});
+
+test("통화 중인 음성 채널은 몇 명이 끊기는지 알리고, 지우지 못하면 창을 그대로 둔다", async () => {
+  answers["GET /servers/s_1"] = () =>
+    Response.json({
+      ...detail,
+      channels: detail.channels.map((c: { type: string }) =>
+        c.type === "voice" ? { ...c, participants: 3, langs: ["ko"] } : c,
+      ),
+    });
+  setup(serverPage);
+  const menu = within(await channels());
+  fireEvent.click(
+    await menu.findByRole("button", { name: "음성 1 채널 메뉴" }),
+  );
+  fireEvent.click(menu.getByRole("button", { name: "채널 삭제" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("지금 3명이 통화 중이에요.")).toBeTruthy();
+  expect(dialog.queryByText(/글이 모두 지워지고/)).toBeNull();
+  fireEvent.change(dialog.getByRole("textbox"), {
+    target: { value: "음성 1" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "채널 삭제" }));
+  expect((await dialog.findByRole("alert")).textContent).toBe(
+    "지워졌는지 확인하지 못했어요. 창을 닫고 목록을 확인해 주세요.",
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

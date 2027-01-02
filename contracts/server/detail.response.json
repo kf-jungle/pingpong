@@ -8,6 +8,7 @@
     "members_can_invite": true
   },
   "can_create_channel": true,
+  "can_manage_channels": true,
   "voice_rooms_enabled": true,
   "categories": [
     {

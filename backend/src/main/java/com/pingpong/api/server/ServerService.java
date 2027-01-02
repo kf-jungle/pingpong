@@ -6,12 +6,17 @@ import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.game.Games;
+import com.pingpong.api.member.ServerAccess;
 import com.pingpong.api.profile.UserResponse;
+import com.pingpong.api.room.ChannelCalls;
 import com.pingpong.api.room.RoomLimits;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -32,12 +37,23 @@ class ServerService {
                     + " s.members_can_invite ";
 
     private final JdbcClient jdbc;
+    private final ServerAccess access;
+    private final ChannelAccess channelAccess;
+    private final ChannelCalls calls;
     private final ServerOnboardingService onboarding;
     private final ApplicationEventPublisher events;
 
     ServerService(
-            JdbcClient jdbc, ServerOnboardingService onboarding, ApplicationEventPublisher events) {
+            JdbcClient jdbc,
+            ServerAccess access,
+            ChannelAccess channelAccess,
+            ChannelCalls calls,
+            ServerOnboardingService onboarding,
+            ApplicationEventPublisher events) {
         this.jdbc = jdbc;
+        this.access = access;
+        this.channelAccess = channelAccess;
+        this.calls = calls;
         this.onboarding = onboarding;
         this.events = events;
     }
@@ -309,7 +325,7 @@ class ServerService {
                 .list();
     }
 
-    // 읽는 사이에 채널이 생겨도 응답 전체가 같은 시점을 보게 한다.
+    /** 읽을 수 없는 채널은 이름, 통화 명단, 모집 글까지 모두 뺀다. 읽는 사이에 채널이 생겨도 응답 전체가 같은 시점을 보게 한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     ServerDetailResponse get(String userId, String serverId) {
         var server =
@@ -354,7 +370,7 @@ class ServerService {
                         .list()
                         .stream()
                         .collect(Collectors.groupingBy(Seat::channelId));
-        var channels =
+        var all =
                 jdbc.sql(
                                 """
                                 SELECT c.channel_id,c.category_id,c.name,c.type,r.room_id,coalesce(r.recruitment_game,r.game) AS game,r.capacity,
@@ -403,6 +419,11 @@ class ServerService {
                                     room);
                         })
                         .list();
+        var readable = channelAccess.readableChannels(userId, serverId).keySet();
+        var channels = all.stream().filter(c -> readable.contains(c.channelId())).toList();
+        // 채널이 모두 가려진 카테고리는 이름도 빼고, 원래 빈 카테고리는 그대로 보여 준다.
+        var hidden = categoryIds(all);
+        hidden.removeAll(categoryIds(channels));
         var members =
                 jdbc.sql(
                                 """
@@ -425,11 +446,19 @@ class ServerService {
         return new ServerDetailResponse(
                 server,
                 server.ownerUserId().equals(userId),
-                categories,
+                access.canManageChannels(userId, serverId),
+                categories.stream().filter(c -> !hidden.contains(c.categoryId())).toList(),
                 channels,
                 members,
                 true,
                 onboarding.get(userId, serverId));
+    }
+
+    private static Set<String> categoryIds(List<ChannelResponse> channels) {
+        return channels.stream()
+                .map(ChannelResponse::categoryId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
     @Transactional
@@ -446,6 +475,41 @@ class ServerService {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         return insertChannel(serverId, request.categoryId(), name, request.type());
+    }
+
+    @Transactional
+    UpdateChannelResponse renameChannel(
+            String userId, String channelId, UpdateChannelRequest request) {
+        access.holdChannelPermissions(channelId);
+        lockManagedChannel(userId, channelId);
+        var name = validName(request.name());
+        jdbc.sql("UPDATE channels SET name = :name WHERE channel_id = :channel")
+                .param("name", name)
+                .param("channel", channelId)
+                .update();
+        calls.rename(channelId, name);
+        return new UpdateChannelResponse(channelId, name);
+    }
+
+    /** 통화 중이면 모두 내보내고 지운다. 글, 알림과 권한 설정은 외래 키가 함께 지운다. */
+    @Transactional
+    void deleteChannel(String userId, String channelId) {
+        access.lockChannelServer(channelId);
+        lockManagedChannel(userId, channelId);
+        calls.end(channelId);
+        jdbc.sql("DELETE FROM channels WHERE channel_id = :channel")
+                .param("channel", channelId)
+                .update();
+    }
+
+    // 관리 권한이 있어도 볼 수 없는 채널은 고치지 못한다. 서버 행을 먼저 잠그고 부르면 권한 변경이나 입장이 끝난 뒤의 상태로 확인한다.
+    private void lockManagedChannel(String userId, String channelId) {
+        jdbc.sql("SELECT 1 FROM channels WHERE channel_id = :channel FOR UPDATE")
+                .param("channel", channelId)
+                .query(Integer.class)
+                .optional();
+        access.requireManageChannel(userId, channelId);
+        channelAccess.require(userId, channelId, ChannelPermission.READ);
     }
 
     // 기존 채널 관리는 관리자도 하지만 새로 만드는 일은 소유자만 한다.

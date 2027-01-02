@@ -10,6 +10,7 @@ import com.pingpong.api.common.Visibility;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.consent.Consents;
+import com.pingpong.api.server.ChannelAccess;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
@@ -272,37 +273,62 @@ class RoomRepository {
                 .list();
     }
 
-    record ChannelEntry(String name, String nickname) {}
+    record ChannelEntry(String name, String nickname, String type) {}
 
     // 빈 채널에 동시에 두 명이 들어와도 한 통화방만 만든다. 채널을 잠근 뒤 별도 쿼리에서 최신 방을 읽는다.
-    ChannelEntry lockVoiceChannel(String channelId, String userId) {
-        // 입장 대기 중 차단이 확정되면 다음 조회에서 제외한다.
-        String server =
-                db.sql(
-                                """
-                                SELECT s.server_id FROM servers s JOIN channels c USING(server_id)
-                                WHERE c.channel_id=? FOR SHARE OF s
-                                """)
-                        .param(channelId)
-                        .query(String.class)
-                        .optional()
-                        .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    ChannelEntry lockChannel(String channelId, String userId) {
         return db.sql(
                         """
                         SELECT c.name, u.nickname, c.type
                         FROM channels c JOIN server_member_access m ON m.server_id = c.server_id
                         JOIN users u ON u.user_id = m.user_id
-                        WHERE c.server_id = ? AND c.channel_id = ? AND m.user_id = ?
+                        WHERE c.channel_id = ? AND m.user_id = ?
                         FOR UPDATE OF c
                         """)
-                .params(server, channelId, userId)
-                .query((row, n) -> {
-                    if (!"voice".equals(row.getString("type")))
-                        throw new ApiException(ErrorCode.INVALID_REQUEST);
-                    return new ChannelEntry(row.getString("name"), row.getString("nickname"));
-                })
+                .params(channelId, userId)
+                .query((row, n) ->
+                        new ChannelEntry(
+                                row.getString("name"),
+                                row.getString("nickname"),
+                                row.getString("type")))
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
+    }
+
+    record VoiceCaller(ChannelAccess.Seat seat, RoomParticipant participant) {}
+
+    /** 이 서버의 음성 통화방을 모두 잠그고 통화 중인 사람을 준다. 방 안에서는 방장이 마지막이다. */
+    List<VoiceCaller> lockVoiceCallers(String serverId) {
+        // 로그아웃처럼 여러 방을 잠그는 다른 요청과 순서가 엇갈리지 않게 방 ID순으로 잠근다.
+        db.sql(
+                        """
+                        SELECT r.room_id FROM rooms r JOIN channels c ON c.channel_id = r.voice_channel_id
+                        WHERE c.server_id = ? ORDER BY r.room_id FOR UPDATE OF r
+                        """)
+                .param(serverId)
+                .query(String.class)
+                .list();
+        // 기다리는 동안 방장이 나갔을 수 있어 잠근 뒤에 명단을 읽는다.
+        return db.sql(
+                        """
+                        SELECT r.voice_channel_id, p.user_id, p.room_id, p.participant_id
+                        FROM channels c JOIN rooms r ON r.voice_channel_id = c.channel_id
+                        JOIN participants p ON p.room_id = r.room_id
+                        WHERE c.server_id = ? AND p.left_at IS NULL
+                        ORDER BY p.room_id, p.is_host, p.number
+                        """)
+                .param(serverId)
+                .query((rs, n) ->
+                        new VoiceCaller(
+                                new ChannelAccess.Seat(
+                                        rs.getString("user_id"), rs.getString("voice_channel_id")),
+                                new RoomParticipant(
+                                        rs.getString("room_id"), rs.getString("participant_id"))))
+                .list();
+    }
+
+    void rename(String roomId, String name) {
+        db.sql("UPDATE rooms SET name = ? WHERE room_id = ?").params(name, roomId).update();
     }
 
     Optional<String> activeChannelRoom(String channelId) {

@@ -2,6 +2,7 @@ import { useDisplay } from "../../shared/display/language";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../../shared/api/client";
 import { sameSettings, type PermissionSettings } from "./channelPermissionApi";
+import type { ChannelType } from "./serverApi";
 import "./channelPermissions.css";
 
 type Action = "read" | "write";
@@ -11,17 +12,25 @@ const actions = [
   ["read", "채널 읽기"],
   ["write", "메시지 쓰기"],
 ] as const;
+// 음성 채널은 볼 수 있으면 들어갈 수 있다. 접속·발언 권한은 따로 정하지 않는다.
+const voiceActions = [["read", "채널 보기와 입장"]] as const;
 const choices = [
   [false, "거부"],
   [undefined, "상속"],
   [true, "허용"],
 ] as const;
 
+const defaults = {
+  text: "모두 읽고 쓸 수 있습니다.",
+  announcement: "모두 읽을 수 있고 소유자만 쓸 수 있습니다.",
+  voice: "모두 보고 들어올 수 있습니다.",
+} satisfies Record<ChannelType, string>;
+
 // 미설정에서 첫 예외를 추가해도 다른 멤버의 읽기·쓰기까지 사라지지 않도록 기본값을 함께 저장한다.
-function effectiveRules(draft: PermissionSettings, announcement: boolean) {
+function effectiveRules(draft: PermissionSettings, type: ChannelType) {
   if (draft.configured) return draft.rules;
   return actions
-    .filter(([action]) => !announcement || action === "read")
+    .filter(([action]) => type === "text" || action === "read")
     .map(([action]) => ({ target: "everyone", action, allowed: true }));
 }
 
@@ -53,7 +62,7 @@ export function ChannelPermissionEditor({
   targets,
   owner,
   save,
-  announcement = false,
+  type = "text",
   reload,
   children,
 }: {
@@ -61,7 +70,7 @@ export function ChannelPermissionEditor({
   targets: Target[];
   owner: boolean;
   save: (next: PermissionSettings, reset: boolean) => Promise<void>;
-  announcement?: boolean;
+  type?: ChannelType;
   reload?: () => void;
   children?: ReactNode;
 }) {
@@ -73,7 +82,8 @@ export function ChannelPermissionEditor({
   const [error, setError] = useState<unknown>();
   const [reset, setReset] = useState(false);
   const blocked = busy || (!!reload && !!error);
-  const currentRules = effectiveRules(draft, announcement);
+  const currentRules = effectiveRules(draft, type);
+  const voice = type === "voice";
   const [notice, setNotice] = useState("변경 사항이 없습니다.");
   const dirty = !sameSettings(saved, draft);
   const everyoneReads = everyoneCanRead(draft);
@@ -169,17 +179,17 @@ export function ChannelPermissionEditor({
           <div className="grow">
             <p>{tr("비공개 채널")}</p>
             <p className="mut sm">
-              {!everyoneReads
-                ? tr(
-                    "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다. 비공개를 끄면 모두에게 읽기를 허용합니다.",
-                  )
-                : savedPrivate
-                  ? tr(
-                      "저장하면 모두에게 읽기를 허용합니다. 해제된 쓰기 허용은 자동 복구되지 않습니다. 개인과 역할별 예외는 그대로 적용됩니다.",
-                    )
-                  : tr(
-                      "비공개로 바꾸면 모두의 읽기를 거부하고 모두의 쓰기 허용도 해제합니다. 다시 공개해도 쓰기 허용은 자동 복구되지 않습니다.",
-                    )}
+              {tr(
+                voice
+                  ? !everyoneReads
+                    ? "소유자와 따로 허용한 역할·멤버만 보고 들어갈 수 있습니다. 통화 중인 다른 멤버는 저장하는 순간 통화에서 나갑니다."
+                    : "기본적으로 모두 보고 들어올 수 있고 개인과 역할별 예외가 우선합니다. 저장하면 들어올 수 없게 된 멤버는 통화에서 나갑니다."
+                  : !everyoneReads
+                    ? "소유자와 따로 허용한 역할·멤버만 볼 수 있습니다. 비공개를 끄면 모두에게 읽기를 허용합니다."
+                    : savedPrivate
+                      ? "저장하면 모두에게 읽기를 허용합니다. 해제된 쓰기 허용은 자동 복구되지 않습니다. 개인과 역할별 예외는 그대로 적용됩니다."
+                      : "비공개로 바꾸면 모두의 읽기를 거부하고 모두의 쓰기 허용도 해제합니다. 다시 공개해도 쓰기 허용은 자동 복구되지 않습니다.",
+              )}
             </p>
           </div>
           <button
@@ -219,7 +229,7 @@ export function ChannelPermissionEditor({
             <h2 className="h2">
               {target.name} {tr("권한")}
             </h2>
-            {actions.map(([action, label]) => (
+            {(voice ? voiceActions : actions).map(([action, label]) => (
               <div className="set" key={action}>
                 <p className="grow">{tr(label)}</p>
                 <div role="group" aria-label={tr(label)} className="seg">
@@ -266,13 +276,17 @@ export function ChannelPermissionEditor({
             </p>
             <p className="mut sm">
               {tr(
-                "적용할 규칙이 없으면 거부합니다. 읽기와 쓰기를 모두 허용해야 메시지를 쓸 수 있습니다.",
+                voice
+                  ? "적용할 규칙이 없으면 거부합니다."
+                  : "적용할 규칙이 없으면 거부합니다. 읽기와 쓰기를 모두 허용해야 메시지를 쓸 수 있습니다.",
               )}
             </p>
             {!everyoneReads && everyoneSelected && (
               <p role="status">
                 {tr(
-                  "모두의 읽기를 허용하면 비공개가 해제됩니다. 쓰기 허용은 별도로 설정하세요.",
+                  voice
+                    ? "모두의 입장을 허용하면 비공개가 해제됩니다."
+                    : "모두의 읽기를 허용하면 비공개가 해제됩니다. 쓰기 허용은 별도로 설정하세요.",
                 )}
               </p>
             )}
@@ -284,10 +298,7 @@ export function ChannelPermissionEditor({
               )}
             {!draft.configured && (
               <p role="status">
-                {tr("서버 기본 권한을 사용합니다.")}{" "}
-                {announcement
-                  ? tr("모두 읽을 수 있고 소유자만 쓸 수 있습니다.")
-                  : tr("모두 읽고 쓸 수 있습니다.")}
+                {tr("서버 기본 권한을 사용합니다.")} {tr(defaults[type])}
               </p>
             )}
           </div>

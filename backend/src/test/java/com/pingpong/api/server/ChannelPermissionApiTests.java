@@ -17,6 +17,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -202,12 +204,12 @@ class ChannelPermissionApiTests {
     }
 
     @Test
-    @DisplayName("비회원·관리자·일반 멤버와 음성·DM·없는 채널은 읽기와 쓰기를 거절한다")
+    @DisplayName("비회원·관리자·일반 멤버와 DM·없는 채널은 읽기와 쓰기를 거절한다")
     void denied() throws Exception {
         for (var body : new String[] {null, fixture("request")}) {
             call(null, PATH, body, 401);
             for (var who : List.of(member, admin, other)) call(who, PATH, body, 403);
-            for (var id : List.of("dm_104", "voice_104", "group_104", "missing"))
+            for (var id : List.of("dm_104", "group_104", "missing"))
                 call(owner, PATH.replace(CHANNEL, id), body, 403);
         }
         assertThat(get().path("configured").asBoolean()).isFalse();
@@ -367,21 +369,47 @@ class ChannelPermissionApiTests {
     }
 
     @Test
-    @DisplayName("문자 채널에 음성 규칙이 이미 있으면 조회·교체·초기화로 건드리지 않는다")
-    void preserveVoice() throws Exception {
-        var original = get();
+    @DisplayName("음성 채널은 읽기 규칙만 저장하고, 쓰기 규칙은 422로 거절하며 아무것도 바꾸지 않는다")
+    void voiceAcceptsReadOnly() throws Exception {
+        var path = PATH.replace(CHANNEL, "voice_104");
+        var original = call(owner, path, null, 200);
+        assertThat(original.path("configured").asBoolean()).isFalse();
+        var body =
+                """
+                {"operation":"replace","version":"%s","is_private":true,"rules":[
+                  {"action":"%s","audience":"role","target_id":"role_104","allowed":true}]}
+                """;
+        var version = original.path("version").asString();
+        call(owner, path, body.formatted(version, "write"), 422);
+        assertThat(call(owner, path, null, 200)).isEqualTo(original);
+
+        var saved = call(owner, path, body.formatted(version, "read"), 200);
+        assertThat(saved.path("is_private").asBoolean()).isTrue();
+        assertThat(saved.path("rules").size()).isOne();
+        assertThat(call(owner, path, null, 200)).isEqualTo(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"c_104", "voice_104"})
+    @DisplayName("접속·발언 규칙이 이미 있는 채널은 조회·교체·초기화로 건드리지 않는다")
+    void preserveVoice(String channel) throws Exception {
+        var path = PATH.replace(CHANNEL, channel);
+        var original = call(owner, path, null, 200);
         db.sql(
-                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_104','c_104',true)")
+                        "INSERT INTO channel_permission_settings(server_id,channel_id,is_private) VALUES ('s_104',?,true)")
+                .param(channel)
                 .update();
         db.sql(
-                        "INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,administrator,allowed) VALUES ('s_104','c_104','speak','member_104',false,true)")
+                        "INSERT INTO channel_permission_grants(server_id,channel_id,action,user_id,administrator,allowed) VALUES ('s_104',?,'speak','member_104',false,true)")
+                .param(channel)
                 .update();
-        call(owner, PATH, null, 403);
-        call(owner, PATH, reset(original), 403);
-        call(owner, PATH, replace(original, false), 403);
+        call(owner, path, null, 403);
+        call(owner, path, reset(original), 403);
+        call(owner, path, replace(original, false), 403);
         assertThat(
                         db.sql(
-                                        "SELECT count(*) FROM channel_permission_grants g JOIN channel_permission_settings p USING(channel_id) WHERE g.channel_id='c_104' AND g.action='speak' AND g.allowed AND p.is_private")
+                                        "SELECT count(*) FROM channel_permission_grants g JOIN channel_permission_settings p USING(channel_id) WHERE g.channel_id=? AND g.action='speak' AND g.allowed AND p.is_private")
+                                .param(channel)
                                 .query(Integer.class)
                                 .single())
                 .isOne();

@@ -46,7 +46,8 @@
 | `server` | [server](#server) | 필수 | 상철 | 현재 서버 |
 | `voice_rooms_enabled` | boolean | 선택 | 상철 | `true`이면 서버 음성방 입장과 파티 모집을 지원. 생략하면 기존 채널 방식 유지 |
 | `can_create_channel` | boolean | 필수 | 상철 | `true`일 때만 카테고리와 채널 추가 버튼을 표시. 서버가 요청마다 다시 확인 |
-| `categories` | [category](#category)[] | 필수 | 상철 | 카테고리가 없으면 `[]` |
+| `can_manage_channels` | boolean | 필수 | 상철 | `true`일 때만 채널마다 이름 바꾸기와 삭제 메뉴를 표시. 서버가 요청마다 다시 확인 |
+| `categories` | [category](#category)[] | 필수 | 상철 | 채널이 모두 가려진 카테고리는 제외. 없으면 `[]` |
 | `channels` | [channel](#channel)[] | 필수 | 상철 | 볼 수 있는 채널만 포함. 없으면 `[]` |
 | `members` | [user](chat.md#user)[] | 필수 | 영민 | 서버 멤버의 공개 정보. `status`는 아직 없음. 비밀번호 설정 여부 제외 |
 | `onboarding` | [onboarding](#onboarding) | 필수 | 상철 | 가입 규칙과 환영 글 설정 |

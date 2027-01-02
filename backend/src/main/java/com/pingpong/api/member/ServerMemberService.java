@@ -3,6 +3,7 @@ package com.pingpong.api.member;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.profile.Presence;
+import com.pingpong.api.room.ChannelCalls;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ class ServerMemberService {
     private final JdbcClient jdbc;
 
     private final ServerAccess access;
+    private final ChannelCalls calls;
     private final ServerModerationAccess moderation;
     private final Presence presence;
 
@@ -21,6 +23,7 @@ class ServerMemberService {
     ServerMemberService(
             JdbcClient jdbc,
             ServerAccess access,
+            ChannelCalls calls,
             ServerModerationAccess moderation,
             Presence presence,
             MessageModeration messages) {
@@ -29,6 +32,7 @@ class ServerMemberService {
         this.moderation = moderation;
         this.presence = presence;
         this.jdbc = jdbc;
+        this.calls = calls;
     }
 
     // 서버 행을 잠가 위임, 역할 순위와 멤버 목록이 바뀌지 않는 동안 읽는다.
@@ -140,5 +144,7 @@ class ServerMemberService {
                 .param("target", userId)
                 .param("role", roleId)
                 .update();
+        // 역할을 받아도 그 역할의 거부 규칙 때문에 못 보게 되는 채널이 있을 수 있다.
+        calls.leaveHidden(serverId);
     }
 }

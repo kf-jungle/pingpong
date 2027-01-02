@@ -1,6 +1,6 @@
 import { useDisplay } from "../../shared/display/language";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ApiError } from "../../shared/api/client";
 import { useMember } from "../account/account";
@@ -19,10 +19,7 @@ export function ChannelPermissions({ server }: { server: OpenServer | null }) {
     );
   if (server?.pending)
     return <p role="status">{t("채널을 확인하고 있습니다.")}</p>;
-  if (
-    server?.failed &&
-    (!server.owner || !server.channel || server.channel.type === "voice")
-  )
+  if (server?.failed && (!server.owner || !server.channel))
     return <ServerFailure retry={server.retry} />;
   if (server?.denied)
     return (
@@ -30,10 +27,10 @@ export function ChannelPermissions({ server }: { server: OpenServer | null }) {
         {t("이 서버에 접근할 수 없습니다.")}
       </p>
     );
-  if (!server?.channel || server.channel.type === "voice")
+  if (!server?.channel)
     return (
       <p className="web-empty" role="alert">
-        {t("서버에서 문자 또는 공지 채널을 선택해 주세요.")}
+        {t("서버에서 채널을 선택해 주세요.")}
       </p>
     );
   if (!server.owner)
@@ -87,6 +84,7 @@ function Permissions({
 }) {
   const { t } = useDisplay();
   const { channelId } = channel;
+  const client = useQueryClient();
   // 이 계정·서버·채널에서 확인한 뒤의 일시 장애만 허용한다. 새 편집기는 이전 캐시만으로 열지 않는다.
   const [confirmed, setConfirmed] = useState(!failed);
   if (!confirmed && !failed) setConfirmed(true);
@@ -135,7 +133,7 @@ function Permissions({
         initial={settings}
         targets={targets}
         owner
-        announcement={channel.type === "announcement"}
+        type={channel.type}
         reload={reload}
         save={async (next, reset) => {
           const saved = await savePermissions(
@@ -145,6 +143,8 @@ function Permissions({
             reset,
           );
           setSavedVersion(saved.version);
+          // 권한을 잃은 사람은 통화에서 나가므로 왼쪽 명단도 바로 맞춘다.
+          void client.invalidateQueries({ queryKey: ["servers"] });
         }}
       />
     </>

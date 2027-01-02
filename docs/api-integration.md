@@ -105,8 +105,8 @@
 | O | R051 | P1 | `POST /rooms/{room_id}/glossary-sets` | `glossary` | 저장한 용어집을 방에 불러오기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 방에 있던 용어 유지와 안내, 워커의 읽기 함수로 용어 반영 확인 |
 | O | R141 | P1 | `DELETE /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집 삭제 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 두 회원으로 한 번 더 묻고 지우며 불러온 용어가 남는 것 확인 |
 | O | R142 | P1 | `GET /glossary-sets/{glossary_set_id}` | `glossary` | 저장한 용어집의 용어 보기 | 1/1 로컬 Chromium·Spring·PostgreSQL·Redis, 용어집 관리 권한이 없는 서버 멤버가 안의 용어를 보는 것 확인 |
-| X | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-settings` | 채널 이름·설정 수정 | — |
-| X | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제, 채널 초대 만료 | — |
+| O | R063 | P1 | `PATCH /channels/{channel_id}` | `channel-text` | 채널 이름 변경 | [2027-01-02 로컬](architecture/server-channels.md#pp-105) 이미 열어 둔 다른 멤버의 목록에도 반영 |
+| O | R064 | P1 | `DELETE /channels/{channel_id}` | `channel-delete` | 채널 삭제 | [2027-01-02 로컬](architecture/server-channels.md#pp-105) 통화 중이던 멤버의 통화 연결이 끊기고 이유 표시 |
 | O | R067 | P1 | `POST /servers/{server_id}/clone` | `server-options` | 카테고리·채널 구성을 복사해 새 서버 생성 | [2027-01-02 로컬](architecture/server-channels.md#pp-107) 카테고리와 채널이 같은 비공개 서버가 생기고 멤버는 소유자뿐 |
 | O | R068 | P1 | `PATCH /servers/{server_id}/onboarding` | `server-options` | 이용 규칙·환영 문구 설정 | [2027-01-02 로컬](architecture/server-channels.md#pp-107) 규칙에 동의해야 가입. 가입하면 고른 채널에 환영 글이 바로 표시 |
 | O | R147 | P1 | `PUT /servers/{server_id}/rules/seen` | `server-options` | 서버 규칙을 읽었다고 저장 | [2027-01-02 로컬](architecture/server-channels.md#pp-107) 규칙을 열면 빨간 점이 사라지고 새로 고쳐도 유지 |
@@ -178,8 +178,8 @@
 | X | R139 | P0 | `GET /room-invites/{invite_id}/status` | `dm` | 최신 초대 상태 | PP-42 연동 경로 제안 |
 | X | R140 | P0 | `POST /room-invites/{invite_id}/resolve` | `dm` | 수신자 확인 후 입장 코드 교환 | PP-42 연동 경로 제안 |
 | X | R039 | P1 | `GET /admin/usage` | 운영 지표 | 통역 처리량·AI 비용 조회 | — |
-| O | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 조회 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 문자·공지 조회, 비소유자 403과 기본 비활성 501 확인. 운영 비활성 |
-| O | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지 채널 권한 교체·초기화 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 개인 쓰기 거절·복구, 두 창의 409 재조회와 비공개 초기화 확인. 운영 비활성 |
+| O | R065 | P1 | `GET /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지·음성 채널 권한 조회 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 문자·공지 조회, 비소유자 403과 기본 비활성 501 확인. 운영 비활성 음성 채널은 [PP-105](architecture/server-channels.md#pp-105)에서 확인 |
+| O | R066 | P1 | `PUT /channels/{channel_id}/permissions` | `channel-settings` | 문자·공지·음성 채널 권한 교체·초기화 (기본 비활성) | 2027-01-02 로컬 Chromium·Spring 격리 시험에서 개인 쓰기 거절·복구, 두 창의 409 재조회와 비공개 초기화 확인. 운영 비활성 음성 채널은 [PP-105](architecture/server-channels.md#pp-105)에서 확인 |
 | O | R072 | P1 | `GET /servers/{server_id}/members` | `members` | 멤버 목록 (역할 포함) | 2026-12-30 로컬 Chromium·Spring, 테스트 세션으로 목록·재접속 및 401·403 확인 / 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 순위별 배정 목록 |
 | O | R073 | P1 | `GET /servers/{server_id}/roles` | `roles` | 역할 목록 | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 목록 200·탈퇴 후 403 및 재시도. 1/2 메시지 관리 위임은 소유자에게만 표시 |
 | O | R074 | P1 | `POST /servers/{server_id}/roles` | `roles` | 역할 생성 (이름, 색상, 권한) | 2026-12-31 로컬 Chromium → Spring MockMvc → PostgreSQL, 테스트 회원으로 생성 201·소유자 변경 후 403. 1/2 메시지 관리 기본 해제·명시적 부여 확인 |

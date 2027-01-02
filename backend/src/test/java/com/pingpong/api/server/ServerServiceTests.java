@@ -347,6 +347,7 @@ class ServerServiceTests {
             assertThat(read(list)).isEqualTo(json.readTree(contract("list.response")));
             var expected = (ObjectNode) json.readTree(contract("detail.response"));
             expected.put("can_create_channel", user.equals("u_1"));
+            expected.put("can_manage_channels", user.equals("u_1"));
             if (user.equals("u_2")) {
                 ((ObjectNode) expected.get("onboarding"))
                         .put("can_edit", false)

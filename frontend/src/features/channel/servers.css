@@ -41,6 +41,37 @@
 .web .web-grid .server-tree li a.sy-item {
   min-height: 38px;
 }
+.channel-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.web .web-grid .server-tree .channel-row > a.sy-item {
+  flex: 1;
+  min-width: 0;
+}
+/* 목록이 스크롤돼도 누른 채널 바로 아래에 붙어 다닌다. 공용 메뉴의 최대 높이는 사이드바를 기준으로 해서 여기서는 0이 된다. */
+.sc.v2 .sy-side .channel-row > .channel-menu {
+  max-height: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: auto;
+  z-index: 5;
+  width: 180px;
+}
+.sc.v2 .channel-menu .channel-remove {
+  color: #b22235;
+}
+.channel-delete .room-actions button[type="submit"] {
+  background: #c52842;
+}
+.channel-delete .room-actions button[type="submit"]:hover {
+  background: #9c172d;
+}
+.channel-delete .room-actions button[type="submit"]:disabled {
+  cursor: default;
+}
 .web .server-tree .sy-item .channel-languages {
   display: block;
   color: var(--mu);

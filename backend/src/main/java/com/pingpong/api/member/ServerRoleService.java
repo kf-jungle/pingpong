@@ -2,6 +2,7 @@ package com.pingpong.api.member;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.room.ChannelCalls;
 import java.util.EnumSet;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,11 +31,17 @@ class ServerRoleService {
     private final ServerRoleDelegations delegations;
     private final JdbcClient jdbc;
     private final ServerAccess access;
+    private final ChannelCalls calls;
 
-    ServerRoleService(JdbcClient jdbc, ServerAccess access, ServerRoleDelegations delegations) {
+    ServerRoleService(
+            JdbcClient jdbc,
+            ServerAccess access,
+            ChannelCalls calls,
+            ServerRoleDelegations delegations) {
         this.delegations = delegations;
         this.jdbc = jdbc;
         this.access = access;
+        this.calls = calls;
     }
 
     @Transactional
@@ -196,5 +203,6 @@ class ServerRoleService {
                 .param("server", serverId)
                 .param("previous", previous)
                 .update();
+        calls.leaveHidden(serverId);
     }
 }
