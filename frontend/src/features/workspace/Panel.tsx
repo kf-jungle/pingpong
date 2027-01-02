@@ -19,6 +19,24 @@ export function Panel({
   const current = useSession((s) => s.current);
   if (id === "friends" || id === "friend-requests")
     return <FriendPanel requests={id === "friend-requests"} />;
+  if (id === "report")
+    return (
+      <div className="pg-s web-content">
+        <div className="web-empty">
+          <p>신고할 메시지나 회원 옆의 깃발 버튼을 눌러 주세요.</p>
+          <p>
+            서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
+            신고’를 선택할 수 있어요.
+          </p>
+          <Link
+            className="btn"
+            to={current ? "/rooms/current" : "/screens/home"}
+          >
+            {current ? "방으로 돌아가기" : "홈으로 돌아가기"}
+          </Link>
+        </div>
+      </div>
+    );
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   if (id === "server-invites") return <ServerInvites />;
