@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   AtSign,
@@ -56,10 +63,13 @@ export function ChannelChat({
   nav,
   mentionsOnly,
   showAll,
+  closed,
 }: {
   nav: Navigation;
   mentionsOnly: boolean;
   showAll: () => void;
+  /** 내가 차단한 상대처럼 이유를 아는 DM은 입력창 대신 이 안내를 보인다. */
+  closed?: ReactNode;
 }) {
   const member = useMember();
   const { query, channel: selected, channelId: id } = nav;
@@ -76,6 +86,7 @@ export function ChannelChat({
           channel={id}
           mentionsOnly={false}
           showAll={showAll}
+          closed={closed}
         />
       </section>
     );
@@ -124,6 +135,7 @@ type Props = {
   self: string;
   mentionsOnly: boolean;
   showAll: () => void;
+  closed?: ReactNode;
 };
 const time = new Intl.DateTimeFormat("ko-KR", {
   month: "numeric",
@@ -135,7 +147,7 @@ const todayTime = new Intl.DateTimeFormat("ko-KR", {
   hour: "numeric",
   minute: "2-digit",
 });
-function MessageTime({ value }: { value: string }) {
+export function MessageTime({ value }: { value: string }) {
   const date = new Date(value);
   const today = date.toDateString() === new Date().toDateString();
   return (
@@ -161,6 +173,7 @@ function Timeline({
   self,
   mentionsOnly,
   showAll,
+  closed,
 }: Props) {
   const history = useInfiniteQuery({
     queryKey: [server ? "messages" : "direct-messages", user, channel],
@@ -175,7 +188,7 @@ function Timeline({
   });
   const writable = server
     ? channelWritable
-    : history.data?.pages[0]?.directCanWrite === true;
+    : !closed && history.data?.pages[0]?.directCanWrite === true;
   const roster = useQuery({
     queryKey: ["chat-members", user, server],
     queryFn: server ? ({ signal }) => listMembers(server, signal) : skipToken,
@@ -240,14 +253,16 @@ function Timeline({
       setLive((old) => mergeMessages(old, [m]));
       discard(item.id);
     } catch (error) {
-      const reason =
-        error instanceof ApiError && error.status === 403
-          ? server
-            ? "이 채널에 쓸 권한이 없어요."
-            : "이 대화에 메시지를 보낼 수 없어요."
-          : error instanceof ApiError && error.status === 422
-            ? "내용을 확인하고 다시 보내 주세요."
-            : "전송에 실패했어요.";
+      const denied = error instanceof ApiError && error.status === 403;
+      // 상대가 차단했거나 내가 나간 대화다. 다시 읽어 입력창이나 대화를 닫는다.
+      if (denied && !server) void history.refetch();
+      const reason = denied
+        ? server
+          ? "이 채널에 쓸 권한이 없어요."
+          : "이 대화에 메시지를 보낼 수 없어요."
+        : error instanceof ApiError && error.status === 422
+          ? "내용을 확인하고 다시 보내 주세요."
+          : "전송에 실패했어요.";
       setOutgoing((items) =>
         items.map((old) =>
           old.id === item.id ? { ...old, error: reason } : old,
@@ -457,6 +472,8 @@ function Timeline({
           change={change}
           send={send}
         />
+      ) : closed ? (
+        closed
       ) : server || history.data ? (
         <p className="chat-readonly">
           <LockKeyhole size={15} aria-hidden="true" />

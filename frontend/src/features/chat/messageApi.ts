@@ -21,7 +21,7 @@ const roomInvite = z
   }));
 export type RoomInvite = z.infer<typeof roomInvite>;
 
-const message = z
+export const message = z
   .object({
     channel_id: memberPathId,
     message_id: memberPathId,
@@ -43,19 +43,25 @@ const message = z
     nickname: v.author.nickname,
     createdAt: v.created_at,
   }));
-export type ChatMessage = z.infer<typeof message>;
+export type ChatMessage = z.infer<typeof message> & {
+  // 개인 소켓이 서버 채널과 구분해 준 1:1·그룹 대화의 글이다.
+  direct?: boolean;
+  group?: boolean;
+};
 const created = z.object({
   type: z.literal("message.created"),
-  data: z.object({ message, channel_type: z.literal("direct").optional() }),
+  data: z.object({
+    message,
+    channel_type: z.enum(["direct", "group"]).optional(),
+  }),
 });
-export function parseCreated(event: unknown) {
+export function parseCreated(event: unknown): ChatMessage | undefined {
   const data = created.safeParse(event).data?.data;
   if (!data) return;
   return {
     ...data.message,
-    ...(data.channel_type === "direct" || data.message.roomInvite
-      ? { direct: true }
-      : {}),
+    ...(data.channel_type || data.message.roomInvite ? { direct: true } : {}),
+    ...(data.channel_type === "group" ? { group: true } : {}),
   };
 }
 const api = createApi((path, init) =>

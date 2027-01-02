@@ -27,6 +27,11 @@ import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
 import { ChannelPanel } from "../channel/ChannelPanel";
 import { ChannelChat, ChatTools } from "../chat/ChannelChat";
+import { dmTitle } from "../dm/dmApi";
+import { RecentDms } from "../dm/DmList";
+import { BlockedNotice, DmNotice, DmTools } from "../dm/DmTools";
+import { useDm } from "../dm/useDms";
+import { useBlocks } from "../friends/blockApi";
 import { useChatTarget } from "./serverRooms";
 import { AudioLines } from "lucide-react";
 import { Recruitment } from "../party/Recruitment";
@@ -105,9 +110,19 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
   const [mentionsFor, setMentionsFor] = useState<string | null>(null);
   const mentionsOnly = !!channel && mentionsFor === channel.channelId;
   if (mentionsFor && !mentionsOnly) setMentionsFor(null);
+  const dm = useDm(navigation.direct ? navigation.channelId : null);
+  const blocks = useBlocks(dm?.type === "direct");
+  const blocked =
+    dm?.type === "direct"
+      ? blocks.data?.items.find((person) =>
+          dm.members.some((m) => m.userId === person.userId),
+        )
+      : undefined;
   const heading = channelPage
     ? (server?.channel?.name ?? server?.name ?? title)
-    : title;
+    : dm && member
+      ? dmTitle(dm, member.userId)
+      : title;
   const board = id === "party-board" && !!server;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
@@ -233,11 +248,31 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     </Link>
                   ))}
                   <h3>개인 대화</h3>
-                  <Link className="sy-item" to="/screens/dm">
+                  {member && (
+                    <RecentDms
+                      userId={member.userId}
+                      currentId={
+                        navigation.direct ? navigation.channelId : null
+                      }
+                      onSelect={() => setPhoneFolded(true)}
+                    />
+                  )}
+                  <Link
+                    className="sy-item"
+                    to="/screens/dm"
+                    aria-current={
+                      id === "dm" && !navigation.direct ? "page" : undefined
+                    }
+                    onClick={() => setPhoneFolded(true)}
+                  >
                     <MessageSquare className="ic" />
-                    메시지
+                    모든 대화
                   </Link>
-                  <Link className="sy-item" to="/screens/dm-group">
+                  <Link
+                    className="sy-item"
+                    to="/screens/dm-group"
+                    aria-current={id === "dm-group" ? "page" : undefined}
+                  >
                     <Users className="ic" />
                     그룹 대화 만들기
                   </Link>
@@ -378,6 +413,13 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                       }
                     />
                   )}
+                  {dm && member && (
+                    <DmTools
+                      key={dm.channelId}
+                      dm={dm}
+                      userId={member.userId}
+                    />
+                  )}
                   <Link className="ib" aria-label="친구" to="/screens/friends">
                     <Users size={20} />
                   </Link>
@@ -387,7 +429,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                     title="알림 설정"
                     to="/screens/set-notify"
                   >
-                    {chat ? <Settings2 size={19} /> : <Bell size={20} />}
+                    {chat || dm ? <Settings2 size={19} /> : <Bell size={20} />}
                   </Link>
                   <Link
                     className="ib"
@@ -424,11 +466,12 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 />
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
-              ) : chat || navigation.direct ? (
+              ) : chat || (navigation.direct && member) ? (
                 <ChannelChat
                   nav={navigation}
                   mentionsOnly={mentionsOnly}
                   showAll={() => setMentionsFor(null)}
+                  closed={blocked && <BlockedNotice person={blocked} />}
                 />
               ) : server && channelPage ? (
                 <ChannelPanel {...server} />
@@ -438,6 +481,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   serverId={server?.serverId}
                 />
               )}
+              <DmNotice />
             </main>
           </div>
         </section>

@@ -14,14 +14,13 @@ import {
   ChevronDown,
   MessageSquareDot,
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
   preferences,
   inherited,
   type Preferences,
   type Target,
-  type Change,
 } from "./notifications";
 import {
   desktopEnabled,
@@ -32,7 +31,10 @@ import {
 import "./notifications.css";
 
 import type { listMembers } from "../moderation/memberApi";
-import { usePreferences } from "./usePreferences";
+import { dmPath } from "../dm/dmApi";
+import { receiveDm, refreshDms } from "../dm/useDms";
+import { subscribeMessages } from "../chat/messageApi";
+import { usePreferences, useSettingsEditor } from "./usePreferences";
 function permission() {
   return typeof Notification === "undefined"
     ? "unsupported"
@@ -74,13 +76,11 @@ function Permission({ user }: { user: string }) {
     </aside>
   );
 }
-const directPath = (channel: string) =>
-  "/screens/dm?channel_id=" + encodeURIComponent(channel);
 
 export function NotificationCenter() {
   const navigate = useNavigate();
   const openDirect = useEffectEvent((id: string) => {
-    void navigate(directPath(id));
+    void navigate(dmPath(id));
   });
   const { query, member } = usePreferences();
   const client = useQueryClient();
@@ -125,11 +125,15 @@ export function NotificationCenter() {
         return roster?.members.find((m) => m.userId === id)?.nickname;
       },
       (channel) => openDirect(channel),
-      () =>
-        void client.invalidateQueries({ queryKey: ["direct-messages", user] }),
+      (channel) => void refreshDms(client, user, channel),
     );
+    const unsubscribe = subscribeMessages((owner, _, items) => {
+      if (owner !== user) return;
+      for (const item of items) if (item.direct) receiveDm(client, user, item);
+    });
     return () => {
       stop();
+      unsubscribe();
       window.removeEventListener("storage", sync);
     };
   }, [client, user, nickname]);
@@ -149,7 +153,7 @@ export function NotificationCenter() {
             {toast.title && <strong>{toast.title}</strong>}
             {toast.directChannel ? (
               <Link
-                to={directPath(toast.directChannel)}
+                to={dmPath(toast.directChannel)}
                 onClick={() => setToast(null)}
               >
                 {toast.body}
@@ -389,30 +393,6 @@ function Device({ user }: { user: string }) {
       )}
     </>
   );
-}
-function useSettingsEditor() {
-  const { member, query, key } = usePreferences();
-  const client = useQueryClient();
-  const p = query.data;
-  const save = useMutation({
-    mutationFn: async (change: Change) => {
-      await client.cancelQueries({ queryKey: key });
-      return preferences(change);
-    },
-    onSuccess: (data) => {
-      if (data.userId !== p?.userId) return;
-      client.setQueryData(key, data);
-      try {
-        localStorage.setItem(
-          deviceKey(data.userId) + ":updated",
-          String(Date.now()),
-        );
-      } catch {
-        return;
-      }
-    },
-  });
-  return { member, query, p, save };
 }
 
 export function ChannelNotifications({ target }: { target: Target }) {
