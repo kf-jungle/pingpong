@@ -7,6 +7,26 @@
   color: var(--mu);
   font-size: 14px;
 }
+.channel-chat .plan-tools:empty {
+  display: none;
+}
+.plan-bottom {
+  display: flex;
+  align-items: center;
+  margin-top: -8px;
+  color: var(--mu);
+  font-size: 12px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plan-bottom .chat-keys {
+  font-size: inherit;
+}
+.plan-bottom button.plan-history {
+  margin-left: auto;
+  padding: 5px 6px;
+  font-size: 13px;
+}
 .plan-tools button[role="status"] {
   margin-right: auto;
   color: var(--ac);
@@ -38,7 +58,7 @@
 }
 .chat-plan header,
 .chat-plan footer,
-.chat-plan .plan-row {
+.chat-plan .plan-attachments {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -92,7 +112,7 @@
   min-height: 78px;
 }
 .chat-plan :is(input, button, textarea, select):focus-visible,
-.chat-plan .plan-picker:focus-within {
+.chat-plan .plan-picker label:focus-within {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
 }
@@ -105,30 +125,138 @@
 .chat-plan footer {
   justify-content: flex-end;
 }
-.chat-plan .plan-row button,
-.chat-plan .plan-picker {
-  display: inline-flex;
+.chat-plan .plan-editor {
+  gap: 21px;
+}
+.plan-message {
+  min-width: 0;
   position: relative;
+}
+.plan-message > label {
+  display: block;
+  margin-bottom: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plan-input {
+  border: 1px solid var(--l2);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.plan-input:has(textarea:focus-visible) {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.chat-plan .plan-input textarea {
+  resize: none;
+  min-height: 78px;
+  padding-bottom: 4px;
+  border: none;
+  outline: none;
+}
+.chat-plan .plan-attachments {
+  margin: 0 8px 5px;
+  position: relative;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  min-height: 36px;
+}
+.chat-plan .plan-attachments button,
+.chat-plan .plan-picker button,
+.chat-plan .plan-picker label {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   font: 500 13px var(--f);
-  min-height: 38px;
-  border-radius: 8px;
-  gap: 6px;
-  padding: 6px 10px;
+  white-space: nowrap;
+  min-height: 32px;
+  padding: 4px 7px;
+  color: var(--mu);
   cursor: pointer;
+  border-radius: 6px;
+  flex: none;
+}
+.chat-plan .plan-attachments button:focus-visible {
+  outline-offset: -2px;
+}
+.chat-plan .plan-attachments button:not(.plan-add),
+.chat-plan .plan-picker label:hover {
   background: var(--hv);
+}
+.plan-attachments span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.chat-plan .plan-add[aria-expanded="true"] {
+  color: var(--ac);
+  background: var(--sb);
+}
+.chat-plan .plan-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 8px;
+}
+.chat-plan .plan-picker label {
+  position: relative;
 }
 .chat-plan .plan-picker input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
+  height: 100%;
+  padding: 0;
 }
-.chat-plan .plan-row button[aria-pressed="true"] {
-  background: var(--sb);
+.chat-plan .plan-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.34fr;
+  gap: 12px;
+}
+.plan-clock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.plan-clock span {
+  grid-column: 1/-1;
+}
+.chat-plan .plan-fields select {
+  height: 43px;
+  padding: 0 6px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.chat-plan .plan-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px -6px;
+  flex-wrap: wrap;
+}
+.chat-plan .plan-quick button {
+  font-size: 13px;
   color: var(--ah);
-  box-shadow: inset 0 0 0 1px var(--ac);
+  padding: 5px 6px;
+}
+.chat-plan .plan-editor footer {
+  border-top: 1px solid var(--ln);
+  padding-top: 16px;
+}
+@media (max-width: 470px) {
+  .chat-plan .plan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-plan .plan-fields select {
+    padding: 0 10px;
+  }
 }
 .chat-plan button.plan-primary {
   padding: 10px 16px;

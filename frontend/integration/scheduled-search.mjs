@@ -48,11 +48,29 @@ try {
   await page.getByLabel("메시지 입력", { exact: true }).fill("연습 경기 일정");
   await page.screenshot({ path: dir + "/after.png" });
   await button(page, "예약 전송").click();
-  await button(page, "최고 스티커").click();
+  await expect(button(page, "스티커")).toHaveCount(0);
+  const period = page.getByLabel("오전 또는 오후");
+  const hour = page.getByLabel("시", { exact: true });
+  const minute = page.getByLabel("분", { exact: true });
+  await page.getByLabel("발송 날짜").selectOption({ index: 0 });
+  await period.selectOption("0");
+  await hour.selectOption("12");
+  await minute.selectOption("0");
+  await button(page, "예약하기").click();
+  await expect(page.getByText(/미래 시각/)).toBeVisible();
+  await button(page, "내일 오전 9시").click();
+  await expect(page.getByText(/미래 시각/)).toHaveCount(0);
+  await expect(hour).toHaveValue("9");
+  await period.selectOption("12");
+  await hour.selectOption("7");
+  await minute.selectOption("37");
+  await button(page, "첨부").click();
+  await button(page, "스티커").click();
   await page.screenshot({ path: dir + "/schedule.png" });
   await page.route("**/api/v1/files", (route) =>
     route.fulfill({ status: 501, json: { code: "NOT_IMPLEMENTED" } }),
   );
+  await button(page, "첨부").click();
   await page.locator("dialog input[type=file]").setInputFiles({
     name: "note.txt",
     mimeType: "text/plain",
@@ -66,11 +84,17 @@ try {
   await expect(peer.getByText("연습 경기 일정")).toHaveCount(0);
   await button(page, "내 예약").click();
   await button(page, "수정").click();
+  await expect(period).toHaveValue("12");
+  await expect(hour).toHaveValue("7");
+  await expect(minute).toHaveValue("37");
+  await hour.selectOption("12");
+  await minute.selectOption("5");
   await page
     .getByLabel("예약 메시지", { exact: true })
     .fill("수정된 경기 일정");
   await button(page, "수정 저장").click();
   await expect(page.getByText("수정된 경기 일정")).toBeVisible();
+  await expect(page.locator("dialog section")).toContainText("오후 12:05");
   await button(page, "예약 취소").click();
   await button(page, "취소 확정").click();
   await expect(page.getByText("대기 중인 예약이 없어요.")).toBeVisible();

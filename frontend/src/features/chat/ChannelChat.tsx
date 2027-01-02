@@ -73,12 +73,14 @@ export function ChatTools({
   );
 }
 export function ChannelChat({
+  searchSlot,
   title,
   nav,
   mentionsOnly,
   showAll,
   closed,
 }: {
+  searchSlot?: HTMLElement | null;
   title?: string;
   nav: Navigation;
   mentionsOnly: boolean;
@@ -95,6 +97,7 @@ export function ChannelChat({
     return (
       <section className="channel-chat" aria-label="개인 대화">
         <Timeline
+          searchSlot={searchSlot}
           key={JSON.stringify([member.userId, id])}
           title={title ?? "현재 대화"}
           user={member.userId}
@@ -130,6 +133,7 @@ export function ChannelChat({
   return (
     <section className="channel-chat" aria-label="채널 대화">
       <Timeline
+        searchSlot={searchSlot}
         key={JSON.stringify([p.userId, id])}
         mentionsOnly={mentionsOnly}
         showAll={showAll}
@@ -145,6 +149,7 @@ export function ChannelChat({
 }
 
 type Props = {
+  searchSlot?: HTMLElement | null;
   title: string;
   user: string;
   channel: string;
@@ -184,6 +189,7 @@ type Outgoing = {
 };
 
 function Timeline({
+  searchSlot,
   title,
   channel,
   server,
@@ -511,13 +517,8 @@ function Timeline({
             최신 글로
           </button>
         )}
-        <MySchedules
-          user={user}
-          title={title}
-          channel={channel}
-          names={names}
-        />
         <MessageFinder
+          searchSlot={searchSlot}
           user={user}
           channel={channel}
           server={server}
@@ -753,6 +754,17 @@ function Timeline({
             : "이 대화에 메시지를 보낼 수 없어요."}
         </p>
       ) : null}
+      <div className="plan-bottom">
+        {writable && messageBody(draft).length <= 4000 && (
+          <small className="chat-keys">Enter 전송 · Shift + Enter 줄바꿈</small>
+        )}
+        <MySchedules
+          user={user}
+          title={title}
+          channel={channel}
+          names={names}
+        />
+      </div>
     </>
   );
 }

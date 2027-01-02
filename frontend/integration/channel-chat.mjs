@@ -376,7 +376,13 @@ try {
   await expect(old.getByRole("alert")).toContainText("변경하지 못했어요");
   await expect(old.getByRole("textbox")).toHaveValue("재접속 수정 완료");
   await old.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(bubbles(a, "재접속 수정 완료")).toHaveCount(1);
+  // 수정창의 입력값도 검색에 걸린다. 저장이 끝나고 초점이 돌아온 뒤 다음 글의 메뉴를 연다.
+  const edited = bubbles(a, "재접속 수정 완료");
+  await expect(edited).toHaveCount(1);
+  await expect(edited.locator("p")).toHaveText("재접속 수정 완료");
+  await expect(
+    edited.getByRole("button", { name: "메시지 작업" }),
+  ).toBeFocused();
   const removed = bubbles(a, "재접속 삭제 대상");
   await removed.getByRole("button", { name: "메시지 작업" }).click();
   await removed.getByRole("button", { name: "삭제", exact: true }).click();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import { CalendarClock, Clock3, Paperclip, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
@@ -13,8 +13,13 @@ import {
 } from "./planningApi";
 import { draftFromMessage, messageBody, updateDraft } from "./mentionDraft";
 const assets = [
-  { id: "gif_bounce", src: "/chat/bounce.gif", label: "통통 GIF" },
-  { id: "sticker_nice", src: "/chat/nice.svg", label: "최고 스티커" },
+  { id: "gif_bounce", src: "/chat/bounce.gif", label: "GIF", alt: "통통 GIF" },
+  {
+    id: "sticker_nice",
+    src: "/chat/nice.svg",
+    label: "스티커",
+    alt: "최고 스티커",
+  },
 ];
 const clock = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",
@@ -33,11 +38,107 @@ function next(minutes: number) {
   } else now.setMinutes(now.getMinutes() + minutes);
   return localInput(now);
 }
+const dayLabel = new Intl.DateTimeFormat("ko-KR", {
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+const zoneLabel = new Intl.DateTimeFormat("ko-KR", { timeZoneName: "long" });
+const two = (n: number) => String(n).padStart(2, "0");
+
+function ScheduleTime({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [day, time] = value.split("T");
+  const [hour, minute] = time.split(":").map(Number);
+  const period = hour >= 12 ? 12 : 0;
+  const changeTime = (h: number, m: number) =>
+    onChange(day + "T" + two(h) + ":" + two(m));
+  const now = new Date();
+  const zone = zoneLabel
+    .formatToParts(new Date(value))
+    .find((part) => part.type === "timeZoneName")?.value;
+  return (
+    <div className="plan-timing">
+      <div className="plan-fields">
+        <label>
+          발송 날짜
+          <select
+            value={day}
+            onChange={(e) => onChange(e.target.value + "T" + time)}
+          >
+            {Array.from({ length: 31 }, (_, i) => {
+              const d = new Date(now);
+              d.setHours(12, 0, 0, 0);
+              d.setDate(now.getDate() + i);
+              const key = localInput(d).slice(0, 10);
+              return (
+                <option key={key} value={key}>
+                  {i === 0 ? "오늘, " : i === 1 ? "내일, " : ""}
+                  {dayLabel.format(d)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <div className="plan-clock" role="group" aria-label="발송 시간">
+          <span>발송 시간</span>
+          <select
+            aria-label="오전 또는 오후"
+            value={period}
+            onChange={(e) =>
+              changeTime(Number(e.target.value) + (hour % 12), minute)
+            }
+          >
+            <option value={0}>오전</option>
+            <option value={12}>오후</option>
+          </select>
+          <select
+            aria-label="시"
+            value={hour % 12 || 12}
+            onChange={(e) =>
+              changeTime(period + (Number(e.target.value) % 12), minute)
+            }
+          >
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i} value={i + 1}>
+                {i + 1}시
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="분"
+            value={minute}
+            onChange={(e) => changeTime(hour, Number(e.target.value))}
+          >
+            {Array.from({ length: 60 }, (_, i) => (
+              <option key={i} value={i}>
+                {two(i)}분
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="plan-quick">
+        {[10, 60, 0].map((n, i) => (
+          <button key={n} type="button" onClick={() => onChange(next(n))}>
+            {["10분 뒤", "1시간 뒤", "내일 오전 9시"][i]}
+          </button>
+        ))}
+      </div>
+      <small>{zone} 기준으로 전송됩니다.</small>
+    </div>
+  );
+}
 export function Attachment({ file }: { file: { id: string; name: string } }) {
   const builtin = assets.find((a) => a.id === file.id);
   const [error, setError] = useState(false);
   if (builtin)
-    return <img className="plan-media" src={builtin.src} alt={builtin.label} />;
+    return <img className="plan-media" src={builtin.src} alt={builtin.alt} />;
   return (
     <button
       type="button"
@@ -77,12 +178,14 @@ export function ScheduleEditor({
   close,
   done,
 }: EditorProps) {
+  const editor = useId();
   const [draft, change] = useState(() => draftFromMessage(initial, names));
   const [at, time] = useState(() =>
     prior?.state === "pending" ? localInput(new Date(prior.at)) : next(10),
   );
   const [requestId] = useState(() => crypto.randomUUID());
   const [files, setFiles] = useState(() => prior?.files ?? []);
+  const [picking, pick] = useState(false);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [problem, warn] = useState("");
   const [saving, save] = useState(false);
@@ -166,54 +269,99 @@ export function ScheduleEditor({
           void submit();
         }}
       >
-        <fieldset disabled={saving}>
-          <label>
-            {title}
-            <textarea
-              aria-label="예약 메시지"
-              rows={3}
-              value={draft.text}
-              maxLength={4000}
-              placeholder="예약할 메시지를 입력하세요"
-              onChange={(e) =>
-                change(
-                  updateDraft(draft, e.target.value, e.target.selectionStart),
-                )
-              }
-            />
-          </label>
-          <div className="plan-row">
-            {assets.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                aria-pressed={files.includes(a.id)}
-                onClick={() =>
-                  setFiles((old) =>
-                    old.includes(a.id)
-                      ? old.filter((id) => id !== a.id)
-                      : [...old, a.id],
+        <fieldset disabled={saving} className="plan-editor">
+          <div className="plan-message">
+            <label htmlFor={editor}>{title}</label>
+            <div className="plan-input">
+              <textarea
+                id={editor}
+                aria-label="예약 메시지"
+                rows={3}
+                value={draft.text}
+                maxLength={4000}
+                placeholder="예약할 메시지를 입력하세요"
+                onChange={(e) =>
+                  change(
+                    updateDraft(draft, e.target.value, e.target.selectionStart),
                   )
                 }
-              >
-                <img width="25" alt="" src={a.src} />
-                {a.label}
-              </button>
-            ))}
-            <label className="plan-picker">
-              <Paperclip size={15} />
-              파일 첨부
-              <input
-                aria-label="파일 첨부"
-                type="file"
-                disabled={uploading || files.length >= 10}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void attach(f);
-                  e.target.value = "";
-                }}
               />
-            </label>
+              <div className="plan-attachments">
+                <button
+                  type="button"
+                  className="plan-add"
+                  aria-label="첨부"
+                  aria-expanded={picking}
+                  onClick={() => pick(!picking)}
+                >
+                  <Paperclip size={16} /> 첨부
+                </button>
+                {files.map((id, i) => {
+                  const asset = assets.find((a) => a.id === id);
+                  const label =
+                    asset?.label ?? labels[id] ?? "첨부파일 " + (i + 1);
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      aria-label={label + " 삭제"}
+                      title={label + " 삭제"}
+                      onClick={() => setFiles(files.filter((f) => f !== id))}
+                    >
+                      {asset ? (
+                        <img
+                          width="24"
+                          height="24"
+                          src={asset.src}
+                          alt={asset.alt}
+                        />
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                      <X size={14} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {picking && (
+              <div className="plan-picker" role="group" aria-label="첨부 선택">
+                <label>
+                  <Paperclip size={16} />
+                  파일 첨부
+                  <input
+                    aria-label="파일 첨부"
+                    type="file"
+                    disabled={uploading || files.length >= 10}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        pick(false);
+                        void attach(f);
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {assets.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-label={a.label}
+                    disabled={
+                      uploading || files.length >= 10 || files.includes(a.id)
+                    }
+                    onClick={() => {
+                      setFiles([...files, a.id]);
+                      pick(false);
+                    }}
+                  >
+                    <img width="20" height="20" alt="" src={a.src} />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {uploading && (
             <small role="status">파일을 업로드하고 확인하는 중이에요.</small>
@@ -226,39 +374,14 @@ export function ScheduleEditor({
               </button>
             </div>
           )}
-          {files
-            .filter((id) => !assets.some((a) => a.id === id))
-            .map((id, i) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFiles(files.filter((f) => f !== id))}
-              >
-                {labels[id] ?? "첨부파일 " + (i + 1)} <X size={14} />
-              </button>
-            ))}
-          <div className="plan-row">
-            {[10, 60, 0].map((n, i) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={at === next(n)}
-                onClick={() => time(next(n))}
-              >
-                {["10분 뒤", "1시간 뒤", "내일 오전 9시"][i]}
-              </button>
-            ))}
-          </div>
-          <label>
-            발송 일시 · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            <input
-              type="datetime-local"
-              required
-              value={at}
-              onChange={(e) => time(e.target.value)}
-            />
-          </label>
-          <small>앱을 종료해도 예약한 시각에 전송됩니다.</small>
+          <ScheduleTime
+            value={at}
+            onChange={(value) => {
+              time(value);
+              warn("");
+              pick(false);
+            }}
+          />
           {problem && <p role="alert">{problem}</p>}
           <footer>
             <button type="button" onClick={close}>
@@ -314,6 +437,7 @@ export function MySchedules({
     <>
       <button
         type="button"
+        className="plan-history"
         title="내 예약"
         aria-label="내 예약"
         onClick={() => {
@@ -322,7 +446,7 @@ export function MySchedules({
           ask(undefined);
         }}
       >
-        <CalendarClock size={17} />내 예약
+        <CalendarClock size={14} />내 예약
       </button>
       {editing ? (
         <ScheduleEditor

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -15,19 +16,24 @@ function dayBoundary(day: string, end = false) {
 }
 
 type Source = { user: string; channel: string; server?: string };
-export function MessageFinder(props: Source & { showAll: () => void }) {
+export function MessageFinder({
+  searchSlot,
+  ...props
+}: Source & { showAll: () => void; searchSlot?: HTMLElement | null }) {
   const [open, setOpen] = useState(false);
+  const trigger = (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      aria-label="메시지 검색"
+      title="메시지 검색"
+    >
+      <Search size={19} />
+    </button>
+  );
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="메시지 검색"
-        title="메시지 검색"
-      >
-        <Search size={17} />
-        메시지 검색
-      </button>
+      {searchSlot ? createPortal(trigger, searchSlot) : trigger}
       {open && <Finder {...props} close={() => setOpen(false)} />}
     </>
   );

@@ -354,9 +354,7 @@
   cursor: pointer;
   color: var(--mu);
 }
-.chat-compose .chat-keys {
-  margin-top: 7px;
-}
+
 @media (max-width: 940px) {
   .chat-toolbar span {
     display: none;
@@ -400,7 +398,7 @@
   }
 }
 @media (max-width: 600px), (pointer: coarse) {
-  .chat-compose .chat-keys {
+  .plan-bottom .chat-keys {
     display: none;
   }
   .chat-line > button,

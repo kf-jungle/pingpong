@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   Ban,
   Bell,
@@ -6,6 +6,7 @@ import {
   EyeOff,
   LockKeyhole,
   LogOut,
+  Ellipsis,
   RotateCw,
   Users,
 } from "lucide-react";
@@ -20,46 +21,104 @@ import { HideDialog } from "./DmList";
 import { DmPeople } from "./DmPeople";
 import { useCloseDm, useDmNotice } from "./useDms";
 
-/** 대화 제목 줄의 단추다. 좁은 화면에서는 아이콘만 남는다. */
 export function DmTools({ dm, userId }: { dm: Dm; userId: string }) {
   const [open, setOpen] = useState<"people" | "hide" | "leave" | null>(null);
+  const [expanded, expand] = useState(false);
+  const options = useId();
+  const tools = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function dismiss() {
+    expand(false);
+    trigger.current?.focus();
+  }
+  useEffect(() => {
+    if (!expanded) return;
+    function away(e: Event) {
+      if (
+        e.target instanceof Node &&
+        !tools.current?.contains(e.target) &&
+        !(e.target instanceof Element && e.target.closest("dialog"))
+      )
+        expand(false);
+    }
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("focusin", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("focusin", away);
+    };
+  }, [expanded]);
   const hide = useCloseDm("hide");
   const leave = useCloseDm("leave");
   const close = () => setOpen(null);
   const group = dm.type === "group";
   const other = dm.members.find((m) => m.userId !== userId);
   return (
-    <div className="chat-toolbar dm-toolbar">
+    <div
+      className="chat-toolbar dm-toolbar"
+      ref={tools}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && expanded) {
+          e.preventDefault();
+          e.stopPropagation();
+          dismiss();
+        }
+      }}
+    >
       {group && (
         <Tool
           icon={<Users size={17} aria-hidden="true" />}
           label={`참여자 ${dm.members.length}명`}
-          onClick={() => setOpen("people")}
-        />
-      )}
-      <AlertButton channelId={dm.channelId} />
-      <Tool
-        icon={<EyeOff size={17} aria-hidden="true" />}
-        label="숨기기"
-        disabled={hide.isPending}
-        onClick={() => {
-          hide.reset();
-          if (group) setOpen("hide");
-          else hide.mutate(dm.channelId, { onError: () => setOpen("hide") });
-        }}
-      />
-      {group ? (
-        <Tool
-          icon={<LogOut size={17} aria-hidden="true" />}
-          label="나가기"
           onClick={() => {
-            leave.reset();
-            setOpen("leave");
+            expand(false);
+            setOpen("people");
           }}
         />
-      ) : (
-        other && <BlockButton person={other} />
       )}
+      <button
+        type="button"
+        ref={trigger}
+        aria-label="대화 더보기"
+        title="대화 더보기"
+        aria-expanded={expanded}
+        aria-controls={options}
+        onClick={() => expand(!expanded)}
+      >
+        <Ellipsis size={20} />
+      </button>
+      <div
+        id={options}
+        className="dm-options"
+        role="group"
+        aria-label="대화 관리"
+        hidden={!expanded}
+      >
+        <AlertButton channelId={dm.channelId} />
+        <Tool
+          icon={<EyeOff size={17} aria-hidden="true" />}
+          label="숨기기"
+          disabled={hide.isPending}
+          onClick={() => {
+            dismiss();
+            hide.reset();
+            if (group) setOpen("hide");
+            else hide.mutate(dm.channelId, { onError: () => setOpen("hide") });
+          }}
+        />
+        {group ? (
+          <Tool
+            icon={<LogOut size={17} aria-hidden="true" />}
+            label="나가기"
+            onClick={() => {
+              dismiss();
+              leave.reset();
+              setOpen("leave");
+            }}
+          />
+        ) : (
+          other && <BlockButton person={other} dismiss={dismiss} />
+        )}
+      </div>
       {open === "people" && <DmPeople dm={dm} userId={userId} close={close} />}
       {open === "hide" && <HideDialog dm={dm} hide={hide} close={close} />}
       {open === "leave" && (
@@ -148,7 +207,7 @@ function AlertButton({ channelId }: { channelId: string }) {
     <>
       <Tool
         icon={<Icon size={17} aria-hidden="true" />}
-        label="알림 끄기"
+        label={muted ? "알림 켜기" : "알림 끄기"}
         title={
           p.mode !== "ALL"
             ? "기본 알림 설정 때문에 모든 대화의 팝업이 오지 않아요"
@@ -175,7 +234,13 @@ function AlertButton({ channelId }: { channelId: string }) {
   );
 }
 
-function BlockButton({ person }: { person: Friend }) {
+function BlockButton({
+  person,
+  dismiss,
+}: {
+  person: Friend;
+  dismiss: () => void;
+}) {
   const blocks = useBlocks();
   const unblock = useSetBlocked(false);
   const [asking, setAsking] = useState(false);
@@ -192,7 +257,11 @@ function BlockButton({ person }: { person: Friend }) {
         label={blocked ? "차단 해제" : "차단"}
         // 조회에 실패해도 차단은 할 수 있게 둔다. 이미 차단했어도 결과는 같다.
         disabled={blocks.isPending || unblock.isPending}
-        onClick={() => (blocked ? release() : setAsking(true))}
+        onClick={() => {
+          dismiss();
+          if (blocked) release();
+          else setAsking(true);
+        }}
       />
       {asking &&
         (unblock.isError || unblock.isPending ? (

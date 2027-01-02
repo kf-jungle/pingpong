@@ -256,10 +256,8 @@ export function ChatComposer({
           <Send size={17} />
         </button>
       </div>
-      {body.length > 4000 ? (
+      {body.length > 4000 && (
         <small role="alert">멘션을 포함해 4,000자까지 보낼 수 있어요.</small>
-      ) : (
-        <small className="chat-keys">Enter 전송 · Shift + Enter 줄바꿈</small>
       )}
     </form>
   );
