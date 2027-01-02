@@ -329,7 +329,7 @@ class VoiceCommandService {
 
     private void translate(PendingCommands.Held held, Confirmation confirmation) {
         try {
-            var translations = terms.translate(confirmation.me(), confirmation.draft());
+            var translations = terms.translate(confirmation.draft());
             confirmation.translations().complete(translations);
             if (pending.isWaiting(held)) showDraft(confirmation, translations);
         } catch (RuntimeException ex) {
@@ -357,17 +357,17 @@ class VoiceCommandService {
                                 translations)));
     }
 
-    /** 화면에서 먼저 답했다. 번역을 기다리는 동안 다른 사람의 연결을 막지 않게 따로 처리한다. */
+    /** 화면에서 답했다. 뒤에 온 말이나 타이머가 앞서지 않게 질문은 바로 끝내고, 번역을 기다려 저장하는 일만 연결을 막지 않게 따로 한다. */
     @EventListener
     void onScreenAnswer(AgentConfirm answer) {
+        var held = pending.find(answer.me());
+        if (held == null
+                || !(held.pending() instanceof Confirmation confirmation)
+                || !confirmation.commandId().equals(answer.commandId())
+                || !pending.take(held)) {
+            return;
+        }
         background.submit(() -> {
-            var held = pending.find(answer.me());
-            if (held == null
-                    || !(held.pending() instanceof Confirmation confirmation)
-                    || !confirmation.commandId().equals(answer.commandId())
-                    || !pending.take(held)) {
-                return;
-            }
             // 저장이 끝나기 전에 알려야 그 사람의 다음 말이 답으로 빠지지 않는다.
             pending.notifyWorker(confirmation, null);
             settle(confirmation, answer.yes());

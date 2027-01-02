@@ -142,10 +142,12 @@ let refresh: (() => Promise<void>) | null = null;
 export function answerAgentConfirm(commandId: string, yes: boolean) {
   const { agentConfirm } = useRoomSession.getState();
   if (agentConfirm?.commandId !== commandId || agentConfirm.answered) return;
-  activeSocket?.send("agent.confirm", {
+  const sent = activeSocket?.send("agent.confirm", {
     command_id: commandId,
     answer: yes ? "yes" : "no",
   });
+  // 다시 연결하는 중이라 보내지 못했으면 연결된 뒤 다시 누를 수 있게 둔다.
+  if (!sent) return;
   useRoomSession.setState({
     agentConfirm: { ...agentConfirm, answered: true },
   });
@@ -632,6 +634,12 @@ function applyRoomEvent(
             }),
           };
     case "agent.confirm_request":
+      // 번역은 이미 띄운 질문에 채운다. 그사이 끝난 질문이 늦게 온 번역 때문에 다시 뜨거나 새 질문을 가리지 않게 한다.
+      if (
+        event.data.translations &&
+        event.data.commandId !== state.agentConfirm?.commandId
+      )
+        return {};
       return {
         // 앞 명령의 답이 질문 옆에 남으면 이 질문의 답처럼 보인다.
         agentReply: null,

@@ -294,7 +294,6 @@ export function RoomGlossary({
 
   function edit({ key, term }: Row) {
     const targetLang = openingTarget(term, listenLang);
-    const owners = people.filter((it) => it.nickname === term.aliasOf);
     turn(
       {
         id: key,
@@ -308,13 +307,8 @@ export function RoomGlossary({
         meaning: term.meaning ?? "",
         openedMeaning: term.meaning ?? "",
         seen: term,
-        // 나갔거나 닉네임이 같은 사람이 여럿이면 누구인지 다시 고르게 한다.
-        ...(term.aliasOf && {
-          alias: {
-            participantId:
-              owners.length === 1 ? owners[0].participantId : undefined,
-          },
-        }),
+        // 고칠 것은 누구의 별명인지뿐이다. 닉네임이 같은 다른 사람일 수 있어 미리 골라 두지 않는다.
+        ...(term.aliasOf && { alias: {} }),
       },
       key,
     );

@@ -24,7 +24,8 @@ public class SpokenTerms {
      * 저장해도 되는지 물을 내용
      *
      * @param oldMeaning 지금 방에서 쓰는 뜻. 없으면 null 이다.
-     * @param oldTranslations 물을 때의 번역. 답을 기다리는 사이 다른 사람이 바꿨는지 확인한다.
+     * @param oldTranslations 물을 때의 번역
+     * @param inRoom 물을 때 방에 있던 용어. 답을 기다리는 사이 다른 사람이 뜻이나 쓰는 곳만 바꿨어도 덮어쓰지 않게 통째로 비교한다.
      */
     public record Draft(
             String sourceText,
@@ -32,6 +33,7 @@ public class SpokenTerms {
             String meaning,
             @Nullable String oldMeaning,
             Map<Lang, String> oldTranslations,
+            @Nullable RoomTerm inRoom,
             String game) {}
 
     private static final int MAX_TEXT = 100;
@@ -56,9 +58,17 @@ public class SpokenTerms {
         this.events = events;
     }
 
+    /** 번역에 쓸 하루 횟수도 여기서 센다. 모자라면 묻기 전에 알 수 있다. */
     public Draft draft(RoomParticipant me, String sourceText, Lang sourceLang, String meaning) {
         if (sourceText.length() > MAX_TEXT || meaning.length() > MAX_MEANING) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
+        }
+        var personId =
+                participation
+                        .findPersonId(me.roomId(), me.participantId())
+                        .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+        for (var to : Lang.values()) {
+            if (to != sourceLang) quota.use(personId);
         }
         var current = terms.findCurrent(me.roomId(), sourceText, sourceLang);
         return new Draft(
@@ -67,20 +77,16 @@ public class SpokenTerms {
                 meaning,
                 current.meaning(),
                 current.translations(),
+                current.inRoom(),
                 current.game());
     }
 
     /** 나중에 다른 언어를 쓰는 사람이 들어와도 쓸 수 있게 나머지 언어를 모두 만든다. 하나라도 실패하면 저장하지 않는다. */
-    public Map<Lang, String> translate(RoomParticipant me, Draft draft) {
-        var personId =
-                participation
-                        .findPersonId(me.roomId(), me.participantId())
-                        .orElseThrow(() -> new ApiException(ErrorCode.ROOM_TOKEN_INVALID));
+    public Map<Lang, String> translate(Draft draft) {
         var calls = new EnumMap<Lang, CompletableFuture<String>>(Lang.class);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (var to : Lang.values()) {
                 if (to == draft.sourceLang()) continue;
-                quota.use(personId);
                 calls.put(
                         to,
                         CompletableFuture.supplyAsync(
@@ -116,7 +122,8 @@ public class SpokenTerms {
                                 draft.oldTranslations(),
                                 null,
                                 draft.game(),
-                                null));
+                                null),
+                        draft.inRoom());
         events.publishGlossaryUpdated(me.roomId(), GlossaryAction.UPSERT, saved.term());
     }
 }

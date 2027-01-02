@@ -353,7 +353,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `values.source_text` | string | O | 원래 표현 | 명세 |
 | `values.new_meaning` | string | O | 저장된 뜻 | 명세 |
 
-- 뜻을 먼저 묻고 번역은 묻는 동안 만든다. 번역이 준비되면 같은 `command_id`로 `agent.confirm_request`를 한 번 더 보내며, 화면은 앞의 내용을 바꿔 보여 준다.
+- 뜻을 먼저 묻고 번역은 묻는 동안 만든다. 번역이 준비되면 같은 `command_id`로 `agent.confirm_request`를 한 번 더 보내며, 화면은 앞의 내용을 바꿔 보여 준다. 이미 끝난 질문의 번역이면 버린다.
 - 말로 “응”이라고 하거나 화면에서 답할 수 있다. 먼저 온 답만 쓴다. 끝나면 같은 `command_id`의 `agent.reply`가 오므로 확인 창을 닫는다.
 - 10초 안에 답이 없거나 번역을 만들지 못하면 저장하지 않는다. 시간이 지났으면 `cancelled`, `CONFIRM_EXPIRED`이고 `text`는 `null`이다.
 - 예시: [확인 요청](../../contracts/websocket/agent.confirm_request.json), [답](../../contracts/websocket/agent.confirm.json), [결과](../../contracts/websocket/agent.reply.term.json)

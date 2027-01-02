@@ -1468,9 +1468,13 @@ test("팀원 별명은 사람만 고르고, 번역은 서버가 닉네임으로 
     const row = (await screen.findByText("찬영")).closest("li")!;
     expect(row.textContent).toBe("찬영Alex별명");
     fireEvent.click(within(row).getByRole("button", { name: "찬영 고치기" }));
+    // 지금 방의 Alex는 별명을 등록할 때의 Alex와 다른 사람일 수 있다.
+    expect(screen.getByText("지금은 Alex의 별명이에요.")).toBeTruthy();
     expect(
       screen.getByRole<HTMLInputElement>("radio", { name: "Alex" }).checked,
-    ).toBe(true);
+    ).toBe(false);
+    submit();
+    expect(saves()).toHaveLength(1);
     expect(screen.queryByRole("radio", { name: "용어" })).toBeNull();
   } finally {
     useRoomSession.setState({ participants: {} });

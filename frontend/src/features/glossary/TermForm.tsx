@@ -173,6 +173,7 @@ export function TermForm({
           <AliasOwner
             people={people}
             owner={owner}
+            current={adding ? undefined : current}
             tried={tried}
             disabled={locked}
             onChange={(participantId) => onChange({ alias: { participantId } })}
@@ -332,12 +333,15 @@ export function TermForm({
 function AliasOwner({
   people,
   owner,
+  current,
   tried,
   disabled,
   onChange,
 }: {
   people: readonly { participantId: string; nickname: string }[];
   owner?: { participantId: string; nickname: string };
+  /** 고치기 전에 이 별명으로 부르던 사람의 닉네임 */
+  current?: string;
   tried: boolean;
   disabled: boolean;
   onChange: (participantId: string) => void;
@@ -361,8 +365,10 @@ function AliasOwner({
           통역에서 쓰는 이름: {owner.nickname}. 음성 명령에서도 이 별명을
           알아들어요.
         </p>
+      ) : tried ? (
+        <p className="term-error">누구인지 골라 주세요.</p>
       ) : (
-        tried && <p className="term-error">누구인지 골라 주세요.</p>
+        current && <p>지금은 {current}의 별명이에요.</p>
       )}
     </div>
   );

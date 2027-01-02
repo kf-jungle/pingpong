@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -33,9 +35,16 @@ public class RoomTermService {
      * 어떤 말에 지금 쓰는 번역과 뜻
      *
      * @param translations 기본 용어까지 합친 번역
-     * @param meaning 방에서 쓴 뜻. 별명이면 그 사람의 닉네임이다.
+     * @param inRoom 방에서 등록한 용어. 없으면 null 이다.
      */
-    record Current(String game, Map<Lang, String> translations, @Nullable String meaning) {}
+    record Current(String game, Map<Lang, String> translations, @Nullable RoomTerm inRoom) {
+
+        /** 방에서 쓴 뜻. 별명이면 그 사람의 닉네임이다. */
+        @Nullable String meaning() {
+            if (inRoom == null) return null;
+            return inRoom.aliasOf() == null ? inRoom.meaning() : inRoom.aliasOf().nickname();
+        }
+    }
 
     /**
      * 같은 용어인지 가르는 기준. 워커({@code terms_between})처럼 띄어쓰기와 대소문자를 무시한다.
@@ -163,16 +172,13 @@ public class RoomTermService {
         var room = findRoom(roomId);
         var registered = visible(roomId, room.game());
         var applied = merge(defaultTerms.find(room.game(), room.map()), registered).get(key);
-        var meaning =
-                registered.stream()
-                        .filter(term -> Key.of(term.entry()).equals(key))
-                        .map(term ->
-                                term.aliasOf() == null ? term.meaning() : term.aliasOf().nickname())
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse(null);
+        var inRoom = find(registered, key).orElse(null);
         return new Current(
-                room.game(), applied == null ? Map.of() : toLangs(applied.translations()), meaning);
+                room.game(), applied == null ? Map.of() : toLangs(applied.translations()), inRoom);
+    }
+
+    private static Optional<RoomTerm> find(List<RoomTerm> terms, Key key) {
+        return terms.stream().filter(term -> Key.of(term.entry()).equals(key)).findFirst();
     }
 
     /** 화면을 보는 사이 방장이 게임을 바꿨으면 거절한다. 그대로 저장하면 다른 게임의 용어가 된다. */
@@ -224,10 +230,22 @@ public class RoomTermService {
         return save(me, request, lockRoom(me, token));
     }
 
-    /** 워커가 마이크로 누구인지 확인한 사람이 말로 등록한다. 브라우저의 입장 토큰은 없다. */
+    /**
+     * 워커가 마이크로 누구인지 확인한 사람이 말로 등록한다. 브라우저의 입장 토큰은 없다.
+     *
+     * @param seen 저장해도 되는지 물을 때 방에 있던 용어. 그사이 바뀌었으면 거절한다.
+     */
     @Transactional
-    Registered registerSpoken(RoomParticipant me, RegisterTermRequest request) {
-        return save(me, request, lockRoom(me));
+    Registered registerSpoken(
+            RoomParticipant me, RegisterTermRequest request, @Nullable RoomTerm seen) {
+        var room = lockRoom(me);
+        requireSameGame(request.game(), room.game());
+        var key = Key.of(code(request.sourceLang()), request.sourceText());
+        var now = find(visible(me.roomId(), room.game()), key);
+        if (!now.equals(Optional.ofNullable(seen))) {
+            throw new ApiException(ErrorCode.TERM_CONFLICT);
+        }
+        return save(me, request, room);
     }
 
     private Registered save(RoomParticipant me, RegisterTermRequest request, RoomTerms.Room room) {
@@ -252,7 +270,7 @@ public class RoomTermService {
         var before = visible(me.roomId(), all, room.game());
 
         // 방을 잠갔으므로 확인하고 저장하는 사이에 같은 용어가 새로 생기지 않는다.
-        var existing = before.stream().filter(term -> Key.of(term.entry()).equals(key)).findFirst();
+        var existing = find(before, key);
 
         if (request.oldTranslations() != null) {
             var seen = toCodes(request.oldTranslations());
@@ -399,17 +417,25 @@ public class RoomTermService {
         return List.copyOf(merged.values());
     }
 
-    /** 같은 말이 모든 게임용과 이 게임용으로 다 있으면 이 게임의 것만 남긴다. */
+    /** 같은 말이 모든 게임용과 이 게임용으로 다 있으면 이 게임의 것만 남긴다. 별명은 모든 게임에서 쓰므로 다른 것에 가려지지 않는다. */
     private static List<RoomTerm> ofGame(List<RoomTerm> terms, String game) {
-        var ofGame =
-                terms.stream()
-                        .filter(term -> game.equals(term.game()))
-                        .map(term -> Key.of(term.entry()))
-                        .collect(Collectors.toSet());
+        var aliases = keys(terms, term -> term.aliasOf() != null);
+        var ofGame = keys(terms, term -> game.equals(term.game()));
         return terms.stream()
                 .filter(term -> sharesGame(term.game(), game))
-                .filter(term -> term.game() != null || !ofGame.contains(Key.of(term.entry())))
+                .filter(term -> {
+                    var key = Key.of(term.entry());
+                    if (aliases.contains(key)) return term.aliasOf() != null;
+                    return term.game() != null || !ofGame.contains(key);
+                })
                 .toList();
+    }
+
+    private static Set<Key> keys(List<RoomTerm> terms, Predicate<RoomTerm> which) {
+        return terms.stream()
+                .filter(which)
+                .map(term -> Key.of(term.entry()))
+                .collect(Collectors.toSet());
     }
 
     /**

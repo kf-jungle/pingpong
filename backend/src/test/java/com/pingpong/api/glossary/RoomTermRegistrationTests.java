@@ -74,6 +74,7 @@ class RoomTermRegistrationTests {
     @Autowired DefaultTerms defaultTerms;
     @Autowired RoomSessionRegistry sessions;
     @Autowired AiQuota quota;
+    @Autowired RoomTermService service;
     @MockitoBean TermTranslator translator;
     @LocalServerPort int port;
 
@@ -838,6 +839,27 @@ class RoomTermRegistrationTests {
             db.update("DELETE FROM participants WHERE participant_id = 'p_friend'");
             db.update("DELETE FROM users WHERE user_id = 'u_alias'");
         }
+    }
+
+    @Test
+    @DisplayName("다른 게임에서 등록한 같은 말이 있어도 별명은 모든 게임에서 쓴다")
+    void usesAliasInEveryGame() throws Exception {
+        joinAsGuest("p_friend");
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations)
+                VALUES (?, 'p_friend', 'valorant', '찬영', 'ko', '{"en": "praise"}')
+                """,
+                ROOM);
+        assertThat(registerAlias("p_friend").statusCode()).isEqualTo(201);
+        assertThat(service.findAliases(ROOM)).containsEntry("p_friend", List.of("찬영"));
+
+        db.update("UPDATE rooms SET game = 'valorant' WHERE room_id = ?", ROOM);
+
+        assertThat(service.findAliases(ROOM)).containsEntry("p_friend", List.of("찬영"));
+        assertThat(service.visibleEntries(ROOM, null))
+                .singleElement()
+                .satisfies(it -> assertThat(it.aliasOf()).isNotNull());
     }
 
     @Test

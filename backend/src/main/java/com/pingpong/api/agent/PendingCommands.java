@@ -120,15 +120,21 @@ class PendingCommands {
         if (take(held)) showExpired(held.pending);
     }
 
-    /** 답이 없었다. 게임 중이라 못 들은 것일 수 있어 말로 다시 알리지는 않는다. */
+    /**
+     * 답이 없었다. 게임 중이라 못 들은 것일 수 있어 말로 다시 알리지는 않는다.
+     *
+     * <p>타이머 스레드는 하나뿐이다. 한 사람의 느린 연결이 다른 사람의 질문을 붙잡지 않게 알리는 일은 따로 한다.
+     */
     private void expire(Held held) {
-        try {
-            if (!take(held)) return;
-            showExpired(held.pending);
+        if (!take(held)) return;
+        Thread.startVirtualThread(() -> {
+            try {
+                showExpired(held.pending);
+            } catch (RuntimeException ex) {
+                log.warn("질문이 끝났다고 화면에 알리지 못했습니다: {}", ex.getClass().getSimpleName());
+            }
             notifyWorker(held.pending, null);
-        } catch (RuntimeException ex) {
-            log.warn("음성 명령의 질문을 끝내지 못했습니다: {}", ex.getClass().getSimpleName());
-        }
+        });
     }
 
     private void showExpired(Pending pending) {

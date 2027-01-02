@@ -17,6 +17,7 @@ import com.pingpong.api.agent.VoiceCommandInterpreter.PlayerCommand;
 import com.pingpong.api.agent.VoiceCommandInterpreter.TermCommand;
 import com.pingpong.api.auth.RoomParticipant;
 import com.pingpong.api.auth.RoomTokenService;
+import com.pingpong.api.common.AiQuota;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.TextAi;
 import com.pingpong.api.common.error.ApiException;
@@ -87,6 +88,7 @@ class VoiceCommandTests {
     @Autowired RoomWebSocketHandler socket;
     @Autowired RoomGlossarySnapshots snapshots;
     @MockitoBean VoiceCommandInterpreter interpreter;
+    @Autowired AiQuota quota;
     @MockitoBean TextAi ai;
     @LocalServerPort int port;
 
@@ -200,7 +202,7 @@ class VoiceCommandTests {
         db.update("DELETE FROM room_invites WHERE room_id = ?", ROOM);
         db.update("DELETE FROM participants WHERE room_id = ?", ROOM);
         db.update("DELETE FROM rooms WHERE room_id = ?", ROOM);
-        db.update("DELETE FROM users WHERE user_id = 'u_44'");
+        db.update("DELETE FROM users WHERE user_id IN ('u_44', 'u_44_2')");
     }
 
     private static String contract(String name) throws Exception {
@@ -1064,8 +1066,65 @@ class VoiceCommandTests {
     }
 
     @Test
+    @DisplayName("묻는 사이 번역은 그대로 두고 뜻만 바꿨어도 덮어쓰지 않는다")
+    void doesNotOverwriteNewerMeaning() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+        db.update(
+                """
+                INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, meaning, translations)
+                VALUES (?, 'p_2', 'pubg', '눕혔다', 'ko', '처치', '{"en": "downed"}')
+                """,
+                ROOM);
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+        db.update("UPDATE room_terms SET meaning = '쓰러짐' WHERE room_id = ?", ROOM);
+
+        assertOutcome(say("응", id), "failed", "TERM_CONFLICT");
+        assertThat(savedTerms())
+                .singleElement()
+                .satisfies(it -> assertThat(it).containsEntry("meaning", "쓰러짐"));
+    }
+
+    @Test
+    @DisplayName("번역할 하루 횟수가 모자라면 묻지 않고 바로 알린다")
+    void doesNotAskWithoutQuotaForTranslations() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+        // 해석에 한 번 쓰고 나면 번역 세 개 가운데 둘만 만들 수 있다.
+        for (var i = 0; i < 97; i++) quota.use("u_44");
+
+        var response = say("눕혔다는 기절이야");
+
+        assertOutcome(response, "rejected", "AI_LIMIT_REACHED");
+        assertThat(screen.stream().map(it -> it.path("type").asString()))
+                .doesNotContain("agent.confirm_request");
+        verify(ai, times(0)).ask(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("화면에서 거절하면 뒤이어 “응”이라고 말해도 저장하지 않는다")
+    void keepsScreenRejectionFirst() throws Exception {
+        openGlossary();
+        understandsTerm("눕혔다", "기절");
+        translates(() -> {});
+        var id = say("눕혔다는 기절이야").path("command_id").asString();
+
+        answerOnScreen(mine, id, "no");
+
+        assertOutcome(say("응", id), "cancelled", "CONFIRM_EXPIRED");
+        assertThat(savedTerms()).isEmpty();
+    }
+
+    @Test
     @DisplayName("용어집에 등록한 별명을 해석에 쓰고, 되물은 뒤에는 AI 없이 별명으로 답을 알아듣는다")
     void findsPlayerByAlias() throws Exception {
+        // 회원은 닉네임을 바꿨어도 회원 ID 로 찾고, 게스트는 닉네임으로 찾는다.
+        db.update("INSERT INTO users (user_id, nickname, tag) VALUES ('u_44_2', 'Alex', '0045')");
+        db.update(
+                "UPDATE participants SET user_id = 'u_44_2', guest_id = NULL WHERE participant_id = 'p_2' AND room_id = ?",
+                ROOM);
         db.update(
                 """
                 INSERT INTO room_terms (room_id, created_by, game, source_text, source_lang, translations,
@@ -1073,9 +1132,7 @@ class VoiceCommandTests {
                 VALUES (?, 'p_1', NULL, '찬영', 'ko', '{"en": "옛 닉네임"}', '옛 닉네임', 'u_44_2'),
                        (?, 'p_1', NULL, '하늘', 'ko', '{"en": "소희"}', '소희', NULL),
                        (?, 'p_1', NULL, '바다', 'ko', '{"en": "나간 사람"}', '나간 사람', NULL)
-                """
-                        .replace(
-                                "'u_44_2'", "(SELECT user_id FROM users WHERE user_id = 'u_44_2')"),
+                """,
                 ROOM,
                 ROOM,
                 ROOM);
@@ -1085,9 +1142,18 @@ class VoiceCommandTests {
 
         var question = say("소리 줄여 줘");
 
-        verify(interpreter).interpret(any(), any(), any(), any(), eq(Map.of("p_3", List.of("하늘"))));
-        var done = say("하늘", question.path("command_id").asString());
-        assertOutcome(done, "done", null);
-        assertThat(reply(done)).isEqualTo("소희 소리를 줄였어요.");
+        verify(interpreter)
+                .interpret(
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        eq(Map.of("p_2", List.of("찬영"), "p_3", List.of("하늘"))));
+        var guest = say("하늘", question.path("command_id").asString());
+        assertOutcome(guest, "done", null);
+        assertThat(reply(guest)).isEqualTo("소희 소리를 줄였어요.");
+        var member = say("찬영", say("소리 줄여 줘").path("command_id").asString());
+        assertOutcome(member, "done", null);
+        assertThat(reply(member)).isEqualTo("Alex 소리를 줄였어요.");
     }
 }

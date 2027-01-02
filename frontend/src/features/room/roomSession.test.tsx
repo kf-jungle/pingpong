@@ -1189,7 +1189,10 @@ test("말로 바꾸려는 용어를 보여 주고, 화면에서 답하면 한 �
 test("답하지 않아 질문이 끝나면 확인 창을 닫는다", async () => {
   const { socket } = await startCommands();
   render(<AgentReplyNotice />);
-  const request = loadContract("websocket/agent.confirm_request.json");
+  const translated = loadContract("websocket/agent.confirm_request.json");
+  const message = JSON.parse(translated) as { data: { values: object } };
+  message.data.values = { ...message.data.values, translations: null };
+  const request = JSON.stringify(message);
   act(() => socket.emitMessage(request));
   const ended = {
     type: "agent.reply",
@@ -1204,11 +1207,35 @@ test("답하지 않아 질문이 끝나면 확인 창을 닫는다", async () =>
   };
   act(() => socket.emitMessage(JSON.stringify(ended)));
   expect(screen.queryByRole("region")).toBeNull();
+  // 끝난 질문의 번역이 늦게 와도 다시 띄우지 않는다.
+  act(() => socket.emitMessage(translated));
+  expect(screen.queryByRole("region")).toBeNull();
 
   act(() => socket.emitMessage(request.replace("cmd_3", "cmd_5")));
   expect(screen.getByRole("region")).toBeTruthy();
+  act(() => socket.emitMessage(translated));
+  expect(screen.getByRole("region").textContent).not.toContain("knocked");
   act(() => vi.advanceTimersByTime(12000));
   expect(screen.queryByRole("region")).toBeNull();
+});
+
+test("다시 연결하는 중에 누른 답은 보낸 것으로 치지 않는다", async () => {
+  const { socket } = await startCommands();
+  render(<AgentReplyNotice />);
+  const message = JSON.parse(
+    loadContract("websocket/agent.confirm_request.json"),
+  ) as { data: { values: object } };
+  message.data.values = { ...message.data.values, translations: null };
+  act(() => socket.emitMessage(JSON.stringify(message)));
+
+  act(() => socket.onclose?.(new CloseEvent("close")));
+  const yes = screen.getByRole<HTMLButtonElement>("button", {
+    name: "이 방에서 쓰기",
+  });
+  fireEvent.click(yes);
+
+  expect(yes.disabled).toBe(false);
+  expect(socket.sent.join()).not.toContain("agent.confirm");
 });
 
 function startEntry(
