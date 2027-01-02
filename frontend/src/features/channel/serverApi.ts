@@ -385,6 +385,8 @@ export function serverError(error: unknown) {
       return "카테고리를 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.";
     case "INVALID_REQUEST":
       return "이름을 확인해 주세요.";
+    case "SERVER_BANNED":
+      return "이 서버에서 차단되어 들어갈 수 없어요.";
     case "SERVER_RULES_NOT_AGREED":
       return "서버 규칙이 새로 생겼거나 바뀌었어요. 다시 읽고 동의해 주세요.";
     default:

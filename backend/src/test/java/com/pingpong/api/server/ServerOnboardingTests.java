@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +13,7 @@ import com.pingpong.api.TestcontainersConfiguration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -322,6 +324,35 @@ class ServerOnboardingTests {
                         """)
                 .query(String.class)
                 .list();
+    }
+
+    @ParameterizedTest
+    @DisplayName("멤버 정보가 남은 채 명단에서 빠진 사람은 규칙에 동의해도 다시 들어오지 못하고 인원에서도 빠진다")
+    @ValueSource(strings = {SERVER + "/join", INVITE + "/join"})
+    void rejectsBanned(String path) throws Exception {
+        save("o_1", contract("onboarding.request")).andExpect(status().isOk());
+        send("o_3", post(path), null).andExpect(status().isOk());
+        // 차단을 저장하는 곳(PP-120)이 생기기 전이라 뷰를 바꿔 흉내 낸다. 시험이 끝나면 되돌아간다.
+        var view =
+                db.sql("SELECT rtrim(pg_get_viewdef('server_member_access'), ';')")
+                        .query(String.class)
+                        .single();
+        db.sql(
+                        "CREATE OR REPLACE VIEW server_member_access AS SELECT * FROM ("
+                                + view
+                                + ") v WHERE user_id <> 'o_3'")
+                .update();
+
+        for (var body : Arrays.asList(null, version(1))) {
+            send("o_3", post(path), body)
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().json(contract("../error.server_banned")));
+        }
+        assertThat(welcomed()).isEmpty();
+        assertThat(read(send("o_3", get("/api/v1/servers"), null)).get("items")).isEmpty();
+        send("o_3", get(INVITE), null).andExpect(jsonPath("$.member_count").value(2));
+        send("o_3", get("/api/v1/discover/servers"), null)
+                .andExpect(jsonPath("$.items[0].member_count").value(2));
     }
 
     @Test

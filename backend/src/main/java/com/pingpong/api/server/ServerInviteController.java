@@ -122,6 +122,7 @@ class ServerInviteController {
     @ApiResponse(responseCode = "200", description = "이미 가입한 서버 반환", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "`INVITE_NOT_FOUND`: 없는 코드")
     @ApiResponse(responseCode = "410", description = "`INVITE_EXPIRED`: 만료된 코드")
+    @ApiResponse(responseCode = "403", description = "`SERVER_BANNED`: 이 서버에서 차단됨")
     @ApiResponse(
             responseCode = "409",
             description = "`SERVER_RULES_NOT_AGREED`: 규칙에 동의하지 않았거나 그사이 규칙이 바뀜")

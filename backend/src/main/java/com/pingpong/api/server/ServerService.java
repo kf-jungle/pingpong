@@ -257,9 +257,7 @@ class ServerService {
                                 .param("version", rulesVersion)
                                 .update()
                         == 1;
-        if (!created && !isMember(userId, serverId)) {
-            throw new ApiException(ErrorCode.SERVER_RULES_NOT_AGREED);
-        }
+        if (!created) requireMember(userId, serverId);
         if (created) events.publishEvent(new MemberJoined(serverId, userId));
         var server =
                 jdbc.sql("SELECT" + SERVER_COLUMNS + "FROM servers s WHERE s.server_id = :server")
@@ -269,18 +267,24 @@ class ServerService {
         return new Joined(server, created);
     }
 
-    private boolean isMember(String userId, String serverId) {
-        return jdbc.sql(
-                        """
-                        SELECT EXISTS (
-                            SELECT 1 FROM server_members
-                            WHERE server_id = :server AND user_id = :user
-                        )
-                        """)
-                .param("server", serverId)
-                .param("user", userId)
-                .query(Boolean.class)
-                .single();
+    /** 차단해도 역할을 되돌리려고 멤버 정보는 남긴다. 정보가 있는데 server_member_access에 없으면 차단된 사람이다. */
+    private void requireMember(String userId, String serverId) {
+        boolean allowed =
+                jdbc.sql(
+                                """
+                                SELECT EXISTS (
+                                    SELECT 1 FROM server_member_access a
+                                    WHERE a.server_id = m.server_id AND a.user_id = m.user_id
+                                )
+                                FROM server_members m
+                                WHERE m.server_id = :server AND m.user_id = :user
+                                """)
+                        .param("server", serverId)
+                        .param("user", userId)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() -> new ApiException(ErrorCode.SERVER_RULES_NOT_AGREED));
+        if (!allowed) throw new ApiException(ErrorCode.SERVER_BANNED);
     }
 
     List<ServerResponse> list(String userId) {

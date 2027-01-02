@@ -273,7 +273,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 **R147** 멤버가 [화면에 보인 규칙의 번호](../../contracts/server/rules-seen.request.json)를 보낸다. 204를 받는다. 그사이 규칙이 또 바뀌었으면 `rules_unread`가 남는다.
 
-**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. 규칙이 있으면 R062와 R070에 [동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 규칙이 없으면 본문을 생략한다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다.
+**가입** 초대 정보와 공개 서버 검색은 `rules`와 `rules_version`을 함께 준다. 규칙이 있으면 R062와 R070에 [동의한 규칙의 번호](../../contracts/server/join.request.json)를 보낸다. 번호가 없거나 지금 규칙과 다르면 409 `SERVER_RULES_NOT_AGREED`이고 가입하지 않는다. 규칙을 다시 받아 보여 준다. 규칙이 없으면 본문을 생략한다. 이미 멤버이면 규칙을 확인하지 않고 200을 준다. 차단된 사람이면 403 `SERVER_BANNED`이고 규칙에 동의해도 가입할 수 없다.
 
 **환영 글** 처음 가입하면(201) 고른 채널에 [`MEMBER_JOINED` 메시지](general/chat.md#member-joined)를 저장하고 W12로 보낸다. 가입이 취소되면 환영 글도 남지 않는다.
 

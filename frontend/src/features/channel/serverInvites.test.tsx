@@ -325,6 +325,16 @@ test("초대를 보는 사이 서버에서 나가게 됐으면 규칙에 동의�
   ]);
 });
 
+test("차단된 사람은 들어가지 못하고 이유를 본다", async () => {
+  joinWithSettings();
+  answers["POST /server-invites/Qm4Zt8/join"] = fail("SERVER_BANNED", 403);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "서버에 들어가기" }),
+  );
+  await screen.findByText("이 서버에서 차단되어 들어갈 수 없어요.");
+  expect(location.pathname).toBe("/s/Qm4Zt8");
+});
+
 test("로그인하지 않아도 규칙을 읽지만 동의는 로그인한 뒤에 한다", async () => {
   answers["GET /server-invites/Qm4Zt8"] = () =>
     Response.json(contract("invite-preview.response"));
