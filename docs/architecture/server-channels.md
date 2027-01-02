@@ -42,6 +42,8 @@ Creating a category or a channel is for the owner only. `ServerService` checks t
 
 Inviting people uses `ServerAccess.canInvite`: the owner, administrators and members whose role has `create_invites`. A link works only while its creator still passes this check.
 
+Saving and deleting a server glossary uses `ServerAccess.requireManageGlossary`: the owner, administrators and members whose role has `manage_glossary`. Any current member may read one. `GlossarySets` decides reading in one SQL condition.
+
 ## Do not break these
 
 - Keep one place that decides. Do not repeat the member, owner or channel type check in another service or in SQL elsewhere.

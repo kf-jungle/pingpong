@@ -23,7 +23,7 @@
 
 | 문서 | 다루는 것 | 누가 보나 |
 |---|---|---|
-| [REST API 명세서](rest.md) | 브라우저용 REST 명세 141개 경로 조합. 메서드와 경로를 함께 세며 LiveKit 웹훅을 포함한다. | 전원 |
+| [REST API 명세서](rest.md) | 브라우저용 REST 명세 142개 경로 조합. 메서드와 경로를 함께 세며 LiveKit 웹훅을 포함한다. | 전원 |
 | [WebSocket 이벤트 명세서](websocket.md) | Spring Boot와 브라우저가 실시간으로 주고받는 이벤트 | 전원 |
 | [AI 인터페이스 명세서](ai-interface.md) | Spring Boot와 Python 워커 사이의 내부 API 2개, Redis 데이터, 통역 단계별 입출력, 텍스트 AI | 통역, 에이전트, 방 담당 |
 
@@ -90,11 +90,11 @@ flowchart LR
 
 | 우선순위 | 의미 | REST API 수 |
 |---|---|---|
-| P0 | 전체 필수 범위. 12/30 MVP는 이 중 일부 (PRD 3-3) | 78 |
-| P1 | 체험 후 선택 | 41 |
+| P0 | 전체 필수 범위. 12/30 MVP는 이 중 일부 (PRD 3-3) | 77 |
+| P1 | 체험 후 선택 | 43 |
 | P2 | 후속 확장 | 22 |
 | P3 | 플러그인·스킬 등 추후 검토 | - |
-| 합계 |  | 141 |
+| 합계 |  | 142 |
 
 ## 4. 핵심 흐름: 초대부터 통역까지
 
@@ -172,6 +172,7 @@ sequenceDiagram
 | `VOICE_SAMPLE_INVALID` | 422 | 너무 짧거나 시끄러운 녹음 |
 | `VOICE_CLONE_UNAVAILABLE` | 409 | 목소리 복제 준비 중이거나 5회 모두 실패 |
 | `TERM_CONFLICT` | 409 | 확인하는 사이 다른 사람이 같은 용어를 변경 |
+| `ROOM_GAME_CHANGED` | 409 | 용어를 적거나 저장하는 사이 방장이 방의 게임을 변경 |
 | `UTTERANCE_EXPIRED` | 410 | 역번역할 발화가 이미 지워졌거나, 요청한 사람이 통역으로 듣지 않음 |
 | `AI_LIMIT_REACHED` | 429 | 오늘 쓸 수 있는 [AI 횟수](ai-interface.md#ai-daily-limit)를 다 씀 |
 | `AI_FAILED` | 502 | AI 응답 실패 또는 시간 초과 |

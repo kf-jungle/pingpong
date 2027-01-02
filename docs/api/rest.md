@@ -101,7 +101,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | DELETE | `/rooms/{room_id}/participants/me` | 퇴장 | Participant |
 | P0 | PUT | `/rooms/{room_id}/participants/me/consents` | 동의 항목 변경 | Participant |
 | P0 | POST | `/webhooks/livekit` | LiveKit 입장·퇴장 이벤트 수신 | Service |
-| P0 | PATCH | `/rooms/{room_id}` | 공개 범위 변경. 게임·맵 변경, 용어 팩 교체, 권한 범위(`permissions`) 변경은 P1 | Host |
+| P0 | PATCH | `/rooms/{room_id}` | 공개 범위, 게임, 맵 변경. 용어 팩 교체와 권한 범위(`permissions`) 변경은 P1 | Host |
 | P0 | POST | `/rooms/{room_id}/invite-code` | 6자리 코드 발급·재발급. 이전 6자리 코드만 만료 | Host |
 | P0 | DELETE | `/rooms/{room_id}/participants/{participant_id}` | 방에서 내보내기. 회원은 계정별 재입장 제한, 게스트는 초대 교체 | Host |
 
@@ -131,9 +131,11 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/rooms/{room_id}/utterances/{utterance_id}/reports` | '통역 확인 요청'. 화자에게 `utterance.reported` 전송 | Participant |
 | P1 | POST | `/games/drafts` | 미등록 게임의 용어 팩 연결, 부족한 용어 초안 생성 | User |
 | P1 | DELETE | `/rooms/{room_id}/glossary/{term_id}` | 등록 용어 삭제, 기본 용어로 복귀. MVP에 포함 (PP-23) | 등록자 / Host |
-| P1 | GET | `/glossary-sets` | 내 용어집·공유받은 용어집 목록 | User |
-| P1 | POST | `/glossary-sets` | 방 용어를 용어집으로 저장 | User |
-| P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 적용 | Host |
+| P1 | GET | `/glossary-sets` | [내 용어집과 서버 용어집 목록](p0/glossary-server-translation.md#glossary-sets) | User |
+| P1 | POST | `/glossary-sets` | 방 용어를 내 용어집이나 서버 용어집으로 저장 | User |
+| P1 | GET | `/glossary-sets/{glossary_set_id}` | 저장한 용어집의 용어 보기 | User |
+| P1 | DELETE | `/glossary-sets/{glossary_set_id}` | 저장한 용어집 삭제 | 본인 / 용어집 관리 권한 |
+| P1 | POST | `/rooms/{room_id}/glossary-sets` | 저장한 용어집을 방에 불러오기 | Host |
 
 **등록과 교정 (P0)**
 
@@ -237,8 +239,9 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | `manage_members` | 불리언. 자기보다 하위인 멤버를 관리할 수 있다. 역할 배정 권한은 포함하지 않는다. |
 | `manage_channels` | 불리언. 기존 채널의 관리 권한이다. 채널 생성이나 메시지 읽기·쓰기는 별도로 검사한다. |
 | `create_invites` | 불리언. 서버 초대 링크를 만들고 볼 수 있다. |
+| `manage_glossary` | 불리언. 서버 용어집을 저장하고 지울 수 있다. 불러오기는 이 권한이 없어도 된다. |
 
-- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 다섯 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다.
+- **R074** 소유자가 [생성 요청](../../contracts/member/role.create.request.json)의 필드를 보내면 맨 아래에 추가하고 201과 역할 객체 하나를 반환한다. `manage_glossary`는 생략할 수 있고, 생략하면 `false`다.
 - **R075** 생성 필드 및 `position` 중 변경할 값을 보낸다. [순서 변경](../../contracts/member/role.update.request.json)은 대상 역할을 지정한 위치로 옮기고 나머지 역할의 상대 순서를 유지한다. 200과 변경한 역할 객체 하나를 반환한다.
 - **R076** 본문 없이 삭제하면 배정도 함께 삭제하고 빈 순위를 당긴다. 성공 시 204이며 응답 본문은 없다.
 - 로그인하지 않으면 401 `LOGIN_REQUIRED`, 비멤버가 조회하거나 소유자 외에 변경을 요청하면 403 `FORBIDDEN`이다. 서버에 없는 역할의 수정·삭제는 404 `NOT_FOUND`, 잘못된 이름·색상·순위는 422 `INVALID_REQUEST`다.
@@ -558,6 +561,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 - `source_text`와 언어별 표현은 100자, `meaning`은 200자까지
 - `meaning`은 생략 가능. 언어별 표현을 직접 입력한 경우. 이미 있는 용어면 생략할 때 전에 쓴 뜻을 남기고, 빈 글자를 보내면 지움
 - 화면에서 본 기존 표현을 `old_translations`로 보내면, 그사이 바뀐 경우 `TERM_CONFLICT`
+- 화면에서 보던 방의 게임을 `game`으로 보내면, 그사이 방장이 게임을 바꾼 경우 `ROOM_GAME_CHANGED`
 
 `POST /rooms/{room_id}/glossary/preview` 요청
 

@@ -159,8 +159,11 @@ public class PersonalSocket extends TextWebSocketHandler {
                     continue;
                 }
                 if (peer != null) {
-                    if (access.directPeer(recipient, message.channelId(), ChannelPermission.READ)
-                            .filter(peer::equals)
+                    // 지난 대화는 차단 후에도 읽을 수 있으므로 발신자의 쓰기 권한까지 다시 확인한다.
+                    String sender = message.author().userId();
+                    String target = sender.equals(recipient) ? peer : recipient;
+                    if (access.deliveryPeer(sender, message.channelId())
+                            .filter(target::equals)
                             .isPresent()) {
                         send(
                                 ws,
