@@ -30,6 +30,12 @@ class MessageService {
 
     record Result(MessageResponse message, boolean created) {}
 
+    private enum Kind {
+        SERVER,
+        DIRECT,
+        GROUP
+    }
+
     private static ApiException invalid() {
         return new ApiException(ErrorCode.INVALID_REQUEST);
     }
@@ -52,7 +58,7 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        boolean direct = lockConversation(user, channel);
+        var kind = lockConversation(user, channel);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
         if (thread != null
@@ -67,12 +73,16 @@ class MessageService {
         if (upper > head || lower > upper) throw invalid();
         var rows = messages.page(channel, lower, upper, forward, size + 1);
         String more = rows.size() > size ? rows.get(size - 1).channelSeq() : null;
+        // 차단은 1:1에만 적용한다. 서버 채널의 쓰기 권한은 알림 설정 응답으로 준다.
+        Boolean canWrite = null;
+        if (kind == Kind.DIRECT) canWrite = access.deliveryPeer(user, channel).isPresent();
+        else if (kind == Kind.GROUP) canWrite = true;
         return new MessagePage(
                 rows.subList(0, Math.min(size, rows.size())),
                 forward ? null : more,
                 forward ? more : null,
                 Long.toString(upper),
-                direct ? access.deliveryPeer(user, channel).isPresent() : null);
+                canWrite);
     }
 
     @Transactional
@@ -85,7 +95,7 @@ class MessageService {
                     access.deliveryPeer(user, channel)
                             .orElseThrow(() -> new ApiException(ErrorCode.CANNOT_MESSAGE));
         } else {
-            messages.lockChannel(channel, user);
+            if (!messages.lockGroup(channel, user)) messages.lockChannel(channel, user);
             access.require(user, channel, ChannelPermission.WRITE);
         }
         String id = request.clientMessageId();
@@ -113,16 +123,18 @@ class MessageService {
         return new Result(saved.message(), true);
     }
 
-    private boolean lockConversation(String user, String channel) {
-        boolean direct = messages.lockDirect(channel);
-        if (!direct) messages.lockChannel(channel, user);
+    private Kind lockConversation(String user, String channel) {
+        var kind = Kind.SERVER;
+        if (messages.lockDirect(channel)) kind = Kind.DIRECT;
+        else if (messages.lockGroup(channel, user)) kind = Kind.GROUP;
+        else messages.lockChannel(channel, user);
         access.require(user, channel, ChannelPermission.READ);
-        return direct;
+        return kind;
     }
 
     @Transactional
     public MessageResponse edit(String user, String channel, String id, String text) {
-        boolean direct = lockConversation(user, channel);
+        var kind = lockConversation(user, channel);
         access.require(user, channel, ChannelPermission.WRITE);
         if (text == null || text.isBlank() || text.length() > 4000 || text.indexOf(0) >= 0)
             throw invalid();
@@ -130,18 +142,22 @@ class MessageService {
         if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
         if (existing.text().equals(text)) return existing;
         var updated = messages.edit(channel, id, text);
-        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, updated));
+        events.publishEvent(
+                new MessageDelivery.Change(channel, id, user, kind == Kind.DIRECT, updated));
         return updated;
     }
 
     @Transactional
     public void delete(String user, String channel, String id) {
-        boolean direct = lockConversation(user, channel);
+        var kind = lockConversation(user, channel);
         var existing = messages.lockText(channel, id);
         String author = existing.author().userId();
-        if (!author.equals(user) && (direct || !moderation.canDelete(user, channel, author)))
+        boolean inServer = kind == Kind.SERVER;
+        // 1:1과 그룹에는 남의 글을 지울 수 있는 관리자가 없다.
+        if (!author.equals(user) && !(inServer && moderation.canDelete(user, channel, author)))
             throw new ApiException(ErrorCode.FORBIDDEN);
-        messages.delete(existing, user, direct);
-        events.publishEvent(new MessageDelivery.Change(channel, id, user, direct, null));
+        messages.delete(existing, user, inServer);
+        events.publishEvent(
+                new MessageDelivery.Change(channel, id, user, kind == Kind.DIRECT, null));
     }
 }
