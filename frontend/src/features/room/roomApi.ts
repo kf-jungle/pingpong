@@ -4,6 +4,7 @@ import { apiOrigin, sessionFetch } from "../../shared/api/session";
 import { prepareEntry } from "../onboarding/consent";
 import { entryNoticeBody } from "../onboarding/roomEntryNotice";
 import {
+  agentReplySchema,
   langSchema as language,
   roomDetailSchema,
   roomInfoSchema,
@@ -278,6 +279,7 @@ export async function enterRoom(
   form: FormData,
   inviteCode?: string,
   voice?: VoiceTarget,
+  requestId?: string,
 ) {
   const text = (name: string) => String(form.get(name) ?? "").trim();
   const profile = roomProfile(form);
@@ -310,7 +312,7 @@ export async function enterRoom(
         visibility: text("visibility"),
         ...entry,
       };
-  return submitRoomEntry(body, inviteCode);
+  return submitRoomEntry(body, inviteCode, undefined, undefined, requestId);
 }
 
 // 숫자 초대와 홈·링크 입장 화면 사이를 이동해도 한 번에 한 요청만 전송한다.
@@ -320,6 +322,7 @@ export async function submitRoomEntry(
   inviteCode?: string,
   signal?: AbortSignal,
   voice?: VoiceTarget,
+  requestId?: string,
 ) {
   if (inviteCode !== undefined && !invitePath.test("/i/" + inviteCode))
     throw new ApiError("INVITE_NOT_FOUND", 0);
@@ -336,6 +339,7 @@ export async function submitRoomEntry(
     const pending = await beginEntry(
       body,
       voice ? "voice/" + voice.channelId : inviteCode,
+      requestId,
     ).catch(() => {
       throw new ApiError("REQUEST_ID_UNAVAILABLE", 0);
     });
@@ -489,6 +493,20 @@ export function updateRoomSettings(
       listen_lang: change.listenLang,
       interpretation_on: change.interpretationOn,
     },
+  });
+}
+/** 입력창에 적은 명령이나 질문의 답을 보낸다. 명령이 실패해도 200이고 `code`로 구분한다. */
+export function sendRoomCommand(
+  session: RoomSession,
+  body: object,
+  signal?: AbortSignal,
+) {
+  requireRoomConnection();
+  return roomRequest("R150", agentReplySchema, {
+    params: { room_id: session.roomId },
+    headers: { Authorization: "Bearer " + session.roomToken },
+    body,
+    signal,
   });
 }
 export type InviteTone = "friendly" | "plain";

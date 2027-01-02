@@ -69,17 +69,23 @@ export async function clearDeniedInvite(code: string) {
   if (matches && revision === joinRevision) saveWarning("join", null);
 }
 
-export async function beginEntry(body: object, code?: string) {
+/** @param requestId 여러 탭이 같은 방을 만들 때처럼 요청 ID가 정해져 있으면 넘긴다. */
+export async function beginEntry(
+  body: object,
+  code?: string,
+  requestId?: string,
+) {
   const action = code ? "join" : "create";
   const previous = readWarning(action);
   const request = [code, body];
   let pending = previous;
   if (
+    requestId ||
     !pending ||
     pending === true ||
     pending.request !== (await digest(pending.id, request))
   ) {
-    const id = crypto.randomUUID();
+    const id = requestId ?? crypto.randomUUID();
     pending = {
       id,
       target: code ? await digest(id, code) : "",

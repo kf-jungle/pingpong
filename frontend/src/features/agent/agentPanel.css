@@ -1,4 +1,4 @@
-/* 홈의 머리줄(76px) 아래 오른쪽에 붙는다. 창이 넓으면 workspace.css가 본문을 그만큼 민다. */
+/* 머리줄(76px) 아래 오른쪽에 붙는다. 창이 넓으면 workspace.css와 currentRoom.css가 본문을 그만큼 민다. */
 .ai-panel {
   position: fixed;
   inset: 76px 0 0 auto;
@@ -235,6 +235,37 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
+.ai-answers > [role="status"]:not(:empty) + * {
+  margin-top: 12px;
+}
+/* 화면 아래 알림에서는 어두운 카드이고, 흰 창 안에서는 AI의 말과 같은 색으로 보인다. */
+.ai-panel .agent-confirm {
+  width: auto;
+  max-height: none;
+  border-radius: 14px 14px 14px 4px;
+  background: #f3f4f7;
+  color: inherit;
+}
+.ai-panel .agent-confirm > p:not(.agent-confirm-term, .agent-confirm-title),
+.ai-panel .agent-confirm dt {
+  color: #606777;
+}
+.ai-panel .agent-confirm-actions {
+  background: #f3f4f7;
+}
+.ai-panel .agent-confirm button {
+  border: 1px solid #d8dde5;
+  background: white;
+  color: inherit;
+}
+.ai-panel .agent-confirm .agent-confirm-yes {
+  border-color: #6600ff;
+  background: #6600ff;
+  color: white;
+}
+.ai-panel .agent-confirm button:focus-visible {
+  outline-color: #6600ff;
+}
 .ai-skeleton {
   display: grid;
   gap: 14px;
@@ -273,7 +304,7 @@
 .ai-input input::placeholder {
   color: #767c8b;
 }
-.ai-input button {
+.ai-input > button {
   position: absolute;
   right: 7px;
   bottom: 7px;
@@ -287,7 +318,7 @@
   background: #6600ff;
   color: white;
 }
-.ai-panel .ai-input button:disabled {
+.ai-panel .ai-input > button:disabled {
   background: #eceef3;
   color: #8a90a0;
 }

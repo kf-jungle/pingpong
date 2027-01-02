@@ -31,11 +31,13 @@ export function useRoomEntry() {
       code,
       voice,
       consentConfirmed,
+      requestId,
     }: {
       form: FormData;
       code?: string;
       voice?: VoiceTarget & { openedBy: string };
       consentConfirmed?: boolean;
+      requestId?: string;
       unconfirmed: boolean;
     }) => {
       requireRoomConnection();
@@ -52,7 +54,7 @@ export function useRoomEntry() {
         form.set("speak_lang", latest.speakLang ?? local.speakLang);
         form.set("listen_lang", latest.listenLang ?? local.listenLang);
       }
-      return enterRoom(form, code, voice);
+      return enterRoom(form, code, voice, requestId);
     },
     // 요청 중 다른 화면으로 이동해도 서버에서 확정한 입장 정보는 보존한다.
     onSuccess(current, { code, form, voice }) {

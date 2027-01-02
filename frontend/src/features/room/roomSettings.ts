@@ -8,6 +8,7 @@ import {
 import { setRoomOriginalOnly } from "./roomCall";
 import {
   applyRoomSettings,
+  onListenCommand,
   refreshRoomSession,
   roomAccessError,
   useRoomSession,
@@ -56,6 +57,23 @@ export function saveRoomSettings(change: RoomSettingsChange) {
   saving = { session, next: change };
   void sendChanges(saving);
 }
+
+// 명령으로 바꾸는 듣는 언어도 설정 버튼과 같은 길로 저장하고, 끝난 뒤 저장된 값으로 성공을 가린다.
+onListenCommand(
+  (listenLang) =>
+    new Promise((resolve) => {
+      saveRoomSettings({ listenLang });
+      const settle = ({ pending }: { pending: RoomSettingsChange }) => {
+        if (pending.listenLang) return;
+        stop();
+        resolve(
+          useRoomSession.getState().mySettings?.listenLang === listenLang,
+        );
+      };
+      const stop = useRoomSettings.subscribe(settle);
+      settle(useRoomSettings.getState());
+    }),
+);
 
 /** 통역을 끄는 것은 저장을 기다리지 않고 내 기기에서 바로 원음으로 바꾼다. 켜는 것은 저장된 뒤에 바뀐다. */
 export function setRoomInterpretationEnabled(enabled: boolean) {

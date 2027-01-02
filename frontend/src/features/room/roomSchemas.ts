@@ -244,7 +244,17 @@ export const utteranceCheckSchema = z
 /** 누군가 통역 확인을 요청한 내 말 */
 export type UtteranceCheck = z.infer<typeof utteranceCheckSchema>;
 
-/** 음성 명령을 이 기기에서 실행하라는 요청 */
+/** 문장에서 찾은 방 설정. 문장에 없던 값은 null이다. */
+export const draftValuesSchema = z.object({
+  name: z.string().trim().min(1),
+  game: z.string().nullable(),
+  map: z.string().nullable(),
+  capacity: z.int().min(2).max(10).nullable(),
+  visibility: z.enum(["public", "private"]).nullable(),
+});
+export type DraftValues = z.infer<typeof draftValuesSchema>;
+
+/** 말이나 글로 한 명령을 이 기기에서 실행하라는 요청 */
 export const clientCommandSchema = z.discriminatedUnion("name", [
   z
     .object({
@@ -289,10 +299,32 @@ export const clientCommandSchema = z.discriminatedUnion("name", [
       name,
       ...args,
     })),
+  z
+    .object({
+      command_id: z.string().min(1),
+      name: z.literal("set_listen_lang"),
+      args: z.object({ listen_lang: langSchema }),
+    })
+    .transform(({ command_id, name, args }) => ({
+      commandId: command_id,
+      name,
+      listenLang: args.listen_lang,
+    })),
+  z
+    .object({
+      command_id: z.string().min(1),
+      name: z.literal("create_room"),
+      args: draftValuesSchema,
+    })
+    .transform(({ command_id, name, args }) => ({
+      commandId: command_id,
+      name,
+      draft: args,
+    })),
 ]);
 export type ClientCommand = z.infer<typeof clientCommandSchema>;
 
-/** 음성 명령의 결과나 되묻는 질문. 화면에는 `text`만 보여 준다. */
+/** 명령의 결과나 되묻는 질문. 입력창에서 낸 명령은 HTTP 응답도 이 모양이다. */
 export const agentReplySchema = z
   .object({
     command_id: z.string().min(1),
@@ -304,33 +336,52 @@ export const agentReplySchema = z
       "cancelled",
       "failed",
     ]),
+    name: z.string().nullable(),
+    values: z.record(z.string(), z.unknown()).nullable(),
+    code: z.string().nullable(),
     text: z.string().nullable(),
   })
-  .transform((v) => ({
-    commandId: v.command_id,
-    state: v.state,
-    text: v.text,
+  .transform(({ command_id, ...reply }) => ({
+    commandId: command_id,
+    ...reply,
   }));
 export type AgentReply = z.infer<typeof agentReplySchema>;
 
-/** 저장해도 되는지 묻는 방 용어. 번역이 만들어지면 같은 `command_id`로 다시 온다. */
+const asked = { command_id: z.string().min(1), text: z.string().min(1) };
+/** 실행해도 되는지 묻는 명령. 용어는 번역이 만들어지면 같은 `command_id`로 다시 온다. */
 export const agentConfirmSchema = z
-  .object({
-    command_id: z.string().min(1),
-    name: z.literal("upsert_room_glossary"),
-    values: z.object({
-      source_text: z.string().min(1),
-      old_meaning: z.string().nullable(),
-      new_meaning: z.string().min(1),
-      translations: z.record(z.string(), z.string()).nullable(),
+  .discriminatedUnion("name", [
+    z.object({
+      ...asked,
+      name: z.literal("upsert_room_glossary"),
+      values: z
+        .object({
+          source_text: z.string().min(1),
+          old_meaning: z.string().nullable(),
+          new_meaning: z.string().min(1),
+          translations: z.record(z.string(), z.string()).nullable(),
+        })
+        .transform((v) => ({
+          sourceText: v.source_text,
+          oldMeaning: v.old_meaning,
+          newMeaning: v.new_meaning,
+          translations: v.translations,
+        })),
     }),
-  })
-  .transform((v) => ({
-    commandId: v.command_id,
-    sourceText: v.values.source_text,
-    oldMeaning: v.values.old_meaning,
-    newMeaning: v.values.new_meaning,
-    translations: v.values.translations,
+    z.object({
+      ...asked,
+      name: z.literal("create_room"),
+      values: draftValuesSchema,
+    }),
+    z.object({
+      ...asked,
+      name: z.literal("invite_friend"),
+      values: z.object({ nickname: z.string().min(1), tag: z.string() }),
+    }),
+  ])
+  .transform(({ command_id, ...confirm }) => ({
+    commandId: command_id,
+    ...confirm,
   }));
 export type AgentConfirm = z.infer<typeof agentConfirmSchema>;
 

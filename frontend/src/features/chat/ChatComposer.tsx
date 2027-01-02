@@ -1,8 +1,13 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import { AtSign, Send } from "lucide-react";
+import { isSlash } from "../agent/agentApi";
+import { SlashList } from "../agent/SlashList";
+import { useChatCommand, useSlashList } from "../agent/slashCommands";
 import {
   addMention,
+  commandText,
   editDraft,
+  emptyDraft,
   messageBody,
   triggerAt,
   updateDraft,
@@ -27,6 +32,10 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   const [active, setActive] = useState(0);
   const body = messageBody(draft);
   const valid = !!body && body.length <= 4000;
+  const slash = useSlashList(draft.text, (text) =>
+    change({ text, mentions: [] }),
+  );
+  const command = useChatCommand(commandText(draft), () => change(emptyDraft));
   const matches =
     picker && members
       ? members.filter((m) =>
@@ -52,7 +61,9 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   function submit() {
     if (!valid) return;
     show(null);
-    send(body);
+    // `/`로 시작한 글은 늘 명령이다. 어떤 경우에도 채팅으로 보내지 않는다.
+    if (isSlash(draft.text)) void command.submit();
+    else send(body);
     input.current?.focus();
   }
   function syncScroll() {
@@ -116,6 +127,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           )}
         </div>
       )}
+      <SlashList {...slash.popup} />
       <div className="chat-line">
         {members && (
           <button
@@ -163,7 +175,8 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             aria-activedescendant={
               matches[active] ? popup + "-" + active : undefined
             }
-            aria-autocomplete={members ? "list" : undefined}
+            aria-autocomplete="list"
+            {...slash.inputProps}
             value={draft.text}
             onScroll={syncScroll}
             onChange={(e) => {
@@ -182,6 +195,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (slash.onKeyDown(e)) return;
               if (picker && e.key === "Escape") {
                 e.preventDefault();
                 show(null);
@@ -234,13 +248,15 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           type="submit"
           className="chat-send"
           aria-label="보내기"
-          disabled={!valid}
+          disabled={!valid || command.sending}
         >
           <Send size={17} />
         </button>
       </div>
       {body.length > 4000 ? (
         <small role="alert">멘션을 포함해 4,000자까지 보낼 수 있어요.</small>
+      ) : command.problem ? (
+        <small role="alert">{command.problem}</small>
       ) : (
         <small className="chat-keys">Enter 전송 · Shift + Enter 줄바꿈</small>
       )}

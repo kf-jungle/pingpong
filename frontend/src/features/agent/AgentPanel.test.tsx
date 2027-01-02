@@ -45,13 +45,27 @@ const created = () =>
     invite_url: "https://example.test/i/new-link",
   });
 
+/** 명령이 실패해도 200이고 code로 구분한다. */
+const replied = (reply: object) =>
+  Response.json({
+    command_id: "cmd_1",
+    state: "failed",
+    name: null,
+    values: null,
+    code: null,
+    text: null,
+    ...reply,
+  });
+const drafted = (values: object) =>
+  replied({ state: "needs_confirm", name: "create_room", values });
+
 const answer = vi.fn<() => Promise<Response>>();
 const create = vi.fn<() => Promise<Response>>();
 let sent: { path: string; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
   sent = [];
-  answer.mockReset().mockResolvedValue(Response.json(draftResponse));
+  answer.mockReset().mockResolvedValue(drafted(draftResponse));
   create
     .mockReset()
     .mockResolvedValue(
@@ -66,7 +80,7 @@ beforeEach(() => {
     if (init.body) sent.push({ path, body: JSON.parse(String(init.body)) });
     // 홈 메뉴가 내 서버를 읽는다.
     if (path === "/api/v1/servers") return Response.json({ items: [] });
-    if (path === "/api/v1/rooms/draft") return answer();
+    if (path === "/api/v1/agent/messages") return answer();
     if (path === "/api/v1/rooms" && init.method === "GET")
       return Response.json({ items: [], next_before: null });
     if (path === "/api/v1/rooms" && init.method === "POST") return create();
@@ -93,7 +107,8 @@ const field = (name: string) =>
   panel().getByLabelText<HTMLInputElement | HTMLSelectElement>(name);
 const chosen = (name: string) =>
   screen.getByRole<HTMLInputElement>("radio", { name }).checked;
-const drafts = () => sent.filter(({ path }) => path.endsWith("/draft"));
+const drafts = () =>
+  sent.filter(({ path }) => path === "/api/v1/agent/messages");
 const creations = () => sent.filter(({ path }) => path === "/api/v1/rooms");
 
 let view: ReturnType<typeof render>;
@@ -116,7 +131,13 @@ async function press(name: string) {
 test("문장에 없던 값만 기본값으로 채워 묶고, 누르기 전에는 방을 만들지 않는다", async () => {
   await ask(draftRequest.text);
   await screen.findByText("이렇게 만들까요?");
-  expect(drafts().map(({ body }) => body)).toEqual([draftRequest]);
+  expect(drafts().map(({ body }) => body)).toEqual([
+    {
+      event_id: expect.any(String),
+      command_id: null,
+      text: draftRequest.text,
+    },
+  ]);
   expect(field("방 이름").value).toBe(draftResponse.name);
   expect(field("게임").value).toBe("lol");
   const unsaid = within(screen.getByRole("group", { name: "안 적은 항목" }));
@@ -165,7 +186,7 @@ test("방이 만들어졌는지 모르면 같은 설정으로 다시 확인하�
       Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }),
     )
     .mockResolvedValueOnce(created());
-  answer.mockResolvedValue(Response.json(everything));
+  answer.mockResolvedValue(drafted(everything));
   await ask(everything.name);
   await press("이대로 방 만들기");
   await screen.findByRole("dialog", { name: "임시방 만들기" });
@@ -243,7 +264,7 @@ test("휴대폰에서는 AI 창에 가려진 홈으로 초점이 가지 않는�
 });
 
 test("모두 적은 문장에는 기본값 상자를 보이지 않는다", async () => {
-  answer.mockResolvedValue(Response.json(everything));
+  answer.mockResolvedValue(drafted(everything));
   await ask(everything.name);
   await screen.findByText("이렇게 만들까요?");
   expect(screen.queryByText("안 적은 항목")).toBeNull();
@@ -253,7 +274,7 @@ test("모두 적은 문장에는 기본값 상자를 보이지 않는다", async
 
 test("게임을 찾지 못하면 고를 때까지 만들 수 없고 인원은 고른 게임을 따른다", async () => {
   answer.mockResolvedValue(
-    Response.json({ ...draftResponse, name: "가볍게 한 판", game: null }),
+    drafted({ ...draftResponse, name: "가볍게 한 판", game: null }),
   );
   await ask("가볍게 한 판");
   await screen.findByText("게임을 골라 주세요.");
@@ -267,7 +288,7 @@ test("게임을 찾지 못하면 고를 때까지 만들 수 없고 인원은 �
 
 test("맵은 찾았을 때만 보이고 게임을 바꾸면 보내지 않는다", async () => {
   answer.mockResolvedValue(
-    Response.json({ ...everything, game: "pubg", map: "erangel", capacity: 4 }),
+    drafted({ ...everything, game: "pubg", map: "erangel", capacity: 4 }),
   );
   await ask("에란겔 스쿼드");
   await screen.findByText("이렇게 만들까요?");
@@ -284,9 +305,7 @@ test("맵은 찾았을 때만 보이고 게임을 바꾸면 보내지 않는다"
 });
 
 test("초안에 실패하면 같은 문장으로 다시 시도하거나 직접 만들 수 있다", async () => {
-  answer.mockResolvedValueOnce(
-    Response.json({ code: "AI_FAILED" }, { status: 502 }),
-  );
+  answer.mockResolvedValueOnce(replied({ code: "AI_FAILED" }));
   await ask("칼바람 할 사람");
   await screen.findByText("초안을 만들지 못했어요.");
   fireEvent.click(button("다시 시도"));
@@ -296,9 +315,7 @@ test("초안에 실패하면 같은 문장으로 다시 시도하거나 직접 �
     "칼바람 할 사람",
   ]);
   cleanup();
-  answer.mockResolvedValueOnce(
-    Response.json({ code: "AI_FAILED" }, { status: 502 }),
-  );
+  answer.mockResolvedValueOnce(replied({ code: "AI_FAILED" }));
   await ask("칼바람 할 사람");
   fireEvent.click(await screen.findByRole("button", { name: "직접 만들기" }));
   await screen.findByRole("dialog", { name: "임시방 만들기" });
@@ -306,7 +323,7 @@ test("초안에 실패하면 같은 문장으로 다시 시도하거나 직접 �
 });
 
 test("초안을 받은 뒤 다른 기기에서 동의를 껐으면 초안을 채운 채 동의부터 받는다", async () => {
-  answer.mockResolvedValue(Response.json(everything));
+  answer.mockResolvedValue(drafted(everything));
   await ask(everything.name);
   await screen.findByText("이렇게 만들까요?");
   vi.mocked(accountApi.fetchMe).mockResolvedValue({
@@ -337,7 +354,7 @@ test("초안을 보는 중에 동의가 꺼진 것을 알았으면 동의를 켜
   expect(creations()).toEqual([]);
 });
 
-test("AI 버튼은 회원의 홈에만 있고, 닫으면 버튼으로 초점이 돌아온다", async () => {
+test("AI 버튼은 회원 화면마다 있고, 닫으면 버튼으로 초점이 돌아온다", async () => {
   history.replaceState(null, "", "/screens/home");
   render(<App />);
   const toggle = await screen.findByRole("button", { name: "AI" });
@@ -357,7 +374,7 @@ test("AI 버튼은 회원의 홈에만 있고, 닫으면 버튼으로 초점이 
   history.replaceState(null, "", "/screens/explore");
   render(<App />);
   await screen.findByRole("heading", { name: "게임별 서버 찾기" });
-  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
 });
 
 test("게스트에게는 AI 버튼을 보이지 않는다", async () => {
@@ -479,7 +496,7 @@ test("저장하는 동안 취소하면 동의가 저장돼도 문장을 보내�
 
 test("다른 기기에서 동의를 껐으면 서버가 거절한 뒤 같은 창으로 다시 묻는다", async () => {
   answer.mockResolvedValueOnce(
-    Response.json({ code: "CONSENT_REQUIRED" }, { status: 422 }),
+    replied({ state: "rejected", code: "CONSENT_REQUIRED" }),
   );
   await ask("칼바람 할 사람");
   fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
@@ -500,9 +517,7 @@ test("다른 기기에서 동의를 껐으면 서버가 거절한 뒤 같은 창
 });
 
 test("다시 시도해도 새로 적던 글은 지우지 않는다", async () => {
-  answer.mockResolvedValueOnce(
-    Response.json({ code: "AI_FAILED" }, { status: 502 }),
-  );
+  answer.mockResolvedValueOnce(replied({ code: "AI_FAILED" }));
   await ask("칼바람 할 사람");
   await screen.findByText("초안을 만들지 못했어요.");
   fireEvent.change(field("만들고 싶은 방"), { target: { value: "다른 방" } });
@@ -513,7 +528,11 @@ test("다시 시도해도 새로 적던 글은 지우지 않는다", async () =>
 
 test("하루 횟수를 다 썼으면 다시 시도 없이 직접 만들게 한다", async () => {
   answer.mockResolvedValue(
-    Response.json({ code: "AI_LIMIT_REACHED" }, { status: 429 }),
+    replied({
+      state: "rejected",
+      code: "AI_LIMIT_REACHED",
+      text: "오늘 쓸 수 있는 AI 횟수를 다 썼어요.",
+    }),
   );
   await ask("칼바람 할 사람");
   await screen.findByText(

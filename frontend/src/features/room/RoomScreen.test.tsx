@@ -408,7 +408,8 @@ test("통화방을 열어 둔 회원은 로고로 홈에 갔다가 같은 방으
   fireEvent.click(await screen.findByRole("link", { name: "PingPong 홈" }));
   const home = await screen.findByRole("region", { name: "참여 중인 임시방" });
   expect(screen.getByRole("button", { name: "홈" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
+  // 통화 중에도 AI 창으로 명령할 수 있다.
+  expect(screen.getByRole("button", { name: "AI" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "임시방 만들기" })).toBeNull();
   fireEvent.click(within(home).getByRole("link", { name: "방으로 돌아가기" }));
   await screen.findByRole("heading", { name: "현재 방" });

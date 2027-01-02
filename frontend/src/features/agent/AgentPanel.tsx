@@ -2,17 +2,12 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
 import { ArrowUp, Bot, Lock, X } from "lucide-react";
-import { aiLimitNotice, aiLimitReached } from "../../shared/api/aiLimit";
+import { aiLimitNotice } from "../../shared/api/aiLimit";
 import { ApiError } from "../../shared/api/client";
-import {
-  currentMember,
-  noteLoginRequired,
-  setMember,
-} from "../account/account";
+import { useMember } from "../account/account";
 import type { Member } from "../account/accountApi";
 import { AiConsentDialog } from "../account/AiConsentDialog";
 import { Capacity, Choice } from "../room/formFields";
-import { needsConfirmation } from "../room/entryWarning";
 import {
   entryOutcomeUnknown,
   gameMaps,
@@ -23,27 +18,23 @@ import {
   roomNameLimit,
 } from "../room/roomApi";
 import {
-  draftRoom,
+  canCreateNow,
+  draftEntryForm,
+  filledDraft,
   partySize,
+  roomDraftSchema,
   type RoomDraft,
-  type Visibility,
 } from "../room/roomDraft";
-import { savedLanguages } from "../room/savedLanguages";
 import { ElsewhereCheck } from "../room/RoomRecovery";
+import { openQuestion, useRoomSession } from "../room/roomSession";
+import { useSession } from "../room/session";
 import { entryKey, useRoomEntry } from "../room/useRoomEntry";
+import { commandLimit, isSlash, sendCommand } from "./agentApi";
+import { setTurn, useAgentWindow, type Turn } from "./agentWindow";
+import { ConfirmCard } from "./ConfirmCard";
+import { SlashList } from "./SlashList";
+import { useSlashList } from "./slashCommands";
 import "./agentPanel.css";
-
-const examples = [
-  "바람칼 4/5 아무나",
-  "배그 스쿼드 한 명",
-  "아섭 발로 듀오 구함",
-];
-const maxSentence = 200;
-
-type Turn = { text: string } & (
-  | { status: "waiting" | "failed" | "limited" }
-  | { status: "draft"; draft: RoomDraft }
-);
 
 /** 문장에 적지 않아 기본값으로 채운 칸. 칸 순서는 그대로 두고 상자만 씌운다. */
 function Unsaid({ children }: { children: ReactNode }) {
@@ -74,9 +65,7 @@ function DraftCard({
   const [map, setMap] = useState(draft.map);
   // 고르기 전까지는 비워 두고 게임의 파티 인원을 따라간다.
   const [chosenCapacity, setCapacity] = useState(draft.capacity);
-  const [visibility, setVisibility] = useState<Visibility>(
-    draft.visibility ?? "private",
-  );
+  const [visibility, setVisibility] = useState(filledDraft(draft).visibility);
   const capacity = chosenCapacity ?? partySize(game);
   const maps = (game && gameMaps[game]) ?? {};
   const nameError = name.trim()
@@ -89,24 +78,11 @@ function DraftCard({
     // 동의나 이전 요청 확인이 필요하면 이미 그 일을 하는 방 만들기 창에 설정을 채워 넘긴다.
     const prepare = () =>
       void navigate("/rooms/new", { state: { guest: true, draft: settings } });
-    if (member.aiProcessing !== true || needsConfirmation("create"))
-      return prepare();
-    const saved = savedLanguages();
-    const form = new FormData();
-    form.set("room", settings.name);
-    form.set("game", game);
-    if (map) form.set("map", map);
-    form.set("capacity", String(capacity));
-    form.set("visibility", visibility);
-    form.set("nickname", member.nickname);
-    form.set("speak_lang", member.speakLang ?? saved.speakLang);
-    form.set("listen_lang", member.listenLang ?? saved.listenLang);
-    form.set("terms_accepted", "on");
-    form.set("ai_processing", "on");
+    if (!canCreateNow(member)) return prepare();
     submitting.current = true;
     // 방이 만들어지면 홈이 그 방으로 옮긴다. 아래 콜백은 카드가 사라지면 불리지 않아, 다른 화면으로 간 사람을 다시 데려오지 않는다.
     enter.mutate(
-      { form, unconfirmed: false },
+      { form: draftEntryForm(settings, member), unconfirmed: false },
       {
         onError(error) {
           submitting.current = false;
@@ -227,73 +203,258 @@ function DraftCard({
   );
 }
 
-/** 하고 싶은 것을 문장으로 적으면 확인할 초안을 보여 주는 AI 창. 지금은 방 만들기만 안다. */
-export function AgentPanel({
-  id,
+/** 방 밖에서 적은 글의 결과. 지금은 방 초안만 만든다. */
+function HomeAnswer({
+  turn,
   member,
-  close,
+  entering,
+  retry,
 }: {
-  id: string;
+  turn: Turn;
   member: Member;
-  close: () => void;
+  entering: boolean;
+  retry: () => void;
 }) {
   const navigate = useNavigate();
+  if (turn.status === "waiting")
+    return (
+      <div className="ai-bubble">
+        <p role="status">방 초안을 만들고 있어요.</p>
+        <div className="ai-skeleton" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+    );
+  const reply = turn.status === "answered" ? turn.reply : null;
+  const draft =
+    reply?.name === "create_room" &&
+    roomDraftSchema.safeParse(reply.values).data;
+  if (draft)
+    return (
+      <DraftCard
+        key={reply.commandId}
+        draft={draft}
+        member={member}
+        entering={entering}
+      />
+    );
+  // 적은 글을 고쳐야 하는 까닭은 서버가 알려 준 대로 보여 준다.
+  if (
+    reply?.text &&
+    (reply.code === "COMMAND_NOT_FOUND" || reply.code === "INVALID_REQUEST")
+  )
+    return (
+      <div className="ai-bubble">
+        <p role="status">{reply.text}</p>
+      </div>
+    );
+  const limited = reply?.code === "AI_LIMIT_REACHED";
+  return (
+    <div className="ai-bubble">
+      <p role="alert">
+        {limited
+          ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
+          : "초안을 만들지 못했어요."}
+      </p>
+      <div className="ai-choices">
+        <button
+          type="button"
+          onClick={() =>
+            void navigate("/rooms/new", { state: { guest: true } })
+          }
+        >
+          직접 만들기
+        </button>
+        {!limited && (
+          <button type="button" className="ai-primary" onClick={retry}>
+            다시 시도
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 방 안에서 낸 명령의 질문과 결과. 말로 낸 명령의 것도 함께 나온다. */
+function RoomTalk({
+  turn,
+  retry,
+  intro,
+}: {
+  turn: Turn | null;
+  retry: () => void;
+  intro: ReactNode;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  const latest = useRoomSession((s) => s.agentReply);
+  const confirm = useRoomSession((s) => s.agentConfirm);
+  // 창을 열기 전에 끝난 명령의 결과는 다시 꺼내지 않는다.
+  const [old] = useState(() =>
+    latest?.state === "clarifying" ? null : latest,
+  );
+  const mine = turn?.status === "answered" ? turn.reply : null;
+  // 보내지 못한 글 옆에 앞 명령의 결과가 남으면 그 글의 답처럼 보인다.
+  const seen = turn?.status === "unsent" ? turn.before : old;
+  const reply =
+    turn?.status === "waiting"
+      ? null
+      : latest && latest !== seen
+        ? latest
+        : mine?.state === "needs_confirm"
+          ? null
+          : mine;
+  const asked = turn?.status === "waiting" ? null : confirm;
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [turn, reply, asked]);
+  const ids = [reply?.commandId, asked?.commandId];
+  return (
+    <>
+      {turn && (!mine || ids.includes(mine.commandId)) ? (
+        <p className="ai-mine">{turn.text}</p>
+      ) : (
+        !reply && !asked && intro
+      )}
+      <div ref={end} className="ai-answers">
+        {/* 화면 낭독기가 나중에 들어온 글을 읽도록 자리는 늘 둔다. */}
+        <div role="status">
+          {turn?.status === "waiting" ? (
+            <div className="ai-bubble">
+              <p>처리하고 있어요.</p>
+            </div>
+          ) : (
+            reply && (
+              <div className="ai-bubble">
+                <p>{reply.text ?? "시간이 지나 취소했어요."}</p>
+              </div>
+            )
+          )}
+        </div>
+        {turn?.status === "unsent" && (
+          <div className="ai-bubble">
+            <p role="alert">보내지 못했어요.</p>
+            <div className="ai-choices">
+              <button type="button" className="ai-primary" onClick={retry}>
+                다시 시도
+              </button>
+            </div>
+          </div>
+        )}
+        {asked && <ConfirmCard confirm={asked} />}
+      </div>
+    </>
+  );
+}
+
+const places = {
+  home: {
+    title: "어떤 방을 만들까요?",
+    hint: "게임과 인원을 편하게 적어 주세요. 초안을 보여 드리고, 확인한 뒤에 만들어요.",
+    examples: ["바람칼 4/5 아무나", "배그 스쿼드 한 명", "아섭 발로 듀오 구함"],
+    label: "만들고 싶은 방",
+    placeholder: "만들고 싶은 방을 적어 주세요",
+  },
+  room: {
+    title: "무엇을 할까요?",
+    hint: null,
+    examples: [
+      "영어로 들을래",
+      "개피는 체력이 거의 없다는 뜻이야",
+      "배그 듀오 방 만들어 줘",
+    ],
+    label: "AI에게 보낼 글",
+    placeholder: "하고 싶은 일이나 /명령을 적어 주세요",
+  },
+};
+
+/** 하고 싶은 것을 글로 적는 AI 창. 방 안에서는 명령을, 방 밖에서는 방 만들기를 맡긴다. */
+export function AgentPanel({ id, close }: { id: string; close: () => void }) {
+  const member = useMember();
+  const inRoom = useSession((s) => !!s.current);
+  const turn = useAgentWindow((s) => s.turn);
+  const place = places[inRoom ? "room" : "home"];
   const [text, setText] = useState("");
-  const [turn, setTurn] = useState<Turn | null>(null);
+  const slash = useSlashList(text, setText);
   // 동의를 기다리는 문장. 동의하기 전에는 서버로 보내지 않는다.
   const [unsent, setUnsent] = useState<string | null>(null);
+  const [declined, setDeclined] = useState<Turn | null>(null);
+  const refused =
+    !inRoom &&
+    turn?.status === "answered" &&
+    turn.reply.code === "CONSENT_REQUIRED" &&
+    turn !== declined
+      ? turn.text
+      : null;
+  const asking = unsent ?? refused;
   const input = useRef<HTMLInputElement>(null);
   const answer = useRef<HTMLDivElement>(null);
-  const request = useRef<AbortController>(null);
   // 방을 만드는 중에 새 초안을 받으면 어느 방이 만들어지는지 알 수 없다.
   const entering = useIsMutating({ mutationKey: entryKey }) > 0;
   const busy = entering || turn?.status === "waiting";
 
-  useEffect(() => {
-    input.current?.focus();
-    return () => request.current?.abort();
-  }, []);
+  useEffect(() => input.current?.focus(), []);
   // 낮은 창에서도 초안의 만들기 버튼까지 보이게 한다.
   useEffect(() => {
     answer.current?.scrollIntoView?.({ block: "nearest" });
   }, [turn]);
 
   function ask(sentence: string) {
-    if (member.aiProcessing === true) void send(sentence);
+    // `/` 명령은 대부분 AI를 쓰지 않는다. 동의가 필요한 명령이면 서버가 알려 준다.
+    if (inRoom || isSlash(sentence) || member?.aiProcessing === true)
+      void send(sentence, isSlash(sentence) ? null : openQuestion());
     else setUnsent(sentence);
   }
 
-  async function send(sentence: string) {
+  async function send(
+    sentence: string,
+    commandId: string | null,
+    eventId: string = crypto.randomUUID(),
+  ) {
     // 다시 시도하는 동안 새로 적던 글은 지우지 않는다.
     setText((now) => (now.trim() === sentence ? "" : now));
-    request.current?.abort();
-    const current = new AbortController();
-    request.current = current;
-    setTurn({ text: sentence, status: "waiting" });
+    const sent = { text: sentence, eventId, commandId };
+    const waiting: Turn = { ...sent, status: "waiting" };
+    setTurn(waiting);
+    // 창을 닫았거나 방을 옮겼으면 늦게 온 결과를 보여 주지 않는다.
+    const current = () => useAgentWindow.getState().turn === waiting;
     try {
-      const draft = await draftRoom(sentence, current.signal);
-      if (current.signal.aborted) return;
-      setTurn({ text: sentence, status: "draft", draft });
-    } catch (error) {
-      if (current.signal.aborted) return;
-      noteLoginRequired(error);
-      setTurn({
-        text: sentence,
-        status: aiLimitReached(error) ? "limited" : "failed",
-      });
-      const now = currentMember();
-      if (
-        now &&
-        error instanceof ApiError &&
-        error.code === "CONSENT_REQUIRED"
-      ) {
-        // 다른 기기에서 동의를 껐다. 보낸 문장은 화면에 둔 채 다시 묻는다.
-        setMember({ ...now, aiProcessing: false });
-        setUnsent(sentence);
-      }
+      const reply = await sendCommand(sentence, { commandId, eventId });
+      if (current()) setTurn({ ...sent, status: "answered", reply });
+    } catch {
+      if (!current()) return;
+      const before = useRoomSession.getState().agentReply;
+      setTurn({ ...sent, status: "unsent", before });
     }
   }
 
+  function retry() {
+    if (!turn) return;
+    // 보내졌는지 모르는 글만 같은 요청으로 다시 보낸다. 답을 받은 글은 새로 처리해야 한다.
+    if (turn.status === "unsent" && (inRoom || member?.aiProcessing === true))
+      void send(turn.text, turn.commandId, turn.eventId);
+    else ask(turn.text);
+  }
+
+  const intro = (
+    <div className="ai-intro">
+      <h3>{place.title}</h3>
+      {place.hint && <p>{place.hint}</p>}
+      {place.examples.map((example) => (
+        <button
+          key={example}
+          type="button"
+          onClick={() => {
+            setText(example);
+            input.current?.focus();
+          }}
+        >
+          {example}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <aside
       className="ai-panel"
@@ -315,75 +476,22 @@ export function AgentPanel({
         </p>
       </header>
       <div className="ai-talk">
-        {!turn ? (
-          <div className="ai-intro">
-            <h3>어떤 방을 만들까요?</h3>
-            <p>
-              게임과 인원을 편하게 적어 주세요. 초안을 보여 드리고, 확인한 뒤에
-              만들어요.
-            </p>
-            {examples.map((example) => (
-              <button
-                key={example}
-                type="button"
-                onClick={() => {
-                  setText(example);
-                  input.current?.focus();
-                }}
-              >
-                {example}
-              </button>
-            ))}
-          </div>
-        ) : (
+        {inRoom ? (
+          <RoomTalk turn={turn} retry={retry} intro={intro} />
+        ) : turn && member ? (
           <>
             <p className="ai-mine">{turn.text}</p>
             <div ref={answer}>
-              {turn.status === "draft" ? (
-                <DraftCard
-                  draft={turn.draft}
-                  member={member}
-                  entering={entering}
-                />
-              ) : turn.status === "waiting" ? (
-                <div className="ai-bubble">
-                  <p role="status">방 초안을 만들고 있어요.</p>
-                  <div className="ai-skeleton" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </div>
-                </div>
-              ) : (
-                <div className="ai-bubble">
-                  <p role="alert">
-                    {turn.status === "limited"
-                      ? `${aiLimitNotice} 내일 다시 쓸 수 있어요.`
-                      : "초안을 만들지 못했어요."}
-                  </p>
-                  <div className="ai-choices">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void navigate("/rooms/new", { state: { guest: true } })
-                      }
-                    >
-                      직접 만들기
-                    </button>
-                    {turn.status === "failed" && (
-                      <button
-                        type="button"
-                        className="ai-primary"
-                        onClick={() => ask(turn.text)}
-                      >
-                        다시 시도
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
+              <HomeAnswer
+                turn={turn}
+                member={member}
+                entering={entering}
+                retry={retry}
+              />
             </div>
           </>
+        ) : (
+          intro
         )}
       </div>
       <form
@@ -395,16 +503,23 @@ export function AgentPanel({
           ask(sentence);
         }}
       >
+        <SlashList {...slash.popup} />
         <input
           ref={input}
-          aria-label="만들고 싶은 방"
+          aria-label={place.label}
           value={text}
-          maxLength={maxSentence}
+          maxLength={commandLimit}
           placeholder={
-            turn?.status === "draft"
+            !inRoom &&
+            turn?.status === "answered" &&
+            turn.reply.name === "create_room"
               ? "다시 적으면 새 초안을 만들어요"
-              : "만들고 싶은 방을 적어 주세요"
+              : place.placeholder
           }
+          autoComplete="off"
+          aria-autocomplete="list"
+          {...slash.inputProps}
+          onKeyDown={slash.onKeyDown}
           onChange={(event) => setText(event.target.value)}
         />
         <button
@@ -415,12 +530,15 @@ export function AgentPanel({
           <ArrowUp size={18} aria-hidden="true" />
         </button>
       </form>
-      {unsent !== null && (
+      {asking !== null && (
         <AiConsentDialog
-          close={() => setUnsent(null)}
+          close={() => {
+            setUnsent(null);
+            setDeclined(turn);
+          }}
           onAgreed={() => {
             setUnsent(null);
-            void send(unsent);
+            void send(asking, null);
           }}
         />
       )}

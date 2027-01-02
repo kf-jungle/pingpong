@@ -13,13 +13,16 @@ import { isClosingRoom } from "../account/logout";
 import { move, notify, read } from "../../app/store";
 import { roomCode } from "./roomSchemas";
 import { joinRoomCall, useRoomCall } from "./roomCall";
+import { canCreateNow, draftEntryForm, filledDraft } from "./roomDraft";
 import { useRoom } from "./useRoom";
+import { useRoomEntry } from "./useRoomEntry";
 import { useSession } from "./session";
 import { applyEntryVoice } from "../voice/roomEnrollment";
 
 // 경로나 동의 객체 갱신은 연결 수명에 영향을 주지 않는다.
 export function RoomRealtime() {
   const navigate = useNavigate();
+  const { mutate: enter } = useRoomEntry();
   const ended = useRoomSession(
     (s) => s.connectionState === "disconnected" && !!s.authErrorCode,
   );
@@ -142,8 +145,33 @@ export function RoomRealtime() {
     if (isClosingRoom()) return;
     // 다른 기기에서 비밀번호를 바꿨다면 로그인도 끝났다. 회원 화면에 남지 않게 다시 확인한다.
     if (left && currentMember()) void checkAccount();
-    if (left && !state.removedByHost && state.afterLeave && currentMember()) {
-      openPartyEntry(navigate, state.afterLeave);
+    const next = state.removedByHost ? null : state.afterLeave;
+    if (left && next && "newRoom" in next) {
+      const room = filledDraft(next.newRoom);
+      const { game } = room;
+      const member = currentMember();
+      // 게스트이거나 동의, 이전 요청 확인이 필요하면 채운 값을 방 만들기 창에 그대로 옮긴다.
+      const prepare = () =>
+        void navigate("/rooms/new", {
+          replace: true,
+          state: { guest: true, draft: room },
+        });
+      if (!game || !canCreateNow(member)) return prepare();
+      enter(
+        {
+          form: draftEntryForm({ ...room, game }, member),
+          requestId: next.requestId,
+          unconfirmed: false,
+        },
+        {
+          onSuccess: () => void navigate("/rooms/current", { replace: true }),
+          onError: prepare,
+        },
+      );
+      return;
+    }
+    if (left && next && !("newRoom" in next) && currentMember()) {
+      openPartyEntry(navigate, next);
       return;
     }
     const leftMessage = left
@@ -159,6 +187,6 @@ export function RoomRealtime() {
       },
     );
     if (import.meta.env.DEV && leftMessage) notify(leftMessage);
-  }, [ended, left, roomToken, navigate]);
+  }, [ended, left, roomToken, navigate, enter]);
   return null;
 }

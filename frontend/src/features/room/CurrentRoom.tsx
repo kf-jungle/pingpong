@@ -59,6 +59,9 @@ import { RoomGame } from "./RoomGame";
 import { RoomReport } from "./RoomReport";
 import { RoomParticipants } from "./RoomParticipants";
 import { InviteMessage } from "./InviteMessage";
+import { usePhone } from "../../shared/phone";
+import { AgentButton } from "../agent/AgentButton";
+import { useAgentWindow } from "../agent/agentWindow";
 import { ReadAloudSwitch } from "../agent/ReadAloudSwitch";
 import { RoomGlossary } from "../glossary/RoomGlossary";
 import { RoomMovePreview } from "./RoomMovePreview";
@@ -675,6 +678,8 @@ export function RoomView({
 }) {
   const preview = import.meta.env.DEV ? previewControls : undefined;
   const member = useMember();
+  const phone = usePhone();
+  const asking = useAgentWindow((s) => s.open) && !!session;
   const online = useRoomSession((s) => s.connectionState === "connected");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [expanded, setExpanded] = useState(
@@ -1235,7 +1240,11 @@ export function RoomView({
     </>
   );
   return (
-    <main className="sc cr-ui cr-lobby">
+    <main
+      className={"sc cr-ui cr-lobby" + (asking ? " ai-open" : "")}
+      // 휴대폰에서는 AI 창이 화면을 모두 덮는다. 가려진 화면으로 초점이 넘어가지 않게 한다.
+      inert={asking && phone}
+    >
       <div className="cr-rail">
         <header>
           {preview ? (
@@ -1384,6 +1393,7 @@ export function RoomView({
           )}
           <div className="cr-room-actions">
             <div className="cr-tools" data-live={!preview}>
+              {session && <AgentButton />}
               {canEditConsent && (
                 <button
                   type="button"

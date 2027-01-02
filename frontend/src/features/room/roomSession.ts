@@ -1,5 +1,6 @@
 import type { PartyDestination } from "../party/partyNavigation";
 import { playDeparture } from "./departure";
+import { z } from "zod";
 import { create } from "zustand";
 import { ApiError } from "../../shared/api/client";
 import {
@@ -18,20 +19,22 @@ import {
 } from "./roomApi";
 import { useSession } from "./session";
 import { useReadAloud } from "../agent/readAloud";
-import type {
-  AgentConfirm,
-  AgentReply,
-  ClientCommand,
-  InterpretationStatus,
-  Lang,
-  RoomDetail,
-  RoomInfo,
-  RoomInvite,
-  RoomParticipant,
-  RoomSettings,
-  RoomWsEvent,
-  VoiceCloneStatus,
-  UtteranceCheck,
+import { knownDraft, type RoomDraft } from "./roomDraft";
+import {
+  agentConfirmSchema,
+  type AgentConfirm,
+  type AgentReply,
+  type ClientCommand,
+  type InterpretationStatus,
+  type Lang,
+  type RoomDetail,
+  type RoomInfo,
+  type RoomInvite,
+  type RoomParticipant,
+  type RoomSettings,
+  type RoomWsEvent,
+  type VoiceCloneStatus,
+  type UtteranceCheck,
 } from "./roomSchemas";
 import {
   createRoomSocket,
@@ -41,6 +44,10 @@ import {
 } from "./roomSocket";
 
 export type ListeningMode = "translated" | "original";
+
+/** 방에서 나간 뒤 이어서 할 일. 명령으로 만드는 새 방이면 그 초안을 담는다. */
+export type AfterLeave =
+  PartyDestination | { newRoom: RoomDraft; requestId?: string };
 
 type SavedAudioSettings = {
   listeningMode: ListeningMode;
@@ -56,7 +63,7 @@ export type RoomSessionState = {
   removedByHost: boolean;
   left: boolean;
   leaving: boolean;
-  afterLeave: PartyDestination | null;
+  afterLeave: AfterLeave | null;
   removing: boolean;
   leaveError: string | null;
   syncErrorCode: string | null;
@@ -83,10 +90,12 @@ export type RoomSessionState = {
   utteranceChecks: UtteranceCheck[];
   /** 이미 닫은 확인. 같은 요청이 다시 와도 띄우지 않는다. */
   closedChecks: string[];
-  /** 음성 명령의 마지막 질문이나 결과. 나에게만 온다. */
+  /** 명령의 마지막 질문이나 결과. 말로 내든 글로 내든 여기에 모이고 나에게만 온다. */
   agentReply: AgentReply | null;
-  /** 음성 명령이 확인을 기다리는 용어. 답했으면 결과가 올 때까지 남겨 둔다. */
+  /** 실행해도 되는지 묻는 명령. 답했으면 결과가 올 때까지 남겨 둔다. */
   agentConfirm: (AgentConfirm & { answered: boolean }) | null;
+  /** 이 방에서 끝난 명령의 결과. 같은 결과가 두 길로 오므로 늦게 온 쪽을 거른다. */
+  endedReplies: AgentReply[];
 };
 
 const initialSessionState: RoomSessionState = {
@@ -122,6 +131,7 @@ const initialSessionState: RoomSessionState = {
   closedChecks: [],
   agentReply: null,
   agentConfirm: null,
+  endedReplies: [],
 };
 
 export const useRoomSession = create<RoomSessionState>(
@@ -134,11 +144,55 @@ let syncRetry: ReturnType<typeof setTimeout> | null = null;
 let activeSync: { controller: AbortController; events: RoomWsEvent[] } | null =
   null;
 let sessionGeneration = 0;
-/** 이 방에서 실행한 음성 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
-const commandResults = new Map<string, object>();
+/** 이 방에서 실행한 명령의 결과. 같은 명령을 다시 받으면 실행하지 않고 그대로 돌려준다. */
+const commandResults = new Map<string, object | Promise<object>>();
 let refresh: (() => Promise<void>) | null = null;
 
-/** 음성 명령의 확인 요청에 답한다. 답이 닿지 않으면 서버가 10초 뒤에 저장하지 않고 끝낸다. */
+/** 답을 기다리는 질문의 명령 ID. 글로 적은 답을 이 ID와 함께 보낸다. */
+export function openQuestion() {
+  const { agentConfirm, agentReply } = useRoomSession.getState();
+  if (agentConfirm)
+    return agentConfirm.answered ? null : agentConfirm.commandId;
+  return agentReply?.state === "clarifying" ? agentReply.commandId : null;
+}
+
+/** 입력창 명령의 HTTP 응답. WebSocket으로 온 것과 같은 자리에 넣고, 이미 받은 것이면 버린다. */
+export function receiveAgentReply(session: RoomSession, reply: AgentReply) {
+  const state = useRoomSession.getState();
+  const { commandId, text } = reply;
+  if (
+    state.roomId !== session.roomId ||
+    state.myParticipantId !== session.participantId
+  )
+    return;
+  if (reply.state === "needs_confirm") {
+    // 번역까지 채워진 확인 요청을 번역이 없던 첫 응답으로 되돌리지 않는다.
+    if (state.agentConfirm?.commandId === commandId) return;
+    const asked = agentConfirmSchema.safeParse({
+      command_id: commandId,
+      name: reply.name,
+      values: reply.values,
+      text,
+    });
+    if (asked.success)
+      useRoomSession.setState((current) =>
+        applyRoomEvent(current, {
+          type: "agent.confirm_request",
+          data: asked.data,
+        }),
+      );
+    return;
+  }
+  useRoomSession.setState((current) =>
+    applyRoomEvent(current, {
+      type: "agent.reply",
+      // 내가 적은 글에는 늘 답이 보여야 한다.
+      data: { ...reply, text: text ?? "처리하지 못했어요." },
+    }),
+  );
+}
+
+/** 명령의 확인 요청에 답한다. 답이 닿지 않으면 서버가 시간이 지난 뒤 아무것도 바꾸지 않고 끝낸다. */
 export function answerAgentConfirm(commandId: string, yes: boolean) {
   const { agentConfirm } = useRoomSession.getState();
   if (agentConfirm?.commandId !== commandId || agentConfirm.answered) return;
@@ -621,23 +675,14 @@ function applyRoomEvent(
         ? {}
         : { utteranceChecks: [...state.utteranceChecks, event.data] };
     case "agent.reply":
-      // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
-      return event.data.text === null &&
-        event.data.commandId !== state.agentReply?.commandId &&
-        event.data.commandId !== state.agentConfirm?.commandId
-        ? {}
-        : {
-            agentReply: event.data,
-            // 답했거나 시간이 지나 끝난 질문의 확인 창을 닫는다.
-            ...(event.data.commandId === state.agentConfirm?.commandId && {
-              agentConfirm: null,
-            }),
-          };
+      return applyAgentReply(state, event.data);
     case "agent.confirm_request":
       // 번역은 이미 띄운 질문에 채운다. 그사이 끝난 질문이 늦게 온 번역 때문에 다시 뜨거나 새 질문을 가리지 않게 한다.
       if (
-        event.data.translations &&
-        event.data.commandId !== state.agentConfirm?.commandId
+        hasEnded(state, event.data.commandId) ||
+        (event.data.name === "upsert_room_glossary" &&
+          event.data.values.translations &&
+          event.data.commandId !== state.agentConfirm?.commandId)
       )
         return {};
       return {
@@ -659,6 +704,39 @@ function applyRoomEvent(
   }
 }
 
+const hasEnded = ({ endedReplies }: RoomSessionState, commandId: string) =>
+  endedReplies.some((ended) => ended.commandId === commandId);
+
+function applyAgentReply(
+  state: RoomSessionState,
+  reply: AgentReply,
+): Partial<RoomSessionState> {
+  const { commandId, text } = reply;
+  if (reply.state === "clarifying" || reply.state === "needs_confirm")
+    // 끝난 질문을 늦게 온 응답으로 다시 띄우지 않는다.
+    return text === null || hasEnded(state, commandId)
+      ? {}
+      : { agentReply: reply, agentConfirm: null };
+  const known = state.endedReplies.some(
+    (ended) =>
+      ended.commandId === commandId &&
+      ended.state === reply.state &&
+      ended.text === text,
+  );
+  if (known) return {};
+  const endedReplies = [...state.endedReplies, reply];
+  const asked = commandId === state.agentConfirm?.commandId;
+  // 앞 질문이 끝났다는 늦은 알림이 새 질문을 지우지 않게 한다.
+  if (text === null && commandId !== state.agentReply?.commandId && !asked)
+    return { endedReplies };
+  return {
+    endedReplies,
+    agentReply: reply,
+    // 답했거나 시간이 지나 끝난 질문의 확인 창을 닫는다.
+    ...(asked && { agentConfirm: null }),
+  };
+}
+
 function endSession(code: string, departure?: "left" | "removed") {
   const { roomId, afterLeave } = useRoomSession.getState();
   cancelSync();
@@ -678,7 +756,7 @@ function endSession(code: string, departure?: "left" | "removed") {
 
 export async function leaveRoomSession(
   session: RoomSession,
-  afterLeave: PartyDestination | null = null,
+  afterLeave: AfterLeave | null = null,
 ) {
   const generation = sessionGeneration;
   function stillCurrent() {
@@ -949,7 +1027,7 @@ export function connectRoomSession(options: ConnectRoomSessionOptions): void {
         return;
       }
       if (event.type === "client.command") {
-        activeSocket?.send("client.command_result", runCommand(event.data));
+        answerCommand(event.data);
         return;
       }
       const before = useRoomSession.getState();
@@ -1087,11 +1165,24 @@ export function onOriginalCommand(set: typeof setOriginal) {
   setOriginal = set;
 }
 
-function execute(command: ClientCommand): {
-  values: object | null;
-  code: string | null;
-} {
+// 저장하는 길이 이 파일을 불러 쓰므로 같은 방법으로 넘겨받는다. 저장됐으면 true로 끝난다.
+let saveListenLang: ((lang: Lang) => Promise<boolean>) | null = null;
+export function onListenCommand(save: typeof saveListenLang) {
+  saveListenLang = save;
+}
+
+type Executed = { values: object | null; code: string | null };
+
+function execute(command: ClientCommand): Executed | Promise<Executed> {
   const done = { values: null, code: null };
+  if (command.name === "set_listen_lang") {
+    if (!saveListenLang) return { values: null, code: "CLIENT_UNAVAILABLE" };
+    return saveListenLang(command.listenLang).then((saved) =>
+      saved ? done : { values: null, code: "RESULT_UNKNOWN" },
+    );
+  }
+  // 나가면 이 연결도 끊기므로 받았다고 먼저 알린 뒤에 나간다.
+  if (command.name === "create_room") return done;
   if (command.name === "set_original_audio") {
     if (!setOriginal) return { values: null, code: "CLIENT_UNAVAILABLE" };
     return setOriginal(command.lang, command.on)
@@ -1116,20 +1207,65 @@ function execute(command: ClientCommand): {
   };
 }
 
-function runCommand(command: ClientCommand) {
+function answerCommand(command: ClientCommand) {
   const { commandId } = command;
-  const earlier = commandResults.get(commandId);
-  if (earlier) return earlier;
-  const { values, code } = execute(command);
-  const result = {
+  const socket = activeSocket;
+  const send = (result: object) => {
+    socket?.send("client.command_result", result);
+  };
+  const reply = ({ values, code }: Executed) => ({
     command_id: commandId,
     ok: code === null,
     values,
     code,
     read_aloud: useReadAloud.getState().readAloud,
-  };
-  commandResults.set(commandId, result);
-  return result;
+  });
+  const earlier = commandResults.get(commandId);
+  let result = earlier;
+  if (!result) {
+    const executed = execute(command);
+    result =
+      executed instanceof Promise ? executed.then(reply) : reply(executed);
+    commandResults.set(commandId, result);
+  }
+  if (result instanceof Promise) void result.then(send);
+  else send(result);
+  if (!earlier && command.name === "create_room")
+    void moveToNewRoom(commandId, knownDraft(command.draft));
+}
+
+/** 지금 방에서 나가고, 나간 것이 확인되면 RoomRealtime이 새 방을 만든다. */
+async function moveToNewRoom(commandId: string, newRoom: RoomDraft) {
+  const session = useSession.getState().current;
+  if (!session) return;
+  const generation = sessionGeneration;
+  await leaveRoomSession(session, {
+    newRoom,
+    requestId: commandRequestId(commandId),
+  });
+  if (
+    generation !== sessionGeneration ||
+    useRoomSession.getState().leaveError === null
+  )
+    return;
+  useRoomSession.setState({
+    agentReply: {
+      commandId,
+      state: "failed",
+      name: "create_room",
+      values: null,
+      code: null,
+      text: "지금 방에서 나가지 못해 새 방을 만들지 않았어요.",
+    },
+  });
+}
+
+/** 여러 탭이 함께 실행해도 방이 하나만 생기도록 요청 ID를 명령 ID에서 만든다. */
+function commandRequestId(commandId: string) {
+  const id = commandId
+    .replace(/^cmd_/, "")
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return z.uuidv4().safeParse(id).data;
 }
 
 export function setRoomListeningMode(mode: ListeningMode): void {

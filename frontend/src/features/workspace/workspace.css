@@ -263,6 +263,15 @@
   font-size: 14px;
   font-weight: 650;
 }
+@media (max-width: 760px) {
+  .web .web-grid .ph-x .ai-toggle {
+    margin-right: 0;
+    padding: 0 9px;
+  }
+  .web .web-grid .ph-x .ai-toggle span {
+    display: none;
+  }
+}
 .web .web-grid .ph-x .ai-toggle:hover {
   background: #f7f8fa;
 }

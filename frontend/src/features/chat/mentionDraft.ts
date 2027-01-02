@@ -35,6 +35,14 @@ export function updateDraft(draft: Draft, text: string, caret: number): Draft {
   return editDraft(draft, start, oldEnd, text.slice(start, end));
 }
 
+/** 명령에는 사람을 이름으로 적으므로 멘션 앞의 @를 뺀다. */
+export function commandText({ text, mentions }: Draft) {
+  return mentions.reduceRight(
+    (rest, { start }) => rest.slice(0, start) + rest.slice(start + 1),
+    text,
+  );
+}
+
 export function triggerAt(draft: Draft, caret: number) {
   const match = /@([^\s@<>]*)$/.exec(draft.text.slice(0, caret));
   if (!match || draft.mentions.some((m) => m.start === match.index))

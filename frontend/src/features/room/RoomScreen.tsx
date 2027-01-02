@@ -161,7 +161,12 @@ export function RoomScreen({ home }: { home?: ReactNode }) {
       if (!showedRoom) setShowedRoom(true);
       return <CurrentRoom session={current} />;
     }
-    if (showedRoom) return null;
+    if (showedRoom)
+      return entering ? (
+        <main className="room-page">
+          <p role="status">새 방을 만들고 있어요.</p>
+        </main>
+      ) : null;
   }
   if (import.meta.env.DEV && pathname === "/rooms/preview")
     return <RoomPreview />;

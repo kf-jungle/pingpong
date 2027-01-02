@@ -11,7 +11,7 @@ test("AI 명령어를 같은 창에서 선택하고 전송 전까지 실행하�
   const input = panel.getByRole("textbox");
   await input.fill("작성 중");
   await button(page, "명령어 보기").click();
-  await expect(panel.locator(".command-items button")).toHaveCount(16);
+  await expect(panel.locator(".command-items button")).toHaveCount(9);
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("작성 중");
   await button(page, "명령어 보기").click();
@@ -21,7 +21,7 @@ test("AI 명령어를 같은 창에서 선택하고 전송 전까지 실행하�
   await expect(page).toHaveURL(/room-chat$/);
   await panel.getByRole("button", { name: "AI 설정" }).click();
   await button(page, "명령어 보기").click();
-  await expect(panel.locator(".command-items button")).toHaveCount(16);
+  await expect(panel.locator(".command-items button")).toHaveCount(9);
   await expect(page).toHaveURL(/set-agent$/);
   await button(page, "AI 채팅 닫기").click();
   await button(page, "설정 닫기").click();
@@ -43,12 +43,12 @@ test("채팅창별 명령어 목록은 해당 입력창에만 값을 넣는다",
     await input.fill("/");
     const list = page.getByRole("group", { name: "슬래시 명령어" });
     await expect(list).toBeInViewport({ ratio: 0.98 });
-    await expect(list.locator(".command-items button")).toHaveCount(16);
-    await input.fill("/뮤");
+    await expect(list.locator(".command-items button")).toHaveCount(9);
+    await input.fill("/음소");
     await list
-      .getByText("/뮤트 Alex", { exact: true })
+      .getByText("/음소거 Alex", { exact: true })
       .click({ timeout: 3500 });
-    await expect(input).toHaveValue("/뮤트 Alex");
+    await expect(input).toHaveValue("/음소거 Alex");
     await expect(input).toBeFocused();
     await expect(list).toBeHidden();
     await expect(page).toHaveURL(new RegExp("/" + id + "$"));

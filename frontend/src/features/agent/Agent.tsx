@@ -24,7 +24,7 @@ export function Agent() {
   }
   const { agent, command } = useDemo();
   const [answer, setAnswer] = useState(
-    "팀원 음량을 바꾸거나 파티 초대를 도와드릴게요.",
+    "팀원 음량을 바꾸거나 방 만들기를 도와드릴게요.",
   );
   const [listening, setListening] = useState(false);
   const [last, setLast] = useState("");
@@ -53,7 +53,7 @@ export function Agent() {
         (p) =>
           p !== "me" && text.toLowerCase().includes(people[p][0].toLowerCase()),
       ) as ParticipantId | undefined;
-    if (/음량|뮤트|통역|번역음|원음/.test(text)) {
+    if (/음량|음소거|원음/.test(text)) {
       if (!id) {
         setAnswer(
           "어느 팀원의 설정을 바꿀까요? 이름과 함께 다시 입력해 주세요.",
@@ -72,16 +72,16 @@ export function Agent() {
       } else {
         setMix(
           id,
-          text.includes("뮤트")
+          text.includes("음소거")
             ? { muted: !text.includes("해제") }
-            : { translated: !/원음|끄기/.test(text) },
+            : { translated: text.includes("끄기") },
         );
         setAnswer(people[id][0] + "님의 듣기 설정을 변경했어요.");
       }
       return;
     }
-    if (text.includes("질문") && read().record !== "live") {
-      setAnswer("전원 동의 후 기록한 대화가 있어야 질문할 수 있어요.");
+    if (text.startsWith("/언어")) {
+      setAnswer("듣는 언어를 바꿨어요.");
       return;
     }
     if (text === "/코드") {
@@ -95,25 +95,9 @@ export function Agent() {
     }
     const destination = text.includes("용어")
       ? "term-add"
-      : text.includes("초대")
-        ? "party-invite"
-        : text.includes("방 만들기")
-          ? "party-confirm"
-          : text.includes("전적")
-            ? "plugin"
-            : text.includes("기록 시작")
-              ? "rec-start"
-              : text.includes("기록 중지")
-                ? "rec-end"
-                : text.includes("기록 삭제")
-                  ? "rec-delete"
-                  : text.includes("질문")
-                    ? "rec-query"
-                    : text.includes("게임 변경")
-                      ? "game-edit"
-                      : /내보내기|타임아웃/.test(text)
-                        ? "shared"
-                        : null;
+      : text.startsWith("/방")
+        ? "party-confirm"
+        : null;
     if (!destination) {
       setAnswer("어떤 작업을 할까요? 명령어 보기에서 선택해 주세요.");
       return;

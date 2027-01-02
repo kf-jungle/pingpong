@@ -761,6 +761,22 @@
   background: #e9ebef;
   color: #111318;
 }
+.cr-tools .ai-toggle span {
+  display: none;
+}
+.cr-tools .ai-toggle[aria-expanded="true"] {
+  background: #f2edff;
+  color: #5800db;
+}
+/* AI 창(352px)이 통화 화면을 가리지 않게 민다. 이보다 좁으면 위에 겹친다. */
+@media (min-width: 1360px) {
+  .cr-lobby.ai-open .cr-main {
+    padding-right: 352px;
+  }
+  body:has(.cr-lobby.ai-open) .ai-panel {
+    top: 0;
+  }
+}
 .cr-main .cr-dark {
   padding: 8px 16px;
   font-size: 15px;

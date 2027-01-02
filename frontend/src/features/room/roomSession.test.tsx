@@ -126,7 +126,14 @@ test("계약 예시 JSON의 방 WebSocket 이벤트와 방 조회 응답을 모�
     "client.command.json",
     "client.command.mute.json",
     "client.command.original.json",
+    "client.command.set_listen_lang.json",
+    "client.command.create_room.json",
     "agent.reply.json",
+    "agent.reply.term.json",
+    "agent.reply.room_code.json",
+    "agent.confirm_request.json",
+    "agent.confirm_request.create_room.json",
+    "agent.confirm_request.invite_friend.json",
   ]) {
     expect(parseRoomWsEvent(loadContract(`websocket/${name}`))).not.toBeNull();
   }
@@ -1215,7 +1222,10 @@ test("답하지 않아 질문이 끝나면 확인 창을 닫는다", async () =>
   expect(screen.getByRole("region")).toBeTruthy();
   act(() => socket.emitMessage(translated));
   expect(screen.getByRole("region").textContent).not.toContain("knocked");
-  act(() => vi.advanceTimersByTime(12000));
+  // 글로 물은 질문은 서버가 60초 동안 기다리므로 그 전에 숨기지 않는다.
+  act(() => vi.advanceTimersByTime(60000));
+  expect(screen.getByRole("region")).toBeTruthy();
+  act(() => vi.advanceTimersByTime(2000));
   expect(screen.queryByRole("region")).toBeNull();
 });
 
@@ -1853,13 +1863,15 @@ test.each([
       const room = read().current;
       vi.stubGlobal("WebSocket", FakeWebSocket);
       render(
-        <MemoryRouter initialEntries={[route]}>
-          <RoomRealtime />
-          <Routes>
-            <Route path="/screens/code" element={<CodeScreen />} />
-            <Route path="*" element={<RoomStatusBanner />} />
-          </Routes>
-        </MemoryRouter>,
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={[route]}>
+            <RoomRealtime />
+            <Routes>
+              <Route path="/screens/code" element={<CodeScreen />} />
+              <Route path="*" element={<RoomStatusBanner />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
       );
       await act(async () => {
         await Promise.resolve();

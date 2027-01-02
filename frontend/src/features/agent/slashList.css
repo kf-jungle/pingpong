@@ -1,0 +1,60 @@
+/* 입력칸 바로 위에 뜬다. */
+.slash-list {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  box-sizing: border-box;
+  max-width: 360px;
+  max-height: 226px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #e0e3ea;
+  border-radius: 10px;
+  background: white;
+  color: #181924;
+  box-shadow: 0 6px 18px #18133818;
+  font-size: 14px;
+}
+/* 다른 곳을 누르면 감추고, 입력창으로 돌아오면 다시 보여 준다. */
+form:not(:focus-within) > .slash-list {
+  display: none;
+}
+.slash-list button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.slash-list button b {
+  font-weight: 600;
+}
+.slash-list button span {
+  color: #606777;
+}
+.slash-list button:hover {
+  background: #f7f8fa;
+}
+.slash-list button[data-active="true"] {
+  background: #f2edff;
+}
+.slash-list button[data-active="true"] b {
+  color: #5800db;
+}
+@media (max-width: 760px) {
+  .slash-list {
+    max-width: none;
+  }
+  .slash-list button {
+    min-height: 44px;
+  }
+}
