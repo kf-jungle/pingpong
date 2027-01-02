@@ -17,7 +17,11 @@ record CreateServerRoleRequest(
         @Schema(
                         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
                         description = "서버 용어집을 저장하고 지울 수 있다. 생략하면 `false`")
-                boolean manageGlossary) {
+                boolean manageGlossary,
+        @Schema(
+                        requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                        description = "동급·하위의 메시지 삭제. 생략하면 false")
+                boolean manageMessages) {
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     static CreateServerRoleRequest parse(JsonNode input) {
         var values = UpdateServerRoleRequest.parse(input);
@@ -37,7 +41,8 @@ record CreateServerRoleRequest(
                 values.manageMembers(),
                 values.manageChannels(),
                 values.createInvites(),
-                manageGlossary);
+                manageGlossary,
+                Boolean.TRUE.equals(values.manageMessages()));
     }
 }
 
@@ -48,6 +53,7 @@ record UpdateServerRoleRequest(
         @Nullable Boolean manageChannels,
         @Nullable Boolean createInvites,
         @Nullable Boolean manageGlossary,
+        @Nullable Boolean manageMessages,
         @Nullable @Schema(minimum = "1") Integer position) {
     private static final Set<String> FIELDS =
             Set.of(
@@ -57,6 +63,7 @@ record UpdateServerRoleRequest(
                     "manage_channels",
                     "create_invites",
                     "manage_glossary",
+                    "manage_messages",
                     "position");
 
     // 권한 변경은 생략과 잘못된 값을 구분하고, 문자열·숫자를 불리언으로 바꾸지 않는다.
@@ -70,6 +77,7 @@ record UpdateServerRoleRequest(
                 || (input.has("manage_members") && !input.get("manage_members").isBoolean())
                 || (input.has("manage_channels") && !input.get("manage_channels").isBoolean())
                 || (input.has("create_invites") && !input.get("create_invites").isBoolean())
+                || (input.has("manage_messages") && !input.get("manage_messages").isBoolean())
                 || (input.has("manage_glossary") && !input.get("manage_glossary").isBoolean())
                 || (input.has("position")
                         && (!input.get("position").isInt()
@@ -89,6 +97,7 @@ record UpdateServerRoleRequest(
                 input.has("manage_channels") ? input.get("manage_channels").asBoolean() : null,
                 input.has("create_invites") ? input.get("create_invites").asBoolean() : null,
                 input.has("manage_glossary") ? input.get("manage_glossary").asBoolean() : null,
+                input.has("manage_messages") ? input.get("manage_messages").asBoolean() : null,
                 input.has("position") ? input.get("position").intValue() : null);
     }
 }
