@@ -18,6 +18,7 @@ import {
   PanelLeft,
   Plus,
   Search,
+  ShieldCheck,
   Settings,
   Settings2,
   Users,
@@ -25,6 +26,7 @@ import {
 import { useMember } from "../account/account";
 import { AgentPanel } from "../agent/AgentPanel";
 import { LogoutButton } from "../account/LogoutButton";
+import { ChannelPermissions } from "../channel/ChannelPermissions";
 import { ChannelPanel } from "../channel/ChannelPanel";
 import { ChannelChat, ChatTools } from "../chat/ChannelChat";
 import { dmTitle } from "../dm/dmApi";
@@ -84,7 +86,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       ? panels[id as keyof typeof panels].title
       : null;
   // 채널 화면은 주소에 서버가 있을 때만 실제 서버를 연다.
-  const opened = useOpenServer();
+  const permissions = id === "channel-settings";
+  const opened = useOpenServer(permissions);
   const channelPage = id.startsWith("channel-");
   const server =
     !setting &&
@@ -105,7 +108,10 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
       ].includes(id))
       ? opened
       : null;
-  const navigation = useChatTarget(id, channelPage ? server : null);
+  const navigation = useChatTarget(
+    id,
+    channelPage && !permissions ? server : null,
+  );
   const { channel, chat } = navigation;
   const [mentionsFor, setMentionsFor] = useState<string | null>(null);
   const mentionsOnly = !!channel && mentionsFor === channel.channelId;
@@ -120,11 +126,14 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
           dm.members.some((m) => m.userId === person.userId),
         )
       : undefined;
-  const heading = channelPage
-    ? (server?.channel?.name ?? server?.name ?? title)
-    : dm && member
-      ? dmTitle(dm, member.userId)
-      : title;
+  const heading =
+    permissions && server?.channel
+      ? server.channel.name + " 채널 권한"
+      : channelPage
+        ? (server?.channel?.name ?? server?.name ?? title)
+        : dm && member
+          ? dmTitle(dm, member.userId)
+          : title;
   const board = id === "party-board" && !!server;
   const directory = id === "home" || id === "explore";
   const agentId = useId();
@@ -354,7 +363,7 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                   <PanelLeft size={22} />
                 </button>
                 <div className="ph-t">
-                  {board && server && (
+                  {(board || permissions) && server && (
                     <Link
                       className="sy-icon"
                       aria-label="이전 채널로 돌아가기"
@@ -402,6 +411,25 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                         }}
                       />,
                       document.body,
+                    )}
+                  {chat &&
+                    server?.owner &&
+                    !server.failed &&
+                    server.channel && (
+                      <Link
+                        className="ib"
+                        aria-label={server.channel.name + " 권한 설정"}
+                        title="채널 권한 설정"
+                        to={
+                          "/screens/channel-settings?" +
+                          new URLSearchParams({
+                            server_id: server.serverId,
+                            channel_id: server.channel.channelId,
+                          })
+                        }
+                      >
+                        <ShieldCheck size={19} aria-hidden="true" />
+                      </Link>
                     )}
                   {channel && (
                     <ChatTools
@@ -469,6 +497,8 @@ export function Workspace({ id, backdrop }: { id: string; backdrop: boolean }) {
                 />
               ) : setting ? (
                 <SettingsPanel id={id as keyof typeof settings} />
+              ) : permissions ? (
+                <ChannelPermissions server={server} />
               ) : chat || (navigation.direct && member) ? (
                 <ChannelChat
                   nav={navigation}
