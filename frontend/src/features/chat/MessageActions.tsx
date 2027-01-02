@@ -44,6 +44,12 @@ export function MessageActions({
     )
       menu.dataset.above = "true";
     const dismiss = (e: Event) => {
+      // 카드 도착·편집 완료로 목록 높이가 변해도 현재 보이는 메뉴는 유지한다.
+      if (e.type === "scroll") {
+        const item = button.getBoundingClientRect();
+        const viewport = list.getBoundingClientRect();
+        if (item.bottom > viewport.top && item.top < viewport.bottom) return;
+      }
       if (!button.parentElement?.contains(e.target as Node)) setMode(null);
     };
     document.addEventListener("pointerdown", dismiss);
@@ -62,9 +68,10 @@ export function MessageActions({
   function close() {
     setMode(null);
     setError("");
-    requestAnimationFrame(() =>
-      trigger.current?.focus({ preventScroll: true }),
-    );
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        trigger.current?.focus({ preventScroll: true });
+    });
   }
   async function confirm() {
     if (disabled) return;

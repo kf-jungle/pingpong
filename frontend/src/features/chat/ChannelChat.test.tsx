@@ -1,3 +1,4 @@
+import gifs from "../../../../contracts/examples/gifs.response.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -157,4 +158,30 @@ test("이전 연결에서 진행 중인 첫 이력 요청은 늦게 도착해도
   await act(async () => finishOld(page([original])));
   expect(screen.queryByText("수정 전 글")).toBeNull();
   expect(screen.getByText("수정한 글")).toBeTruthy();
+});
+
+test("검색 장애와 Esc 이후에도 입력을 보존하고 첨부를 제거하면 글만 전송한다", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(page([]))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json(gifs))
+    .mockResolvedValueOnce(Response.json(original));
+  show(fetch);
+  const input = await screen.findByLabelText("메시지 입력");
+  fireEvent.change(input, { target: { value: "작성 중" } });
+  fireEvent.click(screen.getByLabelText("GIF와 스티커"));
+  fireEvent.click(await screen.findByText("다시 시도"));
+  fireEvent.click(await screen.findByRole("button", { name: "박수 GIF" }));
+  expect((input as HTMLTextAreaElement).value).toBe("작성 중");
+  fireEvent.click(screen.getByLabelText("첨부 제거"));
+  fireEvent.click(screen.getByLabelText("GIF와 스티커"));
+  fireEvent.keyDown(screen.getByLabelText("GIF 검색"), { key: "Escape" });
+  expect(document.activeElement).toBe(input);
+  fireEvent.click(screen.getByLabelText("보내기"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+  expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toEqual({
+    client_message_id: expect.any(String),
+    text: "작성 중",
+  });
 });

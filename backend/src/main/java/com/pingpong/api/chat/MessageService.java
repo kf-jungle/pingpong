@@ -2,9 +2,11 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.file.FileResponse;
 import com.pingpong.api.member.MessageModeration;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
+import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class MessageService {
     private final ChannelAccess access;
+    private final ChatAttachments attachments;
     private final MessageRepository messages;
     private final ApplicationEventPublisher events;
 
@@ -19,10 +22,12 @@ class MessageService {
 
     MessageService(
             MessageModeration moderation,
+            ChatAttachments attachments,
             ChannelAccess access,
             MessageRepository messages,
             ApplicationEventPublisher events) {
         this.moderation = moderation;
+        this.attachments = attachments;
         this.access = access;
         this.messages = messages;
         this.events = events;
@@ -87,6 +92,10 @@ class MessageService {
 
     @Transactional
     public Result send(String user, String channel, SendMessageRequest request) {
+        return sendAuthorized(user, channel, request, requireWriter(user, channel));
+    }
+
+    String requireWriter(String user, String channel) {
         String recipient = null;
         if (messages.lockDirect(channel)) {
             // 비참여자에게는 없는 채널과 같은 오류를 돌려준다.
@@ -98,27 +107,35 @@ class MessageService {
             if (!messages.lockGroup(channel, user)) messages.lockChannel(channel, user);
             access.require(user, channel, ChannelPermission.WRITE);
         }
+        return recipient;
+    }
+
+    private Result sendAuthorized(
+            String user, String channel, SendMessageRequest request, String recipient) {
+        var ids = request.fileIds() == null ? List.<String>of() : request.fileIds();
         String id = request.clientMessageId();
-        String body = request.text();
+        String body = request.text() == null ? "" : request.text();
         if (id == null
                 || id.isBlank()
                 || id.length() > 128
                 || id.indexOf(0) >= 0
-                || body == null
-                || body.isBlank()
+                || (body.isBlank() && ids.isEmpty())
                 || body.length() > 4000
                 || body.indexOf(0) >= 0
                 || request.threadRootId() != null
-                || request.replyToId() != null
-                || (request.fileIds() != null && !request.fileIds().isEmpty())) throw invalid();
+                || request.replyToId() != null) throw invalid();
         messages.lockHead(channel);
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (previous.messageType() != null || !previous.text().equals(body)) throw invalid();
+            if (previous.messageType() != null
+                    || !previous.text().equals(body)
+                    || !previous.files().stream().map(FileResponse::fileId).toList().equals(ids))
+                throw invalid();
             return new Result(previous, false);
         }
-        var saved = messages.insert(channel, user, id, body, null);
+        var files = attachments.verify(user, channel, ids);
+        var saved = messages.insertText(channel, user, id, body, files);
         events.publishEvent(new MessageDelivery.Committed(saved, recipient));
         return new Result(saved.message(), true);
     }

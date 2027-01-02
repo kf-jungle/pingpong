@@ -1,3 +1,4 @@
+import preview from "../../../../contracts/websocket/message.link-preview.json";
 import joined from "../../../../contracts/websocket/member-joined.created.json";
 import edited from "../../../../contracts/websocket/message.updated.json";
 import deleted from "../../../../contracts/websocket/message.deleted.json";
@@ -152,4 +153,37 @@ test("W14에는 채널과 메시지 식별자가 필요하다", () => {
   expect(
     parseChange({ type: "message.deleted", data: { message_id: "m" } }),
   ).toBeUndefined();
+});
+
+test("카드가 먼저 와도 같은 버전의 원문이 덮어쓰지 않고, 본문을 수정하면 카드가 사라진다", () => {
+  const card = parseChange(preview)?.updated;
+  expect(card?.linkPreview?.title).toBe("Portal 2");
+  expect(card?.editedAt).toBeUndefined();
+  const created = parseCreated({
+    type: "message.created",
+    data: { message: { ...preview.data.message, link_preview: null } },
+  });
+  expect(mergeMessages([card!], [created!])[0].linkPreview).toEqual(
+    card?.linkPreview,
+  );
+  const changed = parseChange(edited)?.updated;
+  expect(mergeMessages([changed!], [card!])[0]).toEqual(changed);
+  expect(mergeMessages([card!], [changed!])[0]).toEqual(changed);
+});
+test("미리보기 오류와 미검사 자료는 원문 표시를 막지 않는다", () => {
+  const m = {
+    ...item("5"),
+    files: [{ file_id: "gif_clap", file_name: "박수.gif", status: "pending" }],
+    link_preview: {
+      ...preview.data.message.link_preview,
+      url: "https://example.org/",
+    },
+  };
+  const parsed = parseCreated({
+    type: "message.created",
+    data: { message: m },
+  });
+  expect(parsed?.text).toBe(m.text);
+  expect(parsed?.media).toBeUndefined();
+  expect(parsed?.linkPreview).toBeUndefined();
 });

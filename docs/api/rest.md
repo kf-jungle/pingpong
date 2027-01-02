@@ -363,8 +363,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P1 | POST | `/channels/{channel_id}/scheduled-messages` | 예약 전송 등록 | Channel |
 | P1 | GET | `/me/scheduled-messages` | 내 예약 목록 | User |
 | P1 | DELETE | `/me/scheduled-messages/{scheduled_id}` | 예약 취소 | 본인 |
-| P1 | GET | `/gifs/search` | GIF 검색 (외부 서비스 중계) | User |
-| P1 | GET | `/stickers` | 스티커 목록 | User |
+| P1 | GET | `/gifs/search` | [내장 GIF 검색](general/chat.md#chat-media) | User |
+| P1 | GET | `/stickers` | [내장 스티커 목록](general/chat.md#chat-media) | User |
 | P2 | GET | `/me/limits` | 업로드 한도 조회 | User |
 
 ## 9. 친구 · DM

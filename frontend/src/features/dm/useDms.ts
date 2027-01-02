@@ -176,6 +176,7 @@ export function watchDms(client: QueryClient, user: string) {
     }
   });
   const stopChanges = onChange((owner, change) => {
+    if (change?.updated?.linkPreview) return;
     if (owner !== user) return;
     if (!change) {
       // 다시 연결됐다. 열어 둔 대화의 글은 대화 화면이 직접 다시 읽는다.

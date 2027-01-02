@@ -1,5 +1,6 @@
+import type { Media } from "./chatMedia";
 export type Mention = { start: number; end: number; userId: string };
-export type Draft = { text: string; mentions: Mention[] };
+export type Draft = { text: string; mentions: Mention[]; media?: Media };
 export const emptyDraft: Draft = { text: "", mentions: [] };
 
 export function editDraft(
@@ -10,6 +11,7 @@ export function editDraft(
 ): Draft {
   const delta = insert.length - (end - start);
   return {
+    ...draft,
     text: draft.text.slice(0, start) + insert + draft.text.slice(end),
     mentions: draft.mentions.flatMap((m) => {
       if (m.end <= start) return [m];

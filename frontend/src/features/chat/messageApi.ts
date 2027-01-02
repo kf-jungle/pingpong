@@ -1,3 +1,4 @@
+import { linkPreview, mediaFile } from "./chatMedia";
 import { z } from "zod";
 import { createApi } from "../../shared/api/client";
 import { sessionFetch } from "../../shared/api/session";
@@ -27,6 +28,11 @@ export const message = z
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
+    files: z
+      .array(mediaFile.optional().catch(undefined))
+      .optional()
+      .catch(undefined),
+    link_preview: linkPreview.optional().catch(undefined),
     message_type: z.enum(["TEXT", "ROOM_INVITE", "MEMBER_JOINED"]).optional(),
     room_invite: roomInvite.nullish(),
     author: z.object({ user_id: memberPathId, nickname: z.string() }),
@@ -42,6 +48,8 @@ export const message = z
     channelId: v.channel_id,
     seq: v.channel_seq,
     text: v.text,
+    ...(v.files?.[0] ? { media: v.files[0] } : {}),
+    ...(v.link_preview ? { linkPreview: v.link_preview } : {}),
     authorId: v.author.user_id,
     nickname: v.author.nickname,
     createdAt: v.created_at,
@@ -101,13 +109,22 @@ export function historyPage(
     { params: { channel_id: memberPathId.parse(channelId) }, query, signal },
   ).catch(authError);
 }
-export function sendMessage(channelId: string, clientId: string, text: string) {
+export function sendMessage(
+  channelId: string,
+  clientId: string,
+  text: string,
+  mediaId?: string,
+) {
   return api(
     "R080",
     message.refine((m) => m.channelId === channelId),
     {
       params: { channel_id: memberPathId.parse(channelId) },
-      body: { client_message_id: clientId, text },
+      body: {
+        client_message_id: clientId,
+        text,
+        ...(mediaId ? { file_ids: [mediaId] } : {}),
+      },
     },
   ).catch(authError);
 }
@@ -153,6 +170,14 @@ export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
       (!m.editedAt || revision(prior.editedAt) > revision(m.editedAt))
     )
       continue;
+    // 같은 버전의 HTTP 응답이 소켓의 카드보다 늦게 도착할 수 있다.
+    if (
+      prior?.linkPreview &&
+      !m.linkPreview &&
+      prior.editedAt === m.editedAt &&
+      prior.text === m.text
+    )
+      continue;
     unique.set(m.id, m);
   }
   return [...unique.values()].sort(
@@ -190,7 +215,9 @@ function revision(iso: string) {
 const changes = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message.updated"),
-    data: z.object({ message: message.refine((m) => !!m.editedAt) }),
+    data: z.object({
+      message: message.refine((m) => !!m.editedAt || !!m.linkPreview),
+    }),
   }),
   z.object({
     type: z.literal("message.deleted"),

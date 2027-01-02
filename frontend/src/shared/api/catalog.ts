@@ -860,7 +860,7 @@ export const endpoints = {
     path: "/gifs/search",
     priority: "P1",
     owner: "소희",
-    detail: "GIF 검색 (외부 서비스 중계)",
+    detail: "내장 GIF 검색",
     screen: "channel-text",
     auth: "User",
   },

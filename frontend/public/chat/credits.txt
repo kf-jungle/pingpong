@@ -1,0 +1,41 @@
+Animated Noto Emoji © Google · CC BY 4.0
+https://googlefonts.github.io/noto-emoji-files/?view=docs
+https://creativecommons.org/licenses/by/4.0/
+원본 GIF 파일을 변경 없이 사용합니다.
+
+Fluent Emoji © Microsoft Corporation · MIT
+https://github.com/microsoft/fluentui-emoji
+
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+clap.gif	박수	https://fonts.gstatic.com/s/e/notoemoji/latest/1f44f/512.gif
+laugh.gif	웃음	https://fonts.gstatic.com/s/e/notoemoji/latest/1f602/512.gif
+party.gif	축하	https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/512.gif
+fire.gif	불꽃	https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.gif
+cry.gif	눈물	https://fonts.gstatic.com/s/e/notoemoji/latest/1f62d/512.gif
+shock.gif	깜짝	https://fonts.gstatic.com/s/e/notoemoji/latest/1f631/512.gif
+cat.png	고양이	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Cat%20face/3D/cat_face_3d.png
+ghost.png	유령	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Ghost/3D/ghost_3d.png
+trophy.png	우승	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Trophy/3D/trophy_3d.png
+dog.png	강아지	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Dog%20face/3D/dog_face_3d.png
+party.png	축하	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Party%20popper/3D/party_popper_3d.png
+pad.png	게임	https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Video%20game/3D/video_game_3d.png

@@ -27,7 +27,7 @@
 
 발급이나 PUT 성공만으로 첨부를 허용하지 않습니다. 소희가 서버에서 확인한 발신자와 파일 ID를 영민의 검사에 넘깁니다. 파일 소유권·실제 크기·업로드 완료·`ready`를 확인한 뒤 저장합니다. 미업로드는 422 `INVALID_REQUEST`, 실제 크기 초과는 413 `FILE_TOO_LARGE`입니다. 거절 시 메시지·알림을 만들지 않습니다.
 
-**서버 쪽을 먼저 개발할 때** 두 사람이 맞출 동기 함수의 개발용 예시는 `requireAttachments(String userId, List<String> fileIds) → List<FileResponse>`입니다. 소희는 채팅 테스트에서 이 함수만 대체합니다. `userId`는 로그인한 회원의 ID입니다. 입력 `["f_1"]`에 [W12 예시](../../../contracts/examples/message.created.json)의 `data.message.files`를 반환하도록 설정하면 됩니다. 실제 검사는 영민이 맡습니다. 한 건이라도 거절되면 부분 저장하지 않습니다. 함수 예시는 아직 서버 코드에 없습니다.
+일반 파일은 [ReadyChatFile.requireReady](../../../backend/src/main/java/com/pingpong/api/file/ReadyChatFile.java)에 로그인한 회원 ID, 채널 ID, 파일 ID를 넘겨 한 건씩 검사합니다. 검사 구현이 연결되지 않았거나 한 건이라도 거절되면 부분 저장하지 않습니다. [내장 자료](#chat-media)는 서버 목록에서 확인하며 일반 파일과 함께 보낼 수 없습니다.
 
 <a id="upload"></a>
 
@@ -249,9 +249,21 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 |---|---|---|---|---|
 | `client_message_id` | string | 필수 | 웹 | 한 번의 전송마다 새 문자열을 만들고 재시도 때 유지 |
 | `text` | string | 조건 | 웹 | 첨부가 없으면 공백 이외의 본문 필수 |
-| `file_ids` | string[] | 조건 | 영민 | 본문이 없으면 한 개 이상 필수. 웹이 R089의 ID만 배열로 전달 |
+| `file_ids` | string[] | 조건 | 영민 | 본문이 없으면 한 개 이상 필수. [내장 자료](#chat-media)는 R095·R096의 ID 한 개, 일반 파일은 R089에서 받은 ID를 전달 |
 | `reply_to_id` | string | 선택 | 소희 | 답장할 메시지 ID를 웹이 전달 |
 | `thread_root_id` | string | 선택 | 소희 | 스레드 첫 메시지 ID를 웹이 전달 |
+
+<a id="chat-media"></a>
+
+### R095·R096 내장 GIF와 스티커
+
+로그인 세션으로 [GIF 검색](../../../contracts/examples/gifs.response.json) `GET /gifs/search?q=clap` 또는 [스티커 목록](../../../contracts/examples/stickers.response.json) `GET /stickers?q=cat`을 요청한다. 선택 쿼리 `q`로 이름과 별칭을 대소문자 구분 없이 검색한다. 생략하면 해당 팩 전체를 반환한다. 200 응답은 [file](#file) 배열이며 결과가 없으면 `[]`, 미로그인은 401이다.
+
+[전송 예시](../../../contracts/examples/message.media.request.json)처럼 R080의 `file_ids`에 하나를 지정한다. 본문과 함께 보내거나 본문을 생략할 수 있다. 내장 자료를 다른 파일과 섞거나 같은 요청 키로 자료를 바꾸면 422다. 내장 ID는 서버가 고정한 자료만 가리킨다. 일반 업로드의 소유권·검사 확인은 그대로 유지한다. R079·R080과 W12·W13의 `files`에서 같은 자료를 읽는다.
+
+### Steam·YouTube 카드
+
+저장하거나 수정한 본문에서 지원하는 첫 링크를 비동기로 확인한다. Steam 상점 게임과 YouTube 공개 영상만 지원한다. 외부 주소나 이미지 태그는 응답에 복사하지 않는다. 조회 실패, 일부 공개·비공개, YouTube 키 미설정 시 원문을 유지한다. 저장이 끝나면 [W13 예시](../../../contracts/websocket/message.link-preview.json)와 같이 같은 글에 `link_preview`를 추가한다. 이 갱신은 편집 시각과 채널 순번을 바꾸지 않는다. 본문을 바꾸거나 삭제하면 이전 카드가 사라진다.
 
 <a id="edit"></a>
 
@@ -298,7 +310,8 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `lang` | string | 필수 | 소희 | 메시지 언어 코드 |
 | `reply_to_id` | string 또는 null | 필수 | 소희 | 답장이 아니면 `null` |
 | `thread_root_id` | string 또는 null | 필수 | 소희 | 스레드가 아니면 `null` |
-| `files` | [file](#file)[] | 필수 | 영민 | 확인한 첨부만 포함. 없으면 `[]` |
+| `files` | [file](#file)[] | 필수 | 영민·소희 | 확인한 첨부만 포함. 없으면 `[]` |
+| `link_preview` | object | 선택 | 소희 | `url`은 정규화한 HTTPS 주소, `title`과 `description`은 일반 문자열이며 설명은 빈 문자열 가능 |
 | `reactions` | [reaction](#reaction)[] | 필수 | 소희 | 없으면 `[]` |
 | `pinned` | boolean | 필수 | 소희 | 고정 여부 |
 | `edited_at` | string 또는 null | 필수 | 소희 | 수정 전에는 `null`, 수정 후 UTC |

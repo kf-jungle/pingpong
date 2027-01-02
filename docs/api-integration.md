@@ -143,8 +143,8 @@
 | X | R092 | P1 | `POST /channels/{channel_id}/scheduled-messages` | `schedule` | 예약 전송 등록 | — |
 | X | R093 | P1 | `GET /me/scheduled-messages` | `schedule` | 내 예약 목록 | — |
 | X | R094 | P1 | `DELETE /me/scheduled-messages/{scheduled_id}` | `schedule` | 예약 취소 | — |
-| X | R095 | P1 | `GET /gifs/search` | `channel-text` | GIF 검색 (외부 서비스 중계) | — |
-| X | R096 | P1 | `GET /stickers` | `channel-text` | 스티커 목록 | — |
+| O | R095 | P1 | `GET /gifs/search` | `channel-text` | 내장 GIF 검색 | 1/3 로컬 Chrome 두 계정 검색·빈 결과·단독 전송·재조회 |
+| O | R096 | P1 | `GET /stickers` | `channel-text` | 스티커 목록 | 1/3 로컬 Chrome 두 계정 목록·본문과 전송·재조회 |
 | X | R119 | P2 | `GET /servers/{server_id}/automod` | `automod` | 자동 관리 규칙 조회 | — |
 | X | R120 | P2 | `PUT /servers/{server_id}/automod` | `automod` | 금지어, 도배, 스팸, 경고 규칙 설정 | — |
 | X | R121 | P2 | `POST /channels/{channel_id}/messages/bulk-delete` | `bulk-delete` | 메시지 일괄 삭제 | — |
@@ -218,7 +218,7 @@ S는 API 서버, C는 클라이언트다. 방은 `/ws/rooms/{room_id}`, 개인�
 | X | W10 | P2 | 상철 | 방 | S→C `glossary.candidate` | 반복해서 나온 미등록 은어 제안 | — |
 | X | W11 | P2 | 상철 | 방 | S→C `transcript.updated` | 대화 기록 시작·중지 | — |
 | O | W12 | P0 | 소희 | 개인 | S→C `message.created` | 새 메시지 | 12/31 두 계정 실제 채널 전송, 응답 유실 시 중복 제거, 재접속 후 누락 조회. 탈퇴 후 발송 차단 |
-| O | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | 1/2 로컬 Chromium 두 세션 수정 반영·재접속, P1 제외 (DM 접근 대역) |
+| O | W13 | P0 | 소희 | 개인 | S→C `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | 1/2 로컬 Chromium 두 세션 수정 반영·재접속 (DM 접근 대역), 1/3 두 계정 카드 수신·재조회 (상점 응답 대역), Steam 실조회 별도 확인 |
 | O | W14 | P0 | 소희 | 개인 | S→C `message.deleted` | 메시지 삭제 | 1/2 로컬 Chromium 두 세션 삭제 반영·재접속 (DM 접근 대역) |
 | X | W15 | P0 | 소희 | 개인 | S→C `reaction.updated` | 이모지 반응 추가·취소 | — |
 | X | W16 | P0 | 소희 | 개인 | S→C `pin.updated` | 메시지 고정·해제 | — |

@@ -1,5 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, Send } from "lucide-react";
+import { MediaPicker, MediaImage } from "./MediaPicker";
+import { AtSign, Send, X } from "lucide-react";
 import {
   addMention,
   editDraft,
@@ -26,7 +27,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   const [picker, setPicker] = useState<Picker | null>(null);
   const [active, setActive] = useState(0);
   const body = messageBody(draft);
-  const valid = !!body && body.length <= 4000;
+  const valid = (!!body || !!draft.media) && body.length <= 4000;
   const matches =
     picker && members
       ? members.filter((m) =>
@@ -85,6 +86,24 @@ export function ChatComposer({ members, draft, change, send }: Props) {
         submit();
       }}
     >
+      {draft.media && (
+        <div className="chat-media-draft">
+          <MediaImage key={draft.media.id} file={draft.media} />
+          <span>
+            {draft.media.label} {draft.media.gif ? "GIF" : "스티커"}
+          </span>
+          <button
+            type="button"
+            aria-label="첨부 제거"
+            onClick={() => {
+              change({ ...draft, media: undefined });
+              input.current?.focus();
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
       {members && picker && (
         <div
           className="chat-people"
@@ -230,6 +249,11 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             }}
           />
         </div>
+        <MediaPicker
+          select={(media) => change({ ...draft, media })}
+          input={input}
+          opening={() => show(null)}
+        />
         <button
           type="submit"
           className="chat-send"

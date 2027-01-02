@@ -150,7 +150,13 @@ export function dmTitle(dm: Dm, userId: string) {
 export function dmPreview({ lastMessage, type }: Dm) {
   if (!lastMessage) return "아직 메시지가 없어요.";
   if (lastMessage.roomInvite) return "파티 초대";
-  const text = lastMessage.text.replace(/<@[^<>\s]+>/g, "@멤버");
+  const text =
+    lastMessage.text.replace(/<@[^<>\s]+>/g, "@멤버") ||
+    (lastMessage.media?.gif
+      ? "GIF"
+      : lastMessage.media
+        ? "스티커"
+        : "첨부 파일");
   return type === "group" ? lastMessage.nickname + ": " + text : text;
 }
 

@@ -38,6 +38,9 @@ public record MessageResponse(
                         description =
                                 "일반 글이면 생략한다. `ROOM_INVITE`: 파티 초대, `MEMBER_JOINED`: 작성자가 서버에 들어옴. `text`는 환영 문구이며 없으면 빈 문자열")
                 String messageType,
-        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite) {
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite,
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) LinkPreview linkPreview) {
+    public record LinkPreview(String url, String title, String description) {}
+
     public record RoomInvite(String inviteId, String roomId, String roomName, String status) {}
 }

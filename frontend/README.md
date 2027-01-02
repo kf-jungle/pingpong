@@ -159,6 +159,13 @@ cd ../backend
 PP41_BROWSER=1 ./gradlew test --tests '*.chat.MessageTests' --tests '*.notification.*' --rerun
 ```
 
+같은 빌드로 `backend/`에서 아래 시험을 실행한다. 첫 명령은 두 계정 간 GIF·스티커 전송과 카드 수신·재접속을 검사한다. 외부 상점 응답만 대체한다. 두 번째 명령은 실제 Steam 상점의 Portal 2 페이지에 접속하므로 인터넷 연결이 필요하다.
+
+```sh
+PP112_BROWSER=1 ./gradlew test --tests '*.chat.MessageTests.mediaBrowser' --rerun
+PP112_LIVE=1 ./gradlew test --tests '*.chat.PreviewSourceTests' --rerun
+```
+
 1:1·그룹 대화와 차단은 여러 계정을 함께 연다. `PP50_SHOTS`에 폴더를 주면 화면을 저장한다.
 
 ```sh

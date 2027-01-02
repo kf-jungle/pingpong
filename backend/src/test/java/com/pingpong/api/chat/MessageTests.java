@@ -52,6 +52,7 @@ class MessageTests {
     @Autowired RoomInviteMessages invites;
     @MockitoSpyBean DirectMessageAccess dm;
     @MockitoSpyBean PersonalSocket socket;
+    @MockitoSpyBean PreviewSource previews;
     private final HttpClient http = HttpClient.newHttpClient();
     private final List<String> ids = new ArrayList<>();
     private String a, b, out;
@@ -875,8 +876,26 @@ class MessageTests {
         invites.send(
                 new RoomInviteMessages.Command(
                         "dm_41", "u_a", UUID.randomUUID(), "inv_1", "r_1", "배그 스쿼드"));
+        launch("integration/channel-chat.mjs");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "PP112_BROWSER", matches = "1")
+    @DisplayName("두 계정이 내장 자료와 미리보기를 실시간으로 받고 새로 열어도 유지한다")
+    void mediaBrowser() throws Exception {
+        var game = new PreviewSource.Target("620", false);
+        doReturn(
+                        Optional.of(
+                                new MessageResponse.LinkPreview(
+                                        game.url(), "Portal 2", "두 사람이 함께 퍼즐을 풀어 보세요.")))
+                .when(previews)
+                .fetch(game);
+        launch("integration/chat-media.mjs");
+    }
+
+    private void launch(String path) throws Exception {
         var pb =
-                new ProcessBuilder("node", "integration/channel-chat.mjs")
+                new ProcessBuilder("node", path)
                         .directory(new java.io.File("../frontend"))
                         .redirectErrorStream(true);
         pb.environment().put("TEST_PORT", "" + port);
@@ -1116,6 +1135,90 @@ class MessageTests {
             change(a, "c_41", id, null, 204);
             assertThat(json.readTree(received.poll(5, TimeUnit.SECONDS)).get("type").asString())
                     .isEqualTo("message.deleted");
+        } finally {
+            ws.abort();
+        }
+    }
+
+    @Test
+    @DisplayName("등록 자료 검색, 빈 목록, 권한, 첨부만 보내기와 동일 요청 재시도")
+    void builtinMedia() throws Exception {
+        for (String path : List.of("gifs/search?q=clap", "stickers?q=cat", "stickers?q=none")) {
+            var req =
+                    HttpRequest.newBuilder(
+                            URI.create("http://127.0.0.1:" + port + "/api/v1/" + path));
+            assertThat(http.send(req.build(), HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(401);
+            var body =
+                    http.send(
+                            req.header("Cookie", "SESSION=" + a).build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertThat(body.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(body.body()).size()).isEqualTo(path.endsWith("none") ? 0 : 1);
+        }
+        permit("dm_41");
+        db.sql("INSERT INTO channels(channel_id,type) VALUES ('group_41','group')").update();
+        db.sql(
+                        "INSERT INTO dm_members(channel_id,user_id) VALUES ('group_41','u_a'),('group_41','u_b')")
+                .update();
+        for (String channel : List.of("c_41", "dm_41", "group_41")) {
+            String request =
+                    json.writeValueAsString(
+                            Map.of("client_message_id", "media", "file_ids", List.of("gif_clap")));
+            call(out, channel, request, 403);
+            var sent = call(a, channel, request, 201);
+            assertThat(sent.get("files").get(0).get("file_id").asString()).isEqualTo("gif_clap");
+            assertThat(call(a, channel, request, 200)).isEqualTo(sent);
+            call(a, channel, request.replace("gif_clap", "sticker_cat"), 422);
+            assertThat(call(b, channel, null, 200).get("items").get(0)).isEqualTo(sent);
+            call(
+                    a,
+                    channel,
+                    request.replace("media", "again").replace("gif_clap", "https://example.org/"),
+                    422);
+        }
+    }
+
+    @Test
+    @DisplayName("링크 실패 후 다음 미리보기를 수신하며, 수정·삭제된 글에는 늦은 카드가 붙지 않는다")
+    void previewRecovery() throws Exception {
+        var target = new PreviewSource.Target("620", false);
+        var card = new MessageResponse.LinkPreview(target.url(), "게임 제목", "설명");
+        doThrow(new java.net.SocketTimeoutException())
+                .doReturn(Optional.of(card))
+                .when(previews)
+                .fetch(target);
+        call(a, "c_41", input("one", target.url()), 201);
+        verify(previews, timeout(3000)).fetch(target);
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(b, received);
+        try {
+            var sent = call(a, "c_41", input("two", target.url()), 201);
+            String id = sent.get("message_id").asString();
+            var events =
+                    List.of(received.poll(4, TimeUnit.SECONDS), received.poll(4, TimeUnit.SECONDS));
+            assertThat(events).anyMatch(s -> s.contains("message.updated") && s.contains("게임 제목"));
+            var history = call(b, "c_41", null, 200).get("items");
+            assertThat(history.get(0).get("link_preview").get("title").asString())
+                    .isEqualTo("게임 제목");
+            assertThat(history.get(0).path("edited_at").isNull()).isTrue();
+            assertThat(history.get(1).has("link_preview")).isFalse();
+            var original = json.readValue(sent.toString(), MessageResponse.class);
+            db.sql("UPDATE messages SET created_at=now()-interval '8 days' WHERE message_id=?")
+                    .param(id)
+                    .update();
+            messages.purgeExpired();
+            var expired = call(b, "c_41", null, 200).get("items").get(0);
+            assertThat(expired.has("link_preview")).isFalse();
+            assertThat(expired.get("text").asString()).isEqualTo(target.url());
+            change(a, "c_41", id, "링크 제거", 200);
+            assertThat(tx.execute(s -> messages.preview(original, card).isEmpty()) == Boolean.TRUE)
+                    .isTrue();
+            assertThat(call(b, "c_41", null, 200).get("items").get(0).has("link_preview"))
+                    .isFalse();
+            change(a, "c_41", id, null, 204);
+            assertThat(tx.execute(s -> messages.preview(original, card).isEmpty()) == Boolean.TRUE)
+                    .isTrue();
         } finally {
             ws.abort();
         }

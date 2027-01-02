@@ -3,6 +3,7 @@ package com.pingpong.api.chat;
 import com.pingpong.api.common.Lang;
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.file.FileResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
@@ -15,12 +16,16 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 class MessageRepository {
     private final JdbcClient db;
 
-    MessageRepository(JdbcClient db) {
+    private final JsonMapper json;
+
+    MessageRepository(JdbcClient db, JsonMapper json) {
+        this.json = json;
         this.db = db;
     }
 
@@ -32,7 +37,7 @@ class MessageRepository {
 
     record Stored(MessageResponse message, String tag) {}
 
-    private static Stored map(ResultSet r, int index) throws SQLException {
+    private Stored map(ResultSet r, int index) throws SQLException {
         if (r.getString("body") == null) throw new ApiException(ErrorCode.NOT_FOUND);
         return new Stored(
                 new MessageResponse(
@@ -43,7 +48,11 @@ class MessageRepository {
                         Lang.valueOf(r.getString("lang").toUpperCase(Locale.ROOT)),
                         null,
                         null,
-                        List.of(),
+                        "[]".equals(r.getString("attachments"))
+                                ? List.of()
+                                : List.of(
+                                        json.readValue(
+                                                r.getString("attachments"), FileResponse[].class)),
                         List.of(),
                         false,
                         r.getTimestamp("edited_at") == null
@@ -61,7 +70,12 @@ class MessageRepository {
                                         r.getString("invite_room_id"),
                                         r.getString("invite_room_name"),
                                         r.getString("invite_status"))
-                                : null),
+                                : null,
+                        r.getString("link_preview") == null
+                                ? null
+                                : json.readValue(
+                                        r.getString("link_preview"),
+                                        MessageResponse.LinkPreview.class)),
                 r.getString("tag"));
     }
 
@@ -134,7 +148,7 @@ class MessageRepository {
                 .param("channel", channel)
                 .param("author", user)
                 .param("client", client)
-                .query(MessageRepository::map)
+                .query(this::map)
                 .optional();
     }
 
@@ -144,12 +158,24 @@ class MessageRepository {
             String client,
             String body,
             MessageResponse.@Nullable RoomInvite invite) {
-        return insert(channel, user, client, body, invite == null ? "TEXT" : "ROOM_INVITE", invite);
+        return insert(
+                channel,
+                user,
+                client,
+                body,
+                invite == null ? "TEXT" : "ROOM_INVITE",
+                invite,
+                List.of());
     }
 
     /** 환영 글. 들어온 멤버가 작성자다. */
     Stored insertJoined(String channel, String user, String client, String body) {
-        return insert(channel, user, client, body, "MEMBER_JOINED", null);
+        return insert(channel, user, client, body, "MEMBER_JOINED", null, List.of());
+    }
+
+    Stored insertText(
+            String channel, String user, String client, String body, List<FileResponse> files) {
+        return insert(channel, user, client, body, "TEXT", null, files);
     }
 
     private Stored insert(
@@ -158,7 +184,8 @@ class MessageRepository {
             String client,
             String body,
             String type,
-            MessageResponse.@Nullable RoomInvite invite) {
+            MessageResponse.@Nullable RoomInvite invite,
+            List<FileResponse> files) {
         int inserted =
                 db.sql(
                                 """
@@ -166,15 +193,16 @@ class MessageRepository {
                                 UPDATE channel_message_heads SET last_seq=last_seq+1 WHERE channel_id=:channel RETURNING last_seq
                                 )
                                 INSERT INTO messages(channel_id,channel_seq,author_id,client_message_id,body,lang,
-                                    message_type,invite_id,invite_room_id,invite_room_name,invite_status)
+                                    message_type,invite_id,invite_room_id,invite_room_name,invite_status,attachments)
                                 SELECT :channel,last_seq,user_id,:client,:body,coalesce(speak_lang,'ko'),
-                                    :type,:invite,:room,:name,:status FROM advanced,users WHERE user_id=:author
+                                    :type,:invite,:room,:name,:status,CAST(:files AS jsonb) FROM advanced,users WHERE user_id=:author
                                 ON CONFLICT DO NOTHING
                                 """)
                         .param("channel", channel)
                         .param("author", user)
                         .param("client", client)
                         .param("body", body)
+                        .param("files", json.writeValueAsString(files))
                         .param("type", type)
                         .param("invite", invite == null ? null : invite.inviteId())
                         .param("room", invite == null ? null : invite.roomId())
@@ -230,7 +258,7 @@ class MessageRepository {
                                 + " AND m.message_id=:id AND m.message_type='TEXT' AND m.deleted_at IS NULL FOR UPDATE OF m")
                 .param("channel", channel)
                 .param("id", id)
-                .query(MessageRepository::map)
+                .query(this::map)
                 .optional()
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))
                 .message();
@@ -239,7 +267,7 @@ class MessageRepository {
     MessageResponse edit(String channel, String id, String text) {
         db.sql(
                         """
-                        UPDATE messages SET body=?, edited_at=GREATEST(clock_timestamp(),edited_at + interval '1 microsecond')
+                        UPDATE messages SET body=?, link_preview=NULL, edited_at=GREATEST(clock_timestamp(),edited_at + interval '1 microsecond')
                         WHERE channel_id=? AND message_id=?
                         """)
                 .params(text, channel, id)
@@ -247,9 +275,29 @@ class MessageRepository {
         return lockText(channel, id);
     }
 
+    Optional<MessageResponse> preview(MessageResponse original, MessageResponse.LinkPreview card) {
+        // URL을 읽는 동안 수정·삭제한 글에 이전 카드가 붙지 않게 한다.
+        int count =
+                db.sql(
+                                """
+                                UPDATE messages SET link_preview=CAST(? AS jsonb)
+                                WHERE message_id=? AND deleted_at IS NULL AND edited_at IS NOT DISTINCT FROM CAST(? AS timestamptz)
+                                AND link_preview IS NULL
+                                """)
+                        .params(
+                                json.writeValueAsString(card),
+                                original.messageId(),
+                                original.editedAt() == null ? null : original.editedAt().toString())
+                        .update();
+        return count == 1
+                ? Optional.of(lockText(original.channelId(), original.messageId()))
+                : Optional.empty();
+    }
+
     void delete(MessageResponse message, String actor, boolean inServer) {
         String id = message.messageId();
-        db.sql("UPDATE messages SET body=NULL,deleted_at=clock_timestamp() WHERE message_id=?")
+        db.sql(
+                        "UPDATE messages SET body=NULL,link_preview=NULL,attachments='[]',deleted_at=clock_timestamp() WHERE message_id=?")
                 .param(id)
                 .update();
         db.sql(
@@ -272,6 +320,12 @@ class MessageRepository {
 
     @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "1m")
     void purgeExpired() {
+        db.sql(
+                        """
+                        UPDATE messages SET link_preview=NULL
+                        WHERE link_preview IS NOT NULL AND coalesce(edited_at,created_at)<now()-interval '7 days'
+                        """)
+                .update();
         db.sql("DELETE FROM deleted_message_contents WHERE expires_at <= now()").update();
     }
 }

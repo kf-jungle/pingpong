@@ -35,6 +35,7 @@ import {
   subscribeMessages,
   type ChatMessage,
 } from "./messageApi";
+import { MediaImage, LinkCard } from "./MediaPicker";
 import { RoomInviteCard } from "./RoomInviteCard";
 import { ChatComposer } from "./ChatComposer";
 import { emptyDraft, type Draft } from "./mentionDraft";
@@ -389,7 +390,12 @@ function Timeline({
       ),
     );
     try {
-      const m = await sendMessage(channel, item.id, item.text);
+      const m = await sendMessage(
+        channel,
+        item.id,
+        item.text,
+        item.draft.media?.id,
+      );
       appendLive([m]);
       discard(item.id);
     } catch (error) {
@@ -539,6 +545,7 @@ function Timeline({
               </article>
             );
           const local = "draft" in m ? m : null;
+          const media = "draft" in m ? m.draft.media : m.media;
           const nickname = "nickname" in m ? m.nickname : self;
           const mine = !("authorId" in m) || m.authorId === user;
           // 소켓에는 요청 ID가 없다. 같은 글이 보이면 본문만 접고 요청을 임의로 성공 처리하지 않는다.
@@ -548,6 +555,7 @@ function Timeline({
               (other) =>
                 other.authorId === user &&
                 other.text === local.text &&
+                other.media?.id === local.draft.media?.id &&
                 BigInt(other.seq) > BigInt(local.after),
             );
           if (possibleEcho && !local.error) return null;
@@ -577,6 +585,10 @@ function Timeline({
                   </details>
                 ) : (
                   <Body text={m.text} names={names} user={user} />
+                )}
+                {media && <MediaImage key={media.id} file={media} controls />}
+                {"authorId" in m && m.linkPreview && (
+                  <LinkCard card={m.linkPreview} />
                 )}
                 {"authorId" in m && m.editedAt && <small>수정됨</small>}
                 {"authorId" in m && (!mine || !m.roomInvite) && (
@@ -621,19 +633,22 @@ function Timeline({
                           재전송
                         </button>
                       )}
-                      {writable && !draft.text && !possibleEcho && (
-                        <button
-                          onClick={() => {
-                            change(local.draft);
-                            discard(local.id);
-                            list.current?.parentElement
-                              ?.querySelector("textarea")
-                              ?.focus();
-                          }}
-                        >
-                          수정
-                        </button>
-                      )}
+                      {writable &&
+                        !draft.text &&
+                        !draft.media &&
+                        !possibleEcho && (
+                          <button
+                            onClick={() => {
+                              change(local.draft);
+                              discard(local.id);
+                              list.current?.parentElement
+                                ?.querySelector("textarea")
+                                ?.focus();
+                            }}
+                          >
+                            수정
+                          </button>
+                        )}
                       <button
                         title="내 화면에서 실패한 항목 삭제"
                         onClick={() => discard(local.id)}
@@ -684,14 +699,25 @@ function Body({
   names: Map<string, string>;
   user: string;
 }) {
+  if (!text) return null;
   return (
     <p>
-      {text.split(/(<@[^<>\s]+>)/g).map((part, i) =>
+      {text.split(/(<@[^<>\s]+>|https?:\/\/[^<>\s]+)/gi).map((part, i) =>
         /^<@[^<>\s]+>$/.test(part) ? (
           <mark key={i} data-self={part.slice(2, -1) === user || undefined}>
             {"@"}
             {names.get(part.slice(2, -1)) ?? "멤버"}
           </mark>
+        ) : /^https?:\/\//i.test(part) && URL.canParse(part) ? (
+          <a
+            className="chat-url"
+            key={i}
+            href={part}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {part}
+          </a>
         ) : (
           part
         ),

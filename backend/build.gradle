@@ -19,6 +19,9 @@ repositories {
 }
 
 dependencies {
+    // 허용한 주소로만 연결하고 리디렉션을 막는다. HTML은 실행하지 않고 메타 태그만 읽는다.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.1'
+    implementation 'org.jsoup:jsoup:1.21.2'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'

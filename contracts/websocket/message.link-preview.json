@@ -1,0 +1,28 @@
+{
+  "type": "message.updated",
+  "data": {
+    "message": {
+      "message_id": "m_41",
+      "channel_id": "c_41",
+      "channel_seq": "1",
+      "author": {
+        "user_id": "u_a",
+        "nickname": "해솔"
+      },
+      "text": "https://store.steampowered.com/app/620/",
+      "lang": "ko",
+      "reply_to_id": null,
+      "thread_root_id": null,
+      "files": [],
+      "reactions": [],
+      "pinned": false,
+      "edited_at": null,
+      "created_at": "2026-12-31T02:30:00Z",
+      "link_preview": {
+        "url": "https://store.steampowered.com/app/620/",
+        "title": "Portal 2",
+        "description": "두 사람이 함께 퍼즐을 풀어 보세요."
+      }
+    }
+  }
+}

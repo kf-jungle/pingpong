@@ -107,7 +107,11 @@ function directPopup(m: ChatMessage, key: string, count = 1): Popup {
         ? "새 메시지 " + count + "개"
         : m.roomInvite
           ? compact(m.roomInvite.roomName, 80) + " 파티에 초대했어요."
-          : compact(m.text.replace(/<@[^<>\s]+>/g, "@멤버"), 100),
+          : compact(
+              m.text.replace(/<@[^<>\s]+>/g, "@멤버") ||
+                (m.media?.gif ? "GIF" : m.media ? "스티커" : "첨부 파일"),
+              100,
+            ),
     directChannel: m.channelId,
     // 여러 글을 묶은 팝업에는 본문이 없어 한 글이 수정·삭제돼도 그대로 둔다.
     ...(count > 1 ? {} : { key }),
@@ -179,6 +183,7 @@ export function listen(
   const messageKey = (channelId: string, id: string) =>
     JSON.stringify([user, channelId, id]);
   function changed({ channelId, id, updated }: ChatChange) {
+    if (updated?.linkPreview) return;
     const key = messageKey(channelId, id);
     const prior = changes.get(key);
     // 삭제 뒤에 늦게 온 수정으로 글을 되살리지 않는다.
