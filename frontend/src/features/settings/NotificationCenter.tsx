@@ -125,7 +125,13 @@ export function NotificationCenter() {
         return roster?.members.find((m) => m.userId === id)?.nickname;
       },
       (channel) => openDirect(channel),
-      (channel) => void refreshDms(client, user, channel),
+      (channel) => {
+        // 그룹에서 나가면 서버는 알림 끄기도 지운다. 다시 초대된 뒤의 글이 남은 설정 때문에 빠지지 않게 한다.
+        const saved = client.getQueryData<Preferences>(queryKey);
+        if (channel && saved?.mutedDms.includes(channel))
+          void client.invalidateQueries({ queryKey });
+        void refreshDms(client, user, channel);
+      },
     );
     const unsubscribe = subscribeMessages((owner, _, items) => {
       if (owner !== user) return;
