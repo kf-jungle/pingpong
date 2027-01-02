@@ -34,6 +34,22 @@ export const message = z
     message_id: memberPathId,
     channel_seq: sequence,
     text: z.string(),
+    reply_to_id: memberPathId.nullish(),
+    thread_root_id: memberPathId.nullish(),
+    reply_count: z.number().int().nonnegative().optional(),
+    deleted: z.boolean().optional(),
+    shared: z.boolean().optional(),
+    thread_seq: sequence.nullish(),
+    shared_later: z.boolean().optional(),
+    role_mention: z.boolean().optional(),
+    quote: z
+      .object({
+        seq: sequence,
+        nickname: z.string(),
+        text: z.string(),
+        edited: z.boolean(),
+      })
+      .nullish(),
     message_type: z
       .enum(["TEXT", "ROOM_INVITE", "PIN_NOTICE", "MEMBER_JOINED"])
       .optional(),
@@ -72,6 +88,15 @@ export const message = z
     ...(v.room_invite ? { roomInvite: v.room_invite } : {}),
     // 작성자가 서버에 들어왔다. 본문은 환영 문구이고 비어 있을 수 있다.
     ...(v.message_type === "MEMBER_JOINED" ? { joined: true } : {}),
+    ...(v.thread_root_id ? { root: v.thread_root_id } : {}),
+    ...(v.reply_to_id ? { reply: v.reply_to_id } : {}),
+    ...(v.quote ? { quote: v.quote } : {}),
+    ...(v.deleted ? { deleted: true } : {}),
+    ...(v.reply_count ? { replyCount: v.reply_count } : {}),
+    ...(v.shared ? { shared: true } : {}),
+    ...(v.thread_seq ? { threadSeq: v.thread_seq } : {}),
+    ...(v.shared_later ? { sharedLater: true } : {}),
+    ...(v.role_mention ? { roleMention: true } : {}),
     id: v.message_id,
     channelId: v.channel_id,
     seq: v.channel_seq,
@@ -135,13 +160,32 @@ export function historyPage(
     { params: { channel_id: memberPathId.parse(channelId) }, query, signal },
   ).catch(authError);
 }
-export function sendMessage(channelId: string, clientId: string, text: string) {
+export function shareReply(m: ChatMessage) {
+  return chatApi(
+    "R150",
+    message.refine(
+      (x) => x.id === m.id && x.channelId === m.channelId && !!x.shared,
+    ),
+    { params: { channel_id: m.channelId, message_id: m.id } },
+  ).catch(authError);
+}
+export type References = {
+  reply_to_id?: string;
+  thread_root_id?: string;
+  share_to_channel?: boolean;
+};
+export function sendMessage(
+  channelId: string,
+  clientId: string,
+  text: string,
+  refs?: References,
+) {
   return chatApi(
     "R080",
     message.refine((m) => m.channelId === channelId),
     {
       params: { channel_id: memberPathId.parse(channelId) },
-      body: { client_message_id: clientId, text },
+      body: { client_message_id: clientId, text, ...refs },
     },
   ).catch(authError);
 }
@@ -159,7 +203,7 @@ export async function recover(
     signal.throwIfAborted();
     const page = await historyPage(
       channel,
-      { after, through, limit: "100" },
+      { after, through, limit: "100", include_threads: "true" },
       signal,
     );
     signal.throwIfAborted();

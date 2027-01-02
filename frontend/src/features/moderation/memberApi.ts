@@ -152,13 +152,18 @@ const role = z
 export type Role = z.output<typeof role>;
 export type RoleDetails = Omit<Role, "position" | "roleId">;
 
+export async function mentionRoles(serverId: string, signal: AbortSignal) {
+  return (
+    await request(
+      "R073",
+      z.object({ server_id: z.literal(serverId), roles: z.array(role) }),
+      { params: { server_id: serverId }, signal },
+    ).catch(handleMemberError)
+  ).roles;
+}
 export async function listRoleSettings(serverId: string, signal: AbortSignal) {
   const members = await listMembers(serverId, signal);
-  const { roles } = await request(
-    "R073",
-    z.object({ server_id: z.literal(serverId), roles: z.array(role) }),
-    { params: { server_id: serverId }, signal },
-  ).catch(handleMemberError);
+  const roles = await mentionRoles(serverId, signal);
   const ids = new Set(roles.map((r) => r.roleId));
   // 두 조회 사이에 역할이 바뀌면 잘못된 배정을 표시하지 않고 새로 읽도록 한다.
   if (

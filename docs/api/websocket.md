@@ -208,6 +208,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 채팅 | `message.updated` | 메시지 수정, 링크 미리보기 추가(P1) | `message` | 채널을 볼 수 있는 사람 |
 | 채팅 | `message.deleted` | 메시지 삭제 | `channel_id`, `message_id` | 채널을 볼 수 있는 사람 |
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count`, `counts`, `version`, `mine`(본인) | 채널을 볼 수 있는 사람 |
+| 채팅 | `thread.shared` | 답글 사후 공유, 추가 알림 없음 | `channel_id`, `message` | 채널 열람자 [예시](../../contracts/websocket/thread.shared.json) |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned`, `notice` | 채널을 볼 수 있는 사람 |
 | 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
 | DM | `dm.updated` | 그룹 이름·참여자 변경 | `channel_id` | 그룹 참여자와 방금 나간 사람 |

@@ -1,6 +1,26 @@
 import { useDisplay } from "../../shared/display/language";
-import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
-import { AtSign, Send } from "lucide-react";
+import {
+  type ReactNode,
+  Fragment,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  Code,
+  SquareCode,
+  Heading,
+  List,
+  Quote,
+  EyeOff,
+  AtSign,
+  Send,
+} from "lucide-react";
 import {
   addMention,
   editDraft,
@@ -13,13 +33,22 @@ import {
 type Member = { userId: string; nickname: string; tag: string };
 type Picker = { start: number; end: number; query: string };
 type Props = {
+  replyPreview?: ReactNode;
   members?: Member[];
+  channels?: Member[];
   draft: Draft;
   change: (draft: Draft) => void;
   send: (body: string) => void;
 };
 
-export function ChatComposer({ members, draft, change, send }: Props) {
+export function ChatComposer({
+  replyPreview,
+  members,
+  channels,
+  draft,
+  change,
+  send,
+}: Props) {
   const { t } = useDisplay();
   const input = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
@@ -27,14 +56,47 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   const popup = useId();
   const [picker, setPicker] = useState<Picker | null>(null);
   const [active, setActive] = useState(0);
+  const [selected, select] = useState<[number, number] | null>(null);
+  const composing = useRef(false);
+  const tools = [
+    [t("굵게"), Bold, "**", "**", "b"],
+    [t("기울임"), Italic, "*", "*", "i"],
+    [t("밑줄"), Underline, "__", "__", "u"],
+    [t("취소선"), Strikethrough, "~~", "~~"],
+    [t("스포일러"), EyeOff, "||", "||"],
+    [t("인라인 코드"), Code, "`", "`"],
+    [t("코드 블록"), SquareCode, "```\n", "\n```"],
+    [t("제목"), Heading, "# ", ""],
+    [t("목록"), List, "- ", ""],
+    [t("인용문"), Quote, "> ", ""],
+  ] as const;
+  function format(left: string, right: string) {
+    if (!selected) return;
+    let [start, end] = selected;
+    let next = draft;
+    if (!right) {
+      start = draft.text.lastIndexOf("\n", start - 1) + 1;
+      for (let i = end - 1; i >= start; i--)
+        if (i === start || draft.text[i - 1] === "\n") {
+          next = editDraft(next, i, i, left);
+          end += left.length;
+        }
+    } else {
+      next = editDraft(editDraft(draft, end, end, right), start, start, left);
+      end += left.length + right.length;
+    }
+    replace(next, end);
+    select(null);
+  }
   const body = messageBody(draft);
   const valid = !!body && body.length <= 4000;
   const matches =
     picker && members
-      ? members.filter((m) =>
-          (m.nickname + "#" + m.tag)
-            .toLowerCase()
-            .includes(picker.query.toLowerCase()),
+      ? (draft.text[picker.start] === "#" ? (channels ?? []) : members).filter(
+          (m) =>
+            (m.nickname + "#" + m.tag)
+              .toLowerCase()
+              .includes(picker.query.toLowerCase()),
         )
       : [];
   function show(value: Picker | null) {
@@ -54,6 +116,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
   function submit() {
     if (!valid) return;
     show(null);
+    select(null);
     send(body);
     input.current?.focus();
   }
@@ -80,13 +143,36 @@ export function ChatComposer({ members, draft, change, send }: Props) {
     <form
       className="chat-compose"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) show(null);
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          show(null);
+          select(null);
+        }
       }}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
+      {selected && !picker && (
+        <div
+          className="chat-format"
+          role="group"
+          aria-label={t("텍스트 서식")}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {tools.map(([label, Icon, left, right]) => (
+            <button
+              key={label}
+              type="button"
+              title={label}
+              aria-label={label}
+              onClick={() => format(left, right)}
+            >
+              <Icon size={16} />
+            </button>
+          ))}
+        </div>
+      )}
       {members && picker && (
         <div
           className="chat-people"
@@ -118,6 +204,7 @@ export function ChatComposer({ members, draft, change, send }: Props) {
           )}
         </div>
       )}
+      {replyPreview}
       <div className="chat-line">
         {members && (
           <button
@@ -174,7 +261,16 @@ export function ChatComposer({ members, draft, change, send }: Props) {
               change(next);
               show(triggerAt(next, selectionStart));
             }}
+            onCompositionStart={() => {
+              composing.current = true;
+              select(null);
+            }}
+            onCompositionEnd={() => {
+              composing.current = false;
+            }}
             onSelect={(e) => {
+              const { selectionStart: a, selectionEnd: b } = e.currentTarget;
+              select(a !== b && !composing.current ? [a, b] : null);
               if (
                 picker &&
                 (e.currentTarget.selectionStart !== picker.end ||
@@ -184,6 +280,23 @@ export function ChatComposer({ members, draft, change, send }: Props) {
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (selected) {
+                if (e.key === "Escape") {
+                  select(null);
+                  e.preventDefault();
+                  return;
+                }
+                if (e.ctrlKey || e.metaKey) {
+                  const tool = tools.find(
+                    (item) => item[4] === e.key.toLowerCase(),
+                  );
+                  if (tool) {
+                    e.preventDefault();
+                    format(tool[2], tool[3]);
+                    return;
+                  }
+                }
+              }
               if (picker && e.key === "Escape") {
                 e.preventDefault();
                 show(null);

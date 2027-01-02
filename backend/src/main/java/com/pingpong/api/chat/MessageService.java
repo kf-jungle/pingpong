@@ -17,13 +17,16 @@ class MessageService {
     private final ApplicationEventPublisher events;
 
     private final MessageModeration moderation;
+    private final ChatMentions mentions;
 
     MessageService(
+            ChatMentions mentions,
             MessageModeration moderation,
             ChannelAccess access,
             MessageRepository messages,
             ApplicationEventPublisher events,
             MessageActivityRepository activity) {
+        this.mentions = mentions;
         this.activity = activity;
         this.moderation = moderation;
         this.access = access;
@@ -60,21 +63,20 @@ class MessageService {
             String after,
             String through,
             Integer limit,
-            String thread) {
+            String thread,
+            boolean includeThreads) {
         var kind = lockConversation(user, channel);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
-        if (thread != null
-                || size < 1
-                || size > 100
-                || (forward && before != null)
-                || (!forward && through != null)) throw invalid();
+        if (thread != null) messages.checkParent(channel, thread, null, true);
+        if (size < 1 || size > 100 || (forward && before != null) || (!forward && through != null))
+            throw invalid();
         long head = messages.head(channel);
         long lower = forward ? position(after) : 0;
         long upper = through == null ? head : position(through);
         if (before != null) upper = position(before) - 1;
         if (upper > head || lower > upper) throw invalid();
-        var rows = messages.page(channel, lower, upper, forward, size + 1);
+        var rows = messages.page(channel, lower, upper, forward, size + 1, thread, includeThreads);
         String more = rows.size() > size ? rows.get(size - 1).channelSeq() : null;
         // 차단은 1:1에만 적용한다. 서버 채널의 쓰기 권한은 알림 설정 응답으로 준다.
         Boolean canWrite = null;
@@ -111,19 +113,50 @@ class MessageService {
                 || body.isBlank()
                 || body.length() > 4000
                 || body.indexOf(0) >= 0
-                || request.threadRootId() != null
-                || request.replyToId() != null
+                || (Boolean.TRUE.equals(request.shareToChannel()) && request.threadRootId() == null)
                 || (request.fileIds() != null && !request.fileIds().isEmpty())) throw invalid();
         messages.lockHead(channel);
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (previous.messageType() != null || !previous.text().equals(body)) throw invalid();
+            if (previous.messageType() != null
+                    || !previous.text().equals(body)
+                    || !java.util.Objects.equals(previous.replyToId(), request.replyToId())
+                    || !java.util.Objects.equals(previous.threadRootId(), request.threadRootId())
+                    || (previous.shared() && !previous.sharedLater())
+                            != Boolean.TRUE.equals(request.shareToChannel())) throw invalid();
             return new Result(previous, false);
         }
-        var saved = messages.insert(channel, user, id, body, null);
-        events.publishEvent(new MessageDelivery.Committed(saved, recipient));
+        if (request.threadRootId() != null)
+            messages.checkParent(channel, request.threadRootId(), null, true);
+        if (request.replyToId() != null)
+            messages.checkParent(channel, request.replyToId(), request.threadRootId(), false);
+        var audience = mentions.audience(user, channel, body);
+        var saved = messages.link(messages.insert(channel, user, id, body, null), request);
+        mentions.save(saved.message().messageId(), audience);
+        events.publishEvent(new MessageDelivery.Committed(saved, recipient, audience));
         return new Result(saved.message(), true);
+    }
+
+    @Transactional
+    public MessageResponse share(String user, String channel, String id) {
+        lockConversation(user, channel);
+        access.require(user, channel, ChannelPermission.WRITE);
+        messages.lockHead(channel);
+        var existing = messages.lockText(channel, id);
+        if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (existing.threadRootId() == null) throw invalid();
+        if (existing.shared()) return existing;
+        messages.share(channel, id);
+        var updated = messages.lockText(channel, id);
+        events.publishEvent(
+                new MessageDelivery.Activity(
+                        channel,
+                        "thread.shared",
+                        user,
+                        java.util.Map.of("channel_id", channel, "message", updated),
+                        java.util.Map.of()));
+        return updated;
     }
 
     private Kind lockConversation(String user, String channel) {
@@ -144,7 +177,9 @@ class MessageService {
         var existing = messages.lockText(channel, id);
         if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
         if (existing.text().equals(text)) return existing;
+        var audience = mentions.audience(user, channel, text);
         var updated = messages.edit(channel, id, text);
+        mentions.save(id, audience);
         events.publishEvent(
                 new MessageDelivery.Change(channel, id, user, kind == Kind.DIRECT, updated));
         return updated;

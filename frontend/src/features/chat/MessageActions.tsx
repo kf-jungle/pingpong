@@ -1,5 +1,5 @@
 import { useDisplay } from "../../shared/display/language";
-import { Pin, PinOff } from "lucide-react";
+import { Reply, MessagesSquare, Share2, Pin, PinOff } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, Flag, Pencil, Trash2 } from "lucide-react";
 import {
@@ -18,6 +18,9 @@ export function MessageActions({
   onPin,
   canDelete,
   onReport,
+  onReply,
+  onShare,
+  onThread,
   names,
 }: {
   message: ChatMessage;
@@ -25,6 +28,9 @@ export function MessageActions({
   canEdit: boolean;
   onPin?: () => void;
   canDelete: boolean;
+  onReply?: () => void;
+  onShare?: () => void;
+  onThread?: () => void;
   onReport?: () => void;
   names: ReadonlyMap<string, string>;
 }) {
@@ -126,6 +132,39 @@ export function MessageActions({
           aria-label={t("메시지 작업 목록")}
           ref={choices}
         >
+          {onReply && (
+            <button
+              onClick={() => {
+                setMode(null);
+                onReply();
+              }}
+            >
+              <Reply size={16} />
+              {t("답장")}
+            </button>
+          )}
+          {onThread && (
+            <button
+              onClick={() => {
+                close();
+                onThread();
+              }}
+            >
+              <MessagesSquare size={16} />
+              {t("스레드")}
+            </button>
+          )}
+          {onShare && (
+            <button
+              onClick={() => {
+                close();
+                onShare();
+              }}
+            >
+              <Share2 size={16} />
+              {t("채널에 공유")}
+            </button>
+          )}
           {onReport && (
             <button
               aria-haspopup="dialog"

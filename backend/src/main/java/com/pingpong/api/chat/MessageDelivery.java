@@ -67,7 +67,14 @@ class MessageDelivery {
         });
     }
 
-    record Committed(MessageRepository.Stored saved, @Nullable String recipient) {}
+    record Committed(
+            MessageRepository.Stored saved,
+            @Nullable String recipient,
+            java.util.Set<String> roles) {
+        Committed(MessageRepository.Stored saved, @Nullable String recipient) {
+            this(saved, recipient, java.util.Set.of());
+        }
+    }
 
     private record Recipient(String userId, boolean inGroup) {}
 
@@ -145,7 +152,13 @@ class MessageDelivery {
         }
         for (var to : recipients(message.channelId())) {
             if (to.inGroup()) socket.deliverGroup(to.userId(), message);
-            else socket.deliver(to.userId(), message, saved.tag());
+            else
+                socket.deliver(
+                        to.userId(),
+                        event.roles().contains(to.userId())
+                                ? message.forViewer(message.reactions(), true)
+                                : message,
+                        saved.tag());
         }
     }
 

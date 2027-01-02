@@ -26,12 +26,12 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | 5 | 용어집 | 5 | 9 | - | - | 14 |  |
 | 6 | 서버 · 채널 | 11 | 10 | - | - | 21 |  |
 | 7 | 멤버 · 역할 | - | 7 | - | - | 7 |  |
-| 8 | 채팅 · 파일 | 13 | 6 | 1 | - | 20 |  |
+| 8 | 채팅 · 파일 | 14 | 6 | 1 | - | 21 |  |
 | 9 | 친구 · DM | 15 | - | - | - | 15 |  |
 | 10 | 개인 통화 · 화면 공유 | 3 | - | 2 | - | 5 |  |
 | 11 | 신고 · 제재 | - | - | 14 | - | 14 |  |
 | 12 | AI 에이전트 | - | 1 | 6 | - | 7 |  |
-|  | **합계** | 82 | 44 | 23 | - | 149 |  |
+|  | **합계** | 83 | 44 | 23 | - | 150 |  |
 
 **인증 표기**
 
@@ -82,7 +82,8 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 
 - targets는 가입 서버와 그 안에서 읽기 권한이 있는 문자·공지 채널 목록이다. 읽을 수 있는 채널이 없어도 서버 행은 유지한다. 각 항목의 필드는 server_id, server_name, channel_id, channel_name, mode, latest_seq, can_write다. latest_seq는 복구 기준인 채널의 마지막 커밋 순번 문자열이며 빈 채널은 0이다. can_write는 해당 회원의 채널별 쓰기 권한을 반영한다. 작성창 표시용이며 서버가 전송 시 실제 권한을 다시 확인한다. 서버 행의 채널 필드는 null이고 mode가 null이면 상속한다.
 - dms는 글이 하나 이상 있는 내 1:1 DM 목록이며 목록에서 숨긴 대화도 포함한다. 각 항목은 `{"channel_id": "dm_41", "latest_seq": "3", "can_write": true}` 형식이다. 연결이 끊긴 동안 놓친 DM은 latest_seq와 마지막으로 받은 순번을 비교해 [메시지 조회](#8-채팅--파일)의 after·through로 읽는다. can_write는 서로 연락할 수 있는지이며 어느 쪽이든 차단했으면 false다. false인 대화의 지난 글은 알리지 않는다. 알림을 끈 대화도 dms에 나오지만 웹은 그 대화의 놓친 글을 알리지 않는다. 그룹 DM은 넣지 않아, 끊긴 동안 온 그룹 글의 팝업은 복구하지 않는다.
-- PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 개인 멘션은 두 스위치가 모두 켜진 경우만 허용한다.
+- PATCH는 기본 필드 중 바꿀 항목만 보내거나, server_id 또는 channel_id 하나와 mode만 보낸다. 범위별 INHERIT는 예외를 삭제한다. 채널, 서버, 기본 순으로 첫 명시값을 적용한다. 무음 중 멘션은 mentions와 allow_mentions_when_muted가 켜져 있어야 한다.
+- 서버 행의 `mention_mask`는 개인 1, 역할 2, 전체 4의 합이다. 기본 7이며 0은 모두 끈다. `allow_everyone`은 해당 서버에서 일반 멤버가 전체 멘션을 보낼 수 있는지 나타낸다. 서버별 수신 설정은 `{"server_id":"s_41","mention_mask":5}`, 소유자만 변경하는 발신 설정은 `{"server_id":"s_41","allow_everyone":false}`로 각각 PATCH한다. 두 설정은 mode와 섞지 않는다.
 - channel_id에 DM을 보내면 `MUTE`(그 대화만 끄기)와 `INHERIT`(다시 켜기)만 받는다. DM은 targets가 아니라 muted_dms에 나온다. 그룹에서 나가면 설정도 지워진다.
 - 성공은 200, 미인증은 401, 접근 불가 대상은 403, 잘못된 범위 조합 또는 모드는 422다.
 
@@ -356,6 +357,7 @@ P0는 전체 필수 범위다. 12/30에는 6자리 코드 발급과 입장, 1/6�
 | P0 | PUT | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 추가 | Channel |
 | P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 이모지 반응 취소 | 본인 |
 | P0 | GET | `/channels/{channel_id}/messages/{message_id}/reactions/{emoji}` | 반응 참여자 조회 | Channel |
+| P0 | PUT | `/channels/{channel_id}/messages/{message_id}/share` | [스레드 답글 공유](general/chat.md#thread-share) | 작성자 |
 | P0 | GET | `/channels/{channel_id}/pins` | 고정 메시지 목록 | Channel |
 | P0 | PUT | `/channels/{channel_id}/messages/{message_id}/pin` | 메시지 고정 | Owner / 고정 권한 / DM 참여자 |
 | P0 | DELETE | `/channels/{channel_id}/messages/{message_id}/pin` | 고정 해제 | Owner / 고정 권한 / DM 참여자 |

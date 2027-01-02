@@ -302,7 +302,8 @@ class MessageTests {
                 service.send(
                         "u_a",
                         "c_41",
-                        new SendMessageRequest("discard", "취소", null, null, List.of(), null, null));
+                        new SendMessageRequest(
+                                "discard", "취소", null, null, List.of(), null, null, null));
                 status.setRollbackOnly();
             });
             var body = input("live", "안녕 <@u_b>");
@@ -1157,14 +1158,14 @@ class MessageTests {
         activity.react("u_a", "c_41", id, "👍", false);
         activity.react("u_a", "c_41", id, "👍", false);
         assertThat(
-                        service.list("u_a", "c_41", null, null, null, 20, null)
+                        service.list("u_a", "c_41", null, null, null, 20, null, false)
                                 .items()
                                 .getFirst()
                                 .reactions())
                 .containsExactly(
                         new MessageReaction("👍", 1, false), new MessageReaction("❤️", 1, false));
         assertThat(
-                        service.list("u_b", "c_41", null, null, null, 20, null)
+                        service.list("u_b", "c_41", null, null, null, 20, null, false)
                                 .items()
                                 .getFirst()
                                 .reactions()
@@ -1181,14 +1182,15 @@ class MessageTests {
                 .isInstanceOf(ApiException.class);
         activity.pin("u_a", "c_41", id, true);
         activity.pin("u_a", "c_41", id, true);
-        var notice = service.list("u_b", "c_41", null, null, null, 20, null).items().getFirst();
+        var notice =
+                service.list("u_b", "c_41", null, null, null, 20, null, false).items().getFirst();
         assertThat(notice.pinNotice().targetId()).isEqualTo(id);
         assertThatThrownBy(() -> activity.pin("u_a", "c_41", notice.messageId(), true))
                 .isInstanceOf(ApiException.class);
         assertThat(activity.pins("u_b", "c_41").items()).hasSize(1);
         activity.pin("u_a", "c_41", id, false);
         assertThat(
-                        service.list("u_b", "c_41", null, null, null, 20, null)
+                        service.list("u_b", "c_41", null, null, null, 20, null, false)
                                 .items()
                                 .getFirst()
                                 .pinNotice()
@@ -1270,5 +1272,133 @@ class MessageTests {
                 .update();
         assertThatThrownBy(() -> activity.pin("u_b", "c_42", id, false))
                 .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    @DisplayName("인용은 편집과 삭제를 따르고 삭제한 원문의 기존 스레드는 유지한다")
+    void threaded() throws Exception {
+        var root = call(a, "c_41", input("root", "원문"), 201).get("message_id").asString();
+        var reply =
+                json.writeValueAsString(
+                        Map.of("client_message_id", "r", "reply_to_id", root, "text", "답장"));
+        var thread =
+                json.writeValueAsString(
+                        Map.of("client_message_id", "t", "thread_root_id", root, "text", "스레드"));
+        call(a, "c_42", reply, 404);
+        call(b, "c_41", reply, 201);
+        call(b, "c_41", reply, 200);
+        var id = call(b, "c_41", thread, 201).get("message_id").asString();
+        call(b, "c_41", thread.replace(root, id).replace("\"t\"", "\"new\""), 404);
+        change(a, "c_41", root, "수정", 200);
+        var page = call(a, "c_41", null, 200);
+        assertThat(page.get("items").size()).isEqualTo(2);
+        assertThat(page.at("/items/0/quote/text").asString()).isEqualTo("수정");
+        assertThat(page.at("/items/1/reply_count").asInt()).isOne();
+        change(a, "c_41", root, null, 204);
+        var removed = call(a, "c_41", null, 200);
+        assertThat(removed.at("/items/0").has("quote")).isFalse();
+        assertThat(removed.at("/items/1/deleted").asBoolean()).isTrue();
+        assertThat(removed.at("/items/1/author/user_id").asString()).isNotEqualTo("u_a");
+        call(b, "c_41", thread.replace("\"t\"", "\"next\""), 201);
+        assertThat(call(a, "c_41?thread_root_id=" + root, null, 200).get("items").size())
+                .isEqualTo(2);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.pingpong.api.common.error.ApiException.class,
+                () -> service.share("u_a", "c_41", id));
+        var shared = service.share("u_b", "c_41", id);
+        assertThat(service.share("u_b", "c_41", id).channelSeq()).isEqualTo(shared.channelSeq());
+        assertThat(call(a, "c_41?after=4", null, 200).at("/items/0/message_id").asString())
+                .isEqualTo(id);
+        change(b, "c_41", id, null, 204);
+        change(
+                b,
+                "c_41",
+                call(a, "c_41?thread_root_id=" + root, null, 200)
+                        .at("/items/0/message_id")
+                        .asString(),
+                null,
+                204);
+        assertThat(call(a, "c_41", null, 200).get("items").size()).isOne();
+    }
+
+    @Test
+    @DisplayName("전체 멘션 제한은 코드 예시를 제외하고 역할 멘션은 발송 당시 구성원만 받는다")
+    void mentionTypes() throws Exception {
+        db.sql("UPDATE servers SET allow_everyone=false WHERE server_id='s_41'").update();
+        call(b, "c_41", input("denied", "@everyone"), 403);
+        call(b, "c_41", input("code", "`@everyone`"), 201);
+        call(a, "c_41", input("owner", "@everyone"), 201);
+        db.sql(
+                        "INSERT INTO server_custom_roles(server_id,role_id,name,color,position) VALUES ('s_41','r_team','팀','#123456',1)")
+                .update();
+        db.sql("INSERT INTO server_custom_role_assignments VALUES ('s_41','u_b','r_team')")
+                .update();
+        call(a, "c_41", input("role", "<@&r_team>"), 201);
+        db.sql("DELETE FROM server_custom_role_assignments WHERE server_id='s_41'").update();
+        assertThat(call(b, "c_41", null, 200).at("/items/0/role_mention").asBoolean()).isTrue();
+        assertThat(call(a, "c_41", null, 200).at("/items/0").has("role_mention")).isFalse();
+    }
+
+    @Test
+    @DisplayName("전송 시 공유와 사후 공유는 중복을 막고 사후 공유는 새 글 알림을 보내지 않는다")
+    void shareDelivery() throws Exception {
+        String root = call(a, "c_41", input("origin", "모집"), 201).get("message_id").asString();
+        var together =
+                Map.of(
+                        "client_message_id",
+                        "both",
+                        "thread_root_id",
+                        root,
+                        "text",
+                        "참여",
+                        "share_to_channel",
+                        true);
+        var shared = call(a, "c_41", json.writeValueAsString(together), 201);
+        assertThat(shared.get("shared").asBoolean()).isTrue();
+        call(a, "c_41", json.writeValueAsString(together), 200);
+        call(
+                a,
+                "c_41",
+                json.writeValueAsString(
+                        Map.of("client_message_id", "both", "thread_root_id", root, "text", "참여")),
+                422);
+        String id =
+                call(
+                                b,
+                                "c_41",
+                                json.writeValueAsString(
+                                        Map.of(
+                                                "client_message_id",
+                                                "later",
+                                                "thread_root_id",
+                                                root,
+                                                "text",
+                                                "<@u_a>")),
+                                201)
+                        .get("message_id")
+                        .asString();
+        var received = new LinkedBlockingQueue<String>();
+        var ws = subscribe(a, received);
+        try {
+            var put =
+                    HttpRequest.newBuilder(
+                                    URI.create(
+                                            request(b, "c_41", null).uri() + "/" + id + "/share"))
+                            .header("Cookie", "SESSION=" + b)
+                            .PUT(HttpRequest.BodyPublishers.noBody())
+                            .build();
+            for (int i = 0; i < 2; i++) {
+                var response = http.send(put, HttpResponse.BodyHandlers.ofString());
+                assertThat(response.statusCode()).isEqualTo(200);
+                assertThat(json.readTree(response.body()).get("thread_seq").asString())
+                        .isEqualTo("3");
+            }
+            var event = json.readTree(received.poll(5, TimeUnit.SECONDS));
+            assertThat(event.get("type").asString()).isEqualTo("thread.shared");
+            assertThat(event.at("/data/message/channel_seq").asString()).isEqualTo("4");
+            assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            ws.abort();
+        }
     }
 }

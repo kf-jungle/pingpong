@@ -350,3 +350,21 @@
     appearance: auto;
   }
 }
+.pp-notify .server-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--mu);
+}
+.pp-notify .server-mentions label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+.pp-notify .server-mentions input {
+  margin: 0;
+  accent-color: #6544cc;
+}

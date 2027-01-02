@@ -40,10 +40,19 @@ public record MessageResponse(
                 String messageType,
         @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvite roomInvite,
         @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) PinNotice pinNotice,
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT) long reactionVersion) {
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) long reactionVersion,
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) Quote quote,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int replyCount,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean deleted,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean shared,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean sharedLater,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean roleMention,
+        @Nullable @JsonInclude(JsonInclude.Include.NON_NULL) String threadSeq) {
+    public record Quote(String seq, String nickname, String text, boolean edited) {}
+
     public record PinNotice(String targetId, String targetSeq, boolean released) {}
 
-    MessageResponse withReactions(List<MessageReaction> items) {
+    public MessageResponse forViewer(List<MessageReaction> items, boolean role) {
         return new MessageResponse(
                 messageId,
                 channelId,
@@ -61,7 +70,14 @@ public record MessageResponse(
                 messageType,
                 roomInvite,
                 pinNotice,
-                reactionVersion);
+                reactionVersion,
+                quote,
+                replyCount,
+                deleted,
+                shared,
+                sharedLater,
+                role,
+                threadSeq);
     }
 
     public record RoomInvite(String inviteId, String roomId, String roomName, String status) {}

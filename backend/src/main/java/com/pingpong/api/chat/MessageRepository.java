@@ -21,37 +21,48 @@ class MessageRepository {
         this.db = db;
     }
 
-    private static final String SELECT =
+    private static final String FIELDS =
             """
-            SELECT m.*, u.nickname, u.tag, active.message_id IS NOT NULL AS pinned,
-                   (SELECT t.channel_seq FROM messages t WHERE t.message_id=m.pin_target) AS target_seq
+            SELECT m.*, %s AS display_seq, u.nickname, u.tag, active.message_id IS NOT NULL AS pinned,
+                   (SELECT coalesce(t.shared_seq,t.channel_seq) FROM messages t WHERE t.message_id=m.pin_target) AS target_seq,
+                   (SELECT count(*) FROM messages a WHERE a.channel_id=m.channel_id AND a.thread_root_id=m.message_id AND a.deleted_at IS NULL) AS replies,
+                   q.channel_seq AS quote_seq,qu.nickname AS quote_name,left(q.body,160) AS quote_body,q.edited_at IS NOT NULL AS quote_edited
             FROM messages m JOIN users u ON u.user_id=m.author_id
+            LEFT JOIN messages q ON q.message_id=m.reply_to_id AND q.channel_id=m.channel_id AND q.deleted_at IS NULL
+            LEFT JOIN users qu ON qu.user_id=q.author_id
             LEFT JOIN messages active ON active.pin_target=m.message_id
                  AND active.unpinned_at IS NULL AND active.deleted_at IS NULL
             WHERE m.channel_id=:channel
             """;
 
+    private static final String CHANNEL_SEQ = "coalesce(m.shared_seq,m.channel_seq)";
+    private static final String SELECT = FIELDS.formatted(CHANNEL_SEQ);
+
     record Stored(MessageResponse message, String tag) {}
 
     private static Stored map(ResultSet r, int index) throws SQLException {
-        if (r.getString("body") == null) throw new ApiException(ErrorCode.NOT_FOUND);
+        boolean deleted = r.getString("body") == null;
+        if (deleted && r.getInt("replies") == 0) throw new ApiException(ErrorCode.NOT_FOUND);
         return new Stored(
                 new MessageResponse(
                         r.getString("message_id"),
                         r.getString("channel_id"),
-                        new MessageAuthor(r.getString("author_id"), r.getString("nickname")),
-                        r.getString("body"),
+                        deleted
+                                ? new MessageAuthor("deleted", "")
+                                : new MessageAuthor(
+                                        r.getString("author_id"), r.getString("nickname")),
+                        deleted ? "" : r.getString("body"),
                         Lang.valueOf(r.getString("lang").toUpperCase(Locale.ROOT)),
-                        null,
-                        null,
+                        deleted ? null : r.getString("reply_to_id"),
+                        r.getString("thread_root_id"),
                         List.of(),
                         List.of(),
                         r.getBoolean("pinned"),
-                        r.getTimestamp("edited_at") == null
+                        deleted || r.getTimestamp("edited_at") == null
                                 ? null
                                 : r.getTimestamp("edited_at").toInstant(),
                         r.getTimestamp("created_at").toInstant(),
-                        r.getString("channel_seq"),
+                        r.getString("display_seq"),
                         // 일반 메시지 응답 형식은 그대로 유지한다.
                         "TEXT".equals(r.getString("message_type"))
                                 ? null
@@ -69,8 +80,23 @@ class MessageRepository {
                                         r.getString("pin_target"),
                                         r.getString("target_seq"),
                                         r.getTimestamp("unpinned_at") != null),
-                        r.getLong("reaction_version")),
-                r.getString("tag"));
+                        r.getLong("reaction_version"),
+                        deleted || r.getString("quote_seq") == null
+                                ? null
+                                : new MessageResponse.Quote(
+                                        r.getString("quote_seq"),
+                                        r.getString("quote_name"),
+                                        r.getString("quote_body"),
+                                        r.getBoolean("quote_edited")),
+                        r.getInt("replies"),
+                        deleted,
+                        r.getObject("shared_seq") != null,
+                        r.getLong("shared_seq") > r.getLong("channel_seq"),
+                        false,
+                        r.getLong("shared_seq") > r.getLong("channel_seq")
+                                ? r.getString("channel_seq")
+                                : null),
+                deleted ? "" : r.getString("tag"));
     }
 
     List<MessageResponse> pins(String channel) {
@@ -172,7 +198,10 @@ class MessageRepository {
                 .param("channel", channel)
                 .param("author", user)
                 .param("client", client)
-                .query(MessageRepository::map)
+                .query((r, i) -> {
+                    if (r.getString("body") == null) throw new ApiException(ErrorCode.NOT_FOUND);
+                    return map(r, i);
+                })
                 .optional();
     }
 
@@ -228,12 +257,12 @@ class MessageRepository {
         if (channels.isEmpty()) return List.of();
         return db.sql(
                         """
-                        SELECT m.*,u.nickname,u.tag,active.message_id IS NOT NULL AS pinned
+                        SELECT m.*,coalesce(m.shared_seq,m.channel_seq) AS display_seq,0 AS replies,NULL AS quote_seq,u.nickname,u.tag,active.message_id IS NOT NULL AS pinned
                         FROM channels c
                         CROSS JOIN LATERAL (
                             SELECT * FROM messages
-                            WHERE channel_id=c.channel_id AND deleted_at IS NULL AND pin_target IS NULL
-                            ORDER BY channel_seq DESC LIMIT 1
+                            WHERE channel_id=c.channel_id AND deleted_at IS NULL AND pin_target IS NULL AND (thread_root_id IS NULL OR shared_seq IS NOT NULL)
+                            ORDER BY coalesce(shared_seq,channel_seq) DESC LIMIT 1
                         ) m
                         JOIN users u ON u.user_id=m.author_id
                         LEFT JOIN messages active ON active.pin_target=m.message_id
@@ -245,21 +274,82 @@ class MessageRepository {
                 .list();
     }
 
-    List<MessageResponse> page(String channel, long lower, long upper, boolean forward, int count) {
-        return db.sql(
-                        SELECT
-                                + """
-                                AND m.deleted_at IS NULL AND m.channel_seq > :lower AND m.channel_seq <= :upper
-                                ORDER BY m.channel_seq
+    List<MessageResponse> page(
+            String channel,
+            long lower,
+            long upper,
+            boolean forward,
+            int count,
+            String thread,
+            boolean includeThreads) {
+        boolean all = thread == null && includeThreads;
+        String seq = thread != null ? "m.channel_seq" : CHANNEL_SEQ;
+        String filter =
+                thread != null
+                        ? " AND m.thread_root_id=:root AND m.deleted_at IS NULL"
+                        : (all ? "" : " AND (m.thread_root_id IS NULL OR m.shared_seq IS NOT NULL)")
+                                + " AND (m.deleted_at IS NULL OR EXISTS (SELECT 1 FROM messages a WHERE a.channel_id=m.channel_id AND a.thread_root_id=m.message_id AND a.deleted_at IS NULL))";
+        var query =
+                db.sql(
+                                FIELDS.formatted(seq)
+                                        + filter
+                                        + " AND "
+                                        + seq
+                                        + " > :lower AND "
+                                        + seq
+                                        + " <= :upper ORDER BY "
+                                        + seq
+                                        + (forward ? " ASC" : " DESC")
+                                        + " LIMIT :count")
+                        .param("channel", channel)
+                        .param("lower", lower)
+                        .param("upper", upper)
+                        .param("count", count);
+        if (thread != null) query = query.param("root", thread);
+        return query.query((r, i) -> map(r, i).message()).list();
+    }
+
+    void checkParent(String channel, String id, String root, boolean opening) {
+        var row =
+                db.sql(
                                 """
-                                + (forward ? " ASC" : " DESC")
-                                + " LIMIT :count")
-                .param("channel", channel)
-                .param("lower", lower)
-                .param("upper", upper)
-                .param("count", count)
-                .query((r, i) -> map(r, i).message())
-                .list();
+                                SELECT 1 FROM messages m WHERE channel_id=:channel AND message_id=:id AND message_type='TEXT'
+                                AND thread_root_id IS NOT DISTINCT FROM cast(:root AS text)
+                                AND (deleted_at IS NULL OR (:opening AND EXISTS (
+                                 SELECT 1 FROM messages r WHERE r.channel_id=m.channel_id AND r.thread_root_id=m.message_id AND r.deleted_at IS NULL)))
+                                FOR UPDATE OF m
+                                """)
+                        .param("channel", channel)
+                        .param("id", id)
+                        .param("root", root)
+                        .param("opening", opening)
+                        .query(Integer.class)
+                        .optional();
+        if (row.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
+    }
+
+    Stored link(Stored saved, SendMessageRequest request) {
+        var m = saved.message();
+        if (request.replyToId() == null && request.threadRootId() == null) return saved;
+        db.sql(
+                        "UPDATE messages SET reply_to_id=?,thread_root_id=?,shared_seq=CASE WHEN ? THEN channel_seq END WHERE message_id=?")
+                .params(
+                        request.replyToId(),
+                        request.threadRootId(),
+                        Boolean.TRUE.equals(request.shareToChannel()),
+                        m.messageId())
+                .update();
+        return find(m.channelId(), m.author().userId(), request.clientMessageId()).orElseThrow();
+    }
+
+    void share(String channel, String id) {
+        db.sql(
+                        """
+                        WITH advanced AS (UPDATE channel_message_heads SET last_seq=last_seq+1 WHERE channel_id=? RETURNING last_seq)
+                        UPDATE messages SET shared_seq=advanced.last_seq FROM advanced WHERE message_id=?
+                        """)
+                .params(channel, id)
+                .update();
     }
 
     MessageResponse lockText(String channel, String id) {
@@ -277,7 +367,7 @@ class MessageRepository {
     MessageResponse edit(String channel, String id, String text) {
         db.sql(
                         """
-                        UPDATE messages SET body=?, edited_at=GREATEST(clock_timestamp(),edited_at + interval '1 microsecond')
+                        UPDATE messages SET body=?, role_audience=NULL, edited_at=GREATEST(clock_timestamp(),edited_at + interval '1 microsecond')
                         WHERE channel_id=? AND message_id=?
                         """)
                 .params(text, channel, id)
@@ -287,7 +377,8 @@ class MessageRepository {
 
     void delete(MessageResponse message, String actor, boolean inServer) {
         String id = message.messageId();
-        db.sql("UPDATE messages SET body=NULL,deleted_at=clock_timestamp() WHERE message_id=?")
+        db.sql(
+                        "UPDATE messages SET body=NULL,role_audience=NULL,deleted_at=clock_timestamp() WHERE message_id=?")
                 .param(id)
                 .update();
         db.sql(

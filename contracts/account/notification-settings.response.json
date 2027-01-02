@@ -8,6 +8,8 @@
       "server_id": "s_41",
       "server_name": "테스트 서버",
       "channel_id": null,
+      "mention_mask": 7,
+      "allow_everyone": true,
       "channel_name": null,
       "mode": null,
       "latest_seq": "0",

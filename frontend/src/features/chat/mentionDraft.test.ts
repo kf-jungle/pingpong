@@ -80,3 +80,15 @@ test("기존 멘션을 이름으로 편집하고 같은 이름의 대상과 탈�
     "저녁 " + original,
   );
 });
+
+test("역할과 채널이 같은 이름이어도 서로 다른 ID로 저장·편집한다", () => {
+  const names = new Map([
+    ["&r_1", "공략"],
+    ["#c_1", "공략"],
+  ]);
+  const value = "<@&r_1> <#c_1> @everyone";
+  const draft = draftFromMessage(value, names);
+  expect(draft.text).toBe("@공략 #공략 @everyone");
+  expect(messageBody(draft)).toBe(value);
+  expect(triggerAt({ text: "이동 #공", mentions: [] }, 5)?.query).toBe("공");
+});

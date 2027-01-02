@@ -169,3 +169,74 @@ test("이전 연결에서 진행 중인 첫 이력 요청은 늦게 도착해도
   expect(screen.queryByText("수정 전 글")).toBeNull();
   expect(screen.getByText("수정한 글")).toBeTruthy();
 });
+
+test("답장 취소는 초안을 유지하고 답장을 전송할 때만 원문 ID를 보낸다", async () => {
+  let sent: Record<string, string> | undefined;
+  show(async (_, init) => {
+    if (init?.method === "POST") {
+      sent = JSON.parse(String(init.body));
+      return Response.json(fresh);
+    }
+    return page([original]);
+  });
+  await screen.findByText("수정 전 글");
+  const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "내 답장" } });
+  function reply() {
+    fireEvent.click(screen.getByRole("button", { name: "메시지 작업" }));
+    fireEvent.click(screen.getByRole("button", { name: "답장" }));
+  }
+  reply();
+  fireEvent.click(screen.getByRole("button", { name: "답장 취소" }));
+  expect(input.value).toBe("내 답장");
+  reply();
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(sent?.reply_to_id).toBe(original.message_id));
+  expect(sent?.thread_root_id).toBeUndefined();
+});
+test("스레드에만 쓴 글을 분리하고 전송 시에만 함께 보내기를 적용한다", async () => {
+  let sent: Record<string, unknown> | undefined;
+  const child = { ...fresh, thread_root_id: original.message_id };
+  show(async (url, init) => {
+    if (init?.method === "POST") {
+      sent = JSON.parse(String(init.body));
+      return Response.json({
+        ...child,
+        message_id: "m_43",
+        text: "답글",
+        shared: true,
+      });
+    }
+    return String(url).includes("thread_root_id=")
+      ? page([child], "2")
+      : page([{ ...original, reply_count: 1 }], "2");
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "답글 1개" }));
+  await screen.findByText(fresh.text);
+  fireEvent.click(screen.getByRole("checkbox"));
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "답글" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect(sent).toMatchObject({
+      thread_root_id: original.message_id,
+      share_to_channel: true,
+    }),
+  );
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(
+    false,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "대화로 돌아가기" }));
+  expect(screen.queryByText(fresh.text)).toBeNull();
+});
+test("코드는 그대로, 스포일러는 선택한 조각만 공개한다", async () => {
+  show(async () =>
+    page([{ ...original, text: "**제목** `<@u_b>` ||정답|| ||비밀||" }]),
+  );
+  expect((await screen.findByText("제목")).tagName).toBe("B");
+  expect(screen.getByText("<@u_b>").tagName).toBe("CODE");
+  expect(screen.queryByText("정답")).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "스포일러" })[0]);
+  expect(screen.getByText("정답")).toBeTruthy();
+  expect(screen.queryByText("비밀")).toBeNull();
+});

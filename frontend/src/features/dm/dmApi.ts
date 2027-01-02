@@ -1,3 +1,4 @@
+import { maskSpoilers } from "../chat/messageText";
 import { translate, type Locale } from "../../shared/display/language";
 import { z } from "zod";
 import { ApiError, createApi } from "../../shared/api/client";
@@ -152,10 +153,10 @@ export function dmTitle(dm: Dm, userId: string, locale: Locale = "ko") {
 export function dmPreview({ lastMessage, type }: Dm, locale: Locale = "ko") {
   if (!lastMessage) return translate(locale, "아직 메시지가 없어요.");
   if (lastMessage.roomInvite) return translate(locale, "파티 초대");
-  const text = lastMessage.text.replace(
-    /<@[^<>\s]+>/g,
-    "@" + translate(locale, "멤버"),
-  );
+  const text = maskSpoilers(
+    lastMessage.text,
+    translate(locale, "스포일러"),
+  ).replace(/<@[^<>\s]+>/g, "@" + translate(locale, "멤버"));
   return type === "group" ? lastMessage.nickname + ": " + text : text;
 }
 

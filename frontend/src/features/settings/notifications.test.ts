@@ -163,3 +163,24 @@ test("누가 서버에 들어왔다는 글은 멘션이 있어도 알리지 않�
     )?.allowed,
   ).toBe(true);
 });
+
+test("무음 예외는 서버별 개인·역할·전체 중 선택한 멘션만 통과시키고 코드는 제외한다", () => {
+  const p = settings();
+  p.mode = "MUTE";
+  p.allowMuted = true;
+  const check = (text: string, role = false) =>
+    notice(
+      { ...normal, data: { message: { ...msg, text, role_mention: role } } },
+      p,
+    )?.allowed;
+  for (let mask = 0; mask <= 7; mask++) {
+    p.targets[0].mentionMask = mask;
+    expect(check("<@me>")).toBe(!!(mask & 1));
+    expect(check("<@&r_1>", true)).toBe(!!(mask & 2));
+    expect(check("@everyone")).toBe(!!(mask & 4));
+    expect(check("@everyone <@me> <@&r_1>", true)).toBe(mask !== 0);
+    expect(check("`<@me>` ```@everyone```")).toBe(false);
+  }
+  p.allowMuted = false;
+  expect(check("@everyone")).toBe(false);
+});

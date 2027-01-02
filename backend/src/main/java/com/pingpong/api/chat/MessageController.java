@@ -59,11 +59,29 @@ class MessageController {
                     String before,
             @Parameter(description = "한 번에 받을 개수. 기본값 50, 최대 100") @RequestParam(required = false)
                     Integer limit,
-            @Parameter(description = "스레드 조회는 PP-60에서 지원 예정. 현재 지정하면 422")
+            @Parameter(description = "원문에 연결된 한 단계 답글만 조회")
                     @RequestParam(name = "thread_root_id", required = false)
-                    String threadRootId) {
+                    String threadRootId,
+            @RequestParam(name = "include_threads", defaultValue = "false")
+                    boolean includeThreads) {
         return messages.list(
-                auth.getName(), channelId, before, after, through, limit, threadRootId);
+                auth.getName(),
+                channelId,
+                before,
+                after,
+                through,
+                limit,
+                threadRootId,
+                includeThreads);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping(
+            "/channels/{channel_id}/messages/{message_id}/share")
+    MessageResponse share(
+            Authentication auth,
+            @PathVariable("channel_id") String channel,
+            @PathVariable("message_id") String id) {
+        return messages.share(auth.getName(), channel, id);
     }
 
     @Operation(
@@ -90,7 +108,7 @@ class MessageController {
     @ApiResponse(responseCode = "413", description = "`FILE_TOO_LARGE`: 실제 업로드된 파일이 크기 한도 초과")
     @ApiResponse(
             responseCode = "422",
-            description = "`INVALID_REQUEST`: 본문 또는 요청 ID 오류, 같은 ID에 다른 내용, 미지원 첨부·답장·스레드")
+            description = "`INVALID_REQUEST`: 본문 또는 요청 ID 오류, 같은 ID에 다른 내용, 미지원 첨부 또는 잘못된 공유 옵션")
     @PostMapping("/channels/{channel_id}/messages")
     ResponseEntity<MessageResponse> send(
             Authentication auth,

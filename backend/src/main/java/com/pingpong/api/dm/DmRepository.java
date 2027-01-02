@@ -195,8 +195,8 @@ class DmRepository {
                             FROM dm_members m JOIN channels c USING (channel_id)
                             LEFT JOIN LATERAL (
                                 SELECT created_at FROM messages
-                                WHERE channel_id = c.channel_id AND deleted_at IS NULL AND pin_target IS NULL
-                                ORDER BY channel_seq DESC LIMIT 1
+                                WHERE channel_id = c.channel_id AND deleted_at IS NULL AND pin_target IS NULL AND (thread_root_id IS NULL OR shared_seq IS NOT NULL)
+                                ORDER BY coalesce(shared_seq,channel_seq) DESC LIMIT 1
                             ) last ON true
                             WHERE m.user_id = :user AND c.server_id IS NULL
                         )

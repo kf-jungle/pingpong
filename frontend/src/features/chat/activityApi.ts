@@ -103,6 +103,10 @@ const event = z.discriminatedUnion("type", [
     }),
   }),
   z.object({
+    type: z.literal("thread.shared"),
+    data: z.object({ channel_id: memberPathId, message }),
+  }),
+  z.object({
     type: z.literal("pin.updated"),
     data: z.object({
       channel_id: memberPathId,
@@ -127,6 +131,13 @@ export function refreshActivity(user: string) {
 export function dispatchActivity(user: string, input: unknown) {
   const change = event.safeParse(input).data;
   if (!change) return false;
+  if (
+    change.type === "thread.shared" &&
+    (change.data.message.channelId !== change.data.channel_id ||
+      !change.data.message.shared ||
+      !change.data.message.root)
+  )
+    return false;
   if (
     change.type === "pin.updated" &&
     (change.data.notice.channelId !== change.data.channel_id ||

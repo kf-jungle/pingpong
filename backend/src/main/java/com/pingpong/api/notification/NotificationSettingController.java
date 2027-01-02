@@ -31,7 +31,9 @@ record NotificationChange(
         Boolean mentions,
         Boolean allowMentionsWhenMuted,
         String serverId,
-        String channelId) {}
+        String channelId,
+        Integer mentionMask,
+        Boolean allowEveryone) {}
 
 record NotificationTarget(
         String serverId,
@@ -40,7 +42,13 @@ record NotificationTarget(
         String channelName,
         String mode,
         String latestSeq,
-        Boolean canWrite) {}
+        Boolean canWrite,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                Integer mentionMask,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                Boolean allowEveryone) {}
 
 /** 놓친 1:1 DM을 찾는 기준. 차단한 사이면 {@code canWrite}가 false다. */
 record NotificationDm(String channelId, String latestSeq, boolean canWrite) {}
