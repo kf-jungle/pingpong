@@ -40,6 +40,7 @@ import { emptyDraft, type Draft } from "./mentionDraft";
 import { ChannelNotifications } from "../settings/NotificationCenter";
 import "./channelChat.css";
 import { MessageActions } from "./MessageActions";
+import { TranslatedText, TranslationLimit } from "./TranslatedText";
 
 export function ChatTools({
   selected,
@@ -407,6 +408,10 @@ function Timeline({
       el.scrollTop = el.scrollHeight;
     previousPages.current = pages;
   }, [rows, history.data]);
+  const keepBottom = useCallback(() => {
+    if (pinned.current && list.current)
+      list.current.scrollTop = list.current.scrollHeight;
+  }, []);
   function older() {
     const el = list.current;
     if (!el || !history.hasNextPage || history.isFetching) return;
@@ -538,6 +543,10 @@ function Timeline({
                     <summary>같은 내용의 글이 있어요. 전송한 내용 보기</summary>
                     <Body text={m.text} names={names} user={user} />
                   </details>
+                ) : "authorId" in m && !mine ? (
+                  <TranslatedText message={m} onResize={keepBottom}>
+                    {(text) => <Body text={text} names={names} user={user} />}
+                  </TranslatedText>
                 ) : (
                   <Body text={m.text} names={names} user={user} />
                 )}
@@ -612,6 +621,7 @@ function Timeline({
           );
         })}
       </div>
+      <TranslationLimit user={user} />
       {report && <ReportDialog target={report} close={() => setReport(null)} />}
       {writable ? (
         <ChatComposer
