@@ -437,7 +437,8 @@ sequenceDiagram
 - `reply`는 요청자에게 읽어 줄 문장. 워커가 음성으로 합성해 요청자에게만 재생. 읽을 말이 없으면 `null`
 - 브라우저가 실행하는 명령은 `client.command_result`를 받은 뒤 응답. 3초 안에 오지 않으면 `RESULT_UNKNOWN`
 - `state`가 `clarifying`이나 `needs_confirm`이면, 워커는 그 뒤에 시작한 그 사람의 말에서 첫 문장을 답으로 전송하고 나머지는 통역
-- <a id="voice-command-not-found"></a>그 문장이 답이 아니면 `code: "COMMAND_NOT_FOUND"`, `reply: null`을 담고 `state`는 그대로 둔다. 서버는 요청을 받고 1초 안에 응답한다. 말이 끝난 때부터 1.5초 안에 받으면 워커는 말 전체를 통역하고 질문을 계속 기다린다. 늦으면 첫 문장은 통역되지 않는다
+- <a id="voice-command-not-found"></a>그 문장이 답이 아니면 `code: "COMMAND_NOT_FOUND"`, `reply: null`을 담고 `state`는 그대로 둔다. 서버는 요청을 받고 1초 안에 응답한다. 말이 끝난 때부터 1.5초 안에 받으면 워커는 말 전체를 통역하고 질문을 계속 기다린다. 늦거나 응답이 200이 아니면 첫 문장이 세 낱말 이상일 때만 말 전체를 통역한다. 아니면 첫 문장을 통역하지 않고 요청자에게 알린다
+- “핑퐁아”만 부른 뒤 `command_id` 없이 보낸 말도 `COMMAND_NOT_FOUND`를 1.5초 안에 받으면 통역한다. 늦으면 통역하지 않고 명령을 알아듣지 못했다고 요청자에게 알린다
 - 질문을 기다리는 중에 `command_id`가 `null`인 말을 받으면 서버는 먼저 답인지 보고, 답이 아니면 앞의 질문을 끝내고 새 명령으로 처리한다. 워커도 이 말을 보낼 때 앞의 질문을 잊는다
 - 이미 끝난 질문에 답하면 `state`는 `cancelled`, `code`는 `CONFIRM_EXPIRED`
 - 명령이 실패해도 HTTP 200이며 `state`와 `code`로 구분. 200이 아니면 워커는 처리하지 못했다고, 10초 안에 응답이 없으면 결과를 확인하지 못했다고 요청자에게만 말한다. 연결이 끊기면 같은 `event_id`로 한 번만 다시 보낸다

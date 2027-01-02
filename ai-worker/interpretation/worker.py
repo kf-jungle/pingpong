@@ -717,13 +717,18 @@ class Interpreter:
                 speech,
                 turn,
                 partial(self._is_connected, utterance),
+                utterance.decided.is_set,
             )
         )
         if speech.called:
             return heard.stt
         remaining = utterance.ended_at + VERDICT_SECONDS - time.monotonic()
         await asyncio.wait({sending}, timeout=max(0, remaining))
-        if sending.done() and not sending.result():
+        if (
+            not sending.result()
+            if sending.done()
+            else self._commands.give_up(speaker, speech, turn)
+        ):
             utterance.private = False
             return heard.stt
         if utterance.draft:

@@ -23,8 +23,10 @@ logger = logging.getLogger(__name__)
 CALL_SECONDS = 5
 # API 서버는 10초 동안 답이 없으면 질문을 끝내고 알린다. 그 알림을 잃어도 이때부터는 대화로 본다.
 ANSWER_SECONDS = 12
-# 말끝부터 이만큼 지나도 답인지 알 수 없으면 답으로 본다. 더 기다리면 통역할 시간이 모자란다.
+# 말끝부터 이만큼 지나면 답인지 더 기다리지 않는다. 더 기다리면 통역할 시간이 모자란다.
 VERDICT_SECONDS = 1.5
+# 답은 이름, 번호, 취소뿐이라 짧다. 첫 문장의 낱말이 이만큼이면 판단을 못 받아도 대화로 본다.
+TALK_WORDS = 3
 # API 서버는 AI를 5초, 화면의 결과를 3초까지 기다린다. 그보다 길게 둔다.
 RESPONSE_SECONDS = 10
 
@@ -42,7 +44,9 @@ _SENTENCE_END = re.compile(r"[?!。？！]+|(?<!\.)\.(?![.\d])")
 
 _NOT_FOUND = "COMMAND_NOT_FOUND"
 _RESULT_UNKNOWN = "RESULT_UNKNOWN"
-_FAILED = "FAILED"  # 워커 안에서만 쓴다.
+# 아래 둘은 워커 안에서만 쓴다.
+_FAILED = "FAILED"
+_DROPPED = "DROPPED"
 _WAITING_STATES = frozenset({"clarifying", "needs_confirm"})
 _STATES = _WAITING_STATES | {"done", "rejected", "cancelled", "failed"}
 
@@ -71,6 +75,12 @@ _MESSAGES = {
         "en": "I couldn't process that command. Please try again later.",
         "ja": "コマンドを処理できませんでした。しばらくしてからもう一度お試しください。",
         "zh": "无法处理该指令，请稍后再试。",
+    },
+    _DROPPED: {
+        "ko": "방금 한 말의 첫 문장은 팀에 통역되지 않았어요.",
+        "en": "The first sentence you just said was not interpreted for your team.",
+        "ja": "今の発言の最初の文は、チームに通訳されませんでした。",
+        "zh": "您刚才说的第一句话没有翻译给队友。",
     },
 }
 
@@ -108,6 +118,10 @@ def split_answer(text: str) -> Speech:
     """답할 차례에는 호출어가 없어도 첫 문장이 답일 수 있다."""
     end = _sentence_end(text, 0)
     return Speech(_join([text[end:]]), text[:end].strip())
+
+
+def _looks_like_talk(text: str) -> bool:
+    return sum(bool(re.search(r"\w", word)) for word in text.split()) >= TALK_WORDS
 
 
 def _sentence_end(text: str, start: int) -> int:
@@ -206,9 +220,14 @@ class VoiceCommands:
         speech: Speech,
         turn: Turn | None,
         is_here: Callable[[], bool],
+        is_late: Callable[[], bool],
     ) -> bool:
-        """명령을 보내고 답을 들려준다. 명령도 답도 아니어서 팀에 통역할 말이면 거짓이다."""
+        """명령을 보내고 답을 들려준다. 명령도 답도 아니어서 팀에 통역할 말이면 거짓이다.
+
+        `is_late`는 응답을 기다리다 통역할지를 먼저 정했으면 참이다.
+        """
         started = time.monotonic()
+        asked = bool(turn and turn.command_id and not speech.called)
         if speech.called:
             # API 서버는 이 말을 앞 질문의 답으로 쓰거나, 질문을 끝내고 새 명령으로 처리한다.
             self.forget(speaker.participant_id)
@@ -238,15 +257,27 @@ class VoiceCommands:
             self._turns[speaker.participant_id] = Turn(
                 response.command_id, now, now + ANSWER_SECONDS
             )
-        if response.code == _NOT_FOUND and not speech.called:
+        # “핑퐁아”만 부르고 한 말을 늦어서 통역하지 못했으면 알아듣지 못했다고 알린다.
+        if response.code == _NOT_FOUND and not speech.called and (asked or not is_late()):
             return False
-        reply = response.reply
-        if not reply and (messages := _MESSAGES.get(response.code)):
-            lang = speaker.listen_lang if speaker.listen_lang in messages else "en"
-            reply = Reply(messages[lang], lang)
+        reply = response.reply or _message(speaker, response.code)
+        unjudged = asked and response.command_id is None
+        talk = unjudged and _looks_like_talk(speech.command)
+        if unjudged and not talk and not is_late():
+            reply = Reply(f"{reply.text} {_message(speaker, _DROPPED).text}", reply.lang)
         if reply:
             self._say(speaker.participant_id, reply)
-        return True
+        return not talk
+
+    def give_up(self, speaker: Participant, speech: Speech, turn: Turn) -> bool:
+        """답인지 더 기다리지 않고 정한다. 팀에 통역할 말이면 참이다."""
+        if not turn.command_id:
+            return False  # 부른 뒤에 한 말은 길어도 명령일 수 있다.
+        if _looks_like_talk(speech.command):
+            return True
+        # 급한 말이었으면 바로 다시 말할 수 있게 응답이 오기 전에 알린다.
+        self._say(speaker.participant_id, _message(speaker, _DROPPED))
+        return False
 
     async def _request(self, body: dict[str, str | None]) -> _Response:
         code = _RESULT_UNKNOWN
@@ -275,6 +306,13 @@ class VoiceCommands:
                 logger.warning("음성 명령을 처리하지 못했습니다: status=%d", response.status)
                 return _Response(None, "failed", _FAILED, None)
             return _read_response(await response.json())
+
+
+def _message(speaker: Participant, code: str | None) -> Reply | None:
+    if not (messages := _MESSAGES.get(code)):
+        return None
+    lang = speaker.listen_lang if speaker.listen_lang in messages else "en"
+    return Reply(messages[lang], lang)
 
 
 def _read_response(body: dict[str, object]) -> _Response:
