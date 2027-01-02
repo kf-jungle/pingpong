@@ -4,11 +4,13 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
 from interpretation.playout import TrackKey
 from interpretation.room_state import RoomState
+from interpretation.stages.glossary import Term
 from interpretation.stages.tts import TtsRequest, TtsResult
 from interpretation.worker import Interpreter
 from tests.test_worker_recovery import PCM, _call, _say, _settle, _voice
@@ -173,5 +175,48 @@ def test_speaker_leaving_the_call_withdraws_its_tracks() -> None:
             await _settle(app)
             assert not {key for key in app._tracks.sources if key[1] == "speaker"}
             assert app._tracks.sources["one", "two"] is kept
+
+    asyncio.run(run())
+
+
+def test_game_change_applies_while_tracks_are_being_added() -> None:
+    """들어오는 사람의 트랙을 만드는 중에 게임이 바뀌어도, 다음 말은 새 게임과 용어를 쓴다."""
+
+    async def run() -> None:
+        async with _call(_speech) as (app, room):
+            publishing, resume = asyncio.Event(), asyncio.Event()
+
+            async def slow(*_: object) -> Mock:
+                publishing.set()
+                await resume.wait()
+                return Mock(sid="track")
+
+            room.local_participant.publish_track = slow
+            _change(app, "speaker", listen_lang="ja")
+            await publishing.wait()
+            state = app._state
+            assert state
+            term = Term("t_1", "DEFAULT", "궁", "ko", {"en": "ult"})
+            app._set_state(
+                replace(
+                    state,
+                    version=state.version + 1,
+                    glossary_version=2,
+                    game="overwatch2",
+                    terms=(term,),
+                )
+            )
+            speech = app._begin("speaker")
+            assert speech
+            assert (speech.room.game, speech.room.terms) == ("overwatch2", (term,))
+            assert speech.room.glossary_version == 2
+            # 트랙이 아직 없는 설정으로 바꾸면 재생기가 보낼 곳을 찾지 못한다.
+            assert speech.room.participants["speaker"].listen_lang == "ko"
+
+            # 방 상태가 잠시 사라지면 전처럼 새 말을 받지 않는다.
+            app._set_state(None)
+            assert app._begin("speaker") is None
+            resume.set()
+            await _settle(app)
 
     asyncio.run(run())
