@@ -111,7 +111,14 @@ export async function saveDm(client: QueryClient, user: string, dm: Dm) {
   await reread(client, queryKey, listKey(user));
 }
 
-/** 새 글이 온 대화를 맨 위로 올린다. */
+/** 서버 목록과 같은 기준이다. 시각이 같으면 대화방 번호로 정한다. */
+function later(a: ChatMessage, b: ChatMessage) {
+  // 서버의 UTC 시각은 소수 자릿수가 달라진다. 끝의 Z를 떼면 글자 순서가 시각 순서와 같다.
+  const [x, y] = [a, b].map((item) => item.createdAt.replace(/Z$/, ""));
+  return x === y ? a.channelId > b.channelId : x > y;
+}
+
+/** 새 글이 온 대화를 서버 목록과 같은 자리로 올린다. */
 export function receiveDm(
   client: QueryClient,
   user: string,
@@ -136,14 +143,21 @@ export function receiveDm(
   if (found.lastMessage && BigInt(found.lastMessage.seq) >= BigInt(message.seq))
     return;
   const latest = { ...found, lastMessage: message };
+  // 대화방이 다르면 저장된 순서와 다르게 도착할 수 있다. 이 글보다 먼저 저장된 첫 대화의 앞에 둔다.
+  // 글이 없는 대화는 방금 만든 것이라 새 글보다 이르다고 본다.
+  const next = data.pages
+    .flatMap((page) => page.items)
+    .find(
+      (dm) => dm === found || !dm.lastMessage || later(message, dm.lastMessage),
+    );
   client.setQueryData<Pages>(queryKey, {
     ...data,
-    pages: data.pages.map((page, index) => ({
+    pages: data.pages.map((page) => ({
       ...page,
-      items: [
-        ...(index ? [] : [latest]),
-        ...page.items.filter((dm) => dm.channelId !== message.channelId),
-      ],
+      items: page.items.flatMap((dm) => [
+        ...(dm === next ? [latest] : []),
+        ...(dm.channelId === message.channelId ? [] : [dm]),
+      ]),
     })),
   });
 }
