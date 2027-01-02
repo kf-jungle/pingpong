@@ -1,3 +1,4 @@
+import joined from "../../../../contracts/websocket/member-joined.created.json";
 import created from "../../../../contracts/websocket/message.created.json";
 import mentioned from "../../../../contracts/websocket/mention.created.json";
 import prefs from "../../../../contracts/account/notification-settings.response.json";
@@ -147,4 +148,18 @@ test("대화별 알림 끄기를 읽고 이 값이 없는 이전 서버의 응�
   expect(
     settingsSchema.parse({ ...prefs, muted_dms: ["group_41"] }).mutedDms,
   ).toEqual(["group_41"]);
+});
+
+test("누가 서버에 들어왔다는 글은 멘션이 있어도 알리지 않는다", () => {
+  const p = settings();
+  const message = { ...joined.data.message, channel_id: "c", text: "<@me>" };
+  const event = { ...joined, data: { message } };
+  expect(notice(event, p)).toBeUndefined();
+  expect(recoveredNotice(p, parseCreated(event)!)).toBeUndefined();
+  expect(
+    notice(
+      { ...event, data: { message: { ...message, message_type: "TEXT" } } },
+      p,
+    )?.allowed,
+  ).toBe(true);
 });

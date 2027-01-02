@@ -1,0 +1,25 @@
+.server-options .pp-choice {
+  max-width: 300px;
+}
+.server-options .pp-choice input:disabled + span {
+  opacity: 0.56;
+}
+.web .web-grid .server-options p {
+  justify-self: start;
+  margin: 0;
+  text-align: left;
+}
+/* 글자 칸과 고르는 칸의 기본 모양이 달라 나란히 두면 높이가 어긋난다. */
+.web .web-grid .server-options .rev-input {
+  height: 46px;
+  padding: 0 12px;
+  border-color: #dadde3;
+  background: white;
+  font-size: 16px;
+}
+.web .web-grid .server-options textarea.rev-input {
+  height: auto;
+  min-height: 140px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}

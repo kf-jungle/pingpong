@@ -75,14 +75,14 @@ class ServerRoleDelegationsTests {
                                 OWNER,
                                 SERVER,
                                 new CreateServerRoleRequest(
-                                        "첫 역할", "#123456", false, false, false, false))
+                                        "첫 역할", "#123456", false, false, false, false, false))
                         .roleId();
         second =
                 roles.create(
                                 OWNER,
                                 SERVER,
                                 new CreateServerRoleRequest(
-                                        "둘째 역할", "#654321", true, true, true, false))
+                                        "둘째 역할", "#654321", true, true, true, false, false))
                         .roleId();
         members.setRole(OWNER, SERVER, "op_admin", "admin", true);
         members.setRole(OWNER, SERVER, USER, first, true);
@@ -119,6 +119,10 @@ class ServerRoleDelegationsTests {
         assertThat(delegations.delegatedTo(USER, SERVER)).containsExactly(action);
         assertThat(delegations.forRole(OWNER, SERVER, first)).containsExactly(action);
         assertThat(roles.list(USER, SERVER)).isEqualTo(old);
+        // 멤버의 초대를 막은 서버에서 위임만으로 초대 권한이 생기지 않는지 본다.
+        db.sql("UPDATE servers SET members_can_invite = false WHERE server_id = ?")
+                .param(SERVER)
+                .update();
         assertThat(access.canInvite(USER, SERVER)).isFalse();
         rejected(() -> access.requireManageChannel(USER, "op_channel"), ErrorCode.FORBIDDEN);
         assertThat(channels.can(USER, "op_channel", ChannelPermission.WRITE)).isFalse();

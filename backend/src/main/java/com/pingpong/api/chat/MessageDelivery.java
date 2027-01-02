@@ -2,7 +2,9 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.notification.PersonalSocket;
 import com.pingpong.api.server.ChannelAccess;
+import com.pingpong.api.server.ChannelPermission;
 import jakarta.annotation.PreDestroy;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -40,49 +42,81 @@ class MessageDelivery {
 
     private record Recipient(String userId, boolean inGroup) {}
 
+    record Change(
+            String channel,
+            String id,
+            String actor,
+            boolean direct,
+            @Nullable MessageResponse updated) {}
+
+    @TransactionalEventListener
+    public void changed(Change change) {
+        enqueue(() -> {
+            var recipients =
+                    change.direct()
+                            ? access.directPeer(
+                                            change.actor(),
+                                            change.channel(),
+                                            ChannelPermission.READ)
+                                    .map(peer -> List.of(change.actor(), peer))
+                                    .orElseGet(List::of)
+                            : recipients(change.channel()).stream().map(Recipient::userId).toList();
+            for (String user : recipients)
+                socket.deliverChange(user, change.channel(), change.id(), change.updated());
+        });
+    }
+
+    private List<Recipient> recipients(String channel) {
+        return db.sql(
+                        """
+                        SELECT m.user_id, false AS in_group
+                        FROM channels c JOIN server_members m USING(server_id)
+                        WHERE c.channel_id=:channel
+                        UNION ALL
+                        SELECT d.user_id, true
+                        FROM channels c JOIN dm_members d USING(channel_id)
+                        WHERE c.channel_id=:channel AND c.type='group'
+                        """)
+                .param("channel", channel)
+                .query(Recipient.class)
+                .list();
+    }
+
     @TransactionalEventListener
     public void committed(Committed event) {
+        enqueue(() -> deliver(event));
+    }
+
+    private void enqueue(Runnable action) {
         try {
-            queue.execute(() -> deliver(event));
+            queue.execute(() -> {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    log.warn("채팅 발송 실패 ({})", e.getClass().getSimpleName());
+                }
+            });
         } catch (java.util.concurrent.RejectedExecutionException e) {
-            log.warn("채팅 발송 대기열 포화, 순번 조회로 복구 필요");
+            log.warn("채팅 발송 대기열 포화, 재조회 필요");
         }
     }
 
     private void deliver(Committed event) {
-        try {
-            var saved = event.saved();
-            var message = saved.message();
-            if (event.recipient() != null) {
-                String sender = message.author().userId();
-                // 대기 중 관계가 바뀌면 저장 시점과 다른 상대에게 보내지 않는다.
-                if (access.deliveryPeer(sender, message.channelId())
-                        .filter(event.recipient()::equals)
-                        .isEmpty()) return;
-                socket.deliverDirect(event.recipient(), message, sender);
-                socket.deliverDirect(sender, message, event.recipient());
-                return;
-            }
-            var recipients =
-                    db.sql(
-                                    """
-                                    SELECT m.user_id, false AS in_group
-                                    FROM channels c JOIN server_members m USING(server_id)
-                                    WHERE c.channel_id=:channel
-                                    UNION ALL
-                                    SELECT d.user_id, true
-                                    FROM channels c JOIN dm_members d USING(channel_id)
-                                    WHERE c.channel_id=:channel AND c.type='group'
-                                    """)
-                            .param("channel", message.channelId())
-                            .query(Recipient.class)
-                            .list();
-            for (var to : recipients) {
-                if (to.inGroup()) socket.deliverGroup(to.userId(), message);
-                else socket.deliver(to.userId(), message, saved.tag());
-            }
-        } catch (RuntimeException ex) {
-            log.warn("채팅 실시간 발송 실패 ({})", ex.getClass().getSimpleName());
+        var saved = event.saved();
+        var message = saved.message();
+        if (event.recipient() != null) {
+            String sender = message.author().userId();
+            // 대기 중 관계가 바뀌면 저장 시점과 다른 상대에게 보내지 않는다.
+            if (access.deliveryPeer(sender, message.channelId())
+                    .filter(event.recipient()::equals)
+                    .isEmpty()) return;
+            socket.deliverDirect(event.recipient(), message, sender);
+            socket.deliverDirect(sender, message, event.recipient());
+            return;
+        }
+        for (var to : recipients(message.channelId())) {
+            if (to.inGroup()) socket.deliverGroup(to.userId(), message);
+            else socket.deliver(to.userId(), message, saved.tag());
         }
     }
 

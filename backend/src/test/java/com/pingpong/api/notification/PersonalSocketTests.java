@@ -96,6 +96,7 @@ class PersonalSocketTests {
                         null,
                         Instant.now(),
                         "1",
+                        null,
                         null);
         socket.deliver("u2", msg, "0001");
         verify(ws, never()).sendMessage(any());

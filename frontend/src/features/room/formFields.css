@@ -21,12 +21,16 @@
   gap: 6px;
 }
 /* 서비스 글꼴에 없는 일본어와 중국어는 더 큰 글꼴로 그려진다. 고를 때 아래가 밀리지 않게 버튼 높이를 고정한다. */
-:is(.room-page, .cr-dialog, .ai-panel, .server-invites) .pp-choice label {
+:is(.room-page, .cr-dialog, .ai-panel, .server-invites, .server-options)
+  .pp-choice
+  label {
   position: relative;
   display: block;
   height: 44px;
 }
-:is(.room-page, .cr-dialog, .ai-panel, .server-invites) .pp-choice input {
+:is(.room-page, .cr-dialog, .ai-panel, .server-invites, .server-options)
+  .pp-choice
+  input {
   position: absolute;
   inset: 0;
   width: 100%;

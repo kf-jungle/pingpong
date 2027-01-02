@@ -10,7 +10,11 @@ import {
 } from "@tanstack/react-query";
 import { create } from "zustand";
 import { currentMember, useMember } from "../account/account";
-import type { ChatMessage } from "../chat/messageApi";
+import {
+  onChange,
+  subscribeMessages,
+  type ChatMessage,
+} from "../chat/messageApi";
 import {
   dmPath,
   getDm,
@@ -119,11 +123,7 @@ function later(a: ChatMessage, b: ChatMessage) {
 }
 
 /** 새 글이 온 대화를 서버 목록과 같은 자리로 올린다. */
-export function receiveDm(
-  client: QueryClient,
-  user: string,
-  message: ChatMessage,
-) {
+function receiveDm(client: QueryClient, user: string, message: ChatMessage) {
   const queryKey = listKey(user);
   const data = client.getQueryData<Pages>(queryKey);
   const found = data?.pages
@@ -160,6 +160,42 @@ export function receiveDm(
       ]),
     })),
   });
+}
+
+/** 새 글과 수정·삭제를 대화 목록의 마지막 글에 반영한다. */
+export function watchDms(client: QueryClient, user: string) {
+  const queryKey = listKey(user);
+  const changed = new Set<string>();
+  const stopMessages = subscribeMessages((owner, _, items) => {
+    if (owner !== user) return;
+    for (const item of items) {
+      if (!item.direct) continue;
+      // 수정·삭제가 먼저 왔으면 이 글의 내용은 이미 옛것이다.
+      if (changed.has(item.id)) void reread(client, queryKey);
+      else receiveDm(client, user, item);
+    }
+  });
+  const stopChanges = onChange((owner, change) => {
+    if (owner !== user) return;
+    if (!change) {
+      // 다시 연결됐다. 열어 둔 대화의 글은 대화 화면이 직접 다시 읽는다.
+      void reread(client, queryKey, ["dm", user]);
+      return;
+    }
+    const dm = client
+      .getQueryData<Pages>(queryKey)
+      ?.pages.flatMap((page) => page.items)
+      .find((item) => item.channelId === change.channelId);
+    if (dm) changed.add(change.id);
+    // 지우면 그 앞의 글이 마지막 글이 되고 대화 순서도 바뀌어 목록을 다시 읽는다.
+    // 진행 중인 조회는 이 변경보다 먼저 만들어진 응답일 수 있다.
+    if (dm?.lastMessage?.id === change.id || client.isFetching({ queryKey }))
+      void reread(client, queryKey);
+  });
+  return () => {
+    stopMessages();
+    stopChanges();
+  };
 }
 
 // 숨기거나 나가면 화면이 목록으로 바뀐다. 결과 안내는 그 뒤에도 보여야 한다.

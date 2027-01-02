@@ -1,4 +1,10 @@
-import { emitMessages, parseCreated, recover } from "../chat/messageApi";
+import {
+  emitMessages,
+  parseCreated,
+  recover,
+  parseChange,
+  emitChange,
+} from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
 import { getDm, noAccess, updatedDm } from "../dm/dmApi";
@@ -88,7 +94,12 @@ function viewing(channel: string) {
   );
 }
 
-export type Popup = { title?: string; body: string; directChannel?: string };
+export type Popup = {
+  key?: string;
+  title?: string;
+  body: string;
+  directChannel?: string;
+};
 export function listen(
   user: string,
   read: (purpose: "chat" | "popup") => Preferences | undefined,
@@ -97,6 +108,7 @@ export function listen(
   nameFor: (server: string, id: string) => string | undefined,
   openDirect: (channel: string) => void,
   refreshDirect: (channel?: string) => void,
+  clearPreview?: (key: string) => void,
 ) {
   let stopped = false;
   let socket: WebSocket | undefined;
@@ -115,7 +127,17 @@ export function listen(
   for (const t of current()?.targets ?? [])
     if (t.channelId && t.latestSeq) positions.set(t.channelId, t.latestSeq);
 
-  function show({ body, title, directChannel }: Popup) {
+  // 삭제·수정이 생성보다 먼저 도착하거나 알림 선점 도중 발생할 수 있다.
+  const changedKeys = new Set<string>();
+  function changed(channelId: string, id: string) {
+    const key = JSON.stringify([user, channelId, id]);
+    changedKeys.add(key);
+    if (changedKeys.size > 4000)
+      changedKeys.delete(changedKeys.values().next().value!);
+    clearPreview?.(key);
+  }
+  function show({ body, title, directChannel, key }: Popup) {
+    if (key && changedKeys.has(key)) return;
     if (!current("popup")) return;
     if (desktopAvailable(user)) {
       try {
@@ -132,7 +154,7 @@ export function listen(
         /* 시스템 알림 실패 시 앱에서 안내한다. */
       }
     }
-    if (focused()) toast({ title, body, directChannel });
+    if (focused()) toast({ title, body, directChannel, key });
   }
   // 중단된 페이지를 다시 조회해도 이미 선점한 글은 요약에 두 번 더하지 않는다.
   async function restore(
@@ -246,6 +268,12 @@ export function listen(
   ) {
     const p = current();
     if (!p) return;
+    const change = parseChange(value);
+    if (change) {
+      changed(change.channelId, change.id);
+      emitChange(user, change);
+      return;
+    }
     const m = parseCreated(value);
     const channel = m?.channelId ?? noticeChannel(value);
     if (!channel) return;
@@ -309,6 +337,7 @@ export function listen(
             (m.group ? " · 그룹 대화" : " · 개인 메시지"),
           body,
           directChannel: m.channelId,
+          key: JSON.stringify([user, m.channelId, m.id]),
         });
       });
       return;
@@ -323,7 +352,10 @@ export function listen(
       if (latest !== p && !notice(value, latest)?.allowed) return;
       const target = latest.targets.find((t) => t.channelId === n.channelId);
       if (!target) return;
-      show(preview(n, target, (id) => nameFor(target.serverId, id)));
+      show({
+        ...preview(n, target, (id) => nameFor(target.serverId, id)),
+        key: n.key,
+      });
     });
   }
 
@@ -367,8 +399,12 @@ export function listen(
             positions.delete(id);
             summaries.delete(id);
           }
-        // 서버별 알림 설정에는 DM 순번이 없다. 연결되기 전에 놓친 글이 없게 DM을 다시 읽는다.
-        if (!ready) refreshDirect();
+        if (!ready) {
+          // 이전 글의 수정·삭제는 새 글 순번에 나타나지 않아 열린 채널과 DM을 다시 읽는다.
+          if (attempt > 0) emitChange(user);
+          // 서버별 알림 설정에는 DM 순번이 없다. 연결되기 전에 놓친 글이 없게 DM을 다시 읽는다.
+          else refreshDirect();
+        }
         ready = true;
         attempt = 0;
         const checks = new Map<string, Promise<boolean>>();
@@ -426,10 +462,10 @@ export function listen(
         return;
       }
       // 내용 없이 번호만 온다. 권한은 다시 조회할 때 확인한다.
-      const changed = updatedDm(value);
-      if (changed) {
-        groupChanges.set(changed, (groupChanges.get(changed) ?? 0) + 1);
-        refreshDirect(changed);
+      const dm = updatedDm(value);
+      if (dm) {
+        groupChanges.set(dm, (groupChanges.get(dm) ?? 0) + 1);
+        refreshDirect(dm);
       } else if (ready) receive({ value });
       else if (waiting.length < limit) waiting.push({ value });
       else ws.close();
@@ -447,8 +483,14 @@ export function listen(
       // 같은 계정의 채널 수신 순번과 함께 보류 알림도 유지한다.
       // 재접속 후 최신 설정과 채널 접근 권한으로 다시 판정하며 이미 전달한 채팅은 반복하지 않는다.
       // DM은 설정 목록에서 접근 권한을 재검사할 수 없어 기존처럼 연결이 끊기면 비운다.
-      for (let i = waiting.length - 1; i >= 0; i--)
-        if (parseCreated(waiting[i].value)?.direct) waiting.splice(i, 1);
+      for (let i = waiting.length - 1; i >= 0; i--) {
+        // 수정·삭제는 다음 연결의 최신 이력으로 복구한다. 이전 연결의 변경은
+        // 채팅에 다시 전달하지 않되 보류된 알림의 옛 본문은 계속 숨긴다.
+        const change = parseChange(waiting[i].value);
+        if (change) changed(change.channelId, change.id);
+        if (change || parseCreated(waiting[i].value)?.direct)
+          waiting.splice(i, 1);
+      }
       sync = () => {};
       window.clearTimeout(retry);
       if (stopped) return;

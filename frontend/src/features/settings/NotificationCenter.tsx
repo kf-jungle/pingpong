@@ -32,8 +32,7 @@ import "./notifications.css";
 
 import type { listMembers } from "../moderation/memberApi";
 import { dmPath } from "../dm/dmApi";
-import { receiveDm, refreshDms } from "../dm/useDms";
-import { subscribeMessages } from "../chat/messageApi";
+import { refreshDms, watchDms } from "../dm/useDms";
 import { usePreferences, useSettingsEditor } from "./usePreferences";
 function permission() {
   return typeof Notification === "undefined"
@@ -132,14 +131,12 @@ export function NotificationCenter() {
           void client.invalidateQueries({ queryKey });
         void refreshDms(client, user, channel);
       },
+      (key) => setToast((old) => (old?.key === key ? null : old)),
     );
-    const unsubscribe = subscribeMessages((owner, _, items) => {
-      if (owner !== user) return;
-      for (const item of items) if (item.direct) receiveDm(client, user, item);
-    });
+    const unwatch = watchDms(client, user);
     return () => {
       stop();
-      unsubscribe();
+      unwatch();
       window.removeEventListener("storage", sync);
     };
   }, [client, user, nickname]);

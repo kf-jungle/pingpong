@@ -123,6 +123,13 @@ class ServerServiceTests {
         return db.sql("SELECT count(*) FROM " + table).query(Long.class).single();
     }
 
+    private long countIn(String table, String server) {
+        return db.sql("SELECT count(*) FROM " + table + " WHERE server_id = :server")
+                .param("server", server)
+                .query(Long.class)
+                .single();
+    }
+
     @ParameterizedTest
     @DisplayName("고른 템플릿의 카테고리와 채널이 정한 순서대로 생기고 만든 사람이 소유자가 된다")
     @CsvSource(
@@ -163,6 +170,144 @@ class ServerServiceTests {
     }
 
     @Test
+    @DisplayName("서버를 복사하면 카테고리와 채널만 같은 순서로 생기고 대화, 멤버, 초대, 역할은 따라오지 않는다")
+    void copiesOnlyStructure() throws Exception {
+        db.sql("UPDATE servers SET game = 'pubg', visibility = 'public' WHERE server_id = 's_1'")
+                .update();
+        // 이름이나 ID가 아니라 만든 순서를 따르는지 보려고 시각을 거꾸로 넣는다.
+        db.sql(
+                        """
+                        INSERT INTO channel_categories (category_id, server_id, name, created_at)
+                        VALUES ('cat_0', 's_1', '빈 카테고리', now() + interval '1 hour')
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channels (channel_id, server_id, category_id, name, type, created_at)
+                        VALUES ('c_3', 's_1', 'cat_1', '모집', 'text', now()),
+                               ('c_2', 's_1', NULL, '공지', 'announcement', now() + interval '1 hour'),
+                               ('c_1', 's_1', 'cat_1', '음성 1', 'voice', now() + interval '2 hours')
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO server_member_roles (server_id, user_id, role_id)
+                        VALUES ('s_1', 'u_2', 'admin')
+                        """)
+                .update();
+        db.sql(
+                        "INSERT INTO server_invites (code, server_id, created_by) VALUES ('code1', 's_1', 'u_1')")
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO messages (channel_id, channel_seq, author_id, client_message_id, body, lang)
+                        VALUES ('c_3', 1, 'u_2', 'm1', '안녕', 'ko')
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_settings (server_id, channel_id, is_private)
+                        VALUES ('s_1', 'c_3', true), ('s_1', 'c_2', false)
+                        """)
+                .update();
+        db.sql(
+                        """
+                        INSERT INTO channel_permission_grants
+                            (server_id, channel_id, action, allowed, administrator, user_id)
+                        VALUES ('s_1', 'c_3', 'read', true, false, 'u_2')
+                        """)
+                .update();
+        db.sql(
+                        """
+                        UPDATE servers SET rules = '원본 규칙', rules_version = 1, welcome_channel_id = 'c_3'
+                        WHERE server_id = 's_1'
+                        """)
+                .update();
+        var before = detail("u_1", "s_1");
+
+        var copied = create("u_1", "/s_1/clone", contract("clone.request"));
+        var server = read(copied.andExpect(status().isCreated()));
+        db.sql("SET CONSTRAINTS ALL IMMEDIATE").update();
+
+        var id = server.get("server_id").asString();
+        var detail = detail("u_1", id);
+        assertThat(detail.get("server")).isEqualTo(server);
+        assertThat(detail.get("categories").findValuesAsString("name"))
+                .containsExactly("배틀그라운드", "빈 카테고리");
+        var category = detail.get("categories").get(0).get("category_id").asString();
+        assertThat(category).isNotEqualTo("cat_1");
+        var channels = new ArrayList<String>();
+        detail.get("channels")
+                .forEach(c ->
+                        channels.add(
+                                c.get("name").asString()
+                                        + ":"
+                                        + c.get("type").asString()
+                                        + ":"
+                                        + category.equals(c.get("category_id").asString(""))));
+        assertThat(channels)
+                .containsExactly("모집:text:true", "공지:announcement:false", "음성 1:voice:true");
+        assertThat(detail.get("members").findValuesAsString("user_id")).containsExactly("u_1");
+        for (var table : List.of("server_invites", "server_member_roles", "server_custom_roles")) {
+            assertThat(countIn(table, id)).isZero();
+        }
+        assertThat(count("messages")).isEqualTo(1);
+        assertThat(detail.at("/onboarding/rules").isNull()).isTrue();
+        assertThat(detail.at("/onboarding/welcome_channel_id").isNull()).isTrue();
+        // 비공개 채널은 허용한 사람 없이 비공개로만 남아 소유자만 본다. 일반 채널의 설정은 복사하지 않는다.
+        assertThat(
+                        db.sql(
+                                        """
+                                        SELECT c.name || ':' || p.is_private
+                                        FROM channel_permission_settings p JOIN channels c USING (channel_id)
+                                        WHERE p.server_id = ?
+                                        """)
+                                .param(id)
+                                .query(String.class)
+                                .list())
+                .containsExactly("모집:true");
+        assertThat(countIn("channel_permission_grants", id)).isZero();
+        // 공개 범위와 대표 게임은 새 서버의 기본값이다.
+        matches(server, "server_id", "clone.response");
+
+        // 복사본을 바꿔도 원본은 그대로다.
+        create(
+                        "u_1",
+                        "/" + id + "/channels",
+                        contract("channel.request").replace("cat_1", category))
+                .andExpect(status().isCreated());
+        assertThat(detail("u_1", "s_1")).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("서버 복사는 소유자만 하고 이름 규칙을 어기면 아무것도 만들지 않는다")
+    void onlyOwnerCopies() throws Exception {
+        db.sql(
+                        """
+                        INSERT INTO server_member_roles (server_id, user_id, role_id)
+                        VALUES ('s_1', 'u_2', 'admin')
+                        """)
+                .update();
+        var servers = count("servers");
+        // 비공개 채널의 이름이 드러나지 않게 관리자도 복사하지 못한다.
+        for (var user : List.of("u_2", "u_3")) {
+            create(user, "/s_1/clone", contract("clone.request"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        create("u_1", "/s_absent/clone", contract("clone.request"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        for (var body :
+                List.of("{}", "{\"name\":\"  \"}", "{\"name\":\"" + "가".repeat(27) + "\"}")) {
+            create("u_1", "/s_1/clone", body)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        assertThat(count("servers")).isEqualTo(servers);
+    }
+
+    @Test
     @DisplayName("서버, 카테고리, 채널을 만들면 예시와 같은 형식으로 응답한다")
     void createResponsesMatchContracts() throws Exception {
         var server = create("u_1", "", contract("create.request")).andExpect(status().isCreated());
@@ -189,11 +334,25 @@ class ServerServiceTests {
                                ('c_3', 's_1', NULL, '공지', 'announcement')
                         """)
                 .update();
+        db.sql("UPDATE servers SET rules = ?, rules_version = 2 WHERE server_id = 's_1'")
+                .param("팀원을 존중하고 개인 정보를 공유하지 마세요.")
+                .update();
+        db.sql("UPDATE server_members SET seen_rules_version = 2 WHERE server_id = 's_1'").update();
+        db.sql(
+                        "UPDATE servers SET welcome_channel_id = 'c_1', welcome_text = ? WHERE server_id = 's_1'")
+                .param("편하게 인사하고 파티를 찾아 보세요!")
+                .update();
         for (var user : List.of("u_1", "u_2")) {
             var list = mvc.perform(get(SERVERS).session(login(user))).andExpect(status().isOk());
             assertThat(read(list)).isEqualTo(json.readTree(contract("list.response")));
             var expected = (ObjectNode) json.readTree(contract("detail.response"));
             expected.put("can_create_channel", user.equals("u_1"));
+            if (user.equals("u_2")) {
+                ((ObjectNode) expected.get("onboarding"))
+                        .put("can_edit", false)
+                        .putNull("welcome_channel_id")
+                        .putNull("welcome_text");
+            }
             assertThat(detail(user, "s_1")).isEqualTo(expected);
         }
     }

@@ -175,7 +175,7 @@ public class PersonalSocket extends TextWebSocketHandler {
                 }
                 if (!access.can(recipient, message.channelId(), ChannelPermission.READ)) continue;
                 send(ws, "message.created", Map.of("message", message));
-                if (message.roomInvite() == null
+                if (message.messageType() == null
                         && message.text().contains("<@" + recipient + ">")) {
                     send(
                             ws,
@@ -214,6 +214,17 @@ public class PersonalSocket extends TextWebSocketHandler {
     /** 나간 사람의 다른 기기도 알아야 하므로 읽기 권한을 묻지 않고 대화방 ID만 보낸다. */
     public void deliverDmUpdated(String recipient, String channelId) {
         push(recipient, () -> true, "dm.updated", Map.of("channel_id", channelId));
+    }
+
+    public void deliverChange(
+            String user, String channel, String id, @Nullable MessageResponse updated) {
+        push(
+                user,
+                () -> access.can(user, channel, ChannelPermission.READ),
+                updated == null ? "message.deleted" : "message.updated",
+                updated == null
+                        ? Map.of("channel_id", channel, "message_id", id)
+                        : Map.of("message", updated));
     }
 
     private void push(String recipient, BooleanSupplier allowed, String type, Object data) {

@@ -2,6 +2,7 @@ package com.pingpong.api.chat;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.member.MessageModeration;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
 import org.springframework.context.ApplicationEventPublisher;
@@ -14,14 +15,26 @@ class MessageService {
     private final MessageRepository messages;
     private final ApplicationEventPublisher events;
 
+    private final MessageModeration moderation;
+
     MessageService(
-            ChannelAccess access, MessageRepository messages, ApplicationEventPublisher events) {
+            MessageModeration moderation,
+            ChannelAccess access,
+            MessageRepository messages,
+            ApplicationEventPublisher events) {
+        this.moderation = moderation;
         this.access = access;
         this.messages = messages;
         this.events = events;
     }
 
     record Result(MessageResponse message, boolean created) {}
+
+    private enum Kind {
+        SERVER,
+        DIRECT,
+        GROUP
+    }
 
     private static ApiException invalid() {
         return new ApiException(ErrorCode.INVALID_REQUEST);
@@ -45,10 +58,7 @@ class MessageService {
             String through,
             Integer limit,
             String thread) {
-        boolean direct = messages.lockDirect(channel);
-        boolean group = !direct && messages.lockGroup(channel, user);
-        if (!direct && !group) messages.lockChannel(channel, user);
-        access.require(user, channel, ChannelPermission.READ);
+        var kind = lockConversation(user, channel);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
         if (thread != null
@@ -65,8 +75,8 @@ class MessageService {
         String more = rows.size() > size ? rows.get(size - 1).channelSeq() : null;
         // 차단은 1:1에만 적용한다. 서버 채널의 쓰기 권한은 알림 설정 응답으로 준다.
         Boolean canWrite = null;
-        if (direct) canWrite = access.deliveryPeer(user, channel).isPresent();
-        else if (group) canWrite = true;
+        if (kind == Kind.DIRECT) canWrite = access.deliveryPeer(user, channel).isPresent();
+        else if (kind == Kind.GROUP) canWrite = true;
         return new MessagePage(
                 rows.subList(0, Math.min(size, rows.size())),
                 forward ? null : more,
@@ -105,11 +115,49 @@ class MessageService {
         var existing = messages.find(channel, user, id);
         if (existing.isPresent()) {
             var previous = existing.get().message();
-            if (previous.roomInvite() != null || !previous.text().equals(body)) throw invalid();
+            if (previous.messageType() != null || !previous.text().equals(body)) throw invalid();
             return new Result(previous, false);
         }
         var saved = messages.insert(channel, user, id, body, null);
         events.publishEvent(new MessageDelivery.Committed(saved, recipient));
         return new Result(saved.message(), true);
+    }
+
+    private Kind lockConversation(String user, String channel) {
+        var kind = Kind.SERVER;
+        if (messages.lockDirect(channel)) kind = Kind.DIRECT;
+        else if (messages.lockGroup(channel, user)) kind = Kind.GROUP;
+        else messages.lockChannel(channel, user);
+        access.require(user, channel, ChannelPermission.READ);
+        return kind;
+    }
+
+    @Transactional
+    public MessageResponse edit(String user, String channel, String id, String text) {
+        var kind = lockConversation(user, channel);
+        access.require(user, channel, ChannelPermission.WRITE);
+        if (text == null || text.isBlank() || text.length() > 4000 || text.indexOf(0) >= 0)
+            throw invalid();
+        var existing = messages.lockText(channel, id);
+        if (!existing.author().userId().equals(user)) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (existing.text().equals(text)) return existing;
+        var updated = messages.edit(channel, id, text);
+        events.publishEvent(
+                new MessageDelivery.Change(channel, id, user, kind == Kind.DIRECT, updated));
+        return updated;
+    }
+
+    @Transactional
+    public void delete(String user, String channel, String id) {
+        var kind = lockConversation(user, channel);
+        var existing = messages.lockText(channel, id);
+        String author = existing.author().userId();
+        boolean inServer = kind == Kind.SERVER;
+        // 1:1과 그룹에는 남의 글을 지울 수 있는 관리자가 없다.
+        if (!author.equals(user) && !(inServer && moderation.canDelete(user, channel, author)))
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        messages.delete(existing, user, inServer);
+        events.publishEvent(
+                new MessageDelivery.Change(channel, id, user, kind == Kind.DIRECT, null));
     }
 }

@@ -34,7 +34,13 @@ try {
   });
   const open = (path) => page.goto(origin + "/index.html#" + path);
   const button = (name) => dialog.getByRole("button", { name, exact: true });
-  const flag = page.getByRole("button", { name: "하늘 메시지 신고" });
+  const messages = page
+    .getByRole("article")
+    .filter({ has: page.getByText("하늘", { exact: true }) });
+  async function reportMessage(message = messages) {
+    await message.getByRole("button", { name: "메시지 작업" }).click();
+    await message.getByRole("button", { name: "신고", exact: true }).click();
+  }
   const send = async (
     reason,
     fixture,
@@ -78,11 +84,11 @@ try {
     expect(page.url()).toBe(before);
   };
   await open("/screens/channel-text?server_id=s_1&channel_id=c_1");
-  await flag.click();
+  await reportMessage();
   await send("도배 및 광고", "message");
-  await flag.click();
+  await reportMessage();
   await send("도배 및 광고", "message", { duplicate: true });
-  await flag.click();
+  await reportMessage();
   await button("작성자").click();
   await send("괴롭힘 및 따돌림", "author");
   await page.getByTitle("서버 전환").click();
@@ -102,9 +108,9 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("about:blank");
   await open("/screens/dm?channel_id=dm_1");
-  await flag.first().click();
+  await reportMessage(messages.first());
   await send("도배 및 광고", "message", { messageId: "m_2" });
-  await flag.last().click();
+  await reportMessage(messages.last());
   await expect(dialog.getByText(/초대 시험방/)).toBeVisible();
   await expect(dialog.getByText(/자동.*저장/)).toBeVisible();
   await send("도배 및 광고", "message", { messageId: "m_3" });
@@ -114,7 +120,7 @@ try {
 
   // 첫 탭의 실제 회원 조회는 완료시키고, 신고 요청이 브라우저에서 나가기 직전에 멈춘다.
   await open("/screens/channel-text?server_id=s_1&channel_id=c_1");
-  await flag.click();
+  await reportMessage();
   await button("작성자").click();
   await dialog.getByRole("radio", { name: "협박 및 위협" }).check();
   await dialog.getByRole("textbox").fill("계정 전환 전 시험 설명");
@@ -164,7 +170,7 @@ try {
   await button("확인").click();
   await expect(dialog).toHaveCount(0);
   expect((await (await refresh).json()).user_id).toBe("u_3");
-  await flag.click();
+  await reportMessage();
   await button("작성자").click();
   await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveValue("");

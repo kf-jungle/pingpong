@@ -10,6 +10,8 @@ import { panels, type Page } from "./pages";
 import { RoomHome } from "../room/RoomHome";
 import { useSession } from "../room/session";
 import { ServerInvites } from "../channel/ServerInvites";
+import { ServerOptions } from "../channel/ServerOptions";
+import { ServerSearch } from "../channel/ServerSearch";
 
 export function Panel({
   id,
@@ -46,7 +48,10 @@ export function Panel({
     return (
       <div className="pg-s web-content">
         <div className="web-empty">
-          <p>신고할 메시지나 회원 옆의 깃발 버튼을 눌러 주세요.</p>
+          <p>
+            메시지 옆의 더보기(···)에서 ‘신고’를 선택하거나 회원 옆의 깃발
+            버튼을 눌러 주세요.
+          </p>
           <p>
             서버 전환 메뉴에서 ‘서버 신고’를, 참여자 음량 메뉴에서 ‘음성 발언
             신고’를 선택할 수 있어요.
@@ -63,6 +68,7 @@ export function Panel({
   const page: Page = panels[id];
   const Icon = page.chat ? MessageSquare : page.search ? Search : Users;
   if (id === "server-invites") return <ServerInvites />;
+  if (id === "explore") return <ServerSearch />;
   return (
     <div className="pg-s web-content">
       {page.links && (
@@ -78,6 +84,7 @@ export function Panel({
           ))}
         </nav>
       )}
+      {id === "server-options" && <ServerOptions />}
       {page.search && (
         <input
           type="search"
@@ -124,7 +131,9 @@ export function Panel({
           </button>
         </fieldset>
       )}
-      {!page.room && <p className="mut">이 기능은 준비 중이에요.</p>}
+      {!page.room && id !== "server-options" && (
+        <p className="mut">이 기능은 준비 중이에요.</p>
+      )}
     </div>
   );
 }
