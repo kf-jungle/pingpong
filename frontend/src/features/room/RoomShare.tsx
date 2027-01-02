@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MonitorUp } from "lucide-react";
 import {
+  fullscreenSupported,
   readShareSettings,
   saveShareSettings,
   shareAudioSupported,
@@ -133,10 +134,62 @@ export function ShareDialog({ close }: { close: () => void }) {
   );
 }
 
+/** 영상 칸이 커지면 LiveKit이 그 크기에 맞는 화질을 보내므로 전체 화면에서 더 선명해진다. */
+function SharedScreen({ label, audio }: { label: string; audio: boolean }) {
+  const volume = useRoomCall((s) => s.shareVolume);
+  const box = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  // Esc나 브라우저 버튼으로 끝내도 버튼 문구를 맞춘다.
+  useEffect(() => {
+    const update = () =>
+      setFull(!!box.current && document.fullscreenElement === box.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+  async function toggle() {
+    try {
+      if (full) await document.exitFullscreen();
+      else await box.current?.requestFullscreen();
+    } catch {
+      useRoomCall.setState({
+        shareNotice: "전체 화면을 바꾸지 못했어요. 다시 시도해 주세요.",
+      });
+    }
+  }
+  const canFill = fullscreenSupported();
+  return (
+    <div ref={box} className="cr-screen">
+      <video
+        ref={setRoomScreen}
+        aria-label={label}
+        autoPlay
+        muted
+        playsInline
+      />
+      {(audio || canFill) && (
+        <div className="cr-screen-tools">
+          {audio && (
+            <VolumeSlider
+              label="공유 소리 음량"
+              volume={volume}
+              max={200}
+              onChange={setRoomShareVolume}
+            />
+          )}
+          {canFill && (
+            <button type="button" onClick={() => void toggle()}>
+              {full ? "전체 화면 끝내기" : "전체 화면"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 공유 중인 사람을 보여 주고, 고른 한 사람의 화면만 받는다. */
 export function RoomShares({ room }: { room: Room }) {
   const call = useRoomCall((s) => s.call);
-  const volume = useRoomCall((s) => s.shareVolume);
   // 방 화면을 떠나면 영상 없이 공유 소리만 남지 않게 그만 본다.
   useEffect(() => () => watchRoomShare(), []);
   const { sharing, shares = [], watching } = call ?? {};
@@ -176,24 +229,11 @@ export function RoomShares({ room }: { room: Room }) {
         })}
       </ul>
       {watching && (
-        <>
-          <video
-            key={watching.participantId}
-            ref={setRoomScreen}
-            aria-label={`${nickname(watching.participantId)}님의 화면`}
-            autoPlay
-            muted
-            playsInline
-          />
-          {watching.audio && (
-            <VolumeSlider
-              label="공유 소리 음량"
-              volume={volume}
-              max={200}
-              onChange={setRoomShareVolume}
-            />
-          )}
-        </>
+        <SharedScreen
+          key={watching.participantId}
+          label={`${nickname(watching.participantId)}님의 화면`}
+          audio={watching.audio}
+        />
       )}
     </section>
   );

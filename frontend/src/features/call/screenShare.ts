@@ -41,10 +41,19 @@ export function saveShareSettings(settings: ShareSettings) {
   }
 }
 
+/** 지금 데스크톱 앱은 화면과 전체 화면 권한을 거절한다. 둘 다 허용하는 앱만 이 값을 알린다. */
+function desktopBlocked() {
+  return !!window.pingpongDesktop && !window.pingpongDesktop.screenShare;
+}
+
+/** iPhone처럼 영상이 아닌 요소를 전체 화면으로 열 수 없는 곳에서는 false다. */
+export function fullscreenSupported() {
+  return !!document.fullscreenEnabled && !desktopBlocked();
+}
+
 /** 공유를 시작할 수 없는 이유. 시작할 수 있으면 빈 문자열이다. */
 export function shareUnavailable() {
-  // 데스크톱 앱은 아직 화면 권한을 거절한다. 선택 창이 들어간 앱만 이 값을 알린다.
-  if (window.pingpongDesktop && !window.pingpongDesktop.screenShare)
+  if (desktopBlocked())
     return "데스크톱 앱에서는 아직 화면을 공유할 수 없어요. 웹에서 공유해 주세요.";
   return typeof navigator.mediaDevices?.getDisplayMedia === "function"
     ? ""

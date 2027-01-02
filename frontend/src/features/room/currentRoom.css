@@ -898,6 +898,49 @@
   background: #111318;
   object-fit: contain;
 }
+.cr-screen {
+  display: grid;
+  gap: 12px;
+}
+.cr-screen-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.cr-screen-tools button {
+  margin-left: auto;
+}
+.cr-screen:fullscreen {
+  display: block;
+  background: #111318;
+}
+.cr-screen:fullscreen video {
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+/* 게임 지도나 자막을 가리지 않게 화면 아래쪽에 마우스를 올리거나 키보드로 옮겼을 때만 보여 준다. */
+.cr-screen:fullscreen .cr-screen-tools {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 12px 20px;
+  background: rgb(17 19 24 / 88%);
+  color: white;
+  opacity: 0;
+}
+.cr-screen:fullscreen .cr-screen-tools button {
+  color: #111318;
+}
+.cr-screen:fullscreen .cr-screen-tools:is(:hover, :has(:focus-visible)) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .cr-screen:fullscreen .cr-screen-tools {
+    opacity: 1;
+  }
+}
 .cr-captions {
   flex: 1;
   display: flex;
