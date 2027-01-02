@@ -4987,11 +4987,11 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "別の画面で参加中です。ここで続けると前の画面の接続が切れます。",
       "此房间已在其他页面打开。在此继续将断开之前的连接。",
     ],
-  "통역음을 만들 때는 번역문, 들을 언어와 기본 목소리 정보를 음성 합성에 사용합니다.":
+  "실제 AI 통역을 사용하면 음성, 인식된 원문, 말할 언어와 들을 언어, 참여자가 방 용어집에 등록한 관련 용어와 뜻이 AI 모델 서버로 전송될 수 있습니다. 통역음을 만들 때는 번역문, 들을 언어와 기본 목소리 정보를 음성 합성에 사용합니다.":
     [
-      "Speech synthesis uses translated text, listening language and default voice information.",
-      "通訳音声の合成に翻訳文、聞く言語、標準音声の情報を使用します。",
-      "合成口译语音时会使用译文、收听语言和默认声音信息。",
+      "When you use AI interpretation, your audio, the original transcript, the languages you speak and listen in, and relevant terms and definitions that participants added to the room glossary may be sent to AI model servers. Speech synthesis uses the translated text, listening language and default voice information to generate the interpreted audio.",
+      "AI通訳を使用すると、音声、音声認識による原文、話す言語と聞く言語、参加者がルームの用語集に登録した関連用語とその意味がAIモデルのサーバーに送信される場合があります。通訳音声を作成する際は、翻訳文、聞く言語、標準音声の情報を音声合成に使用します。",
+      "使用 AI 口译时，您的语音、识别出的原文、说话和收听语言，以及参与者在房间术语表中登记的相关术语和释义，可能会发送至 AI 模型服务器。生成口译音频时，语音合成会使用译文、收听语言和默认声音信息。",
     ],
   "너무 흔하거나 이메일과 같아서 쓸 수 없는 비밀번호예요. 다른 비밀번호를 정해 주세요.":
     [
@@ -5263,11 +5263,11 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "変更を確認できません。新しいパスワードでログインし、失敗したらコードを再取得してください。",
       "无法确认密码是否更改。请用新密码登录，失败则重新获取验证码。",
     ],
-  "서울에 있는 PingPong 서버(AWS). 통역 확인을 요청한 말과 음성 명령의 글만 아래 OpenAI로 보냄":
+  "서울에 있는 PingPong 서버(AWS). 통역 확인을 요청한 말, 음성 명령, “핑퐁아”만 부른 뒤 5초 안에 시작한 말의 첫 문장만 글로 바꿔 아래 OpenAI로 보냄":
     [
-      "PingPong server (AWS Seoul). Only text from interpretation review requests and voice commands goes to OpenAI below",
-      "ソウルのPingPongサーバー（AWS）。通訳確認を依頼した発言と音声コマンドのテキストのみ下記OpenAIに送信",
-      "首尔 PingPong 服务器（AWS）。仅将请求核对口译的发言和语音指令的文字发送给下述 OpenAI",
+      "PingPong server (AWS Seoul). Only text is sent to OpenAI as described below. This includes transcripts of speech submitted for interpretation review, voice commands and the first sentence of speech that starts within 5 seconds after you say just “PingPong-a”.",
+      "ソウルのPingPongサーバー（AWS）。通訳の確認を依頼した発言、音声コマンド、「ピンポンア」とだけ呼びかけてから5秒以内に話し始めた発言の最初の一文に限り、文字に起こして下記のOpenAIに送信します。",
+      "首尔的 PingPong 服务器（AWS）。仅将以下内容转写为文字后发送给下述 OpenAI 服务：请求核对口译的发言、语音指令，以及只说“PingPong-a”后在 5 秒内开始的发言的第一句话。",
     ],
   "테스트 중에는 통화 송수신을 잠시 멈추고 내 목소리만 들려드려요. 소리가 울리지 않도록 헤드셋을 사용해 주세요.":
     [
@@ -5503,11 +5503,11 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "メンバー管理は下位のみ、チャンネル管理は既存のみ対象です。招待制限時には招待権限が必要です。用語集管理ではサーバー用語集を保存・削除できます。ロール変更は所有者限定です。",
       "成员管理仅适用于下级，频道管理仅适用于已有频道。限制邀请时需要邀请权限。术语表管理可保存和删除服务器术语表。仅所有者可更改角色。",
     ],
-  "실제 처리 경로의 서버 지역과 원문 로그 보관 여부·기간, 학습 사용 여부는 확인 후 별도로 안내합니다. 확인되지 않은 외부 AI 처리 경로는 실제 참여자 데이터 대신 모의 응답으로 검증합니다. 실제 호출 전 처리 안내와 동의 범위를 확인합니다.":
+  "번역 언어가 잘못되면 이전 번역문도 다시 보냅니다. 음성 인식에 용어집을 쓰는 설정은 기본으로 꺼져 있으며, 켜면 말하는 언어로 등록된 용어 전체가 음성 인식 서버로 전송될 수 있습니다. 실제 처리 경로의 서버 지역과 원문 로그 보관 여부·기간, 학습 사용 여부는 확인 후 별도로 안내합니다. 확인되지 않은 외부 AI 처리 경로는 실제 참여자 데이터 대신 모의 응답으로 검증합니다. 실제 호출 전 처리 안내와 동의 범위를 확인합니다.":
     [
-      "We’ll share processing regions, original log retention and training use once confirmed. Unverified external AI routes are tested with mock responses instead of real participant data. We check processing notices and consent scope before real requests.",
-      "処理先地域、原文ログ保管の有無と期間、学習利用は確認後に案内します。未確認の外部AI経路は実データを使わず模擬応答で検証し、実行前に処理案内と同意範囲を確認します。",
-      "实际处理地区、原文日志是否保留及期限、是否用于训练将在核实后另行说明。未确认的外部 AI 路径用模拟响应验证，不使用真实参与者数据。实际调用前确认处理说明和同意范围。",
+      "If the translation is in the wrong language, we also resend the previous translation. Using the glossary for speech recognition is off by default. If you turn it on, all glossary terms registered in the language you speak may be sent to the speech recognition server. Once confirmed, we’ll separately explain where the servers that process your data are located, whether and for how long they retain logs of the original text, and whether the data is used for training. We test unverified external AI processing routes with simulated responses instead of actual participant data. Before making live requests, we check the processing notice and the scope of consent.",
+      "翻訳先の言語が誤っている場合は、前の翻訳文も再送します。音声認識で用語集を使う設定は初期状態ではオフです。オンにすると、話す言語で登録されたすべての用語が音声認識サーバーに送信される場合があります。実際の処理に使うサーバーの地域、原文ログの保存の有無と期間、学習への利用の有無は、確認後に別途お知らせします。未確認の外部AI処理経路は、実際の参加者データを使わず、模擬応答で検証します。実際にリクエストを送る前に、処理に関する案内と同意の範囲を確認します。",
+      "如果译文的语言有误，我们还会重新发送之前的译文。语音识别默认不使用术语表。开启后，以您说话的语言登记的全部术语都可能发送至语音识别服务器。实际处理所用服务器的地区、是否保留原文日志及保留期限、数据是否用于训练，我们会在核实后另行说明。对于尚未核实的外部 AI 处理路径，我们使用模拟响应进行验证，不使用参与者的真实数据。实际发出请求前，我们会核对处理说明和同意范围。",
     ],
   "실제 통화방에 입장합니다. 닉네임과 말할 언어·들을 언어는 방 참여자 표시와 통역 설정에 사용합니다. 다른 사람을 사칭하거나 대화를 무단 녹음·공유하지 마세요. 약관에 동의하지 않으면 게스트로 입장할 수 없고 입장 후 언제든 퇴장할 수 있습니다.":
     [
@@ -5521,11 +5521,11 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "通訳修正用に文字起こしと翻訳を最長30分保管し発言者の退出時に削除します。確認依頼時は該当原文と翻訳をOpenAIに送り逆翻訳と意味の候補を生成します。音声は送りません。",
       "为纠正口译，通话转写和译文最多保存 30 分钟，发言人离开时删除。请求核对时会把该段文字和译文发给 OpenAI 生成回译和候选含义。不发送语音。",
     ],
-  "OpenAI(국외). 직접 적은 글, 방 이름, 게임, 고른 언어와 말투, 통역 확인을 요청한 말의 글과 번역문, 음성 명령을 받아쓴 글과 방 참여자의 닉네임과 별명. 음성은 보내지 않음. 모델 학습에 쓰이지 않음. 오남용 확인을 위해 최대 30일 보관될 수 있음":
+  "OpenAI(국외). 직접 적은 글, 방 이름, 게임, 고른 언어와 말투, 통역 확인을 요청한 말의 글과 번역문, 음성 명령이나 “핑퐁아”만 부른 뒤 5초 안에 시작한 말의 첫 문장을 받아쓴 글과 방 참여자의 닉네임과 별명. 음성은 보내지 않음. 모델 학습에 쓰이지 않음. 오남용 확인을 위해 최대 30일 보관될 수 있음":
     [
-      "OpenAI (overseas). Entered text, room name, game, selected languages and tone, text and translation under review, transcribed voice commands, participant nicknames and aliases. No audio sent. Not used for training. May be retained up to 30 days for abuse monitoring.",
-      "OpenAI（国外）。入力文、ルーム名、ゲーム、選択言語と口調、確認対象の原文と翻訳、音声コマンドの文字起こし、参加者のニックネームと別名。音声送信なし。学習利用なし。不正利用確認のため最長30日保管の場合あり",
-      "OpenAI（境外）。输入文字、房间名、游戏、所选语言和语气、核对的发言文字和译文、语音指令转写、参与者昵称及别名。不发送语音。不用于模型训练。为监控滥用可能保留最多 30 天。",
+      "OpenAI (outside Korea). Data includes text you enter, room name, game, selected language and tone, the transcript and translation submitted for interpretation review, transcripts of voice commands or of the first sentence you start within 5 seconds after saying just “PingPong-a”, and participants’ nicknames and aliases. No audio is sent. The data is not used to train models. It may be retained for up to 30 days to monitor for abuse.",
+      "OpenAI（韓国外）。入力した文章、ルーム名、ゲーム、選択した言語と口調、通訳の確認を依頼した発言の原文と翻訳文、音声コマンドまたは「ピンポンア」とだけ呼びかけてから5秒以内に話し始めた発言の最初の一文の文字起こし、参加者のニックネームと別名を送信します。音声は送信しません。データはモデルの学習に使用されません。不正利用の確認のため最長30日間保管される場合があります。",
+      "OpenAI（韩国境外）。发送的数据包括您输入的文字、房间名、游戏、所选语言和语气、请求核对口译的发言原文及译文、语音指令的转写文字或只说“PingPong-a”后在 5 秒内开始的发言的第一句话的转写文字，以及参与者的昵称和别名。不发送语音。数据不用于模型训练。为监测滥用行为，数据可能保留最多 30 天。",
     ],
   "자동 사용을 선택하면 이후 통화에서도 저장된 특징을 사용합니다. 설정에서 끌 수 있습니다. 원본은 추출 후 삭제합니다. 미완료 업로드는 발급 5분 후 만료되며 삭제 실패 시 재시도합니다. 암호화한 특징은 계정에 저장하며 목소리 삭제, 동의 철회 또는 계정 삭제 시 지웁니다.":
     [
@@ -5533,11 +5533,11 @@ export const copy: Record<string, readonly [string, string, string]> = {
       "自動使用では以降の通話にも保存済みの特徴を使います。設定で停止できます。抽出後に原音を削除し未完了のアップロードは発行5分後に失効、削除失敗時は再試行します。暗号化した特徴はアカウントに保存し声の削除、同意撤回、退会時に削除します。",
       "自动使用会在后续通话中使用已保存的特征，可在设置关闭。提取后删除原音。未完成的上传在签发 5 分钟后过期，删除失败会重试。加密特征保存在账号中，删除声音、撤回同意或注销账号时删除。",
     ],
-  "통화 중에 “핑퐁아”라고 불러 명령하면 그 명령을 받아쓴 글과 방 참여자의 닉네임, 용어집에 등록된 참여자의 별명을 OpenAI로 보내 무엇을 바꿀지 알아냅니다. 용어의 뜻을 정하는 명령이면 저장할지 답하기 전에 그 용어와 뜻, 게임을 보내 번역을 만듭니다. 이때 음성은 보내지 않습니다.":
+  "통화 중에 “핑퐁아”라고 불러 명령하면 그 명령을 받아쓴 글과 방 참여자의 닉네임, 용어집에 등록된 참여자의 별명을 OpenAI로 보내 무엇을 바꿀지 알아냅니다. “핑퐁아”만 부른 뒤 5초 안에 말을 시작하면 명령이 아닌 일반 대화여도 첫 문장을 받아쓴 글이 OpenAI로 갈 수 있습니다. 용어의 뜻을 정하는 명령이면 저장할지 답하기 전에 그 용어와 뜻, 게임을 보내 번역을 만듭니다. 이때 음성은 보내지 않습니다.":
     [
-      "After the wake phrase “PingPong-a”, we send transcribed commands, participant nicknames and glossary aliases to OpenAI to identify changes. For definitions we send the term, meaning and game to translate before you decide to save. No audio is sent.",
-      "通話中に「ピンポンア」と呼びかけると指示の文字起こし、参加者のニックネームと用語集の別名をOpenAIに送り変更内容を特定します。定義時は保存の返答前に用語、意味、ゲームを送って翻訳します。音声は送りません。",
-      "通话中唤醒“PingPong-a”后，将指令转写、参与者昵称及术语表别名发送给 OpenAI 以判断更改内容。定义术语时，在您决定是否保存前发送术语、含义和游戏以翻译。不发送语音。",
+      "When you say “PingPong-a” during a call and give a command, we send the command transcript, participants’ nicknames and their glossary aliases to OpenAI to determine what to change. If you say just “PingPong-a” and start speaking within 5 seconds, a transcript of your first sentence may be sent to OpenAI even if it’s ordinary conversation rather than a command. If you define a term, we send the term, definition and game for translation before you decide whether to save it. No audio is sent to OpenAI in this process.",
+      "通話中に「ピンポンア」と呼びかけて指示すると、変更内容を判断するため、指示の文字起こし、参加者のニックネーム、用語集に登録された参加者の別名をOpenAIに送信します。「ピンポンア」とだけ呼びかけてから5秒以内に話し始めると、指示ではなく日常会話でも、最初の一文の文字起こしがOpenAIに送信される場合があります。用語の意味を定める指示の場合、保存するかどうかを回答する前に用語、意味、ゲームを送信して翻訳を作成します。この処理でOpenAIに音声は送信しません。",
+      "通话中说出“PingPong-a”并发出指令时，我们会将指令的转写文字、参与者的昵称和术语表中登记的参与者别名发送给 OpenAI，以判断需要更改的内容。如果只说了“PingPong-a”并在 5 秒内开始说话，即使是普通对话而非指令，第一句话的转写文字也可能发送给 OpenAI。若指令用于定义术语，系统会在您回答是否保存前发送术语、释义和游戏信息以生成译文。此过程不会向 OpenAI 发送语音。",
     ],
   "입장하려면 음성 사용과 AI 통역 처리에 동의해야 합니다. 마이크는 직접 켤 때만 권한을 요청합니다. 마이크를 켜면 음성이 통화와 통역을 위해 처리될 수 있습니다. 개인 목소리 등록·복제와 대화 기록 저장은 선택입니다. 기본값은 두 항목 모두 미동의입니다. 두 선택 항목에 동의하지 않아도 기본 목소리로 통역을 이용할 수 있습니다.":
     [
