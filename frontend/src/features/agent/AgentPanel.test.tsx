@@ -409,7 +409,7 @@ test("동의를 끈 회원의 문장은 동의한 뒤에만 보내고, 취소하
   const dialog = within(await consentDialog());
   expect(
     dialog.getByText(
-      "적은 글, 방 이름, 게임 정보, 통역 확인을 요청한 말, 음성 명령과 방 참여자의 닉네임과 별명",
+      "적은 글, 방 이름, 게임 정보, 다른 언어를 쓰는 사람이 연 채팅과 그 앞뒤 글, 통역 확인을 요청한 말, 음성 명령과 방 참여자의 닉네임과 별명",
     ),
   ).toBeTruthy();
   expect(dialog.getByText("음성 사용 및 AI 통역 처리")).toBeTruthy();
@@ -425,6 +425,7 @@ test("동의를 끈 회원의 문장은 동의한 뒤에만 보내고, 취소하
   await screen.findByText("이렇게 만들까요?");
   expect(accountApi.patchMe).toHaveBeenCalledExactlyOnceWith({
     aiProcessing: true,
+    expectedUserId: member.userId,
   });
   expect(drafts().map(({ body }) => body.text)).toEqual(["칼바람 할 사람"]);
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -466,6 +467,7 @@ test("저장하는 동안 취소하면 동의가 저장돼도 문장을 보내�
   await screen.findByRole("button", { name: "저장 중" });
   expect(accountApi.patchMe).toHaveBeenCalledExactlyOnceWith({
     aiProcessing: true,
+    expectedUserId: member.userId,
   });
   fireEvent.click(button("취소"));
   await act(async () => {

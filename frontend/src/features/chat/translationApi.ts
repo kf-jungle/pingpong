@@ -23,17 +23,25 @@ const response = z.object({
   ),
 });
 
-/** 오늘 번역 횟수를 다 쓴 회원과 날짜. 서버는 한국 시간 자정에 새로 센다. */
+/** 오늘 번역 횟수를 다 쓴 회원. 글마다 알리지 않고 대화에 한 번만 안내하려고 따로 기억한다. */
 const useLimit = create<{ reached: string | null }>(() => ({ reached: null }));
-const today = (user: string) =>
-  user +
-  " " +
-  new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
-
-/** 글마다 알리지 않고 대화에 한 번만 안내하려고 따로 기억한다. */
 export function useTranslationLimit(user: string) {
-  return useLimit((s) => s.reached === today(user));
+  return useLimit((s) => s.reached === user);
 }
+
+const DAY_MS = 86_400_000;
+const SEOUL_MS = 9 * 3_600_000;
+/** 서버는 한국 시간 자정에 새로 센다. 화면을 계속 열어 두어도 그때 안내를 내린다. */
+function reachLimit(user: string) {
+  useLimit.setState({ reached: user });
+  setTimeout(
+    () => useLimit.setState({ reached: null }),
+    DAY_MS - ((Date.now() + SEOUL_MS) % DAY_MS),
+  );
+}
+
+/** 오늘은 다시 눌러도 번역할 수 없는 글 */
+export class TranslationLimited extends Error {}
 
 type Waiting = {
   id: string;
@@ -42,7 +50,7 @@ type Waiting = {
 };
 const queues = new Map<string, Waiting[]>();
 
-/** 번역문을 준다. 번역하지 않는 글이면 `null`이고, 다시 해 볼 수 있는 실패면 오류를 던진다. */
+/** 번역문을 준다. 번역하지 않는 글이면 `null`이고, 나중에 다시 해 볼 수 있으면 오류를 던진다. */
 export function translateMessage(
   user: string,
   channelId: string,
@@ -74,12 +82,12 @@ async function request(
       params: { channel_id: memberPathId.parse(channelId) },
       body: { message_ids: batch.map((m) => m.id), lang },
     });
-    if (items.some((item) => item.status === "limited"))
-      useLimit.setState({ reached: today(user) });
+    if (items.some((item) => item.status === "limited")) reachLimit(user);
     const results = new Map(items.map((item) => [item.message_id, item]));
     for (const { id, resolve, reject } of batch) {
       const item = results.get(id);
-      if (!item || item.status === "failed")
+      if (item?.status === "limited") reject(new TranslationLimited());
+      else if (!item || item.status === "failed")
         reject(new Error("TRANSLATION_FAILED"));
       else resolve(item.status === "ok" ? item.text : null);
     }

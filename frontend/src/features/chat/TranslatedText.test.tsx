@@ -108,6 +108,7 @@ afterEach(() => {
   cleanup();
   setGuest();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -139,31 +140,32 @@ test("서버와 함께 쓰는 예시대로 한 번에 요청하고 번역·실�
   expect(requests).toEqual([requested]);
 });
 
-test("오늘 횟수를 다 쓰면 원문을 두고 안내는 한 번만 보이며, 날이 바뀌거나 다른 회원이면 사라진다", async () => {
+test("오늘 횟수를 다 쓰면 원문을 두고 안내는 한 번만 보이며, 화면을 열어 둔 채 자정이 지나면 다시 번역할 수 있다", async () => {
   vi.useFakeTimers({
-    now: new Date("2027-02-01T12:00:00+09:00"),
-    toFake: ["Date"],
+    now: new Date("2027-02-01T23:59:00+09:00"),
+    shouldAdvanceTime: true,
   });
+  let answer: Reply = { status: "limited", text: null };
   open([message("m_1", "하나"), message("m_2", "둘", "u_other", "2")], (ids) =>
-    reply(ids, () => ({ status: "limited", text: null })),
+    reply(ids, () => answer),
   );
 
-  expect(await screen.findAllByText(/오늘 번역을 다 썼어요/)).toHaveLength(1);
+  await screen.findByText("하나");
+  await waitFor(() => expect(screen.queryByText("번역 중…")).toBeNull());
+  expect(screen.getAllByText(/오늘 번역을 다 썼어요/)).toHaveLength(1);
   expect(screen.getByText("하나")).toBeTruthy();
   expect(screen.getByText("둘")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "다시 번역" })).toBeNull();
-  cleanup();
+  // 같은 브라우저에서 계정을 바꾼 회원에게는 보이지 않는다.
+  const other = render(<TranslationLimit user="u_someone" />);
+  expect(other.container.textContent).toBe("");
 
-  const show = (user: string) => {
-    render(<TranslationLimit user={user} />);
-    const text = screen.getByRole("status", { hidden: true }).textContent;
-    cleanup();
-    return text;
-  };
-  expect(show(member.userId)).toMatch(/다 썼어요/);
-  expect(show("u_someone")).toBe("");
-  vi.setSystemTime(new Date("2027-02-02T00:00:01+09:00"));
-  expect(show(member.userId)).toBe("");
+  act(() => vi.advanceTimersByTime(61_000));
+
+  expect(screen.queryByText(/오늘 번역을 다 썼어요/)).toBeNull();
+  answer = ok("One");
+  fireEvent.click(screen.getAllByRole("button", { name: "다시 번역" })[0]);
+  expect(await screen.findByText("One")).toBeTruthy();
 });
 
 test("원문과 번역을 오가며 본다", async () => {
@@ -270,23 +272,40 @@ test("지운 글은 원문과 번역이 모두 사라지고 늦게 온 번역도
   expect(screen.queryByText("Gone")).toBeNull();
 });
 
-test("화면에 잠깐 머문 글만 번역하고, 한 번에 20개씩 나눠 요청한다", async () => {
+/** 화면에 보이고 사라지는 것을 시험이 정한다. */
+function stubVisibility() {
   const shown = new Map<Element, (visible: boolean) => void>();
   vi.stubGlobal(
     "IntersectionObserver",
     class {
       notify: (entries: { isIntersecting: boolean }[]) => void;
+      observed: Element[] = [];
       constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
         this.notify = notify;
       }
       observe(element: Element) {
+        this.observed.push(element);
         shown.set(element, (isIntersecting) =>
           this.notify([{ isIntersecting }]),
         );
       }
-      disconnect() {}
+      disconnect() {
+        for (const element of this.observed) shown.delete(element);
+      }
     },
   );
+  // 브라우저처럼 한 번에 보인 글을 같은 순간에 알린다.
+  return (texts: string[], visible: boolean) => {
+    const rows = texts.map((text) => screen.getByText(text).closest("article"));
+    act(() => {
+      for (const [element, notify] of [...shown])
+        if (rows.includes(element.closest("article"))) notify(visible);
+    });
+  };
+}
+
+test("화면에 잠깐 머문 글만 번역하고, 한 번에 20개씩 나눠 요청한다", async () => {
+  const view = stubVisibility();
   const texts = Array.from({ length: 23 }, (_, i) => "글 번호 " + (i + 1));
   const requests = open(
     texts.map((text, i) =>
@@ -295,20 +314,74 @@ test("화면에 잠깐 머문 글만 번역하고, 한 번에 20개씩 나눠 �
     (ids) => reply(ids, (id) => ok("Number " + id)),
   );
   await screen.findByText("글 번호 1");
-  const view = (text: string, visible: boolean) =>
-    act(() => {
-      const row = screen.getByText(text).closest("article")!;
-      for (const [element, notify] of shown)
-        if (row.contains(element)) notify(visible);
-    });
 
   // 첫 글은 스쳐 지나가고 마지막 글은 아직 보이지 않는다.
-  view(texts[0], true);
-  view(texts[0], false);
-  for (const text of texts.slice(1, 22)) view(text, true);
+  view([texts[0]], true);
+  view([texts[0]], false);
+  view(texts.slice(1, 22), true);
 
-  await screen.findByText("Number m_22");
+  // 0.3초 머문 뒤에 요청하므로, 느린 컴퓨터에서도 기다릴 여유를 둔다.
+  await screen.findByText("Number m_22", {}, { timeout: 5000 });
   expect(requests.map((r) => r.message_ids.length)).toEqual([20, 1]);
   expect(requests.flatMap((r) => r.message_ids)).not.toContain("m_1");
   expect(requests.flatMap((r) => r.message_ids)).not.toContain("m_23");
+});
+
+test("지나간 글을 고치면 다시 보일 때 번역한다", async () => {
+  const view = stubVisibility();
+  const requests = open([message("m_1", "9시")], (ids) =>
+    reply(ids, () => ok("Translated " + requests.length)),
+  );
+  await screen.findByText("9시");
+  view(["9시"], true);
+  await screen.findByText("Translated 1", {}, { timeout: 5000 });
+  view(["Translated 1"], false);
+
+  edit("m_1", "10시");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(requests).toHaveLength(1);
+
+  view(["10시"], true);
+  expect(
+    await screen.findByText("Translated 2", {}, { timeout: 5000 }),
+  ).toBeTruthy();
+});
+
+test("위로 지나간 글이 번역되어 길어지면 그만큼 내려 읽던 글이 밀리지 않는다", async () => {
+  // 목록은 화면의 100px부터다. 첫 글은 번역되기 전에 90px에서 끝나고, 둘째 글은 목록 안에 보인다.
+  const passed = (element: Element) =>
+    /지나간 글|Passed by/.test(element.textContent ?? "");
+  const grown = (element: Element) =>
+    /Passed by|Reading/.test(element.textContent ?? "") ? 40 : 0;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return 20 + grown(this);
+    },
+  );
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      const bottom = (passed(this) ? 90 : 300) + grown(this);
+      return { top: 100, bottom } as DOMRect;
+    },
+  );
+  const answers: ((response: Response) => void)[] = [];
+  const requests = open(
+    [message("m_1", "지나간 글"), message("m_2", "읽는 글", "u_other", "2")],
+    () => new Promise((resolve) => answers.push(resolve)),
+  );
+  await waitFor(() => expect(requests).toHaveLength(1));
+  const list = screen.getByRole("log");
+  Object.defineProperty(list, "scrollHeight", { value: 2000 });
+  Object.defineProperty(list, "clientHeight", { value: 500 });
+  list.scrollTop = 700;
+  fireEvent.scroll(list);
+
+  await act(async () =>
+    answers[0](
+      reply(["m_1", "m_2"], (id) => ok(id === "m_1" ? "Passed by" : "Reading")),
+    ),
+  );
+
+  await screen.findByText("Passed by");
+  expect(list.scrollTop).toBe(740);
 });

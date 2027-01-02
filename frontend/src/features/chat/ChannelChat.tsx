@@ -408,9 +408,16 @@ function Timeline({
       el.scrollTop = el.scrollHeight;
     previousPages.current = pages;
   }, [rows, history.data]);
-  const keepBottom = useCallback(() => {
-    if (pinned.current && list.current)
-      list.current.scrollTop = list.current.scrollHeight;
+  const keepPlace = useCallback((text: HTMLElement, grown: number) => {
+    const el = list.current;
+    if (!el) return;
+    if (pinned.current) el.scrollTop = el.scrollHeight;
+    // 위로 지나간 글이 길어진 만큼 내려, 읽던 글이 밀리지 않게 한다.
+    else if (
+      text.getBoundingClientRect().bottom - grown <=
+      el.getBoundingClientRect().top
+    )
+      el.scrollTop += grown;
   }, []);
   function older() {
     const el = list.current;
@@ -544,7 +551,7 @@ function Timeline({
                     <Body text={m.text} names={names} user={user} />
                   </details>
                 ) : "authorId" in m && !mine ? (
-                  <TranslatedText message={m} onResize={keepBottom}>
+                  <TranslatedText message={m} onResize={keepPlace}>
                     {(text) => <Body text={text} names={names} user={user} />}
                   </TranslatedText>
                 ) : (

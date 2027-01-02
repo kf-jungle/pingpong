@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { RoomDialog } from "../room/RoomDialog";
-import { accountError, updateMember } from "./account";
+import { accountError, currentMember, updateMember } from "./account";
 import { accountNotice } from "./accountNotice";
 import { NoticeText } from "./ConsentNotice";
 
@@ -12,8 +13,11 @@ export function AiConsentDialog({
   close: () => void;
   onAgreed: () => void;
 }) {
+  // 다른 탭에서 계정을 바꿨으면 이 안내를 읽지 않은 회원의 동의를 켜지 않는다.
+  const [reader] = useState(() => currentMember()?.userId);
   const save = useMutation({
-    mutationFn: () => updateMember({ aiProcessing: true }),
+    mutationFn: () =>
+      updateMember({ aiProcessing: true, expectedUserId: reader }),
     networkMode: "always",
   });
   return (

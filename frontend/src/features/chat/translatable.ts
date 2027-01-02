@@ -20,7 +20,7 @@ export function mayNeedTranslation(text: string, lang: Lang) {
   const readable = {
     ko: hangul,
     // 한국어, 일본어, 중국어 글에는 영어 낱말이 흔히 섞인다.
-    en: hangul + kana + han ? 0 : letters.length,
+    en: hangul + kana + han ? 0 : count(/\p{sc=Latin}/u),
     ja: kana ? kana + han : 0,
     zh: !hangul && !kana && han >= CHINESE_ONLY ? han : 0,
   }[lang];

@@ -163,7 +163,9 @@ function AiConsent({ member }: { member: Member }) {
         disabled={save.isPending}
         onClick={() => {
           if (on) setConfirming(true);
-          else save.mutate({ aiProcessing: true });
+          // 다른 탭에서 계정을 바꿨으면 이 안내를 읽지 않은 회원의 동의를 켜지 않는다.
+          else
+            save.mutate({ aiProcessing: true, expectedUserId: member.userId });
         }}
       >
         {save.isPending ? "저장 중" : on ? "동의함" : "동의 안 함"}

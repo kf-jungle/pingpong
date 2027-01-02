@@ -12,7 +12,11 @@ import { useMember } from "../account/account";
 import type { Lang } from "../room/roomSchemas";
 import type { ChatMessage } from "./messageApi";
 import { mayNeedTranslation } from "./translatable";
-import { translateMessage, useTranslationLimit } from "./translationApi";
+import {
+  translateMessage,
+  TranslationLimited,
+  useTranslationLimit,
+} from "./translationApi";
 import "./translatedText.css";
 
 // 빠르게 넘겨 보는 글까지 번역하지 않도록 잠깐 머문 글만 요청한다.
@@ -20,8 +24,8 @@ const LINGER_MS = 300;
 
 type Props = {
   message: ChatMessage;
-  /** 번역이 붙거나 사라져 높이가 바뀌었다. */
-  onResize: () => void;
+  /** 번역이 붙거나 사라져 이 글의 높이가 이만큼 늘었다. */
+  onResize: (text: HTMLElement, grown: number) => void;
   children: (text: string) => ReactNode;
 };
 
@@ -43,9 +47,12 @@ function Translated({
   lang,
 }: Props & { user: string; lang: Lang }) {
   const box = useRef<HTMLDivElement>(null);
-  const seen = useSeen(box);
+  const height = useRef<number>(undefined);
+  // 지나간 글을 고치거나 내 언어를 바꿨다면 다시 보일 때 번역한다.
+  const seen = useSeen(box, JSON.stringify([message.editedAt, lang]));
+  const reached = useTranslationLimit(user);
   const [original, setOriginal] = useState(false);
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, error, isFetching, refetch } = useQuery({
     // 글을 고치면 다른 번역이다. 늦게 온 옛 글의 번역은 옛 키에 담겨 화면에 나오지 않는다.
     queryKey: [
       "message-translation",
@@ -58,14 +65,20 @@ function Translated({
     queryFn: () => translateMessage(user, message.channelId, message.id, lang),
     enabled: seen,
     retry: false,
-    // 실패한 글은 사람이 누를 때만 다시 요청한다. 창을 오갈 때마다 횟수를 쓰지 않는다.
+    // 실패한 글은 누르거나 대화를 다시 열 때만 다시 요청한다. 창을 오갈 때마다 횟수를 쓰지 않는다.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     staleTime: Infinity,
     gcTime: 0,
   });
-  const failed = isError && !isFetching;
-  useLayoutEffect(onResize, [onResize, data, failed, original]);
+  const failed = !!error && !isFetching;
+  // 횟수가 새로 생기는 자정까지는 눌러도 소용없어 버튼을 두지 않는다.
+  const limited = reached && error instanceof TranslationLimited;
+  useLayoutEffect(() => {
+    const before = height.current ?? box.current!.offsetHeight;
+    height.current = box.current!.offsetHeight;
+    onResize(box.current!, height.current - before);
+  }, [onResize, message.text, data, failed, limited, original]);
   const translated = typeof data === "string";
   return (
     <div ref={box}>
@@ -79,7 +92,7 @@ function Translated({
           <Languages size={13} aria-hidden="true" />
           {original ? "번역 보기" : "원문 보기"}
         </button>
-      ) : failed ? (
+      ) : limited ? null : failed ? (
         <button
           type="button"
           className="chat-translation"
@@ -111,24 +124,23 @@ export function TranslationLimit({ user }: { user: string }) {
   );
 }
 
-/** 화면에 잠깐 머문 뒤부터 계속 참이다. */
-function useSeen(box: RefObject<HTMLElement | null>) {
-  const [seen, setSeen] = useState(
-    () => typeof IntersectionObserver === "undefined",
-  );
+/** 이 내용으로 화면에 잠깐 머문 뒤부터 참이다. */
+function useSeen(box: RefObject<HTMLElement | null>, content: string) {
+  const [shown, setShown] = useState<string>();
+  const seen = shown === content || typeof IntersectionObserver === "undefined";
   useEffect(() => {
     if (seen || !box.current) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver((entries) => {
       clearTimeout(timer);
       if (entries.at(-1)?.isIntersecting)
-        timer = setTimeout(() => setSeen(true), LINGER_MS);
+        timer = setTimeout(() => setShown(content), LINGER_MS);
     });
     observer.observe(box.current);
     return () => {
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [seen, box]);
+  }, [seen, box, content]);
   return seen;
 }
