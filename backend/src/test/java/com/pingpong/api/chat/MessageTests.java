@@ -605,6 +605,12 @@ class MessageTests {
             var again = json.readTree(received.poll(5, TimeUnit.SECONDS));
             assertThat(again.at("/data/message/text").asString()).startsWith("<@u_b>");
             assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+            activity.react("u_b", "c_41", id, "👍", true);
+            assertThat(activity.people("u_b", "c_41", id, "👍", 0, 10).items()).hasSize(1);
+            assertThatThrownBy(() -> activity.pin("u_a", "c_41", id, true))
+                    .isInstanceOf(ApiException.class);
+            assertThat(activity.pins("u_a", "c_41").items()).isEmpty();
         } finally {
             ws.abort();
         }

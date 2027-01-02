@@ -756,7 +756,7 @@ export const endpoints = {
     screen: "channel-text",
     auth: "Channel",
   },
-  R143: {
+  R149: {
     method: "GET",
     path: "/channels/{channel_id}/messages/{message_id}/reactions/{emoji}",
     priority: "P0",

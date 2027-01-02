@@ -176,19 +176,17 @@ export function mergeMessages(previous: ChatMessage[], next: ChatMessage[]) {
   const unique = new Map(previous.map((m) => [m.id, m]));
   for (const m of next) {
     const prior = unique.get(m.id);
-    if (
+    // 본문과 반응은 서로 다른 순서로 도착할 수 있다.
+    const body =
       prior?.editedAt &&
       (!m.editedAt || revision(prior.editedAt) > revision(m.editedAt))
-    )
-      continue;
-    // 본문 수정과 반응은 별개 순서로 도착한다. 공용 수정 이벤트에는 내 선택이 없다.
-    const keep =
-      prior?.reactions &&
-      ((prior.version ?? 0) > (m.version ?? 0) ||
-        ((prior.version ?? 0) === (m.version ?? 0) && !m.reactions?.length));
-    const merged = keep
-      ? { ...m, reactions: prior.reactions, version: prior.version }
-      : m;
+        ? prior
+        : m;
+    const counts = prior && (prior.version ?? 0) > (m.version ?? 0) ? prior : m;
+    const merged =
+      body === counts
+        ? body
+        : { ...body, reactions: counts.reactions, version: counts.version };
     unique.set(
       m.id,
       prior?.notice?.released && m.notice
@@ -228,6 +226,10 @@ function revision(iso: string) {
   return BigInt(Date.parse(iso)) * 1000n + BigInt(micros);
 }
 
+// 수정 응답과 W13에는 조회자별 반응이 없다. W15보다 먼저 도착해도 반응 순번을 올리지 않는다.
+function textUpdate(m: ChatMessage) {
+  return { ...m, reactions: undefined, version: undefined };
+}
 const changes = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message.updated"),
@@ -248,7 +250,7 @@ export function parseChange(value: unknown): ChatChange | undefined {
   if (!event) return;
   if (event.type === "message.deleted")
     return { channelId: event.data.channel_id, id: event.data.message_id };
-  const updated = event.data.message;
+  const updated = textUpdate(event.data.message);
   return { channelId: updated.channelId, id: updated.id, updated };
 }
 type ChangeListener = (user: string, change?: ChatChange) => void;
@@ -277,6 +279,10 @@ export async function changeMessage(
       message.refine((x) => x.channelId === m.channelId && x.id === m.id),
       { params, body: { text } },
     ).catch(authError);
-    emitChange(user, { channelId: m.channelId, id: m.id, updated });
+    emitChange(user, {
+      channelId: m.channelId,
+      id: m.id,
+      updated: textUpdate(updated),
+    });
   }
 }

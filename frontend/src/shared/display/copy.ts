@@ -462,4 +462,5 @@ export const copy = {
     "4,000文字以内で入力してください。",
     "请输入不超过 4,000 个字符。",
   ],
+  "님이 들어왔어요": [" joined", "さんが参加しました", "已加入"],
 } as const satisfies Record<string, readonly [string, string, string]>;

@@ -566,7 +566,8 @@ function Timeline({
             return (
               <article key={m.id} className="chat-joined">
                 <p>
-                  <strong>{m.nickname}</strong>{t("님이 들어왔어요")}
+                  <strong>{m.nickname}</strong>
+                  {t("님이 들어왔어요")}
                   <MessageTime value={m.createdAt} />
                 </p>
                 {m.text && <Body text={m.text} names={names} user={user} />}

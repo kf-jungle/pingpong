@@ -45,3 +45,40 @@ test("미리보기 취소는 기기 설정과 입력을 유지하고 저장만 �
   fireEvent.click(screen.getByText(/저장/));
   expect(localStorage.getItem(storageKey)).toBe("auto");
 });
+
+test("저장할 수 없는 기기는 현재 실행에만 선택을 적용하고 경고한다", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  render(
+    <DisplayProvider>
+      <DisplaySelect />
+    </DisplayProvider>,
+  );
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+  fireEvent.click(screen.getByText(/Save/));
+  expect(screen.getByRole("status").textContent).toBe(
+    translate("en", "기기에 저장할 수 없어 이번에만 적용했어요."),
+  );
+  expect(document.documentElement.lang).toBe("en");
+  expect(localStorage.getItem(storageKey)).toBeNull();
+});
+
+test("기기 언어 변경은 자동 선택일 때만 반영한다", () => {
+  const device = vi
+    .spyOn(navigator, "language", "get")
+    .mockReturnValue("ko-KR");
+  render(
+    <DisplayProvider>
+      <DisplaySelect />
+    </DisplayProvider>,
+  );
+  device.mockReturnValue("ja");
+  fireEvent(window, new Event("languagechange"));
+  expect(document.documentElement.lang).toBe("ja");
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+  fireEvent.click(screen.getByText(/Save/));
+  device.mockReturnValue("zh");
+  fireEvent(window, new Event("languagechange"));
+  expect(document.documentElement.lang).toBe("en");
+});

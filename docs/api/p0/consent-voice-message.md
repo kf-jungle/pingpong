@@ -366,6 +366,13 @@ PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위�
 
 ## 반응과 고정
 
+모든 동작에 채널 열람 권한이 필요하다. 읽기 전용 공지에서도 반응을 바꿀 수 있다. 차단된 1:1 DM에서는 두 사람 모두 기존 내 반응 취소와 고정 해제만 할 수 있다. 권한이 없으면 403, 없는 글·삭제된 글은 404, 지원하지 않는 이모지는 422다. 허용 목록은 👍 👎 ❤️ 😂 😢 ✅이고 ❤는 ❤️로 처리한다. 같은 글에 다른 종류도 추가할 수 있다.
+
+### GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji}
+
+R149. URL 인코딩한 이모지에 반응한 사용자를 등록순으로 읽는다. 선택 쿼리 `limit`은 1~100(기본 50), `after`는 직전 마지막 항목의 cursor(첫 요청 생략)다. 200 응답은 items와 more를 포함한다. [참여자 예시](../../../contracts/chat/reaction-people.response.json)
+
+
 ### PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji}
 
 이모지 반응 추가. 인증: Channel
@@ -415,37 +422,12 @@ PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위�
 
 | 필드 | 타입 | 항상 포함 | 설명 | 구분 |
 |---|---|---|---|---|
-| `items` | `Message` 배열 | O | 고정한 메시지. 없으면 빈 배열 | 제안 |
+| `items` | `Message` 배열 | O | 최신 고정순, 최대 10건 | 명세 |
+| `can_pin` | boolean | O | 고정 가능 | 명세 |
+| `can_unpin` | boolean | O | 해제 가능 | 명세 |
+| `can_react` | boolean | O | 반응 추가 가능 | 명세 |
 
-```json
-{
-  "items": [
-    {
-      "message_id": "m_1",
-      "channel_id": "c_1",
-      "author": {
-        "user_id": "u_1",
-        "nickname": "민수"
-      },
-      "text": "9시에 모여요 <@u_2>",
-      "lang": "ko",
-      "reply_to_id": null,
-      "thread_root_id": null,
-      "files": [],
-      "reactions": [
-        {
-          "emoji": "👍",
-          "count": 2,
-          "mine": true
-        }
-      ],
-      "pinned": true,
-      "edited_at": null,
-      "created_at": "2026-12-30T12:00:00Z"
-    }
-  ]
-}
-```
+[고정 목록 예시](../../../contracts/chat/pins.response.json)
 
 **실패**
 
@@ -455,7 +437,9 @@ PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위�
 
 ### PUT /channels/{channel_id}/messages/{message_id}/pin
 
-메시지 고정. 인증: Owner/DM 참여자
+메시지 고정. 인증: Owner/고정 권한/DM 참여자
+
+일반 글과 초대만 고정한다. 같은 상태를 재요청하면 204이며 알림을 추가하지 않는다. 11번째 새 고정은 409 PIN_LIMIT_REACHED로 거절한다. 고정 알림은 채팅 이력에 저장하며 W16으로 전달한다. 해제 시 해당 알림만 해제 상태로 바꾸고 다시 고정하면 새 알림을 남긴다. 원문을 삭제하면 연결된 알림과 반응을 제거한다.
 
 **성공**
 
@@ -474,7 +458,7 @@ PP-41에서 본문은 공백 외 문자를 포함해 최대 4,000 UTF-16 단위�
 
 ### DELETE /channels/{channel_id}/messages/{message_id}/pin
 
-메시지 고정 해제. 인증: Owner/DM 참여자
+메시지 고정 해제. 인증: Owner/고정 권한/DM 참여자
 
 **성공**
 

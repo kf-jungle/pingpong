@@ -49,7 +49,7 @@ export function people(
   signal: AbortSignal,
 ) {
   return chatApi(
-    "R143",
+    "R149",
     z.object({
       items: z.array(
         z

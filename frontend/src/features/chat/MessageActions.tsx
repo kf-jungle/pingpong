@@ -51,11 +51,16 @@ export function MessageActions({
     const dismiss = (e: Event) => {
       if (!button.parentElement?.contains(e.target as Node)) setMode(null);
     };
+    // 메뉴를 열기 직전에 발생한 스크롤 이벤트가 늦게 도착할 수 있다.
+    const openedAt = list.scrollTop;
+    const onScroll = () => {
+      if (list.scrollTop !== openedAt) setMode(null);
+    };
     document.addEventListener("pointerdown", dismiss);
-    list.addEventListener("scroll", dismiss);
+    list.addEventListener("scroll", onScroll);
     return () => {
       document.removeEventListener("pointerdown", dismiss);
-      list.removeEventListener("scroll", dismiss);
+      list.removeEventListener("scroll", onScroll);
     };
   }, [mode]);
   const editing = mode === "edit";

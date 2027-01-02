@@ -276,6 +276,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 - 다른 글처럼 순번을 받고 R079로 다시 조회한다. 채널을 읽을 수 있는 멤버만 받는다.
 - 화면은 "하루님이 들어왔어요"와 환영 문구를 보여 준다. 문구에 멘션 모양이 있어도 W17을 보내지 않고, 웹은 알림을 띄우지 않는다.
 - 일반 글이 아니므로 R081로 고치거나 R082로 지울 수 없다. 404 `NOT_FOUND`로 거절한다.
+- 반응을 추가하거나 취소할 수 있다. 고정은 403으로 거절한다.
 - 나갔다가 다시 들어오면 새로 보낸다.
 
 <a id="message"></a>
@@ -286,7 +287,7 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 |---|---|---|---|---|
 | `message_id` | string | 필수 | 소희 | 서버에서 저장 시 발급. 재시도 때 재발급 금지 |
 | `channel_seq` | string | 필수 | 소희 | 채널 안에서 커밋 순서를 나타내는 양의 정수 문자열 |
-| `message_type` | string | 조건 | 소희·상철 | `ROOM_INVITE` 또는 [`MEMBER_JOINED`](#member-joined). 일반 글은 생략한다. |
+| `message_type` | string | 조건 | 소희·상철 | `ROOM_INVITE`, `PIN_NOTICE` 또는 [`MEMBER_JOINED`](#member-joined). 일반 글은 생략한다. |
 | `room_invite` | [room_invite](#invite-fields) | 조건 | 소희 | `ROOM_INVITE`일 때만 포함한다. [최신 상태는 별도로 확인한다](#room-invite). |
 | `channel_id` | string | 필수 | 상철·지호 | 상철의 채널 또는 지호의 DM에서 받은 값 |
 | `author` | [author](#author) | 필수 | 소희 | 인증된 발신자의 공개 정보만 조립 |
@@ -296,6 +297,8 @@ PP-41의 서버 텍스트·공지 채널과 1:1 DM은 채널별 순번을 10진 
 | `thread_root_id` | string 또는 null | 필수 | 소희 | 스레드가 아니면 `null` |
 | `files` | [file](#file)[] | 필수 | 영민 | 확인한 첨부만 포함. 없으면 `[]` |
 | `reactions` | [reaction](#reaction)[] | 필수 | 소희 | 없으면 `[]` |
+| `pin_notice` | object | 조건 | 소희 | 고정 이력은 원문의 target_id, target_seq(문자열), released(해제 여부)를 포함한다. text는 빈 문자열이고 author는 고정한 사람이다. |
+| `reaction_version` | integer | 조건 | 소희 | 글별 반응 변경 순번. 최초 0은 생략한다. |
 | `pinned` | boolean | 필수 | 소희 | 고정 여부 |
 | `edited_at` | string 또는 null | 필수 | 소희 | 수정 전에는 `null`, 수정 후 UTC |
 | `created_at` | string | 필수 | 소희 | 서버가 저장한 UTC 시각 |
