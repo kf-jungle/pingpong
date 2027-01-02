@@ -1,10 +1,4 @@
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type SyntheticEvent,
-} from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RequiredField } from "../room/formFields";
 import { entryOutcomeUnknown } from "../room/roomApi";
@@ -72,12 +66,11 @@ export function NameDialog({
   });
   const busy = save.isPending || save.isSuccess;
   // 저장하는 동안 닫고 다시 만들면 같은 것이 두 개 생긴다. 요청은 10초 안에 끝난다.
-  const leave = (event?: SyntheticEvent) => {
-    if (sent.current) event?.preventDefault();
-    else close();
+  const leave = () => {
+    if (!sent.current) close();
   };
   return (
-    <RoomDialog title={title} close={leave}>
+    <RoomDialog title={title} close={leave} pending={busy}>
       <div className="room-page room-create">
         <form
           className={accept ? "room-card channel-delete" : "room-card"}

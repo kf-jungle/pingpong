@@ -2,6 +2,7 @@ package com.pingpong.api.member;
 
 import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
+import com.pingpong.api.profile.Presence;
 import com.pingpong.api.room.ChannelCalls;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +15,7 @@ class ServerMemberService {
 
     private final ServerAccess access;
     private final ChannelCalls calls;
+    private final Presence presence;
 
     private final MessageModeration moderation;
 
@@ -21,9 +23,11 @@ class ServerMemberService {
             JdbcClient jdbc,
             ServerAccess access,
             ChannelCalls calls,
+            Presence presence,
             MessageModeration moderation) {
         this.moderation = moderation;
         this.access = access;
+        this.presence = presence;
         this.jdbc = jdbc;
         this.calls = calls;
     }
@@ -40,7 +44,10 @@ class ServerMemberService {
                                 """
                                 SELECT a.server_name, a.owner, m.user_id, u.nickname, u.tag, coalesce(m.role_ids, ARRAY[]::text[]) AS role_ids,
                                        CASE WHEN m.owner THEN 'owner' WHEN m.administrator THEN 'admin'
-                                            ELSE 'member' END AS role
+                                            ELSE 'member' END AS role,
+                                       EXISTS (SELECT 1 FROM user_blocks b
+                                           WHERE (b.blocker_id = :actor AND b.blocked_id = m.user_id)
+                                              OR (b.blocker_id = m.user_id AND b.blocked_id = :actor)) AS blocked
                                 FROM server_member_access a
                                 JOIN server_management_access m ON m.server_id = a.server_id
                                 JOIN users u ON u.user_id = m.user_id
@@ -64,8 +71,11 @@ class ServerMemberService {
                                                                 rs.getString("user_id")),
                                                 List.of(
                                                         (String[])
-                                                                rs.getArray("role_ids")
-                                                                        .getArray()))))
+                                                                rs.getArray("role_ids").getArray()),
+                                                // 차단한 사이에는 접속 여부를 알리지 않는다.
+                                                rs.getBoolean("blocked")
+                                                        ? Presence.OFFLINE
+                                                        : presence.of(rs.getString("user_id")))))
                         .list();
         if (rows.isEmpty()) {
             throw new ApiException(ErrorCode.FORBIDDEN);

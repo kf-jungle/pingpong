@@ -551,7 +551,7 @@ class RoomEntryTests {
                         participant);
         assertThat(row)
                 .containsEntry("action", "SPEAK")
-                .containsEntry("notice_version", guest ? "room-entry-v5" : null)
+                .containsEntry("notice_version", guest ? "room-entry-v6" : null)
                 .containsEntry("terms_accepted", guest ? true : null)
                 .containsEntry("terms_checked", null)
                 .containsEntry("ai_checked", null)
@@ -616,7 +616,7 @@ class RoomEntryTests {
                                 """,
                                 joined.required("room_id").asString(),
                                 participant))
-                .containsEntry("notice_version", "room-entry-v5")
+                .containsEntry("notice_version", "room-entry-v6")
                 .containsEntry("terms_accepted", true)
                 .containsEntry("voice_sample", true)
                 .containsEntry("transcript", true);
@@ -775,6 +775,12 @@ class RoomEntryTests {
         var claims = json.readTree(Base64.getUrlDecoder().decode(jwt[1]));
         assertThat(claims.required("sub").asString()).isEqualTo(participant);
         assertThat(claims.required("video").required("room").asString()).isEqualTo(roomId);
+        // 워커의 질문에 답할 데이터 전송을 연다.
+        assertThat(claims.required("video").required("canPublishData").asBoolean()).isTrue();
+        // 게스트도 화면과 소리를 공유할 수 있고 카메라는 아직 보낼 수 없다.
+        assertThat(claims.required("video").required("canPublishSources").valueStream())
+                .extracting(source -> source.asString())
+                .containsExactlyInAnyOrder("microphone", "screen_share", "screen_share_audio");
     }
 
     @ParameterizedTest

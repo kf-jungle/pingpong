@@ -1,3 +1,4 @@
+import dm from "../../contracts/dm/create.response.json" with { type: "json" };
 import direct from "../../contracts/websocket/direct-message.created.json" with { type: "json" };
 import invitation from "../../contracts/websocket/room-invite.created.json" with { type: "json" };
 import { test, expect, type WebSocketRoute } from "@playwright/test";
@@ -14,6 +15,15 @@ test.beforeEach(async ({ context }) => {
   );
   await context.route("**/api/v1/room-sessions/current", (route) =>
     route.fulfill({ status: 204 }),
+  );
+  await context.route("**/api/v1/blocks", (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+  await context.route("**/api/v1/dms", (route) =>
+    route.fulfill({ json: { items: [], next_before: null } }),
+  );
+  await context.route("**/api/v1/dms/dm_41", (route) =>
+    route.fulfill({ json: { ...dm, channel_id: "dm_41" } }),
   );
 });
 

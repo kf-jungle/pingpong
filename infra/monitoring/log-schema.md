@@ -16,6 +16,7 @@
 
 - `utterance`는 말끝 감지와 STT, `synthesis`는 언어별 번역과 TTS, `delivery`는 청자별 큐와 송출이다. `*_at_ms`는 워커에서 발화 종료를 기준으로 잰 상대 시각이다. 인식과 번역은 [말끝이 확인되기 전에 미리 시작](../../ai-worker/interpretation/design.md)하므로 `stt_start_at_ms`가 `endpoint_at_ms`보다 작을 수 있다. 첫 프레임 수락은 LiveKit SDK까지 확인한 값이다. 기기 재생은 별도 시험이 필요하다.
 - [조회 도구](logs.py)는 시작·종료 쌍이 있는 표본만 사용한다. STT와 번역 소요 시간, 합성 시작부터 첫 조각까지, 합성을 맡긴 때부터 재생 준비까지, 큐 대기, 발화 종료부터 첫 프레임 수락까지 각각 n과 p95를 계산한다. 실패까지 측정된 시간도 포함한다. 여러 구간을 합산하지 않는다.
+- `utterance`의 `action`, `is_urgent`, `is_cancel`은 말끝이 확인된 뒤의 [긴급·취소 판별](../../docs/features/PP-43.md) 결과이고 `directive_ms`는 판별에 걸린 시간이다. 표시는 켜짐 1, 꺼짐 0이다. `synthesis`의 `is_urgent`는 번역을 시작할 때의 값이고, `active_translations`는 그때 이 방에서 진행 중인 번역 수로 자신도 센다. 긴급한 말의 번역이 밀리는지는 두 값으로 묶어 비교한다.
 - 방별 통계는 [DB](../../docs/features/operations.md#observability), 원인 추적은 이 로그로 본다. 겹치는 값은 한 번만 재서 함께 쓴다.
 
 | DB `quality.recorded` | 이 로그 | 관계 |

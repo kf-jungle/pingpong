@@ -33,7 +33,7 @@
 | ID | 협의할 사람 | 관련 연결 | 확인할 질문 | 흐름 |
 |---|---|---|---|
 | A1 | 소희·영민·지호 | [E01](../agreements/README.md#e01) · [E08](../agreements/README.md#e08) · [V15](../agreements/README.md#v15) | T1 · 등록과 철회가 겹치면 어디서 최종 권한을 검사할까? | [입장](entry.md#a1) |
-| B2 | 상철·지호·영민 | [V03](../agreements/README.md#v03) · [V07](../agreements/README.md#v07) · [V12](../agreements/README.md#v12) | T2 · 영민의 긴급·취소 판별 기준과 재생 중단 범위를 어디까지 적용할까? | [취소](speech.md#b2) |
+| B2 | 상철·지호·영민 | [V03](../agreements/README.md#v03) · [V07](../agreements/README.md#v07) · [V12](../agreements/README.md#v12) | T2 · 긴급한 말은 어느 대기까지 앞설까? | [취소](speech.md#b2) |
 | B3 | 네 명 | [V05](../agreements/README.md#v05) · [V06](../agreements/README.md#v06) · [V17](../agreements/README.md#v17) | T2 · 저장한 용어가 아직 워커에 없으면 무엇을 표시할까? | [용어집](terms.md#b3) |
 | D2 | 네 명 | [N01](../agreements/README.md#n01) · [N02](../agreements/README.md#n02) · [N03](../agreements/README.md#n03) | T1 · QA에서 써 본 뒤에도 명령하는 원음을 막지 않고 둘까? | [명령](../features/permissions.md#d2) |
 

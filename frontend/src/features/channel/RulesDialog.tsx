@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from "react";
+import { useState } from "react";
 import { RoomDialog } from "../room/RoomDialog";
 import { publicJoinError, type PublicServer } from "./publicServerApi";
 import { RulesConsent } from "./RulesConsent";
@@ -26,13 +26,8 @@ export function RulesDialog({
   // 동의한 규칙의 번호. 그사이 규칙이 바뀌면 번호가 달라져 다시 동의해야 한다.
   const [agreed, setAgreed] = useState<number>();
   const ready = agreed === server.rulesVersion;
-  // 들어가는 동안 닫으면 결과를 볼 수 없다.
-  const leave = (event?: SyntheticEvent) => {
-    if (busy) event?.preventDefault();
-    else close();
-  };
   return (
-    <RoomDialog title={server.name} close={leave}>
+    <RoomDialog title={server.name} close={close} pending={busy}>
       <div className="server-join">
         <RulesConsent
           rules={rules}

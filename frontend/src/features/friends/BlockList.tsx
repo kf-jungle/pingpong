@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { dmError } from "../dm/dmApi";
+import { RoomAvatar } from "../room/RoomAvatar";
+import { useBlocks, useSetBlocked } from "./blockApi";
+import "./friends.css";
+
+export function BlockList() {
+  const blocks = useBlocks();
+  const unblock = useSetBlocked(false);
+  const [search, setSearch] = useState("");
+  const filter = search.trim().toLowerCase();
+  const people = blocks.data?.items.filter((person) =>
+    (person.nickname + "#" + person.tag).toLowerCase().includes(filter),
+  );
+  return (
+    <div className="pg-s web-content friend-panel">
+      <nav className="fb" aria-label="관련 화면">
+        <Link className="btn" to="/screens/friends">
+          친구 목록
+        </Link>
+      </nav>
+      <div className="fb">
+        <input
+          type="search"
+          className="rev-input"
+          aria-label="차단한 사용자 검색"
+          placeholder="닉네임 또는 식별번호 검색"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      {unblock.isError && (
+        <p role="alert">
+          {dmError(unblock.error)}{" "}
+          <button
+            className="btn"
+            onClick={() => unblock.mutate(unblock.variables)}
+          >
+            다시 시도
+          </button>
+        </p>
+      )}
+      {blocks.isPending && <p role="status">목록을 불러오고 있어요.</p>}
+      {blocks.isError && (
+        <p role="alert">
+          차단 목록을 불러오지 못했어요.{" "}
+          <button
+            className="btn"
+            disabled={blocks.isFetching}
+            onClick={() => void blocks.refetch()}
+          >
+            다시 시도
+          </button>
+        </p>
+      )}
+      {people && !people.length && (
+        <p className="web-empty">
+          {filter ? "검색 결과가 없어요." : "차단한 사용자가 없어요."}
+        </p>
+      )}
+      <ul>
+        {people?.map((person) => (
+          <li className="friend-row" key={person.userId}>
+            <RoomAvatar nickname={person.nickname} />
+            <div>
+              <strong>{person.nickname}</strong>{" "}
+              <span className="mut">#{person.tag}</span>
+            </div>
+            <button
+              className="btn"
+              disabled={unblock.isPending}
+              onClick={() => unblock.mutate(person.userId)}
+            >
+              차단 해제
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

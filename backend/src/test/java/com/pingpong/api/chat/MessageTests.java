@@ -96,7 +96,9 @@ class MessageTests {
         http.shutdownNow();
         ids.forEach(sessions::deleteById);
         tx.executeWithoutResult(status -> {
-            db.sql("DELETE FROM channels WHERE server_id='s_41' OR channel_id='dm_41'").update();
+            db.sql(
+                            "DELETE FROM channels WHERE server_id='s_41' OR channel_id IN ('dm_41','group_41')")
+                    .update();
             db.sql("DELETE FROM server_members WHERE server_id='s_41'").update();
             db.sql("DELETE FROM servers WHERE server_id='s_41'").update();
             db.sql("DELETE FROM users WHERE user_id IN ('u_a','u_b','u_out')").update();
@@ -269,7 +271,9 @@ class MessageTests {
                                     @Override
                                     public CompletionStage<?> onText(
                                             WebSocket ws, CharSequence data, boolean last) {
-                                        received.add(data.toString());
+                                        // 접속하면 활동 상태도 같은 소켓으로 온다. 여기서는 메시지만 본다.
+                                        if (!data.toString().contains("presence.updated"))
+                                            received.add(data.toString());
                                         ws.request(1);
                                         return null;
                                     }
@@ -667,6 +671,91 @@ class MessageTests {
         when(dm.peerIfAllowed("u_b", "dm_41", ChannelPermission.READ)).thenReturn(Optional.empty());
         call(b, "dm_41", null, 403);
         assertThatThrownBy(() -> invites.send(cmd)).hasMessage("CANNOT_MESSAGE");
+    }
+
+    private void dm(String cookie, String method, String path, String body) throws Exception {
+        var request =
+                HttpRequest.newBuilder(
+                                URI.create(
+                                        "http://127.0.0.1:" + port + "/api/v1/dms/group_41" + path))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Cookie", "SESSION=" + cookie)
+                        .header("Content-Type", "application/json")
+                        .method(method, HttpRequest.BodyPublishers.ofString(body))
+                        .build();
+        assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() / 100)
+                .isEqualTo(2);
+    }
+
+    private JsonNode next(LinkedBlockingQueue<String> events) throws Exception {
+        var event = events.poll(5, TimeUnit.SECONDS);
+        assertThat(event).isNotNull();
+        return json.readTree(event);
+    }
+
+    @Test
+    @DisplayName("그룹 글은 그때의 참여자 모두에게 한 번씩 가고 추가와 나가기를 바로 따른다")
+    void groupText() throws Exception {
+        db.sql("INSERT INTO channels(channel_id,type) VALUES ('group_41','group')").update();
+        db.sql(
+                        "INSERT INTO dm_members(channel_id,user_id) VALUES ('group_41','u_a'),('group_41','u_b')")
+                .update();
+        var left = new LinkedBlockingQueue<String>();
+        var right = new LinkedBlockingQueue<String>();
+        var third = new LinkedBlockingQueue<String>();
+        var sockets = List.of(subscribe(a, left), subscribe(b, right), subscribe(out, third));
+        var updated =
+                json.readTree(
+                        java.nio.file.Files.readString(
+                                        java.nio.file.Path.of(
+                                                "../contracts/websocket/dm.updated.json"))
+                                .replace("c_9", "group_41"));
+        try {
+            call(out, "group_41", null, 403);
+            call(out, "group_41", input("probe", "확인"), 403);
+            var body = input("group", "넷이서 시작할까요?");
+            var saved = call(a, "group_41", body, 201);
+            assertThat(call(a, "group_41", body, 200)).isEqualTo(saved);
+            var expected =
+                    json.readTree(
+                            java.nio.file.Files.readString(
+                                            java.nio.file.Path.of(
+                                                    "../contracts/websocket/group-message.created.json"))
+                                    .replace("\"m_42\"", saved.get("message_id").toString())
+                                    .replace(
+                                            "2027-01-02T02:30:00Z",
+                                            saved.get("created_at").asString()));
+            assertThat(next(left)).isEqualTo(expected);
+            assertThat(next(right)).isEqualTo(expected);
+            assertThat(call(b, "group_41", null, 200).get("direct_can_write").asBoolean()).isTrue();
+            assertThatThrownBy(() ->
+                            invites.send(invitation("group_41", UUID.randomUUID(), "inv_group")))
+                    .hasMessage("CANNOT_MESSAGE");
+
+            dm(b, "POST", "/members", "{\"user_ids\":[\"u_out\"]}");
+            for (var events : List.of(left, right, third))
+                assertThat(next(events)).isEqualTo(updated);
+            assertThat(call(out, "group_41", null, 200).at("/items/0")).isEqualTo(saved);
+
+            dm(b, "DELETE", "/members/me", "");
+            for (var events : List.of(left, right, third))
+                assertThat(next(events)).isEqualTo(updated);
+            // 멘션 모양의 글에도 멘션 이벤트를 따로 보내지 않는다.
+            var after = call(out, "group_41", input("after", "나간 뒤 <@u_a> <@u_b>"), 201);
+            for (var events : List.of(left, third)) {
+                assertThat(next(events).at("/data/message")).isEqualTo(after);
+            }
+            call(b, "group_41", null, 403);
+            call(b, "group_41", input("left", "나간 사람"), 403);
+
+            dm(a, "PATCH", "", "{\"name\":\"주말\"}");
+            for (var events : List.of(left, third)) assertThat(next(events)).isEqualTo(updated);
+            assertThat(right.poll(500, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(left).isEmpty();
+            assertThat(third).isEmpty();
+        } finally {
+            sockets.forEach(WebSocket::abort);
+        }
     }
 
     @Test

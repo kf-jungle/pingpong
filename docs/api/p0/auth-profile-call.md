@@ -131,7 +131,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
 | `auto_voice` | boolean | X | [통화 중 목소리 자동 등록과 계정 저장](../voice-sample.md#가입-및-입장-시-선택)에 동의하면 true, 생략하면 꺼짐 | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v5` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-v6` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/google-signup.request.json)
 
@@ -143,7 +143,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-v5"
+  "notice_version": "account-v6"
 }
 ```
 
@@ -301,7 +301,7 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `terms_accepted` | boolean | O | 이용약관 동의. 반드시 `true` | 현재 구현 |
 | `ai_processing` | boolean | O | 음성 사용 및 AI 통역 처리 동의. 반드시 `true` | 현재 구현 |
 | `auto_voice` | boolean | X | [통화 중 목소리 자동 등록과 계정 저장](../voice-sample.md#가입-및-입장-시-선택)에 동의하면 true, 생략하면 꺼짐 | 현재 구현 |
-| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v4` | 현재 구현 |
+| `notice_version` | string | O | 가입 안내 버전. 지금은 `account-email-v5` | 현재 구현 |
 
 [공용 예시](../../../contracts/account/email-signup.request.json)
 
@@ -314,7 +314,7 @@ Google 가입 완료. 인증: 가입 대기 세션
   "listen_lang": "ko",
   "terms_accepted": true,
   "ai_processing": true,
-  "notice_version": "account-email-v4"
+  "notice_version": "account-email-v5"
 }
 ```
 
@@ -470,7 +470,8 @@ Google 가입 완료. 인증: 가입 대기 세션
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }
 ```
 
@@ -501,11 +502,11 @@ Google 가입 완료. 인증: 가입 대기 세션
 | `nickname` | string | X | 새 닉네임. 앞뒤 공백을 뺀 1~20자. 식별번호는 그대로 | 현재 구현 |
 | `speak_lang` | string | X | 발화 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
 | `listen_lang` | string | X | 수신 언어. `ko`, `en`, `ja`, `zh` | 현재 구현 |
-| `expected_user_id` | string | X | 방 입장 동의 화면을 연 회원 ID. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
+| `expected_user_id` | string | X | 화면에 보이는 회원 ID. 웹은 방 입장 동의와 활동 상태 변경에 보낸다. 현재 로그인한 회원과 다르면 변경을 모두 거부한다 | 현재 구현 |
 | `ai_processing` | boolean | X | AI 음성 처리 동의. `false`면 모든 기기의 참여 중인 방에서 퇴장시킨 뒤 응답. 퇴장에 실패하면 동의도 바꾸지 않는다 | 현재 구현 |
-| `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v5`만 받는다 | 현재 구현 |
+| `notice_version` | string | X | 동의할 때 본 안내의 버전. `ai_processing`이 `true`면 필수이며 지금은 `account-v6`만 받는다 | 현재 구현 |
 | `avatar_file_id` | string 또는 null | X | `POST /files`로 올린 이미지의 `file_id`. `null`이면 사진 삭제. 아직 지원하지 않아 보내면 422 | 제안 |
-| `status` | string | X | 활동 상태. 값 목록은 미정. 아직 지원하지 않아 보내면 422 | 명세 |
+| `status` | string | X | 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). `offline`이면 접속해 있어도 오프라인으로 보인다 | 현재 구현 |
 
 ```json
 {
@@ -527,7 +528,8 @@ Google 가입 완료. 인증: 가입 대기 세션
   "email": "user@example.com",
   "speak_lang": "ko",
   "listen_lang": "en",
-  "ai_processing": true
+  "ai_processing": true,
+  "status": "online"
 }
 ```
 
@@ -538,13 +540,13 @@ Google 가입 완료. 인증: 가입 대기 세션
 | 401 | `LOGIN_REQUIRED` | 로그인하지 않았거나 세션이 만료됨 |
 | 403 | `FORBIDDEN` | `expected_user_id`와 로그인한 회원이 다름 |
 | 409 | `NICKNAME_TAKEN` | 새 닉네임과 내 식별번호의 조합을 이미 쓰고 있음 |
-| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, `avatar_file_id`나 `status`를 보냄 |
+| 422 | `INVALID_REQUEST` | 닉네임 규칙 위반, 지원하지 않는 언어, 지금 안내의 버전 없이 AI 처리에 동의함, 목록에 없는 `status`, `avatar_file_id`를 보냄 |
 
 **참고**
 
 - 바꿀 필드만 보낸다.
 - 언어를 바꿔도 이미 들어간 방의 언어는 그대로다. 다음 입장 화면의 처음 값으로 쓴다.
-- 활동 상태를 지원하면 친구와 같은 서버 멤버에게 WebSocket `presence.updated`를 보낸다.
+- 보이는 활동 상태가 바뀌면 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기에 WebSocket `presence.updated`를 보낸다.
 
 ### PUT /me/password
 
@@ -689,6 +691,19 @@ LiveKit 토큰 재발급. 인증: Participant
 | `directions[].skipped` | integer | O | 아무 소리도 내보내지 않은 발화 수 | 제안 |
 | `directions[].worker_latency_p50_ms` | integer 또는 null | O | 말끝부터 워커가 통역음을 내보낸 때까지의 중앙값(P50, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
 | `directions[].worker_latency_p95_ms` | integer 또는 null | O | 같은 시간의 95번째 백분위수(P95, 밀리초). 측정한 발화가 없으면 `null` | 제안 |
+| `directions[].playback` | object 또는 null | O | 듣는 사람의 기기에서 잰 결과. 통역음을 내보낸 기록이 없으면 `null`. 이 필드를 추가하기 전의 서버는 보내지 않음 | 제안 |
+| `directions[].playback.measured_count` | integer | O | 첫 통역음까지의 시간을 잰 횟수 | 제안 |
+| `directions[].playback.first_sound_p50_ms`, `first_sound_p95_ms` | integer 또는 null | O | 말한 사람의 기기에서 말이 끝난 때부터 듣는 사람의 기기에서 첫 통역음이 들린 때까지의 중앙값과 95번째 백분위수(밀리초). 잰 기록이 없으면 `null` | 제안 |
+| `directions[].playback.first_sound_p95_confirmed` | boolean | O | `first_sound_p95_ms`를 믿을 수 있는지. 잰 횟수가 20보다 적거나 재지 못한 말이 5%를 넘으면 `false` | 제안 |
+| `directions[].playback.completed_count` | integer | O | 통역음이 끝까지 들린 시간을 잰 횟수. `measured_count`에 포함됨 | 제안 |
+| `directions[].playback.completed_p50_ms`, `completed_p95_ms` | integer 또는 null | O | 말이 끝난 때부터 통역음이 끝까지 들린 때까지의 중앙값과 95번째 백분위수(밀리초). 잰 기록이 없으면 `null` | 제안 |
+| `directions[].playback.completed_p95_confirmed` | boolean | O | `completed_p95_ms`를 믿을 수 있는지. 첫 소리만 잰 말도 재지 못한 말로 셈 | 제안 |
+| `directions[].playback.not_played` | integer | O | 기기에서 소리가 나지 않은 횟수(듣기 끔, 자동 재생 차단, 도중에 취소 등) | 제안 |
+| `directions[].playback.unreported` | integer | O | 기기가 답하지 않은 횟수 | 제안 |
+| `directions[].playback.clock_unsynced` | integer | O | 기기 시계의 오차가 커서 계산하지 않은 횟수 | 제안 |
+| `directions[].playback.unmatched` | integer | O | 앞말과 이어져 어느 말의 소리인지 정할 수 없는 횟수 | 제안 |
+| `directions[].playback.speech_end_unknown` | integer | O | 말한 사람의 기기에서 말이 끝난 때를 모르는 횟수 | 제안 |
+| `directions[].playback.forced_end` | integer | O | 너무 길어 중간에 나눠 통역한 횟수 | 제안 |
 
 ```json
 {
@@ -702,7 +717,23 @@ LiveKit 토큰 재발급. 인증: Participant
       "live": 0,
       "skipped": 1,
       "worker_latency_p50_ms": 1142,
-      "worker_latency_p95_ms": 1730
+      "worker_latency_p95_ms": 1730,
+      "playback": {
+        "measured_count": 34,
+        "first_sound_p50_ms": 1290,
+        "first_sound_p95_ms": 1880,
+        "first_sound_p95_confirmed": true,
+        "completed_count": 34,
+        "completed_p50_ms": 2610,
+        "completed_p95_ms": 4200,
+        "completed_p95_confirmed": true,
+        "not_played": 1,
+        "unreported": 1,
+        "clock_unsynced": 0,
+        "unmatched": 0,
+        "speech_end_unknown": 0,
+        "forced_end": 0
+      }
     }
   ]
 }
@@ -716,7 +747,9 @@ LiveKit 토큰 재발급. 인증: Participant
 
 **참고**
 
-- 워커가 통역음을 내보낸 때까지만 잰다. 청자 기기까지의 전송과 재생은 빠져 있어, 목표(첫 재생까지 P50 700ms, P95 1,000ms)를 지켰는지는 이 값만으로 판정하지 않는다.
+- `worker_latency_*`는 워커가 통역음을 내보낸 때까지만 잰다. 목표(첫 재생까지 P50 700ms, P95 1,000ms)는 `playback`의 `first_sound_*`로 판정한다.
+- `playback`은 발화와 듣는 사람마다 한 번씩, 어느 한 칸에만 센다. 값이 `null`이면 0초로 표시하지 않는다.
+- 재생 기록이 아직 오지 않은 말은 송출하고 1분이 지나야 `unreported`로 센다.
 - 이 방에 쌓인 기록 전체를 집계한다. 판마다 나누지 않는다.
 - 통역음을 내보낸 발화만 지연에 쓴다. 너무 길어 중간에 끊은 발화는 말끝이 아니므로 `interpreted`에는 세고 지연에서는 뺀다.
 - 예시 숫자는 형식 설명용이며 측정 결과가 아니다.

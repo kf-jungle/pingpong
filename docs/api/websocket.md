@@ -43,7 +43,7 @@
 }
 ```
 
-- 변경 요청은 REST로 보낸다. 브라우저 발신 이벤트는 `client.command_result`와 `agent.confirm`이다. §5의 재생 보고는 검토 중인 추가 제안이다.
+- 변경 요청은 REST로 보낸다. 브라우저 발신 이벤트는 `client.command_result`와 `agent.confirm`이다. 재생 시각은 이 연결로 보내지 않는다(§5).
 - 연결이 끊긴 동안 이벤트를 재전송하지 않는다. 재연결 후 `GET /rooms/{room_id}`로 상태를 복원한다. REST §13의 `interpretation_status`와 `voice_clone_status`는 사용자 설정과 분리한 응답 제안이다.
 - 음성과 자막은 WebSocket이 아니라 LiveKit으로 전송 (**AI 인터페이스 명세서** 참고)
 - 방향 표기: S→C는 서버에서 브라우저로, C→S는 브라우저에서 서버로
@@ -190,7 +190,7 @@
 
 서버는 기본 15초마다 빈 WebSocket Ping을 보낸다. 세션 수명은 연장하지 않는다. 같은 로그인의 일일 세션 ID 변경은 기존 연결에 반영하고, 로그아웃·다른 기기에서의 비밀번호 변경 등으로 세션이 무효가 되면 다음 본문을 보내기 전에 연결을 닫는다.
 
-[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
+[1:1 DM 일반 글](../../contracts/websocket/direct-message.created.json)과 초대에는 `data.channel_type`이 `direct`로 표시된다. 발신자와 상대의 읽기 가능한 기기에 W12를 보내며, 서버 채널의 알림 대상 목록에 없는 글을 임의로 DM으로 분류하지 않는다. [그룹 DM 글](../../contracts/websocket/group-message.created.json)은 `group`이며 발송 직전의 참여자에게 보낸다. 그룹에서는 멘션 이벤트를 보내지 않는다. 기존 초대는 `ROOM_INVITE`로도 구분한다.
 
 1:1 DM 파티 초대는 [초대 메시지 예시](../../contracts/websocket/room-invite.created.json)와 같이 `message.created` 한 건으로 전달한다. 별도 친구 초대 이벤트와 멘션 이벤트는 발송하지 않는다. 방 이름을 멘션으로 해석하지 않는다. 권한 확인 및 코드 교환은 [초대 연동](general/chat.md#room-invite)을 따른다.
 
@@ -210,6 +210,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 채팅 | `reaction.updated` | 이모지 반응 추가·취소 | `channel_id`, `message_id`, `emoji`, `count` | 채널을 볼 수 있는 사람 |
 | 채팅 | `pin.updated` | 메시지 고정·해제 | `channel_id`, `message_id`, `pinned` | 채널을 볼 수 있는 사람 |
 | 채팅 | `mention.created` | 나를 멘션 | `channel_id`, `message_id`, `from_user`, `text` | 멘션된 사람 |
+| DM | `dm.updated` | 그룹 이름·참여자 변경 | `channel_id` | 그룹 참여자와 방금 나간 사람 |
 | 친구 | `friend.requested` | 친구 요청 도착 | `request_id`, `from_user` | 요청받은 사람 |
 | 친구 | `friend.updated` | 친구 수락·삭제 | `user`, `state` | 두 사람 |
 | 통화 | `call.incoming` | 전화 수신 | `room_id`, `from_user` | 받는 사람 |
@@ -217,11 +218,14 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 통화 | `call.ended` | 통화 종료 | `room_id`, `reason` | 두 사람 |
 | 서버 | `server.updated` | 채널·카테고리·멤버 변경 | `server_id` | 서버 멤버 |
 | 서버 | `voice.updated` | 음성 채널 인원·언어 변경 | `channel_id`, `participants`, `langs` | 서버 멤버 |
-| 상태 | `presence.updated` | 활동 상태 변경 | `user_id`, `status` | 친구, 같은 서버 멤버 |
+| 상태 | `presence.updated` | 보이는 활동 상태 변경 | `user_id`, `status` | 접속 중인 친구, 같은 서버 멤버, 본인의 모든 기기. 차단한 사이는 제외 |
 
 - `message`는 REST의 메시지 응답과 같은 형식
 - `server.updated`를 받으면 `GET /servers/{server_id}`로 다시 조회
+- `dm.updated`는 바뀐 내용을 싣지 않는다. 받으면 `GET /dms/{channel_id}`와 목록을 다시 조회한다. 나간 사람은 403을 받는다. [예시](../../contracts/websocket/dm.updated.json)
 - `friend.updated`의 `state`는 `added`, `removed`
+- `presence.updated`는 보이는 값이 바뀔 때만 보낸다. 마지막 `/ws/me` 연결이 끊기고 30초 안에 다시 연결되지 않으면 `offline`을 보낸다. 연결이 없던 동안의 변경은 다시 보내지 않으므로 연결할 때마다 목록을 다시 조회한다. 이미 조회하는 중이면 취소하고 새로 조회한다
+- 서버는 15초마다 핑을 보내고 세 번 연속 응답이 없는 `/ws/me` 연결을 닫는다. 브라우저는 핑에 자동으로 응답한다
 - `call.ended`의 `reason`은 `declined`(거절), `no_answer`(무응답), `hung_up`(끊음)
 
 **이벤트별 `data` 필드**
@@ -229,7 +233,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | 이벤트 | 필드 | 타입 | 필수 | 설명 | 구분 |
 |---|---|---|---|---|---|
 | `message.created` | `message` | `Message` | O | 새 메시지 | 명세 |
-| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 서버 채널이면 생략 | 명세 |
+| `message.created` | `channel_type` | string | 조건 | 1:1 DM이면 `direct`, 그룹 DM이면 `group`, 서버 채널이면 생략 | 명세 |
 | `message.updated` | `message` | `Message` | O | 수정된 메시지 | 명세 |
 | `message.deleted` | `channel_id` | string | O | 채널 또는 DM ID | 명세 |
 | `message.deleted` | `message_id` | string | O | 메시지 ID | 명세 |
@@ -244,6 +248,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `mention.created` | `message_id` | string | O | 메시지 ID | 명세 |
 | `mention.created` | `from_user` | object | O | 멘션한 사용자 | 명세 |
 | `mention.created` | `text` | string | X | 채널 READ 권한을 확인한 뒤 전달하는 메시지 본문. 구버전 생략 가능 | 제안 |
+| `dm.updated` | `channel_id` | string | O | 이름이나 참여자가 바뀐 그룹 DM ID | 제안 |
 | `friend.requested` | `request_id` | string | O | 친구 요청 ID | 명세 |
 | `friend.requested` | `from_user` | object | O | 요청을 보낸 사용자 | 명세 |
 | `friend.updated` | `user` | object | O | 상대 사용자 | 명세 |
@@ -258,7 +263,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 | `voice.updated` | `participants` | integer | O | 현재 인원수 | 명세 |
 | `voice.updated` | `langs` | string 배열 | O | 참여자들의 언어 | 명세 |
 | `presence.updated` | `user_id` | string | O | 사용자 ID | 명세 |
-| `presence.updated` | `status` | string | O | 활동 상태. `online` 외의 값은 미정 | 명세 |
+| `presence.updated` | `status` | string | O | 지금 보이는 활동 상태. `online`(온라인), `away`(자리 비움), `in_game`(게임 중), `offline`(오프라인). 모르는 값은 표시하지 않음. [예시](../../contracts/websocket/presence.updated.json) | 현재 구현 |
 
 `from_user`와 `user`의 필드
 
@@ -519,30 +524,7 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 
 ## 5. 재생 시각 보고 및 미결정 사항
 
-**설계 제안 · 음성 지연 측정**　청자 앱이 방 연결에서 `playback.started`를 C→S로 보낸다. 서버는 연결에서 청자를 식별하고 방·발화·청자별 첫 유효 보고만 집계한다. 예시는 협의용이다.
-
-| 필드 | 타입 | 필수 | 설명 | 구분 |
-|---|---|---|---|---|
-| `utterance_id` | string | O | 발화 ID | 명세(검토 중) |
-| `played_at` | string(UTC 시각) | O | 첫 통역음 재생을 시작한 시각(기기 시각) | 명세(검토 중) |
-| `clock_offset_ms` | integer | O | 보정량(밀리초). 서버 기준 시각에서 기기 시각을 뺀 값 | 명세(검토 중) |
-
-```json
-{
-  "type": "playback.started",
-  "data": {
-    "utterance_id": "u_1",
-    "played_at": "2026-12-24T03:00:00.750Z",
-    "clock_offset_ms": 10
-  }
-}
-```
-
-`played_at`은 첫 통역음 재생 시작 시각이다. 보정량은 서버 기준 시각에서 기기 시각을 뺀 값이다. 시간 보정이 검증되지 않은 표본은 지연 통계에서 분리한다. 재생 보고가 없으면 누락 후보로 기록하고 전송 실패와 구분한다.
-
-**자막 없는 재생 연결 제안**　워커가 자막 표시 여부와 무관하게 LiveKit DataChannel로 `utterance_id`, `track_sid`, `segment_seq`와 시작·취소 구분을 해당 청자에게 보낸다. 앱은 트랙의 발화 구간에 ID를 연결하고 실제 오디오 재생이 시작될 때만 보고한다. 제어 메시지 수신 시각은 재생 시각으로 쓰지 않는다. 음성과 제어 정보의 순서가 엇갈리면 임의로 매칭하지 않고 미확인으로 분리한다. 구간 경계 식별과 취소 신호의 도착 순서는 통합 시험에서 확인한다.
-
-이 제어 메시지의 필드 표는 **AI 인터페이스 명세서** 5장에 있다.
+**청자 기기의 첫 재생 시각은 방 WebSocket으로 보내지 않는다.** 워커가 LiveKit RPC로 묻고 브라우저가 답한다([형식](livekit-audio.md#playback-rpc)). 앱이 `playback.started`를 보내던 이전 제안은 2027-01-01에 대체됐다([이유](../features/PP-25.md#5-의사결정-변경-이력)).
 
 **임시방 연결 관리**
 
@@ -551,6 +533,5 @@ PP-114는 로그인 세션 쿠키로 연결하며 서버가 발송 직전에 세
 **미결정 사항**
 
 - 입장 전 완료된 복제 상태는 첫 방 조회로 동기화하는 방안을 검증한다. 늦은 이벤트와 조회 결과의 순서 처리 기준은 협의한다.
-- 재생 시각의 기기별 측정 지점, 시계 보정 검증 방식, 누락 판정 시간은 통합 시험에서 정한다.
 
 **2026.12.24 개정** · 변경 이력(팀 노션)

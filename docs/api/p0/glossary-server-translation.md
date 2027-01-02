@@ -612,7 +612,7 @@ P0 API 19개다.
 | `can_manage_channels` | boolean | O | 내가 `channels`에 있는 채널의 이름을 바꾸거나 지울 수 있는지. 소유자, 관리자, 채널 관리가 켜진 역할 | 현재 구현 |
 | `categories` | `Category` 배열 | O | 카테고리. 채널이 모두 가려졌으면 뺀다. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
 | `channels` | `Channel` 배열 | O | 내가 읽을 수 있는 채널. 만든 순서이며 없으면 빈 배열 | 현재 구현 |
-| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 아직 보내지 않는다 | 현재 구현 |
+| `members` | `User` 배열 | O | 멤버. 소유자가 먼저 나온다. `status`는 보내지 않는다. 활동 상태는 [멤버 목록](../rest.md#member-admin)에서 받는다 | 현재 구현 |
 | `onboarding` | `Onboarding` | O | [가입 규칙과 환영 글](../rest.md#server-onboarding) | 현재 구현 |
 
 ```json

@@ -331,6 +331,34 @@ test("규칙이 있는 서버는 동의해야 들어가고, 읽는 사이 바뀌
   ]);
 });
 
+test("서버에 들어가는 동안에는 규칙 창을 닫을 수 없다", async () => {
+  const [server] = contract("discover.response").items;
+  let finish!: (response: Response) => void;
+  answers["GET /discover/servers"] = () => Response.json({ items: [server] });
+  answers["POST /servers/s_2/join"] = () =>
+    new Promise((resolve) => (finish = resolve));
+  setup(explore, "u_5");
+  fireEvent.click(
+    await screen.findByRole("button", { name: server.name + " 참여하기" }),
+  );
+  const box = await screen.findByRole("dialog", { name: server.name });
+  const dialog = within(box);
+  fireEvent.click(dialog.getByRole("checkbox"));
+  fireEvent.click(dialog.getByRole("button", { name: "서버에 들어가기" }));
+  await dialog.findByText("들어가는 중…");
+
+  // 닫으면 들어갔는지 볼 수 없다. Esc는 브라우저가 cancel 이벤트로 알린다.
+  const esc = () => fireEvent(box, new Event("cancel", { cancelable: true }));
+  expect(esc()).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "닫기" }));
+  expect(screen.getByRole("dialog")).toBe(box);
+
+  finish(fail("INTERNAL_ERROR", 500)());
+  await dialog.findByRole("alert");
+  esc();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 test("규칙을 읽던 서버가 목록에서 빠졌다 돌아와도 규칙 창이 저절로 다시 열리지 않는다", async () => {
   const [server, other] = contract("discover.response").items;
   const list = (items: unknown[]) => () => Response.json({ items });
