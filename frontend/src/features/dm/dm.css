@@ -1,0 +1,163 @@
+/* 차단을 해제하면 바로 글을 쓴다. 안내가 입력창과 전송 단추를 가리지 않게 그 위에 둔다. */
+.pp-alert.dm-notice {
+  bottom: 112px;
+}
+.dm-list ul {
+  display: grid;
+  gap: 4px;
+}
+.dm-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.web .web-grid .dm-list li > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 9px;
+}
+.web .web-grid .dm-list li > a:hover {
+  background: var(--hv);
+}
+.dm-list li > a > span:not(.cr-avatar) {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.dm-list li > a > span > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dm-list li > a > span > span {
+  font-size: 14px;
+  color: var(--mu);
+}
+.dm-list time {
+  flex: none;
+}
+.web .dm-list > .btn,
+.web .dm-group > .btn {
+  align-self: start;
+}
+:is(.dm-list, .dm-group) [role="alert"] {
+  color: #b22235;
+}
+.web .web-grid .dm-group {
+  max-width: 600px;
+}
+.sy-tree .sy-item > .cr-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+/* 같은 목록을 전체 화면과 창에서 함께 쓴다. 창은 body에 그려져 화면의 색 변수를 받지 못한다. */
+.friend-picker {
+  display: grid;
+  gap: 10px;
+}
+.friend-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.friend-picker-head > span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.friend-picker ul,
+.dm-people {
+  display: grid;
+  gap: 2px;
+  max-height: min(360px, 44dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.friend-picker label,
+.dm-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.friend-picker label:has(input:enabled) {
+  cursor: pointer;
+}
+.friend-picker label:has(input:enabled):hover {
+  background: #f2f3f6;
+}
+.friend-picker label:has(input:disabled) {
+  opacity: 0.55;
+}
+.friend-picker input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: #6100ff;
+}
+.dm-form {
+  display: grid;
+  gap: 16px;
+}
+.dm-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.cr-dialog :is(.dm-form, .friend-picker) input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: inherit;
+  background: var(--cr-soft);
+  border: 1px solid var(--cr-line);
+  border-radius: 9px;
+}
+
+.web .web-grid .dm-toolbar > button[aria-pressed="true"] {
+  color: #5831ba;
+  background: #eee9ff;
+}
+.channel-chat .chat-readonly button {
+  flex: none;
+  color: #5735b6;
+  font-weight: 600;
+}
+/* 이름이 길면 단추가 다음 줄로 밀려 제목 줄 밖으로 나간다. 단추 대신 이름을 줄인다. */
+.web .web-grid .pg > .sy-page-head:has(.dm-toolbar) {
+  flex-wrap: nowrap;
+}
+.web .web-grid .pg > .sy-page-head > .ph-x:has(.dm-toolbar) {
+  flex: none;
+}
+@media (max-width: 1180px) {
+  .dm-toolbar span {
+    display: none;
+  }
+}
+/* 좁으면 다른 화면으로 가는 단추는 왼쪽 메뉴에 맡긴다. */
+@media (max-width: 760px) {
+  .web .web-grid .pg > .sy-page-head .ph-x:has(.dm-toolbar) > .ib {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .web .web-grid .dm-toolbar > button {
+    width: 34px;
+    padding: 6px;
+  }
+}

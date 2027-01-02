@@ -4,6 +4,7 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import com.pingpong.api.server.ChannelAccess;
 import com.pingpong.api.server.ChannelPermission;
+import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,12 @@ class NotificationSettings {
                                                 t.latestSeq(),
                                                 readable.get(t.channelId())))
                         .toList();
+        var mutedDms =
+                db.sql(
+                                "SELECT channel_id FROM dm_members WHERE user_id=? AND muted ORDER BY channel_id")
+                        .param(user)
+                        .query(String.class)
+                        .list();
         // 숨긴 대화도 새 글은 실시간으로 알리므로 함께 준다. 글이 없는 대화는 놓친 글도 없어 뺀다.
         var dms =
                 db.sql(
@@ -84,9 +91,11 @@ class NotificationSettings {
                                 r.getBoolean(2),
                                 r.getBoolean(3),
                                 targets,
+                                mutedDms,
                                 dms))
                 .optional()
-                .orElseGet(() -> new NotificationResponse(user, "ALL", true, false, targets, dms));
+                .orElseGet(() ->
+                        new NotificationResponse(user, "ALL", true, false, targets, mutedDms, dms));
     }
 
     @Transactional
@@ -117,6 +126,10 @@ class NotificationSettings {
         } else {
             if (channel != null) {
                 access.require(user, channel, ChannelPermission.READ);
+                if (isDm(channel)) {
+                    muteDm(user, channel, mode);
+                    return read(user);
+                }
                 server =
                         db.sql(
                                         "SELECT server_id FROM channels WHERE channel_id=? AND type IN ('text','announcement')")
@@ -147,5 +160,25 @@ class NotificationSettings {
             }
         }
         return read(user);
+    }
+
+    private boolean isDm(String channel) {
+        return db.sql("SELECT server_id IS NULL FROM channels WHERE channel_id=?")
+                .param(channel)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
+    // 그룹에는 멘션 알림이 없고 물려받을 서버 설정도 없어, 이 대화만 끄거나 다시 켜기만 한다.
+    private void muteDm(String user, String channel, String mode) {
+        if (!List.of("MUTE", "INHERIT").contains(mode))
+            throw new ApiException(ErrorCode.INVALID_REQUEST);
+        int updated =
+                db.sql("UPDATE dm_members SET muted=? WHERE channel_id=? AND user_id=?")
+                        .params(mode.equals("MUTE"), channel, user)
+                        .update();
+        // 권한을 확인한 직후 그룹에서 나갔으면 바꿀 줄이 없다.
+        if (updated == 0) throw new ApiException(ErrorCode.FORBIDDEN);
     }
 }

@@ -51,4 +51,5 @@ record NotificationResponse(
         boolean mentions,
         boolean allowMentionsWhenMuted,
         List<NotificationTarget> targets,
+        List<String> mutedDms,
         List<NotificationDm> dms) {}

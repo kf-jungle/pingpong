@@ -14,14 +14,13 @@ import {
   ChevronDown,
   MessageSquareDot,
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
   preferences,
   inherited,
   type Preferences,
   type Target,
-  type Change,
 } from "./notifications";
 import {
   desktopEnabled,
@@ -33,7 +32,9 @@ import "./notifications.css";
 
 import type { listMembers } from "../moderation/memberApi";
 import { receivePresence, refreshPresence } from "../presence/presence";
-import { usePreferences } from "./usePreferences";
+import { dmPath } from "../dm/dmApi";
+import { refreshDms, watchDms } from "../dm/useDms";
+import { usePreferences, useSettingsEditor } from "./usePreferences";
 function permission() {
   return typeof Notification === "undefined"
     ? "unsupported"
@@ -75,13 +76,11 @@ function Permission({ user }: { user: string }) {
     </aside>
   );
 }
-const directPath = (channel: string) =>
-  "/screens/dm?channel_id=" + encodeURIComponent(channel);
 
 export function NotificationCenter() {
   const navigate = useNavigate();
   const openDirect = useEffectEvent((id: string) => {
-    void navigate(directPath(id));
+    void navigate(dmPath(id));
   });
   const { query, member } = usePreferences();
   const client = useQueryClient();
@@ -126,14 +125,23 @@ export function NotificationCenter() {
         return roster?.members.find((m) => m.userId === id)?.nickname;
       },
       (channel) => openDirect(channel),
+      (channel) => {
+        // 그룹에서 나가면 서버는 알림 끄기도 지운다. 다시 초대된 뒤의 글이 남은 설정 때문에 빠지지 않게 한다.
+        const saved = client.getQueryData<Preferences>(queryKey);
+        if (channel && saved?.mutedDms.includes(channel))
+          void client.invalidateQueries({ queryKey });
+        void refreshDms(client, user, channel);
+      },
       (key) => setToast((old) => (old?.key === key ? null : old)),
       {
         opened: () => refreshPresence(client, user),
         received: (value) => receivePresence(client, user, value),
       },
     );
+    const unwatch = watchDms(client, user);
     return () => {
       stop();
+      unwatch();
       window.removeEventListener("storage", sync);
     };
   }, [client, user, nickname]);
@@ -153,7 +161,7 @@ export function NotificationCenter() {
             {toast.title && <strong>{toast.title}</strong>}
             {toast.directChannel ? (
               <Link
-                to={directPath(toast.directChannel)}
+                to={dmPath(toast.directChannel)}
                 onClick={() => setToast(null)}
               >
                 {toast.body}
@@ -393,30 +401,6 @@ function Device({ user }: { user: string }) {
       )}
     </>
   );
-}
-function useSettingsEditor() {
-  const { member, query, key } = usePreferences();
-  const client = useQueryClient();
-  const p = query.data;
-  const save = useMutation({
-    mutationFn: async (change: Change) => {
-      await client.cancelQueries({ queryKey: key });
-      return preferences(change);
-    },
-    onSuccess: (data) => {
-      if (data.userId !== p?.userId) return;
-      client.setQueryData(key, data);
-      try {
-        localStorage.setItem(
-          deviceKey(data.userId) + ":updated",
-          String(Date.now()),
-        );
-      } catch {
-        return;
-      }
-    },
-  });
-  return { member, query, p, save };
 }
 
 export function ChannelNotifications({ target }: { target: Target }) {

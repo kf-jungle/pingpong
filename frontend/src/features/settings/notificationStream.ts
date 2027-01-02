@@ -10,6 +10,7 @@ import {
 } from "../chat/messageApi";
 import { ApiError } from "../../shared/api/client";
 import { apiOrigin } from "../../shared/api/session";
+import { getDm, noAccess, updatedDm } from "../dm/dmApi";
 import {
   allows,
   allowsDirect,
@@ -99,7 +100,8 @@ function viewing(channel: string) {
 
 function directPopup(m: ChatMessage, key: string, count = 1): Popup {
   return {
-    title: compact(m.nickname, 32) + " · 개인 메시지",
+    title:
+      compact(m.nickname, 32) + (m.group ? " · 그룹 대화" : " · 개인 메시지"),
     body:
       count > 1
         ? "새 메시지 " + count + "개"
@@ -131,6 +133,7 @@ export function listen(
   toast: (popup: Popup) => void,
   nameFor: (server: string, id: string) => string | undefined,
   openDirect: (channel: string) => void,
+  refreshDirect: (channel?: string) => void,
   clearPreview?: (key: string) => void,
   live?: Live,
 ) {
@@ -309,7 +312,31 @@ export function listen(
   type Pending = { value: unknown; chatDelivered?: boolean };
   const waiting: Pending[] = [];
   const limit = 500;
-  function receive({ value, chatDelivered }: Pending, rechecked = false) {
+  const groupChanges = new Map<string, number>();
+  // 기다리는 동안 나간 그룹의 글은 알리지 않는다. 알림 설정에는 참여 여부가 없어 그 대화를 조회한다.
+  async function inGroup(
+    channel: string,
+    signal: AbortSignal,
+    retry = true,
+  ): Promise<boolean> {
+    const before = groupChanges.get(channel);
+    try {
+      await getDm(channel, signal);
+    } catch (error) {
+      // 끝내 확인하지 못하면 나갔을 수 있어 알리지 않는다. 글은 대화와 목록에서 볼 수 있다.
+      if (!retry || signal.aborted || noAccess(error)) return false;
+      return inGroup(channel, signal, false);
+    }
+    // 응답을 기다리는 사이에 나갔을 수도 있다.
+    return (
+      groupChanges.get(channel) === before || inGroup(channel, signal, retry)
+    );
+  }
+  function receive(
+    { value, chatDelivered }: Pending,
+    rechecked = false,
+    joined?: (channel: string) => Promise<boolean>,
+  ) {
     const p = current();
     if (!p) return;
     const change = parseChange(value);
@@ -348,6 +375,13 @@ export function listen(
       }
       return;
     }
+    if (m?.group && joined) {
+      // 확인하는 사이 설정도 바뀔 수 있어 방금 받은 글처럼 다시 판정한다.
+      void joined(channel).then(
+        (yes) => yes && receive({ value, chatDelivered: true }),
+      );
+      return;
+    }
     notify(value, m, verified);
   }
   function notify(
@@ -355,17 +389,15 @@ export function listen(
     m: ReturnType<typeof parseCreated>,
     p: Preferences,
   ) {
-    // 1:1 DM은 서버별 설정 대상에 포함되지 않는다. 본문은 인증된 개인 소켓에서만 받는다.
+    // DM은 서버별 설정 대상에 포함되지 않는다. 본문은 인증된 개인 소켓에서만 받는다.
     if (m?.direct) {
-      const skip = viewing(m.channelId) || p.mode !== "ALL";
+      const silent = (settings?: Preferences) =>
+        settings?.mode !== "ALL" ||
+        settings.mutedDms.includes(m.channelId) ||
+        viewing(m.channelId);
+      const skip = silent(p);
       void claim(JSON.stringify([user, m.channelId, m.id])).then((first) => {
-        if (
-          !first ||
-          skip ||
-          current("popup")?.mode !== "ALL" ||
-          viewing(m.channelId)
-        )
-          return;
+        if (!first || skip || silent(current("popup"))) return;
         show(directPopup(m, messageKey(m.channelId, m.id)));
       });
       return;
@@ -430,16 +462,26 @@ export function listen(
             summaries.delete(id);
           }
         trackDms(p);
-        // 이전 글의 수정·삭제는 새 글 순번에 나타나지 않아 열린 채널과 DM을 다시 읽는다.
-        if (!ready && attempt > 0) {
-          emitChange(user);
+        if (!ready) {
+          // 이전 글의 수정·삭제는 새 글 순번에 나타나지 않아 열린 채널과 DM을 다시 읽는다.
+          if (attempt > 0) emitChange(user);
+          // 처음 받은 DM 순번은 기준으로만 삼는다. 연결되기 전에 놓친 글이 없게 DM을 다시 읽는다.
+          else refreshDirect();
         }
         ready = true;
         attempt = 0;
+        const checks = new Map<string, Promise<boolean>>();
+        const joined = (channel: string) => {
+          const check = checks.get(channel) ?? inGroup(channel, signal);
+          checks.set(channel, check);
+          return check;
+        };
         // 조회 중 도착한 새 채널은 이번 응답에 빠질 수 있어 한 번 더 확인한다.
         waiting
           .splice(0)
-          .forEach((item, index) => receive(item, index < beforeRefresh));
+          .forEach((item, index) =>
+            receive(item, index < beforeRefresh, joined),
+          );
         let failed = false;
         for (const t of listed) {
           if (signal.aborted) return;
@@ -483,7 +525,12 @@ export function listen(
         return;
       }
       if (live?.received(value)) return;
-      if (ready) receive({ value });
+      // 내용 없이 번호만 온다. 권한은 다시 조회할 때 확인한다.
+      const dm = updatedDm(value);
+      if (dm) {
+        groupChanges.set(dm, (groupChanges.get(dm) ?? 0) + 1);
+        refreshDirect(dm);
+      } else if (ready) receive({ value });
       else if (waiting.length < limit) waiting.push({ value });
       else ws.close();
     };

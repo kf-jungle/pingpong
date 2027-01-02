@@ -8,7 +8,7 @@ const api = createApi((path, init) =>
 );
 // 받은 ID를 다시 경로에 넣으므로 점 경로와 구분자를 받지 않는다.
 const id = z.string().regex(/^(?!\.{1,2}$)[^\s/\\]+$/);
-const user = z
+export const user = z
   .object({
     user_id: id,
     nickname: friendDraft.shape.nickname,

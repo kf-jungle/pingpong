@@ -25,6 +25,7 @@ export const settingsSchema = z
       }),
     ),
     // 먼저 배포된 웹이 이전 서버의 응답을 받을 수 있다.
+    muted_dms: z.array(id).default([]),
     dms: z
       .array(
         z.object({
@@ -49,6 +50,7 @@ export const settingsSchema = z
       canWrite: t.can_write,
       mode: t.mode,
     })),
+    mutedDms: v.muted_dms,
     dms: v.dms?.map((d) => ({
       channelId: d.channel_id,
       latestSeq: d.latest_seq,
@@ -149,10 +151,11 @@ export function notice(raw: unknown, p: Preferences) {
     data.text,
   );
 }
-/** 1:1 DM은 계정 기본값만 따른다. 차단한 사이의 지난 글은 알리지 않는다. */
+/** 1:1 DM은 계정 기본값과 대화별 끄기를 따른다. 차단한 사이의 지난 글은 알리지 않는다. */
 export function allowsDirect(p: Preferences, channel: string) {
   return (
     p.mode === "ALL" &&
+    !p.mutedDms.includes(channel) &&
     !!p.dms?.some((d) => d.channelId === channel && d.canWrite)
   );
 }

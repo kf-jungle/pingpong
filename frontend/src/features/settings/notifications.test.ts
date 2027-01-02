@@ -142,6 +142,14 @@ test("본문 없는 이전 멘션 이벤트도 즉시 한 번 표시한다", asy
   )!;
   expect(await claim(next.key)).toBe(false);
 });
+
+test("대화별 알림 끄기를 읽고 이 값이 없는 이전 서버의 응답도 받는다", () => {
+  expect(settings().mutedDms).toEqual([]);
+  expect(
+    settingsSchema.parse({ ...prefs, muted_dms: ["group_41"] }).mutedDms,
+  ).toEqual(["group_41"]);
+});
+
 test("누가 서버에 들어왔다는 글은 멘션이 있어도 알리지 않는다", () => {
   const p = settings();
   const message = { ...joined.data.message, channel_id: "c", text: "<@me>" };
