@@ -5,9 +5,13 @@ import com.pingpong.api.common.error.ApiException;
 import com.pingpong.api.common.error.ErrorCode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -58,6 +62,20 @@ class MessageRepository {
     boolean lockDirect(String channel) {
         return db.sql("SELECT 1 FROM channels WHERE channel_id=? AND type='direct' FOR SHARE")
                 .param(channel)
+                .query(Integer.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** 읽거나 쓰는 동안 이 사람이 그룹에서 나가지 못하게 한다. 그룹이 아니거나 참여자가 아니면 거짓이다. */
+    boolean lockGroup(String channel, String user) {
+        return db.sql(
+                        """
+                        SELECT 1 FROM channels c JOIN dm_members d USING (channel_id)
+                        WHERE c.channel_id=? AND d.user_id=? AND c.type='group'
+                        FOR KEY SHARE OF c,d
+                        """)
+                .params(channel, user)
                 .query(Integer.class)
                 .optional()
                 .isPresent();
@@ -136,6 +154,27 @@ class MessageRepository {
         // 같은 요청을 다른 DM에서 동시에 썼다면 순번 증가까지 함께 되돌린다.
         if (inserted != 1) throw new ApiException(ErrorCode.INVALID_REQUEST);
         return find(channel, user, client).orElseThrow();
+    }
+
+    Map<String, MessageResponse> last(Collection<String> channels) {
+        if (channels.isEmpty()) return Map.of();
+        return db
+                .sql(
+                        """
+                        SELECT m.*,u.nickname,u.tag FROM channels c
+                        CROSS JOIN LATERAL (
+                            SELECT * FROM messages
+                            WHERE channel_id=c.channel_id AND deleted_at IS NULL
+                            ORDER BY channel_seq DESC LIMIT 1
+                        ) m
+                        JOIN users u ON u.user_id=m.author_id
+                        WHERE c.channel_id IN (:channels)
+                        """)
+                .param("channels", channels)
+                .query((r, i) -> map(r, i).message())
+                .list()
+                .stream()
+                .collect(Collectors.toMap(MessageResponse::channelId, Function.identity()));
     }
 
     List<MessageResponse> page(String channel, long lower, long upper, boolean forward, int count) {

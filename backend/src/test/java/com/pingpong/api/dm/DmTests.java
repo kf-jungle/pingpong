@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +21,8 @@ import com.pingpong.api.server.ChannelPermission;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -46,6 +49,7 @@ import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
@@ -130,9 +134,12 @@ class DmTests {
     }
 
     private List<String> rooms(String actor) throws Exception {
-        return read(list(actor, "").andExpect(status().isOk()))
-                .get("items")
-                .findValuesAsString("channel_id");
+        return channelIds(read(list(actor, "").andExpect(status().isOk())));
+    }
+
+    // 마지막 글에도 channel_id가 있어 대화방의 것만 모은다.
+    private static List<String> channelIds(JsonNode page) {
+        return page.get("items").valueStream().map(dm -> dm.get("channel_id").asString()).toList();
     }
 
     private void block(String actor, String target) throws Exception {
@@ -148,6 +155,50 @@ class DmTests {
     private void hide(String actor, String channel) throws Exception {
         mvc.perform(post(DMS + "/" + channel + "/hide").session(login(actor)))
                 .andExpect(status().isNoContent());
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder request, String actor, String body)
+            throws Exception {
+        return mvc.perform(
+                request.session(login(actor)).contentType("application/json").content(body));
+    }
+
+    private JsonNode send(String actor, String channel, String text) throws Exception {
+        var body =
+                json.writeValueAsString(
+                        Map.of("text", text, "client_message_id", UUID.randomUUID().toString()));
+        return read(
+                call(post("/api/v1/channels/" + channel + "/messages"), actor, body)
+                        .andExpect(status().isCreated()));
+    }
+
+    private ResultActions messages(String actor, String channel) throws Exception {
+        return mvc.perform(get("/api/v1/channels/" + channel + "/messages").session(login(actor)));
+    }
+
+    private ResultActions rename(String actor, String channel, String body) throws Exception {
+        return call(patch(DMS + "/" + channel), actor, body);
+    }
+
+    private ResultActions add(String actor, String channel, String... others) throws Exception {
+        return call(
+                post(DMS + "/" + channel + "/members"),
+                actor,
+                "{\"user_ids\":" + json.writeValueAsString(others) + "}");
+    }
+
+    private ResultActions leave(String actor, String channel) throws Exception {
+        return mvc.perform(delete(DMS + "/" + channel + "/members/me").session(login(actor)));
+    }
+
+    private ResultActions detail(String actor, String channel) throws Exception {
+        return mvc.perform(get(DMS + "/" + channel).session(login(actor)));
+    }
+
+    private List<String> memberIds(String actor, String channel) throws Exception {
+        return read(detail(actor, channel).andExpect(status().isOk()))
+                .get("members")
+                .findValuesAsString("user_id");
     }
 
     private void assertDenied(
@@ -168,13 +219,23 @@ class DmTests {
         String channel = created.get("channel_id").asString();
 
         assertThat(created).isEqualTo(example("create.response.json", channel));
+        assertThat(rooms(B)).as("글을 쓰기 전에는 만든 사람에게만 보인다").isEmpty();
         for (var pair : List.of(List.of(A, B), List.of(B, A))) {
             openWith(pair.get(0), pair.get(1))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.channel_id").value(channel))
                     .andExpect(jsonPath("$.members[0].user_id").value(pair.get(0)));
         }
-        assertThat(read(list(A, ""))).isEqualTo(example("list.response.json", channel));
+        var message = send(A, channel, "다음 판 갈까요?");
+        var expected =
+                json.readTree(
+                        Files.readString(EXAMPLES.resolve("list.response.json"))
+                                .replace("\"c_9\"", "\"" + channel + "\"")
+                                .replace("\"m_1\"", message.get("message_id").toString())
+                                .replace(
+                                        "2027-01-02T12:00:00Z",
+                                        message.get("created_at").asString()));
+        assertThat(read(list(A, ""))).isEqualTo(expected);
         assertThat(rooms(B)).containsExactly(channel);
         assertThat(rooms(C)).isEmpty();
     }
@@ -196,8 +257,8 @@ class DmTests {
                                     () -> {
                                         start.await(5, TimeUnit.SECONDS);
                                         return i % 2 == 0
-                                                ? dms.open(A, List.of(B))
-                                                : dms.open(B, List.of(A));
+                                                ? dms.open(A, List.of(B), null)
+                                                : dms.open(B, List.of(A), null);
                                     })
                             .map(pool::submit)
                             .toList();
@@ -292,6 +353,14 @@ class DmTests {
                                 .contentType("application/json")
                                 .content("{\"user_ids\":[\"u_2\"]}"),
                         post(DMS + "/c_9/hide"),
+                        get(DMS + "/c_9"),
+                        patch(DMS + "/c_9")
+                                .contentType("application/json")
+                                .content("{\"name\":null}"),
+                        post(DMS + "/c_9/members")
+                                .contentType("application/json")
+                                .content("{\"user_ids\":[\"u_2\"]}"),
+                        delete(DMS + "/c_9/members/me"),
                         get("/api/v1/blocks"),
                         put("/api/v1/blocks/u_2"),
                         delete("/api/v1/blocks/u_2"))) {
@@ -320,6 +389,7 @@ class DmTests {
     @DisplayName("어느 쪽이 차단해도 둘 다 보내지 못하고 지난 대화는 읽으며 해제하면 바로 보낸다")
     void blockClosesDirectBothWays(String blocker) throws Exception {
         String channel = room(A, B);
+        send(A, channel, "차단 전 글");
         String blocked = blocker.equals(A) ? B : A;
         block(blocker, blocked);
 
@@ -409,7 +479,7 @@ class DmTests {
                             .map(others ->
                                     pool.submit(() -> {
                                         start.await(5, TimeUnit.SECONDS);
-                                        return dms.open(A, others).created();
+                                        return dms.open(A, others, null).created();
                                     }))
                             .toList();
             for (var call : calls) {
@@ -423,6 +493,8 @@ class DmTests {
     void hidesOnlyForMe() throws Exception {
         String direct = room(A, B);
         String group = room(A, B, C);
+        send(A, direct, "둘이 보는 글");
+        send(A, group, "함께 보는 글");
         hide(A, direct);
         hide(A, direct);
         hide(A, group);
@@ -495,5 +567,281 @@ class DmTests {
         assertThat(blocks.canContact(A, C)).isTrue();
         room(A, C);
         room(B, C);
+    }
+
+    @Test
+    @DisplayName("첫 글 전에는 만든 사람에게만 보이고 첫 글부터 모두의 목록에 마지막 글 순으로 보인다")
+    void showsFromFirstMessage() throws Exception {
+        String direct = room(A, B);
+        String group = room(A, B, C);
+        assertThat(rooms(A)).containsExactly(group, direct);
+        assertThat(rooms(B)).isEmpty();
+        assertThat(rooms(C)).isEmpty();
+
+        send(A, group, "첫 글");
+        var last = send(B, direct, "먼저 만든 대화의 새 글");
+        assertThat(rooms(A)).containsExactly(direct, group);
+        assertThat(rooms(B)).containsExactly(direct, group);
+        assertThat(rooms(C)).containsExactly(group);
+        assertThat(read(list(A, "")).at("/items/0/last_message")).isEqualTo(last);
+
+        hide(A, direct);
+        assertThat(rooms(A)).containsExactly(group);
+        assertThat(read(detail(A, direct).andExpect(status().isOk())).get("last_message"))
+                .as("숨긴 대화도 주소로 열 수 있다")
+                .isEqualTo(last);
+        send(B, direct, "숨긴 뒤의 글");
+        assertThat(rooms(A)).containsExactly(direct, group);
+        for (var channel : List.of(direct, "c_none")) {
+            detail(C, channel)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+    }
+
+    @Test
+    @DisplayName("나누어 읽는 동안 새 글로 순서가 바뀌어도 남은 대화를 빠뜨리지 않는다")
+    void pagesWhileMessagesArrive() throws Exception {
+        var channels = List.of(room(A, B), room(A, C), room(A, "u_4"), room(A, "u_5"));
+        for (var channel : channels) send(A, channel, "글");
+
+        var first = read(list(A, "?limit=2"));
+        assertThat(channelIds(first)).startsWith(channels.get(3)).contains(channels.get(2));
+        send(A, channels.get(2), "다음 쪽의 기준이 맨 위로 올라간다");
+        var second = read(list(A, "?limit=10&before=" + first.get("next_before").asString()));
+        assertThat(channelIds(second)).contains(channels.get(0), channels.get(1));
+    }
+
+    @Test
+    @DisplayName("그룹 이름은 만들 때 정하고 참여자 누구나 바꾸거나 지운다")
+    void namesGroup() throws Exception {
+        var created =
+                read(
+                        open(A, Files.readString(EXAMPLES.resolve("group.create.request.json")))
+                                .andExpect(status().isCreated()));
+        String channel = created.get("channel_id").asString();
+        assertThat(created).isEqualTo(example("group.response.json", channel));
+
+        rename(C, channel, Files.readString(EXAMPLES.resolve("rename.request.json")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("평일 스쿼드"));
+        detail(A, channel).andExpect(jsonPath("$.name").value("평일 스쿼드"));
+        rename(A, channel, "{\"name\":\" " + "가".repeat(26) + " \"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("가".repeat(26)));
+        for (var body :
+                List.of("{}", "{\"name\":\" \"}", "{\"name\":\"" + "가".repeat(27) + "\"}")) {
+            rename(A, channel, body)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        detail(A, channel).andExpect(jsonPath("$.name").value("가".repeat(26)));
+        rename(A, channel, "{\"name\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").isEmpty());
+
+        rename("u_4", channel, "{\"name\":\"남의 그룹\"}").andExpect(status().isForbidden());
+        rename(A, room(A, B), "{\"name\":\"둘\"}").andExpect(status().isUnprocessableContent());
+        open(A, "{\"user_ids\":[\"u_3\"],\"name\":\"둘\"}")
+                .andExpect(status().isUnprocessableContent());
+        open(A, "{\"user_ids\":[\"u_2\",\"u_3\"],\"name\":\" \"}")
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    @DisplayName("참여자가 추가한 사람은 지난 글부터 읽고 같은 요청을 다시 보내도 한 번만 들어간다")
+    void addsMembers() throws Exception {
+        String channel = room(A, B, C);
+        var old = send(A, channel, "들어오기 전 글");
+        detail("u_4", channel).andExpect(status().isForbidden());
+
+        for (int i = 0; i < 2; i++) {
+            call(
+                            post(DMS + "/" + channel + "/members"),
+                            B,
+                            Files.readString(EXAMPLES.resolve("add-members.request.json")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.members.length()").value(4))
+                    .andExpect(jsonPath("$.members[0].user_id").value(B));
+        }
+        assertThat(rooms("u_4")).containsExactly(channel);
+        assertThat(read(messages("u_4", channel).andExpect(status().isOk())).at("/items/0"))
+                .isEqualTo(old);
+        send("u_4", channel, "들어온 사람의 글");
+    }
+
+    @Test
+    @DisplayName("추가할 수 없는 사람이 섞이면 아무도 들어가지 않는다")
+    void rejectsMembers() throws Exception {
+        String channel = room(A, B, C);
+        block("u_5", A);
+
+        add(A, channel, "u_4", "u_5")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CANNOT_MESSAGE"));
+        add(A, channel, "u_4", "u_none")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        var eight = IntStream.rangeClosed(4, 11).mapToObj(n -> "u_" + n).toArray(String[]::new);
+        add(B, channel, eight).andExpect(status().isUnprocessableContent());
+        for (var others : List.of(new String[0], new String[] {A}, new String[] {"u_4", "u_4"})) {
+            add(A, channel, others).andExpect(status().isUnprocessableContent());
+        }
+        for (var unknown : List.of(channel, "c_none")) {
+            add("u_6", unknown, "u_4")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        add(A, room(A, B), C).andExpect(status().isUnprocessableContent());
+        assertThat(memberIds(A, channel)).containsExactlyInAnyOrder(A, B, C);
+
+        add(B, channel, "u_5").andExpect(status().isOk());
+        assertThat(memberIds(A, channel)).as("추가하는 사람과의 차단만 본다").contains("u_5");
+    }
+
+    @Test
+    @DisplayName("나가면 읽기와 쓰기가 막히고 쓴 글은 남으며 마지막 사람이 나가면 대화방과 글을 지운다")
+    void leavesGroup() throws Exception {
+        String channel = room(A, B, C);
+        var mine = send(B, channel, "나갈 사람의 글");
+        leave(B, channel).andExpect(status().isNoContent());
+
+        assertThat(rooms(B)).isEmpty();
+        assertDenied(B, channel, READ, ErrorCode.FORBIDDEN);
+        assertDenied(B, channel, WRITE, ErrorCode.FORBIDDEN);
+        messages(B, channel).andExpect(status().isForbidden());
+        leave(B, channel).andExpect(status().isForbidden());
+        assertThat(memberIds(A, channel)).containsExactlyInAnyOrder(A, C);
+        assertThat(read(messages(A, channel)).at("/items/0")).isEqualTo(mine);
+
+        add(A, channel, B).andExpect(status().isOk());
+        assertThat(read(messages(B, channel)).at("/items/0")).isEqualTo(mine);
+
+        String direct = room(A, B);
+        leave(A, direct).andExpect(status().isUnprocessableContent());
+        for (var member : List.of(B, C, A))
+            leave(member, channel).andExpect(status().isNoContent());
+        for (var table : List.of("channels", "messages", "channel_message_heads")) {
+            assertThat(count(table, channel)).as(table).isZero();
+        }
+        assertThat(count("channels", direct)).isOne();
+    }
+
+    private int count(String table, String channel) {
+        return db.sql("SELECT count(*) FROM " + table + " WHERE channel_id = ?")
+                .param(channel)
+                .query(Integer.class)
+                .single();
+    }
+
+    private void together(Runnable... actions) throws Exception {
+        var start = new CyclicBarrier(actions.length);
+        try (var pool = Executors.newFixedThreadPool(actions.length)) {
+            var calls =
+                    java.util.Arrays.stream(actions)
+                            .map(action ->
+                                    pool.submit(() -> {
+                                        start.await(5, TimeUnit.SECONDS);
+                                        action.run();
+                                        return true;
+                                    }))
+                            .toList();
+            for (var call : calls) call.get(20, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @DisplayName("마지막 두 사람이 동시에 나가도 빈 대화방이 남지 않는다")
+    void concurrentLeave() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            String channel = room(A, B, C);
+            leave(C, channel);
+            together(() -> dms.leave(A, channel), () -> dms.leave(B, channel));
+            assertThat(count("channels", channel)).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("동시에 추가해도 열 명을 넘지 않는다")
+    void concurrentAdd() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            String channel = room(A, B, C, "u_4", "u_5", "u_6", "u_7", "u_8", "u_9");
+            var rejected = new java.util.concurrent.atomic.AtomicInteger();
+            Runnable[] adds =
+                    List.of("u_10", "u_11").stream()
+                            .<Runnable>map(user ->
+                                    () -> {
+                                        try {
+                                            dms.addMembers(A, channel, List.of(user));
+                                        } catch (ApiException e) {
+                                            rejected.incrementAndGet();
+                                        }
+                                    })
+                            .toArray(Runnable[]::new);
+            together(adds);
+            assertThat(rejected).hasValue(1);
+            assertThat(memberIds(A, channel)).hasSize(10);
+        }
+    }
+
+    @Test
+    @DisplayName("보내는 쪽이 저장을 마칠 때까지 나가기가 기다린다")
+    void leaveWaitsForWriter() throws Exception {
+        String channel = room(A, B, C);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var leaving =
+                    transactions.execute(tx -> {
+                        try {
+                            send(A, channel, "저장 중인 글");
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                        var waiting =
+                                pool.submit(() -> {
+                                    dms.leave(A, channel);
+                                    return true;
+                                });
+                        assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS))
+                                .isInstanceOf(TimeoutException.class);
+                        return waiting;
+                    });
+            assertThat(leaving.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(read(messages(B, channel)).get("items").size()).isOne();
+        assertDenied(A, channel, WRITE, ErrorCode.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("DM 하나의 알림만 끄고 켜며 그룹에서 나가면 설정도 지워진다")
+    void mutesDm() throws Exception {
+        String direct = room(A, B);
+        String group = room(A, B, C);
+        for (var channel : List.of(direct, group)) {
+            notify(A, channel, "MUTE").andExpect(status().isOk());
+        }
+        assertThat(read(notify(A, direct, "MUTE")).get("muted_dms").size()).isEqualTo(2);
+        notify(B, direct, "INHERIT")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.muted_dms.length()").value(0));
+        notify(A, direct, "INHERIT")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.muted_dms[0]").value(group))
+                .andExpect(jsonPath("$.muted_dms.length()").value(1));
+        for (var mode : List.of("ALL", "MENTIONS", "OFF")) {
+            notify(A, group, mode).andExpect(status().isUnprocessableContent());
+        }
+        notify("u_4", group, "MUTE").andExpect(status().isForbidden());
+
+        leave(A, group);
+        add(B, group, A);
+        mvc.perform(get("/api/v1/me/notification-settings").session(login(A)))
+                .andExpect(jsonPath("$.muted_dms.length()").value(0));
+    }
+
+    private ResultActions notify(String actor, String channel, String mode) throws Exception {
+        return call(
+                patch("/api/v1/me/notification-settings"),
+                actor,
+                json.writeValueAsString(Map.of("channel_id", channel, "mode", mode)));
     }
 }

@@ -38,6 +38,8 @@ class MessageDelivery {
 
     record Committed(MessageRepository.Stored saved, @Nullable String recipient) {}
 
+    private record Recipient(String userId, boolean inGroup) {}
+
     @TransactionalEventListener
     public void committed(Committed event) {
         try {
@@ -64,13 +66,21 @@ class MessageDelivery {
             var recipients =
                     db.sql(
                                     """
-                                    SELECT m.user_id FROM channels c JOIN server_members m USING(server_id)
-                                    WHERE c.channel_id=?
+                                    SELECT m.user_id, false AS in_group
+                                    FROM channels c JOIN server_members m USING(server_id)
+                                    WHERE c.channel_id=:channel
+                                    UNION ALL
+                                    SELECT d.user_id, true
+                                    FROM channels c JOIN dm_members d USING(channel_id)
+                                    WHERE c.channel_id=:channel AND c.type='group'
                                     """)
-                            .param(saved.message().channelId())
-                            .query(String.class)
+                            .param("channel", message.channelId())
+                            .query(Recipient.class)
                             .list();
-            for (String user : recipients) socket.deliver(user, saved.message(), saved.tag());
+            for (var to : recipients) {
+                if (to.inGroup()) socket.deliverGroup(to.userId(), message);
+                else socket.deliver(to.userId(), message, saved.tag());
+            }
         } catch (RuntimeException ex) {
             log.warn("채팅 실시간 발송 실패 ({})", ex.getClass().getSimpleName());
         }

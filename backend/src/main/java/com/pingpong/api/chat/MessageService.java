@@ -46,7 +46,8 @@ class MessageService {
             Integer limit,
             String thread) {
         boolean direct = messages.lockDirect(channel);
-        if (!direct) messages.lockChannel(channel, user);
+        boolean group = !direct && messages.lockGroup(channel, user);
+        if (!direct && !group) messages.lockChannel(channel, user);
         access.require(user, channel, ChannelPermission.READ);
         int size = limit == null ? 50 : limit;
         boolean forward = after != null;
@@ -62,12 +63,16 @@ class MessageService {
         if (upper > head || lower > upper) throw invalid();
         var rows = messages.page(channel, lower, upper, forward, size + 1);
         String more = rows.size() > size ? rows.get(size - 1).channelSeq() : null;
+        // 차단은 1:1에만 적용한다. 서버 채널의 쓰기 권한은 알림 설정 응답으로 준다.
+        Boolean canWrite = null;
+        if (direct) canWrite = access.deliveryPeer(user, channel).isPresent();
+        else if (group) canWrite = true;
         return new MessagePage(
                 rows.subList(0, Math.min(size, rows.size())),
                 forward ? null : more,
                 forward ? more : null,
                 Long.toString(upper),
-                direct ? access.deliveryPeer(user, channel).isPresent() : null);
+                canWrite);
     }
 
     @Transactional
@@ -78,7 +83,7 @@ class MessageService {
                     access.deliveryPeer(user, channel)
                             .orElseThrow(() -> new ApiException(ErrorCode.CANNOT_MESSAGE));
         } else {
-            messages.lockChannel(channel, user);
+            if (!messages.lockGroup(channel, user)) messages.lockChannel(channel, user);
             access.require(user, channel, ChannelPermission.WRITE);
         }
         String id = request.clientMessageId();

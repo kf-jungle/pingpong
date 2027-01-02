@@ -1,6 +1,8 @@
 package com.pingpong.api.dm;
 
 import com.pingpong.api.profile.UserResponse;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class DmRepository {
-    record Room(String channelId, DmType type) {}
+    record Room(String channelId, DmType type, @Nullable String name) {}
 
     private final JdbcClient db;
 
@@ -42,17 +44,17 @@ class DmRepository {
                 .optional();
     }
 
-    String create(DmType type, Collection<String> memberIds) {
+    String create(
+            DmType type, @Nullable String name, String creatorId, Collection<String> otherIds) {
         var channelId =
-                db.sql("INSERT INTO channels (type) VALUES (?) RETURNING channel_id")
-                        .param(type == DmType.DIRECT ? "direct" : "group")
+                db.sql("INSERT INTO channels (type, name) VALUES (?, ?) RETURNING channel_id")
+                        .params(type == DmType.DIRECT ? "direct" : "group", name)
                         .query(String.class)
                         .single();
-        for (var member : memberIds) {
-            db.sql("INSERT INTO dm_members (channel_id, user_id) VALUES (?, ?)")
-                    .params(channelId, member)
-                    .update();
-        }
+        db.sql("INSERT INTO dm_members (channel_id, user_id) VALUES (?, ?)")
+                .params(channelId, creatorId)
+                .update();
+        addMembers(channelId, otherIds);
         if (type == DmType.DIRECT) {
             // 정렬은 명단의 비교 규칙에 맡긴다. Java에서 정렬하면 DB 제약과 순서가 다를 수 있다.
             db.sql(
@@ -65,6 +67,76 @@ class DmRepository {
                     .update();
         }
         return channelId;
+    }
+
+    /** 만든 시각부터 숨긴 것으로 적어, 글이 하나도 없는 대화방은 목록에 보이지 않고 첫 글부터 보이게 한다. */
+    void addMembers(String channelId, Collection<String> userIds) {
+        for (var user : userIds) {
+            db.sql(
+                            """
+                            INSERT INTO dm_members (channel_id, user_id, hidden_at)
+                            SELECT channel_id, ?, created_at FROM channels WHERE channel_id = ?
+                            """)
+                    .params(user, channelId)
+                    .update();
+        }
+    }
+
+    Optional<Room> find(String userId, String channelId) {
+        return find(userId, channelId, "");
+    }
+
+    /**
+     * 이름과 참여자를 바꾸는 동안 다른 변경과 전송을 기다리게 한다.
+     *
+     * <p>잠그지 않으면 마지막 두 사람이 동시에 나갈 때 서로 남아 있다고 보고, 아무도 없는 대화방과 글이 남는다.
+     */
+    Optional<Room> lock(String userId, String channelId) {
+        return find(userId, channelId, " FOR UPDATE OF c, m");
+    }
+
+    private Optional<Room> find(String userId, String channelId, String lock) {
+        return db.sql(
+                        """
+                        SELECT c.channel_id, c.type, c.name
+                        FROM channels c JOIN dm_members m USING (channel_id)
+                        WHERE c.channel_id = ? AND m.user_id = ? AND c.server_id IS NULL
+                        """
+                                + lock)
+                .params(channelId, userId)
+                .query(DmRepository::room)
+                .optional();
+    }
+
+    private static Room room(ResultSet row, int index) throws SQLException {
+        return new Room(
+                row.getString("channel_id"),
+                row.getString("type").equals("direct") ? DmType.DIRECT : DmType.GROUP,
+                row.getString("name"));
+    }
+
+    void rename(String channelId, @Nullable String name) {
+        db.sql("UPDATE channels SET name = ? WHERE channel_id = ?")
+                .params(name, channelId)
+                .update();
+    }
+
+    List<String> memberIds(String channelId) {
+        return db.sql("SELECT user_id FROM dm_members WHERE channel_id = ?")
+                .param(channelId)
+                .query(String.class)
+                .list();
+    }
+
+    void leave(String userId, String channelId) {
+        db.sql("DELETE FROM dm_members WHERE channel_id = ? AND user_id = ?")
+                .params(channelId, userId)
+                .update();
+    }
+
+    /** 글, 순번도 외래 키로 함께 지워진다. */
+    void delete(String channelId) {
+        db.sql("DELETE FROM channels WHERE channel_id = ?").param(channelId).update();
     }
 
     /** 1:1 대화방의 상대. 참여자가 아니거나 1:1이 아니면 비어 있다. */
@@ -109,28 +181,33 @@ class DmRepository {
                 .single();
     }
 
-    // 메시지가 저장되기 전이라 대화방을 만든 순서로 준다.
+    /** 마지막 글이 늦은 순. 기준 대화방을 그새 숨겼어도 이어서 줄 수 있게 숨긴 것까지 모은 뒤 거른다. */
     List<Room> page(String userId, @Nullable String before, int limit) {
         return db.sql(
                         """
-                        SELECT c.channel_id, c.type
-                        FROM dm_members m JOIN channels c USING (channel_id)
-                        WHERE m.user_id = :user AND m.hidden_at IS NULL
-                          AND (:before::text IS NULL OR (c.created_at, c.channel_id) <
-                              (SELECT created_at, channel_id FROM channels
-                               WHERE channel_id = :before))
-                        ORDER BY c.created_at DESC, c.channel_id DESC
+                        WITH rooms AS (
+                            SELECT c.channel_id, c.type, c.name,
+                                   coalesce(last.created_at, c.created_at) AS active_at,
+                                   (m.hidden_at IS NULL OR last.created_at >= m.hidden_at) AS visible
+                            FROM dm_members m JOIN channels c USING (channel_id)
+                            LEFT JOIN LATERAL (
+                                SELECT created_at FROM messages
+                                WHERE channel_id = c.channel_id AND deleted_at IS NULL
+                                ORDER BY channel_seq DESC LIMIT 1
+                            ) last ON true
+                            WHERE m.user_id = :user AND c.server_id IS NULL
+                        )
+                        SELECT channel_id, type, name FROM rooms
+                        WHERE visible
+                          AND (:before::text IS NULL OR (active_at, channel_id) <
+                              (SELECT active_at, channel_id FROM rooms WHERE channel_id = :before))
+                        ORDER BY active_at DESC, channel_id DESC
                         LIMIT :limit
                         """)
                 .param("user", userId)
                 .param("before", before)
                 .param("limit", limit)
-                .query((rs, i) ->
-                        new Room(
-                                rs.getString("channel_id"),
-                                rs.getString("type").equals("direct")
-                                        ? DmType.DIRECT
-                                        : DmType.GROUP))
+                .query(DmRepository::room)
                 .list();
     }
 
